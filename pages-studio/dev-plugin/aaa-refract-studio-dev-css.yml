@@ -1,0 +1,16 @@
+name: aaa Refract Studio (dev CSS)
+description: >-
+  The stylesheet half of the owned studio page's development harness, and
+  a separate plugin because Stash loads plugin assets in DESCENDING id
+  order. "refract-studio-dev" therefore loads before "refract", which is
+  right for the script (its patch registers first and so wraps the
+  theme's deployed copy of the same bundle) and wrong for the stylesheet
+  (the theme's copy then wins every rule the lane has edited, at equal
+  specificity, with nothing on screen or in the file to say so). An id
+  sorting before "refract" loads after it, which is why this one begins
+  with aaa. One plugin cannot be on both sides of the theme.
+version: 0.0.0-dev
+url: https://github.com/ordureconnoisseur/stash-refract
+ui:
+  css:
+    - refract-studio.css

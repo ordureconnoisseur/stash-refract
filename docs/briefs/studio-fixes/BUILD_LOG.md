@@ -329,3 +329,96 @@ the segmented controls that share 09's active anatomy
 `--accent-bright` ink and so presumably the same light-mode failure. They
 were not measured here and changing an unmeasured surface is what 10.1
 forbids.
+
+---
+
+## The harness finding that came first: the theme's copy of this bundle wins
+
+Worth recording before F7 and F8, because it invalidated a reading.
+
+The theme's deploy directory carries `pages-studio/dist/refract-studio.js`
+and `.css` in its own manifest, so while a lane is working both halves of
+this bundle are loaded twice. Stash serves plugin assets in **descending
+id order**, measured on the live page: `refract-studio-dev`, `refract`,
+`performerSource`, `multiView`, `library-sorter`, `advancedRating`.
+
+That order is right for the script and wrong for the stylesheet. The
+patch that registers FIRST is the outer one, so the lane's build has to
+load before the theme's or the theme's stale copy decides what happens.
+But a stylesheet that loads before the theme's copy LOSES every rule the
+lane has edited, at equal specificity, silently. F8 measured as not
+applied when it had shipped correctly: the computed weight was 500 from
+`plugin/refract/css` while `plugin/refract-studio-dev/css` carried 600 a
+sheet earlier.
+
+So the harness is two plugins now: `refract-studio-dev` for the script
+and `aaa-refract-studio-dev-css` for the stylesheet, whose id sorts
+before `refract` and therefore loads after it. Confirmed by the sheet
+order and by the computed value flipping to 600 / 0.8064px. `deploy-dev.sh`
+writes both. A first attempt named it `zz-...` on a guess that the order
+was ascending by display name; it loaded first, which is how the rule was
+measured rather than assumed. A separate trap on the way: a colon inside
+a `description:` makes the manifest unparseable and the plugin then does
+not appear in `{ plugins }` at all, with no error anywhere.
+
+---
+
+## F7. The touch floor at 390
+
+Three controls under 44px tall, and three different answers, because a
+hit area that overlaps a neighbouring control is worse than a small one:
+the wrong thing answers.
+
+- **The Stash ID pill** (73.1 x 20) and **the network disclosure**
+  (54.3 x 16.8) are already wider than the floor and are the size they
+  are on purpose. They take the floor as a hit area: a 44px
+  pseudo-element, in the flow nowhere, so the visible pill and the
+  visible text control do not change size. The disclosure's is centred;
+  the pill's grows upward, because the read-out plate carries
+  `overflow: hidden` for its rounded corners and a centred overlay
+  measured 40px, clipped 4.5px below the pill. That is 10.3 exactly: the
+  rule was right and the computed result was not.
+- **The rating stars** are Stash's own control with 7px of clearance
+  above (the icon buttons) and 7px below (the scope segments), both
+  controls, so there is nothing to expand into. The row grows instead,
+  21px to 44, at the narrow steps only. The glyph does not change: the
+  svg is 17.5 by 14 before and after, and the button pads around it.
+  The star WIDTH stays 17.5 and that is deliberate: five adjacent stars
+  cannot each be 44 wide without overlapping, and an overlapping star
+  sets the wrong score, which is a data-loss shape rather than a
+  usability one.
+
+**Measured**, hit heights taken by walking `elementsFromPoint` out from
+each control until it stops answering, which is what a pointer actually
+finds, rather than by reading the rule.
+
+| Control | 1600 | 390 | 600 | 807 |
+|---|---|---|---|---|
+| Stash ID pill | 20 | 45.5 | 45 | 45.7 |
+| network disclosure | 17 | 44 | 44 | 44 |
+| each rating star | 21 | 44.6 | 44 | 44.8 |
+
+The floor is a narrow-step rule (max-width 820), so 1600 is unchanged,
+which is the row above saying so. The same probe asks whether either
+extreme of each enlarged area is answered by something else: empty at
+every width, so nothing steals a neighbour's click. Zero errors.
+
+---
+
+## F8. One eyebrow, not two
+
+`.refract-sr-kin-name` was `--fs-xs` at 500 with `--track-label` beside
+tile labels, scope labels and the network's own eyebrow at 600 with
+`--track-eyebrow`, doing the same job in the same band. The comment above
+the tile label already claimed "one eyebrow in this band, not two"; it is
+true now.
+
+**Measured**, every text leaf in the band, grouped by size and weight:
+
+| | before | after |
+|---|---|---|
+| size/weight pairs | 8 | 7 |
+| 10.08 / 500 | `refract-sr-kin-name` | gone |
+| 10.08 / 600 | scope label, tile label, kin label | those three plus `refract-sr-kin-name` |
+
+Seven is inside 3.5 rule 2. Identical at 1600, 600 and 390.

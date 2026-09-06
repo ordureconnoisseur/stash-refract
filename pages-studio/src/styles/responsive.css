@@ -70,6 +70,70 @@
     .refract-sr-name-icons {
         gap: var(--gap-xs);
     }
+
+    /* Three controls cannot take the floor by growing.
+
+       The Stash ID pill is a 20px pill and the network disclosure is a
+       text control, and both are the size they are on purpose; a pill
+       that grew to 44 would stop being a pill and the disclosure would
+       stop being text. So they take the floor as a HIT AREA: a
+       pseudo-element centred on the control, 44px tall, in the flow
+       nowhere. Measured at 390 before: 73.1 x 20 and 54.3 x 16.8, so the
+       width is already over the floor and only the height is short.
+
+       Centred is safe here and was checked rather than assumed. The
+       pill's 44px box spans y 261.5 to 305.5 in a plate that runs 246.5
+       to 303, over a label that is not a control; the disclosure's spans
+       299.8 to 343.8 between a plate ending at 303 (and a pill ending at
+       293.5, 160px to its left) and the first network cell at 351.7. A
+       hit area that overlaps a neighbouring control is worse than a
+       small one, because then the wrong thing answers. */
+    .refract-sr-sid-pill,
+    .refract-sr-kin-more {
+        position: relative;
+    }
+
+    .refract-sr-sid-pill::after,
+    .refract-sr-kin-more::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 44px;
+    }
+
+    .refract-sr-kin-more::after {
+        top: 50%;
+        transform: translateY(-50%);
+    }
+
+    /* The pill's grows UPWARD instead of from its centre, because the
+       read-out plate clips it: the plate carries `overflow: hidden` for
+       its rounded corners, and a centred overlay measured 40px rather
+       than 44, cut off 4.5px below the pill. Upward it fits inside the
+       tile, which is 54.5px tall, over a label that is not a control.
+       This is the 10.3 case exactly: the rule was correct and the
+       computed result was not, and only the measurement said so. */
+    .refract-sr-sid-pill::after {
+        bottom: 0;
+    }
+
+    /* The rating stars are Stash's own control and there is no dead
+       space around them to expand into: measured at 390 the row sits 7px
+       under the icon buttons and 7px over the scope segments, both of
+       which are controls, so a centred overlay would take clicks from
+       them. The row grows instead, from 21px to 44, which is 23px of
+       band at the narrow steps only. The star itself does not change:
+       the glyph is a 17.5 by 14 svg and the button pads around it.
+
+       The WIDTH stays 17.5. Five adjacent stars cannot each be 44 wide
+       without either overlapping (and then a tap sets the wrong score,
+       which is a data-loss shape, not a usability one) or making the
+       control 220px on a 390px screen. Height is the axis that can be
+       fixed without changing what the control is. */
+    .refract-sr-quality .rating-stars .btn {
+        min-height: 44px;
+    }
 }
 
 /* ── 768: two tracks, and fewer cells ───────────────────────────── */

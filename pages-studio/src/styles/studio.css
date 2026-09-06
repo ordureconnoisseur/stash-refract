@@ -687,10 +687,18 @@
     text-decoration: none;
 }
 
+/* The eyebrow, and there is only one of it.
+
+   This was `--fs-xs` at 500 with `--track-label`, beside tile labels and
+   scope labels at 600 with `--track-eyebrow`, doing the same job in the
+   same band: one label over one value. Two weights at one size is not a
+   level (3.5 rule 3), it is a size doing two jobs, and it took the
+   band's size/weight pairs to eight. The rule above this file already
+   claimed "one eyebrow in this band, not two"; now it is true. */
 .refract-sr-kin-name {
     font-size: var(--fs-xs);
-    font-weight: 500;
-    letter-spacing: var(--track-label);
+    font-weight: 600;
+    letter-spacing: var(--track-eyebrow);
     line-height: 1.5;
     text-transform: uppercase;
     color: var(--text-muted);
