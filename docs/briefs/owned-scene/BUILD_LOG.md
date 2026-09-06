@@ -497,10 +497,17 @@ it, which is what ships today.
    mode resets on `scene.id`, so moving through a queue brings the owned
    panel back; staying on the same scene after Save or Cancel leaves
    Stash's panel. Same accepted cost as the performer page.
-5. **The activity badge on the History tab is still refract.js's.** It is
-   additive, it survives our reconciliation, and it works; owning it
-   would mean rebuilding a control that is not broken. If it is ever
-   gated, it has to be rebuilt in the same commit.
+5. **The activity badge on the History tab is gone.** It was refract.js's
+   and this log asked that a lane which ever gated it rebuild it in the
+   same commit. The polish-1 lane removed it outright instead, which
+   answers that ask without a rebuild: the regression fix put the play
+   counter back in the toolbar, so the badge was repeating a number
+   already on screen a few pixels away, and neither the theme's panel nor
+   this one draws it now. Measured on the deployed build at 1440 with the
+   node taken out of the document: the panel box unchanged at
+   20/89.75/385/790, the tab strip 37 to 36.8 tall (the badge was the
+   only thing stretching it), one node fewer, no new console error and no
+   horizontal overflow.
 6. **Two contrast rows are below 3:1 in light mode and both are the
    theme's**: the count value at 2.83 and the tier chip label at 3.22.
    They read identically on the patched panel and belong to `07` and

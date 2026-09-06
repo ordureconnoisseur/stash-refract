@@ -200,7 +200,6 @@ own.
 | `initOperationMenuOverlay` | replaces Bootstrap's dropdown with the theme's centred menu | `#operation-menu` inside `div.dropdown` |
 | `initRatingInputSelectAll` | select-all and validation on the decimal rating field | `.rating-number input` |
 | `initTabScrollChevrons` | wheel-to-horizontal on the tab strip | `.scene-tabs .nav-tabs` |
-| `stSceneActivityBadge` | the play and O counts as a badge on the History tab | `.nav-link` containing "history" |
 | `injectMarkerSeeAllButton` | a "See All" deep link in the markers panel | Stash's own markers panel, composed unchanged |
 | `tagFilledRatings`, `stAdvCriterionStars`, `stAdvCriteriaOverflow` | tier classes and the Advanced Rating criteria panel | the rating control and the plugin's own panel |
 | `injectScenePlayerOverlay`, `initVideoIdleHide` | the player's centre controls and idle fade | the player, which is not ours at all |
@@ -214,15 +213,17 @@ The lane's dev plugin ships the bundle only; `refract.js` is deployed by
 the overseer. So every measurement in the build log was taken with the
 gates in the tree but NOT in the running theme, which is the honest worst
 case and worth stating: the panel is correct with the theme's injectors
-still running against it. Two of them find our nodes:
+still running against it. One of them finds our nodes:
 
 - `stRatingTierChip` finds `:scope > .st-tier-chip` already present,
   derives the same label and value from the same rating, and writes
   nothing. Its click listener is attached only when it CREATES the chip,
   so ours stays the only handler.
-- `stSceneActivityBadge` appends a badge to a `.nav-link` whose React
-  children never change, which is the same contract that keeps Advanced
-  Rating's trigger alive in the rating group.
+
+`stSceneActivityBadge` used to be the second. It was removed from the
+theme in the polish-1 lane: the regression fix put the play counter back
+in the toolbar, so the badge repeated a number the panel already showed.
+Neither page draws it now, so there is nothing to rebuild.
 
 Everything else in 3a fails its first `querySelector` and returns,
 because the owned panel renders none of the markup they look for.

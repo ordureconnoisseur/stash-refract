@@ -90,14 +90,12 @@ body.stash-liquid-glass :is(
     .adv-rating-btn,
 
     /* scene lane -- read-out: the duplicate checker's spec pills
-       (duration, filesize, resolution, bitrate, codec), the tab count
-       badges and the activity counter. The badges and the counter are
-       counters rather than controls under 6.5, which is why they take
-       the read-out material even though they sit inside things you
-       click. */
+       (duration, filesize, resolution, bitrate, codec) and the tab count
+       badges. The badges are counters rather than controls under 6.5,
+       which is why they take the read-out material even though they sit
+       inside things you click. */
     .refract-dup-spec,
     :where(.nav-tabs .nav-link) .badge,
-    .st-activity,
 
     /* scene lane -- read-out silhouette, control material below: the
        favourite and count buttons, and the tier chip. */
