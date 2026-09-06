@@ -229,6 +229,7 @@ const StudioView: React.FC<{
                 />
                 <ReadoutGrid
                     studio={studio}
+                    wide={scope.wide}
                     extension={<ExtensionSlot customFields={studio.custom_fields} />}
                 />
                 <DetailsRow details={studio.details} />

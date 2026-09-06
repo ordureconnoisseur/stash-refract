@@ -42,6 +42,11 @@
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    /* Items sit at the top of their row rather than stretching to it. A
+       grid item fills its row by default, so below 820 the 44px touch
+       floor on the name row was stretching the mark's box to 44 while
+       the mark itself stayed 30.6 tall. */
+    align-items: start;
     /* 14 vertical and 17.5 horizontal are `.detail-header`'s own padding
        on the patched page; the 1px rim makes the content edge 45.5 at
        1600, which is what everything below aligns to. */

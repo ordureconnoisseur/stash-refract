@@ -51,7 +51,7 @@ function stashIdList(ids: StashId[]): React.ReactNode {
     );
 }
 
-export function buildTiles(studio: StudioData): Tile[] {
+export function buildTiles(studio: StudioData, wide: boolean): Tile[] {
     const t: Tile[] = [];
     const push = (key: string, label: string, value: React.ReactNode, wide?: boolean) => {
         if (value === null || value === undefined || value === "") return;
@@ -80,9 +80,14 @@ export function buildTiles(studio: StudioData): Tile[] {
 
     /* The o count is a resolver over the studio's scenes, never written
        at studio level, so it is a read-out and must not dress as a
-       button (6.5). Stash renders it as one; the theme's own settings
-       already treat it as a figure. */
-    const o = studio.o_counter_all ?? studio.o_counter;
+       button (6.5). Stash renders it as one, and on v0.31.1 often does
+       not render it at all: its condition reads `showAllCounts &&
+       o_counter_all`, and `o_counter_all` is not in that tag's fragment,
+       so with "include sub-studio content" on the figure disappears
+       entirely. Measured on OnlyFans, which has 55 and showed none.
+
+       It follows the scope, like every other count in the band. */
+    const o = wide ? studio.o_counter_all ?? studio.o_counter : studio.o_counter;
     if (o) push("o_counter", "O count", num(o));
 
     if (studio.scene_marker_count) {
@@ -97,13 +102,14 @@ export function buildTiles(studio: StudioData): Tile[] {
 
 export const ReadoutGrid: React.FC<{
     studio: StudioData;
+    wide: boolean;
     /* The extension slot rides INSIDE the plate, as the shipped band
        does: one continuous surface, with the 1px gaps carrying the
        dividers all the way down. A slot below the plate would read as a
        second table. */
     extension?: React.ReactNode;
-}> = ({ studio, extension }) => {
-    const tiles = buildTiles(studio);
+}> = ({ studio, wide, extension }) => {
+    const tiles = buildTiles(studio, wide);
     if (!tiles.length && !extension) return null;
     /* CSS cannot count children, so the balance is computed here and
        handed over as an attribute the stylesheet reads. */

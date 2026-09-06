@@ -40,6 +40,48 @@ import "./styles/cascade.css";
    today and must stay reachable.
 */
 
+/*
+   Opening Stash's edit form.
+
+   The performer lane fires `Mousetrap.trigger("e")`, and on this page
+   that does nothing. Measured: the button clicked, the form never
+   opened, no error. `Studio.tsx` binds `e` to `toggleEditing`, but so
+   does every `Filtered*List` on the page ("edit selected"), Mousetrap
+   keeps ONE handler per key, and the list mounts after the page, so the
+   binding that answers is the list's, which no-ops without a selection.
+   That is equally true on Stash's own page; it is simply not visible
+   there because the button is right beside the keystroke.
+
+   So the door is Stash's own Edit button, which the theme has always
+   preferred anyway: leave the native control where React put it and
+   forward the click to it (P4, and CLAUDE.md's rule about not moving
+   React-managed nodes). It is inside the header this page hides, and
+   `click()` does not care whether an element is painted.
+
+   Mousetrap stays as the fallback for a Stash that renders the row
+   differently.
+*/
+function openStashEdit(): void {
+    try {
+        const btn = document.querySelector(
+            "#studio-page > .detail-header .details-edit .btn.edit"
+        ) as HTMLElement | null;
+        if (btn) {
+            btn.click();
+            return;
+        }
+    } catch {
+        /* fall through */
+    }
+    const mt = mousetrap();
+    if (!mt) return;
+    try {
+        mt.trigger("e");
+    } catch (e) {
+        warnOnce("could not open Stash's edit form", e);
+    }
+}
+
 type PageInsteadArgs = [StudioPageProps, unknown, React.ComponentType<StudioPageProps>];
 
 interface PanelProps {
@@ -77,20 +119,24 @@ const StudioPanelHost: React.FC<
     const owned = useOwned();
     const tabKey = useTabFromPath(props.studio.id);
 
-    const openEdit = useCallback(() => {
-        const mt = mousetrap();
-        if (!mt) return;
-        try {
-            mt.trigger("e");
-        } catch (e) {
-            warnOnce("could not open Stash's edit form", e);
-        }
-    }, []);
+    const openEdit = useCallback(openStashEdit, []);
 
     const stash = <Next {...props} />;
 
+    /* Switched off, this host is Stash's own panel and nothing else.
+
+       It has to be stated rather than left to the portal: `PortalHost`
+       renders null when it is not active, so wrapping the whole return in
+       it deleted Stash's detail group on every studio page whose owner
+       had the switch OFF. Measured before it was noticed: zero
+       `.detail-item` elements anywhere on a page that has a Stash ID to
+       show. The template's rule is that every path which is not ours
+       renders the original, and the disabled path is the one most likely
+       to be forgotten. */
+    if (!owned) return stash;
+
     return (
-        <PortalHost active={owned} bodyClass={OWNED_BODY_CLASS}>
+        <PortalHost active bodyClass={OWNED_BODY_CLASS}>
             <StudioRoute
                 studio={props.studio}
                 tabKey={tabKey}
@@ -113,15 +159,7 @@ const StudioPageOverride: React.FC<
 > = ({ next: Next, studio, tabKey }) => {
     const owned = useOwned();
 
-    const openEdit = useCallback(() => {
-        const mt = mousetrap();
-        if (!mt) return;
-        try {
-            mt.trigger("e");
-        } catch (e) {
-            warnOnce("could not open Stash's edit form", e);
-        }
-    }, []);
+    const openEdit = useCallback(openStashEdit, []);
 
     useEffect(() => {
         if (!owned) return undefined;

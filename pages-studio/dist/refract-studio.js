@@ -461,12 +461,12 @@
       endpointHost(s.endpoint)
     ))));
   }
-  function buildTiles(studio) {
+  function buildTiles(studio, wide) {
     var _a;
     const t = [];
-    const push = (key, label, value, wide) => {
+    const push = (key, label, value, wide2) => {
       if (value === null || value === void 0 || value === "") return;
-      t.push({ key, label, value, wide });
+      t.push({ key, label, value, wide: wide2 });
     };
     if (studio.parent_studio && studio.parent_studio.id) {
       push(
@@ -482,7 +482,7 @@
         )
       );
     }
-    const o = (_a = studio.o_counter_all) != null ? _a : studio.o_counter;
+    const o = wide ? (_a = studio.o_counter_all) != null ? _a : studio.o_counter : studio.o_counter;
     if (o) push("o_counter", "O count", num(o));
     if (studio.scene_marker_count) {
       push("markers", "Markers", num(studio.scene_marker_count));
@@ -491,8 +491,8 @@
     if (ids.length) push("stash_ids", "Stash IDs", stashIdList(ids));
     return t;
   }
-  const ReadoutGrid = ({ studio, extension }) => {
-    const tiles = buildTiles(studio);
+  const ReadoutGrid = ({ studio, wide, extension }) => {
+    const tiles = buildTiles(studio, wide);
     if (!tiles.length && !extension) return null;
     const cols = tiles.length <= 1 ? 1 : Math.min(6, Math.max(2, Math.ceil(tiles.length / 2)));
     return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-grid", "data-refract-cols": cols }, tiles.map((tile) => /* @__PURE__ */ R.createElement(
@@ -919,6 +919,7 @@
       ReadoutGrid,
       {
         studio,
+        wide: scope.wide,
         extension: /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: studio.custom_fields })
       }
     ), /* @__PURE__ */ R.createElement(DetailsRow, { details: studio.details }), /* @__PURE__ */ R.createElement(TagRow, { studio }), /* @__PURE__ */ R.createElement(KinGrid, { studio }), /* @__PURE__ */ R.createElement(ActionBar, { studio, onEdit })), ownTabs ? /* @__PURE__ */ R.createElement(
@@ -931,6 +932,25 @@
       }
     ) : null);
   };
+  function openStashEdit() {
+    try {
+      const btn = document.querySelector(
+        "#studio-page > .detail-header .details-edit .btn.edit"
+      );
+      if (btn) {
+        btn.click();
+        return;
+      }
+    } catch (e) {
+    }
+    const mt = mousetrap();
+    if (!mt) return;
+    try {
+      mt.trigger("e");
+    } catch (e) {
+      warnOnce("could not open Stash's edit form", e);
+    }
+  }
   function useTabFromPath(id) {
     const path = useLocationPath();
     const m = new RegExp("^/studios/" + id + "/([a-z]+)").exec(path || "");
@@ -941,17 +961,10 @@
   const StudioPanelHost = ({ next: Next, ...props }) => {
     const owned = useOwned();
     const tabKey = useTabFromPath(props.studio.id);
-    const openEdit = useCallback(() => {
-      const mt = mousetrap();
-      if (!mt) return;
-      try {
-        mt.trigger("e");
-      } catch (e) {
-        warnOnce("could not open Stash's edit form", e);
-      }
-    }, []);
+    const openEdit = useCallback(openStashEdit, []);
     const stash = /* @__PURE__ */ R.createElement(Next, { ...props });
-    return /* @__PURE__ */ R.createElement(PortalHost, { active: owned, bodyClass: OWNED_BODY_CLASS }, /* @__PURE__ */ R.createElement(
+    if (!owned) return stash;
+    return /* @__PURE__ */ R.createElement(PortalHost, { active: true, bodyClass: OWNED_BODY_CLASS }, /* @__PURE__ */ R.createElement(
       StudioRoute,
       {
         studio: props.studio,
@@ -964,15 +977,7 @@
   };
   const StudioPageOverride = ({ next: Next, studio, tabKey }) => {
     const owned = useOwned();
-    const openEdit = useCallback(() => {
-      const mt = mousetrap();
-      if (!mt) return;
-      try {
-        mt.trigger("e");
-      } catch (e) {
-        warnOnce("could not open Stash's edit form", e);
-      }
-    }, []);
+    const openEdit = useCallback(openStashEdit, []);
     useEffect(() => {
       if (!owned) return void 0;
       try {
