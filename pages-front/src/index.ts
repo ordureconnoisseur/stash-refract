@@ -6,9 +6,11 @@ import {
   budgetReport,
   dropRow,
   loadContinueDefault,
+  loadPluginList,
   makeCarouselRow,
   makeOwnedFront,
   rowGateReason,
+  setPageFacts,
   type RowProps,
 } from './component'
 
@@ -75,7 +77,7 @@ export function register(): void {
     if (!hasGL) log('no WebGL context available; the theme keeps the front page')
 
     const R = react()
-    void loadContinueDefault()
+    setPageFacts(Promise.all([loadContinueDefault(), loadPluginList()]).then(() => undefined))
     /* The registry fills as Stash's lazy chunks load. Nothing here needs it
        at registration time, but asking now turns "the row header is missing"
        into a log line rather than a mystery. */

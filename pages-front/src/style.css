@@ -80,17 +80,22 @@
   border-radius: 50%;
 }
 
-/* The house focus ring (6.6). A canvas card cannot show focus itself, so the
-   rect that IS the control does. */
-.refract-front-hit:focus-visible,
-.refract-front-sub:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.85);
-  outline-offset: 2px;
-}
+/* THE HOUSE FOCUS RING, and it is the house's rather than two literals of
+   this bundle's own. A canvas card cannot show focus itself, so the rect that
+   IS the control does.
 
+   These rules do not currently run: `09_buttons.css` triples the body class
+   to state the ring once for every control in the theme, and the computed
+   outline on a focused card is that rule's `var(--accent-bright)`. They were
+   still a white ring and a pink one waiting for the day the theme's rule
+   moves, and a raw accent literal outside the preset block breaches 3.1 rule
+   1. Same colour, same 2px, same offset as the theme's, so if they ever do
+   run, what appears is the ring the user already knows. */
+.refract-front-hit:focus-visible,
+.refract-front-sub:focus-visible,
 .refract-front-fav:focus-visible {
-  outline: 2px solid rgba(255, 120, 150, 0.9);
-  outline-offset: 1px;
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
 }
 
 /* While a drag is running the cursor says so and text selection stays out of
