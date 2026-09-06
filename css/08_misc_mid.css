@@ -1665,12 +1665,23 @@ body.stash-liquid-glass .tag-card .tag-sub-tags + .tag-parent-tags,
 body.stash-liquid-glass .tag-card .tag-parent-tags + .tag-sub-tags {
     margin-top: 0.15rem;
 }
+/* The count in "Sub-tag of 2 Tags" is the only place the number appears,
+   so it owes the 4.5 reading floor rather than the 3.0 caption one.
+   --accent-bright cannot pay it in light: 3.1 rule 5 puts that token at
+   2.28 to 3.96 there, and sampled on this card against the ground that
+   actually rendered it came back 3.41 and 3.03 on the purple preset.
+   --accent-ink is the token for an accent that is INK, and it resolves
+   to --accent-bright in dark, so this is byte-identical there. */
 body.stash-liquid-glass .tag-card .tag-sub-tags a,
 body.stash-liquid-glass .tag-card .tag-parent-tags a {
-    color: var(--accent-bright) !important;
+    color: var(--accent-ink) !important;
     text-decoration: none;
     transition: color var(--dur-fast) ease;
 }
+/* Dark only. --accent-light is high-key TEXT in dark and a pale FILL
+   tint in light (3.1 rule 5, 1.32 to 1.90:1 there), so the hover state
+   would ship invisible in light while looking correct in dark and
+   correct in the source. Its light partner is in 14_light.css. */
 body.stash-liquid-glass .tag-card .tag-sub-tags a:hover,
 body.stash-liquid-glass .tag-card .tag-parent-tags a:hover {
     color: var(--accent-light) !important;
