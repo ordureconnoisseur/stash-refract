@@ -12509,7 +12509,18 @@
                A pill with no value shows a "-" placeholder and gets the
                `stash-perf-empty` class (CSS dims it). If NONE of the four
                has a real value we skip the strip entirely (see anyStat) so
-               an unrated/blank performer doesn't get a row of empty pills. */
+               an unrated/blank performer doesn't get a row of empty pills.
+
+               THE STRIP RULE, stated once so the other card surfaces can
+               cite it: a pill with no value is drawn dim with a dash, but a
+               strip on which NO pill has a value is not drawn at all. A
+               dash says "this performer has no age"; four dashes say
+               nothing at all, and cost the card a 42px band to say it.
+               `refractFlushFrontFill` applies the same rule a beat later
+               for the query-sourced pills, removing a strip that turned out
+               to hold nothing. The WebGL performer grid (`grid/src/plate.ts`,
+               shared with the home rows in `pages-front/`) follows it too;
+               it drew four dashes until 2026-09-06. */
             var anyStat = false;
 
             /* Rating badge - gated to playing-card mode via CSS. The number
@@ -12871,7 +12882,32 @@
                         }
                         countryWrap = countryLink;
                     }
-                    section.insertBefore(countryWrap, row);
+                    /* `row` is in the chin only when a pill had a value: the
+                       strip is skipped entirely otherwise (see anyStat).
+                       insertBefore with a reference node that is NOT a child
+                       throws NotFoundError, and everything below this line
+                       belongs to the same card build - the name banner, the
+                       first refit, the ResizeObserver, and the hiding of
+                       Stash's own hr and popover row. So one performer with a
+                       country and no rating, age, scenes or o-count lost her
+                       name AND her country, in every card style and whether or
+                       not the Name element was switched off. Measured on
+                       /performers before the fix: Alice Grylls (France, all
+                       four empty) reported banner ABSENT, country ABSENT, in
+                       all nine cells of the matrix.
+
+                       This is the third time this exact error has cost the
+                       theme a subtree; the other two are written up beside
+                       refractPhCard and the edit-mode state bar. The rule is
+                       the same one: append when there is nothing to insert
+                       before. The caption stays above the strip when there is
+                       one, and is the chin's last child when there is not,
+                       which is the same place it would land either way. */
+                    if (row.parentNode === section) {
+                        section.insertBefore(countryWrap, row);
+                    } else {
+                        section.appendChild(countryWrap);
+                    }
                 }
             }
 
