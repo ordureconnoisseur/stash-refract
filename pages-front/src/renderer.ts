@@ -835,14 +835,17 @@ export class PerformerCardHandle extends CardHandle {
     }
   }
 
-  /* Stash gives the heart `hide-not-favorite`, so an unfavourited card shows
-     nothing until it is hovered; a favourited one shows the pink heart all the
-     time and beats it (`refractHeartbeat`, 1.2s). Measured side by side: the
-     grid draws this the other way round, which is right for a list where the
-     heart is the only favourite affordance and wrong here. */
+  /* Stash gives the heart `hide-not-favorite`, and 03_cards.css beats a
+     favourited one, but 16_playing_card.css loads after both and wins with
+     !important in the one layout this renderer draws: the heart is hidden at
+     rest on EVERY card, favourite or not, and appears on hover as the
+     affordance for changing the favourite. The floating particles are the
+     favourite indicator. Measured on the live home rows by the grid-fixes
+     lane (computed opacity 0 at rest, 1 hovered, no animation, on both a
+     favourited and an unfavourited card), so the grid and this page agree. */
   private syncHeart(): void {
     this.heart.texture = this.fav ? this.r.heartOn : this.r.heartOff
-    this.heart.visible = this.fav || this.hovered
+    this.heart.visible = this.hovered
   }
 
   setFav(on: boolean): void {
