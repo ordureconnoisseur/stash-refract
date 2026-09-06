@@ -920,21 +920,9 @@
       }
     }, [mode]);
     const startEdit = useCallback(() => setMode("edit"), []);
-    usePageKeybinds({ e: startEdit }, owning);
     const returnToView = useCallback(() => setMode("view"), []);
     useReturnFromEdit(mode !== "view", returnToView);
-    useEffect(() => {
-      if (!owning) return void 0;
-      const mt = mousetrap();
-      if (!mt) return void 0;
-      mt.bind("e", startEdit);
-      return () => {
-        try {
-          mt.unbind("e");
-        } catch (e) {
-        }
-      };
-    }, [owning, startEdit]);
+    usePageKeybinds({ e: startEdit }, owning);
     const fallback = /* @__PURE__ */ R.createElement(Next, { group, tabKey });
     if (!owning) return fallback;
     return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(GroupView, { group, tabKey, baseUrl, onEdit: startEdit }));
