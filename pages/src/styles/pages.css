@@ -2,45 +2,390 @@
    Refract's owned pages.
 
    This sheet styles only markup this bundle renders, under class names
-   nothing else in the theme uses, so it has no cascade to beat and every
-   selector is one rule (DESIGN_SYSTEM 7.20). Tokens come from
-   01_tokens.css on body.stash-liquid-glass; light mode flips them for
-   free, so nothing here writes a colour literal.
+   nothing else in the theme uses, so it has no cascade to beat: one rule
+   per selector, no !important, no specificity doubling. That is the
+   whole point of owning the page rather than patching it. The 2,455-line
+   band block in 08_misc_mid.css exists because every rule there had to
+   out-argue Stash's .detail-header and a Bootstrap column; none of that
+   applies here.
+
+   Tokens come from 01_tokens.css on body.stash-liquid-glass, so light
+   mode and the eight accents flip for free and nothing below writes a
+   colour literal. Every number that reproduces the 1.24 band is the one
+   measured off the live patched page at 1600x1000 on 2026-09-06.
 */
 
+/* ── The page ──────────────────────────────────────────────────── */
+
+/* The route's content edge is 27px from the viewport: the page gutter's
+   12 plus the 15 Bootstrap's row contributes on every other detail page,
+   which is where the tab strip below still sits. Padding, not margin, so
+   nothing can push past 100%. */
 .refract-pr {
-    padding: 0 0 1.5rem 0;
+    padding: 0 15px;
+    min-width: 0;
 }
 
-.refract-pr-marker {
+/* ── The band ──────────────────────────────────────────────────── */
+
+/* Two columns: the card, then everything that says who this is. The
+   card column is a fixed track so the picture is the same size on every
+   performer; the head takes the rest. */
+.refract-pr-band {
+    position: relative;
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    /* 27, not the 42 the patched band's `gap: 3rem` reads as: the head
+       there sits inside a Bootstrap row that takes 15 back off each
+       side. Same for the 16.5 on the right against 31.5 on the left.
+       Both numbers are measured off the shipped band and reproduced so
+       this page and that one are the same page; both are Bootstrap's
+       arithmetic rather than anyone's decision, and retiring them is a
+       change to make on both at once, not silently on one. The 2.25rem
+       on the left IS a decision: the card's rotation pushes its rendered
+       corner past where the layout thinks the edge is. */
+    column-gap: 27px;
+    align-items: start;
+    padding: 0 16.5px 1.4rem 2.25rem;
+    border-radius: var(--radius);
+    min-height: 480px;
+}
+
+/* The blur wants clipping and the card wants to overhang, and one
+   element cannot do both. This layer clips; the band stays visible. */
+.refract-pr-fill {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: var(--radius);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+/* A background-image blur, not a backdrop-filter: one raster for the
+   band rather than a compositor layer that recomposites with everything
+   moving over it. */
+.refract-pr-blur {
+    position: absolute;
+    inset: -60px;
+    background-image: var(--refract-pr-shot, none);
+    background-size: cover;
+    background-position: 50% 30%;
+    filter: blur(52px) saturate(118%);
+    transform: scale(1.14);
+}
+
+/* No photograph, or a performer with none: the band still needs a
+   floor, and an unpainted one shows the page through it. */
+.refract-pr-fill:not([data-shot]) .refract-pr-blur {
+    background: linear-gradient(125deg, var(--fill-4) 0%, var(--fill-2) 60%, transparent 100%);
+    filter: none;
+    transform: none;
+}
+
+/* The top stop decides whether the band is readable: the name, the
+   action row and the standing figures all sit up there on the blurred
+   photograph, and a pale sunlit portrait puts them under the floor
+   without it. The stops are the band's measured ones. */
+.refract-pr-veil {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        0deg,
+        var(--bg-0) 1%,
+        rgba(10, 10, 10, 0.82) 46%,
+        rgba(10, 10, 10, 0.62) 100%
+    );
+}
+
+/* ── The card slot ─────────────────────────────────────────────── */
+
+.refract-pr-card {
+    position: relative;
+    z-index: 2;
+    margin-top: 46px;
+    min-width: 0;
+}
+
+/* Stash's card sizes itself from the width it is handed, and the slot
+   is the track. Nothing here restyles the card: every card rule in the
+   theme already applies to it, which is why it is Stash's card. */
+.refract-pr-card .performer-card {
+    margin: 0;
+}
+
+/* ── The head ──────────────────────────────────────────────────── */
+
+/* Sections down the page, and a top line that holds three things side
+   by side. Grid rather than a stack because the name, the icons beside
+   it and the action row share one line and none of them may wrap under
+   the others. */
+.refract-pr-head {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    align-content: start;
+    align-items: start;
+    column-gap: var(--gap-lg);
+    padding-top: 1.6rem;
+    min-width: 0;
+}
+
+/* The section step. Every row takes it above; the name is the first row
+   and takes none, so a performer with no aliases contributes no gap
+   rather than an empty track collecting one on each side. */
+.refract-pr-head > * {
+    margin-top: calc(var(--gap-xl) * 1.5);
+}
+
+.refract-pr-title {
+    grid-row: 1;
+    grid-column: 1 / 3;
     display: flex;
     align-items: center;
-    gap: var(--gap-lg, 0.75rem);
-    flex-wrap: wrap;
-    margin: 2rem 0;
-    padding: 1rem 1.25rem;
-    background: var(--glass-bg-strong);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-lg);
-    backdrop-filter: var(--glass-blur-md);
+    gap: var(--gap-lg);
+    margin: 0;
+    min-width: 0;
 }
 
-.refract-pr-marker-flag {
-    font-size: var(--fs-xs);
-    font-weight: 700;
-    letter-spacing: var(--track-eyebrow);
-    text-transform: uppercase;
-    color: var(--accent-ink, var(--accent));
-}
-
-.refract-pr-marker-name {
-    font-size: var(--fs-xl);
+/* The page has to say whose page it is, in plain text, in the page's own
+   voice. The card carries the name too, but as artwork: display face,
+   neon, inside the object. These do different jobs, which is what stops
+   two names on one screen reading as a mistake. */
+.refract-pr-name {
+    display: block;
+    font-size: var(--fs-2xl);
     font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.refract-pr-disambiguation {
+    flex: none;
+    font-size: var(--fs-lg);
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+/* The icons sit inside an h2 set at 28px, and an inline control on a
+   28px line box is 33.6px tall whatever height the button itself takes.
+   Resetting the type here puts the row back on its own controls. */
+.refract-pr-name-icons {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-2xs);
+    flex: none;
+    font-size: var(--fs-body);
+    font-weight: 400;
+    line-height: 1;
+}
+
+.refract-pr-name-icons .external-links-button {
+    display: flex;
+    align-items: center;
+}
+
+/* Four brand hues beside the name would be a second palette competing
+   with the accent. They sit at the muted step and take their own colour
+   back on hover, which is when the colour is doing something. */
+.refract-pr-icon-btn,
+.refract-pr-name-icons .btn,
+.refract-pr-name-icons .dropdown-toggle {
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--fill-3);
+    color: var(--text-muted);
+    transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.refract-pr-icon-btn:hover,
+.refract-pr-name-icons .btn:hover,
+.refract-pr-name-icons .dropdown-toggle:hover {
+    background: var(--fill-4);
     color: var(--text);
 }
 
-.refract-pr-marker-meta {
+.refract-pr-name-icons svg {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+/* The favourite heart keeps its own colour: it is state, not a brand. */
+.refract-pr-favourite.is-on {
+    color: var(--accent-ink);
+}
+
+.refract-pr-icon-btn:focus-visible,
+.refract-pr-action-row .btn:focus-visible,
+.refract-pr-alias-more:focus-visible {
+    outline: none;
+    border-color: var(--accent-glow);
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+
+/* ── The action row ────────────────────────────────────────────── */
+
+/* Row 1's other occupant, so it takes no section step of its own. */
+.refract-pr-actions {
+    grid-row: 1;
+    grid-column: 4;
+    justify-self: end;
+    margin-top: 0;
+    min-width: 0;
+}
+
+/* The 0.85rem is Stash's own `.details-edit` padding, which the patched
+   band inherits and never removes, and it is what puts the buttons 11.9px
+   below the name and the whole column below them 10.5px down the band.
+   Reproduced here so the two pages are the same page. Measured without
+   it, the buttons centre on the name exactly and the column rises 10.5;
+   that is the better composition and it is a change for both pages in
+   one deliberate pass, not a difference this migration introduces on its
+   own. Logged in the build log. */
+.refract-pr-action-row {
+    padding-top: 0.85rem;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--gap-sm);
+}
+
+.refract-pr-action-row .btn {
+    height: 2rem;
+    padding: 0 0.7rem;
+    font-size: var(--fs-base);
+    border-radius: var(--radius-sm);
+    white-space: nowrap;
+}
+
+/* The primary buttons own their ground. --accent-tint is a glaze, and
+   the thing behind it here is a photograph under a veil, so a button
+   painted only in accent takes its contrast from whatever the portrait
+   happens to be. A half-black base carries the accent over it, and the
+   ink then measures the same on every performer. */
+.refract-pr-action-row .btn-primary {
+    background:
+        linear-gradient(rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.16)),
+        rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--accent-glow);
+    color: var(--accent-bright);
+    font-weight: 600;
+}
+
+.refract-pr-action-row .btn-primary:hover {
+    background:
+        linear-gradient(rgba(var(--accent-rgb), 0.26), rgba(var(--accent-rgb), 0.26)),
+        rgba(0, 0, 0, 0.5);
+    color: var(--text);
+}
+
+.refract-pr-action-row .btn-secondary {
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--glass-border);
+    color: var(--text);
+}
+
+.refract-pr-action-row .btn-secondary:hover {
+    background: rgba(0, 0, 0, 0.62);
+    border-color: var(--glass-border-bright);
+}
+
+/* Quiet danger, inline, in a context whose contract is changing things
+   (DESIGN_SYSTEM 6.5). Never primary weight. */
+.refract-pr-delete {
+    background:
+        linear-gradient(rgba(var(--danger-rgb), 0.16), rgba(var(--danger-rgb), 0.16)),
+        rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(var(--danger-rgb), 0.4);
+    color: var(--danger-light);
+}
+
+.refract-pr-delete:hover {
+    background:
+        linear-gradient(rgba(var(--danger-rgb), 0.26), rgba(var(--danger-rgb), 0.26)),
+        rgba(0, 0, 0, 0.5);
+    border-color: rgba(var(--danger-rgb), 0.6);
+}
+
+.refract-pr-action-row .btn:disabled {
+    opacity: 0.45;
+}
+
+/* ── Aliases ───────────────────────────────────────────────────── */
+
+/* A list of unknown length gets a budget from the layout, not from the
+   content: one chip row, and a control that un-clips it. */
+.refract-pr-alias {
+    grid-row: 2;
+    grid-column: 1 / 4;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--gap-sm);
+    min-width: 0;
+}
+
+.refract-pr-alias-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-sm);
+    min-width: 0;
+    /* A chip is 3px padding + 16.24px line + 3px + 2px rim = 24.24, so
+       the window has to clear that or every name loses its bottom rim
+       to the clip. */
+    max-height: 1.75rem;
+    overflow: hidden;
+}
+
+.refract-pr-alias.is-open .refract-pr-alias-list {
+    max-height: none;
+}
+
+/* The house chip, as 10_pills_badges draws it: a fixed 24px box with the
+   line centred inside it rather than leading doing the centring, which
+   is the one shape that survives a font whose descent is 3px at this
+   size (DESIGN_SYSTEM 6.7). */
+.refract-pr-alias-chip {
+    display: flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
     font-size: var(--fs-sm);
-    color: var(--text-muted);
+    font-weight: 500;
+    color: var(--text);
+    background: var(--fill-3);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+}
+
+/* The run clips; the control that un-clips it does not. On the first
+   row, not centred against the block: expanded to two rows, a centred
+   control floats between them and belongs to neither. */
+.refract-pr-alias-more {
+    flex: none;
+    align-self: flex-start;
+    margin-top: 1px;
+    padding: 3px 6px;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--accent-ink);
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
 }

@@ -125,3 +125,86 @@ the header portrait is not what that click does any more. Reachability
 (P6) is answered separately in phase 1.
 
 Commit: see below.
+
+---
+
+## Phase 1: the band
+
+**What shipped.** The band, from `props.performer` alone: no query of its
+own, because every field it reads is already in the fragment Stash hands
+the page.
+
+- **The header card IS the grid card.** `PluginApi.components.PerformerCard`
+  renders inside our slot, so the tier frame, the playing-card layout, the
+  name banner and gender glyph, the tier ribbon, the neon stat strip, the
+  country chip, the Ascension rank badge, the tilt and every
+  `refract-pc-hide-*` body class apply to it by construction rather than by
+  a second implementation kept in step. Nothing in the owned stylesheet
+  restyles it. `cardWidth` is measured off the slot with a ResizeObserver,
+  because the slot is a grid track that changes at every breakpoint and
+  `GridCard` takes a number, not a length.
+- Backdrop: the portrait as a blurred `background-image` under the band's
+  measured veil stops, not a `backdrop-filter`. One raster instead of a
+  compositor layer that recomposites with everything moving over it.
+- Head: the name, disambiguation, favourite, `ExternalLinkButtons`
+  (Stash's, so the theme's brand-glow rules keep applying), the action
+  row, and alias chips with a one-row budget and an "all N" disclosure.
+- Favourite and Delete go through `StashService`'s own hooks, never raw
+  XHR, so Apollo's cache updates and the props we render from re-render.
+  Neither was clicked on a real performer during measurement.
+
+**P6, and the three controls that would have been lost.** Merge, Submit
+draft and Set image live in Stash's `DetailsEditNavbar`, which is not an
+exported component and which the owned page does not render. Rather than
+reimplement three dialogs, the action row carries **More actions**: it
+hands the page back to Stash's component in VIEW mode, where all three
+are one click away. Edit is the same door with `Mousetrap.trigger("e")`
+after it. So the mode is now three-valued: `view` (ours), `edit` (Stash's,
+told to open its form), `stash` (Stash's, as it is).
+
+**Measured, 265, 1600x1000, dark, patched against owned.** Landmarks
+measured the same way on both pages, `[x y w h]`:
+
+| Landmark | Patched | Owned | Delta |
+|---|---|---|---|
+| `#performer-page` | 12, 76.8, 1576 | 12, 76.8, 1576 | 0 0 0 |
+| band | 27, 76.8, 1546 | 27, 76.8, 1546 | 0 0 0 |
+| card | 58.5, 122.8, 340, 510 | 58.5, 122.8, 340, 509 | 0 0 0 **-1.0 h** |
+| head | 425.5, 76.8, 1131 | 425.5, 76.8, 1131 | 0 0 0 |
+| title | 425.5, 99.1, h 29.4 | 425.5, 99.1, h 29.4 | 0 0 0 |
+| name | 425.5, 99.1, 121.8, 29.4 | identical | 0 0 0 0 |
+| name icons | 557.8, 100.5, h 26.6 | 557.8, 100.5, h 26.6 | 0 0, w -3.5 |
+| Edit button | y 111, 44.2 x 28 | y 111, 44.2 x 28 | 0 0 0 0 |
+| alias row | 425.5, 160, h 24.5 | 425.5, 160, h 24 | 0 0, h -0.5 |
+| alias chip | 425.5, 160, 55, 24 | 425.5, 160, 55, 24 | 0 0 0 0 |
+
+Zero console errors, zero uncaught, no horizontal overflow. Node count
+under `#performer-page`: **124 owned against 628 patched** with the band
+alone (the tabs and their panel are the rest of the patched figure and
+arrive in phase 3); document total 498 against 995.
+
+Deltas that are content, not geometry: the action row is 283.5px wide
+against 621.2, because it carries four controls where Stash's carries
+seven, and the alias track is correspondingly 337.7px wider. The name-icon
+cluster is 3.5px narrower: the patched cluster measures a 7px gap where
+its own rule says `--gap-2xs` (3.5), which is a live instance of
+DESIGN_SYSTEM 7.20 on the patched page. The owned page follows the rule as
+written.
+
+**Two numbers reproduced deliberately, both Bootstrap's arithmetic rather
+than anyone's decision.** Recorded here so neither is mistaken for a
+design later:
+
+1. The head's gap from the card is 27px, not the 42 that
+   `.detail-container { gap: 3rem }` reads as, and its right inset is 16.5
+   against 31.5 on the left. The patched head sits in a Bootstrap row that
+   takes 15px back off each side.
+2. The action row carries `padding-top: 0.85rem`, which is Stash's own
+   `.details-edit` padding. It puts the buttons 11.9px below the name and
+   the whole right column 10.5px down the band. Measured without it, the
+   buttons centre on the name exactly and the column rises 10.5px, which
+   is the better composition. Retiring it is a change for both pages in
+   one deliberate pass, not a difference this migration introduces on its
+   own.
+
+Screenshot: `shots/p1-band-265-1600-dark.png`.

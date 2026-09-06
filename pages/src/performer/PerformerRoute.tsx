@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { ActionBar } from "./ActionBar";
+import { Band } from "./Band";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { announceOnce, haveComponents, mousetrap } from "../plugin-api";
 import { ownPerformerPageEnabled } from "../settings";
@@ -27,7 +29,13 @@ export const REQUIRED_COMPONENTS = [
 
 export const OWNED_BODY_CLASS = "refract-owned-performer";
 
-type Mode = "view" | "edit";
+/*
+   view    ours.
+   edit    Stash's page, told to open its edit form.
+   stash   Stash's page, as it is: the door to Merge, Submit draft and
+           Set image, which live in Stash's own action row.
+*/
+type Mode = "view" | "edit" | "stash";
 
 export interface RouteProps extends PerformerPageProps {
     /* Stash's own PerformerPage. Rendered as an ELEMENT, never called
@@ -79,6 +87,7 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
     }, [mode]);
 
     const startEdit = useCallback(() => setMode("edit"), []);
+    const handOver = useCallback(() => setMode("stash"), []);
 
     useEffect(() => {
         if (!owning) return undefined;
@@ -100,30 +109,42 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
 
     return (
         <RefractErrorBoundary fallback={fallback} onTrip={() => setHandedBack(true)}>
-            <PerformerView performer={performer} tabKey={tabKey} onEdit={startEdit} />
+            <PerformerView
+                performer={performer}
+                tabKey={tabKey}
+                onEdit={startEdit}
+                onHandOver={handOver}
+            />
         </RefractErrorBoundary>
     );
 };
 
-/* Phase 0: proof that the override mounts, that the props arrive, and
-   that the hand-over to Stash's edit form works. The band, the read-out
-   grid and the tabs land in the phases after this one. */
+/* The id is kept: advanced-rating's urlPattern, Ascension's button gate
+   and the theme's own #performer-page-scoped rules all key on the route
+   and this id, not on Stash's inner class names. */
 const PerformerView: React.FC<
-    PerformerPageProps & { onEdit: () => void }
-> = ({ performer, tabKey, onEdit }) => {
+    PerformerPageProps & { onEdit: () => void; onHandOver: () => void }
+> = ({ performer, onEdit, onHandOver }) => {
+    useEffect(() => {
+        const was = document.title;
+        document.title = performer.name;
+        return () => {
+            document.title = was;
+        };
+    }, [performer.name]);
+
     return (
-        <div id="performer-page" className="refract-pr refract-pr-scaffold">
-            <div className="refract-pr-marker">
-                <span className="refract-pr-marker-flag">Refract owns this page</span>
-                <span className="refract-pr-marker-name">{performer.name}</span>
-                <span className="refract-pr-marker-meta">
-                    id {performer.id} &middot; tab {tabKey || "default"} &middot;{" "}
-                    {performer.scene_count ?? 0} scenes
-                </span>
-                <button type="button" className="btn btn-secondary" onClick={onEdit}>
-                    Edit
-                </button>
-            </div>
+        <div id="performer-page" className="refract-pr">
+            <Band
+                performer={performer}
+                actions={
+                    <ActionBar
+                        performer={performer}
+                        onEdit={onEdit}
+                        onHandOver={onHandOver}
+                    />
+                }
+            />
         </div>
     );
 };
