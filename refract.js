@@ -3307,7 +3307,7 @@
                             rowId: "plugin-refract-webgl-entity-grids",
                             toggleId: "refract-webgl-entity-grids-toggle",
                             label: "Studio, tag, group, gallery and image lists",
-                            help: "Draw those five lists in one piece instead of a card at a time. Same cards, same toolbar, same filters. The count row under each card is drawn but is not clickable yet. Takes effect the next time one of those lists loads.",
+                            help: "Draws these five lists in one piece so they scroll smoothly on a big library. Everything works as before except the hover lists behind a card's counts, which do not appear yet. Takes effect the next time one of those lists loads.",
                             checked: webglEntityOn,
                             onChange: toggleWebglEntityGrids
                         })

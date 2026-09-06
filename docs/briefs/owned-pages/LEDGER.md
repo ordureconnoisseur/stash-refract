@@ -36,9 +36,17 @@ when closed, not struck through.
 - **Rig additions from the reviewers** (PROBE_HOVER, PROBE_MEDIA,
   autoplay, `Storage.prototype` seeding, the two-dev-plugin recipe) to
   fold into `tools/measure/` so the next round does not rediscover them.
-- **`grid-entities` partial-row centring**: mirror `rowOriginX` from
-  `grid/src/layout.ts` (sent to the entitygrids-fixes lane; confirm on
-  merge).
+- **Entity grid thumbnails are softer than the DOM's** (sharpness 0.85
+  to 0.94 of the DOM's on tag, gallery and image cards after baking at
+  2x; the remainder is GPU minification). The only thing that closes it
+  is a Catmull-Rom resample at about 62ms per thumbnail. Reported, not
+  shipped. Raised by the entitygrids-fixes lane.
+- **Hover popovers behind a card's counts** are absent on every canvas
+  grid (performers, scenes, the five entity types). Listed in the
+  settings copy and the console; a build item for a later round.
+- **Gallery and group rating banners on the entity grid** draw without a
+  measured treatment because no rated instance of either exists on this
+  library; log the subject and read one from a fixture that has them.
 - **Performer and entity grid canvases are the viewport's height**, so
   tier halos are clipped above the first row the way the scene grid's
   were (fixed there with a 60px vertical bleed, scenegrid-fixes F4).
