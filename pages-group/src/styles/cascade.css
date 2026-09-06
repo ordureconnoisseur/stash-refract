@@ -1,0 +1,122 @@
+/*
+   The places the owned group page does have a cascade to beat.
+
+   Owning the markup removes the specificity fight almost everywhere, and
+   the rest of this bundle's CSS is one plain rule per selector. These are
+   the exceptions, and each is here because the element is one the theme
+   or Bootstrap already claims BY NAME rather than markup this page
+   invented:
+
+   - `.btn` is Bootstrap's, and the theme's button recipe is `!important`
+     throughout. A rule pitched below it loses silently, which is what
+     the owned performer page measured: the action row's own ground never
+     applied and the buttons took the accent tint straight over the
+     cover art.
+   - `a` inside the record is a link, and the theme pegs every link to
+     `--bs-link-color`, which is a white it does not flip in light mode.
+   - Stash's `LightboxLink` wraps its child in a react-bootstrap
+     `Button variant="link"`, so the sleeve is inside a `.btn` that
+     arrives with the theme's own button padding, ground and rim. It has
+     to be given none of them, or the cover sits in a button.
+
+   So these carry `!important` deliberately, and only on the declarations
+   that actually lost, with the reason written above them. Loaded last of
+   the three sheets.
+*/
+
+/* The sleeve is a picture, not a control, even though Stash's lightbox
+   wrapper is a button. Everything the theme paints on a `.btn` comes off
+   and the plate keeps its own shape. Focus is the exception and stays,
+   because the wrapper IS the thing you tab to. */
+#group-page .refract-gr-sleeve .btn {
+    display: block !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: var(--radius-sm) !important;
+    background: none !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+            backdrop-filter: none !important;
+    line-height: 0 !important;
+    cursor: zoom-in;
+}
+
+#group-page .refract-gr-sleeve .btn:focus-visible {
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15) !important;
+}
+
+/* The buttons own their ground. `--accent-tint` is a glaze, and what is
+   behind it here is a cover under a veil, so a button painted only in
+   accent takes its contrast from whatever the artwork happens to be. A
+   half-black base carries the accent as a glaze over it and the ink then
+   measures the same on every group. */
+#group-page .refract-gr-action-row .btn-primary {
+    background:
+        linear-gradient(rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.16)),
+        rgba(0, 0, 0, 0.5) !important;
+    border-color: var(--accent-glow) !important;
+    color: var(--accent-bright) !important;
+}
+
+#group-page .refract-gr-action-row .btn-primary:hover {
+    background:
+        linear-gradient(rgba(var(--accent-rgb), 0.26), rgba(var(--accent-rgb), 0.26)),
+        rgba(0, 0, 0, 0.5) !important;
+    color: var(--text) !important;
+}
+
+/* Quiet danger, inline, in a context whose contract is changing things
+   (DESIGN_SYSTEM 6.5). Never primary weight. */
+#group-page .refract-gr-action-row .refract-gr-delete {
+    background:
+        linear-gradient(rgba(var(--danger-rgb), 0.16), rgba(var(--danger-rgb), 0.16)),
+        rgba(0, 0, 0, 0.5) !important;
+    border: 1px solid rgba(var(--danger-rgb), 0.4) !important;
+    color: var(--danger-light) !important;
+}
+
+#group-page .refract-gr-action-row .refract-gr-delete:hover {
+    background:
+        linear-gradient(rgba(var(--danger-rgb), 0.26), rgba(var(--danger-rgb), 0.26)),
+        rgba(0, 0, 0, 0.5) !important;
+    border-color: rgba(var(--danger-rgb), 0.6) !important;
+}
+
+/* Every link in the record: the studio, the director, the parent
+   release. They are `a` elements, so they inherit the theme's link
+   colour, which is a white that light mode does not flip. */
+#group-page .refract-gr-link {
+    color: var(--accent-ink) !important;
+    text-decoration: none;
+}
+
+#group-page .refract-gr-link:hover {
+    color: var(--accent-bright) !important;
+    text-decoration: underline;
+}
+
+/* -- Light ------------------------------------------------------- */
+
+/* The half-black base is the right argument with the wrong sign in light
+   mode: the same reasoning wants a half-WHITE base, with the accent and
+   danger tokens as ink over it. */
+body.refract-light #group-page .refract-gr-action-row .btn-primary,
+body.refract-light #group-page .refract-gr-action-row .refract-gr-delete {
+    background: rgba(255, 255, 255, 0.78) !important;
+}
+
+body.refract-light #group-page .refract-gr-action-row .btn-primary:hover,
+body.refract-light #group-page .refract-gr-action-row .refract-gr-delete:hover {
+    background: rgba(255, 255, 255, 0.92) !important;
+}
+
+body.refract-light #group-page .refract-gr-action-row .btn-primary,
+body.refract-light #group-page .refract-gr-action-row .btn-primary:hover {
+    color: var(--accent-ink) !important;
+}
+
+body.refract-light #group-page .refract-gr-action-row .refract-gr-delete {
+    color: var(--danger-ink, var(--danger)) !important;
+}

@@ -46,3 +46,6 @@ pages-scene/node_modules/
 # Owned tag page bundle: dependencies only. pages-tag/dist IS committed,
 # for the same reason pages/dist is.
 pages-tag/node_modules/
+
+# The owned GROUP page bundle, same rule: dist committed, dependencies not.
+pages-group/node_modules/

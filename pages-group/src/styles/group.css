@@ -1,0 +1,691 @@
+/*
+   Refract's owned group page.
+
+   This sheet styles only markup this bundle renders, under class names
+   nothing else in the theme uses, so it has no cascade to beat: one rule
+   per selector, no !important, no specificity doubling. That is the
+   whole point of owning the page rather than patching it. The group
+   block in 18_entity_pages.css exists because every rule there has to
+   out-argue Stash's `.detail-header`, a float and a Bootstrap column;
+   none of that applies here.
+
+   Tokens come from 01_tokens.css on body.stash-liquid-glass, so light
+   mode and the eight accents flip for free and nothing below writes a
+   colour literal. The numbers that reproduce the theme's own steps are
+   the ones measured off the live patched page at 1600x1000 on a fixture
+   group with both covers, eighteen scenes and a full record.
+*/
+
+/* -- The page ---------------------------------------------------- */
+
+/* The route's content edge is 27px from the viewport: the page gutter's
+   12 plus the 15 Bootstrap contributes on every other detail page,
+   which is where the tab strip below still sits. Padding, not margin, so
+   nothing can push past 100%. */
+.refract-gr {
+    padding: 0 15px;
+    min-width: 0;
+}
+
+/* -- The band ---------------------------------------------------- */
+
+/* Two columns: the sleeve, then everything that says what this release
+   is. The sleeve column is a fixed track so the cover is the same size
+   on every group; the head takes the rest. */
+.refract-gr-band {
+    position: relative;
+    display: grid;
+    /* One column by default and two when there is a cover, rather than
+       the reverse: a group with no artwork is common (Stash creates one
+       with a placeholder) and a fixed sleeve track on that page is a
+       260px hole with the name crushed beside it. The attribute is the
+       component's answer to "is there a picture", which is the same
+       question that decides whether the band has a ground at all. */
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 2.25rem;
+    align-items: start;
+    /* One inset, on all four sides. The performer band's asymmetric
+       31.5 / 16.5 is Bootstrap's arithmetic reproduced deliberately so
+       that page and the patched one stay the same page; this page has no
+       Bootstrap row inside it to inherit from, so it takes the even
+       1.25rem the performer band itself settles on below its wide step,
+       where its own comment says an even inset is what reads as a plate. */
+    padding: 1.25rem;
+    border-radius: var(--radius);
+    min-width: 0;
+}
+
+.refract-gr-band[data-refract-sleeve] {
+    grid-template-columns: 260px minmax(0, 1fr);
+}
+
+/* The blur wants clipping and nothing here wants to overhang, but the
+   layer is still its own element: a border-radius plus overflow on the
+   band itself would clip the flip control's focus ring. */
+.refract-gr-fill {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: var(--radius);
+    overflow: hidden;
+    pointer-events: none;
+}
+
+/* A background-image blur, not a backdrop-filter: one raster for the
+   band rather than a compositor layer that recomposites with everything
+   moving over it. */
+.refract-gr-blur {
+    position: absolute;
+    inset: -60px;
+    background-image: var(--refract-gr-shot, none);
+    background-size: cover;
+    background-position: 50% 35%;
+    filter: blur(52px) saturate(118%);
+    transform: scale(1.14);
+    /* The one place this band differs from the performer band's ground,
+       and it is the studio band's ruling rather than a preference. A
+       portrait is a face on a mid ground; cover art is DESIGNED to
+       shout, and it is regularly a saturated flat colour, so the veil
+       alone leaves the band louder than the scene grid it introduces,
+       which is P1 backwards. The image tints the floor rather than
+       being the floor. Measured on the fixture's saturated sleeve: the
+       band's modal ground goes from (49,22,19) to a quieter warm
+       neutral, with every text ratio still clearing its floor. */
+    opacity: 0.55;
+}
+
+/* No cover, or a cover Stash could not find: the band still needs a
+   floor, and an unpainted one shows the page through it. Same accent
+   radial the studio band uses when its logo is absent. */
+.refract-gr-fill:not([data-shot]) .refract-gr-blur {
+    background:
+        radial-gradient(58% 76% at 18% 22%, rgba(var(--accent-rgb), 0.10) 0%, rgba(var(--accent-rgb), 0) 68%),
+        linear-gradient(125deg, var(--fill-4) 0%, var(--fill-2) 60%, transparent 100%);
+    filter: none;
+    transform: none;
+}
+
+/* The top stop decides whether the band is readable: the name, the
+   action row and the billing figures all sit up there on the blurred
+   cover, and a pale sleeve puts them under the floor without it. Same
+   stops as the performer band and the entity band, so the three read as
+   one surface. */
+.refract-gr-veil {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        0deg,
+        var(--bg-0) 1%,
+        rgba(10, 10, 10, 0.82) 46%,
+        rgba(10, 10, 10, 0.62) 100%
+    );
+}
+
+/* -- The sleeve -------------------------------------------------- */
+
+.refract-gr-sleeve {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--gap-md);
+    min-width: 0;
+}
+
+/* The plate takes a definite WIDTH and the cover fills it at its own
+   ratio. A fixed box would letterbox: group covers here run from a 2:3
+   sleeve front to a 2:1 full wrap, and a border or radius on a box the
+   picture does not fill frames the box rather than the picture
+   (DESIGN_SYSTEM 7.19). Same ruling 18_entity_pages reached for studio
+   logos, applied to a surface that needs it more. */
+.refract-gr-sleeve-plate {
+    position: relative;
+    display: block;
+    width: 100%;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+    transform: rotateY(0deg);
+    transform-origin: 50% 50%;
+    transition: transform var(--dur-move) var(--ease-glide);
+    backface-visibility: hidden;
+}
+
+/* Half of the faked flip. The plate clips its own corners, which forces
+   transform-style: flat and makes a real two-sided rotation impossible,
+   so the turn goes to the edge, the face is swapped in JS, and the turn
+   finishes. Both faces rest at rotateY(0). Settled vocabulary
+   (DESIGN_SYSTEM section 8). */
+.refract-gr-sleeve-plate.is-turning {
+    transform: rotateY(90deg);
+}
+
+.refract-gr-sleeve-face {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    /* A cover is artwork, not a mode ground, so it keeps its own plate
+       under it rather than borrowing the page's (DESIGN_SYSTEM 3.1 rule
+       4). Sleeve art is regularly transparent PNG. */
+    background: rgba(var(--scrim-rgb), 0.42);
+}
+
+/* The way to the other face. A text-and-glyph control rather than a
+   round icon button floating on the art: it says which face it will
+   show, which the icon alone cannot, and it sits under the plate where
+   it belongs to the sleeve rather than covering it (P1, the image is
+   the subject). */
+.refract-gr-sleeve-flip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gap-xs);
+    align-self: center;
+    height: 26px;
+    padding: 0 0.7rem;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--fill-3);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease,
+        border-color var(--dur-fast) ease;
+}
+
+.refract-gr-sleeve-flip:hover {
+    background: var(--fill-4);
+    border-color: var(--glass-border-bright);
+    color: var(--text);
+}
+
+.refract-gr-sleeve-flip svg {
+    width: 0.75rem;
+    height: 0.75rem;
+}
+
+/* -- The head ---------------------------------------------------- */
+
+/* Sections down the page, and a top line that holds three things side
+   by side. Grid rather than a stack because the name, the icons beside
+   it and the action row share one line and none of them may wrap under
+   the others. */
+.refract-gr-head {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-content: start;
+    align-items: start;
+    column-gap: var(--gap-lg);
+    min-width: 0;
+}
+
+/* The section step. Every row takes it above; the name is the first row
+   and takes none, so a group with no aliases contributes no gap rather
+   than an empty track collecting one on each side. */
+.refract-gr-head > * {
+    margin-top: calc(var(--gap-xl) * 1.5);
+}
+
+.refract-gr-title {
+    grid-row: 1;
+    grid-column: 1 / 3;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-lg);
+    margin: 0;
+    min-width: 0;
+}
+
+/* The page has to say which release this is, in plain text, in the
+   page's own voice. The sleeve carries the title too, but as artwork. */
+.refract-gr-name {
+    display: block;
+    font-size: var(--fs-2xl);
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The icons sit inside an h2 set at 28px, and an inline control on a
+   28px line box is 33.6px tall whatever height the button itself takes.
+   Resetting the type here puts the row back on its own controls. */
+.refract-gr-name-icons {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-2xs);
+    flex: none;
+    font-size: var(--fs-body);
+    font-weight: 400;
+    line-height: 1;
+}
+
+.refract-gr-name-icons .external-links-button {
+    display: flex;
+    align-items: center;
+}
+
+/* Four brand hues beside the name would be a second palette competing
+   with the accent. They sit at the muted step and take their own colour
+   back on hover, which is when the colour is doing something. */
+.refract-gr-name-icons .btn,
+.refract-gr-name-icons .dropdown-toggle {
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--fill-3);
+    color: var(--text-muted);
+    transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.refract-gr-name-icons .btn:hover,
+.refract-gr-name-icons .dropdown-toggle:hover {
+    background: var(--fill-4);
+    color: var(--text);
+}
+
+.refract-gr-name-icons svg {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+/* The house focus ring (DESIGN_SYSTEM 6.6), on everything this page
+   draws that takes focus. */
+.refract-gr-sleeve-flip:focus-visible,
+.refract-gr-more:focus-visible,
+.refract-gr-action-row .btn:focus-visible,
+.refract-gr-name-icons .btn:focus-visible,
+.refract-gr-link:focus-visible {
+    outline: none;
+    border-color: var(--accent-glow);
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+
+/* -- The action row ---------------------------------------------- */
+
+/* Row 1's other occupant, so it takes no section step of its own. */
+.refract-gr-actions {
+    grid-row: 1;
+    grid-column: 3;
+    justify-self: end;
+    margin-top: 0;
+    min-width: 0;
+}
+
+.refract-gr-action-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--gap-sm);
+}
+
+.refract-gr-action-row .btn {
+    height: 2rem;
+    padding: 0 0.7rem;
+    font-size: var(--fs-base);
+    border-radius: var(--radius-sm);
+    white-space: nowrap;
+}
+
+/* Buttons: the shape and the weight here, the ground in cascade.css,
+   which is where the theme's own !important button recipe has to be
+   answered. Splitting them keeps this sheet free of !important. */
+.refract-gr-action-row .btn-primary {
+    font-weight: 600;
+}
+
+.refract-gr-action-row .btn:disabled {
+    opacity: 0.45;
+}
+
+/* -- Aliases ----------------------------------------------------- */
+
+/* One free-text field, shown whole on one line. Not chips: the string's
+   separator is the user's and splitting on a guess would invent a
+   structure the data does not have. */
+.refract-gr-alias {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    font-size: var(--fs-lg);
+    font-weight: 400;
+    line-height: 1.3;
+    color: var(--text-muted);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* -- The billing line -------------------------------------------- */
+
+.refract-gr-standing {
+    grid-row: 3;
+    grid-column: 1 / 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 2.25rem;
+    min-width: 0;
+}
+
+.refract-gr-standing-cell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-2xs);
+}
+
+.refract-gr-standing-label {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+/* One step down from the name. Two things at 28px on one surface is two
+   headlines and no hierarchy. */
+.refract-gr-standing-value {
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.refract-gr-standing-tail {
+    font-size: var(--fs-md);
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+/* -- The rating group -------------------------------------------- */
+
+/* Shares the billing row's grid line and sits on its foot, so the stars
+   and the figures share one baseline rather than floating at the row's
+   top. Its React children never change; plugins append siblings inside
+   it. Scoped through the page id because Stash's own `.quality-group`
+   rule is, and a class selector cannot beat an id however many classes
+   it carries. */
+#group-page .refract-gr-head > .quality-group {
+    grid-row: 3;
+    grid-column: 3;
+    justify-self: end;
+    align-self: end;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-sm);
+    margin-top: calc(var(--gap-xl) * 1.5);
+    min-width: 0;
+}
+
+/* The score beside the stars is a figure and it sits in a row of
+   figures: same step as the billing values, tabular so it does not
+   jitter between 3.8 and 10. */
+#group-page .refract-gr-head .quality-group .star-rating-number {
+    display: block;
+    min-width: 3ch;
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    text-align: right;
+}
+
+/* -- The read-out grid ------------------------------------------- */
+
+/* One plate, and the 1px gaps between the cells ARE the dividers. Which
+   is why the plate colour shows through them and why every cell fills
+   its row: a cell that stops short leaves the hairline broken.
+
+   FLEX, not the performer band's grid, and the difference is the group
+   read-out set rather than a preference. That set is closed at four
+   (studio, director, part of, O count), and a grid with a fixed column
+   count leaves the last row a cell short whenever the count and the
+   columns disagree: three read-outs in two columns draws a hole, at
+   every width where the breakpoint sets the columns rather than the
+   count. Measured at 390 with two tracks, that hole is a third of the
+   plate. A wrapping flex row has no such failure mode at any width,
+   because a short last row is filled by its own items growing. The
+   performer band's thirteen tiles want column discipline; four do not. */
+.refract-gr-grid {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 1px;
+    border: 1px solid var(--glass-border-bright);
+    border-radius: var(--radius);
+    background: rgba(var(--surface-rgb), 0.74);
+    overflow: hidden;
+    min-width: 0;
+}
+
+/* Opaque, not a fill: these sit over a blurred cover, and a 0.03 white
+   on top of that is a lighter band rather than a surface.
+
+   The 240px basis is the measure a name needs. It is what decides the
+   wrap at every width without a single breakpoint: three read-outs make
+   one row at 1600, two and a full-width third at 807, and three full
+   rows at 390. `min-width: 0` is what lets a long studio name ellipsise
+   inside its cell rather than push the row wider. */
+.refract-gr-tile {
+    flex: 1 1 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0.6rem 0.8rem;
+    background: rgba(var(--surface-rgb), 0.74);
+    box-shadow: 0 0 0 1px var(--glass-border);
+    min-width: 0;
+}
+
+/* One eyebrow on this page, not three: these labels, the billing row's
+   and the synopsis heading all resolve to the same treatment. */
+.refract-gr-tile-label {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    line-height: 1.2;
+    color: var(--text-muted);
+}
+
+/* A block at the cell's width, not a flex row: a flex box sizes to its
+   content, so the text runs on and gets clipped at the band's edge
+   instead of ellipsised at the cell's. */
+.refract-gr-tile-value {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    font-size: var(--fs-md);
+    line-height: 1.3;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* A membership list is a list, so it wraps rather than ellipsising: a
+   release can sit inside more than one collection and the second one
+   would otherwise be a clipped comma. */
+.refract-gr-tile-containing_groups .refract-gr-tile-value {
+    white-space: normal;
+    overflow: visible;
+}
+
+.refract-gr-tile-tail {
+    color: var(--text-muted);
+}
+
+.refract-gr-parent-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* -- The synopsis ------------------------------------------------ */
+
+/* The one piece of writing on the page, so it gets a column rather than
+   a table cell: 72ch, which is inside the sub-80 measure the type rules
+   ask for, and six lines with a way past them. The budget comes from
+   the layout, never from the content (DESIGN_SYSTEM 6.4). */
+/* The pair. One column at the synopsis measure, one for the chips,
+   which is the width a wrapping run actually wants. A single occupant
+   takes the whole row rather than half of it. */
+.refract-gr-notes {
+    grid-row: 5;
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--gap-xl) 2.25rem;
+    min-width: 0;
+}
+
+.refract-gr-notes[data-refract-pair] {
+    grid-template-columns: minmax(0, 72ch) minmax(0, 1fr);
+}
+
+.refract-gr-synopsis {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--gap-2xs);
+    min-width: 0;
+}
+
+.refract-gr-synopsis-body {
+    margin: 0;
+    max-width: 72ch;
+    font-size: var(--fs-body);
+    line-height: 1.55;
+    color: var(--text);
+    white-space: pre-line;
+    display: -webkit-box;
+    -webkit-line-clamp: 6;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.refract-gr-synopsis.is-open .refract-gr-synopsis-body {
+    -webkit-line-clamp: unset;
+    display: block;
+    overflow: visible;
+}
+
+/* The way past the budget. A text control, not a button dressed as a
+   peer of Edit and Delete: it reveals, it does not act (6.5). */
+.refract-gr-more {
+    margin-top: var(--gap-2xs);
+    padding: 0.15rem 6px;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--accent-ink);
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.refract-gr-more:hover {
+    color: var(--accent-bright);
+    text-decoration: underline;
+}
+
+/* -- Tags -------------------------------------------------------- */
+
+.refract-gr-tags {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-xs);
+    min-width: 0;
+}
+
+.refract-gr-tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-sm);
+    min-width: 0;
+}
+
+/* -- The extension slot ------------------------------------------ */
+
+/* Stash's CustomFields, unmodified, so every plugin selector written
+   against it keeps matching. Nothing here styles its insides: that is
+   13_plugins' job and it already does it. It is a full-width cell of the
+   read-out plate, not a block under it, so the surface runs unbroken
+   from the first read-out to the last plugin row. */
+.refract-gr-extension {
+    flex: 1 1 100%;
+    padding: 0.6rem 0.8rem;
+    background: rgba(var(--surface-rgb), 0.74);
+    box-shadow: 0 0 0 1px var(--glass-border);
+    min-width: 0;
+}
+
+/* -- The tabs ---------------------------------------------------- */
+
+/* A section break between the record and the lists under it. The band
+   has nothing hanging past its own foot, so there is nothing to reserve
+   for: in a grid the sleeve and the head are items in one container and
+   the band is simply as tall as the taller of them. */
+.refract-gr-tabs {
+    /* The shorthand, not margin-top: `detail-body` arrives with 15px of
+       side margin of its own and a longhand here would leave it. */
+    margin: 2.5rem 0 0;
+    min-width: 0;
+}
+
+/* `detail-body` is one of Stash's landmarks, and it arrives carrying a
+   Bootstrap column's 15px of side padding. The page already sets its own
+   content edge, so taking that back is what keeps the strip on the same
+   line as the band above it. */
+.refract-gr-tabs.detail-body {
+    padding-left: 0;
+    padding-right: 0;
+}
+
+/* -- The development mount --------------------------------------- */
+
+/* The one note the development mount can need to print, and the only
+   rule in this sheet that is not part of the page. It is here rather
+   than inline so it takes the page's own type and ink rather than the
+   browser's. */
+.refract-gr-devnote {
+    max-width: 60ch;
+    margin: 2rem auto;
+    padding: 1rem 1.25rem;
+    font-size: var(--fs-body);
+    line-height: 1.5;
+    color: var(--text-muted);
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+}
+
+.refract-gr-devnote p {
+    margin: 0;
+}
