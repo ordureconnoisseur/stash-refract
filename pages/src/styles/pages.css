@@ -271,53 +271,11 @@
     white-space: nowrap;
 }
 
-/* The primary buttons own their ground. --accent-tint is a glaze, and
-   the thing behind it here is a photograph under a veil, so a button
-   painted only in accent takes its contrast from whatever the portrait
-   happens to be. A half-black base carries the accent over it, and the
-   ink then measures the same on every performer. */
+/* Buttons: the shape and the weight here, the ground in cascade.css,
+   which is where the theme's own !important button recipe has to be
+   answered. Splitting them keeps this sheet free of !important. */
 .refract-pr-action-row .btn-primary {
-    background:
-        linear-gradient(rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.16)),
-        rgba(0, 0, 0, 0.5);
-    border: 1px solid var(--accent-glow);
-    color: var(--accent-bright);
     font-weight: 600;
-}
-
-.refract-pr-action-row .btn-primary:hover {
-    background:
-        linear-gradient(rgba(var(--accent-rgb), 0.26), rgba(var(--accent-rgb), 0.26)),
-        rgba(0, 0, 0, 0.5);
-    color: var(--text);
-}
-
-.refract-pr-action-row .btn-secondary {
-    background: rgba(0, 0, 0, 0.5);
-    border: 1px solid var(--glass-border);
-    color: var(--text);
-}
-
-.refract-pr-action-row .btn-secondary:hover {
-    background: rgba(0, 0, 0, 0.62);
-    border-color: var(--glass-border-bright);
-}
-
-/* Quiet danger, inline, in a context whose contract is changing things
-   (DESIGN_SYSTEM 6.5). Never primary weight. */
-.refract-pr-delete {
-    background:
-        linear-gradient(rgba(var(--danger-rgb), 0.16), rgba(var(--danger-rgb), 0.16)),
-        rgba(0, 0, 0, 0.5);
-    border: 1px solid rgba(var(--danger-rgb), 0.4);
-    color: var(--danger-light);
-}
-
-.refract-pr-delete:hover {
-    background:
-        linear-gradient(rgba(var(--danger-rgb), 0.26), rgba(var(--danger-rgb), 0.26)),
-        rgba(0, 0, 0, 0.5);
-    border-color: rgba(var(--danger-rgb), 0.6);
 }
 
 .refract-pr-action-row .btn:disabled {
@@ -571,7 +529,6 @@
     padding: 0 8px;
     font-size: var(--fs-xs);
     font-weight: 600;
-    color: var(--accent-ink);
     background: var(--fill-2);
     border: 1px solid var(--glass-border);
     border-radius: var(--radius-pill);

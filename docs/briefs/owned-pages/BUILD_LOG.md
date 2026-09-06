@@ -370,3 +370,89 @@ body class dropped. Clicking **Edit** still reaches Stash's form with its
 errors on both paths.
 
 Screenshot: `shots/p3-tabs-265-1600-dark.png`.
+
+---
+
+## Phase 4: every width, both modes
+
+**What shipped.** `responsive.css` and `cascade.css` beside `pages.css`,
+loaded in that order so a later sheet wins its ties by source order.
+
+The steps are the theme's own, reproduced so the two pages behave the same
+way as the window shrinks. At **1400** the head stops sharing one line with
+the action row: name, aliases and actions each take a row, placed by
+`order` rather than by number, because a numbered row reserves its slot
+whether or not anything occupies it and the alias row is the one that is
+often empty. At **1200** the card drops to 240, the read-out to three
+columns, the band's top inset becomes the same 1.25rem as its sides, and
+the neon strip takes `--pc-badge-scale: 0.78` (it is drawn for a 340px
+card and its fourth pill runs off a 240px one; on a grid card refract.js
+refits it, here the step knows the width). At **820** the card drops to
+200, the read-out to two columns, the rating leaves the standing row, and
+every control takes a 44px floor, in pixels because a touch target is a
+physical size and does not scale with the type ramp. At **600** the card
+stops being a column, keeps its 200px rather than filling the stack, and
+the identity centres while the record keeps its left edge.
+
+`prefers-reduced-transparency` turns the blurred portrait into a quiet
+wash rather than removing it: it is the band's ground, not an effect.
+`prefers-reduced-motion` drops the icon transitions.
+
+**Measured against the patched page, dark, performer 265**, `[x y w h]`:
+
+| Width | band x/y/w | card x/y/w | head x/w | grid x/w | tabs x/w | overflow |
+|---|---|---|---|---|---|---|
+| 1440 | 0 0 0 | 0 0 0 | 0 0 | 0 0 | 0 0 | none |
+| 968 | 0 0 0 | 0 0 0 | 0 0 | 0 0 | 0 0 | none |
+| 807 | 0 0 0 | 0 0 0 | 0 0 | 0 0 | 0 0 | none |
+| 600 | 0 0 0 | 0 0 0 | 0 0 | 0 0 | 0 0 | none |
+| 390 | 0 0 0 | 0 0 0 | 0 0 | 0 0 | 0, **-30 w** | none |
+
+Every landmark's x, y and width match to the pixel at every step except
+the tab strip at 390, where **the patched page is the one that is wrong**:
+it renders 366px wide from x=27 inside a 390px viewport, which is 3px past
+the right edge. The owned page renders 336 and fits. Remaining y deltas are
+the band's own height, which differs by the tag chips and by the 9rem the
+patched page reserves for its hanging card.
+
+Light mode matches the same landmarks at 1600 and 390. Zero console
+errors, zero uncaught, no horizontal overflow at any width in either mode.
+
+**Contrast, measured on rendered pixels** (screenshot, modal colour of the
+element's ground, the element's own `color` composited onto it: never
+`backgroundColor`, which on this band is a photograph under a veil under a
+translucent plate). Floors are 4.5:1 reading, 3:1 secondary.
+
+| Element | Dark | Light |
+|---|---|---|
+| Name | 8.94 | 13.71 |
+| Standing label | 5.95 | 5.96 |
+| Standing value | 14.51 | 12.14 |
+| Alias chip | 12.87 | 10.09 |
+| Edit | 5.96 | 10.48 |
+| Auto tag | 15.89 | 15.36 |
+| Delete | 7.99 | 8.62 |
+| Tile label | 6.16 | 6.93 |
+| Tile value | 15.47 | 16.31 |
+| Stash ID pill | 6.21 | 10.09 |
+
+**Two defects the light pass found, both invisible in the source.**
+
+1. The Stash-ID pill rendered **white on a near-white pill** in light mode.
+   It is an `<a>`, and the theme pegs every link to `--bs-link-color`,
+   which is `rgba(255,255,255,0.85)` and is not flipped for light. The
+   owned rule was correct and lost.
+2. The action row's own ground never applied in either mode: the theme's
+   button recipe is `!important` and a rule pitched below it loses
+   silently, so the buttons took the plain accent tint straight over the
+   portrait. That is the case the patched band measured at 2.99:1 on a
+   warm decile and solved with a half-black base, in a rule scoped to
+   `.refract-ph` that cannot reach this page.
+
+Both are now in `cascade.css`, which is the one sheet in this bundle that
+carries `!important`, only on the declarations that actually lost, with the
+reason written above them: these are elements the theme and Bootstrap
+already claim by name (`a`, `.btn`) rather than markup this page invented.
+Everything else stays one plain rule per selector.
+
+Screenshots: `shots/p4-*.png`.

@@ -3,6 +3,8 @@ import { PerformerRoute } from "./performer/PerformerRoute";
 import type { PerformerPageProps } from "./performer/types";
 import { pluginApi, warnOnce } from "./plugin-api";
 import "./styles/pages.css";
+import "./styles/responsive.css";
+import "./styles/cascade.css";
 
 /*
    Registration.
