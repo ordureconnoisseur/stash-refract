@@ -650,23 +650,32 @@ export class CardHandle {
     }
   }
 
-  /* Stash gives the heart `hide-not-favorite`, whose rule is `opacity: 0` on
-     the NOT-favourite one until the card is hovered, and `03_cards.css` beats
-     the favourited one pink with `refractHeartbeat` forever. So a favourited
-     card shows its heart at rest and an unfavourited one shows nothing until
-     hover. This was drawn the other way round until 2026-09-06; the twinkle
-     vignette is an addition to the favourited heart, not a substitute for
-     it. */
+  /* Hidden at rest in BOTH states, revealed while the card is hovered, and
+     never beating. Measured off the live playing card on 2026-09-06 rather
+     than read off one stylesheet, because two rules disagree and the later
+     one wins:
+
+       Stash        button.favorite-button.not-favorite.hide-not-favorite
+                    { opacity: 0 }, and .performer-card:hover .not-favorite
+                    { opacity: 1 }
+       03_cards.css .favorite-button.favorite { animation: refractHeartbeat }
+       16_playing   body.refract-perf-layout-card .performer-card
+                    .favorite-button.favorite { opacity: 0 !important;
+                    animation: none !important }, with :hover { opacity: 1
+                    !important }
+
+     16 loads last, carries !important and is gated on exactly the layout
+     this grid draws, so in playing-card mode the twinkle vignette is the
+     favourite indicator and the heart is the unfavourite affordance, which
+     is what its own comment says it is for. Computed opacity on the live
+     card, favourite id 5 and unfavourited id 1691: 0 and 0 at rest, 1 and 1
+     with the card hovered, animationName "none" throughout.
+
+     What was wrong before was the unfavourited half: it drew the heart at
+     rest, where the DOM draws nothing. */
   private syncHeart(): void {
     this.heart.texture = this.fav ? this.r.heartOn : this.r.heartOff
-    this.heart.visible = this.fav || this.hovered
-    /* The beat writes the size every frame while favourited, so an
-       unfavourited heart has to be put back to rest size here or it keeps
-       whatever the last beat left. */
-    if (!this.fav) {
-      const s = this.heartHovered ? HEART_SIZE + 6 : HEART_SIZE
-      this.heart.setSize(s, s)
-    }
+    this.heart.visible = this.hovered
   }
 
   /* 6.19: the checkbox is invisible until the card is hovered or checked,
@@ -740,10 +749,8 @@ export class CardHandle {
     this.syncSelection()
   }
 
-  private heartHovered = false
   setHeartHover(on: boolean): void {
     if (this.dead) return
-    this.heartHovered = on
     const s = on ? HEART_SIZE + 6 : HEART_SIZE
     this.heart.setSize(s, s)
   }
@@ -753,21 +760,11 @@ export class CardHandle {
     if (!this.dead) this.syncHeart()
   }
 
-  /** Per-frame: the heartbeat, twinkles, glow breathing, hover boost, bob. */
+  /* Per-frame: twinkles, glow breathing, hover boost, bob. No heartbeat:
+     16_playing_card.css kills `refractHeartbeat` with `animation: none
+     !important` in this layout, measured as animationName "none" on a live
+     favourited card. */
   tick(tSec: number): void {
-    /* refractHeartbeat, 1.2s: 1 at rest, 1.16 at 14 percent of the cycle,
-       0.96 at 28, 1.1 at 42, back to 1 by 56, then still until the next
-       beat. Suspended while the heart itself is hovered, because that hover
-       owns the size. */
-    if (this.fav && !this.r.cfg.reducedMotion && !this.heartHovered) {
-      const hph = (tSec % 1.2) / 1.2
-      let k = 1
-      if (hph < 0.14) k = 1 + (0.16 * hph) / 0.14
-      else if (hph < 0.28) k = 1.16 - (0.2 * (hph - 0.14)) / 0.14
-      else if (hph < 0.42) k = 0.96 + (0.14 * (hph - 0.28)) / 0.14
-      else if (hph < 0.56) k = 1.1 - (0.1 * (hph - 0.42)) / 0.14
-      this.heart.setSize(HEART_SIZE * k, HEART_SIZE * k)
-    }
     if (this.particleLayer) {
       /* refractHeartTwinkle: opacity 0.45*peak to peak, scale 0.82 to 1.12,
          ease-in-out (cosine), per-heart duration and stagger. */
