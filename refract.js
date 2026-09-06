@@ -828,6 +828,9 @@
             var ownScenePageState = R.useState(isOwnScenePage());
             var ownScenePageOn = ownScenePageState[0];
             var setOwnScenePageOn = ownScenePageState[1];
+            var ownTagPageState = R.useState(isOwnTagPage());
+            var ownTagPageOn = ownTagPageState[0];
+            var setOwnTagPageOn = ownTagPageState[1];
 
 
             /* Card element visibility: one state map driven by the
@@ -1397,6 +1400,16 @@
                 try { localStorage.setItem(OWN_SCENE_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setOwnScenePageOn(next);
+            }
+
+            /* Same shape as the performer switch above, and nothing to
+               apply here for the same reason: the owned page reads the key
+               on every render from its own bundle. */
+            function toggleOwnTagPage() {
+                var next = !ownTagPageOn;
+                try { localStorage.setItem(OWN_TAG_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setOwnTagPageOn(next);
             }
 
 
@@ -3130,6 +3143,28 @@
                                 )
                             )
                         ),
+                        R.createElement("div", { className: "setting", id: "plugin-refract-own-tag-page" },
+                            R.createElement("div", null,
+                                R.createElement("h3", null, "Owned tag page (preview)"),
+                                R.createElement("div", { className: "sub-heading" },
+                                    "Draw the tag page as Refract's own component instead of restyling Stash's. The parent tags move above the name, the two scope counts follow whichever tab is open, and the description, sub-tags and Stash IDs keep their rows. Editing still uses Stash's form, and Merge and Set image are behind More actions. Needs a Stash with a tag page override point, which no release has yet; on anything older the restyled page is used.")
+                            ),
+                            R.createElement("div", { className: "refract-setting-control" },
+                                R.createElement("div", { className: "custom-control custom-switch" },
+                                    R.createElement("input", {
+                                        type: "checkbox",
+                                        className: "custom-control-input",
+                                        id: "refract-own-tag-page-toggle",
+                                        checked: ownTagPageOn,
+                                        onChange: toggleOwnTagPage
+                                    }),
+                                    R.createElement("label", {
+                                        className: "custom-control-label",
+                                        htmlFor: "refract-own-tag-page-toggle"
+                                    })
+                                )
+                            )
+                        ),
                         R.createElement("div", { className: "setting", id: "plugin-refract-view-minimiser" },
                             R.createElement("div", null,
                                 R.createElement("h3", null, "View-mode minimiser"),
@@ -3437,6 +3472,13 @@
        wheel scroll, the activity badge) are deliberately NOT gated: they
        still find their anchors and still work. Opt-in; default off. */
     var OWN_SCENE_PAGE_KEY = "refract.ownScenePage";
+    /* Tag page: the same arrangement one surface along. The page lives in
+       the separate refract-tag bundle, which reads this key on every
+       render; refract.js owns the switch and the sync, and steps out of
+       the way (refractEpContext returns null for a tag while
+       body.refract-owned-tag is set, which takes the scope control, the
+       band and the sub-tag cap with it). Opt-in; default off. */
+    var OWN_TAG_PAGE_KEY = "refract.ownTagPage";
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
     var MOBILE_COLS_KEY = "refract.mobileCols";
@@ -4501,6 +4543,7 @@
         HIDE_SCENE_META_KEY,
         OWN_PERFORMER_PAGE_KEY,
         OWN_SCENE_PAGE_KEY,
+        OWN_TAG_PAGE_KEY,
         WEBGL_PERFORMER_GRID_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
@@ -5104,6 +5147,11 @@
     function isOwnPerformerPage() {
         try {
             return localStorage.getItem(OWN_PERFORMER_PAGE_KEY) === "1";
+        } catch (e) { return false; }
+    }
+    function isOwnTagPage() {
+        try {
+            return localStorage.getItem(OWN_TAG_PAGE_KEY) === "1";
         } catch (e) { return false; }
     }
     /* True while the owned performer page is mounted. The page adds the
@@ -7224,9 +7272,26 @@
         }
     };
 
+    /* The owned tag page draws its own band, its own scope control and
+       its own budgeted sub-tag run, so everything downstream of this
+       context stands down while it is mounted. One gate rather than four,
+       because every consumer goes through here: injectEntityScope,
+       injectEntityKin, setupEntityBand and capEntityRelationRows, plus
+       the two-count query the first of them fires (which the owned page
+       does not need at all - both numbers are already in the fragment
+       Stash hands the page). They were all inert by construction anyway,
+       since the owned page renders no `.detail-header`; this makes it a
+       cost and clarity change rather than a correctness one, and it is
+       what lets the restyle resume on the next observer tick when the
+       page hands over to Stash's form. */
+    function refractOwnsTagPage() {
+        return !!(document.body && document.body.classList.contains("refract-owned-tag"));
+    }
+
     function refractEpContext() {
         var m = refractPathFromLocation().match(/^\/(studios|tags)\/(\d+)/);
         if (!m) { return null; }
+        if (m[1] === "tags" && refractOwnsTagPage()) { return null; }
         var spec = REFRACT_EP_KINDS[m[1]];
         if (!spec) { return null; }
         var head = document.querySelector(".detail-header " + spec.head);

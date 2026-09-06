@@ -42,3 +42,7 @@ grid/node_modules/
 # The scene page bundle: dependencies only. pages-scene/dist IS committed,
 # for the same reason pages/dist is.
 pages-scene/node_modules/
+
+# Owned tag page bundle: dependencies only. pages-tag/dist IS committed,
+# for the same reason pages/dist is.
+pages-tag/node_modules/

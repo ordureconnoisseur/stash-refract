@@ -1,0 +1,635 @@
+/*
+   Refract's owned tag page.
+
+   This sheet styles only markup this bundle renders, under class names
+   nothing else in the theme uses, so it has no cascade to beat: one rule
+   per selector, no !important except in cascade.css, no specificity
+   doubling. That is the whole point of owning the page rather than
+   patching it. The tag half of 18_entity_pages.css exists because every
+   rule there has to out-argue Stash's `.detail-header`, a float, and a
+   Bootstrap column; none of that applies here.
+
+   Tokens come from 01_tokens.css on body.stash-liquid-glass, so light
+   mode and the eight accents flip for free and nothing below writes a
+   colour literal that is not a film over a photograph.
+*/
+
+/* ── Two local surfaces ────────────────────────────────────────────
+   Neither of these has a token with a light value: `--bg-0` has no rgb
+   form to build a veil from, and the veil is a deliberate FILM over a
+   photograph rather than a mode ground (3.1 rule 4), so it is restated
+   per mode rather than retinted. Same two variables 18_entity_pages
+   defines for the theme's band, same values, so the two bands are the
+   same band. */
+body.stash-liquid-glass {
+    --refract-tr-veil-rgb: 10, 10, 10;
+    --refract-tr-plate-ground: rgba(0, 0, 0, 0.42);
+}
+
+body.stash-liquid-glass.refract-light {
+    --refract-tr-veil-rgb: 255, 255, 255;
+    /* The plate stays DARK in light mode, which looks wrong written down
+       and is right on screen: a tag still is an arbitrary frame and can
+       be any luminance, and the theme measured the same question on
+       studio logos (sampled 47 to 239) and reached the same answer. */
+    --refract-tr-plate-ground: rgba(0, 0, 0, 0.55);
+}
+
+/* ── The page ──────────────────────────────────────────────────────
+   The route's content edge is 27px from the viewport: the page gutter's
+   12 plus the 15 Bootstrap's row contributes on every other detail
+   page. Padding, not margin, so nothing can push past 100%. */
+.refract-tr {
+    padding: 0 15px;
+    min-width: 0;
+}
+
+/* ── The band ──────────────────────────────────────────────────────
+   Two tracks: the picture, then everything that says what this is. The
+   picture's track only exists when there is a picture, so a tag without
+   one starts at the left edge rather than reserving a hole. */
+.refract-tr-band {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--gap-xl);
+    align-items: start;
+    /* The theme's own insets, measured off the shipped tag page at 1600
+       and reproduced rather than rounded to the nearest token: 15 above,
+       18.5 each side, 22 below. They are Bootstrap's arithmetic (a column
+       that pads 15 inside a row that pulls back 3.5) rather than anyone's
+       decision, and reproducing them is what puts the head on this page
+       at the same x as the head on that one, to the pixel. Retiring them
+       is a change to make on both pages at once, not silently on one. */
+    padding: 15px 18.5px 22px;
+    border-radius: var(--radius);
+}
+
+.refract-tr-band[data-plate] {
+    grid-template-columns: 10rem minmax(0, 1fr);
+}
+
+/* The blur wants clipping and the band's radius wants to survive, and
+   one element cannot do both cleanly. This layer clips. */
+.refract-tr-fill {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    pointer-events: none;
+    /* The FLOOR, and it is the reason this band transfers from the
+       performer page at all. A portrait can carry a band on its own; a
+       tag's picture is an arbitrary frame out of one of its scenes and
+       blurring one yields a smear rather than a colour field. With a
+       floor underneath, the picture only has to tint something the page
+       already guarantees. Same expression the theme's entity band uses. */
+    background:
+        radial-gradient(58% 76% at 18% 22%, rgba(var(--accent-rgb), 0.1) 0%, rgba(var(--accent-rgb), 0) 68%),
+        var(--bg-1);
+}
+
+/* A background-image blur, not a backdrop-filter: one raster for the
+   band rather than a compositor layer that recomposites with everything
+   moving over it. */
+.refract-tr-blur {
+    position: absolute;
+    inset: -60px;
+    background-image: var(--refract-tr-shot, none);
+    background-size: cover;
+    background-position: 50% 30%;
+    background-repeat: no-repeat;
+    filter: blur(52px) saturate(1.18);
+    opacity: 0.55;
+}
+
+/* The top stop decides whether the band is readable: the lineage, the
+   name and the action row all sit on the blurred frame, and a bright
+   still puts them under the floor without it. */
+/* No picture, no veil. The veil exists to knock a PHOTOGRAPH back far
+   enough to read text on; over the floor alone it is a black wash that
+   drops the band below the page it sits on, which is the opposite of
+   what it is for. Measured on a tag with no image: the band read darker
+   than the page and its own rim disappeared. */
+.refract-tr-fill:not([data-shot]) .refract-tr-veil {
+    display: none;
+}
+
+.refract-tr-veil {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        0deg,
+        rgba(var(--refract-tr-veil-rgb), 1) 1%,
+        rgba(var(--refract-tr-veil-rgb), 0.82) 46%,
+        rgba(var(--refract-tr-veil-rgb), 0.62) 100%
+    );
+}
+
+/* ── The plate ─────────────────────────────────────────────────────
+   Not a hero. A studio logo is the only brand a studio page carries; a
+   tag's image identifies nothing, and at a studio logo's width it was
+   the brightest object on the page and louder than the tag's own name.
+   Half that width, and it reads as a thumbnail. */
+.refract-tr-plate {
+    position: relative;
+    z-index: 2;
+    min-width: 0;
+}
+
+.refract-tr-plate img {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    max-height: 8rem;
+    min-width: 0;
+    min-height: 0;
+    padding: 10px;
+    object-fit: contain;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    /* A blurred photograph is not a reliable ground for another
+       photograph, so the plate carries its own. */
+    background: var(--refract-tr-plate-ground);
+}
+
+/* ── The head ──────────────────────────────────────────────────────
+   Sections down the page, and a top line that holds the identity and
+   the action row side by side. */
+.refract-tr-head {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    align-items: start;
+    column-gap: var(--gap-lg);
+    min-width: 0;
+}
+
+/* The section step. Every row takes it above; the identity is the first
+   row and takes none, so a tag with no aliases contributes no gap rather
+   than an empty track collecting one on each side. */
+.refract-tr-head > * {
+    margin-top: var(--gap-xl);
+}
+
+.refract-tr-identity {
+    grid-column: 1;
+    margin-top: 0;
+    min-width: 0;
+}
+
+/* ── The lineage ───────────────────────────────────────────────────
+   The one thing this page moves, and the reason it is built the way it
+   is: a tag's parents are not a detail about it, they are what it
+   means. The same word under Performer Attribute and under Scene
+   Descriptor is two different tags doing two different jobs, and reading
+   that off the fourth row of a table below the name is reading it too
+   late.
+
+   It is set as a run of links with a chevron pointing DOWN the tree at
+   the name, so the row reads as a direction rather than as a set. That
+   is the whole difference between this row and the sub-tag row below,
+   which is a set and is drawn as one. */
+.refract-tr-lineage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-sm);
+    margin-bottom: var(--gap-sm);
+    min-width: 0;
+}
+
+/* Between two parents: a dot, because they are peers. The chevron at the
+   end of the run is the only directional mark, and it points at the
+   name. */
+.refract-tr-lineage-sep {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--text-muted);
+}
+
+.refract-tr-lineage-step {
+    width: 0.6em;
+    height: 0.6em;
+    color: var(--text-muted);
+    transform: rotate(90deg);
+}
+
+.refract-tr-title {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-lg);
+    margin: 0;
+    min-width: 0;
+}
+
+.refract-tr-name {
+    display: block;
+    font-size: var(--fs-2xl);
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The icon sits inside an h2 set at 28px, and an inline control on a
+   28px line box is 33.6px tall whatever height the button itself takes.
+   Resetting the type here puts the row back on its own control. */
+.refract-tr-name-icons {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-2xs);
+    flex: none;
+    font-size: var(--fs-body);
+    font-weight: 400;
+    line-height: 1;
+}
+
+.refract-tr-icon-btn {
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--fill-3);
+    color: var(--text-muted);
+    transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.refract-tr-icon-btn:hover {
+    background: var(--fill-4);
+    color: var(--text);
+}
+
+.refract-tr-icon-btn svg {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+/* The favourite heart keeps its own colour: it is state, not a brand. */
+.refract-tr-favourite.is-on {
+    color: var(--accent-ink);
+}
+
+.refract-tr-icon-btn:focus-visible,
+.refract-tr-action-row .btn:focus-visible,
+.refract-tr-reveal:focus-visible,
+.refract-tr-scope-seg:focus-visible {
+    outline: none;
+    border-color: var(--accent-glow);
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+
+/* ── The action row ────────────────────────────────────────────────
+   Row 1's other occupant, so it takes no section step of its own. */
+.refract-tr-actions {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    margin-top: 0;
+    min-width: 0;
+}
+
+.refract-tr-action-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--gap-sm);
+}
+
+.refract-tr-action-row .btn {
+    height: 2rem;
+    padding: 0 0.7rem;
+    font-size: var(--fs-base);
+    border-radius: var(--radius-sm);
+    white-space: nowrap;
+}
+
+.refract-tr-action-row .btn-primary {
+    font-weight: 600;
+}
+
+.refract-tr-action-row .btn:disabled {
+    opacity: 0.45;
+}
+
+/* ── The house label ───────────────────────────────────────────────
+   One eyebrow on this surface, not four: the scope segments, the
+   description, the sub-tag run and the Stash-ID row all resolve to the
+   same treatment (6.13). */
+.refract-tr-label {
+    display: block;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    line-height: 1.2;
+    color: var(--text-muted);
+}
+
+/* ── Runs with a budget ────────────────────────────────────────────
+   Aliases and sub-tags are the same object: a list of unknown length
+   that must not set the band's height. The budget is a max-height on the
+   window and the fade is a MASK rather than a painted gradient, because
+   the band is a translucent surface and a solid fade over it reads as a
+   band (3.2). */
+.refract-tr-run {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.refract-tr-run-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-sm);
+    min-width: 0;
+    overflow: hidden;
+}
+
+/* A chip is 24px plus its rim, so a one-row window has to clear 24.24 or
+   every name loses its bottom rim to the clip. */
+.refract-tr-run-list[data-budget="row"] {
+    max-height: 1.75rem;
+}
+
+/* Four rows. Measured on tag 2629, whose 1,328 chips otherwise render
+   4,731px tall and put the tab strip at y=4,998. */
+.refract-tr-run-list[data-budget="rows"] {
+    max-height: 10rem;
+    -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent 100%);
+            mask-image: linear-gradient(180deg, #000 72%, transparent 100%);
+}
+
+.refract-tr-run.is-open .refract-tr-run-list {
+    max-height: none;
+    -webkit-mask-image: none;
+            mask-image: none;
+}
+
+.refract-tr-aliases {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--gap-sm);
+}
+
+.refract-tr-aliases .refract-tr-run-list {
+    flex: 1 1 auto;
+}
+
+.refract-tr-subtags .refract-tr-run-list {
+    margin-top: var(--gap-xs);
+}
+
+/* The way past a budget. A text control, not a button dressed as a peer
+   of Edit and Delete: it reveals, it does not act (6.5). */
+.refract-tr-reveal {
+    align-self: flex-start;
+    margin-top: var(--gap-xs);
+    padding: 0.15rem 0;
+    border: 0;
+    background: none;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--accent-ink);
+    cursor: pointer;
+}
+
+.refract-tr-reveal:hover {
+    color: var(--accent-bright);
+    text-decoration: underline;
+}
+
+.refract-tr-aliases .refract-tr-reveal {
+    flex: none;
+    margin-top: 1px;
+}
+
+/* ── Chips ─────────────────────────────────────────────────────────
+   The house chip (6.7), restated here with the numbers from
+   10_pills_badges.css rather than joined to that file's `:is()` list,
+   because this bundle owns its own sheet and the shared file belongs to
+   the theme. Every value is the recipe's; if the recipe moves, this
+   moves with it, and joining the list is a release decision.
+
+   `.tag-item` is Stash's own Bootstrap badge, which is why the three
+   type declarations carry `!important`: Bootstrap sets font-size on
+   `.badge` and a plain rule here loses to it. The recipe does exactly
+   the same thing for the same reason. */
+.refract-tr .refract-chip,
+.refract-tr .tag-item {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    margin: 0;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    background: var(--fill-3);
+    font-size: var(--fs-sm) !important;
+    font-weight: 500 !important;
+    line-height: 1 !important;
+    color: var(--text);
+    -webkit-backdrop-filter: none !important;
+            backdrop-filter: none !important;
+    transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.refract-tr .refract-chip:hover,
+.refract-tr .tag-item:hover {
+    border-color: var(--glass-border-bright);
+    background: var(--fill-4);
+}
+
+/* The hierarchy glyph Stash hangs inside a chip when the tag has
+   relations of its own. It is a second piece of information inside a
+   24px box, so it sits at the muted step and takes the rule the chip's
+   own divider needs. */
+.refract-tr .tag-item .vertical-line {
+    margin: 0 0.35em;
+    color: var(--glass-border-bright);
+}
+
+.refract-tr .tag-item .tag-icon {
+    color: var(--text-muted);
+}
+
+/* ── The scope control ─────────────────────────────────────────────
+   Two segments, each carrying its own count, so the choice states its
+   own consequence before it is made. Sizes are the theme's: the label is
+   the house eyebrow and the number is `--fs-lg`, the one step between
+   the name at `--fs-2xl` and the body at `--fs-body`. Three levels in
+   the band and no more.
+
+   Pill or rectangle: rectangle. 6.23 makes the shape the type signal,
+   and a pill is the floating chooser that belongs to no panel. This one
+   sits inside the band and governs the panel below it. */
+.refract-tr-scope {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: stretch;
+    flex-wrap: wrap;
+    gap: var(--gap-md);
+    min-width: 0;
+}
+
+.refract-tr-scope-seg {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 11rem;
+    padding: 0.5rem 1rem 0.55rem;
+    text-align: left;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    background: var(--glass-bg);
+    cursor: pointer;
+    transition:
+        background var(--dur-fast) ease,
+        border-color var(--dur-fast) ease,
+        color var(--dur-fast) ease;
+}
+
+.refract-tr-scope-seg:hover {
+    border-color: var(--glass-border-bright);
+    background: var(--glass-bg-strong);
+}
+
+.refract-tr-scope-value {
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    line-height: 1.15;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The noun is what stops the segment being a bare integer, and it is
+   support work, so it sits a step down rather than competing with the
+   figure it qualifies. */
+.refract-tr-scope-noun {
+    font-size: var(--fs-sm);
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+/* The chosen side. Accent on the label and full-strength ink on the
+   number, so the two segments differ by more than a border: the one you
+   are looking at reads loudest (P3). */
+.refract-tr-scope[data-scope="own"] .refract-tr-scope-seg[data-seg="own"],
+.refract-tr-scope[data-scope="all"] .refract-tr-scope-seg[data-seg="all"] {
+    border-color: var(--accent-glow);
+    background: var(--accent-tint);
+}
+
+.refract-tr-scope[data-scope="own"] .refract-tr-scope-seg[data-seg="own"] .refract-tr-label,
+.refract-tr-scope[data-scope="all"] .refract-tr-scope-seg[data-seg="all"] .refract-tr-label {
+    color: var(--accent-ink);
+}
+
+.refract-tr-scope[data-scope="own"] .refract-tr-scope-seg[data-seg="own"] .refract-tr-scope-value,
+.refract-tr-scope[data-scope="all"] .refract-tr-scope-seg[data-seg="all"] .refract-tr-scope-value {
+    color: var(--text);
+}
+
+/* ── The description ───────────────────────────────────────────────
+   The field the regression sweep found hidden with nothing else on the
+   page carrying it (G4). Free user text, so the budget is the layout's:
+   a measure it can be read at, six lines, and the rest behind the page's
+   own scroll rather than an inner one. */
+.refract-tr-description {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.refract-tr-description-body {
+    margin: var(--gap-xs) 0 0;
+    max-width: 78ch;
+    font-size: var(--fs-body);
+    line-height: 1.5;
+    color: var(--text);
+    white-space: pre-line;
+    display: -webkit-box;
+    -webkit-line-clamp: 6;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* ── Stash IDs ─────────────────────────────────────────────────────*/
+.refract-tr-sids {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+.refract-tr-sid-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-xs);
+    margin: var(--gap-xs) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.refract-tr-sid-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    background: var(--fill-2);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+}
+
+/* ── The extension slot ────────────────────────────────────────────
+   Stash's CustomFields, unmodified, so every plugin selector written
+   against it keeps matching. Nothing here styles its insides: that is
+   13_plugins' job and it already does it. */
+.refract-tr-extension {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+/* ── The tabs ──────────────────────────────────────────────────────
+   A section break between the record and the lists under it. The band no
+   longer floats its picture past its own foot, so there is nothing to
+   clear and nothing to reserve. */
+.refract-tr-tabs {
+    /* The shorthand, not margin-top: `detail-body` arrives with 15px of
+       side margin of its own and a longhand here would leave it. */
+    margin: 2.5rem 0 0;
+    min-width: 0;
+}
+
+/* `detail-body` is one of Stash's landmarks and it arrives carrying a
+   Bootstrap column's side padding. The page already sets its own content
+   edge, so taking that back is what keeps the strip on the same line as
+   the band above it. */
+.refract-tr-tabs.detail-body {
+    padding-left: 0;
+    padding-right: 0;
+}
+
+/* ── The development mount ─────────────────────────────────────────
+   Not the shipping path. See src/tag/DevMount.tsx: on a Stash with no
+   TagPage override point the page is portalled beside Stash's own, and
+   Stash's is hidden so there is one page on screen. The attribute is set
+   only by that host and only while it is mounted. */
+[data-refract-tag-dev-hidden] {
+    display: none !important;
+}
