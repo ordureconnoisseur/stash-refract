@@ -166,7 +166,12 @@ const Synopsis: React.FC<{ synopsis?: string | null }> = ({ synopsis }) => {
             /* scrollHeight against clientHeight is the honest question:
                is there a seventh line inside the six-line window. Counted
                characters would be a guess, and the answer changes with
-               the width. */
+               the width. Not asked while the text is open: an open body
+               never overflows, so the answer would be "not clipped", the
+               control would unmount for one render on Less, and a keyboard
+               user pressing it would land on nothing. The clamped answer
+               stands until the text is closed again. */
+            if (open) return;
             setClipped(el.scrollHeight - el.clientHeight > 1);
         };
         measure();

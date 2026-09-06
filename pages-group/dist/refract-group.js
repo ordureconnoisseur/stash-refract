@@ -349,6 +349,7 @@
       const el = bodyRef.current;
       if (!el) return void 0;
       const measure = () => {
+        if (open) return;
         setClipped(el.scrollHeight - el.clientHeight > 1);
       };
       measure();
