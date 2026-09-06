@@ -9663,7 +9663,8 @@
            Hidden rather than removed, because removing it would have this
            function build a fresh one on the next observer tick and remove
            it again, every tick. */
-        strip.style.display = slots.length ? "" : "none";
+        if (slots.length) { strip.style.removeProperty("display"); }
+        else { strip.style.setProperty("display", "none", "important"); }
     }
 
     /* Four digits do not fit a pill beside three others. */
@@ -10408,6 +10409,20 @@
            tree: either a proxy that forwards clicks to a hidden native
            control, or absolute placement driven by a measured offset.
            Until one of those is built, the group keeps its own place. */
+        /* The record's Career row is hidden because this row says the
+           same thing in the Active cell -- but the cell is built from a
+           four-digit year, so a career recorded any other way produces
+           none, and the hide would then lose the field outright. The
+           page is marked only when the cell was actually drawn, and the
+           CSS gate hangs off the mark rather than off the assumption. */
+        var hasActive = false;
+        for (var ac = 0; ac < cells.length; ac++) {
+            if (cells[ac].label === "Active") { hasActive = true; break; }
+        }
+        if (page.classList.contains("refract-ph-has-active") !== hasActive) {
+            page.classList.toggle("refract-ph-has-active", hasActive);
+        }
+
         var sig = cells.map(function (c) { return c.label + c.value + c.tail; }).join("|");
         if (standing.getAttribute("data-sig") !== sig) {
             standing.setAttribute("data-sig", sig);

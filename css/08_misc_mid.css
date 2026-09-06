@@ -8263,13 +8263,66 @@ body.stash-liquid-glass #performer-page .refract-ph .detail-group > .custom-fiel
    need three lines and the grid gives every cell one. It leaves the
    grid entirely (row 4, below) rather than setting the height of the
    eleven read-outs beside it. */
-body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.tags,
+body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.tags {
+    display: none !important;
+}
+/* Career is the standing row's Active cell, three lines up and set at
+   28px. Twice on one screen is once too many -- but ONLY where the
+   standing row actually drew that cell. It is built from a four-digit
+   year in the same field, so a career recorded as "mid 2010s" produces
+   no cell and hiding the row here loses the fact outright. refract.js
+   marks the page when the cell exists; without the mark the row stays.
+   The condition was assumed rather than checked when this rule shipped. */
+body.stash-liquid-glass #performer-page.refract-ph-has-active .refract-ph .detail-group .detail-item.career_length {
+    display: none !important;
+}
+
+/* ── Details, and the studio and tag pages' Description ─────────────
+   Both were hidden here beside the tag run, under a comment that
+   justified only the tag run. Details is the performer's biography: the
+   user typed it, nothing else on the page carries it, and no setting
+   brought it back. Ruled a regression with the other three (forum 206).
+
+   It cannot be a cell in the read-out grid for the reason the tag run
+   cannot: free user text sets no cell height (6.4), and a 690-character
+   paragraph in a 161px column would make one row of the record twelve
+   lines tall. So it takes the whole width and goes last, under the
+   twelve read-outs, still inside the plate because it is part of the
+   record.
+
+   `order` rather than a row number: the field's position in Stash's own
+   markup differs by entity, and grid order is a layout instruction that
+   moves no node (physics 3). The 9 is simply larger than any cell count
+   the band has. */
 body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.details,
 body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.description,
-/* Career is the standing row's Active cell, three lines up and set at
-   28px. Twice on one screen is once too many. */
-body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.career_length {
-    display: none !important;
+body.stash-liquid-glass .refract-eh .detail-group .detail-item.details,
+body.stash-liquid-glass .refract-eh .detail-group .detail-item.description {
+    grid-column: 1 / -1;
+    order: 9;
+}
+/* The prose itself. The grid's value rule sets `white-space: nowrap`
+   with an ellipsis, which is right for a one-line read-out and turns a
+   biography into one clipped line; all three declarations are undone
+   here rather than weakened there.
+
+   `max-width` is the line-length cap 6.13's neighbour asks for, and it
+   is in `ch` because that is the unit the measure is stated in: at 1440
+   the row is 969px wide, which is 128 characters of Albert Sans at
+   --fs-base, well past the 90 the eye stops tracking. 68ch measures 74
+   characters on this face, and the column can only ever be narrower
+   than the row. */
+body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.details .detail-item-value,
+body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.description .detail-item-value,
+body.stash-liquid-glass .refract-eh .detail-group .detail-item.details .detail-item-value,
+body.stash-liquid-glass .refract-eh .detail-group .detail-item.description .detail-item-value {
+    font-size: var(--fs-base) !important;
+    line-height: 1.55;
+    max-width: 68ch;
+    white-space: pre-wrap;
+    overflow: visible;
+    overflow-wrap: break-word;
+    text-overflow: clip;
 }
 
 /* Row 4: the category scores. Seven of her thirty-one tags are
