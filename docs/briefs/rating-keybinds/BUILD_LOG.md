@@ -346,13 +346,15 @@ signal; the functional table above is the proof.)
   GroupPage patch points that v0.31.1 lacks) and the machinery under test
   is the bundles, not the server. Worth one confirming run on the performer
   and scene pages once the deploy directory is free.
-- **`refract.ownStudioPage` is `"1"` in the user's real server UI config**
-  (`{ configuration { ui } }`, the `refract` object, read 2026-09-06). A
-  leaked preview key from another lane, not this one; the theme's deployed
-  manifest does carry `pages-studio/dist/refract-studio.js`, so it is live
-  for the user. Left in place rather than removed, because removing it
-  would change what the reviewers currently measuring are measuring. Needs
-  a ruling.
+- **`refract.ownStudioPage` was `"1"` in the user's real server UI config**
+  (`{ configuration { ui } }`, the `refract` object) when this lane read it
+  at 22:30 on 2026-09-06. A leaked preview key from another lane, not this
+  one; the theme's deployed manifest does carry
+  `pages-studio/dist/refract-studio.js`, so it was live for the user. It
+  was left alone rather than removed, because removing it would have
+  changed what the reviewers currently measuring were measuring; re-read at
+  23:40 it is gone, so another lane has since cleared it. No preview key
+  and no `kb.*` key is in that config now. Recorded in case it comes back.
 - **`e` on the owned pages now beats the tab lists' "edit selected".**
   Divergence 1. If any lane wants the list to keep `e` on its own surface,
   that is a design call, not a bug in this module.
