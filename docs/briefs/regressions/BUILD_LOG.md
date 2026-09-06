@@ -309,6 +309,49 @@ about regression 4 independently. Its card is still Stash's
 section 3 and the four count slots reach it unchanged. Which of the two
 implementations ships is a reconciliation question, not a conflict.
 
+## The final pass, on the whole build
+
+Everything above was measured as it landed. Re-run at the end against
+the finished tree, because the fixes interact: the metadata strip takes
+room the tag fold was using, so the fold's answers moved, and the
+question is whether they are still the SAME answer every time.
+
+Five cold loads per cell. Three of the twenty attempts were lost to a
+port-9223 collision with a probe of my own that I had left running, not
+to the theme; the seventeen that reported agreed exactly within every
+cell.
+
+| scene | width | lead chips | fold | pane overflows | counters | performer row |
+|---|---|---|---|---|---|---|
+| 103836 (24 tags) | 1440 | 20 x4 | +4 more | no | 2 | y=357.8 |
+| 32880 (138 tags) | 1440 | 26 x3 | +112 more | no | 2 | y=357.8 |
+| 103836 | 390 | 24 x5 | no fold | no | 2 | y=482.9 |
+| 32880 | 390 | 138 x5 | no fold | no | 2 | y=466.8 |
+
+The 1440 counts are lower than the pre-metadata numbers (24 and 32)
+because the strip now takes 46px of the pane. That is the fold doing its
+job: it re-measured and gave the room back.
+
+Other surfaces, on the same build:
+
+- Settings > Interface renders 15 Refract settings with zero errors, and
+  "Scene metadata" is present and checked with no key stored, which is
+  what "unset means shown" has to look like.
+- Studio 49, tag 2519 and group 1 at 1600: sidebar closed per Stash's
+  own per-view state, tucked at x=-238, no overlap with the band, no
+  document overflow.
+- Light mode: the sidebar and its toggle take the light tokens (nothing
+  in 14_light overrides them, and nothing needed to - every value in the
+  new rules is a token); the metadata strip measures the same 46.3px
+  over three lines with its Director link.
+- Lite mode: the toolbar counters measure identically to dark, 59.39 and
+  61.91, with no overflow.
+- Every surface reports zero uncaught errors and zero `console.error`
+  calls from the theme. The scene page reports three from
+  `stashUserscriptLibrary7dJx1qPFork`, a third-party plugin monkey-
+  patching `fetch`; that is the conflict class refract.js already
+  documents at `gqlXhr`, and it predates this lane.
+
 ## Deploys
 
 Every deploy is from a committed tree, verified by CR-stripped sha256 per
