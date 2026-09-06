@@ -237,10 +237,10 @@ with a card hovered and its preview playing:
 |---|---|---|
 | `<video>` elements in the document | 250 | **0** |
 | mean frame, at rest | 7.81 ms | **2.78 ms** |
-| mean frame, hovering | 8.12 ms | **2.79 ms** |
+| mean frame, hovering | 8.12 ms | **2.78 ms** |
 | 95th percentile, hovering | 12.4 ms | **3.1 ms** |
-| worst frame, hovering | 14.2 ms | 6.9 ms |
-| JS heap | 116.7 MB | **82.6 MB** |
+| worst frame, hovering | 14.2 ms | **3.2 ms** |
+| JS heap | 116.7 MB | **82.4 MB** |
 
 **The DOM column understates its own cost and must be read that way.**
 Headless Chrome never got past `readyState: 0` on any of those 250 videos, so
@@ -259,7 +259,8 @@ Behaviour, checked as a sequence rather than a snapshot:
 | pointer moves to another card | same element, new src, playing |
 | `<video>` elements in the document, throughout | 0 |
 
-It is not a swamp and it ships. Two things it cost to get there:
+It is not a swamp and it ships. Three things it cost to get there, and the
+third was only ever visible in the console:
 
 - Setting `src` starts the resource selection algorithm on its own, and the
   explicit `load()` beside it queues a second one that aborts the `play()`
@@ -269,8 +270,21 @@ It is not a swamp and it ships. Two things it cost to get there:
   disabled the feature for the session. Only `NotAllowedError` and
   `NotSupportedError` are permanent now, and a rejection belonging to a hover
   the pointer has already left is ignored by generation counter.
-- Pixi's video source calls `load()` when the texture is created, so the
-  texture is made before `play()` rather than after.
+- **The texture has to wait for metadata.** Pixi's video source treats a
+  source with no dimensions as not yet valid, and its readiness handler and
+  its play handler then call each other without end:
+  `_onPlayStart -> _mediaReady -> _onPlayStart`, until `RangeError: Maximum
+  call stack size exceeded`. The element carries `preload="none"`, so at the
+  moment `play()` is called it has no dimensions at all. **Nothing on screen
+  looked wrong.** The grid drew, the preview played, every measurement in this
+  log was unaffected, and the only tell was one line in the console, found by
+  a run that captured `window.onerror` rather than by looking at the page. The
+  sprite is now built on `loadedmetadata`, guarded by the same generation.
+- Pixi's video source also calls `load()` when the texture is created, which
+  is a second reason the texture is no longer created beside `play()`.
+
+After all three, a hover cycle logs nothing: `error: null` at every step, and
+no AbortError on any run.
 
 Screenshot: `shots/phase2-hover-preview.png`.
 
@@ -430,6 +444,25 @@ catches up with it, for the reason the performer grid's log gives: Stash's
 entities come out of Apollo's cache and the cache freezes them, so writing
 `s.o_counter = next` throws and takes the handler down before the mutation is
 sent.
+
+### Console, overflow and the React tree
+
+`/scenes?perPage=250` at 1440, twenty scroll steps, one hover and one leave,
+with `window.onerror`, `unhandledrejection` and `console.error` captured from
+before the page's first script:
+
+| | DOM grid | WebGL grid |
+|---|---|---|
+| uncaught errors | 0 | 0 |
+| unhandled rejections | 0 | 0 |
+| `console.error` | 1 | 1 |
+| `console.warn` | 0 | 0 |
+| horizontal overflow | none (1440 of 1440) | none (1440 of 1440) |
+| React root alive | yes | yes |
+
+The one `console.error` is Apollo reporting the `configurePlugin` mutation the
+write guard swallowed, and it appears identically with the grid off. It is the
+harness, not the page.
 
 ### The sparse case
 

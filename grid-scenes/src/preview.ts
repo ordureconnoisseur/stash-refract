@@ -91,9 +91,6 @@ export class PreviewLayer {
        interrupted by a new load request", every time, on a video that was in
        fact playing. */
     if (v.getAttribute('src') !== src) v.setAttribute('src', src)
-    /* Pixi's video source calls load() on the element when the texture is
-       created, so the texture is made BEFORE play() or that load aborts it. */
-    if (!this.texture) this.texture = Texture.from(v)
     const gen = ++this.gen
     const started = v.play()
     if (started && typeof started.catch === 'function') {
@@ -111,6 +108,30 @@ export class PreviewLayer {
         }
       })
     }
+    /* THE TEXTURE WAITS FOR METADATA. Pixi's video source treats a source
+       with no dimensions as not yet valid, and its readiness handler and its
+       play handler then call each other: `_onPlayStart` -> `_mediaReady` ->
+       `_onPlayStart`, until "Maximum call stack size exceeded". The element
+       carries `preload="none"`, so at the moment play() is called it has no
+       dimensions at all. Nothing in the grid looked wrong when this happened;
+       the error was only in the console. */
+    if (v.readyState >= 1) this.attach(gen)
+    else {
+      const onMeta = (): void => {
+        v.removeEventListener('loadedmetadata', onMeta)
+        this.attach(gen)
+      }
+      v.addEventListener('loadedmetadata', onMeta)
+    }
+  }
+
+  /* Builds the sprite once the video can say how big it is. Guarded by the
+     generation, so a hover the pointer has already left never attaches. */
+  private attach(gen: number): void {
+    const p = this.pending
+    const v = this.video
+    if (!p || !v || gen !== this.gen) return
+    if (!this.texture) this.texture = Texture.from(v)
     const layer = new Container()
     const mask = new Graphics().roundRect(1, 1, p.w - 2, p.h - 2, RADIUS).fill(0xffffff)
     layer.addChild(mask)
