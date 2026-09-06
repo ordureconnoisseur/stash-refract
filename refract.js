@@ -15513,6 +15513,16 @@
             var crits = [];
             tagNodes.forEach(function (t) {
                 var clone = t.cloneNode(true);
+                /* Cloning before hiding is not enough on its own. React
+                   reuses tag nodes across a navigation, so a rebuild sees
+                   a MIX: fresh nodes, and nodes this function already
+                   marked and hid on the last scene. A clone of the second
+                   kind carries the inline `display: none` into the chip
+                   row, where nothing ever takes it off again. Measured
+                   after navigating away from a scene and back: 15 of 24
+                   chips at zero width, present in the DOM and invisible.
+                   The clone is a chip, so it is never hidden. */
+                clone.style.removeProperty("display");
                 t.setAttribute("data-sth-tag-origin", "1");
                 t.style.setProperty("display", "none", "important");
                 var name = stTagName(t);
