@@ -3,6 +3,7 @@ import {
   bakeHeart,
   bakePlate,
   bakeTwinkleHearts,
+  heartBox,
   readRem,
   HEART_RIGHT,
   HEART_SIZE,
@@ -30,7 +31,6 @@ export const GLOW_PAD = 120
    baking it at 1x is a four-fold saving on the largest texture in the set. */
 const GLOW_R2 = 1
 const RADIUS = 16
-const GRAD_H = 130
 const R2 = 2
 
 /* Pipeline budgets, the anti-jank knobs. Fetches in flight are capped and
@@ -102,6 +102,10 @@ export class GridRenderer {
   private labelTex = new Map<string, Texture>()
   private plainBase!: Texture
   private plainFrame!: Texture
+  /* The untiered rim, warmed for hover. Baked on the FIRST hover in the
+     grid rather than at mount: one card-sized bake the first time a
+     pointer touches a card, and a texture swap after it. */
+  private plainHoverFrame: Texture | null = null
   private selectFrame!: Texture
   private checkOff!: Texture
   private checkOn!: Texture
@@ -382,9 +386,41 @@ export class GridRenderer {
     return this.plainFrame
   }
 
-  /* Cover-fit, rounded, with the bottom gradient, into ONE card-sized
-     render texture; the caller frees the full-resolution source right after.
-     GPU cost per performer drops from the decoded original to one card. */
+  /* `.grid-card:hover { border-color: rgba(var(--accent-rgb), 0.28) }` in
+     03_cards.css, measured on the live card as rgba(168,85,247,0.28)
+     against rgba(255,255,255,0.12) at rest. The canvas card reacted to the
+     pointer with nothing but the favourite heart until 2026-09-06.
+
+     UNTIERED ONLY, deliberately. A tiered card's hover in the DOM changes
+     its border AND replaces the whole box-shadow with a larger tier glow;
+     this renderer draws no border on a tiered card at all (the tier reads
+     as a baked glow plus an inner bleed), so warming a rim that is not
+     there at rest would invent an element rather than match one. The
+     tiered card's hover response here stays the glow boost in `tick`, and
+     the difference is recorded rather than half-built. */
+  plainHoverTex(): Texture {
+    if (!this.plainHoverFrame) {
+      this.plainHoverFrame = bakeHoverFrame(this.cardW, this.cardH, this.accent)
+    }
+    return this.plainHoverFrame
+  }
+
+  /* Cover-fit and rounded into ONE card-sized render texture; the caller
+     frees the full-resolution source right after. GPU cost per performer
+     drops from the decoded original to one card.
+
+     NO BOTTOM SCRIM. This baked a 130px wash from transparent to
+     rgba(7,9,14,0.72) over the foot of every thumbnail, to help the stat
+     strip read. The DOM card has nothing of the kind: measured card-relative
+     against it on the same performer, the two pictures were identical to
+     y=340 (deltas of -1.3, -0.7 and +0.3 luminance) and then diverged, -39
+     at the country line, -65 across the strip, -78 at the card's bottom
+     edge and up to -97 on a second card. P1: the image is the subject, and
+     a sixth of it was being dimmed to make chrome easier to read. The strip
+     carries its own legibility now that it is glass over the picture rather
+     than a slab under one. The placeholder tint below is the other lane's
+     and stays: it darkens nothing, it recolours a white silhouette that has
+     no picture to protect. */
   private bakeThumb(img: HTMLImageElement, silhouette: boolean): Texture {
     const w = this.cardW
     const h = this.cardH
@@ -430,12 +466,6 @@ export class GridRenderer {
       ctx.fillRect(0, 0, w, h)
       ctx.restore()
     }
-    const grad = ctx.createLinearGradient(0, h - GRAD_H, 0, h)
-    grad.addColorStop(0, 'rgba(7,9,14,0)')
-    grad.addColorStop(0.55, 'rgba(7,9,14,0.28)')
-    grad.addColorStop(1, 'rgba(7,9,14,0.72)')
-    ctx.fillStyle = grad
-    ctx.fillRect(0, h - GRAD_H, w, GRAD_H)
     return Texture.from(cv)
   }
 
@@ -482,6 +512,8 @@ export class GridRenderer {
     }
     this.plainBase?.destroy(true)
     this.plainFrame?.destroy(true)
+    this.plainHoverFrame?.destroy(true)
+    this.plainHoverFrame = null
     this.selectFrame?.destroy(true)
     this.checkOff?.destroy(true)
     this.checkOn?.destroy(true)
@@ -653,7 +685,7 @@ export class CardHandle {
     const heart = new Sprite(favourite ? r.heartOn : r.heartOff)
     heart.anchor.set(0.5)
     heart.position.set(w - HEART_RIGHT, HEART_TOP)
-    heart.setSize(HEART_SIZE, HEART_SIZE)
+    heart.setSize(heartBox(HEART_SIZE), heartBox(HEART_SIZE))
     this.container.addChild(heart)
     this.heart = heart
 
@@ -889,15 +921,19 @@ export class CardHandle {
 
   setHeartHover(on: boolean): void {
     if (this.dead) return
-    const s = on ? HEART_SIZE + 6 : HEART_SIZE
+    const s = heartBox(on ? HEART_SIZE + 6 : HEART_SIZE)
     this.heart.setSize(s, s)
   }
 
   setHover(on: boolean): void {
+    if (this.hovered === on) return
     this.hovered = on
     if (this.dead) return
     this.syncHeart()
     this.syncCheck()
+    if (!this.tier) {
+      this.overlay.texture = on ? this.r.plainHoverTex() : this.r.plainTex('frame')
+    }
   }
 
   /* Per-frame: twinkles, glow breathing, hover boost, bob. No heartbeat:
@@ -1059,6 +1095,16 @@ function bakePlainFrame(w: number, h: number): Texture {
   const [cv, ctx] = makeCanvas(w, h)
   rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
   ctx.strokeStyle = 'rgba(255,255,255,0.12)'
+  ctx.lineWidth = 1
+  ctx.stroke()
+  return Texture.from(cv)
+}
+
+/* The same rim at the hovered colour. */
+function bakeHoverFrame(w: number, h: number, accent: RGB): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
+  ctx.strokeStyle = rgba(accent, 0.28)
   ctx.lineWidth = 1
   ctx.stroke()
   return Texture.from(cv)

@@ -96,10 +96,22 @@ export function rowUnsupportedReason(cfg: FrontConfig, kind: RowKind | null): st
 
 /* Elements the page knows about but does not draw yet. Kept apart from the
    fallback reasons because these are gaps in ONE card rather than a look the
-   canvas would get wrong, and the caller reports them rather than refusing. */
-export function knownGaps(cfg: FrontConfig): string[] {
+   canvas would get wrong, and the caller reports them rather than refusing.
+
+   ASCENSION IS NOT READ OFF THE BODY CLASS HERE. `refract-has-ascension` is
+   set by refract.js only on finding `.performer-card .hon-battle-rank-badge`,
+   and this page renders no performer cards at all, so the class is never set
+   and the one line that would tell the user what they lost was suppressed by
+   the same absence that causes the loss. Measured: the theme's home page body
+   ends `refract-cb-tray-off refract-has-ascension` and the owned page's ends
+   `refract-owned-front refract-cb-tray-off`, and the mount log listed three
+   gaps on an instance where Ascension is installed and the theme's page draws
+   its badge. The caller asks Stash which plugins are enabled instead, which
+   is a question this page can answer honestly. */
+export function knownGaps(cfg: FrontConfig, ascension: boolean): string[] {
   const out: string[] = []
-  if (cfg.ascension) out.push("Ascension's rank badge and score")
+  void cfg
+  if (ascension) out.push("Ascension's rank badge and score")
   out.push('the scene card hover preview video and its scrubber')
   out.push('the performer hover popup on a scene card; the names are on the links')
   out.push("the performer card's flip tab")
@@ -128,7 +140,17 @@ export function configSignature(cfg: FrontConfig): string {
     cfg.hideSceneTagCount ? 'g' : '-',
     cfg.hideSceneRating ? 'b' : '-',
     cfg.hideSceneTier ? 'B' : '-',
-  ].join('')
+  ]
+    .join('')
+    /* THE SHARED PLATE GAINED TWO INPUTS in the grid-fixes-2 merge: Stash's
+       star precision, which decides how a rating is quantised, and the
+       customiser's front-pill roster, which decides which pills the strip
+       draws at all. Both are read by `bakePlate` through `readCardConfig`,
+       so a signature that does not carry them serves a stale texture the
+       first time a user changes either. Appended after a separator, never
+       inserted, for the reason the grid's own signature gives: the eighteen
+       leading positions are quoted in two build logs and a review. */
+    .concat('|', cfg.starPrecision[0], '|', cfg.pills.join(','))
 }
 
 export type { CardConfig }

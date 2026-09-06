@@ -82,7 +82,15 @@ const PILL_SIZE = 0.72 /* rem, --fs-xs */
 const PILL_H = 16.7
 const PILL_PAD_X = 5.544
 const PILL_ICON_GAP = 3.5
-const PILL_ICON = 8.56
+/* The two marks are not the same size. `08_misc_mid.css` gives the tag icon
+   `width: 0.85em` and the o-count's svg `width: 0.95em`, both against the
+   pill's own --fs-xs, which is 8.56px and 9.58px at Refract's 14px root.
+   One constant for both drew the o-count 1px small and the pill with it. */
+const PILL_ICON_TAG_EM = 0.85
+const PILL_ICON_O_EM = 0.95
+function pillIcon(kind: 'tag' | 'drop'): number {
+  return rem(PILL_SIZE) * (kind === 'tag' ? PILL_ICON_TAG_EM : PILL_ICON_O_EM)
+}
 
 const STUDIO_INSET = 0.7 /* rem */
 const STUDIO_MAX_W = 0.4 /* of the card's inner width */
@@ -279,7 +287,7 @@ function drawCounts(
   track(ctx, size * 0.01)
   const widths = pills.map((p) => {
     const tw = ctx.measureText(p.value).width
-    const iw = p.icon ? PILL_ICON + PILL_ICON_GAP : 0
+    const iw = p.icon ? pillIcon(p.icon) + PILL_ICON_GAP : 0
     return tw + iw + PILL_PAD_X * 2 + 2
   })
   const gap = rem(COUNTS_GAP)
@@ -348,12 +356,19 @@ function drawCountPill(
   }
   ctx.restore()
 
-  const iw = pill.icon ? PILL_ICON + PILL_ICON_GAP : 0
+  const isz = pill.icon ? pillIcon(pill.icon) : 0
+  const iw = pill.icon ? isz + PILL_ICON_GAP : 0
   const tx = x + (pw - iw - ctx.measureText(pill.value).width) / 2 + iw
   const cy = y + ph / 2
 
   if (pill.icon) {
-    drawCountIcon(ctx, pill.icon, x + (pw - iw - ctx.measureText(pill.value).width) / 2 + PILL_ICON / 2, cy, PILL_ICON, accent)
+    drawCountIcon(
+      ctx,
+      pill.icon,
+      x + (pw - iw - ctx.measureText(pill.value).width) / 2 + isz / 2,
+      cy,
+      isz,
+    )
   }
 
   ctx.save()
@@ -374,40 +389,56 @@ function drawCountPill(
   ctx.restore()
 }
 
-/* Small vector marks rather than glyphs, for the reason 6.12 gives: on
-   Windows several of these substitute a colour emoji, and a colour emoji
-   ignores fillStyle entirely. */
+/* THE MARKS ARE THE THEME'S OWN PATHS, not approximations of them, and they
+   are white.
+
+   Both were wrong twice over. They were drawn in the accent at 0.95, where
+   `08_misc_mid.css` paints every scene-card pill's icon and number `#fff
+   !important` (its own comment says why: on the Classic card the tag count is
+   an <a> and inherited the theme's anchor colour while the o-count stayed
+   purple, which split one row of chrome into two colours by accident).
+   Sampled beside the theme: its tag mark 255,255,255, this one 161,83,237.
+
+   And they were the wrong SHAPES: a luggage-tag pentagon with a punched
+   eyelet, and a teardrop, where refract.js draws a FontAwesome tag with its
+   own hole and Stash's stylised rotated O. Both paths below are lifted
+   verbatim from `TAG_ICON_SVG` and `O_ICON_SVG` in refract.js, so the mark
+   is the same object rather than a drawing of one. Canvas `fill` and SVG
+   both default to the nonzero rule, so the tag's eyelet subpath punches its
+   hole here exactly as it does there.
+
+   Paths, not glyphs, for the reason 6.12 gives: on Windows several such
+   glyphs substitute a colour emoji and a colour emoji ignores fillStyle. */
+const TAG_PATH = new Path2D(
+  'M32.5 96l0 149.5c0 17 6.7 33.3 18.7 45.3l192 192c25 25 65.5 25 90.5 0L483.2 ' +
+    '333.3c25-25 25-65.5 0-90.5l-192-192C279.2 38.7 263 32 246 32L96.5 32c-35.3 ' +
+    '0-64 28.7-64 64zm112 16a32 32 0 1 1 0 64 32 32 0 1 1 0-64z',
+)
+const TAG_VIEWBOX = 512
+const O_PATH = new Path2D(
+  'M22.855.758L7.875 7.024l12.537 9.733c2.633 2.224 6.377 2.937 9.77 1.518c4.826' +
+    '-2.018 7.096-7.576 5.072-12.413C33.232 1.024 27.68-1.261 22.855.758zm-9.962 ' +
+    '17.924L2.05 10.284L.137 23.529a7.993 7.993 0 0 0 2.958 7.803a8.001 8.001 0 0 ' +
+    '0 9.798-12.65zm15.339 7.015l-8.156-4.69l-.033 9.223c-.088 2 .904 3.98 2.75 ' +
+    '5.041a5.462 5.462 0 0 0 7.479-2.051c1.499-2.644.589-6.013-2.04-7.523z',
+)
+const O_VIEWBOX = 36
+
 function drawCountIcon(
   ctx: CanvasRenderingContext2D,
   kind: 'tag' | 'drop',
   cx: number,
   cy: number,
   size: number,
-  accent: RGB,
 ): void {
-  const r = size / 2
+  const path = kind === 'tag' ? TAG_PATH : O_PATH
+  const view = kind === 'tag' ? TAG_VIEWBOX : O_VIEWBOX
+  const k = size / view
   ctx.save()
-  ctx.fillStyle = rgba(accent, 0.95)
-  ctx.beginPath()
-  if (kind === 'drop') {
-    ctx.moveTo(cx, cy - r)
-    ctx.bezierCurveTo(cx + r, cy - r * 0.1, cx + r * 0.8, cy + r, cx, cy + r)
-    ctx.bezierCurveTo(cx - r * 0.8, cy + r, cx - r, cy - r * 0.1, cx, cy - r)
-  } else {
-    /* a luggage-tag pentagon with its eyelet */
-    ctx.moveTo(cx - r, cy - r)
-    ctx.lineTo(cx + r * 0.2, cy - r)
-    ctx.lineTo(cx + r, cy + r * 0.1)
-    ctx.lineTo(cx - r * 0.1, cy + r)
-    ctx.closePath()
-  }
-  ctx.fill()
-  if (kind === 'tag') {
-    ctx.globalCompositeOperation = 'destination-out'
-    ctx.beginPath()
-    ctx.arc(cx - r * 0.45, cy - r * 0.45, r * 0.22, 0, Math.PI * 2)
-    ctx.fill()
-  }
+  ctx.fillStyle = '#ffffff'
+  ctx.translate(cx - size / 2, cy - size / 2)
+  ctx.scale(k, k)
+  ctx.fill(path)
   ctx.restore()
 }
 
