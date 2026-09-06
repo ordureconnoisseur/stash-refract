@@ -765,21 +765,46 @@ body.stash-liquid-glass .filtered-list-toolbar::before {
     pointer-events: none !important;
 }
 
-/* Hide Stash's redundant left filter sidebar entirely - the top filter
-   toolbar already exposes search/saved-filters/edit-filter/etc., so the
-   sidebar duplicates UI. Also kill the sidebar-toggle button and the
-   sidebar-pane-content's hard-coded margin-left so the main list fills
-   the row instead of leaving a 235px reservation for the hidden
-   sidebar. (An opt-in restore with a TagSidebar-style skin was tried
-   2026-07-28 and pulled before shipping - the restored panel never
-   looked right; revisit with a real design if the forum asks again.) */
-body.stash-liquid-glass .sidebar,
-body.stash-liquid-glass [class*="col-"]:has(> .sidebar),
-body.stash-liquid-glass .sidebar-toggle-button-container {
-    display: none !important;
-}
-body.stash-liquid-glass .sidebar-pane-content {
+/* Stash's left filter sidebar, and the button that opens it.
+
+   Both were hidden here, on the reading that the top toolbar duplicates
+   the sidebar. It does not: the toolbar's Filter button opens a modal
+   where you choose a field, then configure it, then apply, and the
+   sidebar is a standing panel of one-click toggles - Studios,
+   Performers, Tags, Rating, Duration, Folder, Markers, Organised,
+   Duplicated, Performer Age. Different affordance, same data. The note
+   that stood here said an opt-in restore "never looked right" and was
+   pulled; measured again 2026-09-06 with the hide lifted, the panel
+   comes up on the theme's own glass at 250px with the accent chevrons
+   and Albert Sans, and the ONE thing wrong with it was this file's own
+   margin reset below, which left it lying over the grid.
+
+   So the hide goes. Nothing changes for anyone who does not ask for it:
+   Stash opens the sidebar closed by default and remembers per view, so
+   what comes back is the toggle, and the panel only when it is clicked.
+
+   The margin reset stays for the closed case it was written for and is
+   scoped to it, because open, Stash's own `margin-left` on the pane's
+   second child is what reserves the column. Unscoped it cancelled that
+   and the sidebar covered the first card of every row. */
+body.stash-liquid-glass .sidebar-pane.hide-sidebar > .sidebar-pane-content,
+body.stash-liquid-glass .hide-sidebar > .sidebar-pane-content {
     margin-left: 0 !important;
+}
+/* The toggle takes the theme's quiet icon button rather than Bootstrap's
+   half-opacity secondary, and drops the two square corners Stash gives
+   it, which read as a torn edge against a rounded surface. */
+body.stash-liquid-glass .sidebar-toggle-button-container .sidebar-toggle-button {
+    opacity: 1 !important;
+    background: var(--glass-bg) !important;
+    border: 1px solid var(--glass-border) !important;
+    border-left: 0 !important;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0 !important;
+    color: var(--text-muted) !important;
+}
+body.stash-liquid-glass .sidebar-toggle-button-container .sidebar-toggle-button:hover {
+    background: var(--glass-bg-strong) !important;
+    color: var(--text) !important;
 }
 
 /* Image lists now use the same sticky-pill toolbar design as scene/
