@@ -53,3 +53,7 @@ pages-group/node_modules/
 # The owned front page builds with Vite; its dist IS committed (the plugin has
 # no build step on any user's machine), its dependencies are not.
 pages-front/node_modules/
+
+# The WebGL SCENE grid builds the same way, and its dist is committed for the
+# same reason: the plugin has no build step on any user's machine.
+grid-scenes/node_modules/
