@@ -4422,6 +4422,58 @@
         document.body.appendChild(sheet);
         return true;
     }
+    /* Stash's display-mode buttons (Grid, List, Wall, Tagger), wherever
+       they are and whatever is hiding them.
+
+       Not `:has(> .btn-primary)`: this Stash marks the current mode with
+       `.active`, not `.btn-primary`, so that selector matched nothing at
+       any width - which is why the rule in 12_mobile written against it
+       was inert and the group was being hidden by a different rule
+       entirely. The view minimiser stamps the group it took over, so
+       that is the first hook; without the minimiser, fall back to the
+       same shape test initViewModeDropdown uses.
+
+       The buttons are found even when they are hidden, because a hidden
+       button still carries React's handler and clicking it is what the
+       sheet is for. */
+    function refractViewModeButtons(tb) {
+        if (!tb) { return null; }
+        var group = tb.querySelector(".btn-group[data-stash-view-hidden]");
+        if (!group) {
+            var groups = tb.querySelectorAll(".btn-group");
+            var most = 0;
+            for (var i = 0; i < groups.length; i++) {
+                var kids = groups[i].children;
+                var n = 0;
+                var bad = false;
+                for (var j = 0; j < kids.length; j++) {
+                    if (kids[j].classList.contains("btn-group")) { bad = true; break; }
+                    if (kids[j].classList.contains("dropdown-toggle")) { bad = true; break; }
+                    if (kids[j].classList.contains("btn")) { n++; }
+                }
+                if (!bad && n >= 2 && n >= most) { group = groups[i]; most = n; }
+            }
+        }
+        if (!group) { return null; }
+        var out = [];
+        var all = group.querySelectorAll(".btn");
+        for (var k = 0; k < all.length; k++) {
+            if (!all[k].classList.contains("mv-picking-toggle-btn")) { out.push(all[k]); }
+        }
+        return out.length > 1 ? out : null;
+    }
+    /* The label is a tooltip in Stash's markup, not an attribute, so it
+       is read off the FontAwesome icon each button draws. An unknown
+       icon falls back to its position, which is still a usable control. */
+    var REFRACT_VIEW_MODE_LABELS = {
+        "th-large": "Grid", "list": "List", "square": "Wall", "tags": "Tagger"
+    };
+    function refractViewModeLabel(btn, i) {
+        var svg = btn.querySelector("svg[data-icon]");
+        var key = svg ? svg.getAttribute("data-icon") : "";
+        return REFRACT_VIEW_MODE_LABELS[key] || ("View " + (i + 1));
+    }
+
     function refractSheetProxy(sel) {
         var tb = refractListToolbar();
         var el = tb && tb.querySelector(sel);
@@ -4470,8 +4522,7 @@
            Grid at all. Proxied by index into the live group, so a build
            that adds or drops a mode needs no change here. */
         if (action === "view-mode") {
-            var vg = tb && tb.querySelector(".btn-group:has(> .btn-primary)");
-            var vb = vg ? vg.querySelectorAll(".btn") : null;
+            var vb = refractViewModeButtons(tb);
             var vi = parseInt(value, 10);
             if (vb && vb[vi]) {
                 refractListSheetBypass = true;
@@ -4536,8 +4587,7 @@
             newNoun = nouns[seg] || "";
         }
         var hasOps = !!tb.querySelector(".list-operations .dropdown-toggle");
-        var viewGroup = tb.querySelector(".btn-group:has(> .btn-primary)");
-        var viewBtns = viewGroup ? viewGroup.querySelectorAll(".btn") : null;
+        var viewBtns = refractViewModeButtons(tb);
         /* The reshuffle button only exists while the sort IS random, so
            the row appears and disappears with it, the way the toolbar's
            did. `button + button` is the same selector 12_mobile uses to
@@ -4584,11 +4634,9 @@
             var vItems = [];
             var vCur = "0";
             for (var vi2 = 0; vi2 < viewBtns.length; vi2++) {
-                var vt = (viewBtns[vi2].getAttribute("title") ||
-                          viewBtns[vi2].getAttribute("aria-label") || "").trim();
-                if (!vt) { vt = String(vi2 + 1); }
-                vItems.push({ v: String(vi2), l: vt });
-                if (viewBtns[vi2].classList.contains("btn-primary")) { vCur = String(vi2); }
+                vItems.push({ v: String(vi2), l: refractViewModeLabel(viewBtns[vi2], vi2) });
+                if (viewBtns[vi2].classList.contains("active") ||
+                    viewBtns[vi2].classList.contains("btn-primary")) { vCur = String(vi2); }
             }
             html += '<div class="refract-sheet-row"><span class="refract-sheet-label">Display mode</span>' +
                 seg(vItems, vCur, "view-mode") + '</div>';
