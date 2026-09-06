@@ -237,6 +237,78 @@ Shots: `shots/after-performer-6-1440.png`,
 
 ---
 
+## The sweep
+
+`HIDDEN_INVENTORY.md` beside this file carries the row-by-row verdicts.
+Sixteen gaps, all fixed. The ones outside the four named regressions,
+with their numbers:
+
+- **The filter sidebar and its toggle** (`b64ac8a`, `5263bde`). Hidden
+  outright, with a comment saying an opt-in restore had been tried and
+  "never looked right". Lifted and measured: the panel comes up at 250px
+  on the theme's own glass with the accent chevrons, and the only thing
+  wrong with it was this file's own `margin-left: 0` on the pane
+  content, which cancelled Stash's column reservation and laid the panel
+  over the first card of every row. Scoped to the closed case; the panel
+  now shifts the grid to 259 open and 17 closed at 1600, no document
+  overflow either way, and the same at 390 where Stash overlays instead.
+- **The scene metadata strip** (`359864b`, `f49bc21`). Created at,
+  Updated at, Production date, Scene code and Director, hidden under a
+  comment reading "per user preference" with no preference in existence.
+  Back as one wrapped run at `--fs-xs` costing 30px on a two-row scene
+  and 46px on a four-row one, out of a 568px pane, with the Director
+  link intact. A switch, on by default. Fixing it exposed a second bug:
+  `.col-12 > h6:last-child` was eating the strip's last row, which is
+  Updated at on a scene with no code and Director on one with both.
+- **Display mode, reshuffle and play on a phone** (`84ed733`,
+  `1b55103`, `06bcd53`). The phone hid Stash's display-mode group AND
+  Refract's dropdown mirror of it, and the sheet that catches every
+  other demoted control never carried it: a phone could not leave Grid.
+  Measured after the fix, the sheet reads Grid, List, Wall, Tagger with
+  the active one marked, and clicking List puts a table on screen. The
+  rule that was supposed to be hiding the group turned out to match
+  nothing at any width, because this Stash marks the active mode with
+  `.active` rather than `.btn-primary`.
+- **Four counts on the performer card** (`d623cb1`). Refract hides
+  Stash's whole `.card-popovers` row and redraws two of its six buttons;
+  images, galleries, groups and the tag count had no pill and no switch.
+  817 of 1,262 performers here carry tags, 126 images, 104 galleries, so
+  this was most cards. They join the front strip's catalogue, off by
+  default. Measured with the slot list seeded to
+  `scenes,images,galleries,groups,tags,age`: the grid card reads
+  6.1K images, 222 galleries, 2 tags off the hidden row, each keeping
+  Stash's own href.
+- **The country link and the disambiguation** (`b9af82d`). The card's
+  country caption is Stash's country filter link again
+  (`/performers?c=(...country...)`), and "Aella Aella Girl" renders as
+  the name plus a 11.9px muted qualifier inside the same fitted span.
+
+Three first-pass claims were retracted on measurement rather than on
+reading, which is the whole of 10.1: the scene toolbar's five stars
+(a disclosure, 356 x 31 with five live buttons behind the tier chip),
+the `:has(> .btn-primary)` rule (matches nothing at any width), and the
+sidebar comment above.
+
+## A note on the performer page, 12:53
+
+At 12:18 today another lane deployed `refract-pages-dev` into the shared
+plugin directory, and at 12:53 updated it. It rebuilds the performer
+page as `.refract-pr` and Stash's `.detail-header` no longer reaches the
+DOM, so `.refract-ph` - the band this lane's regressions 3 and 4 land on
+- does not exist while that plugin is installed.
+
+The numbers in sections 3 and 4 above were measured before it arrived,
+against `65679bc` and `429fc2c`, and the run fingerprints are in the
+harness output. Re-verifying them needs `refract-pages-dev` disabled;
+this lane did not touch another lane's plugin.
+
+Worth saying: that rebuild draws a Details tile of its own
+(`refract-pr-details`), so the two lanes reached the same conclusion
+about regression 4 independently. Its card is still Stash's
+`.performer-card` through `initPerformerCards`, so the slot-list work in
+section 3 and the four count slots reach it unchanged. Which of the two
+implementations ships is a reconciliation question, not a conflict.
+
 ## Deploys
 
 Every deploy is from a committed tree, verified by CR-stripped sha256 per
