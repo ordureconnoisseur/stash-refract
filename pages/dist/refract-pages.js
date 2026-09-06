@@ -216,50 +216,6 @@
     );
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-card", ref: slotRef }, Card ? /* @__PURE__ */ R.createElement(Card, { performer, cardWidth: width }) : null);
   };
-  const Band = ({ performer, actions, standing, quality, children }) => {
-    const ExternalLinkButtons = stashComponent("ExternalLinkButtons");
-    const shot = performer.image_path;
-    const aliases = (performer.alias_list || []).filter(Boolean);
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-band" }, /* @__PURE__ */ R.createElement(
-      "div",
-      {
-        className: "refract-pr-fill",
-        "data-shot": shot ? "1" : void 0,
-        style: shot ? {
-          "--refract-pr-shot": 'url("' + shot + '")'
-        } : void 0,
-        "aria-hidden": "true"
-      },
-      /* @__PURE__ */ R.createElement("div", { className: "refract-pr-blur" }),
-      /* @__PURE__ */ R.createElement("div", { className: "refract-pr-veil" })
-    ), /* @__PURE__ */ R.createElement(PageCard, { performer }), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name" }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
-      FavouriteButton,
-      {
-        id: performer.id,
-        favourite: !!performer.favorite
-      }
-    ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), standing, quality, children));
-  };
-  const ExtensionSlot = ({
-    customFields
-  }) => {
-    const values = customFields || {};
-    const signature = useMemo(() => {
-      try {
-        return JSON.stringify(values);
-      } catch (e) {
-        return "";
-      }
-    }, [values]);
-    const CustomFields = stashComponent("CustomFields");
-    const island = useMemo(() => {
-      if (!CustomFields) return null;
-      if (!Object.keys(values).length) return null;
-      return /* @__PURE__ */ R.createElement(CustomFields, { values, fullWidth: true });
-    }, [signature, CustomFields]);
-    if (!island) return null;
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-extension" }, island);
-  };
   function ageFrom(birthdate, deathDate) {
     if (!birthdate) return null;
     const b = String(birthdate).split("-");
@@ -299,6 +255,63 @@
     const s = (v || "").trim();
     return s ? s : null;
   }
+  function portraitPath(imagePath) {
+    const p = (imagePath || "").trim();
+    if (!p) return null;
+    if (/[?&]default=true(&|$)/i.test(p)) return null;
+    return p;
+  }
+  const Band = ({ performer, actions, standing, quality, sparse, children }) => {
+    const ExternalLinkButtons = stashComponent("ExternalLinkButtons");
+    const shot = portraitPath(performer.image_path);
+    const aliases = (performer.alias_list || []).filter(Boolean);
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-band" + (sparse ? " is-sparse" : "") }, /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "refract-pr-fill",
+        "data-shot": shot ? "1" : void 0,
+        style: shot ? {
+          "--refract-pr-shot": 'url("' + shot + '")'
+        } : void 0,
+        "aria-hidden": "true"
+      },
+      /* @__PURE__ */ R.createElement("div", { className: "refract-pr-blur" }),
+      /* @__PURE__ */ R.createElement("div", { className: "refract-pr-veil" })
+    ), /* @__PURE__ */ R.createElement(PageCard, { performer }), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name" }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
+      FavouriteButton,
+      {
+        id: performer.id,
+        favourite: !!performer.favorite
+      }
+    ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), standing, quality, children));
+  };
+  function hasCustomFields(values) {
+    try {
+      return !!values && Object.keys(values).length > 0;
+    } catch (e) {
+      return false;
+    }
+  }
+  const ExtensionSlot = ({
+    customFields
+  }) => {
+    const values = customFields || {};
+    const signature = useMemo(() => {
+      try {
+        return JSON.stringify(values);
+      } catch (e) {
+        return "";
+      }
+    }, [values]);
+    const CustomFields = stashComponent("CustomFields");
+    const island = useMemo(() => {
+      if (!CustomFields) return null;
+      if (!Object.keys(values).length) return null;
+      return /* @__PURE__ */ R.createElement(CustomFields, { values, fullWidth: true });
+    }, [signature, CustomFields]);
+    if (!island) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-extension" }, island);
+  };
   function stashIdTiles(ids) {
     return /* @__PURE__ */ R.createElement("ul", { className: "refract-pr-sid-list" }, ids.map((s) => {
       let host2 = s.endpoint;
@@ -371,10 +384,25 @@
   function titleCase(v) {
     return v.charAt(0).toUpperCase() + v.slice(1).toLowerCase().replace(/_/g, " ");
   }
+  function columnCount(tiles) {
+    let longest = 0;
+    let run = 0;
+    for (const t of tiles) {
+      if (t.wide) {
+        run = 0;
+        continue;
+      }
+      run += 1;
+      if (run > longest) longest = run;
+    }
+    if (longest <= 1) return 1;
+    if (longest <= 6) return longest;
+    return Math.min(6, Math.ceil(longest / 2));
+  }
   const ReadoutGrid = ({ performer, extension }) => {
     const tiles = buildTiles(performer);
     if (!tiles.length && !extension) return null;
-    const cols = Math.min(6, Math.max(2, Math.ceil(tiles.length / 2)));
+    const cols = columnCount(tiles);
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-grid", "data-refract-cols": cols }, tiles.map((tile) => /* @__PURE__ */ R.createElement(
       "div",
       {
@@ -415,9 +443,39 @@
       open ? "Less" : "More"
     ) : null);
   };
-  const TagRow = ({ performer }) => {
+  const CRITERION = /^(.+?)\s*★\s*:\s*(\d+(?:\.\d+)?)\s*$/;
+  function splitTags(tags) {
+    const scored = [];
+    const plain2 = [];
+    for (const t of tags) {
+      const m = CRITERION.exec((t && t.name || "").trim());
+      if (m) scored.push({ label: m[1].trim(), value: parseFloat(m[2]) });
+      else if (t) plain2.push(t);
+    }
+    return { scored, plain: plain2 };
+  }
+  const CriterionMeters = ({ scores }) => {
+    if (!scores.length) return null;
+    let top = 5;
+    for (const s of scores) if (s.value > top) top = s.value;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-ph-cats refract-pr-cats" }, scores.map((s) => /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "refract-ph-cats__cell" + (s.value >= top ? " is-full" : ""),
+        key: s.label
+      },
+      /* @__PURE__ */ R.createElement("div", { className: "refract-ph-cats__head" }, /* @__PURE__ */ R.createElement("span", { className: "refract-ph-cats__label", title: s.label }, s.label), /* @__PURE__ */ R.createElement("span", { className: "refract-ph-cats__value" }, s.value + " of " + top)),
+      /* @__PURE__ */ R.createElement("div", { className: "refract-ph-cats__track", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(
+        "div",
+        {
+          className: "refract-ph-cats__fill",
+          style: { width: Math.round(s.value / top * 100) + "%" }
+        }
+      ))
+    )));
+  };
+  const TagRow = ({ tags }) => {
     const TagLink = stashComponent("TagLink");
-    const tags = performer.tags || [];
     if (!TagLink || !tags.length) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tags" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, "Tags"), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tag-list" }, tags.map((tag) => /* @__PURE__ */ R.createElement(TagLink, { key: tag.id, tag, linkType: "performer" }))));
   };
@@ -747,6 +805,9 @@
     }, [mode]);
     const startEdit = useCallback(() => setMode("edit"), []);
     const handOver = useCallback(() => setMode("stash"), []);
+    const takeBack = useCallback(() => setMode("view"), []);
+    useEffect(() => setMode("view"), [performer.id]);
+    useEffect(() => setMode((m) => m === "stash" ? "view" : m), [tabKey]);
     const [updatePerformer] = usePerformerUpdate();
     const toggleFavourite = useCallback(() => {
       if (!canUpdatePerformer) return;
@@ -769,7 +830,20 @@
       };
     }, [owning, startEdit, toggleFavourite]);
     const fallback = /* @__PURE__ */ R.createElement(Next, { performer, tabKey });
-    if (!owning) return fallback;
+    if (!owning) {
+      if (mode === "stash" && enabled && capable && !handedBack) {
+        return /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("div", { className: "refract-pr-return" }, /* @__PURE__ */ R.createElement(
+          "button",
+          {
+            type: "button",
+            className: "refract-pr-more",
+            onClick: takeBack
+          },
+          "Back to Refract’s page"
+        )), fallback);
+      }
+      return fallback;
+    }
     return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(
       PerformerView,
       {
@@ -788,10 +862,15 @@
         document.title = was;
       };
     }, [performer.name]);
+    const tags = performer.tags || [];
+    const { scored, plain: plain2 } = splitTags(tags);
+    const extension = hasCustomFields(performer.custom_fields) ? /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: performer.custom_fields }) : null;
+    const sparse = !portraitPath(performer.image_path) && !buildTiles(performer).length && !extension && !tags.length && !(performer.details || "").trim() && !(performer.alias_list || []).filter(Boolean).length;
     return /* @__PURE__ */ R.createElement("div", { id: "performer-page", className: "refract-pr" }, /* @__PURE__ */ R.createElement(
       Band,
       {
         performer,
+        sparse,
         standing: /* @__PURE__ */ R.createElement(StandingRow, { performer }),
         quality: /* @__PURE__ */ R.createElement(QualityGroup, { performer }),
         actions: /* @__PURE__ */ R.createElement(
@@ -803,15 +882,11 @@
           }
         )
       },
-      /* @__PURE__ */ R.createElement(
-        ReadoutGrid,
-        {
-          performer,
-          extension: /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: performer.custom_fields })
-        }
-      ),
+      /* @__PURE__ */ R.createElement(ReadoutGrid, { performer, extension }),
+      /* @__PURE__ */ R.createElement(CriterionMeters, { scores: scored }),
       /* @__PURE__ */ R.createElement(DetailsRow, { details: performer.details }),
-      /* @__PURE__ */ R.createElement(TagRow, { performer })
+      /* @__PURE__ */ R.createElement(TagRow, { tags: plain2 }),
+      sparse ? /* @__PURE__ */ R.createElement("p", { className: "refract-pr-blank" }, "No details recorded yet. Edit adds them, and Auto tag looks for scenes that match this name.") : null
     ), /* @__PURE__ */ R.createElement(PerformerTabs, { performer, tabKey }));
   };
   function register() {

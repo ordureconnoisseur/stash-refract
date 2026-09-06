@@ -67,3 +67,21 @@ export function plain(v?: string | null): string | null {
     const s = (v || "").trim();
     return s ? s : null;
 }
+
+/*
+   The performer's own portrait, or nothing.
+
+   Stash always answers `image_path`, and for a performer with no picture
+   it answers its own shared silhouette with `default=true` on the query
+   string. Treating that as a photograph is what put the same grey smear
+   behind the band on all 234 performers here who have none, blurred to
+   52px: a repeated placeholder where an empty slot carried information
+   (DESIGN_SYSTEM 6.22 rule 1). The band draws its designed ground
+   instead when this returns null.
+*/
+export function portraitPath(imagePath?: string | null): string | null {
+    const p = (imagePath || "").trim();
+    if (!p) return null;
+    if (/[?&]default=true(&|$)/i.test(p)) return null;
+    return p;
+}

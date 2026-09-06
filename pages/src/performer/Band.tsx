@@ -2,6 +2,7 @@ import React from "react";
 import { AliasChips } from "./AliasChips";
 import { FavouriteButton } from "./FavouriteButton";
 import { PageCard } from "./PageCard";
+import { portraitPath } from "./format";
 import { stashComponent } from "../plugin-api";
 import type { PerformerData } from "./types";
 
@@ -24,14 +25,18 @@ export const Band: React.FC<{
     actions?: React.ReactNode;
     standing?: React.ReactNode;
     quality?: React.ReactNode;
+    /* A performer with no picture and nothing recorded. The band then
+       stops being a stage for a portrait and becomes the size of what
+       it holds: see the note on the class in pages.css. */
+    sparse?: boolean;
     children?: React.ReactNode;
-}> = ({ performer, actions, standing, quality, children }) => {
+}> = ({ performer, actions, standing, quality, sparse, children }) => {
     const ExternalLinkButtons = stashComponent<{ urls?: string[] }>("ExternalLinkButtons");
-    const shot = performer.image_path;
+    const shot = portraitPath(performer.image_path);
     const aliases = (performer.alias_list || []).filter(Boolean);
 
     return (
-        <div className="refract-pr-band">
+        <div className={"refract-pr-band" + (sparse ? " is-sparse" : "")}>
             <div
                 className="refract-pr-fill"
                 data-shot={shot ? "1" : undefined}

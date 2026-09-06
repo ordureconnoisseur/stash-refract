@@ -74,6 +74,21 @@
     color: var(--accent-ink) !important;
 }
 
+/* The action row's extension point.
+
+   `details-edit` is Stash's class for this row and the anchor every
+   plugin that adds an action to a detail page looks for, so the host
+   carries it. It also inherits the theme's whole `.details-edit` recipe,
+   which is written for a row and not for a slot inside one: a flex box
+   with a rule above it and 0.85rem of its own padding, all !important.
+   `display: contents` answers all of it at once by taking the host's box
+   away entirely, so an injected control becomes a child of the action
+   row and takes the row's gap, its button shape and its ground. Empty,
+   the host is nothing at all. An id beats the theme's two classes. */
+#performer-page .refract-pr-action-ext {
+    display: contents !important;
+}
+
 /* ── Light ─────────────────────────────────────────────────────── */
 
 /* The half-black base is the right argument with the wrong sign in light

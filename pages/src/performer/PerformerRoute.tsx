@@ -1,8 +1,16 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ActionBar } from "./ActionBar";
 import { Band } from "./Band";
-import { ExtensionSlot } from "./ExtensionSlot";
-import { DetailsRow, ReadoutGrid, TagRow } from "./Readout";
+import { ExtensionSlot, hasCustomFields } from "./ExtensionSlot";
+import { portraitPath } from "./format";
+import {
+    buildTiles,
+    CriterionMeters,
+    DetailsRow,
+    ReadoutGrid,
+    splitTags,
+    TagRow,
+} from "./Readout";
 import { PerformerTabs } from "./PerformerTabs";
 import { QualityGroup, StandingRow } from "./StandingRow";
 import { RefractErrorBoundary } from "../ErrorBoundary";
@@ -39,6 +47,16 @@ export const OWNED_BODY_CLASS = "refract-owned-performer";
    edit    Stash's page, told to open its edit form.
    stash   Stash's page, as it is: the door to Merge, Submit draft and
            Set image, which live in Stash's own action row.
+
+   Edit is one-way until the next navigation, and that is the accepted
+   cost: `isEditing` is state inside Stash's own component, we cannot
+   observe it, and taking the page back mid-edit would throw away what
+   the user has typed. `stash` is not the same bargain. A user clicks
+   More actions to look at a menu, and the page they came from used to
+   stay gone until they left the route entirely: a tab click afterwards
+   stayed on Stash's page, and so did Edit then Cancel. So `stash` ends
+   on the next navigation of any kind, and while it is up the page
+   carries an explicit way back. `edit` still does not, deliberately.
 */
 type Mode = "view" | "edit" | "stash";
 
@@ -133,6 +151,17 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
 
     const startEdit = useCallback(() => setMode("edit"), []);
     const handOver = useCallback(() => setMode("stash"), []);
+    const takeBack = useCallback(() => setMode("view"), []);
+
+    /* A different performer is a different page, whatever mode this one
+       was left in. */
+    useEffect(() => setMode("view"), [performer.id]);
+
+    /* A tab click is the user leaving the view they were handed, so the
+       hand-over ends there. Only the hand-over: `edit` survives a tab
+       change, because Stash's form holds unsaved input and snapping back
+       to our page would discard it. */
+    useEffect(() => setMode((m) => (m === "stash" ? "view" : m)), [tabKey]);
 
     const [updatePerformer] = usePerformerUpdate();
     const toggleFavourite = useCallback(() => {
@@ -163,7 +192,28 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
 
     const fallback = <Next performer={performer} tabKey={tabKey} />;
 
-    if (!owning) return fallback;
+    if (!owning) {
+        /* Handed over on purpose, and still able to come back. The
+           control is a text control, not a peer of Stash's own action
+           row: it reveals a view, it does not act (6.5). */
+        if (mode === "stash" && enabled && capable && !handedBack) {
+            return (
+                <>
+                    <div className="refract-pr-return">
+                        <button
+                            type="button"
+                            className="refract-pr-more"
+                            onClick={takeBack}
+                        >
+                            Back to Refract&rsquo;s page
+                        </button>
+                    </div>
+                    {fallback}
+                </>
+            );
+        }
+        return fallback;
+    }
 
     return (
         <RefractErrorBoundary fallback={fallback} onTrip={() => setHandedBack(true)}>
@@ -191,10 +241,35 @@ const PerformerView: React.FC<
         };
     }, [performer.name]);
 
+    const tags = performer.tags || [];
+    /* Advanced Rating's criteria are tags, and they are scores. They
+       leave the chip run and become the theme's own meters. */
+    const { scored, plain } = splitTags(tags);
+    /* A node, or null. The plate asks it whether to draw itself at all,
+       and an element is truthy whether or not it renders anything. */
+    const extension = hasCustomFields(performer.custom_fields) ? (
+        <ExtensionSlot customFields={performer.custom_fields} />
+    ) : null;
+
+    /* Nothing to show and no picture to show it against. Every field is
+       empty, Stash is answering with its shared silhouette, and the band
+       would otherwise be 575px of blurred placeholder around 146px of
+       head. 6.22 rule 1 (a repeated placeholder is anti-informative) and
+       rule 3 (an empty screen says what would fill it and offers the
+       action). */
+    const sparse =
+        !portraitPath(performer.image_path) &&
+        !buildTiles(performer).length &&
+        !extension &&
+        !tags.length &&
+        !(performer.details || "").trim() &&
+        !(performer.alias_list || []).filter(Boolean).length;
+
     return (
         <div id="performer-page" className="refract-pr">
             <Band
                 performer={performer}
+                sparse={sparse}
                 standing={<StandingRow performer={performer} />}
                 quality={<QualityGroup performer={performer} />}
                 actions={
@@ -205,12 +280,16 @@ const PerformerView: React.FC<
                     />
                 }
             >
-                <ReadoutGrid
-                    performer={performer}
-                    extension={<ExtensionSlot customFields={performer.custom_fields} />}
-                />
+                <ReadoutGrid performer={performer} extension={extension} />
+                <CriterionMeters scores={scored} />
                 <DetailsRow details={performer.details} />
-                <TagRow performer={performer} />
+                <TagRow tags={plain} />
+                {sparse ? (
+                    <p className="refract-pr-blank">
+                        No details recorded yet. Edit adds them, and Auto tag looks
+                        for scenes that match this name.
+                    </p>
+                ) : null}
             </Band>
             <PerformerTabs performer={performer} tabKey={tabKey} />
         </div>
