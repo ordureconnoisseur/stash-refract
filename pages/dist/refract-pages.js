@@ -117,6 +117,17 @@
     }, [svc, performer.id]);
     const [destroyPerformer] = usePerformerDestroy();
     const history = useHistory();
+    useEffect(() => {
+      if (!confirming) return void 0;
+      const onKey = (e) => {
+        if (e.key !== "Escape" && e.key !== "Esc") return;
+        e.preventDefault();
+        e.stopPropagation();
+        setConfirming(false);
+      };
+      document.addEventListener("keydown", onKey, true);
+      return () => document.removeEventListener("keydown", onKey, true);
+    }, [confirming]);
     const confirmDelete = useCallback(() => {
       setConfirming(false);
       if (!canDestroyPerformer) return;
@@ -132,7 +143,7 @@
         title: performer.ignore_auto_tag ? "Auto tagging is switched off for this performer" : void 0
       },
       "Auto tag"
-    ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", onClick: onHandOver }, "More actions"), /* @__PURE__ */ R.createElement(
+    ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", onClick: onHandOver }, "More actions"), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-action-ext details-edit" }), /* @__PURE__ */ R.createElement(
       "button",
       {
         type: "button",
@@ -175,9 +186,10 @@
       {
         type: "button",
         className: "refract-pr-alias-more",
-        onClick: () => setOpen(!open)
+        onClick: () => setOpen(!open),
+        "aria-expanded": open
       },
-      open ? "fewer" : "all " + aliases.length
+      open ? "Show fewer" : "Show all " + aliases.length
     ));
   };
   const HeartIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 512 512", fill: "currentColor", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("path", { d: "M225.8 468.2l-2.5-2.3L48.1 303.2C17.4 274.7 0 234.7 0 192.8l0-3.3c0-70.4 50-130.8 119.2-144 39.1-7.4 79.4 .9 109.4 22.8c12.2 8.9 19.4 18.2 27.4 28.5 8-10.3 15.3-19.6 27.4-28.5 30-21.9 70.3-30.2 109.4-22.8C462 53.5 512 113.9 512 184.3l0 3.5c0 41.9-17.4 81.9-48.1 110.4L289.6 466c-.8 .8-1.7 1.5-2.5 2.3-9.5 8.8-22 13.7-35 13.7s-25.5-4.9-35-13.7z" }));
@@ -223,50 +235,6 @@
     );
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-card", ref: slotRef }, Card ? /* @__PURE__ */ R.createElement(Card, { performer, cardWidth: width }) : null);
   };
-  const Band = ({ performer, actions, standing, quality, children }) => {
-    const ExternalLinkButtons = stashComponent("ExternalLinkButtons");
-    const shot = performer.image_path;
-    const aliases = (performer.alias_list || []).filter(Boolean);
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-band" }, /* @__PURE__ */ R.createElement(
-      "div",
-      {
-        className: "refract-pr-fill",
-        "data-shot": shot ? "1" : void 0,
-        style: shot ? {
-          "--refract-pr-shot": 'url("' + shot + '")'
-        } : void 0,
-        "aria-hidden": "true"
-      },
-      /* @__PURE__ */ R.createElement("div", { className: "refract-pr-blur" }),
-      /* @__PURE__ */ R.createElement("div", { className: "refract-pr-veil" })
-    ), /* @__PURE__ */ R.createElement(PageCard, { performer }), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name" }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
-      FavouriteButton,
-      {
-        id: performer.id,
-        favourite: !!performer.favorite
-      }
-    ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), standing, quality, children));
-  };
-  const ExtensionSlot = ({
-    customFields
-  }) => {
-    const values = customFields || {};
-    const signature = useMemo(() => {
-      try {
-        return JSON.stringify(values);
-      } catch (e) {
-        return "";
-      }
-    }, [values]);
-    const CustomFields = stashComponent("CustomFields");
-    const island = useMemo(() => {
-      if (!CustomFields) return null;
-      if (!Object.keys(values).length) return null;
-      return /* @__PURE__ */ R.createElement(CustomFields, { values, fullWidth: true });
-    }, [signature, CustomFields]);
-    if (!island) return null;
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-extension" }, island);
-  };
   function ageFrom(birthdate, deathDate) {
     if (!birthdate) return null;
     const b = String(birthdate).split("-");
@@ -306,6 +274,63 @@
     const s = (v || "").trim();
     return s ? s : null;
   }
+  function portraitPath(imagePath) {
+    const p = (imagePath || "").trim();
+    if (!p) return null;
+    if (/[?&]default=true(&|$)/i.test(p)) return null;
+    return p;
+  }
+  const Band = ({ performer, actions, standing, quality, sparse, children }) => {
+    const ExternalLinkButtons = stashComponent("ExternalLinkButtons");
+    const shot = portraitPath(performer.image_path);
+    const aliases = (performer.alias_list || []).filter(Boolean);
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-band" + (sparse ? " is-sparse" : "") }, /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "refract-pr-fill",
+        "data-shot": shot ? "1" : void 0,
+        style: shot ? {
+          "--refract-pr-shot": 'url("' + shot + '")'
+        } : void 0,
+        "aria-hidden": "true"
+      },
+      /* @__PURE__ */ R.createElement("div", { className: "refract-pr-blur" }),
+      /* @__PURE__ */ R.createElement("div", { className: "refract-pr-veil" })
+    ), /* @__PURE__ */ R.createElement(PageCard, { performer }), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name" }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
+      FavouriteButton,
+      {
+        id: performer.id,
+        favourite: !!performer.favorite
+      }
+    ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), standing, quality, children));
+  };
+  function hasCustomFields(values) {
+    try {
+      return !!values && Object.keys(values).length > 0;
+    } catch (e) {
+      return false;
+    }
+  }
+  const ExtensionSlot = ({
+    customFields
+  }) => {
+    const values = customFields || {};
+    const signature = useMemo(() => {
+      try {
+        return JSON.stringify(values);
+      } catch (e) {
+        return "";
+      }
+    }, [values]);
+    const CustomFields = stashComponent("CustomFields");
+    const island = useMemo(() => {
+      if (!CustomFields) return null;
+      if (!Object.keys(values).length) return null;
+      return /* @__PURE__ */ R.createElement(CustomFields, { values, fullWidth: true });
+    }, [signature, CustomFields]);
+    if (!island) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-extension" }, island);
+  };
   function stashIdTiles(ids) {
     return /* @__PURE__ */ R.createElement("ul", { className: "refract-pr-sid-list" }, ids.map((s) => {
       let host2 = s.endpoint;
@@ -378,10 +403,25 @@
   function titleCase(v) {
     return v.charAt(0).toUpperCase() + v.slice(1).toLowerCase().replace(/_/g, " ");
   }
+  function columnCount(tiles) {
+    let longest = 0;
+    let run = 0;
+    for (const t of tiles) {
+      if (t.wide) {
+        run = 0;
+        continue;
+      }
+      run += 1;
+      if (run > longest) longest = run;
+    }
+    if (longest <= 1) return 1;
+    if (longest <= 6) return longest;
+    return Math.min(6, Math.ceil(longest / 2));
+  }
   const ReadoutGrid = ({ performer, extension }) => {
     const tiles = buildTiles(performer);
     if (!tiles.length && !extension) return null;
-    const cols = Math.min(6, Math.max(2, Math.ceil(tiles.length / 2)));
+    const cols = columnCount(tiles);
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-grid", "data-refract-cols": cols }, tiles.map((tile) => /* @__PURE__ */ R.createElement(
       "div",
       {
@@ -422,9 +462,39 @@
       open ? "Less" : "More"
     ) : null);
   };
-  const TagRow = ({ performer }) => {
+  const CRITERION = /^(.+?)\s*★\s*:\s*(\d+(?:\.\d+)?)\s*$/;
+  function splitTags(tags) {
+    const scored = [];
+    const plain2 = [];
+    for (const t of tags) {
+      const m = CRITERION.exec((t && t.name || "").trim());
+      if (m) scored.push({ label: m[1].trim(), value: parseFloat(m[2]) });
+      else if (t) plain2.push(t);
+    }
+    return { scored, plain: plain2 };
+  }
+  const CriterionMeters = ({ scores }) => {
+    if (!scores.length) return null;
+    let top = 5;
+    for (const s of scores) if (s.value > top) top = s.value;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-ph-cats refract-pr-cats" }, scores.map((s) => /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "refract-ph-cats__cell" + (s.value >= top ? " is-full" : ""),
+        key: s.label
+      },
+      /* @__PURE__ */ R.createElement("div", { className: "refract-ph-cats__head" }, /* @__PURE__ */ R.createElement("span", { className: "refract-ph-cats__label", title: s.label }, s.label), /* @__PURE__ */ R.createElement("span", { className: "refract-ph-cats__value" }, s.value + " of " + top)),
+      /* @__PURE__ */ R.createElement("div", { className: "refract-ph-cats__track", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(
+        "div",
+        {
+          className: "refract-ph-cats__fill",
+          style: { width: Math.round(s.value / top * 100) + "%" }
+        }
+      ))
+    )));
+  };
+  const TagRow = ({ tags }) => {
     const TagLink = stashComponent("TagLink");
-    const tags = performer.tags || [];
     if (!TagLink || !tags.length) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tags" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, "Tags"), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tag-list" }, tags.map((tag) => /* @__PURE__ */ R.createElement(TagLink, { key: tag.id, tag, linkType: "performer" }))));
   };
@@ -674,7 +744,14 @@
     ))));
   };
   const BADGE_SELECTOR = "#hon-battle-rank-badge, .hon-battle-rank-badge";
+  const RANK_TEXT_SELECTOR = ".hon-rank-text";
   const BADGE_TITLE = /battle\s+rank\s+#\s*(\d+)\s*of\s*([\d,]+)/i;
+  function wholeNumber(text) {
+    const t = text.trim();
+    if (!/^\d{1,9}$/.test(t)) return null;
+    const n = parseInt(t, 10);
+    return n > 0 ? n : null;
+  }
   function readBadge() {
     let el = null;
     try {
@@ -683,15 +760,20 @@
       return null;
     }
     if (!el) return null;
+    const rankEl = el.querySelector(RANK_TEXT_SELECTOR);
+    const shown = rankEl ? wholeNumber(rankEl.textContent || "") : null;
+    if (rankEl && shown === null) return null;
     const m = BADGE_TITLE.exec(el.getAttribute("title") || "");
     if (m) {
       const position = parseInt(m[1], 10);
       const of = parseInt(m[2].replace(/,/g, ""), 10);
-      if (position) return { position, of: of || null, source: "ascension" };
+      if (position > 0 && (!of || position <= of)) {
+        if (shown !== null && shown !== position) return null;
+        return { position, of: of || null, source: "ascension" };
+      }
+      return null;
     }
-    const rankEl = el.querySelector(".hon-rank-text");
-    const bare = parseInt((rankEl ? rankEl.textContent || "" : "").trim(), 10);
-    if (bare) return { position: bare, of: null, source: "ascension" };
+    if (shown !== null) return { position: shown, of: null, source: "ascension" };
     return null;
   }
   const RANK_QUERY = `
@@ -726,10 +808,10 @@
       let tries = 0;
       const t = window.setInterval(() => {
         tries += 1;
-        const found = readBadge();
-        if (found || tries > 8) {
+        const present = !!document.querySelector(BADGE_SELECTOR);
+        if (present || tries > 8) {
           window.clearInterval(t);
-          if (found) setBadge(found);
+          if (present) setBadge(readBadge());
         }
       }, 250);
       return () => window.clearInterval(t);
@@ -892,6 +974,9 @@
     }, [mode]);
     const startEdit = useCallback(() => setMode("edit"), []);
     const handOver = useCallback(() => setMode("stash"), []);
+    const takeBack = useCallback(() => setMode("view"), []);
+    useEffect(() => setMode("view"), [performer.id]);
+    useEffect(() => setMode((m) => m === "stash" ? "view" : m), [tabKey]);
     const [updatePerformer] = usePerformerUpdate();
     const toggleFavourite = useCallback(() => {
       if (!canUpdatePerformer) return;
@@ -901,7 +986,20 @@
     }, [updatePerformer, performer.id, performer.favorite]);
     usePageKeybinds({ e: startEdit, f: toggleFavourite }, owning);
     const fallback = /* @__PURE__ */ R.createElement(Next, { performer, tabKey });
-    if (!owning) return fallback;
+    if (!owning) {
+      if (mode === "stash" && enabled && capable && !handedBack) {
+        return /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("div", { className: "refract-pr-return" }, /* @__PURE__ */ R.createElement(
+          "button",
+          {
+            type: "button",
+            className: "refract-pr-more",
+            onClick: takeBack
+          },
+          "Back to Refract’s page"
+        )), fallback);
+      }
+      return fallback;
+    }
     return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(
       PerformerView,
       {
@@ -920,10 +1018,15 @@
         document.title = was;
       };
     }, [performer.name]);
+    const tags = performer.tags || [];
+    const { scored, plain: plain2 } = splitTags(tags);
+    const extension = hasCustomFields(performer.custom_fields) ? /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: performer.custom_fields }) : null;
+    const sparse = !portraitPath(performer.image_path) && !buildTiles(performer).length && !extension && !tags.length && !(performer.details || "").trim() && !(performer.alias_list || []).filter(Boolean).length;
     return /* @__PURE__ */ R.createElement("div", { id: "performer-page", className: "refract-pr" }, /* @__PURE__ */ R.createElement(
       Band,
       {
         performer,
+        sparse,
         standing: /* @__PURE__ */ R.createElement(StandingRow, { performer }),
         quality: /* @__PURE__ */ R.createElement(QualityGroup, { performer }),
         actions: /* @__PURE__ */ R.createElement(
@@ -935,15 +1038,11 @@
           }
         )
       },
-      /* @__PURE__ */ R.createElement(
-        ReadoutGrid,
-        {
-          performer,
-          extension: /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: performer.custom_fields })
-        }
-      ),
+      /* @__PURE__ */ R.createElement(ReadoutGrid, { performer, extension }),
+      /* @__PURE__ */ R.createElement(CriterionMeters, { scores: scored }),
       /* @__PURE__ */ R.createElement(DetailsRow, { details: performer.details }),
-      /* @__PURE__ */ R.createElement(TagRow, { performer })
+      /* @__PURE__ */ R.createElement(TagRow, { tags: plain2 }),
+      sparse ? /* @__PURE__ */ R.createElement("p", { className: "refract-pr-blank" }, "No details recorded yet. Edit adds them, and Auto tag looks for scenes that match this name.") : null
     ), /* @__PURE__ */ R.createElement(PerformerTabs, { performer, tabKey }));
   };
   function register() {
