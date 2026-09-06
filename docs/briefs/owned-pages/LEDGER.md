@@ -39,3 +39,14 @@ when closed, not struck through.
 - **`grid-entities` partial-row centring**: mirror `rowOriginX` from
   `grid/src/layout.ts` (sent to the entitygrids-fixes lane; confirm on
   merge).
+- **Performer and entity grid canvases are the viewport's height**, so
+  tier halos are clipped above the first row the way the scene grid's
+  were (fixed there with a 60px vertical bleed, scenegrid-fixes F4).
+  Mirror the bleed. Raised by the scenegrid-fixes lane.
+- **Performer grid drops the favourite vignette under reduced motion**
+  where `03_cards.css` keeps it static (grid-fixes-2 shows the heart at
+  rest instead; the two now say the same thing differently). Decide one
+  answer. Raised by the scenegrid-fixes lane.
+- **`docs/briefs/owned-scenegrid/BUILD_LOG.md` says Advanced Rating is
+  not installed here**; it is, and renders on every DOM card. Correct the
+  log's environment section.
