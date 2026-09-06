@@ -1,5 +1,5 @@
 import type { FC, ReactElement } from 'react'
-import { pluginApi, react } from './pluginApi'
+import { continuePlaylistReady, pluginApi, react } from './pluginApi'
 import { GridController } from './grid'
 import type { CardSubject } from './renderer'
 
@@ -23,6 +23,16 @@ export interface GridProps {
   makeLink?: (id: string, index: number) => string | null
 }
 
+/* The link for one card, queue and all, or the bare scene path when this list
+   has no queue. One function, used for BOTH the anchor's href and the router
+   push, so the two can never say different things: the href was the bare path
+   while the click handler pushed the queue link, and middle-click, ctrl-click
+   and copy-link-address all silently lost the playlist. */
+function linkFor(p: GridProps, id: string, index: number): string {
+  const idx = index >= 0 ? index : p.scenes.findIndex((s) => s.id === id)
+  return (p.makeLink && p.makeLink(id, idx >= 0 ? idx : 0)) || '/scenes/' + id
+}
+
 export const SceneGrid: FC<GridProps> = (props) => {
   const R = react()
   const rootRef = R.useRef<HTMLDivElement | null>(null)
@@ -44,13 +54,12 @@ export const SceneGrid: FC<GridProps> = (props) => {
     if (!root) return
     const ctrl = new GridController(root, {
       navigate: (id) => {
-        const p = propsRef.current
-        const idx = p.scenes.findIndex((s) => s.id === id)
-        const link = (p.makeLink && p.makeLink(id, idx >= 0 ? idx : 0)) || '/scenes/' + id
+        const link = linkFor(propsRef.current, id, -1)
         const h = historyRef.current
         if (h && typeof h.push === 'function') h.push(link)
         else window.location.assign(link)
       },
+      href: (id, index) => linkFor(propsRef.current, id, index),
       select: (id, selected, shiftKey) => {
         propsRef.current.onSelectChange?.(id, selected, shiftKey)
       },
@@ -62,6 +71,10 @@ export const SceneGrid: FC<GridProps> = (props) => {
       propsRef.current.selectedIds,
       propsRef.current.zoomIndex,
     )
+
+    /* The queue's `continue` default is a server read, so the first cards
+       are mounted before it lands. */
+    void continuePlaylistReady().then(() => ctrl.refreshHrefs())
 
     /* The card look lives in body classes the customiser flips live, and a
        class change fires no React render. One poll, four times a second,

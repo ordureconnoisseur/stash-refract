@@ -40,8 +40,79 @@
   pointer-events: none;
 }
 
+.refract-scenegrid-card {
+  /* It carries Stash's `scene-card` class so third-party plugins that look
+     for a card by that class find one and append their control to it; the
+     Advanced Rating plugin's favourite button is the case that matters here.
+     Everything a card LOOKS like is on the canvas, so the host itself paints
+     nothing, and these declarations exist to say so louder than any rule the
+     theme or Stash aims at `.scene-card`. The class is doubled for
+     specificity, which is what every gate in the theme's own stylesheets
+     does. */
+  pointer-events: none;
+}
+.refract-scenegrid-card.refract-scenegrid-card {
+  /* `position` is not decoration and it is not safe unqualified: Stash's own
+     `.scene-card` rule sets `position: relative`, which beat a single-class
+     `position: absolute` here and turned every host into an in-flow block
+     offset by its own left/top. The cards then walked diagonally down the
+     page, one card height per index, while the canvas drew them correctly, so
+     the hit rects and the picture came apart. */
+  position: absolute !important;
+  display: block !important;
+  float: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  border: 0 !important;
+  border-radius: 16px !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  transform: none !important;
+  transition: none !important;
+  animation: none !important;
+  overflow: visible !important;
+  contain: none !important;
+  content-visibility: visible !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  flex: initial !important;
+  opacity: 1 !important;
+}
+/* Every control inside the host takes pointer events back, including one a
+   plugin injected after the fact: `pointer-events` inherits, so a child of a
+   `none` parent is `none` unless it says otherwise, and the injected button
+   does not. */
+.refract-scenegrid-card > * {
+  pointer-events: auto;
+}
+
+/* 6.19's checkbox hit target, at the DOM checkbox's own place and size. It is
+   transparent because the CANVAS draws the circle in both states; what this
+   is for is that a pointer and a screen reader have something to hit. The DOM
+   card's checkbox is `opacity: 0` at rest and hit-testable throughout, and so
+   is this. */
+.refract-scenegrid-check {
+  position: absolute;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.refract-scenegrid-check:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
 .refract-scenegrid-hit {
   position: absolute;
+  inset: 0;
   display: block;
   padding: 0;
   margin: 0;

@@ -1,6 +1,6 @@
 import './style.css'
 import type { FC, ReactElement } from 'react'
-import { react, whenReady } from './pluginApi'
+import { continuePlaylistDefault, react, whenReady } from './pluginApi'
 import { gridEnabled, knownGaps, readCardConfig, unsupportedReason } from './settings'
 import { SceneGrid } from './component'
 import type { CardSubject } from './renderer'
@@ -143,11 +143,18 @@ export function register(): void {
         /* Stash builds a playlist link when the list has a queue, so a card
            opened from a filtered list keeps that list as its up-next. Losing
            it would be a lost affordance under P6. */
+        /* Stash's own SceneCard passes `continue: configuration.interface
+           .continuePlaylistDefault` beside the index, so the DOM card's href
+           carries `&continue=true` when the user has that on. Reading the same
+           setting is what makes the two links identical. */
         makeLink:
           queue && typeof queue.makeLink === 'function'
             ? (id: string, index: number) => {
                 try {
-                  return queue.makeLink!(id, { sceneIndex: index })
+                  return queue.makeLink!(id, {
+                    sceneIndex: index,
+                    continue: continuePlaylistDefault(),
+                  })
                 } catch {
                   return null
                 }
