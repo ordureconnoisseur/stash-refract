@@ -1349,9 +1349,15 @@ bug.
 - The performer band is always expanded. Stash's detail-header collapse is a
   deliberate subtraction on the performer page only (the wrapper hide at
   `08_misc_mid.css`, taking the styled toggle with it): no collapsed-state
-  design exists for the band, and none is planned. Everywhere else the stock
-  `.expand-collapse` toggle survives, restyled not replaced, and works
-  (measured on studio and tag pages, 2026-08-31). User-confirmed 2026-09-01.
+  design exists for the band, and none is planned. On the theme's OTHER
+  patched pages the stock `.expand-collapse` toggle survives, restyled not
+  replaced, and works (measured on studio and tag pages, 2026-08-31).
+  User-confirmed 2026-09-01. Extended 2026-09-07 to every OWNED page (the
+  pages Refract renders itself through Stash's component override): those
+  pages render no `.detail-group`, so the toggle would control nothing;
+  they omit it rather than draw a control with no effect (6.22's rule, the
+  same reason the scope control is not drawn over two zero counts).
+  User-confirmed 2026-09-07.
 - Light mode shipped in v1.11.0, and lite still loads last.
 - `scroll-perf` is gone and is not coming back.
 - The B5 toggle desync stays unfixed. It is cosmetic.
