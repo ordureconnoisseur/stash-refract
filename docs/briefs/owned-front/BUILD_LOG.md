@@ -532,6 +532,53 @@ at all, and an arrow click JUMPS: measured two frames after the click, the row
 offset is already 870, its full destination, instead of easing there over
 300ms.
 
+### Route enter to first cards
+
+Six navigations away to `/scenes` and back, timed from the moment the
+navigation is asked for. "Laid out" is the first card box existing; "painted"
+is the first card with its picture, which for the DOM is an `img` with
+`naturalWidth > 0` and for the canvas is the first thumbnail that reached a
+sprite.
+
+Two things about the method, both learned the expensive way, because either
+one on its own produces a confident wrong number:
+
+- **Not the navbar brand.** Refract's home orb does a full document
+  navigation, which tears down the CDP target the probe is evaluating in:
+  every run returned `Inspected target navigated or closed` rather than a
+  number. `history.back()` is a router navigation, which is the thing being
+  measured anyway.
+- **Time from the click, not from the question.** The first working version
+  timed the card wait from its own start rather than from the navigation, and
+  reported 0.0ms six times in BOTH builds. That is a real measurement of the
+  wrong interval.
+
+| ms | theme laid out | theme painted | owned laid out | owned painted |
+|---|---|---|---|---|
+| run 1 | 342.8 | 343.0 | 366.0 | 366.1 |
+| run 2 | 277.4 | 277.5 | 290.7 | 456.8 |
+| run 3 | 244.3 | 244.4 | 313.3 | 313.4 |
+| run 4 | 302.3 | 302.5 | 297.9 | 298.0 |
+| run 5 | 283.5 | 283.7 | 290.2 | 290.3 |
+| run 6 | 358.4 | 358.5 | 264.5 | 264.6 |
+| mean | **301.4** | **301.6** | 303.8 | 331.5 |
+| median | 302.3 | 302.5 | **297.9** | 313.4 |
+
+**This is the one metric the theme wins, and it wins it narrowly.** To the
+first card box the two are level: 2.4ms apart on the mean, and the owned page
+is 4.4ms AHEAD on the median. To the first picture the owned page is 30ms
+behind on the mean and 11ms on the median, and the mean is carried by a single
+456.8ms run against its own 290.7ms layout, which is one thumbnail bake landing
+late rather than a slower page.
+
+The grid lane reported about 90ms of mean behind on the same measurement and
+named two causes: the first mount pays WebGL context creation plus the whole
+static bake set, and a relayout rebakes unconditionally. Both are smaller here.
+The static set is one shadow, one base, one rim, one selection rim, two hearts,
+six twinkles and six tier rims per row, and the tier rims are 280x419 textures
+rather than the grid's six 513x649 glows, because the home carousel has no glow
+to bake. Per the brief this is reported and NOT tuned.
+
 ### Element inventory
 
 Against Stash's own front page and against the theme's:
@@ -560,14 +607,31 @@ Against Stash's own front page and against the theme's:
 | performer flip tab and card back | no | yes | **NOT drawn** |
 | Ascension rank badge and score | no | yes | **NOT drawn** |
 
-The three not-drawn items are logged to the console on every mount, the same
-way the grid logs its own.
+The not-drawn items are logged to the console on every mount, the same way the
+grid logs its own. Screenshots are in `shots/`:
+`scene-card-theme-vs-owned.png` and `performer-card-theme-vs-owned.png` put one
+card of each kind side by side at 2x and 1.3x, theme on the left;
+`page-theme-vs-owned.png` is the whole page at both settings.
+
+### The verdict
+
+On the measurement this page's OPEN ISSUE is about, style recalculation across
+a 270-card home page, the canvas build is 100 to 130 times cheaper, and it
+turns a 3.7fps scripted scroll and a 7 to 9fps carousel into passes whose
+frames cost 4 to 6ms. It is level on route enter to the first card box and
+about 30ms behind to the first picture. Two rows of geometry differ from the
+theme's, both explained above and neither by a number anyone chose.
 
 ---
 
 ## Phase 4: what is left
 
-1. **The scene row is 6.1px taller than the theme's.** The strip is the card
+1. **The performer row at phone width.** 490.19 against the theme's 406.19,
+   because Stash's `width: 100%` below 576px resolves to 224px inside slick's
+   shrink-to-fit slide and there is no authored number to match. Worth a
+   mobile pass with an eye on the page rather than on parity: the right answer
+   is probably neither 224 nor 280.
+2. **The scene row is 6.1px taller than the theme's.** The strip is the card
    plus its own 5px margins inside the theme's 14px breathing room, which
    lands the performer row on 509.8px against the theme's 509.8px exactly and
    the scene row on 282.8 against 276.67. slick's own track height for the
@@ -575,23 +639,23 @@ way the grid logs its own.
    is 191.95 tall with `margin: 5px` and slick's list gives its slide 195.88.
    That is slick clipping its own slides rather than a height anyone chose, so
    it is reported rather than reproduced.
-2. **The scene card hover preview video.** The theme plays the preview on
+3. **The scene card hover preview video.** The theme plays the preview on
    hover with a scrubber strip. Video textures in Pixi are real but solved
    territory; this is the largest remaining gap and the clearest reason the
    setting stays opt-in.
-3. **The performer hover popup on a scene card.** refract injects it; the
+4. **The performer hover popup on a scene card.** refract injects it; the
    canvas puts each performer's name on the link's `title` and `aria-label`
    instead.
-4. **The card back and its flip tab**, as on the grid.
-5. **Ascension's rank badge and Ascended score**, as on the grid, and for the
+5. **The card back and its flip tab**, as on the grid.
+6. **Ascension's rank badge and Ascended score**, as on the grid, and for the
    same reason recorded there.
-6. **Light mode and the two Classic card styles**, which fall back.
-7. **The switch is committed but not live.** `refract.js` is a shared deploy
+7. **Light mode and the two Classic card styles**, which fall back.
+8. **The switch is committed but not live.** `refract.js` is a shared deploy
    resource and this lane never took it, so the Suggestion Box switch exists on
    this branch and has not been deployed. Everything measured here was driven
    by seeding `refract.ownFrontPage` directly, which is exactly what the switch
    does.
-8. **Release packaging.** The bundle ships as its own dev plugin,
+9. **Release packaging.** The bundle ships as its own dev plugin,
    `refract-front-dev`. At release `refract-front.js` and `refract-front.css`
    move into `refract.yml`'s manifest and the dev plugin goes.
 
