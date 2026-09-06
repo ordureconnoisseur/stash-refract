@@ -3,6 +3,7 @@ import {
   bakeHeart,
   bakePlate,
   bakeTwinkleHearts,
+  heartBox,
   readRem as readPlateRem,
   HEART_RIGHT,
   HEART_SIZE,
@@ -12,6 +13,7 @@ import { ALL_TIERS, readAccent, readAccentBright, tierOf, type RGB, type Tier } 
 import {
   bakeAvatar,
   bakeBase,
+  bakeHoverFrame,
   bakePlainFrame,
   bakeSelectFrame,
   bakeShadow,
@@ -62,9 +64,13 @@ const FETCH_MAX = 8
 const BAKES_PER_FRAME = 3
 const TAU = Math.PI * 2
 
-/* The bottom wash the performer plate's stat strip sits on. Scene cards do
-   not get it: their chin carries its own gradient. */
-const PERF_GRAD_H = 130
+/* THE PERFORMER THUMBNAIL CARRIES NO BOTTOM WASH. It baked a 130px gradient
+   to rgba(7,9,14,0.72) under the stat strip; the DOM performer card has
+   nothing of the kind, and measured card-relative against it the two
+   pictures were identical to y=340 and then diverged by up to 97 luminance
+   points. The same scrim is gone from the shared grid's `bakeThumb` for the
+   same reason. Scene cards never had one: their chin carries its own
+   gradient, which the DOM chin has too. */
 
 let liveContexts = 0
 export function contextsAvailable(): boolean {
@@ -122,6 +128,12 @@ export class RowRenderer {
   heartOff!: Texture
   twinkleTex: Texture[] = []
   private tierFrames = new Map<string, Texture>()
+  /* Baked on the FIRST hover in this row, not at mount. Seven card-sized
+     bakes on first paint would land on the one metric this page is behind
+     the theme on (route enter to the first picture); one bake the first time
+     a pointer touches the row costs nothing anybody can see, and the hover
+     itself is then a texture swap with no per-frame work at all. */
+  private hoverFrames = new Map<string, Texture>()
 
   private covers = new Map<string, Entry>()
   private avatars = new Map<string, Entry>()
@@ -139,6 +151,9 @@ export class RowRenderer {
   private destroyed = false
   /* Only a context we actually took is a context we give back. */
   private tookContext = false
+  /* And only a row that HELD one frees one when it goes; the budget's
+     retry needs to tell those two apart. */
+  private everTook = false
   thumbsDrawn = 0
 
   async init(
@@ -158,6 +173,17 @@ export class RowRenderer {
     readSceneRem()
     this.accent = readAccent()
     this.accentBright = readAccentBright()
+    /* THE COUNTER IS TAKEN BEFORE THE AWAIT, NOT AFTER IT. It used to be
+       incremented once `app.init` resolved, which is a whole event loop after
+       the row decided to draw, so every row on the page read an empty counter
+       and nine contexts were created on a cap of eight. The gate no longer
+       reads this at all (the budget is assigned in component.ts), so this is
+       a backstop rather than the mechanism, but a backstop that counts late
+       is not one. */
+    if (!contextsAvailable()) return false
+    liveContexts++
+    this.tookContext = true
+    this.everTook = true
     await this.app.init({
       width: Math.max(1, Math.round(viewW)),
       height: Math.max(1, Math.round(viewH)),
@@ -170,13 +196,17 @@ export class RowRenderer {
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
       preference: 'webgl',
+    }).catch((e: unknown) => {
+      liveContexts = Math.max(0, liveContexts - 1)
+      this.tookContext = false
+      throw e
     })
     if (this.destroyed) {
+      liveContexts = Math.max(0, liveContexts - 1)
+      this.tookContext = false
       this.app.destroy(true, { children: true, texture: true })
       return false
     }
-    liveContexts++
-    this.tookContext = true
     this.app.canvas.className = 'refract-front-canvas'
     parent.appendChild(this.app.canvas)
     this.app.stage.addChild(this.world)
@@ -211,7 +241,9 @@ export class RowRenderer {
       for (const t of ALL_TIERS) {
         this.tierFrames.set(
           t.name,
-          hideRibbon ? bakeTierFrame(t, w, h) : bakeTierOverlay(t, w, h),
+          hideRibbon
+            ? bakeTierFrame(t, w, h, this.accentBright)
+            : bakeTierOverlay(t, w, h, this.accentBright),
         )
       }
     }
@@ -240,6 +272,8 @@ export class RowRenderer {
     this.bakeQ = []
     for (const t of this.tierFrames.values()) t.destroy(true)
     this.tierFrames.clear()
+    for (const t of this.hoverFrames.values()) t.destroy(true)
+    this.hoverFrames.clear()
     this.shadow?.destroy(true)
     this.base?.destroy(true)
     this.plainFrame?.destroy(true)
@@ -254,6 +288,11 @@ export class RowRenderer {
   resizeView(w: number, h: number): void {
     if (this.destroyed) return
     this.app.renderer.resize(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)))
+  }
+
+  /** Whether this renderer ever held a WebGL context. */
+  heldContext(): boolean {
+    return this.everTook
   }
 
   setScrollX(x: number): void {
@@ -279,6 +318,24 @@ export class RowRenderer {
       if (t) return t
     }
     return this.plainFrame
+  }
+
+  /** The same rim, warmed, for as long as the pointer is on the card. */
+  hoverFrameTex(tier: Tier | null): Texture {
+    const key = tier ? tier.name : '-'
+    const hit = this.hoverFrames.get(key)
+    if (hit) return hit
+    let tex: Texture
+    if (tier && this.cfg.tiers) {
+      const hideRibbon = this.kind === 'scene' ? this.cfg.hideSceneTier : this.cfg.hideTier
+      tex = hideRibbon
+        ? bakeTierFrame(tier, this.cardW, this.cardH, this.accentBright, true)
+        : bakeTierOverlay(tier, this.cardW, this.cardH, this.accentBright, true)
+    } else {
+      tex = bakeHoverFrame(this.cardW, this.cardH, this.accent)
+    }
+    this.hoverFrames.set(key, tex)
+    return tex
   }
 
   baseTex(): Texture {
@@ -436,14 +493,6 @@ export class RowRenderer {
        the frame, so this page follows the CSS. */
     const oy = 0
     ctx.drawImage(img, (w - iw * s) / 2, oy, iw * s, ih * s)
-    if (this.kind === 'performer') {
-      const grad = ctx.createLinearGradient(0, h - PERF_GRAD_H, 0, h)
-      grad.addColorStop(0, 'rgba(7,9,14,0)')
-      grad.addColorStop(0.55, 'rgba(7,9,14,0.28)')
-      grad.addColorStop(1, 'rgba(7,9,14,0.72)')
-      ctx.fillStyle = grad
-      ctx.fillRect(0, h - PERF_GRAD_H, w, PERF_GRAD_H)
-    }
     return Texture.from(cv)
   }
 
@@ -506,6 +555,8 @@ export class RowRenderer {
     }
     for (const t of this.tierFrames.values()) t.destroy(true)
     this.tierFrames.clear()
+    for (const t of this.hoverFrames.values()) t.destroy(true)
+    this.hoverFrames.clear()
     this.shadow?.destroy(true)
     this.base?.destroy(true)
     this.plainFrame?.destroy(true)
@@ -583,8 +634,16 @@ abstract class CardHandle {
     this.container.position.x = this.cx
   }
 
+  /* 6.1's rim warm, and only the rim: `03_cards.css` takes the lift and the
+     tilt off slick cards outright and leaves the box-shadow alone, measured
+     on the hovered DOM card as `transform: none` with the resting shadow.
+     A texture swap, so hovering costs one bake the first time and nothing
+     after it. */
   setHover(on: boolean): void {
+    if (this.hovered === on) return
     this.hovered = on
+    if (this.dead) return
+    this.frame.texture = on ? this.r.hoverFrameTex(this.tier) : this.r.frameTex(this.tier)
   }
 
   setSelected(on: boolean): void {
@@ -759,7 +818,7 @@ export class PerformerCardHandle extends CardHandle {
     const heart = new Sprite(fav ? r.heartOn : r.heartOff)
     heart.anchor.set(0.5)
     heart.position.set(this.w - HEART_RIGHT, HEART_TOP)
-    heart.setSize(HEART_SIZE, HEART_SIZE)
+    heart.setSize(heartBox(HEART_SIZE), heartBox(HEART_SIZE))
     this.container.addChild(heart)
     this.heart = heart
 
@@ -855,11 +914,9 @@ export class PerformerCardHandle extends CardHandle {
     this.syncHeart()
   }
 
-  private heartHovered = false
   setHeartHover(on: boolean): void {
     if (this.dead) return
-    this.heartHovered = on
-    const s = on ? HEART_SIZE + 6 : HEART_SIZE
+    const s = heartBox(on ? HEART_SIZE + 6 : HEART_SIZE)
     this.heart.setSize(s, s)
   }
 
@@ -871,19 +928,17 @@ export class PerformerCardHandle extends CardHandle {
   /* The home carousel takes the tier GLOW off (03_cards.css), so there is no
      halo to breathe here and no float either: the theme's flat-hover block
      removes the lift from every card in a slider. What is left is the
-     favourite vignette, which is the theme's one carousel animation. */
+     favourite vignette, which is the theme's one carousel animation.
+
+     AND NO HEARTBEAT. This ran `refractHeartbeat` on a favourited card's
+     heart, which `syncHeart`'s own comment above already says cannot happen:
+     16_playing_card.css kills that animation with `animation: none
+     !important` in exactly the layout this row draws, measured as
+     animationName "none" on a live favourited card in both states. The
+     grid's renderer dropped it on the same evidence; this file kept the
+     code, so a hovered favourite beat here and sat still on the DOM card
+     beside it. */
   tick(tSec: number): void {
-    /* refractHeartbeat: 1 at rest, 1.16 at 14 percent of the cycle, 0.96 at
-       28, 1.1 at 42, back to 1 by 56, then still until the next beat. */
-    if (this.fav && !this.r.cfg.reducedMotion && !this.heartHovered) {
-      const ph = (tSec % 1.2) / 1.2
-      let k = 1
-      if (ph < 0.14) k = 1 + (0.16 * ph) / 0.14
-      else if (ph < 0.28) k = 1.16 - (0.2 * (ph - 0.14)) / 0.14
-      else if (ph < 0.42) k = 0.96 + (0.14 * (ph - 0.28)) / 0.14
-      else if (ph < 0.56) k = 1.1 - (0.1 * (ph - 0.42)) / 0.14
-      this.heart.setSize(HEART_SIZE * k, HEART_SIZE * k)
-    }
     if (!this.particleLayer) return
     for (const pt of this.particles) {
       const ph = ((tSec + pt.delay) % pt.dur) / pt.dur

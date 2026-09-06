@@ -3,10 +3,12 @@ import {
   bakeHeart,
   bakePlate,
   bakeTwinkleHearts,
+  heartBox,
   readRem,
   HEART_RIGHT,
   HEART_SIZE,
   HEART_TOP,
+  type PlateHit,
   type PlateSubject,
 } from './plate'
 import type { CardConfig } from './settings'
@@ -29,7 +31,6 @@ export const GLOW_PAD = 120
    baking it at 1x is a four-fold saving on the largest texture in the set. */
 const GLOW_R2 = 1
 const RADIUS = 16
-const GRAD_H = 130
 const R2 = 2
 
 /* Pipeline budgets, the anti-jank knobs. Fetches in flight are capped and
@@ -41,6 +42,17 @@ const THUMB_BAKES_PER_FRAME = 2
 const PLATE_BAKES_PER_FRAME = 3
 
 const TAU = Math.PI * 2
+
+/* `flood-opacity` on the theme's own placeholder rule, one rule per accent
+   swatch in 03_cards.css. */
+const DEFAULT_IMAGE_TINT = 0.55
+
+/* Stash's URL for "this performer has no picture", built by
+   `GetPerformerImageURL(hasImage)`. The theme's CSS rule keys on exactly
+   this substring. */
+function isDefaultImage(src: string): boolean {
+  return src.indexOf('default=true') >= 0
+}
 
 /* The two faces the card is drawn in. Both are already loaded by the theme,
    so this resolves immediately in the normal case; the timeout is for the
@@ -69,6 +81,8 @@ interface ThumbEntry {
 
 interface PlateEntry {
   tex: Texture
+  /** where the clickable things on that plate ended up */
+  hits: PlateHit[]
   refs: number
 }
 
@@ -84,9 +98,17 @@ export class GridRenderer {
   private glowTex = new Map<string, Texture>()
   private baseTex = new Map<string, Texture>()
   private overlayTex = new Map<string, Texture>()
+  /* Perfect's hue-cycling ribbon letters, when motion is allowed */
+  private labelTex = new Map<string, Texture>()
   private plainBase!: Texture
   private plainFrame!: Texture
+  /* The untiered rim, warmed for hover. Baked on the FIRST hover in the
+     grid rather than at mount: one card-sized bake the first time a
+     pointer touches a card, and a texture swap after it. */
+  private plainHoverFrame: Texture | null = null
   private selectFrame!: Texture
+  private checkOff!: Texture
+  private checkOn!: Texture
   heartOn!: Texture
   heartOff!: Texture
   twinkleTex!: Texture[]
@@ -207,8 +229,19 @@ export class GridRenderer {
     y: number,
     selected: boolean,
     favourite: boolean,
+    onPlateHits: (hits: PlateHit[]) => void = () => {},
   ): CardHandle {
-    return new CardHandle(this, p, x, y, this.cardW, this.cardH, selected, favourite)
+    return new CardHandle(
+      this,
+      p,
+      x,
+      y,
+      this.cardW,
+      this.cardH,
+      selected,
+      favourite,
+      onPlateHits,
+    )
   }
 
   /* ── budgeted pipeline ────────────────────────────────────────────── */
@@ -247,7 +280,7 @@ export class GridRenderer {
       hit.refs++
       this.plates.delete(key)
       this.plates.set(key, hit)
-      handle.receivePlate(hit.tex)
+      handle.receivePlate(hit.tex, hit.hits)
       return
     }
     this.plateQ.push(handle)
@@ -299,7 +332,7 @@ export class GridRenderer {
         continue
       }
       n++
-      const rt = this.bakeThumb(img)
+      const rt = this.bakeThumb(img, isDefaultImage(src))
       this.thumbs.set(src, { rt, refs: set.size })
       for (const h of set) h.receiveThumb(rt)
       this.evict(this.thumbs, (e) => e.rt.destroy(true))
@@ -314,12 +347,13 @@ export class GridRenderer {
       const existing = this.plates.get(key)
       if (existing) {
         existing.refs++
-        handle.receivePlate(existing.tex)
+        handle.receivePlate(existing.tex, existing.hits)
         continue
       }
-      const tex = handle.bakeOwnPlate()
-      this.plates.set(key, { tex, refs: 1 })
-      handle.receivePlate(tex)
+      const hits: PlateHit[] = []
+      const tex = handle.bakeOwnPlate(hits)
+      this.plates.set(key, { tex, hits, refs: 1 })
+      handle.receivePlate(tex, hits)
       this.evict(this.plates, (e) => e.tex.destroy(true))
     }
   }
@@ -337,22 +371,57 @@ export class GridRenderer {
 
   /* ── internals shared with CardHandle ─────────────────────────────── */
 
-  texFor(kind: 'glow' | 'base' | 'overlay', tier: Tier): Texture | undefined {
+  texFor(kind: 'glow' | 'base' | 'overlay' | 'label', tier: Tier): Texture | undefined {
     if (kind === 'glow') return this.glowTex.get(tier.name)
     if (kind === 'base') return this.baseTex.get(tier.name)
+    if (kind === 'label') return this.labelTex.get(tier.name)
     return this.overlayTex.get(tier.name)
   }
 
-  plainTex(kind: 'base' | 'frame' | 'select'): Texture {
+  plainTex(kind: 'base' | 'frame' | 'select' | 'check' | 'checkOn'): Texture {
     if (kind === 'base') return this.plainBase
     if (kind === 'select') return this.selectFrame
+    if (kind === 'check') return this.checkOff
+    if (kind === 'checkOn') return this.checkOn
     return this.plainFrame
   }
 
-  /* Cover-fit, rounded, with the bottom gradient, into ONE card-sized
-     render texture; the caller frees the full-resolution source right after.
-     GPU cost per performer drops from the decoded original to one card. */
-  private bakeThumb(img: HTMLImageElement): Texture {
+  /* `.grid-card:hover { border-color: rgba(var(--accent-rgb), 0.28) }` in
+     03_cards.css, measured on the live card as rgba(168,85,247,0.28)
+     against rgba(255,255,255,0.12) at rest. The canvas card reacted to the
+     pointer with nothing but the favourite heart until 2026-09-06.
+
+     UNTIERED ONLY, deliberately. A tiered card's hover in the DOM changes
+     its border AND replaces the whole box-shadow with a larger tier glow;
+     this renderer draws no border on a tiered card at all (the tier reads
+     as a baked glow plus an inner bleed), so warming a rim that is not
+     there at rest would invent an element rather than match one. The
+     tiered card's hover response here stays the glow boost in `tick`, and
+     the difference is recorded rather than half-built. */
+  plainHoverTex(): Texture {
+    if (!this.plainHoverFrame) {
+      this.plainHoverFrame = bakeHoverFrame(this.cardW, this.cardH, this.accent)
+    }
+    return this.plainHoverFrame
+  }
+
+  /* Cover-fit and rounded into ONE card-sized render texture; the caller
+     frees the full-resolution source right after. GPU cost per performer
+     drops from the decoded original to one card.
+
+     NO BOTTOM SCRIM. This baked a 130px wash from transparent to
+     rgba(7,9,14,0.72) over the foot of every thumbnail, to help the stat
+     strip read. The DOM card has nothing of the kind: measured card-relative
+     against it on the same performer, the two pictures were identical to
+     y=340 (deltas of -1.3, -0.7 and +0.3 luminance) and then diverged, -39
+     at the country line, -65 across the strip, -78 at the card's bottom
+     edge and up to -97 on a second card. P1: the image is the subject, and
+     a sixth of it was being dimmed to make chrome easier to read. The strip
+     carries its own legibility now that it is glass over the picture rather
+     than a slab under one. The placeholder tint below is the other lane's
+     and stays: it darkens nothing, it recolours a white silhouette that has
+     no picture to protect. */
+  private bakeThumb(img: HTMLImageElement, silhouette: boolean): Texture {
     const w = this.cardW
     const h = this.cardH
     const res = Math.min(window.devicePixelRatio || 1, 2)
@@ -373,12 +442,30 @@ export class GridRenderer {
     const ih = img.naturalHeight || 1
     const s = Math.max(w / iw, h / ih)
     ctx.drawImage(img, (w - iw * s) / 2, 0, iw * s, ih * s)
-    const grad = ctx.createLinearGradient(0, h - GRAD_H, 0, h)
-    grad.addColorStop(0, 'rgba(7,9,14,0)')
-    grad.addColorStop(0.55, 'rgba(7,9,14,0.28)')
-    grad.addColorStop(1, 'rgba(7,9,14,0.72)')
-    ctx.fillStyle = grad
-    ctx.fillRect(0, h - GRAD_H, w, GRAD_H)
+    /* A PERFORMER WITH NO IMAGE IS NOT A WHITE WALL.
+
+       Stash serves a flat white silhouette for a performer with no picture,
+       and `03_cards.css:174` recolours it in place with an feFlood filter:
+       the accent at `flood-opacity: 0.55`, composited `in` against the
+       source, so the shape keeps its own alpha and takes the accent's hue.
+       The rule is gated on `img[src*="default=true"]` and the canvas has no
+       `img`, so it never matched: measured over the same 160x200 torso, the
+       canvas read 252,252,252 with 16,248 pixels over luminance 110 where
+       the DOM card read 69,46,91 with none. 234 of this library's 1,261
+       performers have no image, so roughly seven cards of a forty-card page
+       were the brightest objects on the screen. P1, and 6.22 rule 1: a
+       repeated placeholder has to recede.
+
+       `source-in` is the feComposite: the result takes the fill's colour and
+       the product of the two alphas, which is the filter's own arithmetic
+       rather than an impression of it. */
+    if (silhouette) {
+      ctx.save()
+      ctx.globalCompositeOperation = 'source-in'
+      ctx.fillStyle = rgba(this.accent, DEFAULT_IMAGE_TINT)
+      ctx.fillRect(0, 0, w, h)
+      ctx.restore()
+    }
     return Texture.from(cv)
   }
 
@@ -390,6 +477,8 @@ export class GridRenderer {
     this.plainBase = bakePlainBase(w, h)
     this.plainFrame = bakePlainFrame(w, h)
     this.selectFrame = bakeSelectFrame(w, h, this.accent, this.accentBright)
+    this.checkOff = bakeCheck(false, this.accent, this.accentBright)
+    this.checkOn = bakeCheck(true, this.accent, this.accentBright)
     this.heartOn = bakeHeart(true)
     this.heartOff = bakeHeart(false)
     this.twinkleTex = bakeTwinkleHearts()
@@ -397,8 +486,17 @@ export class GridRenderer {
       for (const t of ALL_TIERS) {
         if (!this.cfg.lite) this.glowTex.set(t.name, bakeGlow(t, w, h))
         this.baseTex.set(t.name, bakeBase(t, w, h))
-        if (!this.cfg.hideTier) this.overlayTex.set(t.name, bakeOverlay(t, w, h))
-        else this.overlayTex.set(t.name, bakeTierFrame(t, w, h))
+        if (this.cfg.hideTier) {
+          this.overlayTex.set(t.name, bakeTierFrame(t, w, h))
+          continue
+        }
+        /* Perfect's letters move, so with motion allowed they come off the
+           overlay and onto their own tinted sprite. Under reduced motion the
+           overlay keeps them, static, in the rainbow it already carries: P5
+           lets the movement go, not the colour. */
+        const cycles = !!t.rainbow && !this.cfg.reducedMotion
+        this.overlayTex.set(t.name, bakeOverlay(t, w, h, !cycles))
+        if (cycles) this.labelTex.set(t.name, bakeRibbonLabel(t))
       }
     }
     /* Texture memory scales with the square of the card, so the cache
@@ -408,13 +506,17 @@ export class GridRenderer {
   }
 
   private dropStatics(): void {
-    for (const m of [this.glowTex, this.baseTex, this.overlayTex]) {
+    for (const m of [this.glowTex, this.baseTex, this.overlayTex, this.labelTex]) {
       for (const t of m.values()) t.destroy(true)
       m.clear()
     }
     this.plainBase?.destroy(true)
     this.plainFrame?.destroy(true)
+    this.plainHoverFrame?.destroy(true)
+    this.plainHoverFrame = null
     this.selectFrame?.destroy(true)
+    this.checkOff?.destroy(true)
+    this.checkOn?.destroy(true)
     this.heartOn?.destroy(true)
     this.heartOff?.destroy(true)
     for (const t of this.twinkleTex ?? []) t.destroy(true)
@@ -463,7 +565,7 @@ export class GridRenderer {
      again. Rare (once per country per session) and cheap. */
   onFlagReady: () => void = () => {}
 
-  bakePlateFor(p: CardSubject, tier: Tier | null): Texture {
+  bakePlateFor(p: CardSubject, tier: Tier | null, hitsOut: PlateHit[]): Texture {
     return bakePlate(
       p,
       this.cfg.tiers ? tier : null,
@@ -473,6 +575,7 @@ export class GridRenderer {
       this.cardW,
       this.cardH,
       this.onFlagReady,
+      hitsOut,
     )
   }
 
@@ -503,6 +606,8 @@ export class CardHandle {
   private heart: Sprite
   private overlay: Sprite
   private selection: Sprite | null = null
+  private ribbonLabel: Sprite | null = null
+  private check: Sprite
   private particleLayer: Container | null = null
   private particles: { sp: Sprite; size: number; peak: number; dur: number; delay: number }[] = []
   private thumbAcquired = false
@@ -531,9 +636,14 @@ export class CardHandle {
     h: number,
     selected: boolean,
     favourite: boolean,
+    onPlateHits: (hits: PlateHit[]) => void = () => {},
   ) {
     this.r = r
     this.p = p
+    /* Assigned before requestPlate: a plate already in the cache is handed
+       back synchronously, so a callback set after the constructor would miss
+       every card but the first of its kind. */
+    this.onPlateHits = onPlateHits
     this.w = w
     this.h = h
     this.selected = selected
@@ -575,7 +685,7 @@ export class CardHandle {
     const heart = new Sprite(favourite ? r.heartOn : r.heartOff)
     heart.anchor.set(0.5)
     heart.position.set(w - HEART_RIGHT, HEART_TOP)
-    heart.setSize(HEART_SIZE, HEART_SIZE)
+    heart.setSize(heartBox(HEART_SIZE), heartBox(HEART_SIZE))
     this.container.addChild(heart)
     this.heart = heart
 
@@ -592,7 +702,36 @@ export class CardHandle {
     this.container.addChild(overlay)
     this.overlay = overlay
 
+    /* Perfect's ribbon letters, when they cycle: the same rotated bar the
+       sash sits on, so the two land on each other exactly. */
+    const labelTex = this.tier ? r.texFor('label', this.tier) : undefined
+    if (labelTex) {
+      const REM = 14
+      const barW = 11 * REM
+      const barH = 0.3 * REM * 2 + 0.72 * REM + 2
+      const sp = new Sprite(labelTex)
+      sp.anchor.set(0.5)
+      sp.setSize(barW, barH + RIBBON_LABEL_PAD)
+      sp.rotation = Math.PI / 4
+      sp.position.set(w + 3 * REM - barW / 2, 1.4 * REM + barH / 2)
+      this.container.addChild(sp)
+      this.ribbonLabel = sp
+    }
+
+    /* 6.19's checkbox, which the canvas had no drawing of at all: the only
+       ways into a selection were the toolbar's ellipsis menu and Space on a
+       focused card. Top-left, invisible until the card is hovered or it is
+       checked, exactly where Stash's own `.card-check` sits. */
+    const check = new Sprite(r.plainTex('check'))
+    check.anchor.set(0.5)
+    check.setSize(CHECK_BOX, CHECK_BOX)
+    check.position.set(CHECK_INSET + CHECK_SIZE / 2, CHECK_INSET + CHECK_SIZE / 2)
+    check.visible = false
+    this.container.addChild(check)
+    this.check = check
+
     this.syncSelection()
+    this.syncCheck()
     this.syncHeart()
 
     if (p.image_path) r.requestThumb(p.image_path, this)
@@ -675,12 +814,33 @@ export class CardHandle {
      rest, where the DOM draws nothing. */
   private syncHeart(): void {
     this.heart.texture = this.fav ? this.r.heartOn : this.r.heartOff
-    this.heart.visible = this.hovered
+    /* UNDER REDUCED MOTION THE HEART IS THE FAVOURITE INDICATOR.
+
+       In this layout the twinkling vignette is what says "favourite" and the
+       icon is hidden at rest, which is `16_playing_card.css`'s own stated
+       intent. Reduced motion takes the vignette away, and with the icon
+       hidden too a favourited card then says nothing at all, at rest or
+       otherwise. P5 lets an EFFECT disappear; this is information, and 6.22
+       rule 2 wants the states to stay distinguishable. So with motion
+       reduced the favourite's heart shows at rest, static and with no
+       heartbeat, and the unfavourited card is unchanged. */
+    this.heart.visible =
+      this.hovered || (this.fav && this.r.cfg.reducedMotion)
   }
 
   /* 6.19: the checkbox is invisible until the card is hovered or checked,
      and checked fills accent. On the canvas that is a rim rather than a
      control, because the control is the DOM hit rect. */
+  /* The checkbox itself. Two faces, one sprite: the empty ring the DOM shows
+     on hover and the accent-filled tick it shows when checked. Visibility is
+     the DOM's own rule, `.card:hover .card-check, .card-check:checked`. */
+  private syncCheck(): void {
+    this.check.texture = this.selected
+      ? this.r.plainTex('checkOn')
+      : this.r.plainTex('check')
+    this.check.visible = this.hovered || this.selected
+  }
+
   private syncSelection(): void {
     if (this.selected && !this.selection) {
       const sp = new Sprite(this.r.plainTex('select'))
@@ -708,9 +868,9 @@ export class CardHandle {
     return this.dead
   }
 
-  bakeOwnPlate(): Texture {
+  bakeOwnPlate(hitsOut: PlateHit[]): Texture {
     this.plateAcquired = true
-    return this.r.bakePlateFor(this.p, this.tier)
+    return this.r.bakePlateFor(this.p, this.tier, hitsOut)
   }
 
   receiveThumb(rt: Texture): void {
@@ -725,7 +885,7 @@ export class CardHandle {
     this.thumb.visible = true
   }
 
-  receivePlate(tex: Texture): void {
+  receivePlate(tex: Texture, hits: PlateHit[]): void {
     if (this.dead) {
       this.r.releasePlate(this.plateKey())
       return
@@ -734,7 +894,16 @@ export class CardHandle {
     this.plate.texture = tex
     this.plate.setSize(this.w, this.h)
     this.plate.visible = true
+    /* The plate is baked a few frames after the card mounts, and its
+       clickable parts (the country caption, the pills Stash links) are only
+       known once it has been. The controller lays its own anchors over them
+       when they arrive. */
+    this.onPlateHits(hits)
   }
+
+  /* Set by the controller, in the constructor. Default is a no-op so a
+     handle built without one behaves exactly as it did. */
+  onPlateHits: (hits: PlateHit[]) => void = () => {}
 
   setFav(on: boolean): void {
     if (this.dead) return
@@ -747,17 +916,24 @@ export class CardHandle {
     if (this.dead || this.selected === on) return
     this.selected = on
     this.syncSelection()
+    this.syncCheck()
   }
 
   setHeartHover(on: boolean): void {
     if (this.dead) return
-    const s = on ? HEART_SIZE + 6 : HEART_SIZE
+    const s = heartBox(on ? HEART_SIZE + 6 : HEART_SIZE)
     this.heart.setSize(s, s)
   }
 
   setHover(on: boolean): void {
+    if (this.hovered === on) return
     this.hovered = on
-    if (!this.dead) this.syncHeart()
+    if (this.dead) return
+    this.syncHeart()
+    this.syncCheck()
+    if (!this.tier) {
+      this.overlay.texture = on ? this.r.plainHoverTex() : this.r.plainTex('frame')
+    }
   }
 
   /* Per-frame: twinkles, glow breathing, hover boost, bob. No heartbeat:
@@ -765,6 +941,7 @@ export class CardHandle {
      !important` in this layout, measured as animationName "none" on a live
      favourited card. */
   tick(tSec: number): void {
+    if (this.ribbonLabel) this.ribbonLabel.tint = perfectTint(tSec + this.phase)
     if (this.particleLayer) {
       /* refractHeartTwinkle: opacity 0.45*peak to peak, scale 0.82 to 1.12,
          ease-in-out (cosine), per-heart duration and stagger. */
@@ -923,9 +1100,20 @@ function bakePlainFrame(w: number, h: number): Texture {
   return Texture.from(cv)
 }
 
-/* 6.19 selection state. The DOM draws a checkbox filled with the accent;
-   here the accent rim IS the state, because the control is the hit rect and
-   a canvas checkbox would be a picture of a control. */
+/* The same rim at the hovered colour. */
+function bakeHoverFrame(w: number, h: number, accent: RGB): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
+  ctx.strokeStyle = rgba(accent, 0.28)
+  ctx.lineWidth = 1
+  ctx.stroke()
+  return Texture.from(cv)
+}
+
+/* 6.19 selection state: the accent rim on the card. The tick itself used to
+   be baked in here, which meant it existed only while the card was already
+   selected and there was nothing to aim at to select one in the first place.
+   It is now `bakeCheck`, its own sprite, on the DOM checkbox's own geometry. */
 function bakeSelectFrame(w: number, h: number, accent: RGB, bright: RGB): Texture {
   const [cv, ctx] = makeCanvas(w, h)
   ctx.save()
@@ -937,23 +1125,62 @@ function bakeSelectFrame(w: number, h: number, accent: RGB, bright: RGB): Textur
   ctx.stroke()
   ctx.stroke()
   ctx.restore()
-  /* the checked mark, top-left, where the DOM checkbox sits */
-  const cx = 20
-  const cy = 20
+  return Texture.from(cv)
+}
+
+/* THE SELECTION AFFORDANCE, which the canvas grid did not have.
+
+   Measured against the DOM grid: 40 `.card-check` elements there, 0 here,
+   and the hit layer held exactly two element types. So the only routes into
+   a selection were "Select All" in the toolbar's ellipsis menu and Space on
+   a keyboard-focused card; there was no way to start one with a mouse. 6.19
+   calls the card checkbox the surface's affordance and P6 says losing a
+   control is not a redesign.
+
+   Geometry is 03_cards.css's: `top/left: 0.5rem`, `1.25rem` square, a disc,
+   `1.5px solid rgba(255,255,255,.35)` over `rgba(0,0,0,.3)`, and checked it
+   fills the accent with a white tick and an accent-bright rim. The glow is
+   drawn into a padded box so it is not clipped square. */
+export const CHECK_SIZE = 17.5 /* 1.25rem */
+export const CHECK_INSET = 7 /* 0.5rem */
+const CHECK_PAD = 7
+export const CHECK_BOX = CHECK_SIZE + CHECK_PAD * 2
+
+function bakeCheck(on: boolean, accent: RGB, bright: RGB): Texture {
+  const [cv, ctx] = makeCanvas(CHECK_BOX, CHECK_BOX)
+  const c = CHECK_BOX / 2
+  const r = CHECK_SIZE / 2
   ctx.save()
+  if (on) {
+    ctx.shadowColor = rgba(accent, 0.55)
+    ctx.shadowBlur = 10
+  }
   ctx.beginPath()
-  ctx.arc(cx, cy, 11, 0, TAU)
-  ctx.fillStyle = rgba(accent, 0.92)
+  ctx.arc(c, c, r - 0.75, 0, TAU)
+  ctx.fillStyle = on ? rgba(accent, 1) : 'rgba(0,0,0,0.3)'
   ctx.fill()
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)'
-  ctx.lineWidth = 2.2
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.beginPath()
-  ctx.moveTo(cx - 5, cy)
-  ctx.lineTo(cx - 1.5, cy + 4)
-  ctx.lineTo(cx + 5.5, cy - 4)
+  ctx.shadowBlur = 0
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = on ? rgba(bright, 1) : 'rgba(255,255,255,0.35)'
   ctx.stroke()
+  if (on) {
+    /* Stash's own tick path, scaled to 58% of the box the way the CSS's
+       `center/58%` background sizing does. */
+    const k = (CHECK_SIZE * 0.58) / 12
+    ctx.save()
+    ctx.translate(c - 6 * k, c - 6 * k)
+    ctx.scale(k, k)
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 2
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    ctx.moveTo(2, 6)
+    ctx.lineTo(5, 9)
+    ctx.lineTo(10, 4)
+    ctx.stroke()
+    ctx.restore()
+  }
   ctx.restore()
   return Texture.from(cv)
 }
@@ -973,14 +1200,31 @@ function bakeTierFrame(tier: Tier, w: number, h: number): Texture {
    is a stroke of twice the spread carrying the blur, drawn inside a clip so
    only the interior half survives. The POC drew a 1.5px rim with a 10px
    shadow, which is why its cards read cooler than the theme's. */
+/* THE BLEED IS PER TIER, at each keyframe pair's midpoint.
+
+   03_cards.css writes one inset per breathe animation and they are not the
+   same inset. The base pair is `12px 1px rgba(bright,.32)` to
+   `18px 2px rgba(bright,.55)`, which is where the 15.5 / 1.6 / .455 below
+   comes from; Legendary's is `18px 2px rgba(color,.42)` to
+   `24px 3px rgba(color,.65)` IN THE TIER COLOUR rather than the bright one,
+   and Perfect's is `20px 3px rgba(white,.55)` to `28px 4px rgba(white,.8)`.
+   Using the base numbers for all six left the two loudest tiers reading
+   cooler and flatter than the cards beside them on the DOM grid. */
+function bleedSpec(tier: Tier): { color: RGB; alpha: number; blur: number; spread: number } {
+  if (tier.rainbow) return { color: [255, 255, 255], alpha: 0.675, blur: 24, spread: 3.5 }
+  if (tier.color2) return { color: tier.color, alpha: 0.535, blur: 21, spread: 2.5 }
+  return { color: tier.bright, alpha: 0.455, blur: 15.5, spread: 1.6 }
+}
+
 function innerBleed(ctx: CanvasRenderingContext2D, tier: Tier, w: number, h: number): void {
+  const b = bleedSpec(tier)
   ctx.save()
   rr(ctx, 0, 0, w, h, RADIUS)
   ctx.clip()
-  ctx.strokeStyle = rgba(tier.bright, 0.455)
-  ctx.lineWidth = 3.2
-  ctx.shadowColor = rgba(tier.bright, 0.455)
-  ctx.shadowBlur = 15.5
+  ctx.strokeStyle = rgba(b.color, b.alpha)
+  ctx.lineWidth = b.spread * 2
+  ctx.shadowColor = rgba(b.color, b.alpha)
+  ctx.shadowBlur = b.blur
   rr(ctx, 0, 0, w, h, RADIUS)
   ctx.stroke()
   ctx.stroke()
@@ -998,7 +1242,7 @@ function innerBleed(ctx: CanvasRenderingContext2D, tier: Tier, w: number, h: num
    centre, clipped by the card's rounded rect into the cut-corner sash. The
    label is painted on ::after with gradient text-clip, so the whole thing
    bakes into one texture per tier. */
-function bakeOverlay(tier: Tier, w: number, h: number): Texture {
+function bakeOverlay(tier: Tier, w: number, h: number, drawLabel: boolean): Texture {
   const [cv, ctx] = makeCanvas(w, h)
   rr(ctx, 0, 0, w, h, RADIUS)
   ctx.clip()
@@ -1018,22 +1262,69 @@ function bakeOverlay(tier: Tier, w: number, h: number): Texture {
   ctx.translate(centreX, cy)
   ctx.rotate(Math.PI / 4)
 
+  /* THE SASH IS THE TIER'S WHOLE PALETTE, not its first colour.
+
+     Section 4 calls Legendary a "dual-colour neon tube" and Perfect a
+     rainbow, `tiers.ts` has carried `color2`, `color3` and `rainbow` since
+     it was written, and this bake used none of them: a Legendary ribbon came
+     out a flat 244,114,182 against the DOM's pink-blue-purple sash, and a
+     Perfect one came out plain white with grey letters against a rainbow.
+     The stops below are 16_playing_card.css's own, per tier. */
   const grad = ctx.createLinearGradient(-barW / 2, 0, barW / 2, 0)
-  grad.addColorStop(0, rgba(tier.color, 0))
-  grad.addColorStop(0.14, rgba(tier.color, 0.75))
-  grad.addColorStop(0.5, rgba(tier.color, 0.95))
-  grad.addColorStop(0.86, rgba(tier.color, 0.75))
-  grad.addColorStop(1, rgba(tier.color, 0))
-  ctx.shadowColor = rgba(tier.color, 0.85)
-  ctx.shadowBlur = 12
+  if (tier.rainbow) {
+    /* Perfect: pink, gold, blue, violet, pink, at the CSS's own positions. */
+    grad.addColorStop(0, 'rgba(255,107,157,0)')
+    grad.addColorStop(0.12, 'rgba(255,107,157,0.8)')
+    grad.addColorStop(0.3, rgba(tier.rainbow[0], 0.9))
+    grad.addColorStop(0.5, rgba(tier.rainbow[1], 0.9))
+    grad.addColorStop(0.7, rgba(tier.rainbow[2], 0.9))
+    grad.addColorStop(0.88, 'rgba(255,107,157,0.8)')
+    grad.addColorStop(1, 'rgba(255,107,157,0)')
+  } else if (tier.color2 && tier.color3) {
+    grad.addColorStop(0, rgba(tier.color, 0))
+    grad.addColorStop(0.12, rgba(tier.color, 0.75))
+    grad.addColorStop(0.35, rgba(tier.color2, 0.85))
+    grad.addColorStop(0.5, rgba(tier.color3, 0.9))
+    grad.addColorStop(0.65, rgba(tier.color2, 0.85))
+    grad.addColorStop(0.88, rgba(tier.color, 0.75))
+    grad.addColorStop(1, rgba(tier.color, 0))
+  } else {
+    grad.addColorStop(0, rgba(tier.color, 0))
+    grad.addColorStop(0.14, rgba(tier.color, 0.75))
+    grad.addColorStop(0.5, rgba(tier.color, 0.95))
+    grad.addColorStop(0.86, rgba(tier.color, 0.75))
+    grad.addColorStop(1, rgba(tier.color, 0))
+  }
+  /* The glow list is per tier too: Perfect's is white then gold then blue,
+     Legendary's is pink then blue then purple. Two passes carry it here; the
+     third is beyond what a 12px shadow shows at this size. */
+  ctx.shadowColor = tier.rainbow
+    ? 'rgba(255,255,255,0.7)'
+    : rgba(tier.color, 0.85)
+  ctx.shadowBlur = tier.rainbow || tier.color2 ? 14 : 12
   ctx.fillStyle = grad
   ctx.fillRect(-barW / 2, -barH / 2, barW, barH)
+  if (tier.color2 && !tier.rainbow) {
+    ctx.shadowColor = rgba(tier.color2, 0.55)
+    ctx.shadowBlur = 30
+    ctx.fillRect(-barW / 2, -barH / 2, barW, barH)
+  } else if (tier.rainbow) {
+    ctx.shadowColor = rgba(tier.rainbow[0], 0.5)
+    ctx.shadowBlur = 32
+    ctx.fillRect(-barW / 2, -barH / 2, barW, barH)
+  }
   ctx.shadowBlur = 0
 
-  /* the two 1px tier-bright rules top and bottom */
-  ctx.fillStyle = rgba(tier.bright, 0.85)
+  /* the two 1px rules top and bottom; Perfect's are white, the rest take
+     tier-bright, which is what the CSS's border-color overrides say */
+  ctx.fillStyle = tier.rainbow ? 'rgba(255,255,255,0.9)' : rgba(tier.bright, 0.85)
   ctx.fillRect(-barW / 2 + barW * 0.14, -barH / 2, barW * 0.72, 1)
   ctx.fillRect(-barW / 2 + barW * 0.14, barH / 2 - 1, barW * 0.72, 1)
+
+  if (!drawLabel) {
+    ctx.restore()
+    return Texture.from(cv)
+  }
 
   ctx.font = '900 ' + labelSize + 'px "Albert Sans", system-ui, sans-serif'
   try {
@@ -1044,9 +1335,24 @@ function bakeOverlay(tier: Tier, w: number, h: number): Texture {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   const tg = ctx.createLinearGradient(-barW / 4, -barH / 2, barW / 4, barH / 2)
-  tg.addColorStop(0, rgba(tier.bright, 1))
-  tg.addColorStop(0.5, 'rgba(255,255,255,0.95)')
-  tg.addColorStop(1, rgba(tier.bright, 1))
+  if (tier.rainbow) {
+    /* The DOM's Perfect letters carry the whole rainbow and cycle it. The
+       cycling half is a separate tinted sprite (see bakeRibbonLabel); this
+       is the static face, which is also the reduced-motion face. */
+    tg.addColorStop(0, 'rgba(255,107,157,1)')
+    tg.addColorStop(0.25, rgba(tier.rainbow[0], 1))
+    tg.addColorStop(0.5, 'rgba(134,239,172,1)')
+    tg.addColorStop(0.75, rgba(tier.rainbow[1], 1))
+    tg.addColorStop(1, rgba(tier.rainbow[2], 1))
+  } else if (tier.color2 && tier.color3) {
+    tg.addColorStop(0, rgba(tier.bright, 1))
+    tg.addColorStop(0.5, rgba(tier.color2, 1))
+    tg.addColorStop(1, rgba(tier.color3, 1))
+  } else {
+    tg.addColorStop(0, rgba(tier.bright, 1))
+    tg.addColorStop(0.5, 'rgba(255,255,255,0.95)')
+    tg.addColorStop(1, rgba(tier.bright, 1))
+  }
   ctx.shadowColor = 'rgba(0,0,0,0.9)'
   ctx.shadowBlur = 2
   ctx.shadowOffsetY = 1
@@ -1055,4 +1361,63 @@ function bakeOverlay(tier: Tier, w: number, h: number): Texture {
   ctx.restore()
 
   return Texture.from(cv)
+}
+
+/* Perfect's letters, alone, on a texture small enough to be tinted per frame.
+
+   `refractPcPerfectText` runs a 200%-wide rainbow across the letters on a 6s
+   linear loop, and a baked texture cannot move. Baking the whole overlay per
+   frame is out of the question (it is card-sized), so the label is baked once
+   in white with its black drop, drawn as its own rotated sprite over the
+   sash, and Pixi's tint walks the hue. White multiplies to whatever the tint
+   is; the black drop multiplies to black and stays put.
+
+   Only Perfect needs it, and only when motion is allowed, so nothing else
+   pays for it. */
+export const RIBBON_LABEL_PAD = 16
+
+export function bakeRibbonLabel(tier: Tier): Texture {
+  const REM = 14
+  const labelSize = 0.72 * REM
+  const w = 11 * REM
+  const h = 0.3 * REM * 2 + labelSize + 2 + RIBBON_LABEL_PAD
+  const [cv, ctx] = makeCanvas(w, h)
+  ctx.font = '900 ' + labelSize + 'px "Albert Sans", system-ui, sans-serif'
+  try {
+    ctx.letterSpacing = labelSize * 0.18 + 'px'
+  } catch {
+    /* cosmetic */
+  }
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.shadowColor = 'rgba(0,0,0,0.9)'
+  ctx.shadowBlur = 2
+  ctx.shadowOffsetY = 1
+  ctx.fillStyle = '#ffffff'
+  ctx.fillText(tier.label, w / 2, h / 2 + 0.5)
+  return Texture.from(cv)
+}
+
+/* The rainbow the tint walks, as 0xRRGGBB, in the order the CSS lists it.
+   Interpolated rather than stepped, so the cycle is a sweep and not a
+   flicker. */
+const PERFECT_CYCLE: RGB[] = [
+  [255, 107, 157],
+  [253, 230, 138],
+  [134, 239, 172],
+  [147, 197, 253],
+  [196, 181, 253],
+]
+
+export function perfectTint(tSec: number): number {
+  const n = PERFECT_CYCLE.length
+  const pos = ((tSec / 6) % 1) * n
+  const i = Math.floor(pos)
+  const k = pos - i
+  const a = PERFECT_CYCLE[i % n]
+  const b = PERFECT_CYCLE[(i + 1) % n]
+  const r = Math.round(a[0] + (b[0] - a[0]) * k)
+  const g = Math.round(a[1] + (b[1] - a[1]) * k)
+  const bl = Math.round(a[2] + (b[2] - a[2]) * k)
+  return (r << 16) | (g << 8) | bl
 }

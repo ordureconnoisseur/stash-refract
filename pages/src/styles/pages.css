@@ -83,19 +83,75 @@
     transform: none;
 }
 
-/* The top stop decides whether the band is readable: the name, the
-   action row and the standing figures all sit up there on the blurred
-   photograph, and a pale sunlit portrait puts them under the floor
-   without it. The stops are the band's measured ones. */
+/* The scrim, and why its top stop moved.
+
+   Everything in the head sits on this: the name, the action row, the
+   alias chips and the standing figures. The first build reproduced the
+   patched band's stops, which put 0.62 of black over the portrait at the
+   top of the band, and 0.62 leaves 38% of a photograph deciding the
+   ground under the text. Measured, that is exactly what happened: the
+   standing label reads 5.95:1 on Ai Uehara and 3.97:1 on August Ames,
+   whose portrait is bright and warm, and the difference is the
+   photograph rather than anything in the design. The floor was being
+   guaranteed by the picture (DESIGN_SYSTEM 3.9, and 3.1 rule 4: artwork
+   gets a scrim).
+
+   0.84 is arithmetic, not taste. --text-muted is white at 0.55, so the
+   label's ink is 0.55 of white over whatever ground the scrim leaves.
+   With the blur at its brightest possible value the ground is
+   (1 - a) x 255 + a x 10, and 4.5:1 needs that at 62 or below, which
+   needs a at 0.79. 0.84 lands the worst case at 49 and about 5.1:1, and
+   the margin goes to whatever a future accent does to the ink. The
+   portrait is still the band's ground; it is a wash under a scrim now
+   rather than the thing the contrast depends on. */
 .refract-pr-veil {
     position: absolute;
     inset: 0;
     background: linear-gradient(
         0deg,
         var(--bg-0) 1%,
-        rgba(10, 10, 10, 0.82) 46%,
-        rgba(10, 10, 10, 0.62) 100%
+        rgba(10, 10, 10, 0.90) 46%,
+        rgba(10, 10, 10, 0.84) 100%
     );
+}
+
+/* A performer with no picture and nothing recorded.
+
+   Stash answers `image_path` for every performer, and for the 234 here
+   who have no photograph it answers its own silhouette. Blurred to 52px
+   that is one grey smear, identical on all 234, which is 6.22 rule 1
+   exactly: a repeated placeholder is anti-informative. `portraitPath`
+   returns null for it now, so the band takes its designed ground above
+   and this step takes back the room the missing picture was holding.
+
+   Measured on Alehia, whose every field is empty: the band was 575px
+   tall because the 340px card is 509 and the head fills only 146 of it,
+   so about 400px of the band was blurred placeholder. The card drops to
+   the 240 the 1200 step already uses, the 46px hang goes (it is a
+   composition for a band taller than its content, and this one is not),
+   and the band ends up the size of what it holds. The head says what
+   would fill it and the action row already offers both actions, which is
+   6.22 rule 3. */
+.refract-pr-band.is-sparse {
+    grid-template-columns: 240px minmax(0, 1fr);
+    padding-top: 1.25rem;
+    min-height: 0;
+}
+
+.refract-pr-band.is-sparse .refract-pr-card {
+    margin-top: 0;
+}
+
+/* The invitation. Body copy, in the record's own column, where the
+   read-out plate would have been. */
+.refract-pr-blank {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    max-width: 56ch;
+    margin: 0;
+    font-size: var(--fs-body);
+    line-height: 1.5;
+    color: var(--text-muted);
 }
 
 /* ── The card slot ─────────────────────────────────────────────── */
@@ -258,29 +314,47 @@
 .refract-pr-action-row {
     padding-top: 0.85rem;
     display: flex;
-    flex-wrap: nowrap;
+    /* Wrap, where the first build said nowrap. The row is an extension
+       point now (see ActionBar), so its width is not this page's to
+       know: performerSource alone adds 360px to it. Wrapped, a row that
+       outgrows its line takes a second one and right-aligns under
+       itself; nowrap put it through the band's edge. */
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: var(--gap-sm);
 }
 
+/* One control step for the whole page: 12.25 at 600, which is the type
+   table's own row for buttons, tabs and inputs. The first build had the
+   secondary buttons at 400 and the primary at 600, which spends a
+   size/weight pair on a distinction the ground already carries (3.5
+   rule 3: hierarchy is size AND weight AND colour, and these two differ
+   in both of the others). The shape and the weight here, the ground in
+   cascade.css, which is where the theme's own !important button recipe
+   has to be answered. Splitting them keeps this sheet free of
+   !important. */
 .refract-pr-action-row .btn {
     height: 2rem;
     padding: 0 0.7rem;
     font-size: var(--fs-base);
+    font-weight: 600;
     border-radius: var(--radius-sm);
     white-space: nowrap;
 }
 
-/* Buttons: the shape and the weight here, the ground in cascade.css,
-   which is where the theme's own !important button recipe has to be
-   answered. Splitting them keeps this sheet free of !important. */
-.refract-pr-action-row .btn-primary {
-    font-weight: 600;
-}
-
 .refract-pr-action-row .btn:disabled {
     opacity: 0.45;
+}
+
+/* Whatever a plugin puts in the row stays inside it. An injected control
+   sizes to its own content and knows nothing about the width it landed
+   in: at 390 performerSource's pair of buttons measured 308 in a 301px
+   row. `flex-wrap` is inert on anything that is not a flex container and
+   lets the ones that are break their own line. */
+.refract-pr-action-row > * {
+    max-width: 100%;
+    flex-wrap: wrap;
 }
 
 /* ── Aliases ───────────────────────────────────────────────────── */
@@ -333,13 +407,17 @@
 
 /* The run clips; the control that un-clips it does not. On the first
    row, not centred against the block: expanded to two rows, a centred
-   control floats between them and belongs to neither. */
+   control floats between them and belongs to neither.
+
+   It is a control, so it takes the control step (12.25/600) rather than
+   the chip step it sits beside. One fewer size/weight pair on the
+   surface, and it is the honest level: the chips report, this changes
+   what you can see. */
 .refract-pr-alias-more {
     flex: none;
     align-self: flex-start;
-    margin-top: 1px;
     padding: 3px 6px;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-base);
     font-weight: 600;
     line-height: 1.45;
     color: var(--accent-ink);
@@ -386,8 +464,12 @@
     white-space: nowrap;
 }
 
+/* The tail of a figure, and the read-out values below it, both sit at
+   --fs-body: the type table's own row reads "body copy, detail values",
+   and --fs-md is for card titles and dense headings. One fewer pair on
+   the surface, and both of them now on the rung the table names. */
 .refract-pr-standing-tail {
-    font-size: var(--fs-md);
+    font-size: var(--fs-body);
     font-weight: 400;
     color: var(--text-muted);
 }
@@ -417,12 +499,21 @@
 
 /* One plate, and the 1px gaps between the cells ARE the dividers. Which
    is why the plate colour shows through them and why every cell fills
-   its row: a cell that stops short leaves the hairline broken. */
+   its row: a cell that stops short leaves the hairline broken.
+
+   Flex lines, not grid tracks, and that is the whole of what stops the
+   plate going ragged. A grid track exists whether or not anything
+   occupies it, so a run of read-outs that does not divide by the column
+   count leaves empty cells INSIDE the plate with the dividers drawn
+   across them: measured on August Ames, two after Breast type and four
+   after Stash IDs. Flex items on a short line grow into the space
+   instead, so the last row of a run finishes the row. The column count
+   below is an ideal width, which is a different promise from a table. */
 .refract-pr-grid {
     grid-row: 4;
     grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     align-items: stretch;
     gap: 1px;
     border: 1px solid var(--glass-border-bright);
@@ -430,26 +521,41 @@
     background: rgba(var(--surface-rgb), 0.74);
     overflow: hidden;
     min-width: 0;
+    /* The default, for the densest performer. The component overrides it
+       with the count it worked out from the longest run of read-outs. */
+    --tile-basis: calc(16.6667% - 1px);
 }
 
-/* The grid packs to its content: nine read-outs in six fixed columns
-   fill six cells and then three, leaving a blank rectangle half the
-   band wide. Balanced to ceil(n/2) and capped at the six a dense
-   performer wants, that becomes two even rows. The count is the
-   component's, handed over as an attribute, because CSS cannot count
-   children. Wide only: below 1200 the breakpoints own the grid and they
-   know more than a count does. */
-@media (min-width: 1201px) {
-    .refract-pr-grid[data-refract-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .refract-pr-grid[data-refract-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .refract-pr-grid[data-refract-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .refract-pr-grid[data-refract-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* Nothing rendered inside it: no read-outs, and an extension slot that
+   drew nothing. The border alone measured 1131 x 2px on Alehia. */
+.refract-pr-grid:empty {
+    display: none;
 }
+
+/* The ideal cell width, one per column count. The 1px comes off each
+   basis because the gaps are real width: six cells at a flat 16.6667%
+   plus five 1px gaps is 5px past the line and only five would fit.
+   The count is the component's, handed over as an attribute, because
+   CSS cannot count children. The narrow steps in responsive.css take
+   the wider of this and their own floor, so a one-read-out performer
+   stays one cell wide at every width instead of being told to draw
+   three. */
+.refract-pr-grid[data-refract-cols="1"] { --tile-basis: 100%; }
+.refract-pr-grid[data-refract-cols="2"] { --tile-basis: calc(50% - 1px); }
+.refract-pr-grid[data-refract-cols="3"] { --tile-basis: calc(33.3333% - 1px); }
+.refract-pr-grid[data-refract-cols="4"] { --tile-basis: calc(25% - 1px); }
+.refract-pr-grid[data-refract-cols="5"] { --tile-basis: calc(20% - 1px); }
+.refract-pr-grid[data-refract-cols="6"] { --tile-basis: calc(16.6667% - 1px); }
 
 /* Opaque, not a fill: these sit over a blurred photograph, and a 0.03
-   white on top of that is a lighter band rather than a surface. */
+   white on top of that is a lighter band rather than a surface.
+
+   `flex-grow: 1` is what finishes a short row: four read-outs on a
+   five-wide line share the sixth's width between them rather than
+   leaving a cell of nothing. */
 .refract-pr-tile {
     display: flex;
+    flex: 1 1 var(--tile-basis);
     flex-direction: column;
     gap: 2px;
     padding: 0.6rem 0.8rem;
@@ -458,8 +564,10 @@
     min-width: 0;
 }
 
+/* A value that is a list rather than a line takes the whole row, and it
+   breaks the run: what follows starts a fresh line. */
 .refract-pr-tile.is-wide {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
 }
 
 /* One eyebrow in this band, not two: these labels, the standing row's
@@ -480,7 +588,7 @@
     display: block;
     width: 100%;
     min-width: 0;
-    font-size: var(--fs-md);
+    font-size: var(--fs-body);
     line-height: 1.3;
     color: var(--text);
     overflow: hidden;
@@ -523,13 +631,16 @@
     list-style: none;
 }
 
+/* The house chip, same as the alias run: --fs-sm at 500, a hairline rim
+   and a pill radius (6.7). It was --fs-xs at 600, which is the eyebrow's
+   pair doing a chip's job. */
 .refract-pr-sid-pill {
     display: inline-flex;
     align-items: center;
-    height: 20px;
+    height: 22px;
     padding: 0 8px;
-    font-size: var(--fs-xs);
-    font-weight: 600;
+    font-size: var(--fs-sm);
+    font-weight: 500;
     background: var(--fill-2);
     border: 1px solid var(--glass-border);
     border-radius: var(--radius-pill);
@@ -542,8 +653,22 @@
    six lines and a 72ch measure, the same pair the owned group page gives
    its synopsis. Never an inner scrollbar, which is the same failure
    wearing a hat. */
-.refract-pr-details {
+/* The criterion meters take the row under the plate, where the patched
+   band puts them, and everything below moves down one. The class pair is
+   deliberate: `refract-ph-cats` is what 08_misc_mid.css styles, so the
+   meter, its track, its fill, the is-full accent and the light-mode
+   partner rules all apply here unchanged and there is one implementation
+   of the component rather than two. `refract-pr-cats` is only there to
+   carry the placement, and it has to tie the theme's own selector on
+   specificity to win it on source order. */
+#performer-page .refract-pr-head > .refract-pr-cats.refract-ph-cats {
     grid-row: 5;
+    grid-column: 1 / -1;
+    margin-top: calc(var(--gap-xl) * 1.5);
+}
+
+.refract-pr-details {
+    grid-row: 6;
     grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
@@ -576,7 +701,7 @@
 .refract-pr-more {
     margin-top: var(--gap-2xs);
     padding: 0.15rem 6px;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-base);
     font-weight: 600;
     line-height: 1.45;
     color: var(--accent-ink);
@@ -594,7 +719,7 @@
 /* ── Tags ──────────────────────────────────────────────────────── */
 
 .refract-pr-tags {
-    grid-row: 6;
+    grid-row: 7;
     grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
@@ -618,7 +743,7 @@
    read-out plate, not a block under it, so the surface runs unbroken
    from the first read-out to the last plugin row. */
 .refract-pr-extension {
-    grid-column: 1 / -1;
+    flex: 1 1 100%;
     padding: 0.6rem 0.8rem;
     background: rgba(var(--surface-rgb), 0.74);
     box-shadow: 0 0 0 1px var(--glass-border);
@@ -638,6 +763,17 @@
     letter-spacing: -0.02em;
     color: var(--text);
     text-align: right;
+}
+
+/* The way back from a hand-over.
+
+   Rendered above Stash's own page while the page has been handed over on
+   purpose, so More actions stops being one-way: see the mode note in
+   PerformerRoute. It is this bundle's element outside Stash's tree, on
+   the page's own gutter, and it is a text control rather than a peer of
+   Stash's action row because it reveals a view, it does not act (6.5). */
+.refract-pr-return {
+    padding: 0.5rem 27px 0;
 }
 
 /* ── The tabs ──────────────────────────────────────────────────── */

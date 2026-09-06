@@ -3,6 +3,9 @@ import { computeLayout, type GridLayout } from './layout'
 import { CardHandle, GridRenderer, type CardSubject } from './renderer'
 import {
   AVATAR,
+  CHECK_SIZE,
+  CHECK_X,
+  CHECK_Y,
   COUNT_PILL_H,
   DUR_PILL_H,
   MAX_AVATARS,
@@ -34,28 +37,44 @@ const BUFFER = 500
    above the viewport is still drawing its glow into it, so the canvas is
    grown sideways rather than clipped at the row's edge. */
 const CANVAS_BLEED = 24
+/* And the same upward and downward, for the same reason. The canvas used to
+   be exactly the viewport's height, with the transform allowed to run one
+   horizontal bleed past each end, so a halo more than 29px above the first
+   row was cut off square by the canvas's own top edge. Measured against the
+   DOM grid on the first row of the default page: at 32px above the card the
+   canvas read the page background while the DOM still had 4 units of teal.
+   The row above the viewport is drawing into this band too, so it has to be
+   part of the surface. */
+const CANVAS_BLEED_Y = 60
 
 export interface GridCallbacks {
   navigate: (id: string) => void
+  /* The href the DOM card's own anchor carries for this scene, queue and
+     all. A plain left click is handled by `navigate`, but middle-click,
+     ctrl-click and copy-link-address are the browser's, and they read the
+     attribute. */
+  href: (id: string, index: number) => string
   select: (id: string, selected: boolean, shiftKey: boolean) => void
   isSelecting: () => boolean
 }
 
 interface LiveCard {
   handle: CardHandle
-  /* Every DOM node this card owns, so unmounting one cannot leave any of
-     them behind. The performer circles were removed from this list once and
+  /* ONE element owns every DOM node this card has, so unmounting cannot
+     leave any of them behind and a third-party plugin's injection into the
+     card goes with it. The performer circles were flat siblings once and
      leaked a full set of anchors on every relayout: 41 after the first look
      change, 1,025 after fourteen. */
-  nodes: HTMLElement[]
+  host: HTMLElement
   hit: HTMLAnchorElement
+  check: HTMLElement
   o: HTMLButtonElement | null
   index: number
 }
 
 function unmount(lc: LiveCard): void {
   lc.handle.destroy()
-  for (const n of lc.nodes) n.remove()
+  lc.host.remove()
 }
 
 export class GridController {
@@ -118,7 +137,7 @@ export class GridController {
       this.layout.cardW,
       this.layout.cardH,
       this.layout.boxW + CANVAS_BLEED * 2,
-      this.viewH,
+      this.viewH + CANVAS_BLEED_Y * 2,
       this.cfg,
     )
     if (this.stopped) {
@@ -129,7 +148,8 @@ export class GridController {
     this.publishDiagnostics()
     this.canvasWrap.style.width = this.layout.boxW + CANVAS_BLEED * 2 + 'px'
     this.canvasWrap.style.left = -CANVAS_BLEED + 'px'
-    this.renderer.setBleed(CANVAS_BLEED)
+    this.canvasWrap.style.top = -CANVAS_BLEED_Y + 'px'
+    this.renderer.setBleed(CANVAS_BLEED, CANVAS_BLEED_Y)
     window.addEventListener('scroll', this.onScroll, { passive: true })
     window.addEventListener('resize', this.onResize)
     this.frame()
@@ -148,12 +168,27 @@ export class GridController {
 
   setSelected(selected: Set<string>): void {
     this.selected = selected
+    /* 6.19: while a selection is running every card's checkbox is drawn, not
+       only the hovered one's. */
+    this.hits.classList.toggle('is-selecting', selected.size > 0)
+    this.renderer.setSelecting(selected.size > 0)
     for (const lc of this.live.values()) {
       const s = this.scenes[lc.index]
       if (!s) continue
       const on = selected.has(s.id)
       lc.handle.setSelected(on)
       lc.hit.setAttribute('aria-selected', on ? 'true' : 'false')
+      lc.check.setAttribute('aria-checked', on ? 'true' : 'false')
+      lc.handle.refreshCheck()
+    }
+  }
+
+  /* Re-read every mounted card's link. Called when the queue's `continue`
+     default arrives from the server after the first cards are already up. */
+  refreshHrefs(): void {
+    for (const [i, lc] of this.live) {
+      const s = this.scenes[i]
+      if (s) lc.hit.href = this.cb.href(s.id, i)
     }
   }
 
@@ -193,8 +228,11 @@ export class GridController {
     this.root.style.height = this.layout.totalH + 'px'
     this.canvasWrap.style.width = this.layout.boxW + CANVAS_BLEED * 2 + 'px'
     this.viewH = window.innerHeight
-    this.renderer.resizeView(this.layout.boxW + CANVAS_BLEED * 2, this.viewH)
-    this.renderer.setBleed(CANVAS_BLEED)
+    this.renderer.resizeView(
+      this.layout.boxW + CANVAS_BLEED * 2,
+      this.viewH + CANVAS_BLEED_Y * 2,
+    )
+    this.renderer.setBleed(CANVAS_BLEED, CANVAS_BLEED_Y)
     this.clearCards()
     /* Every baked texture is card-sized, so a new size or a new look means
        rebaking the lot. It is the one genuinely expensive operation here,
@@ -244,11 +282,11 @@ export class GridController {
     const layout = this.layout
     if (!layout) return
 
+    /* The surface now carries its own bleed at both ends, so the transform is
+       the plain scroll offset clamped to the grid rather than one bleed past
+       it. */
     const maxTop = Math.max(0, layout.totalH - this.viewH)
-    const want = Math.min(
-      maxTop + CANVAS_BLEED,
-      Math.max(-CANVAS_BLEED, window.scrollY - this.anchorTop),
-    )
+    const want = Math.min(maxTop, Math.max(0, window.scrollY - this.anchorTop))
     if (want !== this.canvasTop) {
       this.canvasTop = want
       this.canvasWrap.style.transform = 'translate3d(0px,' + want + 'px,0px)'
@@ -298,21 +336,49 @@ export class GridController {
     const handle = this.renderer.createCard(s, x, y, isSel)
     const title = stripExt(sceneTitle(s)) || 'Scene ' + s.id
 
+    /* ONE host per card, carrying Stash's own `scene-card` class.
+
+       It is transparent and paints nothing; what it is for is that other
+       people's plugins find a card by that class and append their control to
+       it. The Advanced Rating plugin is installed on this machine and puts
+       its favourite button on all 40 of 40 DOM cards, and 6.20 rule 1 is that
+       we theme a third party's surface and never reimplement its behaviour,
+       so the honest answer is to give its own code the element it looks for
+       rather than to draw a picture of its button and write its data model
+       from here.
+
+       Two markers keep refract.js's own scene-card work off it, using guards
+       refract.js already has rather than a change to a shared file:
+       `data-stash-sc` is its "already processed" flag, checked by
+       `initSceneCards`, and `_stashTilt` is `cardTiltBind`'s idempotence
+       flag, so no glare overlay is appended and no 3D transform is ever
+       written to a node that carries the hit rects. */
+    const host = document.createElement('div')
+    host.className = 'refract-scenegrid-card scene-card'
+    host.setAttribute('data-stash-sc', '1')
+    ;(host as unknown as { _stashTilt?: boolean })._stashTilt = true
+    host.style.left = x + 'px'
+    host.style.top = y + 'px'
+    host.style.width = layout.cardW + 'px'
+    host.style.height = layout.cardH + 'px'
+
     /* A real anchor, so the browser gives us the whole of its behaviour:
        middle-click, ctrl-click, copy link address, the status bar, and a tab
        stop in grid order. The click handler turns a plain left click into a
-       router push so the SPA does not reload. */
+       router push so the SPA does not reload.
+
+       The href is the QUEUE link, not the bare scene path: the DOM card's own
+       anchor carries `?qsort=...&qfp=N&continue=...`, and a card opened in a
+       new tab from a filtered list has to keep that list as its up-next. With
+       the bare path only the plain left click, which goes through `navigate`,
+       kept the playlist. */
     const hit = document.createElement('a')
     hit.className = 'refract-scenegrid-hit'
-    hit.href = '/scenes/' + s.id
-    hit.style.left = x + 'px'
-    hit.style.top = y + 'px'
-    hit.style.width = layout.cardW + 'px'
-    hit.style.height = layout.cardH + 'px'
+    hit.href = this.cb.href(s.id, i)
     hit.setAttribute('aria-label', title)
     hit.setAttribute('aria-selected', isSel ? 'true' : 'false')
     hit.textContent = title
-    const nodes: HTMLElement[] = [hit]
+    host.appendChild(hit)
 
     hit.addEventListener('pointerenter', () => {
       handle.setHover(true)
@@ -347,7 +413,65 @@ export class GridController {
         this.cb.select(s.id, !this.selected.has(s.id), e.shiftKey)
       }
     })
-    this.hits.appendChild(hit)
+
+    /* 6.19's checkbox, as a real control. The DOM's is `opacity: 0` at rest
+       and hit-testable throughout, revealed on card hover and while checked;
+       this one is transparent at rest for the same reason, and the CANVAS
+       draws the circle in both states. Before this the only route into
+       selection was Space on a keyboard-focused card: there was nothing drawn
+       at the checkbox's place and nothing listening there, so a click at that
+       spot opened the scene, and a touch device, which has neither hover nor
+       Tab, could not enter selection at all. */
+    const check = document.createElement('button')
+    check.type = 'button'
+    check.className = 'refract-scenegrid-check'
+    check.setAttribute('role', 'checkbox')
+    check.setAttribute('aria-checked', isSel ? 'true' : 'false')
+    check.setAttribute('aria-label', 'Select ' + title)
+    check.style.left = CHECK_X + 'px'
+    check.style.top = CHECK_Y + 'px'
+    check.style.width = CHECK_SIZE + 'px'
+    check.style.height = CHECK_SIZE + 'px'
+    check.addEventListener('click', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      this.cb.select(s.id, !this.selected.has(s.id), e.shiftKey)
+    })
+    host.appendChild(check)
+
+    /* The touch path. A phone has no hover and no Tab, so without this the
+       17.5px checkbox is the only way in and nothing on the card says it is
+       there. A long press anywhere on the card enters selection with that
+       card selected, which is the gesture a phone user tries first. The
+       pointer type is checked, so a slow mouse click is unaffected. */
+    let hold = 0
+    const cancelHold = (): void => {
+      window.clearTimeout(hold)
+      hold = 0
+    }
+    host.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return
+      cancelHold()
+      hold = window.setTimeout(() => {
+        hold = 0
+        host.classList.add('is-longpressed')
+        this.cb.select(s.id, !this.selected.has(s.id), false)
+      }, 500)
+    })
+    for (const t of ['pointerup', 'pointercancel', 'pointermove', 'pointerleave']) {
+      host.addEventListener(t, cancelHold)
+    }
+    /* A long press that selected the card must not also open it. */
+    host.addEventListener(
+      'click',
+      (e) => {
+        if (!host.classList.contains('is-longpressed')) return
+        host.classList.remove('is-longpressed')
+        e.preventDefault()
+        e.stopPropagation()
+      },
+      true,
+    )
 
     /* The O-count pill, as a real button. A SIBLING of the hit rect, never a
        child: a button inside an anchor is invalid HTML and gives assistive
@@ -362,8 +486,8 @@ export class GridController {
       o.className = 'refract-scenegrid-o'
       const label = (n: number): string => 'O counter for ' + title + ', ' + n + '. Add one.'
       o.setAttribute('aria-label', label(count))
-      o.style.left = x + rect.x + 'px'
-      o.style.top = y + rect.y + 'px'
+      o.style.left = rect.x + 'px'
+      o.style.top = rect.y + 'px'
       o.style.width = rect.w + 'px'
       o.style.height = rect.h + 'px'
       o.addEventListener('click', (e) => {
@@ -379,8 +503,7 @@ export class GridController {
           this.repaint(i)
         })
       })
-      this.hits.appendChild(o)
-      nodes.push(o)
+      host.appendChild(o)
     }
 
     /* Performer circles are links of their own, so a card's cast stays
@@ -394,18 +517,38 @@ export class GridController {
         a.href = '/performers/' + shown[k].id
         a.setAttribute('aria-label', shown[k].name)
         a.title = shown[k].name
-        a.style.left = x + avatarSlotX(g, k) + 'px'
-        a.style.top = y + g.avatarY + 'px'
+        a.style.left = avatarSlotX(g, k) + 'px'
+        a.style.top = g.avatarY + 'px'
         a.style.width = AVATAR + 'px'
         a.style.height = AVATAR + 'px'
         a.addEventListener('click', (e) => e.stopPropagation())
         /* Appended in order, so a later circle sits over the one it
            overlaps, which is the order the DOM row paints them in. */
-        this.hits.appendChild(a)
-        nodes.push(a)
+        host.appendChild(a)
       }
     }
-    return { handle, nodes, hit, o, index: i }
+
+    /* IN VISUAL ORDER, not appended. Virtualisation remounts a card whenever
+       it re-enters the buffer, and appending put every remount at the end of
+       the container: after one scroll to the end of a 250-scene page and back,
+       Tab walked the visible cards starting at row 8. An O-counter click did
+       the same thing to one card. */
+    this.insertOrdered(host, i)
+    return { handle, host, hit, check, o, index: i }
+  }
+
+  /* Where this card's host belongs among the ones already mounted: before the
+     lowest-numbered card after it, or last. */
+  private insertOrdered(host: HTMLElement, index: number): void {
+    let ref: HTMLElement | null = null
+    let best = Infinity
+    for (const [i, lc] of this.live) {
+      if (i > index && i < best) {
+        best = i
+        ref = lc.host
+      }
+    }
+    this.hits.insertBefore(host, ref)
   }
 
   /* Where the O pill sits on the plate. Derived from the same numbers the

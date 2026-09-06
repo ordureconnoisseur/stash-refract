@@ -63,3 +63,55 @@ export function bodyHasClass(cls: string): boolean {
    a mounted page can re-read without a reload. Absent on an older
    refract.js, in which case the page simply reads at render time. */
 export const SETTINGS_EVENT = "refract:settings";
+
+/* The body class refract.js flips for the same preference.
+
+   The event above is the tidier contract and refract.js does not
+   dispatch it: grepping the shipped build for "refract:settings" returns
+   nothing, so a strip that only listened for it never heard the switch
+   and the record stayed drawn until the next navigation. The class IS
+   flipped, in the same function that writes the key
+   (`applySceneMetaHiddenClass`), so it is the live signal and the one
+   the patched panel has always used. Read both: the class where
+   refract.js is present, the key where it is not. */
+export const HIDE_SCENE_META_CLASS = "refract-hide-scene-meta";
+
+export function sceneMetaHidden(): boolean {
+    return bodyHasClass(HIDE_SCENE_META_CLASS) || settingWithDefault(HIDE_SCENE_META_KEY, false);
+}
+
+/*
+   Watch the body's class list.
+
+   A MutationObserver on one attribute of one element, shared by every
+   caller, so a panel with several class-driven readings pays for one
+   observer rather than one each. Returns an unsubscribe.
+*/
+type ClassListener = () => void;
+const classListeners: ClassListener[] = [];
+let classObserver: MutationObserver | null = null;
+
+export function onBodyClassChange(fn: ClassListener): () => void {
+    classListeners.push(fn);
+    if (!classObserver && typeof MutationObserver !== "undefined") {
+        try {
+            classObserver = new MutationObserver(() => {
+                for (const l of classListeners.slice()) l();
+            });
+            classObserver.observe(document.body, {
+                attributes: true,
+                attributeFilter: ["class"],
+            });
+        } catch {
+            classObserver = null;
+        }
+    }
+    return () => {
+        const i = classListeners.indexOf(fn);
+        if (i >= 0) classListeners.splice(i, 1);
+        if (!classListeners.length && classObserver) {
+            classObserver.disconnect();
+            classObserver = null;
+        }
+    };
+}

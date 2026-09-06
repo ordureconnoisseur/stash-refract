@@ -81,6 +81,17 @@ export interface Frame {
   /** the rule above the count row carries a margin only on gallery cards */
   hrMarginY: number
   popsMarginBottom: number
+  /** WHERE A FLEX LINE'S SPARE HEIGHT GOES, measured rather than assumed.
+      Every card in a line is as tall as the tallest, and the five types do
+      not spend the difference the same way. Studio, tag and group keep their
+      content at its natural top and leave the slack under the count row;
+      gallery and image carry `margin-top: auto` on `.card-section`, so the
+      slack opens as a GAP between the picture and the text and every row
+      below it lands where the tallest card's does. Measured on
+      /galleries?perPage=250 row 3: a one-line-title card computes
+      margin-top 16.09px, exactly its shortfall, and its rule and count row
+      sit at 257.72 and 268.52 like the two-line cards beside it. */
+  stretchAbove: boolean
 }
 
 /* Which of these are rem-derived and which are literal pixels was settled by
@@ -101,6 +112,7 @@ export function frameFor(kind: Kind): Frame {
         thumbPadX: rem(0.5),
         hrMarginY: 0,
         popsMarginBottom: 10,
+        stretchAbove: false,
       }
     case 'group':
       return {
@@ -112,6 +124,7 @@ export function frameFor(kind: Kind): Frame {
         thumbPadX: rem(0.5),
         hrMarginY: 0,
         popsMarginBottom: 10,
+        stretchAbove: false,
       }
     case 'gallery':
       return {
@@ -123,6 +136,7 @@ export function frameFor(kind: Kind): Frame {
         thumbPadX: rem(0.85),
         hrMarginY: rem(0.7),
         popsMarginBottom: 0,
+        stretchAbove: true,
       }
     case 'image':
       return {
@@ -134,6 +148,7 @@ export function frameFor(kind: Kind): Frame {
         thumbPadX: rem(0.5),
         hrMarginY: 0,
         popsMarginBottom: 10,
+        stretchAbove: true,
       }
   }
 }
@@ -164,6 +179,49 @@ export function headerHeight(kind: Kind, headerW: number): number {
 export function contentLeft(kind: Kind): number {
   const f = frameFor(kind)
   return f.border + f.padX
+}
+
+/** Where Stash's own `.card-check` sits inside the card, and how big it is.
+
+    Measured on every type at 1440: studio, tag and group put it at
+    (15, 17.8), gallery and image at (14, 16.8), and both are the same stack
+    with the card's own 1px rim added or not. `.card-controls` is a zero-size
+    absolute box at (border + 0.7rem down, border + 0.5rem across) and the
+    input sits 0.5rem inside it again; the control is 1.25rem square and
+    `03_cards.css` rounds it to a circle.
+
+    The canvas used to draw its tick at (17, 19.8), from `.card-controls`
+    alone, which put the mark 6.75px up and left of where the DOM's checkbox
+    actually is. */
+export function checkPlacement(kind: Kind): { x: number; y: number; size: number } {
+  const f = frameFor(kind)
+  return {
+    x: f.border + rem(0.5) + rem(0.5),
+    y: f.border + rem(0.7) + rem(0.5),
+    size: rem(1.25),
+  }
+}
+
+/** The image card's picture is laid out TALLER than the box it is seen
+    through, and the crop is the difference.
+
+    Stash's `index.scss` gives `.image-card-preview` an explicit per-zoom
+    height (240px at zoom 1, 360 at 2, 480 at 3, and `auto` at zoom 0) and
+    Refract's `aspect-ratio: 4/3` on the same element has no effect, because
+    an explicit height beats a ratio: the same trap the studio logo box is
+    already documented for. The picture therefore cover-fits into
+    headerW x that height, and `.image-card-link` (4:3, overflow hidden)
+    shows only the top headerH of it.
+
+    Measured at 1440 and 968: the preview stayed 240 at both, so it is a
+    fixed pixel height and not a function of the card. The canvas was
+    cover-fitting into headerH directly, which showed 88% of a 640-wide
+    source against the DOM's 71%. */
+export function previewHeight(kind: Kind, zoomIndex: number, headerH: number): number {
+  if (kind !== 'image') return headerH
+  const table = [0, 240, 360, 480]
+  const h = table[zoomIndex >= 0 && zoomIndex < table.length ? zoomIndex : 1]
+  return h > 0 ? h : headerH
 }
 
 /** contain (a logo on a tile) or cover (a picture). */
@@ -220,6 +278,15 @@ export type ChipIcon =
 export interface Chip {
   icon: ChipIcon
   value: string
+  /** The DOM chip's own destination, from Stash's NavUtils through
+      PluginApi.utils, so the URL scheme is Stash's and cannot drift. Null
+      where the DOM chip is a hover popover with no destination at all
+      (a gallery's scenes and tags, an image's tags and galleries, a group's
+      scenes and tags, a studio's tags) or an increment-only counter. */
+  href: string | null
+  /** The DOM chip's tooltip, e.g. "8 Scenes", from Stash's own intl so the
+      words are the user's language and the plural rule is Stash's. */
+  title: string
 }
 
 export interface DetailRow {
@@ -229,6 +296,12 @@ export interface DetailRow {
   line: number
   marginBottom: number
   maxLines: number
+  /** Character offset into `text` where the row's LINK begins, or -1. The
+      caption around it is muted and the link is not: "Part of" is
+      rgba(var(--fg-rgb),0.65) and "DDF Network" is 0.85, and on a tag card
+      the count is --accent-ink, the only coloured thing in the card body.
+      The link is always the tail, so an offset is enough. */
+  linkStart: number
 }
 
 export interface Described {
@@ -239,8 +312,10 @@ export interface Described {
   chips: Chip[]
   /** null where the type has no favourite at all */
   favourite: boolean | null
-  /** the rating banner is not drawn yet; a rated subject falls back */
-  rated: boolean
+  /** rating100, or null. The banner is drawn per CARD where this lane could
+      read its shape off the live page, and skipped (with a log line) on the
+      two types no rated instance exists to measure. */
+  rating: number | null
 }
 
 /* The props are Apollo cache objects and are FROZEN, so nothing below writes
@@ -260,26 +335,100 @@ function arr(v: unknown): unknown[] {
 function len(v: unknown): number {
   return arr(v).length
 }
-function isRated(v: unknown): boolean {
-  return typeof v === 'number' && Number.isFinite(v)
+function ratingOf(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
 }
 
-function caption(text: string): DetailRow {
-  return { text, size: CAPTION_SIZE(), line: CAPTION_LINE(), marginBottom: 0, maxLines: 1 }
+/* A caption row is NOT clamped on the DOM card. Nothing in `08_misc_mid.css`
+   gives `.studio-parent-studios`, `.studio-child-studios`, `.tag-sub-tags` or
+   `.tag-parent-tags` a line clamp: only the tag DESCRIPTION has one. At 1440
+   every one of these fits on a line and the difference never shows, which is
+   why one line looked right; in the mobile grid at 390 the text box is 105px
+   and "Part of Naughty America (Network)" takes two, so the DOM card measured
+   316.09 against the canvas's 302 - one caption line, on the second row of the
+   phone layout. Four is a practical ceiling rather than a clamp the theme
+   has; a name that needs a fifth line is one this reports rather than draws. */
+function caption(prefix: string, link: string): DetailRow {
+  return {
+    text: prefix + link,
+    size: CAPTION_SIZE(),
+    line: CAPTION_LINE(),
+    marginBottom: 0,
+    maxLines: 4,
+    linkStart: link ? prefix.length : -1,
+  }
 }
 function description(text: string, maxLines: number): DetailRow {
-  return { text, size: DESC_SIZE(), line: DESC_LINE(), marginBottom: DESC_MARGIN(), maxLines }
+  return {
+    text,
+    size: DESC_SIZE(),
+    line: DESC_LINE(),
+    marginBottom: DESC_MARGIN(),
+    maxLines,
+    linkStart: -1,
+  }
 }
 function dateRow(text: string): DetailRow {
-  return { text, size: CAPTION_SIZE(), line: CAPTION_LINE(), marginBottom: 0, maxLines: 1 }
+  return {
+    text,
+    size: CAPTION_SIZE(),
+    line: CAPTION_LINE(),
+    marginBottom: 0,
+    maxLines: 1,
+    linkStart: -1,
+  }
 }
 
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? '1 ' + one : String(count) + ' ' + many
 }
 
-function push(chips: Chip[], icon: ChipIcon, value: number): void {
-  if (value > 0) chips.push({ icon, value: String(value) })
+/* The host's own URL builder and message catalogue, read off PluginApi.
+
+   The build log left the count row inert because reimplementing NavUtils'
+   scheme per type per count would be silently wrong wherever Stash moved it.
+   It does not have to be reimplemented: `PluginApi.utils.NavUtils` publishes
+   the very functions Stash's own cards call, and `PluginApi.libraries.Intl`
+   is the react-intl the tooltip is formatted through, so both the
+   destination and the words are Stash's. When either is missing the chip is
+   still drawn and simply carries no link and an English label; that is the
+   preview's floor, not its design. */
+export interface DescribeCtx {
+  nav: Record<string, (o: Subject) => string> | null
+  /** `${count} ${plural}`, the same string PopoverCountButton puts in its
+      tooltip. `type` is Stash's PopoverLinkType, not our ChipIcon. */
+  label: (type: string, count: number) => string
+}
+
+export const NO_CTX: DescribeCtx = {
+  nav: null,
+  label: (type, count) => String(count) + ' ' + type + (count === 1 ? '' : 's'),
+}
+
+function nav(ctx: DescribeCtx, fn: string, o: Subject): string | null {
+  const f = ctx.nav && ctx.nav[fn]
+  if (typeof f !== 'function') return null
+  try {
+    const u = f(o)
+    return typeof u === 'string' && u.length > 0 ? u : null
+  } catch {
+    /* a shape NavUtils did not expect is a chip without a link, not a
+       broken grid */
+    return null
+  }
+}
+
+function push(
+  chips: Chip[],
+  icon: ChipIcon,
+  value: number,
+  ctx: DescribeCtx,
+  type: string,
+  href: string | null,
+): void {
+  if (value > 0) {
+    chips.push({ icon, value: String(value), href, title: ctx.label(type, value) })
+  }
 }
 
 /* Stash's `galleryTitle` and `imageTitle`: the record's own title, else the
@@ -320,25 +469,45 @@ function imageTitle(i: Subject): string {
    children's. It is Stash's own UI config; unread here, so the plain count
    is used and the `_all` variant is a known divergence when that setting is
    on. Recorded in the build log rather than guessed at. */
-export function describe(kind: Kind, o: Subject): Described {
+export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Described {
   const id = String(o.id ?? '')
   switch (kind) {
     case 'studio': {
       const detail: DetailRow[] = []
       const parent = o.parent_studio as Subject | null | undefined
       const parentName = parent ? s(parent.name) : null
-      if (parentName) detail.push(caption('Part of ' + parentName))
+      if (parentName) detail.push(caption('Part of ', parentName))
       const children = len(o.child_studios)
-      if (children > 0) detail.push(caption('Parent of ' + plural(children, 'Studio', 'Studios')))
+      if (children > 0) {
+        detail.push(caption('Parent of ', plural(children, 'Studio', 'Studios')))
+      }
       const chips: Chip[] = []
-      push(chips, 'scene', n(o.scene_count))
-      push(chips, 'group', n(o.group_count))
-      push(chips, 'image', n(o.image_count))
-      push(chips, 'gallery', n(o.gallery_count))
-      push(chips, 'performer', n(o.performer_count))
-      push(chips, 'tag', len(o.tags))
-      push(chips, 'o', n(o.o_counter))
-      if (o.organized === true) chips.push({ icon: 'organized', value: '' })
+      push(chips, 'scene', n(o.scene_count), ctx, 'scene', nav(ctx, 'makeStudioScenesUrl', o))
+      push(chips, 'group', n(o.group_count), ctx, 'group', nav(ctx, 'makeStudioGroupsUrl', o))
+      push(chips, 'image', n(o.image_count), ctx, 'image', nav(ctx, 'makeStudioImagesUrl', o))
+      push(
+        chips,
+        'gallery',
+        n(o.gallery_count),
+        ctx,
+        'gallery',
+        nav(ctx, 'makeStudioGalleriesUrl', o),
+      )
+      push(
+        chips,
+        'performer',
+        n(o.performer_count),
+        ctx,
+        'performer',
+        nav(ctx, 'makeStudioPerformersUrl', o),
+      )
+      /* The DOM's tag chip is a hover popover listing the tags, with no
+         destination of its own, so it carries a label and no link. */
+      push(chips, 'tag', len(o.tags), ctx, 'tag', null)
+      push(chips, 'o', n(o.o_counter), ctx, 'o', null)
+      if (o.organized === true) {
+        chips.push({ icon: 'organized', value: '', href: null, title: 'Organized' })
+      }
       return {
         id,
         name: s(o.name) ?? '',
@@ -346,7 +515,7 @@ export function describe(kind: Kind, o: Subject): Described {
         detail,
         chips,
         favourite: o.favorite === true,
-        rated: isRated(o.rating100),
+        rating: ratingOf(o.rating100),
       }
     }
     case 'tag': {
@@ -355,24 +524,56 @@ export function describe(kind: Kind, o: Subject): Described {
       if (desc) detail.push(description(desc, 2))
       const parents = arr(o.parents) as Subject[]
       if (parents.length === 1) {
-        detail.push(caption('Sub-tag of ' + (s(parents[0].name) ?? '')))
+        detail.push(caption('Sub-tag of ', s(parents[0].name) ?? ''))
       } else if (parents.length > 1) {
-        detail.push(caption('Sub-tag of ' + plural(parents.length, 'Tag', 'Tags')))
+        detail.push(caption('Sub-tag of ', plural(parents.length, 'Tag', 'Tags')))
       }
       const children = arr(o.children) as Subject[]
       if (children.length === 1) {
-        detail.push(caption('Parent of ' + (s(children[0].name) ?? '')))
+        detail.push(caption('Parent of ', s(children[0].name) ?? ''))
       } else if (children.length > 1) {
-        detail.push(caption('Parent of ' + plural(children.length, 'Tag', 'Tags')))
+        detail.push(caption('Parent of ', plural(children.length, 'Tag', 'Tags')))
+      }
+      /* THE 2.09px THE BUILD LOG COULD NOT ACCOUNT FOR. A tag carrying both
+         a parent row and a child row measures 89.36 of card section where
+         the parts sum to 87.27, and the difference is `08_misc_mid.css`'s
+         `.tag-sub-tags + .tag-parent-tags, .tag-parent-tags + .tag-sub-tags
+         { margin-top: 0.15rem }`, a margin that exists only when both rows
+         are present. Measured on the live card: the two rows sit 16.2px
+         apart against a 14.11px line. */
+      if (detail.length >= 2) {
+        const first = detail[detail.length - 2]
+        if (first.linkStart >= 0) first.marginBottom = rem(0.15)
       }
       const chips: Chip[] = []
-      push(chips, 'scene', n(o.scene_count))
-      push(chips, 'image', n(o.image_count))
-      push(chips, 'gallery', n(o.gallery_count))
-      push(chips, 'group', n(o.group_count))
-      push(chips, 'marker', n(o.scene_marker_count))
-      push(chips, 'performer', n(o.performer_count))
-      push(chips, 'studio', n(o.studio_count))
+      push(chips, 'scene', n(o.scene_count), ctx, 'scene', nav(ctx, 'makeTagScenesUrl', o))
+      push(chips, 'image', n(o.image_count), ctx, 'image', nav(ctx, 'makeTagImagesUrl', o))
+      push(
+        chips,
+        'gallery',
+        n(o.gallery_count),
+        ctx,
+        'gallery',
+        nav(ctx, 'makeTagGalleriesUrl', o),
+      )
+      push(chips, 'group', n(o.group_count), ctx, 'group', nav(ctx, 'makeTagGroupsUrl', o))
+      push(
+        chips,
+        'marker',
+        n(o.scene_marker_count),
+        ctx,
+        'marker',
+        nav(ctx, 'makeTagSceneMarkersUrl', o),
+      )
+      push(
+        chips,
+        'performer',
+        n(o.performer_count),
+        ctx,
+        'performer',
+        nav(ctx, 'makeTagPerformersUrl', o),
+      )
+      push(chips, 'studio', n(o.studio_count), ctx, 'studio', nav(ctx, 'makeTagStudiosUrl', o))
       return {
         id,
         name: s(o.name) ?? '',
@@ -381,7 +582,7 @@ export function describe(kind: Kind, o: Subject): Described {
         chips,
         favourite: o.favorite === true,
         /* tags carry no rating at all */
-        rated: false,
+        rating: null,
       }
     }
     case 'group': {
@@ -391,10 +592,17 @@ export function describe(kind: Kind, o: Subject): Described {
       const syn = s(o.synopsis)
       if (syn) detail.push(description(syn, 3))
       const chips: Chip[] = []
-      push(chips, 'scene', len(o.scenes))
-      push(chips, 'tag', len(o.tags))
-      push(chips, 'group', n(o.sub_group_count) + len(o.containing_groups))
-      push(chips, 'o', n(o.o_counter))
+      push(chips, 'scene', len(o.scenes), ctx, 'scene', null)
+      push(chips, 'tag', len(o.tags), ctx, 'tag', null)
+      push(
+        chips,
+        'group',
+        n(o.sub_group_count) + len(o.containing_groups),
+        ctx,
+        'sub_group',
+        null,
+      )
+      push(chips, 'o', n(o.o_counter), ctx, 'o', null)
       return {
         id,
         name: s(o.name) ?? '',
@@ -402,7 +610,7 @@ export function describe(kind: Kind, o: Subject): Described {
         detail,
         chips,
         favourite: null,
-        rated: isRated(o.rating100),
+        rating: ratingOf(o.rating100),
       }
     }
     case 'gallery': {
@@ -412,11 +620,13 @@ export function describe(kind: Kind, o: Subject): Described {
       const det = s(o.details)
       if (det) detail.push(description(det, 3))
       const chips: Chip[] = []
-      push(chips, 'image', n(o.image_count))
-      push(chips, 'tag', len(o.tags))
-      push(chips, 'performer', len(o.performers))
-      push(chips, 'scene', len(o.scenes))
-      if (o.organized === true) chips.push({ icon: 'organized', value: '' })
+      push(chips, 'image', n(o.image_count), ctx, 'image', nav(ctx, 'makeGalleryImagesUrl', o))
+      push(chips, 'tag', len(o.tags), ctx, 'tag', null)
+      push(chips, 'performer', len(o.performers), ctx, 'performer', null)
+      push(chips, 'scene', len(o.scenes), ctx, 'scene', null)
+      if (o.organized === true) {
+        chips.push({ icon: 'organized', value: '', href: null, title: 'Organized' })
+      }
       const paths = o.paths as Subject | null | undefined
       return {
         id,
@@ -425,7 +635,7 @@ export function describe(kind: Kind, o: Subject): Described {
         detail,
         chips,
         favourite: null,
-        rated: isRated(o.rating100),
+        rating: ratingOf(o.rating100),
       }
     }
     case 'image': {
@@ -435,11 +645,13 @@ export function describe(kind: Kind, o: Subject): Described {
       const det = s(o.details)
       if (det) detail.push(description(det, 3))
       const chips: Chip[] = []
-      push(chips, 'tag', len(o.tags))
-      push(chips, 'performer', len(o.performers))
-      push(chips, 'o', n(o.o_counter))
-      push(chips, 'gallery', len(o.galleries))
-      if (o.organized === true) chips.push({ icon: 'organized', value: '' })
+      push(chips, 'tag', len(o.tags), ctx, 'tag', null)
+      push(chips, 'performer', len(o.performers), ctx, 'performer', null)
+      push(chips, 'o', n(o.o_counter), ctx, 'o', null)
+      push(chips, 'gallery', len(o.galleries), ctx, 'gallery', null)
+      if (o.organized === true) {
+        chips.push({ icon: 'organized', value: '', href: null, title: 'Organized' })
+      }
       const paths = o.paths as Subject | null | undefined
       /* Stash's ImageCard prefers the animated preview and falls back to the
          thumbnail. A canvas sprite is a still, so the thumbnail is the right
@@ -451,27 +663,127 @@ export function describe(kind: Kind, o: Subject): Described {
         detail,
         chips,
         favourite: null,
-        rated: isRated(o.rating100),
+        rating: ratingOf(o.rating100),
       }
     }
   }
 }
 
 /* Every reason ONE type's grid hands its page back to Stash's DOM cards.
-   Per type, because five grids are five independent decisions: a rated
-   studio must not cost the user the tag grid.
 
-   The rating banner is the only one. Its visible shape is a pseudo-element
-   whose `clip-path` and background both compute to nothing readable, so what
-   is actually on screen could not be established from the live page, and
-   7.11 says read the mechanism off the DOM rather than guess at it. Drawing
-   a white square would be worse than not drawing the card. On this library
-   that is 1 studio of 2401 and 37 images of 393,983; on a library that rates
-   these types heavily it is the whole grid, and that is the honest price of
-   not having measured it. */
-export function pageReason(page: Described[]): string | null {
-  for (const d of page) {
-    if (d.rated) return 'a rated subject on this page (the rating banner is not drawn yet)'
-  }
+   THE RATING BANNER IS NO LONGER ONE OF THEM. It was, and it cost a whole
+   page for one rated subject on it: a single click on Stash's sort-direction
+   toggle put the one rated studio of 2,401 into the first 250 and the entire
+   grid became DOM cards with no notice. The build log could not establish the
+   banner's shape because it read `clip-path` and the two pseudo-elements'
+   backgrounds, and the shape is neither: it is a `mask-image`, an SVG star
+   path, in `03_cards.css`'s `.refract-rating-system-stars` block. Read off
+   the live card, it is now drawn (see plate.ts), and where it CANNOT be read
+   the fallback is that one card's banner rather than the page. */
+export function pageReason(_page: Described[]): string | null {
   return null
+}
+
+/* ── the rating banner ─────────────────────────────────────────────────
+   Two treatments, both measured on the live card at 1440 in stars mode.
+
+   STUDIO (and the default): a 4rem square at (border + 0.45rem) in from the
+   card's top-left, holding a rounded five-point star. `::before` fills the
+   star with `linear-gradient(135deg, rgba(accent,0.4), rgba(accent,0.15))`
+   masked by the path; `::after` paints the same path's STROKE in white under
+   a five-layer accent drop-shadow chain; the number is white, 700, --fs-md,
+   nudged down 0.53rem because a five-point star's ink centroid sits below
+   its box centre.
+
+   IMAGE: the same star, inside a circle. `08_misc_mid.css` gives an image
+   card's banner `border-radius: var(--radius-pill)` over the stars block's
+   4rem box, so it measures 56x56 at radius 9999px with
+   `rgba(accent,0.12)` fill and a `rgba(accent,0.28)` rim, the number in
+   --accent-bright at --fs-xs and no text shadow, pinned 0.85rem inside the
+   PICTURE rather than the card.
+
+   GALLERY and GROUP: not drawn, and this is the honest gap. Neither has a
+   rated instance on this library (0 of 6,421 and 0 of 1), so the treatment
+   they would take could not be read off any live card, and 7.11 says read
+   the mechanism rather than guess it. Those two cards draw without the
+   banner and the grid logs which subject it happened on. */
+export type BannerStyle = 'star' | 'pill' | null
+
+export function bannerStyle(kind: Kind): BannerStyle {
+  if (kind === 'studio' || kind === 'group') return kind === 'studio' ? 'star' : null
+  if (kind === 'image') return 'pill'
+  return null
+}
+
+export function bannerUnreadable(kind: Kind): boolean {
+  return kind === 'gallery' || kind === 'group'
+}
+
+export interface RatingOptions {
+  /** 'stars' or 'decimal', from Stash's own UI config */
+  type: string
+  /** 'full' | 'half' | 'quarter' | 'tenth' */
+  starPrecision: string
+}
+
+export const DEFAULT_RATING_OPTIONS: RatingOptions = {
+  type: 'stars',
+  starPrecision: 'full',
+}
+
+/* Stash's `convertToRatingFormat`, reproduced with its own constants because
+   it is arithmetic on a config value rather than a URL scheme: rating100
+   divided into five stars or ten points, rounded to the configured step. */
+export function ratingText(rating100: number, opts: RatingOptions): string {
+  const decimal = opts.type === 'decimal'
+  const step = decimal
+    ? 0.1
+    : opts.starPrecision === 'half'
+      ? 0.5
+      : opts.starPrecision === 'quarter'
+        ? 0.25
+        : opts.starPrecision === 'tenth'
+          ? 0.1
+          : 1
+  const maxValue = decimal ? 10 : 5
+  const denom = 100 / maxValue
+  const inv = 1 / step
+  const v = Math.round((rating100 / denom) * inv) / inv
+  return String(v)
+}
+
+/* The rounded five-point star Refract masks both pseudo-elements with,
+   copied verbatim from `03_cards.css` so the silhouette is the theme's own.
+   24x24 viewBox; `mask-size: contain` on a square box makes the scale
+   size/24 with no offset. */
+export const STAR_PATH =
+  'M9.15316 5.40838C10.4198 3.13613 11.0531 2 12 2C12.9469 2 13.5802 3.13612 ' +
+  '14.8468 5.40837L15.1745 5.99623C15.5345 6.64193 15.7144 6.96479 15.9951 ' +
+  '7.17781C16.2757 7.39083 16.6251 7.4699 17.3241 7.62805L17.9605 7.77203C20.4201 ' +
+  '8.32856 21.65 8.60682 21.9426 9.54773C22.2352 10.4886 21.3968 11.4691 19.7199 ' +
+  '13.4299L19.2861 13.9372C18.8096 14.4944 18.5713 14.773 18.4641 15.1177C18.357 ' +
+  '15.4624 18.393 15.8341 18.465 16.5776L18.5306 17.2544C18.7841 19.8706 18.9109 ' +
+  '21.1787 18.1449 21.7602C17.3788 22.3417 16.2273 21.8115 13.9243 20.7512L13.3285 ' +
+  '20.4768C12.6741 20.1755 12.3469 20.0248 12 20.0248C11.6531 20.0248 11.3259 ' +
+  '20.1755 10.6715 20.4768L10.0757 20.7512C7.77268 21.8115 6.62118 22.3417 5.85515 ' +
+  '21.7602C5.08912 21.1787 5.21588 19.8706 5.4694 17.2544L5.53498 16.5776C5.60703 ' +
+  '15.8341 5.64305 15.4624 5.53586 15.1177C5.42868 14.773 5.19043 14.4944 4.71392 ' +
+  '13.9372L4.2801 13.4299C2.60325 11.4691 1.76482 10.4886 2.05742 9.54773C2.35002 ' +
+  '8.60682 3.57986 8.32856 6.03954 7.77203L6.67589 7.62805C7.37485 7.4699 7.72433 ' +
+  '7.39083 8.00494 7.17781C8.28555 6.96479 8.46553 6.64194 8.82547 5.99623L9.15316 ' +
+  '5.40838Z'
+
+/** Card-relative placement of the banner, measured: studio 7.3 from the
+    card's corner (its 1px rim plus 0.45rem), image 18.89 (the picture's own
+    7px inset plus 0.85rem). */
+export function bannerPlacement(
+  kind: Kind,
+  headerLeft: number,
+  headerTop: number,
+): { x: number; y: number; size: number } {
+  if (kind === 'image') {
+    return { x: headerLeft + rem(0.85), y: headerTop + rem(0.85), size: rem(4) }
+  }
+  const f = frameFor(kind)
+  return { x: f.border + rem(0.45), y: f.border + rem(0.45), size: rem(4) }
 }

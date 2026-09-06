@@ -89,6 +89,21 @@ compose from those two doors and write down which you used.
   `C:\Users\ethork\.stash\plugins\refract\` (the theme's deploy dir belongs to
   the overseer) or another lane's dev folder. At release the overseer moves
   your dist into the theme's manifest.
+- **When the theme already ships your bundle** (every bundle from 1.25.0
+  on), one dev plugin is not enough: two copies of your component are
+  loaded. `patch.instead` is first-registered-wins and Stash loads plugins
+  in descending id order, so your JS dev plugin needs an id that sorts
+  AFTER `refract` (loads first, wins the override) and your CSS dev plugin
+  needs an id that sorts BEFORE it (loads last, wins ties). Two ids, two
+  manifests. Even then a hand-over delegates to the theme's older copy of
+  you and looks exactly like a hand-over that did not happen: drop the
+  later registrations of your patch point from a prescript and have the
+  run report how many it dropped. And the CSS dev plugin can only win a
+  tie; it cannot show a REMOVED declaration going away, so a fix that
+  deletes a rule must be measured with the theme's copy of that rule
+  neutralised (or after the overseer deploys). Remove both dev plugins
+  when you finish. The performer-fixes and scene-fixes build logs have
+  the recipe.
 - Your own probe port named in your prompt: copy `tools/measure/probe.js`
   and `stamped.sh` into a scratch dir of yours, change 9223 to your port in
   both, and run only through your copy. `PROBE_LANE=<lane>`. Kill only PIDs

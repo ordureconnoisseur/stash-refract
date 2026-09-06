@@ -1216,8 +1216,14 @@ body.stash-liquid-glass .filter-tags .tag-item .btn:hover {
    Detail-page tag / entity pills  (.tag-item.badge.badge-secondary)
    ─────────────────────────────────────────────────────────────────── */
 
-body.stash-liquid-glass .tag-item.badge,
-body.stash-liquid-glass .tag-item.badge-secondary {
+/* `:not(.refract-tr *)` keeps the owned tag page's band out of this
+   block. Every declaration here is !important, so nothing downstream
+   could reach those chips: they measured 0.22em/0.7em padding and a 1.4
+   line-height against the chip recipe's 0 10px and 1, with the fill
+   coming from 08's blanket badge rule on top. They join the recipe in
+   10_pills_badges instead, which is where a chip's box belongs. */
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *),
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *) {
     display: inline-flex !important;
     align-items: center !important;
     background: var(--glass-bg) !important;
@@ -1231,19 +1237,19 @@ body.stash-liquid-glass .tag-item.badge-secondary {
     text-decoration: none !important;
     transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
-body.stash-liquid-glass .tag-item.badge a,
-body.stash-liquid-glass .tag-item.badge-secondary a {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *) a,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *) a {
     color: inherit !important;
     text-decoration: none !important;
 }
-body.stash-liquid-glass .tag-item.badge:hover,
-body.stash-liquid-glass .tag-item.badge-secondary:hover {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):hover,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):hover {
     background: var(--glass-bg-strong) !important;
     border-color: var(--accent-glow) !important;
     color: var(--accent-bright) !important;
 }
-body.stash-liquid-glass .tag-item.badge:hover a,
-body.stash-liquid-glass .tag-item.badge-secondary:hover a {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):hover a,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):hover a {
     color: var(--accent-bright) !important;
 }
 

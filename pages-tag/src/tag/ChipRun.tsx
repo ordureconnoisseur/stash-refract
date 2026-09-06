@@ -27,13 +27,14 @@ export const ChipRun: React.FC<{
        budget without this component knowing any lengths. */
     budget: "row" | "rows";
     count: number;
-    /* "all 6" for a one-row run of aliases, "All 1,328 sub-tags" for the
-       sub-tag row: the run says what is behind the control, in its own
-       words, because a bare "more" says nothing about the cost. */
+    /* "Show all 1,328 sub-tags", "Show all 6 aliases": the verb first,
+       then what is behind the control, because a bare "more" says
+       nothing about the cost and a bare count is not a control. It pairs
+       with the fixed "Show fewer" below, so the two halves read as one
+       control rather than as a quantity and a verb. */
     moreLabel: (count: number) => string;
-    fewerLabel?: string;
     children?: React.ReactNode;
-}> = ({ label, className, budget, count, moreLabel, fewerLabel, children }) => {
+}> = ({ label, className, budget, count, moreLabel, children }) => {
     const [open, setOpen] = useState(false);
     const [clipped, setClipped] = useState(false);
     const listRef = useRef<HTMLDivElement | null>(null);
@@ -70,7 +71,7 @@ export const ChipRun: React.FC<{
                     onClick={() => setOpen(!open)}
                     aria-expanded={open ? "true" : "false"}
                 >
-                    {open ? fewerLabel || "Show fewer" : moreLabel(count)}
+                    {open ? "Show fewer" : moreLabel(count)}
                 </button>
             ) : null}
         </div>

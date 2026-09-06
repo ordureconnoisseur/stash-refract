@@ -2268,9 +2268,15 @@ body.stash-liquid-glass .spinner-grow {
    recipe's 0.05 with everything else about it correct. The exclusion is
    narrow on purpose: this rule still dresses every badge Refract has
    not given a recipe, and the day one of those joins, its selector goes
-   in here too. */
-body.stash-liquid-glass .badge:not(.nav-link .badge),
-body.stash-liquid-glass .bg-secondary.badge:not(.nav-link .badge) {
+   in here too.
+
+   That day came for the owned tag page's band. Its sub-tag and lineage
+   chips are Stash's `.tag-item` badge, so this blanket painted them
+   --fill-4 while the alias chips beside them, at --fill-3 from the
+   recipe, sat 40px away: two vocabularies in one band, which is the
+   review's T8. `.refract-tr *` excludes the band and nothing else. */
+body.stash-liquid-glass .badge:not(.nav-link .badge):not(.refract-tr *),
+body.stash-liquid-glass .bg-secondary.badge:not(.nav-link .badge):not(.refract-tr *) {
     background: var(--fill-4) !important;
     color: var(--text) !important;
     border: 1px solid var(--glass-border) !important;
@@ -2446,6 +2452,31 @@ body.stash-liquid-glass .custom-switch .custom-control-input:checked ~ .custom-c
         0 2px 8px rgba(0, 0, 0, 0.35),
         0 0 14px rgba(var(--accent-rgb), 0.5),
         0 0 0 1px rgba(255, 255, 255, 0.35) inset !important;
+}
+
+/* Focus, on the thing you can see.
+
+   Bootstrap draws this switch as the label's ::before (the track) and
+   ::after (the knob) and puts the real checkbox behind the page:
+   position: absolute, opacity: 0, z-index: -1, a 14 x 17.5 box sitting
+   47px from the switch. 09's house ring selects `input:focus-visible`, so
+   it was being painted, correctly, on an invisible element in the wrong
+   place. Measured across the sixteen switches in the settings panel with
+   the keyboard genuinely used: `:focus-visible` matched, the input's
+   computed outline read `rgb(192,132,252) solid 2px`, and a 190 x 74
+   region around the focused switch held 0 accent pixels out of 14,060.
+   The ring moves to the track, which is the control a person sees.
+
+   `outline`, not 6.6's box-shadow ring: the track's own box-shadow
+   carries three bevel layers under !important and a ring cannot share
+   that declaration without restating them. `:focus-visible`, so it
+   answers the keyboard and never a mouse click, which is what every other
+   control in 09 does. The input keeps its own ring, harmlessly: at
+   opacity 0 it reaches no pixels either way. Light mode's partner is in
+   14, beside 09's. */
+body.stash-liquid-glass .custom-switch .custom-control-input:focus-visible ~ .custom-control-label::before {
+    outline: 2px solid var(--accent-bright) !important;
+    outline-offset: 2px !important;
 }
 
 body.stash-liquid-glass .form-switch .form-check-input {
@@ -8331,10 +8362,25 @@ body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.d
    band, because the studio and tag pages carry the same field and were
    measured running 1,349px wide, which is around 180 characters. Those
    two were checked for the hide as well and never had it: their
-   Description shows, so only the measure needed fixing. */
+   Description shows, so only the measure needed fixing.
+
+   The performer-scoped half of the list is not a duplicate and cannot be
+   dropped again. The band's own value rule above carries `#performer-page`
+   and so scores (1,4,1); the `.detail-header` form scores (0,5,1), and an
+   id beats any number of classes. Written with `.detail-header` alone this
+   rule reached studios and tags and lost the performer page, which put a
+   3,710-character biography into one ellipsised line 502px wide and read
+   as the hide it was written to undo. Same declarations, one list, both
+   scopes: the second three score (1,5,1) and win where the first three
+   cannot. Measured after: 546px, 14px, pre-wrap, 51 lines on performer
+   257, `scrollWidth` equal to `clientWidth`, and studios and tags
+   unmoved. */
 body.stash-liquid-glass .detail-header .detail-item.details .detail-item-value,
 body.stash-liquid-glass .detail-header .detail-item.description .detail-item-value,
-body.stash-liquid-glass .detail-header .detail-item.synopsis .detail-item-value {
+body.stash-liquid-glass .detail-header .detail-item.synopsis .detail-item-value,
+body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.details .detail-item-value,
+body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.description .detail-item-value,
+body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.synopsis .detail-item-value {
     font-size: var(--fs-body) !important;
     line-height: 1.55;
     max-width: 62ch;

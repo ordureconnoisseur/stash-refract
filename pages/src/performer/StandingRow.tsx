@@ -1,4 +1,5 @@
 import React, { useCallback } from "react";
+import { useRatingKeybinds } from "../keybinds";
 import { stashComponent, warnOnce } from "../plugin-api";
 import { canUpdatePerformer, usePerformerUpdate } from "../stash-service";
 import { careerRange } from "./format";
@@ -78,6 +79,8 @@ export const QualityGroup: React.FC<{ performer: PerformerData }> = ({ performer
         },
         [performer.id, updatePerformer]
     );
+
+    useRatingKeybinds(setRating);
 
     if (!RatingSystem) return null;
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from "react";
+import { useRatingKeybinds } from "../keybinds";
 import { stashComponent, warnOnce } from "../plugin-api";
 import {
     canDestroyStudio,
@@ -135,6 +136,8 @@ export const QualityGroup: React.FC<{ studio: StudioData }> = ({ studio }) => {
     }>("RatingSystem");
 
     const setRating = useSetRating(studio.id);
+
+    useRatingKeybinds(setRating);
 
     if (!RatingSystem) return null;
 

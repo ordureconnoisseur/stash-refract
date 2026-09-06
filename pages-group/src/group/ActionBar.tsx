@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { mousetrap, stashComponent, warnOnce } from "../plugin-api";
+import React, { useCallback, useState } from "react";
+import { usePageKeybinds } from "../keybinds";
+import { stashComponent, warnOnce } from "../plugin-api";
 import { canDestroyGroup, useGroupDestroy, useHistory } from "../stash-service";
 import type { GroupData } from "./types";
 
@@ -44,26 +45,15 @@ export const ActionBar: React.FC<{
        Mousetrap owns as a sequence has to be bound and unbound as one
        thing.
 
-       What it actually does, measured with real key events through CDP:
-       nothing, on this page and on Stash's own, because Stash's
-       `ListOperationButtons` inside the scene list binds `d d` (and `e`)
-       AFTER the header does, Mousetrap's bind replaces rather than
-       stacks, and the list's handler is a no-op unless items are
-       selected. So both keys are dead on both pages. Parity is what this
-       binding buys; fighting the list for the combo would be new
-       behaviour rather than the page Stash draws. */
-    useEffect(() => {
-        const mt = mousetrap();
-        if (!mt) return undefined;
-        mt.bind("d d", () => setConfirming(true));
-        return () => {
-            try {
-                mt.unbind("d d");
-            } catch {
-                /* ignore */
-            }
-        };
-    }, []);
+       This binding used to buy parity and nothing else. Measured with
+       real key events through CDP, `d d` and `e` did nothing on this page
+       OR on Stash's own, because Stash's `ListOperationButtons` inside
+       the scene list binds them AFTER the header does and Mousetrap's
+       bind replaces rather than stacks. That is now fixed rather than
+       matched: the shared module re-asserts the page's keys while the
+       page is mounted, so the page wins the combo back. See keybinds.ts
+       for the measurement and for why a detail page should win it. */
+    usePageKeybinds({ "d d": () => setConfirming(true) });
 
     const [destroyGroup] = useGroupDestroy(group.id);
     const history = useHistory();

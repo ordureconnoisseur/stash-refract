@@ -1,18 +1,24 @@
-import { Application, Container, Sprite, Texture } from 'pixi.js'
+import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
 import {
   FRAME_PAD,
+  bakeBanner,
+  bakeCheck,
   bakeFrame,
   bakeHeart,
   bakeHoverFrame,
   bakePlate,
   bakeSelectFrame,
   bakeThumb,
+  bannerSprite,
+  checkSprite,
   heartPlacement,
   loadFaces,
   measureCard,
 } from './plate'
-import type { Described, Kind } from './spec'
+import { bannerUnreadable, ratingText, type Described, type Kind } from './spec'
+import type { RatingOptions } from './spec'
 import type { CardConfig } from './settings'
+import { ratingOptions } from './pluginApi'
 import { readRem, readTheme, themeSignature, type Theme } from './theme'
 
 /* One WebGL canvas for every card on the page.
@@ -48,6 +54,9 @@ export interface CardBox {
   cardH: number
   headerW: number
   headerH: number
+  /** The box the picture is LAID OUT in, which on an image card is taller
+      than the box it is seen through (F10). */
+  fitH: number
 }
 
 export class GridRenderer {
@@ -66,6 +75,12 @@ export class GridRenderer {
   private hovers = new Map<string, Texture>()
   private heartOn: Texture | null = null
   private heartOff: Texture | null = null
+  private checkOn: Texture | null = null
+  private checkOff: Texture | null = null
+  private banners = new Map<string, Texture | null>()
+
+  /** Subjects whose banner this build cannot draw, reported once each. */
+  bannerGaps = new Set<string>()
 
   private wantThumb = new Map<string, Set<CardHandle>>()
   private fetchQ: string[] = []
@@ -153,7 +168,7 @@ export class GridRenderer {
      geometry probe reading the DOM layer cannot see at all. */
   setScroll(y: number, bleed: number): void {
     this.world.x = bleed
-    this.world.y = -y
+    this.world.y = -y + bleed
   }
 
   createCard(
@@ -224,6 +239,59 @@ export class GridRenderer {
     }
     if (!this.heartOff) this.heartOff = bakeHeart(false, size, this.theme)
     return this.heartOff
+  }
+
+  checkTex(on: boolean, size: number): Texture {
+    if (on) {
+      if (!this.checkOn) this.checkOn = bakeCheck(true, size, this.theme)
+      return this.checkOn
+    }
+    if (!this.checkOff) this.checkOff = bakeCheck(false, size, this.theme)
+    return this.checkOff
+  }
+
+  /** One texture per distinct rating value, because a page of 250 rated
+      images is at most eleven different numbers. */
+  bannerTex(text: string, size: number): Texture | null {
+    const key = text + '@' + size.toFixed(1)
+    if (this.banners.has(key)) return this.banners.get(key) ?? null
+    const t = bakeBanner(this.kind, text, size, this.theme)
+    this.banners.set(key, t)
+    return t
+  }
+
+  /** Stash's own conversion, against Stash's own configured system, read
+      live rather than cached so the one config fetch at registration cannot
+      leave a banner showing a number from the defaults. */
+  ratingLabel(rating100: number): string {
+    return ratingText(rating100, ratingOptions() as RatingOptions)
+  }
+
+  /* The two card types whose banner treatment could not be read off a live
+     card, because no rated instance of either exists on this library. The
+     card draws without it and says so, per subject, once: a silent omission
+     is the thing rule 8 is against, and a whole page handed back for one
+     rated subject was the thing that cost more. */
+  noteBannerGap(id: string): void {
+    if (!bannerUnreadable(this.kind) || this.bannerGaps.has(id)) return
+    this.bannerGaps.add(id)
+    try {
+      if (window.console && console.info) {
+        console.info(
+          '[refract-entitygrids] ' +
+            this.kind +
+            ' ' +
+            id +
+            ' is rated and its banner is not drawn: the treatment this card' +
+            ' type takes could not be read off any live card, because this' +
+            ' library holds no rated ' +
+            this.kind +
+            '. Everything else on the card is drawn.',
+        )
+      }
+    } catch {
+      /* a console that refuses is not a reason to drop the card */
+    }
   }
 
   /* ── budgeted pipeline ─────────────────────────────────────────────── */
@@ -320,7 +388,14 @@ export class GridRenderer {
       n++
       const first = set.values().next().value as CardHandle
       const box = first.box
-      const tex = bakeThumb(img, this.kind, box.headerW, box.headerH, this.theme.radiusSm)
+      const tex = bakeThumb(
+        img,
+        this.kind,
+        box.headerW,
+        box.headerH,
+        this.theme.radiusSm,
+        box.fitH,
+      )
       this.thumbs.set(key, { tex, refs: set.size })
       for (const h of set) h.receiveThumb(tex)
       this.evict(this.thumbs)
@@ -402,6 +477,12 @@ export class GridRenderer {
     this.heartOff?.destroy(true)
     this.heartOn = null
     this.heartOff = null
+    this.checkOn?.destroy(true)
+    this.checkOff?.destroy(true)
+    this.checkOn = null
+    this.checkOff = null
+    for (const t of this.banners.values()) t?.destroy(true)
+    this.banners.clear()
   }
 
   /** Everything that left the page gives its GPU memory back now, rather
@@ -440,8 +521,11 @@ export class CardHandle {
   private thumb: Sprite
   private plate: Sprite
   private heart: Sprite | null = null
+  private check: Sprite | null = null
   private selection: Sprite | null = null
   private hover: Sprite | null = null
+  private thumbMask: Graphics | null = null
+  private headerRect: { x: number; y: number; w: number; h: number }
   private thumbKey: string | null = null
   private thumbAcquired = false
   private plateAcquired = false
@@ -478,6 +562,7 @@ export class CardHandle {
     this.container.position.set(this.cx, this.cy)
 
     const m = measureCard(r.kind, d, box.cardW, box.headerH)
+    this.headerRect = { x: m.headerLeft, y: m.headerTop, w: box.headerW, h: box.headerH }
 
     const frame = new Sprite(r.frameTex(box, m.headerTop, m.headerLeft))
     this.frameAcquired = true
@@ -493,6 +578,32 @@ export class CardHandle {
     this.plate = new Sprite()
     this.plate.visible = false
     this.container.addChild(this.plate)
+
+    /* The rating banner, per card. A rated subject used to hand the whole
+       page back to Stash's DOM cards; now it costs this one card's banner and
+       only on the two types whose treatment could not be read off a live
+       card, because no rated instance of either exists here. */
+    if (d.rating !== null) {
+      const bs = bannerSprite(r.kind, m.headerLeft, m.headerTop)
+      const tex = r.bannerTex(r.ratingLabel(d.rating), bs.size)
+      if (tex) {
+        const sp = new Sprite(tex)
+        sp.position.set(bs.x, bs.y)
+        sp.setSize(bs.size + bs.pad * 2, bs.size + bs.pad * 2)
+        this.container.addChild(sp)
+      } else {
+        r.noteBannerGap(d.id)
+      }
+    }
+
+    const cs = checkSprite(r.kind)
+    const checkbox = new Sprite(r.checkTex(selected, cs.size))
+    checkbox.position.set(cs.x, cs.y)
+    checkbox.setSize(cs.size + cs.pad * 2, cs.size + cs.pad * 2)
+    /* 6.19: invisible until the card is hovered or it is checked. */
+    checkbox.visible = selected
+    this.container.addChild(checkbox)
+    this.check = checkbox
 
     const hp = heartPlacement(r.kind, box.cardW)
     if (hp && d.favourite !== null) {
@@ -511,7 +622,13 @@ export class CardHandle {
 
     if (d.imageUrl) {
       this.thumbKey =
-        d.imageUrl + '|' + box.headerW.toFixed(1) + 'x' + box.headerH.toFixed(1)
+        d.imageUrl +
+        '|' +
+        box.headerW.toFixed(1) +
+        'x' +
+        box.headerH.toFixed(1) +
+        '/' +
+        box.fitH.toFixed(1)
       r.requestThumb(d.imageUrl, this.thumbKey, this)
     }
     r.requestPlate(this)
@@ -546,8 +663,8 @@ export class CardHandle {
     this.thumbAcquired = true
     this.r.thumbsDrawn++
     this.thumb.texture = tex
-    this.thumb.setSize(this.box.headerW, this.box.headerH)
     this.thumb.visible = true
+    this.zoomPicture(this.hovered && !this.r.cfg.reducedMotion)
   }
 
   receivePlate(tex: Texture): void {
@@ -573,6 +690,11 @@ export class CardHandle {
     if (this.dead || this.selected === on) return
     this.selected = on
     this.syncSelection()
+    if (this.check) {
+      const cs = checkSprite(this.r.kind)
+      this.check.texture = this.r.checkTex(on, cs.size)
+      this.check.visible = on || this.hovered
+    }
   }
 
   private syncSelection(): void {
@@ -594,6 +716,8 @@ export class CardHandle {
     if (this.dead || this.hovered === on) return
     this.hovered = on
     if (this.heart) this.heart.visible = this.fav || on
+    if (this.check) this.check.visible = this.selected || on
+    this.zoomPicture(on && !this.r.cfg.reducedMotion)
     if (on) {
       const tex = this.r.hoverTex(this.box)
       if (tex && !this.hover) {
@@ -616,8 +740,44 @@ export class CardHandle {
     }
   }
 
+  /* F9. Refract's DOM card compounds two scales on hover: `scale(1.04)` on
+     the card and a second `transform: scale(1.04)` on the picture inside it,
+     so a mark on the artwork grows 1.084 while the card grows 1.04. Measured
+     on a studio wordmark: rest 191/192, hover DOM 207 against the canvas's
+     198. The picture's own zoom is this, and the DOM clips it to the header
+     box (`overflow: hidden`), so the sprite takes a mask for as long as it is
+     scaled. One card is hovered at a time, so it is one mask. */
+  private zoomPicture(on: boolean): void {
+    const h = this.headerRect
+    if (on) {
+      const s = 1.04
+      this.thumb.setSize(h.w * s, h.h * s)
+      this.thumb.position.set(h.x - (h.w * (s - 1)) / 2, h.y - (h.h * (s - 1)) / 2)
+      if (!this.thumbMask) {
+        const g = new Graphics()
+        g.roundRect(h.x, h.y, h.w, h.h, this.r.theme.radiusSm)
+        g.fill(0xffffff)
+        this.container.addChild(g)
+        this.thumb.mask = g
+        this.thumbMask = g
+      }
+    } else {
+      this.thumb.setSize(h.w, h.h)
+      this.thumb.position.set(h.x, h.y)
+      if (this.thumbMask) {
+        this.thumb.mask = null
+        this.thumbMask.destroy()
+        this.thumbMask = null
+      }
+    }
+  }
+
   destroy(): void {
     this.dead = true
+    if (this.thumbMask) {
+      this.thumb.mask = null
+      this.thumbMask = null
+    }
     if (this.thumbKey) {
       if (this.thumbAcquired) this.r.releaseThumb(this.thumbKey)
       else this.r.cancelThumb(this.thumbKey, this)

@@ -54,8 +54,21 @@
   border-radius: 14px;
 }
 
-.refract-grid-hit:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.85);
+/* THE HOUSE RING, from the tokens.
+
+   This asked for a fixed white here and a fixed pink on the favourite
+   button. Measured live with real Tab presses, the focused hit reported
+   `outline-color: rgb(192,132,252)`, which is the accent, so a refract
+   global rule was winning and the shipped ring was right by accident;
+   `refract-grid.css` loads last in `refract.yml`, so which rule wins is not
+   even obvious from source order. P2 says nothing may depend on a hue, and
+   6.6 says focus is an accent event. Both rings now say so themselves, with
+   the accent's own fallback for the case where this sheet is loaded without
+   the theme's tokens. */
+.refract-grid-hit:focus-visible,
+.refract-grid-sub:focus-visible,
+.refract-grid-check:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb, 249, 115, 22), 0.9);
   outline-offset: 2px;
 }
 
@@ -70,8 +83,38 @@
 }
 
 .refract-grid-fav:focus-visible {
-  outline: 2px solid rgba(255, 120, 150, 0.9);
+  outline: 2px solid rgba(var(--accent-rgb, 249, 115, 22), 0.9);
   outline-offset: 1px;
+}
+
+/* The selection target (6.19) and the anchors laid over the plate's own
+   links. Both paint nothing, like everything else in this layer: the canvas
+   draws the checkbox, the caption and the pills. */
+.refract-grid-check {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 50%;
+}
+
+.refract-grid-sub {
+  position: absolute;
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  text-decoration: none;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 10px;
 }
 
 /* Phase-0 mount marker. Kept in the shipped stylesheet on purpose: it is the

@@ -83,6 +83,13 @@
         grid-template-columns: 200px minmax(0, 1fr);
     }
 
+    /* The cover's floor follows the track, so the mount is never taller
+       than the column is wide at any step. See group.css's sleeve
+       block. */
+    #group-page .refract-gr-sleeve > .btn {
+        min-height: 200px !important;
+    }
+
     /* The pair stops being one: below this the synopsis measure and a
        chip run cannot both have a column, and the chips are the one
        that reads worse in a narrow track. */
@@ -94,6 +101,10 @@
 @media (max-width: 820px) {
     .refract-gr-band[data-refract-sleeve] {
         grid-template-columns: 168px minmax(0, 1fr);
+    }
+
+    #group-page .refract-gr-sleeve > .btn {
+        min-height: 168px !important;
     }
 
     /* The rating leaves the billing row for one of its own. The pairing
@@ -146,9 +157,26 @@
        block above them is a contrast rather than a default. Data is read
        by scanning a left edge; what a thing IS, is not. Same ruling the
        performer band and the entity heads already take here. */
+    /* One column now, so the cover is not beside anything and there is
+       no band height for it to fit inside. It goes back to its own
+       natural size at the width the stack gives it. */
     .refract-gr-sleeve {
         width: 200px;
         justify-self: center;
+    }
+
+    #group-page .refract-gr-sleeve > .btn {
+        flex: none !important;
+        min-height: 0 !important;
+    }
+
+    .refract-gr-sleeve-plate {
+        height: auto;
+    }
+
+    .refract-gr-sleeve-face {
+        width: 100%;
+        max-height: none;
     }
 
     .refract-gr-title {
@@ -194,16 +222,44 @@
     }
 }
 
-/* The turn is the one piece of motion this page has, and it is
-   answering a click, so under reduced motion the transition goes and the
-   swap is instant. The component checks the same query and skips its
-   two-phase timing, so the face never lands mid-turn. */
+/* The turn is the one piece of MOTION this page has, and it is answering
+   a click, so under reduced motion the transition goes and the swap is
+   instant. The component checks the same query and skips its two-phase
+   timing, so the face never lands mid-turn.
+
+   The rest of the band is covered too, which it was not. The rule used
+   to name the plate, the flip and the two icon-button selectors, and the
+   review measured Edit, Delete and the tag chips keeping their colour
+   transitions past it. Those are colour transitions and 3.7 rule 3
+   permits them, so the defect was that the two owned pages drew the line
+   in two different places inside one product: the tag bundle stripped
+   its chips and kept its buttons, this one stripped its flip and kept
+   both. Both bands now answer the query the same way, in one rule.
+
+   Scoped to the BAND: the tab panels below it are Stash's own components
+   under the theme's own rules, and this lane does not get to answer a
+   media query on their behalf. The action row is named again at an id
+   because Bootstrap sets the Delete button's transition from a `.btn`
+   rule that a bare descendant selector only ties.
+
+   `!important` and the page id are both answers to the same thing: the
+   theme's primary-button recipe sets its transition with !important in
+   09_buttons, so specificity alone leaves Edit still transitioning under
+   the query. This is the one !important in this sheet and it is here
+   rather than in cascade.css because the media query is what it belongs
+   to.
+
+   The band selectors carry the page id for the same kind of reason,
+   measured rather than assumed: at `.refract-gr-band *` the rule is
+   (0,1,0) and loses to the chip recipe's own (0,2,1), so with the media
+   feature emulated the chips and the buttons still reported their
+   transitions. The id takes it to (1,1,0) and they report none. */
 @media (prefers-reduced-motion: reduce) {
-    .refract-gr-sleeve-plate,
-    .refract-gr-sleeve-flip,
-    .refract-gr-name-icons .btn,
-    .refract-gr-name-icons .dropdown-toggle {
-        transition: none;
+    #group-page .refract-gr-band,
+    #group-page .refract-gr-band *,
+    #group-page .refract-gr-action-row .btn,
+    #group-page .refract-gr-action-row .btn:hover {
+        transition: none !important;
     }
 }
 

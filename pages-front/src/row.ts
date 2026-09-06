@@ -1,7 +1,7 @@
 import { cardHeightFor } from '../../grid/src/layout'
 import { RowRenderer, type PerformerCardHandle, type SceneCardHandle } from './renderer'
 import { avatarRects, sceneCardHeight } from './scene-plate'
-import { HEART_RIGHT, HEART_SIZE, HEART_TOP } from '../../grid/src/plate'
+import { FAV_BUTTON_RIGHT, FAV_BUTTON_SIZE, FAV_BUTTON_TOP } from '../../grid/src/plate'
 import { setFavorite } from './pluginApi'
 import { configSignature, readFrontConfig, type FrontConfig, type RowKind } from './settings'
 import { isScene, sceneTitle, type PerformerSubject, type Subject } from './subject'
@@ -167,15 +167,23 @@ export class RowController {
     this.items = items
     this.measure()
     this.root.style.setProperty('--refract-front-h', this.stripHeight() + 'px')
-    const ok = await this.renderer.init(
-      this.list,
-      this.kind,
-      this.cardW,
-      this.cardH,
-      this.viewW,
-      this.stripHeight(),
-      this.cfg,
-    )
+    /* A rejected `app.init` is a row with no canvas, and a row with no canvas
+       has to say so rather than sit on the page as an empty strip; the caller
+       falls back on `false`. */
+    let ok = false
+    try {
+      ok = await this.renderer.init(
+        this.list,
+        this.kind,
+        this.cardW,
+        this.cardH,
+        this.viewW,
+        this.stripHeight(),
+        this.cfg,
+      )
+    } catch {
+      ok = false
+    }
     if (!ok || this.stopped) {
       if (!this.stopped) this.renderer.destroy()
       return false
@@ -290,6 +298,11 @@ export class RowController {
     this.renderer.rebake(this.cfg, this.cardW, this.cardH)
     this.lastDrawnOffset = Number.NaN
     return true
+  }
+
+  /** Whether this row ever held a WebGL context. */
+  heldContext(): boolean {
+    return this.renderer.heldContext()
   }
 
   observeVisibility(): void {
@@ -445,8 +458,19 @@ export class RowController {
     const lo = this.infinite ? first : Math.max(0, first)
     const hi = this.infinite ? last : Math.min(n - 1, last)
 
+    /* KEYBOARD FOCUS SURVIVES THE SLIDE. Advancing the row destroys the cards
+       that left the viewport, and one of them can be the card the user is
+       standing on: measured, pressing Right removed the focused anchor from
+       the document and left `document.activeElement` on `<body>`, which also
+       killed the arrow handler, because it is scoped to the row. A keyboard
+       user could press Right exactly once. So a card that is about to go
+       hands focus on to the first card now in view. */
+    const active = document.activeElement as HTMLElement | null
+    let hadFocus = false
+
     for (const [slot, lc] of this.live) {
       if (slot < lo || slot > hi) {
+        if (active && (lc.hit === active || lc.extras.indexOf(active) >= 0)) hadFocus = true
         lc.handle.destroy()
         lc.hit.remove()
         for (const el of lc.extras) el.remove()
@@ -462,6 +486,21 @@ export class RowController {
       }
       const lc = this.mount(slot)
       this.live.set(slot, lc)
+    }
+
+    if (hadFocus) this.focusFirstVisible()
+  }
+
+  /* The leftmost card whose box is inside the strip. `preventScroll` because
+     the row is mid-slide and the page must not jump to chase it. */
+  private focusFirstVisible(): void {
+    const slot = Math.ceil(this.offset / this.pitch)
+    const lc = this.live.get(slot) ?? this.live.get(slot + 1)
+    if (!lc) return
+    try {
+      lc.hit.focus({ preventScroll: true })
+    } catch {
+      lc.hit.focus()
     }
   }
 
@@ -643,8 +682,13 @@ export class RowController {
     } else {
       const btn = lc.extras[i++]
       if (btn) {
-        btn.style.width = HEART_SIZE + 'px'
-        btn.style.height = HEART_SIZE + 'px'
+        /* The BUTTON's box, not the heart's. `button.favorite-button` is
+           50.39 square with its right edge 16.39 in from the card's and its
+           top 11.50 down, measured on the live card; the heart glyph inside
+           it is 48.39 and sits 6.59 further right and 1.00 lower. Sizing the
+           hit rect from the glyph put the control 6.6px off the DOM's. */
+        btn.style.width = FAV_BUTTON_SIZE + 'px'
+        btn.style.height = FAV_BUTTON_SIZE + 'px'
       }
     }
   }
@@ -654,14 +698,28 @@ export class RowController {
     const y = STRIP_PAD + CARD_MARGIN
     lc.hit.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
 
+    /* WHAT NOBODY CAN SEE IS NOT A TAB STOP. The strip keeps a card of margin
+       either side so a slide never shows a hole, and those cards are clipped
+       by `overflow: hidden` but were still in the tab order: measured at
+       1440, nine of the row's twenty-eight tabbable elements had their whole
+       box outside the viewport, at x = -313, -304 and -130, so Tab reached
+       them with no scroll and no ring on screen.
+
+       PER ELEMENT, not per card. A card straddling the right edge is itself
+       reachable and visible, and its studio link can still sit entirely in
+       the clipped part: that is exactly the one tab stop a per-card test left
+       behind, a studio anchor at x 1520 on a 1416-wide strip. */
+    this.setTab(lc.hit, x, this.cardW)
+
     const item = this.items[mod(slot, this.items.length)]
     let i = 0
     if (isScene(item)) {
       if (!this.cfg.hideSceneStudio && item.studio) {
         const a = lc.extras[i++]
         const w = (this.cardW - 2) * STUDIO_HIT_W
-        a.style.transform =
-          'translate3d(' + (x + this.cardW - STUDIO_INSET - w) + 'px,' + (y + STUDIO_INSET) + 'px,0)'
+        const sx = x + this.cardW - STUDIO_INSET - w
+        a.style.transform = 'translate3d(' + sx + 'px,' + (y + STUDIO_INSET) + 'px,0)'
+        this.setTab(a, sx, w)
       }
       if (!this.cfg.hideScenePerformers && item.performers?.length) {
         const rects = avatarRects(this.cardW, this.cardH, item.performers.length)
@@ -670,19 +728,24 @@ export class RowController {
           if (!a) break
           a.style.transform =
             'translate3d(' + (x + rects[k].x) + 'px,' + (y + rects[k].y) + 'px,0)'
+          this.setTab(a, x + rects[k].x, rects[k].size)
         }
       }
     } else {
       const btn = lc.extras[i++]
       if (btn) {
-        btn.style.transform =
-          'translate3d(' +
-          (x + this.cardW - HEART_RIGHT - HEART_SIZE / 2) +
-          'px,' +
-          (y + HEART_TOP - HEART_SIZE / 2) +
-          'px,0)'
+        const bx = x + this.cardW - FAV_BUTTON_RIGHT - FAV_BUTTON_SIZE
+        btn.style.transform = 'translate3d(' + bx + 'px,' + (y + FAV_BUTTON_TOP) + 'px,0)'
+        this.setTab(btn, bx, FAV_BUTTON_SIZE)
       }
     }
+  }
+
+  /* Reading `tabIndex` back is a property read, not a layout flush, so the
+     write only happens when the answer changes. */
+  private setTab(el: HTMLElement, x: number, w: number): void {
+    const want = x + w <= 0 || x >= this.viewW ? -1 : 0
+    if (el.tabIndex !== want) el.tabIndex = want
   }
 
   private favourite(p: PerformerSubject): boolean {

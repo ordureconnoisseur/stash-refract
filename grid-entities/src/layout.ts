@@ -35,7 +35,16 @@ const CARD_MARGIN = 10
 
 export function calculateCardWidth(containerWidth: number, preferredWidth: number): number {
   const maxUsableWidth = containerWidth - CONTAINER_PADDING
-  const maxElementsOnRow = Math.ceil(maxUsableWidth / preferredWidth)
+  /* Stash's own arithmetic, with one guard Stash does not need and this does.
+     A grid mounted inside a TAB PANEL is measured while the panel is still
+     zero-width, and then `maxUsableWidth` is negative: `Math.ceil(-29 / 280)`
+     is -0, the division by it is -Infinity, and every number derived from the
+     card width is non-finite from there on. The first thing that touches one
+     is a canvas gradient, which throws
+     `createRadialGradient ... the provided double value is non-finite` and
+     takes the mount down. Seen on a performer's Scenes tab and on a studio's
+     Performers and Subsidiary Studios tabs. */
+  const maxElementsOnRow = Math.max(1, Math.ceil(maxUsableWidth / preferredWidth))
   return maxUsableWidth / maxElementsOnRow - CARD_MARGIN
 }
 
@@ -56,6 +65,18 @@ export interface GridLayout {
   boxW: number
   mode: 'flex' | 'grid'
   gapY: number
+  /** How many items the layout was built for, so a short final line can be
+      recognised without asking the caller. */
+  count: number
+  /** The row's own left edge as a function of how many cards are in it.
+      Stash's container is `justify-content: center` and a flex container
+      re-centres EVERY line, the last one included; this used to centre a
+      full row and place every card at `originX + col * pitchX`, so a short
+      final line stayed hard left. Measured on /tags?q=creampie at 1440,
+      17 results in 5 columns: the DOM's first card of the last row sat at
+      x=441.8 and the canvas's at x=17, and on /groups, which holds one group
+      on this library, the only card on the page was 590px out. */
+  rowOriginX: (itemsInRow: number) => number
 }
 
 function numeric(v: string): number {
@@ -112,7 +133,7 @@ export function computeLayout(input: LayoutInput): GridLayout {
     cols = Math.max(1, gridCols(cs))
     const gapX = numeric(cs.columnGap)
     gapY = numeric(cs.rowGap) || gapX
-    cardW = (contentW - gapX * (cols - 1)) / cols
+    cardW = Math.max(1, (contentW - gapX * (cols - 1)) / cols)
     pitchX = cardW + gapX
     originX = padL
     originY = padT
@@ -120,8 +141,23 @@ export function computeLayout(input: LayoutInput): GridLayout {
     const zi = zoomIndex >= 0 && zoomIndex < zoomWidths.length ? zoomIndex : 1
     /* Stash measures the container element itself, so the width fed to
        `calculateCardWidth` is the row's own client width. */
-    cardW = calculateCardWidth(contentW, zoomWidths[zi])
-    cols = Math.max(1, Math.ceil((contentW - CONTAINER_PADDING) / zoomWidths[zi]))
+
+/* A row that has not been laid out yet is not a row one card wide.
+
+   A grid mounted inside a TAB PANEL is measured while the panel is still
+   display:none or zero-width, so `contentW` is 1 and every size derived from
+   it is degenerate: a negative card width, a negative card height, and the
+   first canvas gradient built from one throws
+   `createRadialGradient ... the provided double value is non-finite`, which
+   takes the whole mount down. Measured on a performer's Scenes tab and on a
+   studio's Performers and Subsidiary Studios tabs.
+
+   Treating an unmeasurable row as one card wide keeps every number finite and
+   the textures the right size; the ResizeObserver relayouts the moment the
+   panel gets its width. */
+    const usable = Math.max(zoomWidths[zi] + CONTAINER_PADDING, contentW)
+    cardW = Math.max(1, calculateCardWidth(usable, zoomWidths[zi]))
+    cols = Math.max(1, Math.ceil((usable - CONTAINER_PADDING) / zoomWidths[zi]))
     pitchX = cardW + CARD_MARGIN
     /* justify-content: center, with each card carrying a 5px margin. The
        slack is exactly CONTAINER_PADDING by construction, but derive it
@@ -152,6 +188,17 @@ export function computeLayout(input: LayoutInput): GridLayout {
   const contentH = rows > 0 ? rowTops[rows - 1] + rowHeights[rows - 1] - originY : 0
   const totalH = padT + (isGrid ? contentH : CARD_MARGIN / 2 + contentH + CARD_MARGIN / 2) + padB
 
+  /* A CSS grid does NOT re-centre a short last line: its items stay in their
+     tracks, and Refract's mobile rule is a two-column grid. So the
+     re-centring is the flex container's alone, which is what the DOM does at
+     both widths. */
+  const rowOriginX = isGrid
+    ? (): number => originX
+    : (itemsInRow: number): number => {
+        const k = Math.max(1, Math.min(cols, itemsInRow))
+        return padL + (contentW - k * pitchX) / 2 + CARD_MARGIN / 2
+      }
+
   return {
     cols,
     cardW,
@@ -166,6 +213,8 @@ export function computeLayout(input: LayoutInput): GridLayout {
     boxW,
     mode: isGrid ? 'grid' : 'flex',
     gapY,
+    count,
+    rowOriginX,
   }
 }
 
@@ -175,8 +224,9 @@ export function cellRect(
 ): { x: number; y: number; w: number; h: number } {
   const row = Math.floor(i / l.cols)
   const col = i % l.cols
+  const inRow = Math.min(l.cols, l.count - row * l.cols)
   return {
-    x: l.originX + col * l.pitchX,
+    x: l.rowOriginX(inRow) + col * l.pitchX,
     y: l.rowTops[row] ?? 0,
     w: l.cardW,
     h: l.rowHeights[row] ?? 0,

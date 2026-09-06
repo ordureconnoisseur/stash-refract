@@ -146,6 +146,13 @@ body.stash-liquid-glass.refract-light.refract-light.refract-light
     outline-color: var(--accent-ink) !important;
 }
 
+/* The switch track's ring takes the same partner, for the same reason:
+   the ring itself is in 08, beside the recipe it corrects. */
+body.stash-liquid-glass.refract-light.refract-light.refract-light
+.custom-switch .custom-control-input:focus-visible ~ .custom-control-label::before {
+    outline-color: var(--accent-ink) !important;
+}
+
 /* color-mix ink upgrade - Chrome 111+. See the fallback comment above. */
 @supports (color: color-mix(in srgb, red, blue)) {
     body.stash-liquid-glass.refract-light {

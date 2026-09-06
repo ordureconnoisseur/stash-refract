@@ -98,3 +98,34 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
     outline: 2px solid var(--accent-glow);
     outline-offset: 2px;
 }
+
+/* Two of the strip's buttons have their `::after` cancelled outright
+   (07:2910, `content: none !important`, "no labels: the glyph is the
+   button"), and Bootstrap's own caret rule owns the third. That is the
+   pseudo-element the touch overlay needs at 820 and below, because
+   `::before` on all of them is the masked glyph. Content only: the
+   overlay's geometry is in responsive.css with the rest of the floor. */
+@media (max-width: 820px) {
+    body.stash-liquid-glass .refract-sp .scene-toolbar :is(
+        .organized-button,
+        .adv-favourite-btn,
+        .dropdown > .dropdown-toggle
+    )::after {
+        content: "" !important;
+        display: block !important;
+    }
+}
+
+/* The counter pair's group is `overflow: hidden !important` (07:771), so
+   it can clip its two buttons' fills to its own pill radius. Overflow
+   clipping clips HIT TESTING as well, so below 820 the two buttons could
+   not reach past 26px however they were sized, and the 44px floor was
+   unreachable on the two controls a phone user is most likely to press.
+   The clip is lifted at touch widths only; the pill's own fill, rim,
+   radius and height are untouched, and the buttons inside it draw no
+   fill of their own at rest. */
+@media (max-width: 820px) {
+    body.stash-liquid-glass .refract-sp .scene-toolbar .count-button {
+        overflow: visible !important;
+    }
+}
