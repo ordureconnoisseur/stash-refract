@@ -43,9 +43,19 @@ export interface GridCallbacks {
 
 interface LiveCard {
   handle: CardHandle
+  /* Every DOM node this card owns, so unmounting one cannot leave any of
+     them behind. The performer circles were removed from this list once and
+     leaked a full set of anchors on every relayout: 41 after the first look
+     change, 1,025 after fourteen. */
+  nodes: HTMLElement[]
   hit: HTMLAnchorElement
   o: HTMLButtonElement | null
   index: number
+}
+
+function unmount(lc: LiveCard): void {
+  lc.handle.destroy()
+  for (const n of lc.nodes) n.remove()
 }
 
 export class GridController {
@@ -210,11 +220,7 @@ export class GridController {
   }
 
   private clearCards(): void {
-    for (const lc of this.live.values()) {
-      lc.handle.destroy()
-      lc.hit.remove()
-      lc.o?.remove()
-    }
+    for (const lc of this.live.values()) unmount(lc)
     this.live.clear()
   }
 
@@ -269,9 +275,7 @@ export class GridController {
     for (const [i, lc] of this.live) {
       if (i < first || i >= last) {
         if (this.preview.index === i) this.preview.clear()
-        lc.handle.destroy()
-        lc.hit.remove()
-        lc.o?.remove()
+        unmount(lc)
         this.live.delete(i)
       }
     }
@@ -308,6 +312,7 @@ export class GridController {
     hit.setAttribute('aria-label', title)
     hit.setAttribute('aria-selected', isSel ? 'true' : 'false')
     hit.textContent = title
+    const nodes: HTMLElement[] = [hit]
 
     hit.addEventListener('pointerenter', () => {
       handle.setHover(true)
@@ -375,6 +380,7 @@ export class GridController {
         })
       })
       this.hits.appendChild(o)
+      nodes.push(o)
     }
 
     /* Performer circles are links of their own, so a card's cast stays
@@ -396,9 +402,10 @@ export class GridController {
         /* Appended in order, so a later circle sits over the one it
            overlaps, which is the order the DOM row paints them in. */
         this.hits.appendChild(a)
+        nodes.push(a)
       }
     }
-    return { handle, hit, o, index: i }
+    return { handle, nodes, hit, o, index: i }
   }
 
   /* Where the O pill sits on the plate. Derived from the same numbers the
@@ -435,9 +442,7 @@ export class GridController {
     if (!lc) return
     const s = this.scenes[index]
     const patched: CardSubject = { ...s, o_counter: this.oCount(s) }
-    lc.handle.destroy()
-    lc.hit.remove()
-    lc.o?.remove()
+    unmount(lc)
     this.live.delete(index)
     this.scenes = this.scenes.slice()
     this.scenes[index] = patched

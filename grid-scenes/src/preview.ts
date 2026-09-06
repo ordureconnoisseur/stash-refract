@@ -42,6 +42,9 @@ export class PreviewLayer {
   } | null = null
   private playing = false
   private failed = false
+  private lastError: string | null = null
+  /* bumped on every begin(), so a rejection for an abandoned hover is ignored */
+  private gen = 0
 
   constructor(r: GridRenderer) {
     this.r = r
@@ -82,22 +85,32 @@ export class PreviewLayer {
       this.video = v
     }
     const v = this.video
-    if (v.getAttribute('src') !== src) {
-      v.setAttribute('src', src)
-      v.load()
-    }
-    v.currentTime = 0
+    /* Setting `src` starts the resource selection algorithm on its own. An
+       explicit `load()` here queues a SECOND one, and that second load aborts
+       the play() this line is about to make: "The play() request was
+       interrupted by a new load request", every time, on a video that was in
+       fact playing. */
+    if (v.getAttribute('src') !== src) v.setAttribute('src', src)
+    /* Pixi's video source calls load() on the element when the texture is
+       created, so the texture is made BEFORE play() or that load aborts it. */
+    if (!this.texture) this.texture = Texture.from(v)
+    const gen = ++this.gen
     const started = v.play()
     if (started && typeof started.catch === 'function') {
-      started.catch(() => {
-        /* An autoplay refusal is a user-agent policy, not a bug. One report,
-           then the layer stops asking for the rest of the session. */
-        this.failed = true
-        this.clear()
+      started.catch((e: unknown) => {
+        /* A rejection for a hover the pointer has already left is this
+           layer's own pause() and means nothing. */
+        if (gen !== this.gen) return
+        const name = e instanceof Error ? e.name : String(e)
+        this.lastError = e instanceof Error ? e.name + ': ' + e.message : String(e)
+        /* Only a refusal by the user agent is permanent; an AbortError is
+           ordinary and must not disable the feature for the session. */
+        if (name === 'NotAllowedError' || name === 'NotSupportedError') {
+          this.failed = true
+          this.clear()
+        }
       })
     }
-    if (!this.texture) this.texture = Texture.from(v)
-
     const layer = new Container()
     const mask = new Graphics().roundRect(1, 1, p.w - 2, p.h - 2, RADIUS).fill(0xffffff)
     layer.addChild(mask)
@@ -139,6 +152,7 @@ export class PreviewLayer {
   }
 
   clear(): void {
+    this.gen++
     window.clearTimeout(this.timer)
     this.timer = 0
     this.index = -1
@@ -159,12 +173,26 @@ export class PreviewLayer {
     }
   }
 
-  state(): { active: boolean; index: number; src: string | null; failed: boolean } {
+  state(): {
+    active: boolean
+    index: number
+    src: string | null
+    failed: boolean
+    error: string | null
+    ready: number
+    paused: boolean
+    vw: number
+  } {
+    const v = this.video
     return {
       active: this.playing,
       index: this.index,
-      src: this.video ? this.video.getAttribute('src') : null,
+      src: v ? v.getAttribute('src') : null,
       failed: this.failed,
+      error: this.lastError,
+      ready: v ? v.readyState : -1,
+      paused: v ? v.paused : true,
+      vw: v ? v.videoWidth : 0,
     }
   }
 

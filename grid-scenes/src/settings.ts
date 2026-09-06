@@ -113,6 +113,11 @@ export function readCardConfig(): CardConfig {
 export function unsupportedReason(cfg: CardConfig): string | null {
   if (!cfg.minimal) return 'classic scene card layout'
   if (cfg.light) return 'light mode'
+  /* The studio has three positions, not two, and the third moves the logo out
+     of the corner and down beside the count pills. Drawing it in the corner
+     anyway would be a card drawn WRONG, which the brief says is a fallback and
+     not a gap. */
+  if (cfg.studioSide === 'bottom' && !cfg.hideStudio) return 'studio logo in the bottom corner'
   return null
 }
 
