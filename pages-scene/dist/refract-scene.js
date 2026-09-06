@@ -108,6 +108,36 @@
       return false;
     }
   }
+  const HIDE_SCENE_META_CLASS = "refract-hide-scene-meta";
+  function sceneMetaHidden() {
+    return bodyHasClass(HIDE_SCENE_META_CLASS) || settingWithDefault(HIDE_SCENE_META_KEY, false);
+  }
+  const classListeners = [];
+  let classObserver = null;
+  function onBodyClassChange(fn) {
+    classListeners.push(fn);
+    if (!classObserver && typeof MutationObserver !== "undefined") {
+      try {
+        classObserver = new MutationObserver(() => {
+          for (const l of classListeners.slice()) l();
+        });
+        classObserver.observe(document.body, {
+          attributes: true,
+          attributeFilter: ["class"]
+        });
+      } catch (e) {
+        classObserver = null;
+      }
+    }
+    return () => {
+      const i = classListeners.indexOf(fn);
+      if (i >= 0) classListeners.splice(i, 1);
+      if (!classListeners.length && classObserver) {
+        classObserver.disconnect();
+        classObserver = null;
+      }
+    };
+  }
   const RouterLink = (() => {
     const api = pluginApi();
     const lib = api && api.libraries && api.libraries.ReactRouterDOM;
@@ -275,7 +305,7 @@
         title
       },
       TruncatedText ? /* @__PURE__ */ R.createElement(TruncatedText, { text: title, lineCount: 2 }) : title
-    ), specs.length ? /* @__PURE__ */ R.createElement("p", { className: "refract-sp-specs" }, specs.map((s, i) => /* @__PURE__ */ R.createElement(R.Fragment, { key: i }, i > 0 ? /* @__PURE__ */ R.createElement("span", { className: "refract-sp-sep", "aria-hidden": "true" }) : null, s))) : null);
+    ), /* @__PURE__ */ R.createElement("h3", { className: "scene-header refract-sp-hook", "aria-hidden": "true" }, title), specs.length ? /* @__PURE__ */ R.createElement("p", { className: "refract-sp-specs" }, specs.map((s, i) => /* @__PURE__ */ R.createElement(R.Fragment, { key: i }, i > 0 ? /* @__PURE__ */ R.createElement("span", { className: "refract-sp-sep", "aria-hidden": "true" }) : null, s))) : null);
   };
   function formatDate(value) {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
@@ -884,6 +914,7 @@
     const measuredFor = useRef("");
     const geometryFor = useRef("");
     const observerRef = useRef(null);
+    const childrenRef = useRef(null);
     const observedRef = useRef([]);
     const retriesRef = useRef(0);
     const rafRef = useRef(0);
@@ -894,6 +925,7 @@
     useEffect(
       () => () => {
         if (observerRef.current) observerRef.current.disconnect();
+        if (childrenRef.current) childrenRef.current.disconnect();
         if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
       },
       []
@@ -916,7 +948,7 @@
         return;
       }
       const port = scrollPortOf(row);
-      attachObservers(row, port, observerRef, observedRef, () => {
+      attachObservers(row, port, observerRef, childrenRef, observedRef, () => {
         const now = geometrySignature(row, scrollPortOf(row));
         if (!now || now === geometryFor.current) return;
         reask();
@@ -999,10 +1031,15 @@
     );
     return port.clientWidth + "x" + port.clientHeight + "@" + rowTop + "+" + Math.round(reservedBelow(row));
   }
-  function attachObservers(row, port, observerRef, observedRef, onChange) {
-    if (typeof ResizeObserver === "undefined") return;
+  function attachObservers(row, port, observerRef, childrenRef, observedRef, onChange) {
     const section = row.parentElement;
     const column = section && section.parentElement;
+    if (column && !childrenRef.current && typeof MutationObserver !== "undefined") {
+      const mo = new MutationObserver(onChange);
+      mo.observe(column, { childList: true });
+      childrenRef.current = mo;
+    }
+    if (typeof ResizeObserver === "undefined") return;
     const want = [];
     if (port) want.push(port);
     if (column) {
@@ -1068,11 +1105,15 @@
     ) : null);
   };
   const MetaStrip = ({ scene }) => {
-    const [shown, setShown] = useState(() => !settingWithDefault(HIDE_SCENE_META_KEY, false));
+    const [shown, setShown] = useState(() => !sceneMetaHidden());
     useEffect(() => {
-      const onChange = () => setShown(!settingWithDefault(HIDE_SCENE_META_KEY, false));
+      const onChange = () => setShown(!sceneMetaHidden());
+      const off = onBodyClassChange(onChange);
       document.addEventListener("refract:settings", onChange);
-      return () => document.removeEventListener("refract:settings", onChange);
+      return () => {
+        off();
+        document.removeEventListener("refract:settings", onChange);
+      };
     }, []);
     const directorUrl = useMemo(() => directorLink(scene.director), [scene.director]);
     if (!shown) return null;

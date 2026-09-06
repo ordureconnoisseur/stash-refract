@@ -105,6 +105,23 @@
     line-height: inherit;
 }
 
+/* The hook the theme's marker injector reads, kept out of sight and out
+   of the layout. Not `display: none`: the injector reads `textContent`,
+   which survives either way, but a zero box is the honest statement that
+   this carries no visual weight, and a removed box could not be measured
+   to prove it carries none. */
+.refract-sp .refract-sp-hook {
+    border: 0;
+    clip-path: inset(50%);
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+}
+
 /* The specification line: a date and what the file is. Secondary text,
    so it sits at the 3:1 floor rather than the 4.5:1 one, and each part
    is omitted rather than drawn empty when the file has no such fact. */

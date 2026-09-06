@@ -63,6 +63,12 @@ import type { SlimTag } from "./types";
      section in the column. "Read more" does not resize the scrollport
      at all, it grows a sibling above the row, which is why a port-only
      observer would still have missed it;
+   - and the column's child LIST is watched too, because the reserve can
+     change without anything resizing: turning "Scene metadata" off
+     removes the record from the column rather than shrinking it, and a
+     size-only observer reads that as nothing happening. Measured before
+     this line went in: the fold correctly re-budgeted from 21 chips to
+     24 when the record left, and then stayed at 24 when it came back;
    - the answer is compared against a SIGNATURE of the four inputs, the
      port width, the port height, the row's top inside the port and the
      reserve below it, so an observer fire that changes nothing costs
@@ -125,6 +131,7 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
        has been recorded, which is what an unmeasurable pane leaves. */
     const geometryFor = useRef<string>("");
     const observerRef = useRef<ResizeObserver | null>(null);
+    const childrenRef = useRef<MutationObserver | null>(null);
     const observedRef = useRef<Element[]>([]);
     const retriesRef = useRef<number>(0);
     const rafRef = useRef<number>(0);
@@ -140,6 +147,7 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
     useEffect(
         () => () => {
             if (observerRef.current) observerRef.current.disconnect();
+            if (childrenRef.current) childrenRef.current.disconnect();
             if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
         },
         []
@@ -169,7 +177,7 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
            React flushes the first commit's passive effects there is no
            scrollport to find, and an effect with an empty dependency
            list never looks again. */
-        attachObservers(row, port, observerRef, observedRef, () => {
+        attachObservers(row, port, observerRef, childrenRef, observedRef, () => {
             const now = geometrySignature(row, scrollPortOf(row));
             if (!now || now === geometryFor.current) return;
             reask();
@@ -359,12 +367,23 @@ function attachObservers(
     row: HTMLElement,
     port: HTMLElement | null,
     observerRef: React.MutableRefObject<ResizeObserver | null>,
+    childrenRef: React.MutableRefObject<MutationObserver | null>,
     observedRef: React.MutableRefObject<Element[]>,
     onChange: () => void
 ): void {
-    if (typeof ResizeObserver === "undefined") return;
     const section = row.parentElement;
     const column = section && section.parentElement;
+
+    /* The reserve changes when a sibling arrives or leaves, and neither
+       is a resize of anything that is being watched. One observer on the
+       column's child list, attached once. */
+    if (column && !childrenRef.current && typeof MutationObserver !== "undefined") {
+        const mo = new MutationObserver(onChange);
+        mo.observe(column, { childList: true });
+        childrenRef.current = mo;
+    }
+
+    if (typeof ResizeObserver === "undefined") return;
     const want: Element[] = [];
     if (port) want.push(port);
     if (column) {

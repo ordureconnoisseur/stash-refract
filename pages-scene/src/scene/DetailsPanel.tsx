@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pluginApi, stashComponent } from "../plugin-api";
-import { settingWithDefault, HIDE_SCENE_META_KEY } from "../settings";
+import { onBodyClassChange, sceneMetaHidden } from "../settings";
 import { AppLink } from "./Link";
 import { CreditRow } from "./CreditRow";
 import { TagRow } from "./TagRow";
@@ -119,15 +119,25 @@ const Description: React.FC<{ details?: string | null }> = ({ details }) => {
    NavUtils so the filter it lands on is byte-identical to Stash's.
 */
 const MetaStrip: React.FC<{ scene: SceneData }> = ({ scene }) => {
-    const [shown, setShown] = useState(() => !settingWithDefault(HIDE_SCENE_META_KEY, false));
+    const [shown, setShown] = useState(() => !sceneMetaHidden());
 
-    /* refract.js announces preference changes on the document, so the
-       switch takes effect without a reload. On a refract.js that does
-       not, the value is simply read at mount. */
+    /* The switch is a body class, and the class is what this follows.
+
+       The first draft listened for a `refract:settings` document event.
+       refract.js never dispatches one, so the strip stayed drawn until
+       the next navigation while the patched panel, which is a CSS rule
+       over the same class, changed at once. Measured: the record left
+       the pane in the same tick as the switch. The event listener is
+       kept as well, so a refract.js that grows the contract is heard
+       too. */
     useEffect(() => {
-        const onChange = () => setShown(!settingWithDefault(HIDE_SCENE_META_KEY, false));
+        const onChange = () => setShown(!sceneMetaHidden());
+        const off = onBodyClassChange(onChange);
         document.addEventListener("refract:settings", onChange);
-        return () => document.removeEventListener("refract:settings", onChange);
+        return () => {
+            off();
+            document.removeEventListener("refract:settings", onChange);
+        };
     }, []);
 
     const directorUrl = useMemo(() => directorLink(scene.director), [scene.director]);
