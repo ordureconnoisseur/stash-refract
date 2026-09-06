@@ -606,7 +606,7 @@
       list.push({
         key: "merge-scene",
         label: "Merge...",
-        run: canMerge ? ops.openMerge : onHandOver
+        run: canMerge ? ops.openMerge : () => onHandOver("merge")
       });
       list.push({ key: "delete-scene", label: "Delete", run: ops.openDelete });
       return list;
@@ -1379,6 +1379,7 @@
   const SceneRoute = (props) => {
     const { next: Next, scene, ...rest } = props;
     const [mode, setMode] = useState("view");
+    const [intent, setIntent] = useState(void 0);
     const [handedBack, setHandedBack] = useState(false);
     const enabled = ownScenePageEnabled();
     const capable = useCapability();
@@ -1401,8 +1402,51 @@
       } catch (e) {
       }
     }, [mode]);
+    useEffect(() => {
+      if (mode !== "stash" || intent !== "merge") return void 0;
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        if (tries > 60) {
+          window.clearInterval(t);
+          warnOnce("handed the page back for Merge but never found Stash's menu");
+          setIntent(void 0);
+          return;
+        }
+        const toggle = document.querySelector(
+          "#operation-menu"
+        );
+        if (!toggle) return;
+        if (toggle.getAttribute("aria-expanded") !== "true") {
+          toggle.click();
+          return;
+        }
+        const menu = toggle.parentElement;
+        const items = menu ? Array.prototype.slice.call(
+          menu.querySelectorAll(".dropdown-item")
+        ) : [];
+        if (items.length < 2) return;
+        const item = items[items.length - 2];
+        window.clearInterval(t);
+        setIntent(void 0);
+        if (!item) {
+          warnOnce("Stash's operations menu carried no Merge item");
+          return;
+        }
+        if (!/^merge/i.test((item.textContent || "").trim())) {
+          warnOnce(
+            "Stash's second-from-last menu item does not read Merge: " + (item.textContent || "")
+          );
+        }
+        item.click();
+      }, 50);
+      return () => window.clearInterval(t);
+    }, [mode, intent]);
     const startEdit = useCallback(() => setMode("edit"), []);
-    const handOver = useCallback(() => setMode("stash"), []);
+    const handOver = useCallback((why) => {
+      setIntent(why);
+      setMode("stash");
+    }, []);
     const fallback = /* @__PURE__ */ R.createElement(Next, { scene, ...rest });
     if (!owning) return fallback;
     return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(
