@@ -566,3 +566,58 @@ this is the one thing on the page that a user could do before and cannot
 do now. It is listed as open below.
 
 Screenshot: `shots/p5-sparse-1732-1600-dark.png`.
+
+---
+
+## Where this leaves the page
+
+**Live behind a switch that is off by default.** `refract.ownPerformerPage`
+in Settings > Interface > Refract, mirrored to the server like every other
+preference, read on every render so it takes effect on the next navigation
+with no reload. Off, older than Stash 0.28, a missing component, another
+plugin holding the patch point, or a throw inside our own tree all end in
+the same place: Stash's component renders and the theme's DOM restyle
+takes it, which is exactly what ships today.
+
+**Open, in the order they matter.**
+
+1. **Stash's rating keybinds are not rebound.** `useRatingKeybinds` is not
+   exported. It is the one thing on this page a user could do before and
+   cannot do now, and it should be closed before the flag's default is
+   considered.
+2. **The card's flip is not wired.** The theme's page card has a back face
+   built lazily on first flip; Stash's `PerformerCard` in this slot draws
+   the front only. Slice 2 of the map.
+3. **Clicking the card navigates rather than opening the lightbox**, which
+   is what a grid card does and is not what the header portrait did.
+   Reachability is not lost (the picture is the card), but the lightbox is.
+4. **Merge, Submit draft and Set image go through More actions**, one click
+   further away than they were.
+5. **Two Stash settings stop applying here**: the details collapse
+   (`showAllDetails` / `compactExpandedDetails`) and the blurred background
+   image, which the band replaces with its own. The switch's help text says
+   so.
+6. **A plugin that patches `PerformerDetailsPanel` or `PerformerHeaderImage`
+   loses its hook**, because the owned page does not call those points. The
+   map's mitigation (a setting that also renders Stash's details panel) is
+   not built.
+7. **Two Bootstrap leftovers are reproduced deliberately** and want retiring
+   from both pages in one pass: the 27px gap with its 16.5px right inset,
+   and the 0.85rem that puts the action row 11.9px below the name.
+8. **Nothing is in `refract.yml`.** The bundle ships from the development
+   plugin only; moving it into the theme's manifest is a release decision
+   and belongs to whoever ships, not to this lane.
+
+**What the map got wrong, collected.**
+
+- **The Ascension rank regex reads the wrong number.** Section 5.3
+  prescribes matching the badge's TEXT; that text begins with the Ascended
+  score, so the pattern answers 8 for a performer ranked 98. The rank is
+  in the badge's `title`.
+- **The capability check cannot be a single read.** Section 4 has it gate
+  at render; the registry fills as lazy chunks load, so a single read
+  answers "no" to a question that is only "not yet", intermittently.
+- Section 7's claim that the band would need "a 60-line ResizeObserver
+  only if the hang composition is kept" is right, and the hang is not
+  kept: in a grid the band is as tall as the taller of its two items and
+  there is nothing to measure.
