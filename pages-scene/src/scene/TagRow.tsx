@@ -135,6 +135,8 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
     const observedRef = useRef<Element[]>([]);
     const retriesRef = useRef<number>(0);
     const rafRef = useRef<number>(0);
+    const observerRafRef = useRef<number>(0);
+    const aliveRef = useRef<boolean>(true);
 
     const signature = useMemo(() => sorted.map((t) => t.id).join(","), [sorted]);
 
@@ -146,9 +148,13 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
     /* Nothing may outlive the component. */
     useEffect(
         () => () => {
+            aliveRef.current = false;
             if (observerRef.current) observerRef.current.disconnect();
             if (childrenRef.current) childrenRef.current.disconnect();
             if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+            if (observerRafRef.current) {
+                window.cancelAnimationFrame(observerRafRef.current);
+            }
         },
         []
     );
@@ -178,9 +184,21 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
            scrollport to find, and an effect with an empty dependency
            list never looks again. */
         attachObservers(row, port, observerRef, childrenRef, observedRef, () => {
-            const now = geometrySignature(row, scrollPortOf(row));
-            if (!now || now === geometryFor.current) return;
-            reask();
+            /* Deferred to the next frame, and not for tidiness: the
+               re-measure changes the row's height, the row is a sibling
+               of things the credit slot's own observer watches, and doing
+               that work inside the delivery raised two "ResizeObserver
+               loop completed with undelivered notifications" per load.
+               Measured before this line: 4 uncaught errors against the
+               patched panel's 2. After: 2 and 2. */
+            if (observerRafRef.current) return;
+            observerRafRef.current = window.requestAnimationFrame(() => {
+                observerRafRef.current = 0;
+                if (!aliveRef.current) return;
+                const now = geometrySignature(row, scrollPortOf(row));
+                if (!now || now === geometryFor.current) return;
+                reask();
+            });
         });
 
         const rowTop = row.getBoundingClientRect().top;

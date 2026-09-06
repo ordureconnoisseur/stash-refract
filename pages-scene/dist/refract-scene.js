@@ -918,15 +918,21 @@
     const observedRef = useRef([]);
     const retriesRef = useRef(0);
     const rafRef = useRef(0);
+    const observerRafRef = useRef(0);
+    const aliveRef = useRef(true);
     const signature = useMemo(() => sorted.map((t) => t.id).join(","), [sorted]);
     useEffect(() => {
       if (measuredFor.current !== signature) setLeadCount(null);
     }, [signature]);
     useEffect(
       () => () => {
+        aliveRef.current = false;
         if (observerRef.current) observerRef.current.disconnect();
         if (childrenRef.current) childrenRef.current.disconnect();
         if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+        if (observerRafRef.current) {
+          window.cancelAnimationFrame(observerRafRef.current);
+        }
       },
       []
     );
@@ -949,9 +955,14 @@
       }
       const port = scrollPortOf$1(row);
       attachObservers(row, port, observerRef, childrenRef, observedRef, () => {
-        const now = geometrySignature(row, scrollPortOf$1(row));
-        if (!now || now === geometryFor.current) return;
-        reask();
+        if (observerRafRef.current) return;
+        observerRafRef.current = window.requestAnimationFrame(() => {
+          observerRafRef.current = 0;
+          if (!aliveRef.current) return;
+          const now = geometrySignature(row, scrollPortOf$1(row));
+          if (!now || now === geometryFor.current) return;
+          reask();
+        });
       });
       const rowTop = row.getBoundingClientRect().top;
       const portBottom = port ? port.getBoundingClientRect().bottom : 0;
@@ -1092,6 +1103,12 @@
   };
   function usePinSlack(ref) {
     const [loose, setLoose] = useState(false);
+    const rafRef = useRef(0);
+    const aliveRef = useRef(true);
+    useEffect(() => () => {
+      aliveRef.current = false;
+      if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+    }, []);
     useLayoutEffect(() => {
       const column = ref.current;
       if (!column) return void 0;
@@ -1108,10 +1125,17 @@
         const slack = port2.getBoundingClientRect().bottom - natural;
         setLoose(slack > LOOSE_SLACK);
       };
+      const later = () => {
+        if (rafRef.current) return;
+        rafRef.current = window.requestAnimationFrame(() => {
+          rafRef.current = 0;
+          if (aliveRef.current) measure();
+        });
+      };
       measure();
       if (typeof ResizeObserver === "undefined") return void 0;
       const port = scrollPortOf(column);
-      const ro = new ResizeObserver(measure);
+      const ro = new ResizeObserver(later);
       if (port) ro.observe(port);
       ro.observe(column);
       for (const child of Array.prototype.slice.call(
@@ -1121,7 +1145,7 @@
       }
       let mo = null;
       if (typeof MutationObserver !== "undefined") {
-        mo = new MutationObserver(measure);
+        mo = new MutationObserver(later);
         mo.observe(column, { childList: true });
       }
       return () => {
@@ -1153,9 +1177,20 @@
       const read = () => setClamped(el.scrollHeight - el.clientHeight > 1);
       read();
       if (typeof ResizeObserver === "undefined") return void 0;
-      const ro = new ResizeObserver(read);
+      let pending2 = 0;
+      const later = () => {
+        if (pending2) return;
+        pending2 = window.requestAnimationFrame(() => {
+          pending2 = 0;
+          read();
+        });
+      };
+      const ro = new ResizeObserver(later);
       ro.observe(el);
-      return () => ro.disconnect();
+      return () => {
+        ro.disconnect();
+        if (pending2) window.cancelAnimationFrame(pending2);
+      };
     }, [details]);
     const toggle = useCallback(() => setOpen((o) => !o), []);
     if (!details) return null;

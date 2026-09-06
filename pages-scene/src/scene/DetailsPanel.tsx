@@ -115,6 +115,13 @@ export const DetailsPanel: React.FC<{
 function usePinSlack(ref: React.MutableRefObject<HTMLDivElement | null>): boolean {
     const [loose, setLoose] = useState(false);
 
+    const rafRef = useRef<number>(0);
+    const aliveRef = useRef<boolean>(true);
+    useEffect(() => () => {
+        aliveRef.current = false;
+        if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+    }, []);
+
     useLayoutEffect(() => {
         const column = ref.current;
         if (!column) return undefined;
@@ -133,10 +140,22 @@ function usePinSlack(ref: React.MutableRefObject<HTMLDivElement | null>): boolea
             const slack = port.getBoundingClientRect().bottom - natural;
             setLoose(slack > LOOSE_SLACK);
         };
+        /* Deferred out of the observation cycle for the reason the tag
+           fold's is: the two answers move each other's inputs, and doing
+           the work inside the delivery raised Chrome's undelivered
+           notifications error twice per load. */
+        const later = () => {
+            if (rafRef.current) return;
+            rafRef.current = window.requestAnimationFrame(() => {
+                rafRef.current = 0;
+                if (aliveRef.current) measure();
+            });
+        };
+
         measure();
         if (typeof ResizeObserver === "undefined") return undefined;
         const port = scrollPortOf(column);
-        const ro = new ResizeObserver(measure);
+        const ro = new ResizeObserver(later);
         if (port) ro.observe(port);
         ro.observe(column);
         /* Every child, not just the column. The column is `flex: 1 1
@@ -152,7 +171,7 @@ function usePinSlack(ref: React.MutableRefObject<HTMLDivElement | null>): boolea
         }
         let mo: MutationObserver | null = null;
         if (typeof MutationObserver !== "undefined") {
-            mo = new MutationObserver(measure);
+            mo = new MutationObserver(later);
             mo.observe(column, { childList: true });
         }
         return () => {
@@ -202,9 +221,25 @@ const Description: React.FC<{ details?: string | null }> = ({ details }) => {
         const read = () => setClamped(el.scrollHeight - el.clientHeight > 1);
         read();
         if (typeof ResizeObserver === "undefined") return undefined;
-        const ro = new ResizeObserver(read);
+        /* Deferred out of the observation cycle: reading the clamp
+           mounts or unmounts the disclosure, which resizes the section
+           the pane's other observers watch, and Chrome reports that as
+           an undelivered notification. Measured, this was the last of
+           three such errors the panel was raising per load. */
+        let pending = 0;
+        const later = () => {
+            if (pending) return;
+            pending = window.requestAnimationFrame(() => {
+                pending = 0;
+                read();
+            });
+        };
+        const ro = new ResizeObserver(later);
         ro.observe(el);
-        return () => ro.disconnect();
+        return () => {
+            ro.disconnect();
+            if (pending) window.cancelAnimationFrame(pending);
+        };
     }, [details]);
 
     const toggle = useCallback(() => setOpen((o) => !o), []);
