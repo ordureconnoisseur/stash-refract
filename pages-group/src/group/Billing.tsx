@@ -1,4 +1,5 @@
 import React, { useCallback } from "react";
+import { useRatingKeybinds } from "../keybinds";
 import { stashComponent, warnOnce } from "../plugin-api";
 import { canUpdateGroup, useGroupUpdate } from "../stash-service";
 import { counted, num, releaseDate, runningTime } from "./format";
@@ -108,6 +109,8 @@ export const QualityGroup: React.FC<{ group: GroupData }> = ({ group }) => {
         },
         [group.id, updateGroup]
     );
+
+    useRatingKeybinds(setRating);
 
     if (!RatingSystem) return null;
 

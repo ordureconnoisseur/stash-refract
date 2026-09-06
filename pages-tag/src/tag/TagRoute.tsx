@@ -3,6 +3,7 @@ import { ActionBar } from "./ActionBar";
 import { Band } from "./Band";
 import { countFor, defaultTabFor, TAB_SPECS, TagTabs } from "./TagTabs";
 import { RefractErrorBoundary } from "../ErrorBoundary";
+import { usePageKeybinds } from "../keybinds";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
 import { ownTagPageEnabled } from "../settings";
 import { useUiConfig } from "../stash-service";
@@ -186,24 +187,11 @@ const TagView: React.FC<
     }, [tag.name]);
 
     /* Delete is Stash's `d d` chord and edit is `e`, both as on Stash's
-       page. `f` toggles the favourite through the button's own handler.
+       page; `f` is bound in FavouriteButton, beside the handler it fires.
        `,` is deliberately absent: the band has no collapsed state and
        that subtraction is settled (DESIGN_SYSTEM section 8). */
     const [confirming, setConfirming] = useState(false);
-    useEffect(() => {
-        const mt = mousetrap();
-        if (!mt) return undefined;
-        mt.bind("e", onEdit);
-        mt.bind("d d", () => setConfirming(true));
-        return () => {
-            try {
-                mt.unbind("e");
-                mt.unbind("d d");
-            } catch {
-                /* ignore */
-            }
-        };
-    }, [onEdit]);
+    usePageKeybinds({ e: onEdit, "d d": () => setConfirming(true) });
 
     /* The scope control counts whatever the open tab holds, so the
        figures on it are always about what is on screen. */

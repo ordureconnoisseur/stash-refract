@@ -5,6 +5,7 @@ import { QualityGroup, StandingRow } from "./Billing";
 import { GroupTabs } from "./GroupTabs";
 import { ExtensionSlot, Notes, ReadoutGrid } from "./Record";
 import { RefractErrorBoundary } from "../ErrorBoundary";
+import { usePageKeybinds } from "../keybinds";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
 import { ownGroupPageEnabled } from "../settings";
 import type { GroupPageProps } from "./types";
@@ -153,19 +154,7 @@ export const GroupRoute: React.FC<RouteProps> = (props) => {
        have nothing to control. That extends a subtraction DESIGN_SYSTEM
        section 8 currently scopes to the performer page, and it wants a
        ruling rather than a comment. */
-    useEffect(() => {
-        if (!owning) return undefined;
-        const mt = mousetrap();
-        if (!mt) return undefined;
-        mt.bind("e", startEdit);
-        return () => {
-            try {
-                mt.unbind("e");
-            } catch {
-                /* ignore */
-            }
-        };
-    }, [owning, startEdit]);
+    usePageKeybinds({ e: startEdit }, owning);
 
     const fallback = <Next group={group} tabKey={tabKey} />;
 

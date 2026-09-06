@@ -6,7 +6,7 @@ import { Marquee } from "./Marquee";
 import { ControlStrip } from "./ControlStrip";
 import { SceneDialogs, useSceneOperations } from "./operations";
 import { SceneTabs } from "./SceneTabs";
-import { useRatingKeybinds } from "./useRatingKeybinds";
+import { usePageKeybinds, useRatingKeybinds } from "../keybinds";
 import { getAbLoopPlugin, getPlayerPosition } from "./player";
 import { sceneTitle } from "./format";
 import {
@@ -271,45 +271,30 @@ const SceneView: React.FC<ViewProps> = (props) => {
 
     /*
        Every keybind Stash's panel binds, rebound here. P6: nothing that
-       worked may stop working. Stash binds these in an effect with no
-       dependency array, so it rebinds on every render and its cleanup
-       unbinds; ours runs only while the owned panel is mounted, and the
-       hand-over to Stash's panel lets Stash bind over us in the same
-       commit.
+       worked may stop working. Held through the shared module, which
+       re-asserts them while the panel is mounted: the queue list and the
+       markers panel bind e and d d over the page shortly after it mounts
+       and an effect alone never gets them back. See keybinds.ts.
 
        Absent deliberately: none. `.` belongs to SceneLoader, which is
        above this component and untouched.
     */
-    useEffect(() => {
-        const mt = mousetrap();
-        if (!mt) return undefined;
-        const binds: Array<[string, () => void]> = [
-            ["a", () => setActiveTabKey(TAB_DETAILS)],
-            ["q", () => setActiveTabKey(TAB_QUEUE)],
-            ["e", onEdit],
-            ["k", () => setActiveTabKey(TAB_MARKERS)],
-            ["i", () => setActiveTabKey(TAB_FILE_INFO)],
-            ["h", () => setActiveTabKey(TAB_HISTORY)],
-            ["o", () => ops.incrementO()],
-            ["p n", () => onQueueNext()],
-            ["p p", () => onQueuePrevious()],
-            ["p r", () => onQueueRandom()],
-            [",", () => setCollapsed(!collapsed)],
-            ["d d", () => ops.openDelete()],
-            ["c c", () => ops.generateScreenshot(getPlayerPosition())],
-            ["c d", () => ops.generateScreenshot()],
-        ];
-        for (const [key, fn] of binds) mt.bind(key, fn);
-        return () => {
-            for (const [key] of binds) {
-                try {
-                    mt.unbind(key);
-                } catch {
-                    /* ignore */
-                }
-            }
-        };
-    }, [ops, onEdit, onQueueNext, onQueuePrevious, onQueueRandom, setCollapsed, collapsed]);
+    usePageKeybinds({
+        a: () => setActiveTabKey(TAB_DETAILS),
+        q: () => setActiveTabKey(TAB_QUEUE),
+        e: onEdit,
+        k: () => setActiveTabKey(TAB_MARKERS),
+        i: () => setActiveTabKey(TAB_FILE_INFO),
+        h: () => setActiveTabKey(TAB_HISTORY),
+        o: () => ops.incrementO(),
+        "p n": () => onQueueNext(),
+        "p p": () => onQueuePrevious(),
+        "p r": () => onQueueRandom(),
+        ",": () => setCollapsed(!collapsed),
+        "d d": () => ops.openDelete(),
+        "c c": () => ops.generateScreenshot(getPlayerPosition()),
+        "c d": () => ops.generateScreenshot(),
+    });
 
     useRatingKeybinds(ops.setRating);
 

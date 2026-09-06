@@ -1,6 +1,7 @@
 import React, { useCallback } from "react";
 import { HeartIcon } from "./icons";
 import { canUpdateTag, useTagUpdate } from "../stash-service";
+import { usePageKeybinds } from "../keybinds";
 import { warnOnce } from "../plugin-api";
 
 /*
@@ -23,6 +24,12 @@ export const FavouriteButton: React.FC<{
             warnOnce("could not set favourite", e)
         );
     }, [id, favourite, updateTag]);
+
+    /* `f` is Stash's favourite key on this page, bound beside the handler
+       it fires so the two cannot drift. Through the shared module because
+       the lists inside the tabs bind `f` over the page shortly after it
+       mounts; see keybinds.ts. */
+    usePageKeybinds({ f: toggle });
 
     return (
         <button

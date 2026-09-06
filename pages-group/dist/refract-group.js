@@ -106,20 +106,175 @@
     const ui = data && data.configuration && data.configuration.ui;
     return { abbreviateCounters: !!(ui && ui.abbreviateCounters) };
   }
+  function useRatingSystemOptions() {
+    const result = configurationHook ? configurationHook() : void 0;
+    const data = result && result.data;
+    const ui = data && data.configuration && data.configuration.ui;
+    return ui && ui.ratingSystemOptions || {};
+  }
+  const ARM_MS = 1e3;
+  const claimed = {};
+  let original;
+  function install() {
+    const mt = mousetrap();
+    if (!mt || original) return;
+    const origBind = mt.bind;
+    const origUnbind = mt.unbind;
+    original = { bind: origBind, unbind: origUnbind };
+    mt.bind = function(key, fn) {
+      const r = origBind.call(mt, key, fn);
+      const mine = claimed[key];
+      if (mine && fn !== mine) origBind.call(mt, key, mine);
+      return r;
+    };
+    mt.unbind = function(key) {
+      const r = origUnbind.call(mt, key);
+      const mine = claimed[key];
+      if (mine) origBind.call(mt, key, mine);
+      return r;
+    };
+    original.ourBind = mt.bind;
+    original.ourUnbind = mt.unbind;
+  }
+  function uninstall() {
+    const mt = mousetrap();
+    if (!mt || !original) return;
+    for (const k in claimed) {
+      if (Object.prototype.hasOwnProperty.call(claimed, k)) return;
+    }
+    if (mt.bind !== original.ourBind || mt.unbind !== original.ourUnbind) return;
+    mt.bind = original.bind;
+    mt.unbind = original.unbind;
+    original = void 0;
+  }
+  function claim(keys, handlers) {
+    const mt = mousetrap();
+    if (!mt) return;
+    install();
+    for (const key of keys) {
+      claimed[key] = handlers[key];
+      mt.bind(key, handlers[key]);
+    }
+  }
+  function release(keys) {
+    for (const key of keys) delete claimed[key];
+    unbindAll(keys);
+    uninstall();
+  }
+  const STAR_SHORTCUTS = {
+    "0": NaN,
+    "1": 20,
+    "2": 40,
+    "3": 60,
+    "4": 80,
+    "5": 100
+  };
+  function modalOpen() {
+    try {
+      if (document.body && document.body.classList.contains("modal-open")) return true;
+      return !!document.querySelector(".modal.show");
+    } catch (e) {
+      return false;
+    }
+  }
+  function unbindAll(keys) {
+    const mt = mousetrap();
+    if (!mt) return;
+    for (const key of keys) {
+      try {
+        mt.unbind(key);
+      } catch (e) {
+      }
+    }
+  }
+  function usePageKeybinds(binds, active = true) {
+    const latest = useRef(binds);
+    latest.current = binds;
+    useEffect(() => {
+      if (!active) return void 0;
+      const mt = mousetrap();
+      if (!mt) return void 0;
+      const keys = Object.keys(latest.current);
+      const handlers = {};
+      for (const key of keys) {
+        handlers[key] = () => {
+          if (modalOpen()) return;
+          const fn = latest.current[key];
+          if (fn) fn();
+        };
+      }
+      claim(keys, handlers);
+      return () => release(keys);
+    }, [active]);
+  }
+  function useRatingKeybinds(setRating, active = true) {
+    const firstChar = useRef(void 0);
+    const latest = useRef(setRating);
+    latest.current = setRating;
+    const options = useRatingSystemOptions();
+    const starsMode = options.type !== "decimal";
+    const stars = useRef(starsMode);
+    stars.current = starsMode;
+    useEffect(() => {
+      if (!active) return void 0;
+      const mt = mousetrap();
+      if (!mt) return void 0;
+      function armStars() {
+        const m = mousetrap();
+        if (!m) return;
+        const keys = Object.keys(STAR_SHORTCUTS);
+        for (const key of keys) {
+          m.bind(key, () => {
+            if (modalOpen()) return;
+            latest.current(STAR_SHORTCUTS[key]);
+          });
+        }
+        window.setTimeout(() => unbindAll(keys), ARM_MS);
+      }
+      function armDecimal() {
+        const m = mousetrap();
+        if (!m) return;
+        const keys = ["`"];
+        m.bind("`", () => {
+          if (modalOpen()) return;
+          latest.current(NaN);
+        });
+        for (let i = 0; i <= 9; ++i) {
+          const digit = String(i);
+          keys.push(digit);
+          m.bind(digit, () => {
+            if (modalOpen()) return;
+            if (firstChar.current !== void 0) {
+              let combined = parseInt(firstChar.current + digit, 10);
+              if (combined === 0) combined = 100;
+              latest.current(combined);
+              firstChar.current = void 0;
+            } else {
+              firstChar.current = digit;
+            }
+          });
+        }
+        window.setTimeout(() => {
+          firstChar.current = void 0;
+          unbindAll(keys);
+        }, ARM_MS);
+      }
+      function onR() {
+        if (modalOpen()) return;
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+        if (stars.current) armStars();
+        else armDecimal();
+      }
+      claim(["r"], { r: onR });
+      return () => release(["r"]);
+    }, [active]);
+  }
   const ActionBar = ({ group, onEdit }) => {
     const [confirming, setConfirming] = useState(false);
     const AlertModal = stashComponent("AlertModal");
-    useEffect(() => {
-      const mt = mousetrap();
-      if (!mt) return void 0;
-      mt.bind("d d", () => setConfirming(true));
-      return () => {
-        try {
-          mt.unbind("d d");
-        } catch (e) {
-        }
-      };
-    }, []);
+    usePageKeybinds({ "d d": () => setConfirming(true) });
     const [destroyGroup] = useGroupDestroy(group.id);
     const history = useHistory();
     const confirmDelete = useCallback(() => {
@@ -478,6 +633,7 @@
       },
       [group.id, updateGroup]
     );
+    useRatingKeybinds(setRating);
     if (!RatingSystem) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "quality-group" }, /* @__PURE__ */ R.createElement(
       RatingSystem,
@@ -725,18 +881,7 @@
       }
     }, [mode]);
     const startEdit = useCallback(() => setMode("edit"), []);
-    useEffect(() => {
-      if (!owning) return void 0;
-      const mt = mousetrap();
-      if (!mt) return void 0;
-      mt.bind("e", startEdit);
-      return () => {
-        try {
-          mt.unbind("e");
-        } catch (e) {
-        }
-      };
-    }, [owning, startEdit]);
+    usePageKeybinds({ e: startEdit }, owning);
     const fallback = /* @__PURE__ */ R.createElement(Next, { group, tabKey });
     if (!owning) return fallback;
     return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(GroupView, { group, tabKey, baseUrl, onEdit: startEdit }));

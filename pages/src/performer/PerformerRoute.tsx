@@ -6,6 +6,7 @@ import { DetailsRow, ReadoutGrid, TagRow } from "./Readout";
 import { PerformerTabs } from "./PerformerTabs";
 import { QualityGroup, StandingRow } from "./StandingRow";
 import { RefractErrorBoundary } from "../ErrorBoundary";
+import { usePageKeybinds } from "../keybinds";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
 import { ownPerformerPageEnabled } from "../settings";
 import { canUpdatePerformer, usePerformerUpdate } from "../stash-service";
@@ -144,22 +145,13 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
 
     /* The page's two keybinds. `c`, `g` and `m` belong to the tabs and
        are bound there; `,` is deliberately absent, because the band has
-       no collapsed state and that subtraction is settled. */
-    useEffect(() => {
-        if (!owning) return undefined;
-        const mt = mousetrap();
-        if (!mt) return undefined;
-        mt.bind("e", startEdit);
-        mt.bind("f", toggleFavourite);
-        return () => {
-            try {
-                mt.unbind("e");
-                mt.unbind("f");
-            } catch {
-                /* ignore */
-            }
-        };
-    }, [owning, startEdit, toggleFavourite]);
+       no collapsed state and that subtraction is settled.
+
+       Held through the shared module rather than a plain effect: the
+       scene list inside the first tab binds e and f over the page about
+       300ms after it mounts, and an effect with a dependency array never
+       gets them back. See keybinds.ts for the measurement. */
+    usePageKeybinds({ e: startEdit, f: toggleFavourite }, owning);
 
     const fallback = <Next performer={performer} tabKey={tabKey} />;
 

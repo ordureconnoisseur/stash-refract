@@ -232,6 +232,12 @@
     if (!useToastHook) return noToast;
     return useToastHook();
   }
+  function useRatingSystemOptions() {
+    const result = configurationHook ? configurationHook() : void 0;
+    const data = result && result.data;
+    const ui = data && data.configuration && data.configuration.ui;
+    return ui && ui.ratingSystemOptions || {};
+  }
   const Marquee = ({
     scene,
     title
@@ -1178,6 +1184,55 @@
       count
     );
   };
+  const ARM_MS = 1e3;
+  const claimed = {};
+  let original;
+  function install() {
+    const mt = mousetrap();
+    if (!mt || original) return;
+    const origBind = mt.bind;
+    const origUnbind = mt.unbind;
+    original = { bind: origBind, unbind: origUnbind };
+    mt.bind = function(key, fn) {
+      const r = origBind.call(mt, key, fn);
+      const mine = claimed[key];
+      if (mine && fn !== mine) origBind.call(mt, key, mine);
+      return r;
+    };
+    mt.unbind = function(key) {
+      const r = origUnbind.call(mt, key);
+      const mine = claimed[key];
+      if (mine) origBind.call(mt, key, mine);
+      return r;
+    };
+    original.ourBind = mt.bind;
+    original.ourUnbind = mt.unbind;
+  }
+  function uninstall() {
+    const mt = mousetrap();
+    if (!mt || !original) return;
+    for (const k in claimed) {
+      if (Object.prototype.hasOwnProperty.call(claimed, k)) return;
+    }
+    if (mt.bind !== original.ourBind || mt.unbind !== original.ourUnbind) return;
+    mt.bind = original.bind;
+    mt.unbind = original.unbind;
+    original = void 0;
+  }
+  function claim(keys, handlers) {
+    const mt = mousetrap();
+    if (!mt) return;
+    install();
+    for (const key of keys) {
+      claimed[key] = handlers[key];
+      mt.bind(key, handlers[key]);
+    }
+  }
+  function release(keys) {
+    for (const key of keys) delete claimed[key];
+    unbindAll(keys);
+    uninstall();
+  }
   const STAR_SHORTCUTS = {
     "0": NaN,
     "1": 20,
@@ -1186,71 +1241,107 @@
     "4": 80,
     "5": 100
   };
-  function useRatingKeybinds(setRating) {
-    const firstChar = useRef(void 0);
-    const { ui } = useStashConfiguration();
-    const starsMode = (ui.ratingSystemOptions && ui.ratingSystemOptions.type) !== "decimal";
+  function modalOpen() {
+    try {
+      if (document.body && document.body.classList.contains("modal-open")) return true;
+      return !!document.querySelector(".modal.show");
+    } catch (e) {
+      return false;
+    }
+  }
+  function unbindAll(keys) {
+    const mt = mousetrap();
+    if (!mt) return;
+    for (const key of keys) {
+      try {
+        mt.unbind(key);
+      } catch (e) {
+      }
+    }
+  }
+  function usePageKeybinds(binds, active = true) {
+    const latest = useRef(binds);
+    latest.current = binds;
     useEffect(() => {
+      if (!active) return void 0;
+      const mt = mousetrap();
+      if (!mt) return void 0;
+      const keys = Object.keys(latest.current);
+      const handlers = {};
+      for (const key of keys) {
+        handlers[key] = () => {
+          if (modalOpen()) return;
+          const fn = latest.current[key];
+          if (fn) fn();
+        };
+      }
+      claim(keys, handlers);
+      return () => release(keys);
+    }, [active]);
+  }
+  function useRatingKeybinds(setRating, active = true) {
+    const firstChar = useRef(void 0);
+    const latest = useRef(setRating);
+    latest.current = setRating;
+    const options = useRatingSystemOptions();
+    const starsMode = options.type !== "decimal";
+    const stars = useRef(starsMode);
+    stars.current = starsMode;
+    useEffect(() => {
+      if (!active) return void 0;
       const mt = mousetrap();
       if (!mt) return void 0;
       function armStars() {
-        const mtt = mousetrap();
-        if (!mtt) return;
-        for (const key of Object.keys(STAR_SHORTCUTS)) {
-          mtt.bind(key, () => setRating(STAR_SHORTCUTS[key]));
+        const m = mousetrap();
+        if (!m) return;
+        const keys = Object.keys(STAR_SHORTCUTS);
+        for (const key of keys) {
+          m.bind(key, () => {
+            if (modalOpen()) return;
+            latest.current(STAR_SHORTCUTS[key]);
+          });
         }
-        window.setTimeout(() => {
-          const m2 = mousetrap();
-          if (!m2) return;
-          for (const key of Object.keys(STAR_SHORTCUTS)) {
-            try {
-              m2.unbind(key);
-            } catch (e) {
-            }
-          }
-        }, 1e3);
+        window.setTimeout(() => unbindAll(keys), ARM_MS);
       }
       function armDecimal() {
-        const mtt = mousetrap();
-        if (!mtt) return;
-        mtt.bind("`", () => setRating(NaN));
+        const m = mousetrap();
+        if (!m) return;
+        const keys = ["`"];
+        m.bind("`", () => {
+          if (modalOpen()) return;
+          latest.current(NaN);
+        });
         for (let i = 0; i <= 9; ++i) {
-          mtt.bind(String(i), () => {
+          const digit = String(i);
+          keys.push(digit);
+          m.bind(digit, () => {
+            if (modalOpen()) return;
             if (firstChar.current !== void 0) {
-              let combined = parseInt(firstChar.current + String(i), 10);
+              let combined = parseInt(firstChar.current + digit, 10);
               if (combined === 0) combined = 100;
-              setRating(combined);
+              latest.current(combined);
               firstChar.current = void 0;
             } else {
-              firstChar.current = String(i);
+              firstChar.current = digit;
             }
           });
         }
         window.setTimeout(() => {
           firstChar.current = void 0;
-          const m2 = mousetrap();
-          if (!m2) return;
-          try {
-            m2.unbind("`");
-            for (let i = 0; i <= 9; ++i) m2.unbind(String(i));
-          } catch (e) {
-          }
-        }, 1e3);
+          unbindAll(keys);
+        }, ARM_MS);
       }
-      mt.bind("r", () => {
+      function onR() {
+        if (modalOpen()) return;
         if (document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
-        if (starsMode) armStars();
+        if (stars.current) armStars();
         else armDecimal();
-      });
-      return () => {
-        try {
-          mt.unbind("r");
-        } catch (e) {
-        }
-      };
-    }, [setRating, starsMode]);
+      }
+      claim(["r"], { r: onR });
+      return () => release(["r"]);
+    }, [active]);
   }
   const REQUIRED_COMPONENTS = [
     "ScenePage.Tabs",
@@ -1377,35 +1468,22 @@
       },
       [setTimestamp]
     );
-    useEffect(() => {
-      const mt = mousetrap();
-      if (!mt) return void 0;
-      const binds = [
-        ["a", () => setActiveTabKey(TAB_DETAILS)],
-        ["q", () => setActiveTabKey(TAB_QUEUE)],
-        ["e", onEdit],
-        ["k", () => setActiveTabKey(TAB_MARKERS)],
-        ["i", () => setActiveTabKey(TAB_FILE_INFO)],
-        ["h", () => setActiveTabKey(TAB_HISTORY)],
-        ["o", () => ops.incrementO()],
-        ["p n", () => onQueueNext()],
-        ["p p", () => onQueuePrevious()],
-        ["p r", () => onQueueRandom()],
-        [",", () => setCollapsed(!collapsed)],
-        ["d d", () => ops.openDelete()],
-        ["c c", () => ops.generateScreenshot(getPlayerPosition())],
-        ["c d", () => ops.generateScreenshot()]
-      ];
-      for (const [key, fn] of binds) mt.bind(key, fn);
-      return () => {
-        for (const [key] of binds) {
-          try {
-            mt.unbind(key);
-          } catch (e) {
-          }
-        }
-      };
-    }, [ops, onEdit, onQueueNext, onQueuePrevious, onQueueRandom, setCollapsed, collapsed]);
+    usePageKeybinds({
+      a: () => setActiveTabKey(TAB_DETAILS),
+      q: () => setActiveTabKey(TAB_QUEUE),
+      e: onEdit,
+      k: () => setActiveTabKey(TAB_MARKERS),
+      i: () => setActiveTabKey(TAB_FILE_INFO),
+      h: () => setActiveTabKey(TAB_HISTORY),
+      o: () => ops.incrementO(),
+      "p n": () => onQueueNext(),
+      "p p": () => onQueuePrevious(),
+      "p r": () => onQueueRandom(),
+      ",": () => setCollapsed(!collapsed),
+      "d d": () => ops.openDelete(),
+      "c c": () => ops.generateScreenshot(getPlayerPosition()),
+      "c d": () => ops.generateScreenshot()
+    });
     useRatingKeybinds(ops.setRating);
     return /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(SceneDialogs, { ops, scene, title }), /* @__PURE__ */ R.createElement(
       "div",
