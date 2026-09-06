@@ -85,6 +85,10 @@ export class GridRenderer {
   private overlayTex = new Map<string, Texture>()
   private plainBase!: Texture
   private plainFrame!: Texture
+  /* The untiered rim, warmed for hover. Baked on the FIRST hover in the
+     grid rather than at mount: one card-sized bake the first time a
+     pointer touches a card, and a texture swap after it. */
+  private plainHoverFrame: Texture | null = null
   private selectFrame!: Texture
   heartOn!: Texture
   heartOff!: Texture
@@ -348,6 +352,25 @@ export class GridRenderer {
     return this.plainFrame
   }
 
+  /* `.grid-card:hover { border-color: rgba(var(--accent-rgb), 0.28) }` in
+     03_cards.css, measured on the live card as rgba(168,85,247,0.28)
+     against rgba(255,255,255,0.12) at rest. The canvas card reacted to the
+     pointer with nothing but the favourite heart until 2026-09-06.
+
+     UNTIERED ONLY, deliberately. A tiered card's hover in the DOM changes
+     its border AND replaces the whole box-shadow with a larger tier glow;
+     this renderer draws no border on a tiered card at all (the tier reads
+     as a baked glow plus an inner bleed), so warming a rim that is not
+     there at rest would invent an element rather than match one. The
+     tiered card's hover response here stays the glow boost in `tick`, and
+     the difference is recorded rather than half-built. */
+  plainHoverTex(): Texture {
+    if (!this.plainHoverFrame) {
+      this.plainHoverFrame = bakeHoverFrame(this.cardW, this.cardH, this.accent)
+    }
+    return this.plainHoverFrame
+  }
+
   /* Cover-fit and rounded into ONE card-sized render texture; the caller
      frees the full-resolution source right after. GPU cost per performer
      drops from the decoded original to one card.
@@ -418,6 +441,8 @@ export class GridRenderer {
     }
     this.plainBase?.destroy(true)
     this.plainFrame?.destroy(true)
+    this.plainHoverFrame?.destroy(true)
+    this.plainHoverFrame = null
     this.selectFrame?.destroy(true)
     this.heartOn?.destroy(true)
     this.heartOff?.destroy(true)
@@ -760,8 +785,13 @@ export class CardHandle {
   }
 
   setHover(on: boolean): void {
+    if (this.hovered === on) return
     this.hovered = on
-    if (!this.dead) this.syncHeart()
+    if (this.dead) return
+    this.syncHeart()
+    if (!this.tier) {
+      this.overlay.texture = on ? this.r.plainHoverTex() : this.r.plainTex('frame')
+    }
   }
 
   /* Per-frame: twinkles, glow breathing, hover boost, bob. No heartbeat:
@@ -922,6 +952,16 @@ function bakePlainFrame(w: number, h: number): Texture {
   const [cv, ctx] = makeCanvas(w, h)
   rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
   ctx.strokeStyle = 'rgba(255,255,255,0.12)'
+  ctx.lineWidth = 1
+  ctx.stroke()
+  return Texture.from(cv)
+}
+
+/* The same rim at the hovered colour. */
+function bakeHoverFrame(w: number, h: number, accent: RGB): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
+  ctx.strokeStyle = rgba(accent, 0.28)
   ctx.lineWidth = 1
   ctx.stroke()
   return Texture.from(cv)

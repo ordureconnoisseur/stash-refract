@@ -12,6 +12,7 @@ import { ALL_TIERS, readAccent, readAccentBright, tierOf, type RGB, type Tier } 
 import {
   bakeAvatar,
   bakeBase,
+  bakeHoverFrame,
   bakePlainFrame,
   bakeSelectFrame,
   bakeShadow,
@@ -126,6 +127,12 @@ export class RowRenderer {
   heartOff!: Texture
   twinkleTex: Texture[] = []
   private tierFrames = new Map<string, Texture>()
+  /* Baked on the FIRST hover in this row, not at mount. Seven card-sized
+     bakes on first paint would land on the one metric this page is behind
+     the theme on (route enter to the first picture); one bake the first time
+     a pointer touches the row costs nothing anybody can see, and the hover
+     itself is then a texture swap with no per-frame work at all. */
+  private hoverFrames = new Map<string, Texture>()
 
   private covers = new Map<string, Entry>()
   private avatars = new Map<string, Entry>()
@@ -215,7 +222,9 @@ export class RowRenderer {
       for (const t of ALL_TIERS) {
         this.tierFrames.set(
           t.name,
-          hideRibbon ? bakeTierFrame(t, w, h) : bakeTierOverlay(t, w, h),
+          hideRibbon
+            ? bakeTierFrame(t, w, h, this.accentBright)
+            : bakeTierOverlay(t, w, h, this.accentBright),
         )
       }
     }
@@ -244,6 +253,8 @@ export class RowRenderer {
     this.bakeQ = []
     for (const t of this.tierFrames.values()) t.destroy(true)
     this.tierFrames.clear()
+    for (const t of this.hoverFrames.values()) t.destroy(true)
+    this.hoverFrames.clear()
     this.shadow?.destroy(true)
     this.base?.destroy(true)
     this.plainFrame?.destroy(true)
@@ -283,6 +294,24 @@ export class RowRenderer {
       if (t) return t
     }
     return this.plainFrame
+  }
+
+  /** The same rim, warmed, for as long as the pointer is on the card. */
+  hoverFrameTex(tier: Tier | null): Texture {
+    const key = tier ? tier.name : '-'
+    const hit = this.hoverFrames.get(key)
+    if (hit) return hit
+    let tex: Texture
+    if (tier && this.cfg.tiers) {
+      const hideRibbon = this.kind === 'scene' ? this.cfg.hideSceneTier : this.cfg.hideTier
+      tex = hideRibbon
+        ? bakeTierFrame(tier, this.cardW, this.cardH, this.accentBright, true)
+        : bakeTierOverlay(tier, this.cardW, this.cardH, this.accentBright, true)
+    } else {
+      tex = bakeHoverFrame(this.cardW, this.cardH, this.accent)
+    }
+    this.hoverFrames.set(key, tex)
+    return tex
   }
 
   baseTex(): Texture {
@@ -502,6 +531,8 @@ export class RowRenderer {
     }
     for (const t of this.tierFrames.values()) t.destroy(true)
     this.tierFrames.clear()
+    for (const t of this.hoverFrames.values()) t.destroy(true)
+    this.hoverFrames.clear()
     this.shadow?.destroy(true)
     this.base?.destroy(true)
     this.plainFrame?.destroy(true)
@@ -579,8 +610,16 @@ abstract class CardHandle {
     this.container.position.x = this.cx
   }
 
+  /* 6.1's rim warm, and only the rim: `03_cards.css` takes the lift and the
+     tilt off slick cards outright and leaves the box-shadow alone, measured
+     on the hovered DOM card as `transform: none` with the resting shadow.
+     A texture swap, so hovering costs one bake the first time and nothing
+     after it. */
   setHover(on: boolean): void {
+    if (this.hovered === on) return
     this.hovered = on
+    if (this.dead) return
+    this.frame.texture = on ? this.r.hoverFrameTex(this.tier) : this.r.frameTex(this.tier)
   }
 
   setSelected(on: boolean): void {

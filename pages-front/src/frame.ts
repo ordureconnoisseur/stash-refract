@@ -109,31 +109,129 @@ export function bakePlainFrame(w: number, h: number): Texture {
   return Texture.from(cv)
 }
 
-function tierRims(ctx: CanvasRenderingContext2D, tier: Tier, w: number, h: number): void {
+/* ── hover ──────────────────────────────────────────────────────────────
+   WHAT A HOVERED CAROUSEL CARD ACTUALLY DOES, measured on the deployed
+   theme with a real pointer (CDP Input.dispatchMouseEvent) rather than read
+   off one stylesheet, because three rules disagree and the winner is not the
+   one 6.1 describes.
+
+   6.1 says hover lifts 2px, warms the rim and tilts. On a SLICK card two of
+   those three are deliberately switched off: `03_cards.css`'s flat-hover
+   block sets `transform: none !important; box-shadow: var(--shadow-md)
+   !important` on `.slick-slider .card:hover`, and refract.js skips the JS
+   tilt for slider cards, both for the measured perf reason its own comment
+   gives (per-mousemove tilt plus a re-rastered halo took Chrome to about
+   2fps on this page). Measured on the hovered DOM card: `transform: none`,
+   `box-shadow: rgba(0,0,0,0.25) 0 4px 24px`, unchanged from rest.
+
+   What DOES change is the rim, and only the rim:
+
+     untiered   rgba(255,255,255,0.12) -> rgba(var(--accent-rgb), 0.28)
+                measured 168,85,247 at 0.28 on the live card
+     bronze     rgba(tier,0.75) -> rgba(tier-bright, 0.85), inset rgba(tier,0.35)
+     silver                     -> rgba(tier-bright, 0.95), inset rgba(tier,0.40)
+     gold                       -> rgba(tier-bright, 1),    inset rgba(bright,0.50)
+                measured rgb(255,215,120) on a hovered gold card
+     diamond                    -> var(--accent-bright), opaque, inset rgba(tier,0.55)
+                the accent, not the tier: that is what the rule says
+     legendary  rim unchanged,  inset rgba(255,255,255,0.22)
+     perfect    rim unchanged,  inset rgba(255,255,255,0.50)
+
+   The tier hover rules ALSO replace the box-shadow with a large outer glow
+   stack (`0 0 36px` through `0 0 220px` in the tier colour). That is not
+   drawn here: the carousel bakes no glow textures at all by design, and this
+   is recorded as a gap rather than half-built. The rim is the part that
+   tells a user the card is a target. */
+function hoverRim(tier: Tier | null, accent: RGB, accentBright: RGB): string | null {
+  if (!tier) return rgba(accent, 0.28)
+  switch (tier.name) {
+    case 'bronze':
+      return rgba(tier.bright, 0.85)
+    case 'silver':
+      return rgba(tier.bright, 0.95)
+    case 'gold':
+      return rgba(tier.bright, 1)
+    case 'diamond':
+      return rgba(accentBright, 1)
+    default:
+      /* legendary and perfect set no border-color on hover, so the tier rim
+         stands */
+      return null
+  }
+}
+
+function hoverInset(tier: Tier): string {
+  switch (tier.name) {
+    case 'bronze':
+      return rgba(tier.color, 0.35)
+    case 'silver':
+      return rgba(tier.color, 0.4)
+    case 'gold':
+      return rgba(tier.bright, 0.5)
+    case 'diamond':
+      return rgba(tier.color, 0.55)
+    case 'legendary':
+      return 'rgba(255,255,255,0.22)'
+    default:
+      return 'rgba(255,255,255,0.5)'
+  }
+}
+
+/* The untiered rim, warmed. */
+export function bakeHoverFrame(w: number, h: number, accent: RGB): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
+  ctx.strokeStyle = rgba(accent, 0.28)
+  ctx.lineWidth = 1
+  ctx.stroke()
+  return Texture.from(cv)
+}
+
+function tierRims(
+  ctx: CanvasRenderingContext2D,
+  tier: Tier,
+  w: number,
+  h: number,
+  hover: boolean,
+  accentBright: RGB,
+): void {
   /* border-color: rgba(tier-color, 0.75) on the card's own 1px border */
   rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
-  ctx.strokeStyle = rgba(tier.color, 0.75)
+  const warm = hover ? hoverRim(tier, tier.color, accentBright) : null
+  ctx.strokeStyle = warm ?? rgba(tier.color, 0.75)
   ctx.lineWidth = 1
   ctx.stroke()
   /* inset 0 0 0 1px rgba(tier-color-bright, 0.35): a spreadless inset shadow
      is a 1px rule just inside the padding box. */
   rr(ctx, 1.5, 1.5, w - 3, h - 3, RADIUS - 1)
-  ctx.strokeStyle = rgba(tier.bright, 0.35)
+  ctx.strokeStyle = hover ? hoverInset(tier) : rgba(tier.bright, 0.35)
   ctx.lineWidth = 1
   ctx.stroke()
 }
 
 /* The rim alone, for a tiered card with the ribbon switched off in the
    customiser. */
-export function bakeTierFrame(tier: Tier, w: number, h: number): Texture {
+export function bakeTierFrame(
+  tier: Tier,
+  w: number,
+  h: number,
+  accentBright: RGB = [255, 255, 255],
+  hover = false,
+): Texture {
   const [cv, ctx] = makeCanvas(w, h)
-  tierRims(ctx, tier, w, h)
+  tierRims(ctx, tier, w, h, hover, accentBright)
   return Texture.from(cv)
 }
 
 /* The rim plus the diagonal tier ribbon, clipped by the card's rounded rect
    into the cut-corner sash the way `overflow: hidden` clips the DOM one. */
-export function bakeTierOverlay(tier: Tier, w: number, h: number): Texture {
+export function bakeTierOverlay(
+  tier: Tier,
+  w: number,
+  h: number,
+  accentBright: RGB = [255, 255, 255],
+  hover = false,
+): Texture {
   const [cv, ctx] = makeCanvas(w, h)
 
   ctx.save()
@@ -184,7 +282,7 @@ export function bakeTierOverlay(tier: Tier, w: number, h: number): Texture {
   ctx.fillText(tier.label, 0, 0.5)
   ctx.restore()
 
-  tierRims(ctx, tier, w, h)
+  tierRims(ctx, tier, w, h, hover, accentBright)
   return Texture.from(cv)
 }
 
