@@ -17,14 +17,21 @@ v0.28.1. `PluginApi.patch.instead("<Name>", fn)` replaces the component:
 `fn(props, next)` receives the props Stash computed and a `next` that renders
 Stash's own component. Refract wraps registration in `refractPatchInstead`
 (refract.js) so an older server or a claimed patch point degrades to the
-theme's patched page. Verified patch points (grep `PatchComponent(` and
-`PatchContainerComponent(` under `stash-fork/ui/v2.5/src`): PerformerPage,
-ScenePage, ScenePage.Tabs, ScenePage.TabContent, StudioPage, TagPage,
-GroupPage, FrontPage, SceneList, SceneCardGrid, PerformerList,
-PerformerCardGrid, StudioList, StudioCardGrid, TagList, TagCardGrid,
-GroupList, GroupCardGrid, GalleryList, GalleryCardGrid, ImageList,
-ImageCardGrid, SceneMarkerList, ScenePlayer, Pagination, every card and its
-parts, the settings panels.
+theme's patched page. Patch points verified against the RELEASED tag v0.31.1 (always check the
+tag, not the development checkout: `git show v0.31.1:<path>`): PerformerPage
+(from v0.28.1), ScenePage, ScenePage.Tabs, ScenePage.TabContent, FrontPage,
+SceneList, SceneCardGrid, PerformerList, PerformerCardGrid, StudioList,
+StudioCardGrid, TagList, TagCardGrid, GroupList, GroupCardGrid, GalleryList,
+GalleryCardGrid, ImageList, ImageCardGrid, SceneMarkerList, ScenePlayer,
+Pagination, every card and its parts, the settings panels. NOT in any
+release: StudioPage, TagPage, GroupPage (development commit 3050d900,
+2026-06-04, #6967); pages on those points build against a development Stash
+and ship dark behind their switch until Stash releases them.
+
+Tab panels: the `*Panel` components are mostly NOT in `PluginApi.components`.
+The `Filtered*List` components they wrap are registered, and
+`PluginApi.loadableComponents` modules export the panels as defaults, so
+compose from those two doors and write down which you used.
 
 ## The rules that do not bend
 
