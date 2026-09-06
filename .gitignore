@@ -38,3 +38,7 @@ pages/node_modules/
 # The WebGL grid component builds with Vite; its dist IS committed (the
 # plugin has no build step on any user's machine), its dependencies are not.
 grid/node_modules/
+
+# Owned tag page bundle: dependencies only. pages-tag/dist IS committed,
+# for the same reason pages/dist is.
+pages-tag/node_modules/

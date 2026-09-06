@@ -1,0 +1,10 @@
+name: Refract Tag Page (dev)
+description: Development harness for Refract's owned tag page. Loads the tag bundle beside the theme so the TagPage override can be built and measured without touching the theme's deploy directory.
+version: 0.0.0-dev
+url: https://github.com/ordureconnoisseur/stash-refract
+ui:
+  javascript:
+    - dev-seed.js
+    - refract-tag.js
+  css:
+    - refract-tag.css

@@ -1,0 +1,117 @@
+/*
+   The places the owned page does have a cascade to beat.
+
+   Owning the markup removes the specificity fight almost everywhere, and
+   the rest of this bundle's CSS is one plain rule per selector. These
+   are the exceptions, and each is here because the element is one the
+   theme or Bootstrap already claims BY NAME rather than markup this page
+   invented:
+
+   - `a` is a link, and the theme pegs every link to `--bs-link-color`,
+     which is a white it does not flip in light mode. The performer lane
+     measured its endpoint pill rendering white on a near-white pill for
+     exactly this reason; the sub-tag chips and the Stash-ID pill here
+     are the same shape of element.
+   - `.btn` is Bootstrap's, and the theme's button recipe is `!important`
+     throughout. A rule pitched below that loses silently: the performer
+     lane measured its action row taking the plain accent tint straight
+     over the portrait, at 2.99:1 on a warm decile.
+
+   So these carry `!important` deliberately, and only the declarations
+   that actually lose. Loaded last of the three sheets.
+*/
+
+/* The buttons own their ground. `--accent-tint` is a glaze, and what is
+   behind it here is a photograph under a veil, so a button painted only
+   in accent takes its contrast from whatever frame the tag happens to
+   carry. A half-black base carries the accent as a glaze over it and the
+   ink then measures the same on every tag. */
+#tag-page .refract-tr-action-row .btn-primary {
+    background:
+        linear-gradient(rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.16)),
+        rgba(0, 0, 0, 0.5) !important;
+    border-color: var(--accent-glow) !important;
+    color: var(--accent-bright) !important;
+}
+
+#tag-page .refract-tr-action-row .btn-primary:hover {
+    background:
+        linear-gradient(rgba(var(--accent-rgb), 0.26), rgba(var(--accent-rgb), 0.26)),
+        rgba(0, 0, 0, 0.5) !important;
+    color: var(--text) !important;
+}
+
+#tag-page .refract-tr-action-row .btn-secondary {
+    background: rgba(0, 0, 0, 0.5) !important;
+    border-color: var(--glass-border) !important;
+    color: var(--text) !important;
+}
+
+#tag-page .refract-tr-action-row .btn-secondary:hover {
+    background: rgba(0, 0, 0, 0.62) !important;
+    border-color: var(--glass-border-bright) !important;
+}
+
+/* Quiet danger, inline, in a context whose contract is changing things
+   (6.5). Never primary weight. */
+#tag-page .refract-tr-action-row .refract-tr-delete {
+    background:
+        linear-gradient(rgba(var(--danger-rgb), 0.16), rgba(var(--danger-rgb), 0.16)),
+        rgba(0, 0, 0, 0.5) !important;
+    border-color: rgba(var(--danger-rgb), 0.4) !important;
+    color: var(--danger-light) !important;
+}
+
+#tag-page .refract-tr-action-row .refract-tr-delete:hover {
+    background:
+        linear-gradient(rgba(var(--danger-rgb), 0.26), rgba(var(--danger-rgb), 0.26)),
+        rgba(0, 0, 0, 0.5) !important;
+    border-color: rgba(var(--danger-rgb), 0.6) !important;
+}
+
+/* The chip's ink. Stash puts an `<a>` inside every `.tag-item`, and the
+   theme's link colour is a white that light mode does not flip, so
+   without this the sub-tag and lineage chips are white on a pale chip in
+   light mode. The chip's own `color` cannot reach the anchor. */
+#tag-page .refract-tr .tag-item > a,
+#tag-page .refract-tr .tag-item > a:hover {
+    color: var(--text) !important;
+    text-decoration: none !important;
+}
+
+/* The endpoint pill is a link for the same reason. It takes the accent
+   as ink rather than the body colour, because it leaves the application. */
+#tag-page .refract-tr-sid-pill,
+#tag-page .refract-tr-sid-pill:hover {
+    color: var(--accent-ink) !important;
+}
+
+/* ── Light ─────────────────────────────────────────────────────────*/
+
+/* The half-black base is the right argument with the wrong sign in light
+   mode: the same reasoning wants a half-WHITE base, with the accent and
+   danger tokens as ink over it. */
+body.refract-light #tag-page .refract-tr-action-row .btn-primary,
+body.refract-light #tag-page .refract-tr-action-row .btn-secondary,
+body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete {
+    background: rgba(255, 255, 255, 0.78) !important;
+}
+
+body.refract-light #tag-page .refract-tr-action-row .btn-primary:hover,
+body.refract-light #tag-page .refract-tr-action-row .btn-secondary:hover,
+body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete:hover {
+    background: rgba(255, 255, 255, 0.92) !important;
+}
+
+body.refract-light #tag-page .refract-tr-action-row .btn-primary,
+body.refract-light #tag-page .refract-tr-action-row .btn-primary:hover {
+    color: var(--accent-ink) !important;
+}
+
+body.refract-light #tag-page .refract-tr-action-row .btn-secondary {
+    color: var(--text) !important;
+}
+
+body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete {
+    color: var(--danger-ink, var(--danger)) !important;
+}
