@@ -21,7 +21,13 @@ export interface Theme {
   /** --shadow-md, parsed into the three numbers a 2D canvas wants */
   shadow: { x: number; y: number; blur: number; color: string }
   text: string
-  /** the details rows and the muted captions: measured rgba(255,255,255,.55) */
+  /** The title's fill. Dark mode paints it in --text; LIGHT MODE DOES NOT:
+      the title computes `color: rgba(0,0,0,0)` with a 110deg accent gradient
+      clipped into the glyphs at `background-size: 300% 100%`, whose visible
+      third at rest is the solid `rgb(var(--accent-rgb))` stop. Measured, not
+      read: the source says `color` and the screen says otherwise. */
+  titleFill: string
+  /** the details rows and the muted captions */
   textDim: string
   /** the studio logo tile */
   fill1: string
@@ -42,6 +48,7 @@ const FALLBACK_DARK: Omit<Theme, 'light'> = {
   radiusSm: 12,
   shadow: { x: 0, y: 4, blur: 24, color: 'rgba(0,0,0,0.25)' },
   text: 'rgba(255,255,255,0.92)',
+  titleFill: 'rgba(255,255,255,0.92)',
   textDim: 'rgba(255,255,255,0.55)',
   fill1: 'rgba(255,255,255,0.03)',
   accentRgb: [249, 115, 22],
@@ -104,20 +111,31 @@ export function readTheme(): Theme {
     return { ...FALLBACK_DARK, light }
   }
   const border = colour(cs, '--glass-border', FALLBACK_DARK.glassBorder)
+  const accent = parseRgbTriple(raw(cs, '--accent-rgb'), FALLBACK_DARK.accentRgb)
+  const text = colour(cs, '--text', FALLBACK_DARK.text)
   return {
     light,
     glassBg: colour(cs, '--glass-bg', FALLBACK_DARK.glassBg),
+    titleFill: light ? 'rgb(' + accent[0] + ',' + accent[1] + ',' + accent[2] + ')' : text,
     glassBorder: border,
     radius: px(cs, '--radius', FALLBACK_DARK.radius),
     radiusSm: px(cs, '--radius-sm', FALLBACK_DARK.radiusSm),
     shadow: parseShadow(raw(cs, '--shadow-md'), FALLBACK_DARK.shadow),
-    text: colour(cs, '--text', FALLBACK_DARK.text),
-    /* Refract has no --text-dim token; the muted rows resolve to this
-       literal on the live card in both modes, measured. Derived from --text
-       so a future token change cannot leave it stranded at white. */
-    textDim: light ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.55)',
+    text,
+    /* Refract has no --text-dim token; these are what the muted rows resolve
+       to on the live card, measured in each mode. They are NOT the same
+       alpha: dark is .55 and light is .65.
+
+       The caption's own LINK is a separate colour in the theme, and in light
+       mode it is `rgba(255,255,255,0.85)` on a `rgba(255,255,255,0.55)` card
+       over `#fafafa`: white on white, about 1.06:1, which is a studio's
+       parent name and a tag's parent count rendered invisible. That is a
+       theme bug on the DOM card, not a look to reproduce, so the whole
+       caption is drawn in the readable colour here and the divergence is
+       reported rather than copied. */
+    textDim: light ? 'rgba(0,0,0,0.65)' : 'rgba(255,255,255,0.55)',
     fill1: colour(cs, '--fill-1', FALLBACK_DARK.fill1),
-    accentRgb: parseRgbTriple(raw(cs, '--accent-rgb'), FALLBACK_DARK.accentRgb),
+    accentRgb: accent,
     accentBright: colour(cs, '--accent-bright', FALLBACK_DARK.accentBright),
     ruleColor: border,
     ruleOpacity: 0.6,
@@ -135,6 +153,7 @@ export function themeSignature(t: Theme): string {
     t.radius,
     t.radiusSm,
     t.text,
+    t.titleFill,
     t.fill1,
     t.accentRgb.join('.'),
     t.accentBright,

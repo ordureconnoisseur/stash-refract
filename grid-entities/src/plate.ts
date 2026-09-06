@@ -361,7 +361,7 @@ export function bakePlate(
       ctx.save()
       ctx.font = font(TITLE_SIZE(), 600)
       track(ctx, TITLE_TRACK)
-      ctx.fillStyle = theme.text
+      ctx.fillStyle = theme.titleFill
       ctx.textAlign = 'left'
       ctx.textBaseline = 'alphabetic'
       lines.forEach((line, i) => {
