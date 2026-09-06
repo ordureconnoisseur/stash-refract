@@ -18,6 +18,19 @@ interface RouterHistory {
   push: (path: string) => void
 }
 
+/* Stash publishes its own URL builders on the plugin API. Using them rather
+   than rebuilding a query string is P4 in one line: the criterion encoding,
+   the reserved-character escaping and the default sort all belong to Stash,
+   they have changed between releases, and a card that links somewhere Stash
+   would not is worse than a card that does not link at all. */
+export interface NavUtilsShape {
+  makePerformerScenesUrl?: (p: unknown) => string
+  makePerformerImagesUrl?: (p: unknown) => string
+  makePerformerGalleriesUrl?: (p: unknown) => string
+  makePerformerGroupsUrl?: (p: unknown) => string
+  makePerformersCountryUrl?: (p: unknown) => string
+}
+
 export interface PluginApiShape {
   React?: React
   ReactDOM?: unknown
@@ -28,6 +41,13 @@ export interface PluginApiShape {
       Link?: unknown
     }
   }
+  utils?: {
+    NavUtils?: NavUtilsShape
+  }
+}
+
+export function navUtils(): NavUtilsShape | null {
+  return pluginApi()?.utils?.NavUtils ?? null
 }
 
 export function pluginApi(): PluginApiShape | null {
@@ -97,4 +117,23 @@ const UPDATE_FAVORITE = `
 
 export async function setFavorite(id: string, favorite: boolean): Promise<void> {
   await gql(UPDATE_FAVORITE, { input: { id, favorite } })
+}
+
+/* `configuration.ui` is a Map! scalar in Stash's schema, so it cannot be
+   subselected: the whole blob comes back and the caller reads one field out
+   of it. The same query and the same reasoning as refract.js's
+   refractFetchRatingSystem, which reads the type off it; this reads the
+   precision, which refract.js has never needed and therefore never
+   published. Read-only, once per page. */
+interface UIConfigResponse {
+  configuration?: {
+    ui?: {
+      ratingSystemOptions?: { type?: string; starPrecision?: string }
+    }
+  }
+}
+
+export async function readStarPrecision(): Promise<string | null> {
+  const data = await gql<UIConfigResponse>('query { configuration { ui } }')
+  return data.configuration?.ui?.ratingSystemOptions?.starPrecision ?? null
 }

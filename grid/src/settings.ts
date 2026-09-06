@@ -14,6 +14,101 @@
 
 export const ENABLE_KEY = 'refract.webglPerformerGrid'
 
+/* The card customiser's front-pill slot list. refract.js reads this key
+   straight out of localStorage (`frontPillsPref`) and turns it into DOM,
+   with no body class for anyone else to read, so there is no class for the
+   grid to follow the way it follows every other element switch. Reading the
+   key here is therefore not a second reader of a published fact; it is the
+   only reader this surface can have short of refract.js publishing a class.
+   The parse is deliberately refract.js's own, character for character: an
+   unknown key is dropped, a repeat is dropped, and the list is capped at six
+   slots, because seven pills wrap to a second row and the strip stops
+   reading as a strip. */
+export const PILLS_KEY = 'refract.pcPills'
+export const PILLS_MAX = 6
+
+export type PillKey =
+  | 'rating'
+  | 'age'
+  | 'o'
+  | 'scenes'
+  | 'height'
+  | 'career'
+  | 'measure'
+  | 'weight'
+  | 'images'
+  | 'galleries'
+  | 'groups'
+  | 'tags'
+
+/* Same catalogue, same labels, same order as refract.js's FRONT_STATS.
+   "Stats" rather than "Measurements" because the longer word does not fit a
+   pill; refract.js says the same thing beside its own row. */
+export const PILL_CATALOGUE: { key: PillKey; label: string }[] = [
+  { key: 'rating', label: 'Rating' },
+  { key: 'age', label: 'Age' },
+  { key: 'o', label: 'O Count' },
+  { key: 'scenes', label: 'Scenes' },
+  { key: 'height', label: 'Height' },
+  { key: 'career', label: 'Career' },
+  { key: 'measure', label: 'Stats' },
+  { key: 'weight', label: 'Weight' },
+  { key: 'images', label: 'Images' },
+  { key: 'galleries', label: 'Galleries' },
+  { key: 'groups', label: 'Groups' },
+  { key: 'tags', label: 'Tags' },
+]
+
+export const PILLS_DEFAULT: PillKey[] = ['rating', 'age', 'o', 'scenes']
+
+function isPillKey(k: string): k is PillKey {
+  return PILL_CATALOGUE.some((d) => d.key === k)
+}
+
+export function readPills(): PillKey[] {
+  let raw: string | null = null
+  try {
+    raw = localStorage.getItem(PILLS_KEY)
+  } catch {
+    raw = null
+  }
+  if (raw == null) return PILLS_DEFAULT.slice()
+  const out: PillKey[] = []
+  for (const part of String(raw).split(',')) {
+    const k = part.trim()
+    if (k && isPillKey(k) && out.indexOf(k) === -1) out.push(k)
+  }
+  return out.slice(0, PILLS_MAX)
+}
+
+/* Stash's star precision, which decides the number the rating pill shows.
+
+   refract.js publishes the rating system TYPE as a body class and stops
+   there, because that is all its own card needed: it reads the value off
+   Stash's rendered banner and never has to know how Stash quantised it. The
+   canvas has no banner to read, so it has to quantise the same way, and the
+   quantisation depends on the precision. `refractFetchRatingSystem` says why
+   the banner cannot answer this: star half, quarter and tenth all write the
+   same class decimal mode does.
+
+   One guarded read of `configuration { ui }`, at registration, cached for
+   the life of the page. Stash's own default when the key has never been set
+   is full precision (utils/rating.ts), which is what this starts on, and the
+   config poll rebakes if the answer turns out to be something else. */
+export type StarPrecision = 'full' | 'half' | 'quarter' | 'tenth'
+
+let starPrecision: StarPrecision = 'full'
+
+export function ratingPrecision(): StarPrecision {
+  return starPrecision
+}
+
+export function setRatingPrecision(v: unknown): void {
+  if (v === 'full' || v === 'half' || v === 'quarter' || v === 'tenth') {
+    starPrecision = v
+  }
+}
+
 function bodyHas(cls: string): boolean {
   try {
     return !!document.body && document.body.classList.contains(cls)
@@ -39,11 +134,15 @@ export interface CardConfig {
   lite: boolean
   reducedMotion: boolean
   ratingStars: boolean
+  /** Stash's star precision, which decides how a rating is quantised */
+  starPrecision: StarPrecision
   countryFlag: boolean
   hideName: boolean
   hideCountry: boolean
   hideStats: boolean
   hideTier: boolean
+  /** the customiser's front-pill slot list, in the order it asks for */
+  pills: PillKey[]
   /** Ascension's rank badge and score; this grid draws neither */
   ascension: boolean
 }
@@ -62,11 +161,13 @@ export function readCardConfig(): CardConfig {
     lite: bodyHas('refract-lite'),
     reducedMotion: reduced,
     ratingStars: bodyHas('refract-rating-system-stars'),
+    starPrecision: starPrecision,
     countryFlag: bodyHas('refract-pc-country-flag'),
     hideName: bodyHas('refract-pc-hide-name'),
     hideCountry: bodyHas('refract-pc-hide-country'),
     hideStats: bodyHas('refract-pc-hide-stats'),
     hideTier: bodyHas('refract-pc-hide-tier'),
+    pills: readPills(),
     ascension: !!document.querySelector('.hon-battle-rank-badge'),
   }
 }
@@ -106,5 +207,10 @@ export function configSignature(cfg: CardConfig): string {
     cfg.hideCountry ? 'C' : '-',
     cfg.hideStats ? 'S' : '-',
     cfg.hideTier ? 'T' : '-',
-  ].join('')
+  ]
+    .join('')
+    /* Appended, never inserted: the nine leading positions are quoted in
+       three build logs and a review, so a reader comparing signatures
+       across those documents still can. */
+    .concat('|', cfg.starPrecision[0], '|', cfg.pills.join(','))
 }
