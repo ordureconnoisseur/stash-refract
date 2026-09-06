@@ -1089,8 +1089,13 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12 > h6:first-child {
    - Before JS lift: it sits before .scene-performers (caught by :has(+))
    - After JS lift: .scene-performers is gone; the h6 becomes the last
      child of .col-12 (caught by :last-child). */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12 > h6:has(+ .scene-performers),
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12 > h6:last-child {
+/* `:not(.scene-details *)` because the metadata strip is also a
+   `.col-12` full of `h6`s, so `:last-child` was silently eating its last
+   row: Updated At on a scene with no code or director, Director on one
+   with both. Invisible while the whole strip was hidden, and the first
+   thing measured after it came back. */
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12:not(.scene-details) > h6:has(+ .scene-performers),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12:not(.scene-details) > h6:last-child {
     display: none !important;
 }
 
