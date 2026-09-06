@@ -527,3 +527,44 @@ follow-up should take them:
    on this branch and has not been deployed. Everything measured here was
    driven by writing `refract.webglPerformerGrid` into localStorage directly,
    which is exactly what the switch does.
+
+---
+
+## The favourite path, and the bug only a real click could find
+
+Everything above was measured before the favourite button had ever actually
+been pressed. Pressed, it did nothing: no mutation left the page, the heart
+did not change, the label did not change, and nothing appeared anywhere a
+user would look.
+
+```
+Uncaught TypeError: Cannot assign to read only property 'favorite'
+of object '#<Object>'
+```
+
+Stash's performers come out of Apollo's cache and the cache FREEZES them.
+The optimistic update was written as `p.favorite = next`, straight onto the
+prop, which threw and took the handler down before the mutation was sent.
+The POC had exactly this line and it was correct there, because the POC owned
+its own array from its own query. Inside Stash the prop is not ours to write.
+
+The favourite state is now the grid's own, in a map keyed by performer id: it
+survives virtualisation and paging, and an entry is dropped as soon as the
+prop catches up with it, so a change made elsewhere in Stash wins.
+
+Exercised behind a write guard installed as a probe prescript, which answers
+any GraphQL body naming `performerUpdate` locally and never lets it reach
+Stash. Three clicks on three cards:
+
+| | before | after |
+|---|---|---|
+| `aria-pressed` | false, false, false | true, true, true |
+| `aria-label` | "Add 1cunningkitten to favourites" | "Remove 1cunningkitten from favourites" |
+| mutations captured by the guard | none | `{1691, true}`, `{1310, true}`, `{201, true}` |
+| mutations that reached Stash | none | **none** |
+
+No real performer's favourite was changed at any point in this lane.
+
+The canvas side is in `shots/phase2-favourite.png`: the heart emblem hides
+itself and the twinkling vignette comes up around the card edges, which is
+what the theme does.

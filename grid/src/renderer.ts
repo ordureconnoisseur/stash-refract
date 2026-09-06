@@ -190,8 +190,14 @@ export class GridRenderer {
     this.world.y = -y
   }
 
-  createCard(p: CardSubject, x: number, y: number, selected: boolean): CardHandle {
-    return new CardHandle(this, p, x, y, this.cardW, this.cardH, selected)
+  createCard(
+    p: CardSubject,
+    x: number,
+    y: number,
+    selected: boolean,
+    favourite: boolean,
+  ): CardHandle {
+    return new CardHandle(this, p, x, y, this.cardW, this.cardH, selected, favourite)
   }
 
   /* ── budgeted pipeline ────────────────────────────────────────────── */
@@ -489,6 +495,12 @@ export class CardHandle {
   private dead = false
   private hovered = false
   private selected: boolean
+  /* The favourite state is OURS, never the prop's. Stash's performers come
+     out of Apollo's cache and the cache freezes them: `p.favorite = next`
+     threw "Cannot assign to read only property 'favorite'" on the first real
+     click, which killed the handler before the mutation was ever sent. The
+     heart looked inert and nothing was logged anywhere the user would see. */
+  private fav: boolean
   private phase: number
   private cx: number
   private cy: number
@@ -503,12 +515,14 @@ export class CardHandle {
     w: number,
     h: number,
     selected: boolean,
+    favourite: boolean,
   ) {
     this.r = r
     this.p = p
     this.w = w
     this.h = h
     this.selected = selected
+    this.fav = favourite
     this.tier = r.cfg.tiers ? tierOf(p.rating100) : null
     /* a stable per-card phase, so breathing is not synchronised across the
        grid the way a shared clock would make it */
@@ -543,7 +557,7 @@ export class CardHandle {
     /* 16_playing_card.css z-order: the heart emblem sits under the plate
        text, the twinkles over both, the ribbon on top striking through the
        heart. */
-    const heart = new Sprite(p.favorite ? r.heartOn : r.heartOff)
+    const heart = new Sprite(favourite ? r.heartOn : r.heartOff)
     heart.anchor.set(0.5)
     heart.position.set(w - HEART_RIGHT, HEART_TOP)
     heart.setSize(HEART_SIZE, HEART_SIZE)
@@ -554,7 +568,7 @@ export class CardHandle {
     this.plate.visible = false
     this.container.addChild(this.plate)
 
-    this.ensureParticles(!!p.favorite)
+    this.ensureParticles(favourite)
 
     const overlay = new Sprite(
       this.tier ? (r.texFor('overlay', this.tier) ?? r.plainTex('frame')) : r.plainTex('frame'),
@@ -624,8 +638,8 @@ export class CardHandle {
   /* refract hides the heart on a favourited card (the twinkle ring IS the
      indicator) and brings it back on hover, so unfavouriting stays possible. */
   private syncHeart(): void {
-    this.heart.texture = this.p.favorite ? this.r.heartOn : this.r.heartOff
-    this.heart.visible = !this.p.favorite || this.hovered
+    this.heart.texture = this.fav ? this.r.heartOn : this.r.heartOff
+    this.heart.visible = !this.fav || this.hovered
   }
 
   /* 6.19: the checkbox is invisible until the card is hovered or checked,
@@ -688,7 +702,7 @@ export class CardHandle {
 
   setFav(on: boolean): void {
     if (this.dead) return
-    this.p.favorite = on
+    this.fav = on
     this.ensureParticles(on)
     this.syncHeart()
   }

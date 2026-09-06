@@ -56,6 +56,11 @@ export class GridController {
 
   private layout: GridLayout | null = null
   private live = new Map<number, LiveCard>()
+  /* Our own favourite state, because the prop's is frozen by Apollo's cache
+     and cannot be written to. Keyed by performer id so it survives
+     virtualisation and paging; an entry is dropped once the prop catches up
+     with it, which is how a change made somewhere else in Stash wins. */
+  private favOverride = new Map<string, boolean>()
   private anchorTop = 0
   private viewH = 0
   private canvasTop = -1
@@ -113,6 +118,9 @@ export class GridController {
 
   setPerformers(performers: CardSubject[]): void {
     this.performers = performers
+    for (const p of performers) {
+      if (this.favOverride.get(p.id) === !!p.favorite) this.favOverride.delete(p.id)
+    }
     this.rebuild()
     /* Textures for performers who left the page have no live card holding a
        reference any more, so their GPU memory goes back now rather than
@@ -183,6 +191,11 @@ export class GridController {
     this.clearCards()
     this.refreshAnchor()
     this.canvasTop = -1
+  }
+
+  private favourite(p: CardSubject): boolean {
+    const over = this.favOverride.get(p.id)
+    return over === undefined ? !!p.favorite : over
   }
 
   private clearCards(): void {
@@ -279,7 +292,8 @@ export class GridController {
     const x = layout.originX + col * layout.pitchX
     const y = layout.originY + row * layout.pitchY
     const isSel = this.selected.has(p.id)
-    const handle = this.renderer.createCard(p, x, y, isSel)
+    const isFav = this.favourite(p)
+    const handle = this.renderer.createCard(p, x, y, isSel, isFav)
 
     /* A real anchor, so the browser gives us the whole of its behaviour:
        middle-click, ctrl-click, copy link address, the status bar, and a
@@ -330,11 +344,10 @@ export class GridController {
     const fav = document.createElement('button')
     fav.type = 'button'
     fav.className = 'refract-grid-fav'
-    fav.setAttribute(
-      'aria-label',
-      (p.favorite ? 'Remove ' : 'Add ') + p.name + (p.favorite ? ' from' : ' to') + ' favourites',
-    )
-    fav.setAttribute('aria-pressed', p.favorite ? 'true' : 'false')
+    const label = (on: boolean): string =>
+      on ? 'Remove ' + p.name + ' from favourites' : 'Add ' + p.name + ' to favourites'
+    fav.setAttribute('aria-label', label(isFav))
+    fav.setAttribute('aria-pressed', isFav ? 'true' : 'false')
     fav.style.width = zone + 'px'
     fav.style.height = zone + 'px'
     fav.style.left = x + layout.cardW - HEART_RIGHT - zone / 2 + 'px'
@@ -344,15 +357,16 @@ export class GridController {
     fav.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
-      const next = !p.favorite
-      p.favorite = next
-      handle.setFav(next)
-      fav.setAttribute('aria-pressed', next ? 'true' : 'false')
-      setFavorite(p.id, next).catch(() => {
-        p.favorite = !next
-        handle.setFav(!next)
-        fav.setAttribute('aria-pressed', !next ? 'true' : 'false')
-      })
+      const next = !this.favourite(p)
+      const apply = (on: boolean): void => {
+        this.favOverride.set(p.id, on)
+        handle.setFav(on)
+        fav.setAttribute('aria-pressed', on ? 'true' : 'false')
+        fav.setAttribute('aria-label', label(on))
+      }
+      apply(next)
+      /* Optimistic, and it puts itself back if the server refuses. */
+      setFavorite(p.id, next).catch(() => apply(!next))
     })
     this.hits.appendChild(hit)
     this.hits.appendChild(fav)
