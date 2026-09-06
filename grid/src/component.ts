@@ -41,10 +41,10 @@ export const PerformerGrid: FC<GridProps> = (props) => {
     const root = rootRef.current
     if (!root) return
     const ctrl = new GridController(root, {
-      navigate: (id) => {
+      navigate: (path) => {
         const h = historyRef.current
-        if (h && typeof h.push === 'function') h.push('/performers/' + id)
-        else window.location.assign('/performers/' + id)
+        if (h && typeof h.push === 'function') h.push(path)
+        else window.location.assign(path)
       },
       select: (id, selected, shiftKey) => {
         propsRef.current.onSelectChange?.(id, selected, shiftKey)

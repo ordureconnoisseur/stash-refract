@@ -44,6 +44,8 @@ export function calculateCardWidth(containerWidth: number, preferredWidth: numbe
 export interface GridLayout {
   cols: number
   rows: number
+  /** how many cards the layout was computed for; the last row may be short */
+  count: number
   cardW: number
   cardH: number
   /** distance between one card's left edge and the next one's */
@@ -52,6 +54,8 @@ export interface GridLayout {
   /** first card's left and top edge, in the root's padding-box coordinates */
   originX: number
   originY: number
+  /** centre of the content box, from which a short row is centred */
+  centreX: number
   /** the root's full height, which is what we set on it */
   totalH: number
   /** padding-box width of the root */
@@ -114,12 +118,14 @@ export function computeLayout(root: HTMLElement, count: number, zoomIndex: numbe
     return {
       cols,
       rows,
+      count,
       cardW,
       cardH,
       pitchX,
       pitchY,
       originX,
       originY,
+      centreX: padL + contentW / 2,
       totalH: padT + contentH + padB,
       boxW,
       mode: 'grid',
@@ -136,27 +142,59 @@ export function computeLayout(root: HTMLElement, count: number, zoomIndex: numbe
   /* justify-content: center, with each card carrying a 5px margin. The slack
      is exactly CONTAINER_PADDING by construction, but derive it anyway so a
      future zoom table cannot silently move the first column. */
-  originX = padL + (contentW - cols * pitchX) / 2 + CARD_MARGIN / 2
+  const centreX = padL + contentW / 2
+  originX = centreX - (cols * pitchX) / 2 + CARD_MARGIN / 2
   originY = padT + CARD_MARGIN / 2
   const rows = Math.max(1, Math.ceil(count / cols))
   contentH = rows * pitchY
   return {
     cols,
     rows,
+    count,
     cardW,
     cardH,
     pitchX,
     pitchY,
     originX,
     originY,
+    centreX,
     totalH: padT + contentH + padB,
     boxW,
     mode: 'flex',
   }
 }
 
+/* Where one card goes.
+
+   THE LAST ROW IS CENTRED. Stash's container is a flex row with
+   `justify-content: center`, and flex centres EVERY line, not just the full
+   ones, so a page whose count is not a multiple of the column count has its
+   final line pushed right by half the missing cards' pitch. The layout
+   centred the full column set once and left every short line hard against
+   the left edge: measured at 1440 against the DOM grid, one search result sat
+   at x 17 where Stash puts it at 583.4, 566 pixels out.
+
+   The maths is the same expression the full row already used, with the row's
+   own card count in place of `cols`: from the content box's centre, back off
+   half the row's pitch, then add the card's own 5px margin. Checked against
+   the DOM at 1, 3 and 9 results: 583.38 against 583.4, then 300.19 / 583.38 /
+   866.57 against 300.2 / 583.4 / 866.6, then 158.60 against 158.6.
+
+   A CSS grid does not do this: its last row sits in its own tracks, left
+   aligned, which is what the mobile layout wants and already had. So the
+   centring is flex-only, and `mode` is the switch.
+
+   The entity grids carry a copy of this layout module and the same fault;
+   both are meant to read the same here. */
+export function rowOriginX(l: GridLayout, row: number): number {
+  if (l.mode !== 'flex') return l.originX
+  const inRow = Math.max(1, Math.min(l.cols, l.count - row * l.cols))
+  if (inRow >= l.cols) return l.originX
+  return l.centreX - (inRow * l.pitchX) / 2 + CARD_MARGIN / 2
+}
+
 export function cellRect(l: GridLayout, i: number): { x: number; y: number } {
   const row = Math.floor(i / l.cols)
   const col = i % l.cols
-  return { x: l.originX + col * l.pitchX, y: l.originY + row * l.pitchY }
+  return { x: rowOriginX(l, row) + col * l.pitchX, y: l.originY + row * l.pitchY }
 }

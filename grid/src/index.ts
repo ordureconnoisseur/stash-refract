@@ -1,7 +1,13 @@
 import './style.css'
 import type { FC, ReactElement } from 'react'
-import { react, whenReady } from './pluginApi'
-import { gridEnabled, knownGaps, readCardConfig, unsupportedReason } from './settings'
+import { react, readStarPrecision, whenReady } from './pluginApi'
+import {
+  gridEnabled,
+  knownGaps,
+  readCardConfig,
+  setRatingPrecision,
+  unsupportedReason,
+} from './settings'
 import { PerformerGrid } from './component'
 import type { CardSubject } from './renderer'
 
@@ -77,6 +83,18 @@ export function register(): void {
       log('no WebGL context available; the native grid is unchanged')
       return
     }
+
+    /* Asked for here rather than at the first bake, so the answer is
+       usually in hand before a card is drawn. It is not awaited: the config
+       poll compares a signature that carries the precision, so a late answer
+       rebakes within 250ms rather than leaving a wrong number on screen.
+       A failure leaves Stash's own default, which is what a fresh install
+       has. */
+    void readStarPrecision()
+      .then((p) => setRatingPrecision(p))
+      .catch(() => {
+        log('could not read the rating precision; assuming full stars')
+      })
 
     const R = react()
 
