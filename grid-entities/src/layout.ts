@@ -65,6 +65,18 @@ export interface GridLayout {
   boxW: number
   mode: 'flex' | 'grid'
   gapY: number
+  /** How many items the layout was built for, so a short final line can be
+      recognised without asking the caller. */
+  count: number
+  /** The row's own left edge as a function of how many cards are in it.
+      Stash's container is `justify-content: center` and a flex container
+      re-centres EVERY line, the last one included; this used to centre a
+      full row and place every card at `originX + col * pitchX`, so a short
+      final line stayed hard left. Measured on /tags?q=creampie at 1440,
+      17 results in 5 columns: the DOM's first card of the last row sat at
+      x=441.8 and the canvas's at x=17, and on /groups, which holds one group
+      on this library, the only card on the page was 590px out. */
+  rowOriginX: (itemsInRow: number) => number
 }
 
 function numeric(v: string): number {
@@ -176,6 +188,17 @@ export function computeLayout(input: LayoutInput): GridLayout {
   const contentH = rows > 0 ? rowTops[rows - 1] + rowHeights[rows - 1] - originY : 0
   const totalH = padT + (isGrid ? contentH : CARD_MARGIN / 2 + contentH + CARD_MARGIN / 2) + padB
 
+  /* A CSS grid does NOT re-centre a short last line: its items stay in their
+     tracks, and Refract's mobile rule is a two-column grid. So the
+     re-centring is the flex container's alone, which is what the DOM does at
+     both widths. */
+  const rowOriginX = isGrid
+    ? (): number => originX
+    : (itemsInRow: number): number => {
+        const k = Math.max(1, Math.min(cols, itemsInRow))
+        return padL + (contentW - k * pitchX) / 2 + CARD_MARGIN / 2
+      }
+
   return {
     cols,
     cardW,
@@ -190,6 +213,8 @@ export function computeLayout(input: LayoutInput): GridLayout {
     boxW,
     mode: isGrid ? 'grid' : 'flex',
     gapY,
+    count,
+    rowOriginX,
   }
 }
 
@@ -199,8 +224,9 @@ export function cellRect(
 ): { x: number; y: number; w: number; h: number } {
   const row = Math.floor(i / l.cols)
   const col = i % l.cols
+  const inRow = Math.min(l.cols, l.count - row * l.cols)
   return {
-    x: l.originX + col * l.pitchX,
+    x: l.rowOriginX(inRow) + col * l.pitchX,
     y: l.rowTops[row] ?? 0,
     w: l.cardW,
     h: l.rowHeights[row] ?? 0,

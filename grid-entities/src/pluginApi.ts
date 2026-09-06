@@ -20,6 +20,11 @@ interface RouterHistory {
   push: (path: string) => void
 }
 
+export interface IntlShape {
+  formatMessage: (d: { id: string }, v?: Record<string, unknown>) => string
+  formatPlural: (n: number) => string
+}
+
 export interface PluginApiShape {
   React?: React
   ReactDOM?: unknown
@@ -29,6 +34,18 @@ export interface PluginApiShape {
       useHistory?: () => RouterHistory
       Link?: unknown
     }
+    /* react-intl, the same instance Stash formats its own tooltips through,
+       so a count chip's label is the user's language and the plural rule is
+       Stash's rather than a table written here. */
+    Intl?: {
+      useIntl?: () => IntlShape
+    }
+  }
+  utils?: {
+    /* Stash's own URL builder. The build log left the count row inert
+       rather than reimplement this scheme per type per count; it does not
+       have to be reimplemented, because Stash publishes it. */
+    NavUtils?: Record<string, (o: unknown) => string>
   }
 }
 
@@ -112,4 +129,38 @@ export async function setStudioFavorite(id: string, favorite: boolean): Promise<
 
 export async function setTagFavorite(id: string, favorite: boolean): Promise<void> {
   await gql(UPDATE_TAG_FAVORITE, { input: { id, favorite } })
+}
+
+let ratingOpts = { type: 'stars', starPrecision: 'full' }
+
+/** Stash's configured rating system, or its own defaults until the one read
+    at registration comes back. */
+export function ratingOptions(): { type: string; starPrecision: string } {
+  return ratingOpts
+}
+
+export async function loadRatingOptions(): Promise<void> {
+  ratingOpts = await readRatingOptions()
+}
+
+/* Stash's rating system, which decides what the banner says: five stars at
+   some precision, or a decimal out of ten. One read, at registration, of the
+   same UI config refract.js already fetches for its own body class. */
+export async function readRatingOptions(): Promise<{ type: string; starPrecision: string }> {
+  const fallback = { type: 'stars', starPrecision: 'full' }
+  try {
+    const data = await gql<{ configuration?: { ui?: Record<string, unknown> } }>(
+      '{ configuration { ui } }',
+    )
+    const ui = data.configuration?.ui
+    const o = (ui && (ui.ratingSystemOptions as Record<string, unknown> | undefined)) || null
+    if (!o) return fallback
+    return {
+      type: typeof o.type === 'string' ? o.type : fallback.type,
+      starPrecision:
+        typeof o.starPrecision === 'string' ? o.starPrecision : fallback.starPrecision,
+    }
+  } catch {
+    return fallback
+  }
 }

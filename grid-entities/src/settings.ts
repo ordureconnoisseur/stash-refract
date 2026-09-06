@@ -16,6 +16,8 @@
    the same canvas, the same layout maths, the same fallbacks; five switches
    would be five ways to describe one decision. */
 
+import { ratingOptions } from './pluginApi'
+
 export const ENABLE_KEY = 'refract.webglEntityGrids'
 
 function bodyHas(cls: string): boolean {
@@ -38,6 +40,12 @@ export interface CardConfig {
   light: boolean
   lite: boolean
   reducedMotion: boolean
+  /** Stash's configured rating system, which decides what the banner says.
+      It is in the signature because the one config read happens at
+      registration and can land after a grid has already baked a banner from
+      the defaults; a signature that carries it rebakes within one poll
+      instead of leaving a stale number on the card. */
+  ratingSig: string
 }
 
 export function readCardConfig(): CardConfig {
@@ -47,10 +55,12 @@ export function readCardConfig(): CardConfig {
   } catch {
     /* older engines: treat as no preference */
   }
+  const r = ratingOptions()
   return {
     light: bodyHas('refract-light'),
     lite: bodyHas('refract-lite'),
     reducedMotion: reduced,
+    ratingSig: r.type + '/' + r.starPrecision,
   }
 }
 
@@ -74,5 +84,11 @@ export function unsupportedReason(_cfg: CardConfig): string | null {
 /* A signature of everything the baked textures depend on. When it changes,
    every cached plate, frame and thumbnail is stale and the grid rebuilds. */
 export function configSignature(cfg: CardConfig, themeSig: string): string {
-  return [cfg.light ? 'L' : '-', cfg.lite ? 'l' : '-', cfg.reducedMotion ? 'm' : '-', themeSig].join('')
+  return [
+    cfg.light ? 'L' : '-',
+    cfg.lite ? 'l' : '-',
+    cfg.reducedMotion ? 'm' : '-',
+    cfg.ratingSig,
+    themeSig,
+  ].join('')
 }
