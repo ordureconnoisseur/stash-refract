@@ -137,6 +137,15 @@ Performer row spacing is unchanged between the folded and unfolded case:
 both scenes, folded or not, because the pane no longer overflows and the
 row keeps its bottom anchor.
 
+Opening the disclosure and closing it again, sampled at 0.4s, 1.3s and
+3.7s after the click (`df18133` adds the guard this found): lead row
+stays 32 chips, the pane scrolls 415px because the reader asked for
+every tag, and the performer row stays at y=295.4 through all five
+readings. Without the guard the settle would have read that intentional
+overflow as a fold that was too big and shrunk the lead row under the
+reader's hands, but only if they opened it inside the three-second
+window - which is why it needed measuring rather than reasoning about.
+
 ---
 
 ## 3. The performer page's card ignored the card customiser
