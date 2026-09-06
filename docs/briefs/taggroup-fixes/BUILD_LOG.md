@@ -138,6 +138,15 @@ The tag bundle's `warnOnce` also printed a trailing "undefined" on a call with
 no error, which the group bundle had already fixed; the same correction is
 here.
 
+Measured on the fixture with `TagPage` refused to the bundle for the run, so
+the override is registered and never called, exactly as on a released Stash:
+after three seconds on `/tags/3` the console carries one line and only one,
+`[refract-tag] TagPage not patchable on this Stash, so the theme's tag page is
+in use. The override point arrives upstream in 3050d900 (PR 6967) and is in no
+release up to v0.31.1. To look at the owned page here, set localStorage
+refract.tagPageDevMount to "1" and reload.` No trailing "undefined", and the
+theme's page renders underneath with zero `refract-tr-*` nodes.
+
 **T5. A URL at an empty tab left no active tab.** `css/18_entity_pages.css`,
 the zero-count hide, now carries `:not(.active)` on all three strips.
 Measured on `/tags/3/galleries`: three tabs, three visible, the active
