@@ -1,0 +1,131 @@
+# Owned-page lane template
+
+Every page that Refract renders itself is built the same way. This file is
+the shared brief; each lane's prompt names the page, the patch point, the
+folder, the dev plugin, the probe port and the surface-specific facts. Read
+this in full first, then `docs/briefs/owned-pages/PERFORMER_ROUTE_MAP.md`
+(the map for the first owned page) and `docs/briefs/owned-pages/BUILD_LOG.md`
+(what the first build measured and decided), then `pages/` (the reference
+implementation: vite.config, the React shims that read `window.PluginApi`,
+the readiness poll, the override registration, the setting read, the
+edit-mode delegation through `next`).
+
+## The mechanism
+
+Stash wraps its page components in `PatchComponent("<Name>", ...)` from
+v0.28.1. `PluginApi.patch.instead("<Name>", fn)` replaces the component:
+`fn(props, next)` receives the props Stash computed and a `next` that renders
+Stash's own component. Refract wraps registration in `refractPatchInstead`
+(refract.js) so an older server or a claimed patch point degrades to the
+theme's patched page. Verified patch points (grep `PatchComponent(` and
+`PatchContainerComponent(` under `stash-fork/ui/v2.5/src`): PerformerPage,
+ScenePage, ScenePage.Tabs, ScenePage.TabContent, StudioPage, TagPage,
+GroupPage, FrontPage, SceneList, SceneCardGrid, PerformerList,
+PerformerCardGrid, StudioList, StudioCardGrid, TagList, TagCardGrid,
+GroupList, GroupCardGrid, GalleryList, GalleryCardGrid, ImageList,
+ImageCardGrid, SceneMarkerList, ScenePlayer, Pagination, every card and its
+parts, the settings panels.
+
+## The rules that do not bend
+
+1. One React instance: never bundle React. `react` and `react-dom` resolve
+   to `window.PluginApi.React` and `window.PluginApi.ReactDOM` through the
+   shims in `pages/`; copy them. The bundle waits for `PluginApi` before it
+   registers (readiness poll, then the component registry poll: the registry
+   fills as Stash's lazy chunks load, so a capability check must retry for a
+   few seconds rather than answer "no" once).
+2. Your override function calls no hooks and returns ONE component type.
+   Never call `next()` inline (its hooks would run in your fiber and the
+   first mode flip throws "rendered more hooks"); render
+   `React.createElement(next, props)` as a child when you delegate.
+3. Stash's own components compose into your layout from
+   `PluginApi.components` (tab panels, cards, selects, the rating control,
+   the player). You do not reimplement edit forms, scrape dialogs, merge
+   modals, the player or the tagger; you delegate to `next` for edit mode the
+   way the performer page does (an effect fires the same keystroke Stash
+   listens for after Stash's page has mounted), and you document the
+   three-valued mode if the page has one.
+4. Data comes from the props Stash passes plus at most one guarded GraphQL
+   query for what the props lack, with a defined empty state. Never read the
+   DOM of Stash's page.
+5. Behind a setting `refract.own<Page>` (server UI config through
+   `configureUISetting`, mirrored to localStorage the way refract.js reads
+   every preference; copy `OWN_PERFORMER_PAGE_KEY`), default OFF, with a
+   switch "Owned <page> (preview)" in the Refract settings section beside the
+   owned performer page switch, and in `REFRACT_SYNC_KEYS`. Off, older than
+   0.28, claimed patch point, or the registry never filling means the theme's
+   page.
+6. The theme must step out of the way while your page is mounted: your
+   component sets a body class `refract-owned-<page>` and the theme's
+   injectors for that page early-return on it (see how `initPerformerHeader`
+   and friends check `body.refract-owned-performer`). Grep every refract.js
+   function that touches your page's DOM and gate each one.
+7. Design authority is `DESIGN_SYSTEM.md`. The owned page looks like the
+   theme's 1.24 page for that surface, which was built to that document, at
+   1440, 968, 807, 600 and 390, dark and light (section 5 body-class
+   contract), reduced motion respected, contrast sampled from rendered pixels.
+8. Nothing Stash shows on that page may disappear. Compare your element
+   inventory against Stash's stock page AND the theme's page
+   (`docs/briefs/regressions/HIDDEN_INVENTORY.md` lists what the theme hides
+   and why); anything you drop needs a switch defaulting to shown.
+
+## Isolation (six lanes run at once)
+
+- Your own worktree from `entity-pages` (currently d706b3f); never
+  `git checkout` or `git switch` elsewhere; never touch `main`.
+- Your own bundle folder named in your prompt (for example `pages-scene/`),
+  with its own Vite build, its own `dist/` committed, `node_modules`
+  gitignored, lockfile committed. Do not edit `pages/` or `grid/`; import from
+  them read-only if you need shared code, or copy.
+- Your own dev plugin folder `C:\Users\ethork\.stash\plugins\refract-<lane>-dev\`
+  with a manifest listing only your bundle. Never touch
+  `C:\Users\ethork\.stash\plugins\refract\` (the theme's deploy dir belongs to
+  the overseer) or another lane's dev folder. At release the overseer moves
+  your dist into the theme's manifest.
+- Your own probe port named in your prompt: copy `tools/measure/probe.js`
+  and `stamped.sh` into a scratch dir of yours, change 9223 to your port in
+  both, and run only through your copy. `PROBE_LANE=<lane>`. Kill only PIDs
+  your own run spawned.
+- The auth proxy on :9998 -> :9999 must be up (curl it; if down start
+  `tools/measure/authproxy.js` in the BACKGROUND with STASH_KEY from
+  `C:\Users\ethork\.claude\projects\C--Users-ethork\memory\reference_stash_api_keys.md`).
+- Every probe carries the write guard
+  `C:\Users\ethork\AppData\Local\Temp\claude\C--Users-ethork\968345e0-69a4-4b11-a193-918738370372\scratchpad\pre-guard.js`
+  (it swallows settings syncs and entity mutations over fetch AND XHR; copy
+  it into your scratch). Seed your setting flag explicitly in a prescript
+  for every run (`localStorage.setItem("refract.own<Page>", "1")` or `"0"`);
+  never rely on a "default" run, because probe browser profiles persist per
+  pid and carry values between runs. Verify after every run that the server
+  UI config holds neither your key nor anyone else's preview keys
+  (`{ configuration { ui } }`, the `refract` object); if you find one, say so
+  and remove it.
+- Do not write to the database except through the guard. No real
+  performerUpdate, sceneUpdate, tag or studio mutations. Real entities are
+  read only.
+
+## Measure (the gate)
+
+Against the theme's page for the same entity, setting off versus on, at the
+five widths and both modes: geometry of every major region within 2px,
+contrast from pixels at or above 4.5:1 on every text element, zero console
+errors, no horizontal overflow, React tree intact, the observer handler time
+and the style-recalc-x30 probe (see the performer build log for both), long
+tasks, node count. Record before and after side by side. Then the sparse
+case: the same page on an entity with no image, no rating, no relations.
+
+## Before each commit
+
+`node --check refract.js`, `bash tools/lint/run.sh refract.js` exit 0,
+`tsc --noEmit` clean in your folder, the Vite build clean, dist committed
+with its source. Small commits, plain words, NO Claude attribution of any
+kind, no em dashes, no emojis, sentence case in UI copy. Keep
+`docs/briefs/<lane>/BUILD_LOG.md` with the commit per phase, the numbers,
+screenshots under `docs/briefs/<lane>/shots/`, the decisions, and anything
+this template got wrong for your page.
+
+## Final message
+
+Per phase what shipped with hashes; the side-by-side measurements; the
+edit-mode decision; the element inventory diff against Stash's page and the
+theme's page; what is left; what needs the overseer (a shared-code change, a
+ruling); no em dashes, no emojis.
