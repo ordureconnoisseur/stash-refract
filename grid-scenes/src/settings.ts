@@ -1,0 +1,149 @@
+/* What the user has configured, read the way Refract itself reads it.
+
+   Two sources, deliberately, and for the same reason the performer grid has
+   two:
+
+   - The GRID'S OWN switch is a localStorage key, because that is the shape
+     every Refract preference has (refract.js mirrors the whole set to the
+     server UI config and back). The grid never writes it.
+   - Everything else is read off the BODY CLASS. Section 5 of the design
+     system makes the body class the contract, and refract.js owns the
+     storage-to-class mapping: the defaults, the retired keys, the count-pill
+     split migration, the side-class inversion fix, and the server pull that
+     lands after boot. Reading storage here would be a second reader of one
+     question, which 6.1 records as exactly how these drift apart. */
+
+export const ENABLE_KEY = 'refract.webglSceneGrid'
+
+function bodyHas(cls: string): boolean {
+  try {
+    return !!document.body && document.body.classList.contains(cls)
+  } catch {
+    return false
+  }
+}
+
+export function gridEnabled(): boolean {
+  try {
+    return localStorage.getItem(ENABLE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export type Side = 'left' | 'right' | 'bottom'
+
+export interface CardConfig {
+  /** `refract-minimal-cards`: the Refract scene card. Absent means Classic. */
+  minimal: boolean
+  /** Extravagant rating flourish: tier frames, glow, sheen, sparkles, ribbon */
+  tiers: boolean
+  light: boolean
+  lite: boolean
+  reducedMotion: boolean
+  /** Stash is set to STARS, so the rating banner is a star rather than a pill */
+  ratingStars: boolean
+
+  hideRating: boolean
+  ratingSide: Side
+  hideTier: boolean
+  tierSide: Side
+  hideStudio: boolean
+  studioSide: Side
+  studioText: boolean
+  hideDuration: boolean
+  hidePerformers: boolean
+  hideOCount: boolean
+  hideTagCount: boolean
+  hideTitle: boolean
+
+  /** the Advanced Rating plugin's card button; this grid draws neither it
+      nor its Favourite heart action */
+  advRating: boolean
+}
+
+export function readCardConfig(): CardConfig {
+  let reduced = false
+  try {
+    reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  } catch {
+    /* older engines: treat as no preference */
+  }
+  /* Only the NON-default side emits a class, and the rating banner's class
+     names the RIGHT while every other one names the left. refract.js's
+     applyCardSideClasses had that inverted once and put three elements in one
+     corner; the cure there was to key on the side the class NAMES, which is
+     what these three reads do. */
+  const studioSide: Side = bodyHas('refract-sc-studio-bottom')
+    ? 'bottom'
+    : bodyHas('refract-sc-studio-left')
+      ? 'left'
+      : 'right'
+  return {
+    minimal: bodyHas('refract-minimal-cards'),
+    tiers: bodyHas('refract-flourish-tiers'),
+    light: bodyHas('refract-light'),
+    lite: bodyHas('refract-lite'),
+    reducedMotion: reduced,
+    ratingStars: bodyHas('refract-rating-system-stars'),
+
+    hideRating: bodyHas('refract-sc-hide-rating'),
+    ratingSide: bodyHas('refract-sc-rating-right') ? 'right' : 'left',
+    hideTier: bodyHas('refract-sc-hide-tier'),
+    tierSide: bodyHas('refract-sc-tier-left') ? 'left' : 'right',
+    hideStudio: bodyHas('refract-sc-hide-studio'),
+    studioSide,
+    studioText: bodyHas('refract-sc-studio-text'),
+    hideDuration: bodyHas('refract-sc-hide-duration'),
+    hidePerformers: bodyHas('refract-sc-hide-performers'),
+    hideOCount: bodyHas('refract-sc-hide-ocount'),
+    hideTagCount: bodyHas('refract-sc-hide-tagcount'),
+    hideTitle: bodyHas('refract-sc-hide-title'),
+
+    advRating: !!document.querySelector('.adv-favourite-card-btn'),
+  }
+}
+
+/* Every reason the grid hands the page back to Stash's DOM cards. Each one is
+   a look the canvas would draw WRONG rather than merely differently, so the
+   honest answer is the native grid and not an approximation.
+
+   Returned as a string so the caller can log which one fired: a silent
+   fallback is indistinguishable from a broken registration. */
+export function unsupportedReason(cfg: CardConfig): string | null {
+  if (!cfg.minimal) return 'classic scene card layout'
+  if (cfg.light) return 'light mode'
+  return null
+}
+
+/* Elements the grid knows about but does not draw. Kept apart from the
+   fallback reasons because these are gaps in ONE card rather than a look the
+   canvas would get wrong, and the caller reports them rather than refusing. */
+export function knownGaps(cfg: CardConfig): string[] {
+  const out: string[] = []
+  if (cfg.advRating) out.push("the Advanced Rating plugin's favourite button")
+  return out
+}
+
+/* A signature of everything the baked textures depend on. When it changes,
+   every cached plate and tier texture is stale and the grid rebuilds. */
+export function configSignature(cfg: CardConfig): string {
+  return [
+    cfg.tiers ? 't' : '-',
+    cfg.lite ? 'l' : '-',
+    cfg.reducedMotion ? 'm' : '-',
+    cfg.ratingStars ? 's' : '-',
+    cfg.hideRating ? 'R' : '-',
+    cfg.ratingSide === 'right' ? 'r' : '-',
+    cfg.hideTier ? 'T' : '-',
+    cfg.tierSide === 'left' ? 'l' : '-',
+    cfg.hideStudio ? 'S' : '-',
+    cfg.studioSide[0],
+    cfg.studioText ? 'x' : '-',
+    cfg.hideDuration ? 'D' : '-',
+    cfg.hidePerformers ? 'P' : '-',
+    cfg.hideOCount ? 'O' : '-',
+    cfg.hideTagCount ? 'G' : '-',
+    cfg.hideTitle ? 'N' : '-',
+  ].join('')
+}

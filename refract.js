@@ -805,6 +805,10 @@
             var webglGridOn = webglGridState[0];
             var setWebglGridOn = webglGridState[1];
 
+            var webglSceneGridState = R.useState(isWebglSceneGrid());
+            var webglSceneGridOn = webglSceneGridState[0];
+            var setWebglSceneGridOn = webglSceneGridState[1];
+
 
             var pluginSortState = R.useState(isPluginSortDisabledBottom());
             var pluginSortDisabledBottomOn = pluginSortState[0];
@@ -1346,6 +1350,13 @@
                 try { localStorage.setItem(WEBGL_PERFORMER_GRID_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setWebglGridOn(next);
+            }
+
+            function toggleWebglSceneGrid() {
+                var next = !webglSceneGridOn;
+                try { localStorage.setItem(WEBGL_SCENE_GRID_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setWebglSceneGridOn(next);
             }
 
             function toggleCenterControlsHidden() {
@@ -2984,6 +2995,28 @@
                                 )
                             )
                         ),
+                        R.createElement("div", { className: "setting", id: "plugin-refract-webgl-scenegrid" },
+                            R.createElement("div", null,
+                                R.createElement("h3", null, "WebGL scene grid (preview)"),
+                                R.createElement("div", { className: "sub-heading" },
+                                    "Draw the scene list on one canvas instead of thousands of DOM nodes. Same cards, same toolbar, same filters, and one hover preview at a time instead of one video per visible card. Falls back to Stash's own grid on the Classic scene card, in light mode, and on a machine with no WebGL. Takes effect the next time a scene list renders.")
+                            ),
+                            R.createElement("div", { className: "refract-setting-control" },
+                                R.createElement("div", { className: "custom-control custom-switch" },
+                                    R.createElement("input", {
+                                        type: "checkbox",
+                                        className: "custom-control-input",
+                                        id: "refract-webgl-scenegrid-toggle",
+                                        checked: webglSceneGridOn,
+                                        onChange: toggleWebglSceneGrid
+                                    }),
+                                    R.createElement("label", {
+                                        className: "custom-control-label",
+                                        htmlFor: "refract-webgl-scenegrid-toggle"
+                                    })
+                                )
+                            )
+                        ),
                         R.createElement("div", { className: "setting", id: "plugin-refract-plugin-sort" },
                             R.createElement("div", null,
                                 R.createElement("h3", null, "Group by enabled state"),
@@ -3368,6 +3401,12 @@
        Opt-in, default off, and it falls back to Stash's grid whenever the
        card look is one the canvas does not draw. */
     var WEBGL_PERFORMER_GRID_KEY = "refract.webglPerformerGrid";
+    /* The WebGL scene grid, the same arrangement one patch point along:
+       Stash's `SceneCardGrid`, drawn by grid-scenes/dist/refract-scenegrid.js,
+       which reads this key off localStorage. refract.js owns the switch and
+       the server mirror only. Opt-in, default off, and it falls back to
+       Stash's grid whenever the card look is one the canvas does not draw. */
+    var WEBGL_SCENE_GRID_KEY = "refract.webglSceneGrid";
     /* Settings → Plugins list: float disabled plugins to the bottom (the
        pre-v1.15 behaviour) instead of one flat A→Z run. Opt-in; default off. */
     var PLUGIN_SORT_DISABLED_BOTTOM_KEY = "refract.pluginSortDisabledBottom";
@@ -4454,7 +4493,7 @@
         SHOW_FILTER_TAGS_KEY, DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
         HIDE_SCENE_META_KEY,
         OWN_PERFORMER_PAGE_KEY,
-        WEBGL_PERFORMER_GRID_KEY
+        WEBGL_PERFORMER_GRID_KEY, WEBGL_SCENE_GRID_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
     function isMobileOneCol() {
@@ -5023,6 +5062,16 @@
     function isWebglPerformerGrid() {
         try {
             return localStorage.getItem(WEBGL_PERFORMER_GRID_KEY) === "1";
+        } catch (e) { return false; }
+    }
+
+    /* WebGL scene grid. Same contract as the performer one above: no body
+       class, no apply step, nothing in refract.js reads it. The scene grid
+       bundle registers itself on Stash's `SceneCardGrid` patch point and
+       reads the key at render time. Defaults OFF. */
+    function isWebglSceneGrid() {
+        try {
+            return localStorage.getItem(WEBGL_SCENE_GRID_KEY) === "1";
         } catch (e) { return false; }
     }
 

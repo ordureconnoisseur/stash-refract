@@ -1,0 +1,91 @@
+/* The DOM half of the scene grid: interaction only.
+
+   Nothing in here paints. Every visible pixel of a card is on the canvas,
+   because a styled DOM layer over a scrolling canvas re-rasterises its
+   filters every frame and that is the whole cost the rebuild exists to
+   remove. What is left is a transparent rect per visible card, one per
+   performer circle and one per O-count pill, which is also what makes the
+   grid keyboard-reachable and screen-reader-legible. */
+
+/* The root keeps Stash's own `.row justify-content-center` classes so the
+   width, the negative gutter and Refract's mobile grid rule all still apply
+   and the layout maths can read them back. Both layers inside it are
+   absolutely positioned, so the row has no in-flow items and its computed
+   display, gap and padding stay the authentic ones. */
+.refract-scenegrid-root {
+  position: relative;
+  display: block;
+  contain: layout;
+}
+
+/* One viewport-sized surface, moved by a transform once per frame. `contain`
+   is deliberately NOT `paint` here: the Perfect tier's halo reaches 180px
+   past a card and the wrapper is grown sideways to let it. */
+.refract-scenegrid-canvas-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.refract-scenegrid-canvas {
+  display: block;
+  pointer-events: none;
+}
+
+.refract-scenegrid-hits {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.refract-scenegrid-hit {
+  position: absolute;
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  text-decoration: none;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 16px;
+}
+
+.refract-scenegrid-hit:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+/* The performer circles and the O pill are painted on the canvas; these are
+   only their hit targets, and they sit ABOVE the card's own rect in source
+   order so a click on a circle never reaches the card link. */
+.refract-scenegrid-perf,
+.refract-scenegrid-o {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.refract-scenegrid-perf {
+  border-radius: 50%;
+  text-decoration: none;
+}
+
+.refract-scenegrid-o {
+  border-radius: 9999px;
+}
+
+.refract-scenegrid-perf:focus-visible,
+.refract-scenegrid-o:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}

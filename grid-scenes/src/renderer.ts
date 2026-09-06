@@ -1,0 +1,1256 @@
+import { Application, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js'
+import {
+  AVATAR,
+  AVATAR_PAD,
+  MAX_AVATARS,
+  RADIUS,
+  avatarSlotX,
+  bakeAvatar,
+  bakePlate,
+  bakeStudio,
+  bakeStudioText,
+  plateGeometry,
+  readRem,
+  type PlateSubject,
+} from './plate'
+import type { CardConfig } from './settings'
+import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
+
+/* One WebGL canvas for every expensive visual.
+
+   Everything static is baked ONCE per tier (the breathing halo, the tinted
+   base, the sheen band, the sparkle field, the ribbon) with the 2D canvas,
+   whose `shadowBlur` gives the same soft halos as the theme's box-shadow
+   recipe, then reused as batched sprites. Per-frame work is alpha, one
+   texture-frame offset and two floats: zero filters, zero DOM writes. 7.2's
+   finding was that style recalculation, not paint, was the cost; a card that
+   is a sprite has no style to recalculate. */
+
+/* The measured reach of the widest halo in the ladder is the Perfect tier's
+   `0 0 180px` outer layer. A smaller pad would cut it off square. */
+export const GLOW_PAD = 150
+/* The glow is nothing but blur, so it does not need the device pixel ratio;
+   baking it at 1x is a four-fold saving on the largest texture in the set. */
+const GLOW_R2 = 1
+const R2 = 2
+const TAU = Math.PI * 2
+
+/* Pipeline budgets, the anti-jank knobs. Fetches in flight are capped and the
+   expensive per-card work is spread across frames rather than bursting when a
+   fast scroll's backlog of image loads resolves at once. Work for cards that
+   already scrolled away is skipped entirely. */
+const FETCH_MAX = 8
+const IMAGE_BAKES_PER_FRAME = 2
+const PLATE_BAKES_PER_FRAME = 3
+
+const RING_PHASES = 12
+
+/* The faces the card is drawn in. Both are already loaded by the theme, so
+   this resolves immediately in the normal case; the timeout is for the case
+   where the theme is not installed at all and the promise would never
+   settle. */
+async function loadFaces(): Promise<void> {
+  try {
+    if (!document.fonts) return
+    await Promise.race([
+      Promise.all([
+        document.fonts.load('700 13px "Albert Sans"'),
+        document.fonts.load('600 10px "Albert Sans"'),
+        document.fonts.load('900 14px "Albert Sans"'),
+      ]),
+      new Promise((r) => setTimeout(r, 1500)),
+    ])
+  } catch {
+    /* a missing face is a fallback face, not a failure */
+  }
+}
+
+export interface SceneFile {
+  path?: string
+  duration?: number | null
+  width?: number | null
+  height?: number | null
+}
+
+export interface CardSubject extends PlateSubject {
+  files?: SceneFile[] | null
+  paths?: { screenshot?: string | null; preview?: string | null } | null
+}
+
+interface ImageEntry {
+  tex: Texture
+  refs: number
+}
+
+type ImageKind = 'cover' | 'avatar' | 'studio'
+
+interface ImageWant {
+  kind: ImageKind
+  portrait: boolean
+  handles: Set<CardHandle>
+}
+
+export class GridRenderer {
+  app = new Application()
+  world = new Container()
+
+  private glowTex = new Map<string, Texture>()
+  private baseTex = new Map<string, Texture>()
+  private ribbonTex = new Map<string, Texture>()
+  private sheenSrc = new Map<string, Texture>()
+  private ringPhases = new Map<string, Texture[]>()
+  private sparkleTex!: Texture
+  private plainBase!: Texture
+  private plainFrame!: Texture
+  private tierFrame = new Map<string, Texture>()
+  private selectFrame!: Texture
+  private hoverFrame!: Texture
+
+  private images = new Map<string, ImageEntry>()
+  private plates = new Map<string, ImageEntry>()
+  private cacheMax = 150
+
+  private want = new Map<string, ImageWant>()
+  private fetchQ: string[] = []
+  private inflight = 0
+  private bakeQ: { src: string; img: HTMLImageElement }[] = []
+  private plateQ: CardHandle[] = []
+
+  cfg!: CardConfig
+  accent: RGB = [249, 115, 22]
+  accentBright: RGB = [255, 255, 255]
+  muted = 'rgba(255,255,255,0.62)'
+  cardW = 0
+  cardH = 0
+  private destroyed = false
+
+  async init(
+    canvasParent: HTMLElement,
+    cardW: number,
+    cardH: number,
+    viewW: number,
+    viewH: number,
+    cfg: CardConfig,
+  ): Promise<void> {
+    this.cardW = cardW
+    this.cardH = cardH
+    this.cfg = cfg
+    readRem()
+    this.readTokens()
+    await this.app.init({
+      width: Math.max(1, viewW),
+      height: Math.max(1, viewH),
+      backgroundAlpha: 0,
+      /* OFF, deliberately, and the performer grid paid for this finding: every
+         texture is pre-baked with the 2D canvas at 2x, so MSAA buys nothing,
+         and it costs something real. A full-card sprite is two triangles and
+         MSAA renders their shared edge, which put a faint dotted diagonal
+         corner to corner across every card in the grid. Visible in a
+         screenshot next to the DOM card, invisible in the source. */
+      antialias: false,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: true,
+      preference: 'webgl',
+    })
+    if (this.destroyed) {
+      this.app.destroy(true, { children: true, texture: true })
+      return
+    }
+    this.app.canvas.className = 'refract-scenegrid-canvas'
+    canvasParent.appendChild(this.app.canvas)
+    this.app.stage.addChild(this.world)
+    /* A plate baked before the face is resident bakes with the fallback and
+       stays that way, because it is a texture and not text: nothing re-lays it
+       out when the font arrives. One await, before the first bake. */
+    await loadFaces()
+    if (this.destroyed) {
+      this.app.destroy(true, { children: true, texture: true })
+      return
+    }
+    this.bakeAll()
+  }
+
+  private readTokens(): void {
+    this.accent = readAccent()
+    this.accentBright = readAccentBright()
+    try {
+      const m = getComputedStyle(document.body).getPropertyValue('--text-muted').trim()
+      if (m) this.muted = m
+    } catch {
+      /* keep the default */
+    }
+  }
+
+  /* How many tier halo textures exist. Zero in lite mode, zero with the
+     flourish set to Minimal, six otherwise: the one number that says which of
+     those three the grid is actually in. */
+  glowCount(): number {
+    return this.glowTex.size
+  }
+
+  /** How many card covers have reached a sprite. */
+  coversDrawn = 0
+
+  resizeView(w: number, h: number): void {
+    if (this.destroyed) return
+    this.app.renderer.resize(Math.max(1, w), Math.max(1, h))
+  }
+
+  setCardSize(cardW: number, cardH: number, cfg: CardConfig): void {
+    this.cardW = cardW
+    this.cardH = cardH
+    this.cfg = cfg
+    this.readTokens()
+    this.dropCaches()
+    this.dropStatics()
+    this.bakeAll()
+  }
+
+  /* The canvas surface is grown sideways so a halo that reaches past the
+     row's edge is not clipped square, and the wrapper is pulled left by the
+     same amount. The world is pushed back by it, so a sprite placed at the
+     layout's own x lands where the layout says. Without this every card sits
+     one bleed to the left of its own hit rect, which no numeric check of the
+     hit rects can see. */
+  setBleed(x: number): void {
+    this.world.x = x
+  }
+
+  setScroll(y: number): void {
+    this.world.y = -y
+  }
+
+  createCard(p: CardSubject, x: number, y: number, selected: boolean): CardHandle {
+    return new CardHandle(this, p, x, y, this.cardW, this.cardH, selected)
+  }
+
+  /* ── budgeted pipeline ────────────────────────────────────────────── */
+
+  requestImage(src: string, kind: ImageKind, portrait: boolean, handle: CardHandle): void {
+    const key = kind + '|' + src + (portrait ? '|p' : '')
+    const hit = this.images.get(key)
+    if (hit) {
+      hit.refs++
+      this.images.delete(key)
+      this.images.set(key, hit) /* LRU touch */
+      handle.receiveImage(key, hit.tex)
+      return
+    }
+    let w = this.want.get(key)
+    if (!w) {
+      w = { kind, portrait, handles: new Set() }
+      this.want.set(key, w)
+      this.fetchQ.push(key)
+    }
+    w.handles.add(handle)
+  }
+
+  cancelImage(key: string, handle: CardHandle): void {
+    this.want.get(key)?.handles.delete(handle)
+  }
+
+  releaseImage(key: string): void {
+    const e = this.images.get(key)
+    if (e) e.refs--
+  }
+
+  requestPlate(handle: CardHandle): void {
+    const key = handle.plateKey()
+    const hit = this.plates.get(key)
+    if (hit) {
+      hit.refs++
+      this.plates.delete(key)
+      this.plates.set(key, hit)
+      handle.receivePlate(hit.tex)
+      return
+    }
+    this.plateQ.push(handle)
+  }
+
+  releasePlate(key: string): void {
+    const e = this.plates.get(key)
+    if (e) e.refs--
+  }
+
+  /* Called once per frame by the controller's ticker, so the budget is per
+     frame rather than per scroll event. */
+  pump(): void {
+    if (this.destroyed) return
+
+    while (this.inflight < FETCH_MAX && this.fetchQ.length) {
+      const key = this.fetchQ.shift()!
+      const w = this.want.get(key)
+      if (!w || w.handles.size === 0) {
+        this.want.delete(key)
+        continue
+      }
+      this.inflight++
+      /* A plain Image, not Pixi's loader. Stash's image URLs carry no
+         extension, so `Assets.load` needs `loadParser: 'loadTextures'` named
+         by hand; loading the image ourselves sidesteps that, decodes off the
+         main thread, and lets the whole cover-fit happen on a 2D canvas where
+         the rounding is a clip rather than a tessellated Pixi mask. */
+      const img = new Image()
+      img.decoding = 'async'
+      const done = (ok: boolean): void => {
+        this.inflight--
+        if (ok) this.bakeQ.push({ src: key, img })
+        else this.want.delete(key)
+      }
+      img.onload = () => done(true)
+      img.onerror = () => done(false)
+      img.src = key.slice(key.indexOf('|') + 1).replace(/\|p$/, '')
+    }
+
+    let n = 0
+    while (this.bakeQ.length && n < IMAGE_BAKES_PER_FRAME) {
+      const { src, img } = this.bakeQ.shift()!
+      const w = this.want.get(src)
+      this.want.delete(src)
+      if (!w || w.handles.size === 0) continue
+      n++
+      const tex =
+        w.kind === 'cover'
+          ? this.bakeCover(img, w.portrait)
+          : w.kind === 'avatar'
+            ? bakeAvatar(img, this.accent)
+            : bakeStudio(img, this.studioBoxW(), this.studioBoxH())
+      this.images.set(src, { tex, refs: w.handles.size })
+      for (const h of w.handles) h.receiveImage(src, tex)
+      this.evict(this.images)
+    }
+
+    let m = 0
+    while (this.plateQ.length && m < PLATE_BAKES_PER_FRAME) {
+      const handle = this.plateQ.shift()!
+      if (handle.isDead()) continue
+      m++
+      const key = handle.plateKey()
+      const existing = this.plates.get(key)
+      if (existing) {
+        existing.refs++
+        handle.receivePlate(existing.tex)
+        continue
+      }
+      const tex = handle.bakeOwnPlate()
+      this.plates.set(key, { tex, refs: 1 })
+      handle.receivePlate(tex)
+      this.evict(this.plates)
+    }
+  }
+
+  private evict(map: Map<string, ImageEntry>): void {
+    if (map.size <= this.cacheMax) return
+    for (const [k, e] of map) {
+      if (map.size <= this.cacheMax) break
+      if (e.refs <= 0) {
+        e.tex.destroy(true)
+        map.delete(k)
+      }
+    }
+  }
+
+  /* ── internals shared with CardHandle ─────────────────────────────── */
+
+  studioBoxW(): number {
+    return plateGeometry(this.cardW, this.cardH, this.cfg).studioW
+  }
+  studioBoxH(): number {
+    return plateGeometry(this.cardW, this.cardH, this.cfg).studioH
+  }
+
+  texFor(kind: 'glow' | 'base' | 'ribbon' | 'frame', tier: Tier): Texture | undefined {
+    if (kind === 'glow') return this.glowTex.get(tier.name)
+    if (kind === 'base') return this.baseTex.get(tier.name)
+    if (kind === 'frame') return this.tierFrame.get(tier.name)
+    return this.ribbonTex.get(tier.name)
+  }
+
+  sheenFor(tier: Tier): Texture | undefined {
+    return this.sheenSrc.get(tier.name)
+  }
+
+  sparkles(): Texture {
+    return this.sparkleTex
+  }
+
+  /* Twelve rotations of the conic ring, baked on first use. Legendary and
+     Perfect are the only tiers that carry one, so a library with none never
+     pays for them. Rotating one sprite would be wrong: the CSS rotates the
+     GRADIENT inside a fixed rounded-rectangle ring, not the ring. */
+  ringFor(tier: Tier): Texture[] | undefined {
+    if (!tier.ring) return undefined
+    let a = this.ringPhases.get(tier.name)
+    if (!a) {
+      a = []
+      for (let i = 0; i < RING_PHASES; i++) {
+        a.push(bakeRing(tier, this.cardW, this.cardH, (i / RING_PHASES) * TAU))
+      }
+      this.ringPhases.set(tier.name, a)
+    }
+    return a
+  }
+
+  plainTex(kind: 'base' | 'frame' | 'select' | 'hover'): Texture {
+    if (kind === 'base') return this.plainBase
+    if (kind === 'select') return this.selectFrame
+    if (kind === 'hover') return this.hoverFrame
+    return this.plainFrame
+  }
+
+  /* Cover-fit (contain for a portrait scene, which is what the theme does),
+     rounded, into ONE inner-box-sized render texture; the caller frees the
+     full-resolution source right after. */
+  private bakeCover(img: HTMLImageElement, portrait: boolean): Texture {
+    const w = this.cardW - 2
+    const h = this.cardH - 2
+    const res = Math.min(window.devicePixelRatio || 1, 2)
+    const cv = document.createElement('canvas')
+    cv.width = Math.max(1, Math.round(w * res))
+    cv.height = Math.max(1, Math.round(h * res))
+    const ctx = cv.getContext('2d')!
+    ctx.scale(res, res)
+    ctx.beginPath()
+    ctx.roundRect(0, 0, w, h, RADIUS)
+    ctx.clip()
+    const iw = img.naturalWidth || 1
+    const ih = img.naturalHeight || 1
+    const s = portrait ? Math.min(w / iw, h / ih) : Math.max(w / iw, h / ih)
+    ctx.drawImage(img, (w - iw * s) / 2, (h - ih * s) / 2, iw * s, ih * s)
+    this.coversDrawn++
+    return Texture.from(cv)
+  }
+
+  /* ── static bakes ─────────────────────────────────────────────────── */
+
+  private bakeAll(): void {
+    const w = this.cardW
+    const h = this.cardH
+    this.plainBase = bakePlainBase(w, h)
+    this.plainFrame = bakePlainFrame(w, h)
+    this.selectFrame = bakeSelectFrame(w, h, this.accent, this.accentBright)
+    this.hoverFrame = bakeHoverFrame(w, h, this.accentBright)
+    this.sparkleTex = bakeSparkles(w - 2, h - 2)
+    if (this.cfg.tiers) {
+      for (const t of ALL_TIERS) {
+        if (!this.cfg.lite) this.glowTex.set(t.name, bakeGlow(t, w, h))
+        this.baseTex.set(t.name, bakeBase(t, w, h))
+        this.tierFrame.set(t.name, bakeTierFrame(t, w, h))
+        if (!this.cfg.hideTier) this.ribbonTex.set(t.name, bakeRibbon(t, w, h, this.cfg))
+        if (t.sheenSec && !this.cfg.lite) this.sheenSrc.set(t.name, bakeSheen(t, w - 2, h - 2))
+      }
+    }
+    /* Texture memory scales with the square of the card, so the cache shrinks
+       as the cards grow. */
+    const f = w / 273
+    this.cacheMax = Math.max(48, Math.min(150, Math.round(150 / (f * f))))
+  }
+
+  private dropStatics(): void {
+    for (const m of [this.glowTex, this.baseTex, this.ribbonTex, this.sheenSrc, this.tierFrame]) {
+      for (const t of m.values()) t.destroy(true)
+      m.clear()
+    }
+    for (const a of this.ringPhases.values()) for (const t of a) t.destroy(true)
+    this.ringPhases.clear()
+    this.plainBase?.destroy(true)
+    this.plainFrame?.destroy(true)
+    this.selectFrame?.destroy(true)
+    this.hoverFrame?.destroy(true)
+    this.sparkleTex?.destroy(true)
+  }
+
+  private dropCaches(): void {
+    for (const e of this.images.values()) e.tex.destroy(true)
+    this.images.clear()
+    for (const e of this.plates.values()) e.tex.destroy(true)
+    this.plates.clear()
+    this.want.clear()
+    this.fetchQ = []
+    this.bakeQ = []
+    this.plateQ = []
+  }
+
+  /* Every scene that left the page gives its GPU memory back. Called when the
+     `scenes` prop changes: anything still referenced by a live card keeps its
+     refcount and survives. */
+  releaseUnreferenced(): void {
+    for (const [k, e] of this.images) {
+      if (e.refs <= 0) {
+        e.tex.destroy(true)
+        this.images.delete(k)
+      }
+    }
+    for (const [k, e] of this.plates) {
+      if (e.refs <= 0) {
+        e.tex.destroy(true)
+        this.plates.delete(k)
+      }
+    }
+  }
+
+  bakePlateFor(p: CardSubject, tier: Tier | null): Texture {
+    return bakePlate(
+      p,
+      this.cfg.tiers ? tier : null,
+      this.cfg,
+      this.accent,
+      this.accentBright,
+      this.muted,
+      this.cardW,
+      this.cardH,
+    )
+  }
+
+  destroy(): void {
+    if (this.destroyed) return
+    this.destroyed = true
+    this.dropCaches()
+    this.dropStatics()
+    try {
+      this.app.destroy(true, { children: true, texture: true })
+    } catch {
+      /* an application that never finished init has nothing to destroy */
+    }
+  }
+}
+
+/* ── per-card handle ──────────────────────────────────────────────────
+   Owns the sprite stack for one card and ALL of its animation. The DOM never
+   animates: the hit rects stay put and the canvas does the moving. */
+export class CardHandle {
+  container = new Container()
+  readonly tier: Tier | null
+  private r: GridRenderer
+  private p: CardSubject
+  private glow: Sprite | null = null
+  private cover: Sprite
+  private plate: Sprite
+  private studio: Sprite | null = null
+  private avatars: Sprite[] = []
+  private overlay: Sprite
+  private hoverRim: Sprite | null = null
+  private selection: Sprite | null = null
+  private sheen: Sprite | null = null
+  private sparkle: Sprite | null = null
+  private ring: Sprite | null = null
+  private ringTex: Texture[] | null = null
+  private acquired = new Set<string>()
+  private plateAcquired = false
+  private dead = false
+  private hovered = false
+  private selected: boolean
+  private phase: number
+  private cx: number
+  private cy: number
+  private w: number
+  private h: number
+
+  constructor(
+    r: GridRenderer,
+    p: CardSubject,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    selected: boolean,
+  ) {
+    this.r = r
+    this.p = p
+    this.w = w
+    this.h = h
+    this.selected = selected
+    this.tier = r.cfg.tiers ? tierOf(p.rating100) : null
+    /* a stable per-card phase, so breathing is not synchronised across the
+       grid the way a shared clock would make it */
+    this.phase = (((Number(p.id) || 0) % 97) / 97) * TAU
+    this.cx = x + w / 2
+    this.cy = y + h / 2
+    this.container.pivot.set(w / 2, h / 2)
+    this.container.position.set(this.cx, this.cy)
+
+    /* Lite mode kills glow halos outright (section 5). */
+    if (this.tier && !r.cfg.lite) {
+      const tex = r.texFor('glow', this.tier)
+      if (tex) {
+        const glow = new Sprite(tex)
+        glow.position.set(-GLOW_PAD, -GLOW_PAD)
+        glow.setSize(w + GLOW_PAD * 2, h + GLOW_PAD * 2)
+        this.container.addChild(glow)
+        this.glow = glow
+      }
+    }
+
+    const base = new Sprite(
+      this.tier ? (r.texFor('base', this.tier) ?? r.plainTex('base')) : r.plainTex('base'),
+    )
+    base.setSize(w, h)
+    this.container.addChild(base)
+
+    this.cover = new Sprite()
+    this.cover.position.set(1, 1)
+    this.cover.visible = false
+    this.container.addChild(this.cover)
+
+    /* Sheen and sparkles both live inside the card's rounded box, so they
+       share one mask rather than paying for two. */
+    if (this.tier && !r.cfg.lite && (this.tier.sheenSec || this.tier.sparkle)) {
+      const layer = new Container()
+      const mask = new Graphics().roundRect(1, 1, w - 2, h - 2, RADIUS).fill(0xffffff)
+      layer.addChild(mask)
+      layer.mask = mask
+      if (this.tier.sheenSec) {
+        const src = r.sheenFor(this.tier)
+        if (src) {
+          const tex = new Texture({
+            source: src.source,
+            frame: new Rectangle(0, 0, (w - 2) * R2, (h - 2) * R2),
+          })
+          const sp = new Sprite(tex)
+          sp.position.set(1, 1)
+          sp.setSize(w - 2, h - 2)
+          sp.alpha = 0
+          layer.addChild(sp)
+          this.sheen = sp
+        }
+      }
+      if (this.tier.sparkle) {
+        const sp = new Sprite(r.sparkles())
+        sp.anchor.set(0.5)
+        sp.position.set(w / 2, h / 2)
+        sp.setSize(w - 2, h - 2)
+        layer.addChild(sp)
+        this.sparkle = sp
+      }
+      this.container.addChild(layer)
+    }
+
+    this.plate = new Sprite()
+    this.plate.visible = false
+    this.container.addChild(this.plate)
+
+    /* The studio logo sits above the chin scrim, as it does in the DOM. In
+       text mode the studio's NAME goes in front of the title instead, which
+       the plate draws, so there is no sprite at all. */
+    if (!r.cfg.hideStudio && !r.cfg.studioText && p.studio) {
+      const g = plateGeometry(w, h, r.cfg)
+      const sp = new Sprite()
+      sp.position.set(g.studioX, g.studioY)
+      sp.alpha = 0.75
+      sp.visible = false
+      this.container.addChild(sp)
+      this.studio = sp
+      if (p.studio.image_path && !isDefaultImage(p.studio.image_path)) {
+        r.requestImage(p.studio.image_path, 'studio', false, this)
+      } else {
+        /* Stash's own StudioOverlay falls back to the name when the studio
+           has no picture or carries the default one. */
+        sp.texture = bakeStudioText(p.studio.name, g.studioW, g.studioH)
+        sp.setSize(g.studioW, g.studioH)
+        sp.visible = true
+      }
+    }
+
+    /* Performer circles, each its own sprite because each is a picture that
+       arrives on its own schedule. They overlap by 9px, first one flush. */
+    if (!r.cfg.hidePerformers && p.performers?.length) {
+      const g = plateGeometry(w, h, r.cfg)
+      const shown = p.performers.slice(0, MAX_AVATARS)
+      for (let i = 0; i < shown.length; i++) {
+        const sp = new Sprite()
+        sp.position.set(avatarSlotX(g, i) - AVATAR_PAD, g.avatarY - AVATAR_PAD)
+        sp.visible = false
+        this.container.addChild(sp)
+        this.avatars.push(sp)
+        if (shown[i].image_path) r.requestImage(shown[i].image_path!, 'avatar', false, this)
+      }
+    }
+
+    const overlay = new Sprite(
+      this.tier ? (r.texFor('frame', this.tier) ?? r.plainTex('frame')) : r.plainTex('frame'),
+    )
+    overlay.setSize(w, h)
+    this.container.addChild(overlay)
+    this.overlay = overlay
+
+    if (this.tier?.ring && !r.cfg.lite) {
+      this.ringTex = r.ringFor(this.tier) ?? null
+      if (this.ringTex) {
+        const sp = new Sprite(this.ringTex[0])
+        sp.position.set(-2.5, -2.5)
+        sp.setSize(w + 5, h + 5)
+        this.container.addChild(sp)
+        this.ring = sp
+      }
+    }
+
+    if (this.tier && !r.cfg.hideTier) {
+      const tex = r.texFor('ribbon', this.tier)
+      if (tex) {
+        const sp = new Sprite(tex)
+        sp.setSize(w, h)
+        this.container.addChild(sp)
+      }
+    }
+
+    this.syncSelection()
+
+    const cover = p.paths?.screenshot
+    if (cover) r.requestImage(cover, 'cover', isPortrait(p), this)
+    r.requestPlate(this)
+
+    r.world.addChild(this.container)
+  }
+
+  pid(): string {
+    return this.p.id
+  }
+
+  /* The hover preview goes directly above the cover and below the plate,
+     which is where Stash's own <video> sits: under the chin, the pills and
+     the banner. The layer belongs to PreviewLayer, which removes it. */
+  insertPreview(layer: Container): void {
+    if (this.dead) {
+      layer.destroy({ children: true })
+      return
+    }
+    this.container.addChildAt(layer, this.container.getChildIndex(this.cover) + 1)
+  }
+
+  /* The plate is a function of the scene AND of everything that changes how
+     it is drawn, so the key carries both or a settings change would serve a
+     stale texture out of the cache. */
+  plateKey(): string {
+    return this.p.id + '|' + (this.tier ? this.tier.name : '-')
+  }
+
+  isDead(): boolean {
+    return this.dead
+  }
+
+  bakeOwnPlate(): Texture {
+    this.plateAcquired = true
+    return this.r.bakePlateFor(this.p, this.tier)
+  }
+
+  /* A sprite's "size" in Pixi is a SCALE against the texture it holds, so
+     sizing one that still carries Texture.EMPTY and then giving it a real
+     picture multiplies the two: the avatars and the studio logo were sized
+     before their textures landed and drew at nothing, or at hundreds of
+     pixels. Every sprite here is sized AFTER its texture arrives. */
+  receiveImage(key: string, tex: Texture): void {
+    if (this.dead) {
+      this.r.releaseImage(key)
+      return
+    }
+    this.acquired.add(key)
+    if (key.startsWith('cover|')) {
+      this.cover.texture = tex
+      this.cover.setSize(this.w - 2, this.h - 2)
+      this.cover.visible = true
+      return
+    }
+    if (key.startsWith('studio|')) {
+      if (this.studio) {
+        this.studio.texture = tex
+        this.studio.setSize(this.r.studioBoxW(), this.r.studioBoxH())
+        this.studio.visible = true
+      }
+      return
+    }
+    /* an avatar: fill the first slot still waiting for this performer's
+       picture, in the order they were requested */
+    const shown = (this.p.performers ?? []).slice(0, MAX_AVATARS)
+    for (let i = 0; i < this.avatars.length; i++) {
+      if (this.avatars[i].visible) continue
+      if ('avatar|' + shown[i]?.image_path === key) {
+        this.avatars[i].texture = tex
+        this.avatars[i].setSize(AVATAR + AVATAR_PAD * 2, AVATAR + AVATAR_PAD * 2)
+        this.avatars[i].visible = true
+        return
+      }
+    }
+  }
+
+  receivePlate(tex: Texture): void {
+    if (this.dead) {
+      this.r.releasePlate(this.plateKey())
+      return
+    }
+    this.plateAcquired = true
+    this.plate.texture = tex
+    this.plate.setSize(this.w, this.h)
+    this.plate.visible = true
+  }
+
+  setSelected(on: boolean): void {
+    if (this.dead || this.selected === on) return
+    this.selected = on
+    this.syncSelection()
+  }
+
+  /* 6.19: the checkbox is invisible until the card is hovered or checked, and
+     checked fills accent. On the canvas that is a rim plus a mark, because
+     the control itself is the DOM hit rect. */
+  private syncSelection(): void {
+    if (this.selected && !this.selection) {
+      const sp = new Sprite(this.r.plainTex('select'))
+      sp.setSize(this.w, this.h)
+      this.container.addChild(sp)
+      this.selection = sp
+    } else if (!this.selected && this.selection) {
+      this.selection.destroy()
+      this.selection = null
+    }
+  }
+
+  /* 6.1: hover does three things and only three. The lift and the warmed rim
+     are here; the 3D tilt is not drawn (see the build log). */
+  setHover(on: boolean): void {
+    if (this.dead || this.hovered === on) return
+    this.hovered = on
+    if (on && !this.hoverRim) {
+      const sp = new Sprite(this.r.plainTex('hover'))
+      sp.setSize(this.w, this.h)
+      this.container.addChildAt(sp, this.container.getChildIndex(this.overlay))
+      this.hoverRim = sp
+    } else if (!on && this.hoverRim) {
+      this.hoverRim.destroy()
+      this.hoverRim = null
+    }
+    if (!this.tier?.float) this.container.position.set(this.cx, this.cy + (on ? -2 : 0))
+  }
+
+  /** Per-frame: breathing, sheen, sparkles, ring rotation, float. */
+  tick(tSec: number): void {
+    const tier = this.tier
+    if (!tier) return
+    const reduced = this.r.cfg.reducedMotion
+    if (this.glow) {
+      /* refractCardBreathe runs its alphas from 0.7 to 1.0 and back. The
+         texture is baked at the 50% peak, so the pulse is one alpha write. */
+      const breathe = reduced ? 0.85 : 0.85 + 0.15 * Math.sin((TAU * tSec) / tier.breatheSec + this.phase)
+      this.glow.alpha = this.hovered ? Math.max(breathe, 0.98) : breathe
+    }
+    if (this.sheen && tier.sheenSec && !reduced) {
+      /* refractCardSheen: position -150% -> -30% (35%) -> 130% (65%) -> 150%,
+         opacity 0 -> 0.9 -> 0.9 -> 0. The band texture is three cards wide, so
+         a position of -150% is frame.x = 0 and 150% is frame.x = 2 cards. */
+      const ph = ((tSec / tier.sheenSec) + this.phase / TAU) % 1
+      let pos: number
+      let a: number
+      if (ph < 0.35) {
+        const k = ease(ph / 0.35)
+        pos = -1.5 + k * 1.2
+        a = k * 0.9
+      } else if (ph < 0.65) {
+        const k = ease((ph - 0.35) / 0.3)
+        pos = -0.3 + k * 1.6
+        a = 0.9
+      } else {
+        const k = ease((ph - 0.65) / 0.35)
+        pos = 1.3 + k * 0.2
+        a = 0.9 * (1 - k)
+      }
+      const span = (this.w - 2) * R2
+      const fx = Math.max(0, Math.min(span * 2, (pos + 1.5) * (span * 2) / 3))
+      const t = this.sheen.texture
+      if (t.frame.x !== fx) {
+        t.frame.x = fx
+        t.updateUvs()
+      }
+      this.sheen.alpha = a
+    }
+    if (this.sparkle) {
+      /* refractCardSparkle: opacity 0.6 to 1, scale 0.95 to 1.07. */
+      const k = reduced ? 0.5 : 0.5 - 0.5 * Math.cos((TAU * tSec) / 6 + this.phase)
+      this.sparkle.alpha = 0.6 + 0.4 * k
+      const s = 0.95 + 0.12 * k
+      this.sparkle.setSize((this.w - 2) * s, (this.h - 2) * s)
+    }
+    if (this.ring && this.ringTex && !reduced) {
+      const i = Math.floor(((tSec / 6) % 1) * RING_PHASES) % RING_PHASES
+      const t = this.ringTex[i]
+      if (this.ring.texture !== t) this.ring.texture = t
+    }
+    if (!tier.float || reduced) return
+    /* refractCardFloatLegendary: -4 to -8px, scale 1.025 to 1.04.
+       refractCardFloatPerfect:   -6 to -12px, scale 1.04 to 1.06. */
+    const k = 0.5 + 0.5 * Math.sin((TAU * tSec) / (tier.float === 'perfect' ? 9 : 7) + this.phase)
+    const dy = tier.float === 'perfect' ? -6 - 6 * k : -4 - 4 * k
+    const s = tier.float === 'perfect' ? 1.04 + 0.02 * k : 1.025 + 0.015 * k
+    this.container.position.set(this.cx, this.cy + dy + (this.hovered ? -2 : 0))
+    this.container.scale.set(s)
+  }
+
+  destroy(): void {
+    this.dead = true
+    for (const key of this.acquired) this.r.releaseImage(key)
+    /* anything still queued no longer has a taker */
+    for (const key of pendingKeys(this.p)) {
+      if (!this.acquired.has(key)) this.r.cancelImage(key, this)
+    }
+    if (this.plateAcquired) this.r.releasePlate(this.plateKey())
+    this.container.destroy({ children: true })
+  }
+}
+
+function ease(t: number): number {
+  return 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, t)))
+}
+
+function isPortrait(p: CardSubject): boolean {
+  const f = p.files && p.files.length ? p.files[0] : null
+  const w = f?.width ?? 0
+  const h = f?.height ?? 0
+  return h > w
+}
+
+/* Stash serves a flat placeholder for an entity with no picture, marked in
+   the URL. Drawing it would put a white silhouette where a logo goes. */
+function isDefaultImage(url: string): boolean {
+  return url.indexOf('default=true') >= 0
+}
+
+function pendingKeys(p: CardSubject): string[] {
+  const out: string[] = []
+  if (p.paths?.screenshot) out.push('cover|' + p.paths.screenshot + (isPortrait(p) ? '|p' : ''))
+  if (p.studio?.image_path) out.push('studio|' + p.studio.image_path)
+  for (const q of (p.performers ?? []).slice(0, MAX_AVATARS)) {
+    if (q.image_path) out.push('avatar|' + q.image_path)
+  }
+  return out
+}
+
+/* ── 2D-canvas bakes ──────────────────────────────────────────────────
+   `shadowBlur` reproduces the theme's box-shadow halos far better than
+   concentric strokes do. Everything here runs once per card size. */
+
+function makeCanvas(w: number, h: number, scale = R2): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(w * scale))
+  c.height = Math.max(1, Math.round(h * scale))
+  const ctx = c.getContext('2d')!
+  ctx.scale(scale, scale)
+  return [c, ctx]
+}
+
+function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath()
+  ctx.roundRect(x, y, w, h, r)
+}
+
+/* refractCardBreathe at its 50% keyframe, straight out of 03_cards.css:
+     0 0 0 1px    rgba(255,255,255,1)
+     0 0 0 2.5px  rgba(bright,1)
+     0 0 12px     rgba(bright,1)
+     0 0 26px     rgba(color,.9)
+     0 0 60px     rgba(color,.55)
+     0 0 130px    rgba(color,.32)
+   Legendary swaps to its own keyframe (dual colour, 16/40/90px) and Perfect
+   to a white core under a rainbow atmosphere (14/36/80/180px). */
+function bakeGlow(tier: Tier, w: number, h: number): Texture {
+  const P = GLOW_PAD
+  const [cv, ctx] = makeCanvas(w + P * 2, h + P * 2, GLOW_R2)
+  ctx.globalCompositeOperation = 'lighter'
+
+  const pass = (color: string, blur: number, width: number, alpha: number): void => {
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.shadowColor = color
+    ctx.shadowBlur = blur
+    rr(ctx, P, P, w, h, RADIUS)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  if (tier.rainbow) {
+    pass(rgba(tier.rainbow[2], 1), 180, 4, 0.5)
+    pass(rgba(tier.rainbow[1], 1), 80, 4, 0.68)
+    pass(rgba(tier.rainbow[0], 1), 36, 3, 1)
+    pass('rgba(255,255,255,1)', 14, 3, 1)
+    pass(rgba(tier.bright, 1), 0, 5, 1)
+    pass('rgba(255,255,255,1)', 0, 2, 1)
+  } else if (tier.color2 && tier.color3) {
+    pass(rgba(tier.color3, 1), 90, 3, 0.6)
+    pass(rgba(tier.color2, 1), 40, 3, 0.85)
+    pass(rgba(tier.color, 1), 16, 3, 1)
+    pass(rgba(tier.color, 1), 0, 5, 1)
+    pass('rgba(255,255,255,1)', 0, 2, 1)
+  } else {
+    pass(rgba(tier.color, 1), 130, 3, 0.32)
+    pass(rgba(tier.color, 1), 60, 3, 0.55)
+    pass(rgba(tier.color, 1), 26, 3, 0.9)
+    pass(rgba(tier.bright, 1), 12, 3, 1)
+    pass(rgba(tier.bright, 1), 0, 5, 1)
+    pass('rgba(255,255,255,1)', 0, 2, 1)
+  }
+  return Texture.from(cv)
+}
+
+/* Measured: a tiered card's own background is rgba(20,22,28,.92) under a
+   vertical tier tint at .12 / .05 / .12. It shows while the cover loads and
+   wherever the picture does not reach. */
+function bakeBase(tier: Tier, w: number, h: number): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.fillStyle = 'rgba(20,22,28,0.92)'
+  ctx.fill()
+  const g = ctx.createLinearGradient(0, 0, 0, h)
+  g.addColorStop(0, rgba(tier.color, 0.12))
+  g.addColorStop(0.5, rgba(tier.color, 0.05))
+  g.addColorStop(1, rgba(tier.color, 0.12))
+  ctx.fillStyle = g
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.fill()
+  return Texture.from(cv)
+}
+
+function bakePlainBase(w: number, h: number): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.fillStyle = 'rgba(18,19,24,0.94)'
+  ctx.fill()
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.fillStyle = 'rgba(255,255,255,0.06)'
+  ctx.fill()
+  return Texture.from(cv)
+}
+
+function bakePlainFrame(w: number, h: number): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'
+  ctx.lineWidth = 1
+  ctx.stroke()
+  return Texture.from(cv)
+}
+
+/* The `inset 0 0 18px 2px rgba(bright, .55)` half of refractCardBreathe: a
+   lit-from-within bleed, not a rim. A spread inset is a stroke of twice the
+   spread carrying the blur, drawn inside a clip so only the interior half
+   survives. */
+function bakeTierFrame(tier: Tier, w: number, h: number): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  ctx.save()
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.clip()
+  ctx.strokeStyle = rgba(tier.bright, 0.45)
+  ctx.lineWidth = 4
+  ctx.shadowColor = rgba(tier.bright, 0.45)
+  ctx.shadowBlur = 18
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.stroke()
+  ctx.stroke()
+  ctx.shadowBlur = 0
+  ctx.strokeStyle = rgba(tier.bright, 0.5)
+  ctx.lineWidth = 2
+  rr(ctx, 1, 1, w - 2, h - 2, RADIUS)
+  ctx.stroke()
+  ctx.restore()
+  return Texture.from(cv)
+}
+
+/* 6.19 selection state. The DOM draws a checkbox filled with the accent; here
+   the accent rim IS the state, because the control is the hit rect and a
+   canvas checkbox would be a picture of a control. The mark is drawn where
+   the DOM checkbox sits, top-left at 15, 17.8. */
+function bakeSelectFrame(w: number, h: number, accent: RGB, bright: RGB): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  ctx.save()
+  ctx.strokeStyle = rgba(bright, 0.95)
+  ctx.lineWidth = 3
+  ctx.shadowColor = rgba(accent, 0.9)
+  ctx.shadowBlur = 18
+  rr(ctx, 1.5, 1.5, w - 3, h - 3, RADIUS)
+  ctx.stroke()
+  ctx.stroke()
+  ctx.restore()
+  const cx = 15 + 8.75
+  const cy = 17.8 + 8.75
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(cx, cy, 10, 0, TAU)
+  ctx.fillStyle = rgba(accent, 0.92)
+  ctx.fill()
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+  ctx.lineWidth = 2.2
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.moveTo(cx - 4.5, cy)
+  ctx.lineTo(cx - 1.3, cy + 3.6)
+  ctx.lineTo(cx + 5, cy - 3.6)
+  ctx.stroke()
+  ctx.restore()
+  return Texture.from(cv)
+}
+
+/* 6.1's hover: warm the rim. Two pixels of lift are a transform, not a
+   texture, and the third thing hover does (tilt) is not drawn. */
+function bakeHoverFrame(w: number, h: number, bright: RGB): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  ctx.save()
+  ctx.strokeStyle = rgba(bright, 0.55)
+  ctx.lineWidth = 1.5
+  ctx.shadowColor = rgba(bright, 0.45)
+  ctx.shadowBlur = 12
+  rr(ctx, 0.75, 0.75, w - 1.5, h - 1.5, RADIUS)
+  ctx.stroke()
+  ctx.restore()
+  return Texture.from(cv)
+}
+
+/* The sheen band, three cards wide, so one moving texture frame reproduces
+   `background-size: 300% 100%` with a sliding `background-position` and no
+   per-frame drawing at all. */
+function bakeSheen(tier: Tier, w: number, h: number): Texture {
+  const W = w * 3
+  const [cv, ctx] = makeCanvas(W, h)
+  /* 110deg in CSS is measured from the Y axis clockwise, so over a band this
+     wide the run is essentially horizontal with a slight lean; reproduce the
+     lean by offsetting the gradient's end point by the card's height. */
+  const g = ctx.createLinearGradient(0, h, W, 0)
+  g.addColorStop(0.35, 'rgba(0,0,0,0)')
+  g.addColorStop(0.5, rgba(tier.bright, 0.28))
+  g.addColorStop(0.65, 'rgba(0,0,0,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, W, h)
+  return Texture.from(cv)
+}
+
+/* refractCardSparkle's five dots, at the percentages 03_cards.css names. They
+   are white in every tier, so this is one texture per card size. */
+function bakeSparkles(w: number, h: number): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  const dots: [number, number, number, number][] = [
+    [0.15, 0.12, 2, 0.95],
+    [0.85, 0.2, 1.5, 0.9],
+    [0.78, 0.75, 1.5, 0.85],
+    [0.2, 0.88, 2, 0.95],
+    [0.5, 0.5, 1, 0.8],
+  ]
+  for (const [fx, fy, r, a] of dots) {
+    const x = fx * w
+    const y = fy * h
+    /* `radial-gradient(circle Npx at X Y, rgba(255,255,255,a), transparent
+       60%)`: the ending shape's radius is N, and the colour is gone at 0.6 of
+       it. Sizing the gradient at N/0.6 instead drew a dot twice the width,
+       which showed up as a stray highlight beside the duration pill. */
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r)
+    g.addColorStop(0, 'rgba(255,255,255,' + a + ')')
+    g.addColorStop(0.6, 'rgba(255,255,255,0)')
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, TAU)
+    ctx.fill()
+  }
+  return Texture.from(cv)
+}
+
+/* The diagonal tier ribbon. Measured geometry from 16_playing_card.css and
+   confirmed on the live scene card: a 154px bar (11rem) with 0.3rem padding
+   at `top: 1.4rem; right: -3rem`, rotated 45 degrees about its own centre and
+   clipped by the card's rounded rect into a cut-corner sash. The label is
+   painted on ::after with a gradient text clip, so the whole thing bakes into
+   one texture per tier. */
+function bakeRibbon(tier: Tier, w: number, h: number, cfg: CardConfig): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 1, 1, w - 2, h - 2, RADIUS)
+  ctx.clip()
+
+  const REM = 14
+  const barW = 11 * REM
+  const labelSize = 0.72 * REM
+  const barH = 0.3 * REM * 2 + labelSize + 2
+  const left = cfg.tierSide === 'left'
+  const centreX = left ? 1 - 3 * REM + barW / 2 : w - 1 + 3 * REM - barW / 2
+  const cy = 1 + 1.4 * REM + barH / 2
+  ctx.save()
+  ctx.translate(centreX, cy)
+  ctx.rotate((left ? -1 : 1) * (Math.PI / 4))
+
+  const grad = ctx.createLinearGradient(-barW / 2, 0, barW / 2, 0)
+  grad.addColorStop(0, rgba(tier.color, 0))
+  grad.addColorStop(0.14, rgba(tier.color, 0.75))
+  grad.addColorStop(0.5, rgba(tier.color, 0.95))
+  grad.addColorStop(0.86, rgba(tier.color, 0.75))
+  grad.addColorStop(1, rgba(tier.color, 0))
+  ctx.shadowColor = rgba(tier.color, 0.85)
+  ctx.shadowBlur = 12
+  ctx.fillStyle = grad
+  ctx.fillRect(-barW / 2, -barH / 2, barW, barH)
+  ctx.shadowBlur = 0
+
+  ctx.font = '900 ' + labelSize + 'px "Albert Sans", system-ui, sans-serif'
+  try {
+    ctx.letterSpacing = labelSize * 0.18 + 'px'
+  } catch {
+    /* cosmetic */
+  }
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const tg = ctx.createLinearGradient(-barW / 4, -barH / 2, barW / 4, barH / 2)
+  tg.addColorStop(0, rgba(tier.bright, 1))
+  tg.addColorStop(0.5, 'rgba(255,255,255,0.95)')
+  tg.addColorStop(1, rgba(tier.bright, 1))
+  ctx.shadowColor = 'rgba(0,0,0,0.95)'
+  ctx.shadowBlur = 2
+  ctx.shadowOffsetY = 1
+  ctx.fillStyle = tg
+  ctx.fillText(tier.label, 0, 0.5)
+  ctx.restore()
+
+  return Texture.from(cv)
+}
+
+/* Legendary and Perfect carry a rotating conic border on ::after: `inset:
+   -2.5px` with a 2.5px padding, so a ring of that thickness around the card.
+   One texture per rotation phase, because rotating the sprite would rotate
+   the RING and the CSS rotates only the gradient inside it. */
+function bakeRing(tier: Tier, w: number, h: number, rotation: number): Texture {
+  const W = w + 5
+  const H = h + 5
+  const [cv, ctx] = makeCanvas(W, H, 1)
+  const stops = tier.rainbow
+    ? [tier.rainbow[0], tier.rainbow[1], tier.rainbow[2]]
+    : [tier.color, tier.color2 ?? tier.color, tier.color3 ?? tier.color2 ?? tier.color]
+  const cx = W / 2
+  const cy = H / 2
+  const R = Math.max(W, H)
+  /* A conic gradient, drawn as wedges, because `createConicGradient` is not
+     available in every engine this may run in. Six sweeps of the three-colour
+     sequence, matching the CSS's repeated stop list. */
+  const SEG = 72
+  for (let i = 0; i < SEG; i++) {
+    const a0 = rotation + (i / SEG) * TAU
+    const a1 = rotation + ((i + 1.02) / SEG) * TAU
+    const t = ((i / SEG) * 6) % 3
+    const c0 = stops[Math.floor(t) % 3]
+    const c1 = stops[(Math.floor(t) + 1) % 3]
+    const k = t - Math.floor(t)
+    const c: RGB = [
+      Math.round(c0[0] + (c1[0] - c0[0]) * k),
+      Math.round(c0[1] + (c1[1] - c0[1]) * k),
+      Math.round(c0[2] + (c1[2] - c0[2]) * k),
+    ]
+    ctx.beginPath()
+    ctx.moveTo(cx, cy)
+    ctx.arc(cx, cy, R, a0, a1)
+    ctx.closePath()
+    ctx.fillStyle = rgba(c, 0.95)
+    ctx.fill()
+  }
+  /* punch the middle out so only the 2.5px band survives */
+  ctx.globalCompositeOperation = 'destination-out'
+  rr(ctx, 2.5, 2.5, W - 5, H - 5, RADIUS)
+  ctx.fillStyle = '#000'
+  ctx.fill()
+  ctx.globalCompositeOperation = 'destination-in'
+  rr(ctx, 0, 0, W, H, RADIUS + 2.5)
+  ctx.fillStyle = '#000'
+  ctx.fill()
+  return Texture.from(cv)
+}

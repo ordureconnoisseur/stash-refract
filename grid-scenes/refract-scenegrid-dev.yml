@@ -1,0 +1,8 @@
+name: Refract scene grid (dev)
+description: Development-only plugin for the WebGL scene card grid lane. Loads the grid bundle and nothing else; the theme itself is a separate plugin.
+version: 0.1.0
+ui:
+  javascript:
+    - refract-scenegrid.js
+  css:
+    - refract-scenegrid.css
