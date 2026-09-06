@@ -115,21 +115,29 @@ function studioFilterHook(studio: StudioData, wide: boolean): FilterHook {
     };
 }
 
-/* The subsidiaries tab filters STUDIOS by parent, not content by studio,
-   so it gets its own criterion (Stash: StudioChildrenPanel). */
+/*
+   The subsidiaries tab filters STUDIOS by parent, not content by studio,
+   so it gets its own criterion (Stash: StudioChildrenPanel).
+
+   Its value shape is NOT the studios criterion's, and assuming it was
+   cost a throw: `StudiosCriterion` holds `{ items, excluded, depth }`
+   because it can be scoped by depth, and `ParentStudiosCriterion` holds
+   a plain array because a parent has no depth. Handed the wrong shape it
+   fails inside Stash with `TypeError: this.value.map is not a function`,
+   caught by our own boundary, which handed the whole route back to
+   Stash's page. Two criteria that look alike from the outside is exactly
+   why the criterion is built by `makeCriterion` and not by us; the value
+   still has to match. */
 function childFilterHook(studio: StudioData): FilterHook {
     return (filter) => {
         const value = { id: studio.id, label: studio.name };
         let c = filter.criteria.find((x) => x.criterionOption.type === "parents");
-        if (c) {
-            c.value = { items: [value], excluded: [], depth: 0 };
-            c.modifier = "INCLUDES_ALL";
-        } else {
+        if (!c) {
             c = filter.makeCriterion("parents");
-            c.value = { items: [value], excluded: [], depth: 0 };
-            c.modifier = "INCLUDES_ALL";
             filter.criteria.push(c);
         }
+        c.value = [value];
+        c.modifier = "INCLUDES_ALL";
         return filter;
     };
 }

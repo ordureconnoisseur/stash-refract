@@ -97,8 +97,13 @@ export function warnOnce(what: string, err?: unknown): void {
     if (announced["warn:" + what]) return;
     announced["warn:" + what] = true;
     try {
+        /* The second argument only when there is one: `console.warn(msg,
+           undefined)` prints a trailing "undefined" beside every message
+           that is a statement rather than a caught error. */
         // eslint-disable-next-line no-console
-        console.warn("[refract-studio] " + what, err);
+        if (err === undefined) console.warn("[refract-studio] " + what);
+        // eslint-disable-next-line no-console
+        else console.warn("[refract-studio] " + what, err);
     } catch {
         /* ignore */
     }

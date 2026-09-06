@@ -15,6 +15,18 @@
 
 export const OWN_STUDIO_PAGE_KEY = "refract.ownStudioPage";
 
+/* A key the theme never writes, and no user ever has set.
+
+   The shipping page is `patch.instead("StudioPage")`, which needs a Stash
+   newer than v0.31.1 (stashapp/stash #6967). Until that lands in a
+   release there is nowhere on the real library to look at the page, so
+   the bundle carries a second mount through `StudioDetailsPanel` for
+   development only. Gating it on its own key rather than on the theme's
+   switch is what keeps it out of everyone's way: `refract.js` writes
+   `refract.ownStudioPage` and nothing else, so this can only be turned
+   on by the development plugin's seed or by hand in a console. */
+export const STUDIO_DEV_MOUNT_KEY = "refract.studioPageDevMount";
+
 export function readSetting(key: string): string | null {
     try {
         return window.localStorage.getItem(key);
@@ -31,6 +43,10 @@ export function settingIsOn(key: string): boolean {
    switch takes effect on the next navigation without a reload. */
 export function ownStudioPageEnabled(): boolean {
     return settingIsOn(OWN_STUDIO_PAGE_KEY);
+}
+
+export function devMountEnabled(): boolean {
+    return settingIsOn(STUDIO_DEV_MOUNT_KEY);
 }
 
 /* Body classes are the mode contract (DESIGN_SYSTEM section 5), and

@@ -63,7 +63,8 @@
     if (announced["warn:" + what]) return;
     announced["warn:" + what] = true;
     try {
-      console.warn("[refract-studio] " + what, err);
+      if (err === void 0) console.warn("[refract-studio] " + what);
+      else console.warn("[refract-studio] " + what, err);
     } catch (e) {
     }
   }
@@ -605,15 +606,12 @@
     return (filter) => {
       const value = { id: studio.id, label: studio.name };
       let c = filter.criteria.find((x) => x.criterionOption.type === "parents");
-      if (c) {
-        c.value = { items: [value], excluded: [], depth: 0 };
-        c.modifier = "INCLUDES_ALL";
-      } else {
+      if (!c) {
         c = filter.makeCriterion("parents");
-        c.value = { items: [value], excluded: [], depth: 0 };
-        c.modifier = "INCLUDES_ALL";
         filter.criteria.push(c);
       }
+      c.value = [value];
+      c.modifier = "INCLUDES_ALL";
       return filter;
     };
   }
@@ -795,6 +793,7 @@
     }
   }
   const OWN_STUDIO_PAGE_KEY = "refract.ownStudioPage";
+  const STUDIO_DEV_MOUNT_KEY = "refract.studioPageDevMount";
   function readSetting(key) {
     try {
       return window.localStorage.getItem(key);
@@ -807,6 +806,9 @@
   }
   function ownStudioPageEnabled() {
     return settingIsOn(OWN_STUDIO_PAGE_KEY);
+  }
+  function devMountEnabled() {
+    return settingIsOn(STUDIO_DEV_MOUNT_KEY);
   }
   const REQUIRED_COMPONENTS = [
     "RatingSystem",
@@ -932,24 +934,29 @@
       }
     ) : null);
   };
-  function openStashEdit() {
+  function stashEditButton() {
     try {
-      const btn = document.querySelector(
-        "#studio-page > .detail-header .details-edit .btn.edit"
+      return document.querySelector(
+        "#studio-page .detail-header .details-edit .btn.edit"
       );
-      if (btn) {
-        btn.click();
-        return;
-      }
     } catch (e) {
+      return null;
+    }
+  }
+  function openStashEdit() {
+    const btn = stashEditButton();
+    if (btn) {
+      btn.click();
+      return true;
     }
     const mt = mousetrap();
-    if (!mt) return;
+    if (!mt) return false;
     try {
       mt.trigger("e");
     } catch (e) {
       warnOnce("could not open Stash's edit form", e);
     }
+    return false;
   }
   function useTabFromPath(id) {
     const path = useLocationPath();
@@ -960,10 +967,18 @@
   }
   const StudioPanelHost = ({ next: Next, ...props }) => {
     const owned = useOwned();
+    const dev = devMountEnabled();
     const tabKey = useTabFromPath(props.studio.id);
     const openEdit = useCallback(openStashEdit, []);
+    useEffect(() => {
+      if (!ownStudioPageEnabled()) return;
+      if (stashComponent("StudioPage")) return;
+      warnOnce(
+        "StudioPage not patchable on this Stash (needs newer than 0.31.1, stashapp/stash #6967). The theme's patched studio page is in use."
+      );
+    }, []);
     const stash = /* @__PURE__ */ R.createElement(Next, { ...props });
-    if (!owned) return stash;
+    if (!dev || !owned) return stash;
     return /* @__PURE__ */ R.createElement(PortalHost, { active: true, bodyClass: OWNED_BODY_CLASS }, /* @__PURE__ */ R.createElement(
       StudioRoute,
       {
@@ -977,9 +992,20 @@
   };
   const StudioPageOverride = ({ next: Next, studio, tabKey }) => {
     const owned = useOwned();
-    const openEdit = useCallback(openStashEdit, []);
+    const [mode, setMode] = useState("view");
+    const openEdit = useCallback(() => setMode("stash"), []);
     useEffect(() => {
-      if (!owned) return void 0;
+      if (mode !== "stash") return void 0;
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        if (openStashEdit() || tries > 20) window.clearInterval(t);
+      }, 50);
+      return () => window.clearInterval(t);
+    }, [mode]);
+    const active = owned && mode === "view";
+    useEffect(() => {
+      if (!active) return void 0;
       try {
         if (document.body) document.body.classList.add(OWNED_BODY_CLASS);
       } catch (e) {
@@ -990,9 +1016,9 @@
         } catch (e) {
         }
       };
-    }, [owned]);
+    }, [active]);
     const stash = /* @__PURE__ */ R.createElement(Next, { studio, tabKey });
-    if (!owned) return stash;
+    if (!active) return stash;
     return /* @__PURE__ */ R.createElement(
       StudioRoute,
       {

@@ -17,6 +17,8 @@ where this page departs from them.
 | Theme build measured against | deploy dir fingerprint `88b3b5e90f23` | `stamped.sh` prints it before every run |
 | Probe port | 9228 | private copy of `probe.js` + `stamped.sh` in this session's scratchpad |
 | Dev plugin | `C:\Users\ethork\.stash\plugins\refract-studio-dev\` | `pages-studio/deploy-dev.sh`, then `mutation { reloadPlugins }` |
+| Version floor | **Stash newer than v0.31.1** (stashapp/stash #6967) | commit 3050d900, 2026-06-04, "Make StudioPage, TagPage, GroupPage Patchable"; in no release |
+| Development Stash | `stash-dev.exe` on :9992, own config dir and throwaway database under this session's scratchpad, seeded by `fixture/seed.py` | where the patch point exists, so the shipping page can actually be run |
 
 The theme's own deploy directory is never written from this lane, so
 every measurement below is of **the theme's shipped refract.js plus this
@@ -51,6 +53,16 @@ import and the wrapper, so on the tag the page is a plain component; the
 same is true of `Tag.tsx` and `Group.tsx`. **`PerformerPage` is the only
 entity page that is patchable on v0.31.1**, which is why the performer
 lane met none of this.
+
+The overseer confirmed the provenance while this lane was measuring: the
+three points arrive in **commit 3050d900, 2026-06-04, "Make StudioPage,
+TagPage, GroupPage Patchable" (#6967)**, which is on the development
+branch and in no release. So the floor this page reports is **Stash
+newer than 0.31.1**, and the ruling that follows is the one this build
+took: the shipping page is the `StudioPage` override, gated so an older
+Stash keeps the theme's patched page and the bundle says why in the
+console once; and the page is built and gated against a development
+Stash where the point exists.
 
 Measured, not inferred: `PluginApi.components` on a live studio page
 holds 107 names. Everything with Studio in it is
@@ -111,17 +123,26 @@ resolve at build time to shims that read `window.PluginApi.React`, so
 the bundle runs on Stash's single React instance. The rest of the repo
 keeps its no-build law.
 
-**Two registrations, for two Stash versions.**
+**One registration that ships, and one that does not.**
 
-- `patch.instead("StudioPage", ...)` is registered first, unconditionally.
-  It is the template's mechanism and it is correct on a Stash that has
-  it. On v0.31.1 the name is never called, so it costs nothing.
-- `patch.instead("StudioDetailsPanel", ...)` is the host for the version
-  people are running. That point IS live on v0.31.1, renders exactly once
-  per studio page, is handed the whole `StudioDataFragment` as a prop,
-  and sits inside every provider the page needs. What it is not is the
-  right PLACE: it renders deep inside `.studio-head`, inside a Bootstrap
-  column inside a row inside the header being replaced.
+- `patch.instead("StudioPage", ...)` is the page, gated on
+  `refract.ownStudioPage`. On a Stash older than the floor the name is
+  never called, so the registration costs nothing, the theme's patched
+  page keeps the route, and the bundle warns once: `StudioPage not
+  patchable on this Stash (needs newer than 0.31.1, stashapp/stash
+  #6967)`. That check is made from the studio page, which is the one
+  moment the Studios chunk has loaded and the registry can be asked
+  honestly; at boot the answer is always "not yet".
+- `patch.instead("StudioDetailsPanel", ...)` is a **development-only**
+  mount, gated on `refract.studioPageDevMount`, a key `refract.js` never
+  writes and no user has set. It exists so the page can be looked at and
+  measured against the theme's on the real library today, and it is what
+  the geometry tables below were taken through. That point IS live on
+  v0.31.1, renders exactly once per studio page, is handed the whole
+  `StudioDataFragment` as a prop, and sits inside every provider the page
+  needs. What it is not is the right PLACE: it renders deep inside
+  `.studio-head`, inside a Bootstrap column inside a row inside the
+  header being replaced.
 
   `createPortal` separates those two questions. The component tree stays
   under Stash's fiber with its state and context intact; the DOM lands in
@@ -131,9 +152,10 @@ keeps its no-build law.
   container, so the band's position is `order: -1` rather than a DOM
   insertion between nodes React owns.
 
-On the panel host the page draws **the band only** and leaves Stash's
-tab strip and lists exactly where they are (finding 3). The tab
-implementation is still in the bundle for the page-override path.
+On the development mount the page draws **the band only** and leaves
+Stash's tab strip and lists exactly where they are (finding 3). On the
+page override it owns the tabs too, because Stash's are not rendered at
+all.
 
 **Edit is free on this host, and the door is a click, not a keystroke.**
 Stash renders `StudioDetailsPanel` only when it is not editing, so our
@@ -411,6 +433,132 @@ at all.
 
 ---
 
+## The gate, on a Stash that has the patch point
+
+The measurements above are through the development mount on the real
+library, which is where the geometry has to be checked because that is
+where the theme's page is. Everything the development mount cannot
+exercise, because it does not own the tabs, is checked here instead: a
+`stash-dev.exe` built from `stash-fork/ui/v2.5/build` on :9992, with its
+own config dir and a throwaway database seeded to six studio shapes that
+reproduce the ones the real library has. Nothing on the user's instance
+was written at any point, and the tag lane's fixture on :9994 was not
+touched.
+
+| Fixture | shape it stands in for |
+|---|---|
+| 1 Meridian Pictures | Brazzers: a 5.3:1 wordmark, 22 children, 4 own scenes against 88, two aliases, ten urls, a Stash ID |
+| 23 Ferrule Group (Network) | TeamSkeet: 20 children, **zero** scenes of its own |
+| 44 Fanbase | OnlyFans: no logo, no children, an o count |
+| 45 junex | lilijunex: a 1.9:1 mark, no children |
+| 46 SG-Reels | SG-Video: the sparse case, nothing at all |
+| 47 One By Day | 1By-Day and Lez Poo: a parent, a description long enough to clamp, two tags, two aliases |
+
+**The override mounts and owns the whole page.** `PluginApi.components`
+holds 116 names there including `StudioPage`; our root is
+`#studio-page.refract-sr`, and Stash's own `.detail-header` and
+`.detail-body` are not in the DOM at all (0 and 0, against 1 and 1 on the
+development mount). Zero console errors.
+
+**All six tab panels render**, which is the thing the development mount
+could never show:
+
+| Tab | pane | cards | toolbar | URL |
+|---|---|---|---|---|
+| Scenes | 1 child | 4 | yes | `/studios/1/scenes` |
+| Galleries | 1 child | 0 | yes | `/studios/1/galleries` |
+| Images | 1 child | 0 | yes | `/studios/1/images` |
+| Performers | 1 child | 4 | yes | `/studios/1/performers` |
+| Groups | 1 child | 0 | yes | `/studios/1/groups` |
+| Subsidiary Studios | 1 child | 22 | yes | `/studios/1/childstudios` |
+
+**The scope control drives the lists natively**, because on this path the
+page owns them: clicking "With all 22 sites" moves the tab counts from
+Scenes 4 / Performers 4 to Scenes 88 / Performers 6 and the grid from 4
+cards to a full page of 40; clicking back restores both. No proxy, no
+DOM read, no `#showSubContent`.
+
+**Geometry on the development Stash, patched against owned, studio 1,
+1600x1000, dark**, `[x y w h]`:
+
+| Landmark | Delta |
+|---|---|
+| `#studio-page` | 0 0 0 |
+| band | 0 0 0, h +47.5 |
+| mark plate | 0 0 0 0 |
+| name | 0 +1.0 0 -0.4 |
+| name icons | x -42.1 |
+| rating group | y +27.5 |
+| scope control | y +27.5, w -1194 |
+| read-outs | 0, +27.5, w -1285, h +22.2 |
+| network grid | 0, +49.6, 0, 0 |
+| action row | 0, +49.6, 0, -2.1 |
+| tab strip | 0, +47.5, 0, 0 |
+| tab pane | 0, +47.5, 0, **h 0** |
+
+Every x and every width matches. The tab pane's height is identical,
+which is the strongest single statement available about the panels: the
+same list, in the same box, from a different parent.
+
+**A fifth deliberate difference, visible only here** because Brazzers has
+no aliases and Meridian does: the alias chips sit BELOW the mark, with
+the record, and the patched page puts Stash's alias run BESIDE the mark
+in the space left over next to it. That is 27.5px of the vertical delta.
+The theme's own phase-3 pass clears `.detail-group`, `.details-edit`,
+`.quality-group` and `.rating-stars` past the float and says why: "the
+name is the only thing that sits beside the mark, which is what a mark is
+for". It never added the alias row to that list. The owned page applies
+the rule the theme wrote.
+
+**Widths, owned against patched, all five:**
+
+| Width | band x/y/w | mark x/w | tab strip x/w | overflow |
+|---|---|---|---|---|
+| 1440 | 0 0 0 | 0 0 | 0 0 | none |
+| 968 | 0 0 0 | 0 0 | 0 0 | none |
+| 807 | 0 0 0 | 0 0 | 0 0 | none |
+| 600 | 0 0 0 | 0 0 | 0 0 | none |
+| 390 | 0 0 0 | 0 0 | 0, **w -30** | none |
+
+At 390 the patched strip renders 366px wide from x=27 inside a 390
+viewport, 3px past the right edge; the owned strip renders 336 and fits,
+because on this path it is ours and carries the inset the theme's own
+rule intended and lost. The performer lane found the identical number on
+its own page.
+
+**Edit, and the second thing the development mount could not show.** On
+the override Stash's action row is not rendered, so there is no button to
+forward a click to, and `Mousetrap.trigger("e")` is answered by whichever
+`Filtered*List` bound the key last: measured, the button clicked and the
+form never opened. The page therefore hands over the way the performer
+lane's does, with a two-valued mode: `view` (ours) and `stash` (Stash's
+own page, rendered as a CHILD element, never by calling `next` inline),
+and an effect that clicks the real Edit button once Stash's row is in the
+DOM. Measured after the fix: the form opens with 22 inputs, the band is
+gone and the body class is dropped. Leaving edit leaves Stash's page in
+view mode until the next navigation, which is the accepted cost and the
+same one the performer lane documented.
+
+There is no third mode. Stash's studio action row carries nothing the
+owned one does not: no Merge, no Submit draft. The performer page needed
+a "More actions" door for those three; this page needs none.
+
+**One defect the fixture found that the real library could not.** The
+subsidiaries panel threw `TypeError: this.value.map is not a function`,
+caught by our own boundary, which handed the whole route back to Stash's
+page. `StudiosCriterion` holds `{ items, excluded, depth }` because it
+can be scoped by depth; `ParentStudiosCriterion` holds a plain array
+because a parent has no depth. Two criteria that look alike from the
+outside is exactly why the criterion object is built by Stash's
+`makeCriterion` and not by us, and the value still has to match. The
+error boundary doing its job is the other half of that measurement.
+
+Screenshots: `shots/dev-1-1600-dark.png` (the whole owned page, tabs and
+list included), `shots/dev-1-1600-light.png`,
+`shots/dev-47-record-dark.png`, `shots/dev-1-390-dark.png`.
+
+---
+
 ## The sparse case, and the empty states
 
 Studio 50 (SG-Video): no logo, no children, no rating, no aliases, no
@@ -552,15 +700,16 @@ original; the disabled path is the one most likely to be forgotten.
 **Open, in the order they matter.**
 
 1. **The refract.js gate is committed and not deployed.** Until it ships,
-   an owner with the switch on pays for both pages: the theme's four
-   entity injectors still run and its scope query still fires. Every cost
-   number above is that worst case. The deploy directory is shared and
-   belongs to another lane.
-2. **The tab strip and the six panels are written and never exercised.**
-   They only run on the `StudioPage` override, which no Stash this
-   machine can reach has. They are correct by construction (registered
-   `Filtered*List`s, Stash's own criterion factory, Stash's own view
-   keys) and that is not the same as measured.
+   the development mount on the real library pays for both pages: the
+   theme's four entity injectors still run and its scope query still
+   fires. Every cost number above is that worst case. The deploy
+   directory is shared and belongs to another lane. On the page override
+   the question does not arise, because there is no `.detail-header` for
+   those injectors to find.
+2. **The page cannot reach anyone until Stash ships #6967.** The switch
+   is there and the bundle is there; on every released Stash the
+   override is never called. What a user on v0.31.1 gets is the theme's
+   patched page and one line in the console saying why.
 3. **Stash's rating keybinds are not rebound**, as on the performer page:
    `useRatingKeybinds` is not exported. `f` (favourite) is bound; `c`,
    `g` and `m` belong to the tabs and are bound only when the page owns
@@ -594,3 +743,11 @@ original; the disabled path is the one most likely to be forgotten.
 - **Sample contrast from the parent surface, not the element's own box.**
   A large bold string is mostly ink, and the modal pixel of its own box
   is the ink: the name measured 1.24:1 on a page that is fine.
+- **A page whose patch point is not in a release cannot be gated on the
+  real library alone.** The template assumes the surface can be opened;
+  this one could not, and the answer is a development Stash with a seeded
+  fixture plus a development-only mount for the geometry comparison,
+  which is the shape the tag lane arrived at independently. Two mounts
+  means two edit doors and two scope owners, and both differences are
+  real rather than incidental: the one that owns the tabs owns the scope
+  and needs a hand-over for edit; the one that does not owns neither.

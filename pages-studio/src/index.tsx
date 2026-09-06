@@ -1,44 +1,51 @@
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { PortalHost } from "./mount";
 import { StudioRoute, OWNED_BODY_CLASS, useOwned } from "./studio/StudioRoute";
 import { VALID_TABS } from "./studio/types";
 import type { StudioData, StudioPageProps, TabKey } from "./studio/types";
-import { mousetrap, pluginApi, warnOnce } from "./plugin-api";
+import { mousetrap, pluginApi, stashComponent, warnOnce } from "./plugin-api";
+import { devMountEnabled, ownStudioPageEnabled } from "./settings";
 import { useLocationPath } from "./stash-service";
 import "./styles/studio.css";
 import "./styles/responsive.css";
 import "./styles/cascade.css";
 
 /*
-   Registration, twice, for two Stash versions.
+   Registration, and the version floor.
 
-   `patch.instead("StudioPage", fn)` is the mechanism the lane template
-   prescribes and it is registered first, unconditionally. Registration
-   needs nothing loaded: `patch.tsx` keys the function by name and reads
-   it when the component is first rendered.
+   The page is `patch.instead("StudioPage", fn)`. That patch point exists
+   only on Stash's development branch: commit 3050d900, 2026-06-04,
+   "Make StudioPage, TagPage, GroupPage Patchable" (#6967), which is in
+   no release, including the v0.31.1 this theme runs against. So the
+   floor is **Stash newer than 0.31.1**, and on anything older the name
+   is simply never called: the registration costs nothing, the theme's
+   patched page keeps the route, and the bundle says so once in the
+   console rather than failing silently.
 
-   On the Stash this theme runs against, that name is never called.
-   `StudioPage` gained its `PatchComponent` wrapper after v0.31.1, which
-   is a source fact (`git diff v0.31.1 HEAD` on Studio.tsx adds both the
-   import and the wrapper) and a measured one (the live registry holds
-   `StudioDetailsPanel` and not `StudioPage`). So there is a second
-   registration on `StudioDetailsPanel`, which IS a patch point on
-   v0.31.1, and which renders once per studio page with the whole
-   fragment as its prop. See `mount.tsx` for what that host does and why
-   a portal is the honest way to do it.
+   The chain semantics matter. Stash calls our function with the original
+   component appended as the last argument, and a function that never
+   renders that original silently hides every plugin that registered
+   after us. So every path that is not ours renders it, the disabled one
+   included: the theme's patched page is what ships today and must stay
+   reachable. That rule is easy to keep on the enabled path and easy to
+   forget on the disabled one, which is exactly where this lane broke it
+   once (see the build log).
 
-   Exactly one of the two ever draws. The panel host checks for a
-   container the page override has already claimed and stands down; on a
-   Stash new enough to call `StudioPage`, the override wins and the panel
-   renders Stash's own detail group inside our layout, unused.
-
-   The chain semantics matter in both places. Stash calls our function
-   with the original component appended as the last argument, and a
-   function that never renders that original silently hides every plugin
-   that registered after us. So every path that is not ours renders it,
-   the disabled one included: the theme's patched page is what ships
-   today and must stay reachable.
+   Beside it, a DEVELOPMENT-ONLY mount on `StudioDetailsPanel`, which IS
+   a patch point on v0.31.1. It exists so the page can be looked at and
+   measured against the theme's on the real library today, and it is
+   gated on a key the theme never writes, so no user ever reaches it: the
+   theme's own switch drives `StudioPage` and nothing else. What that
+   mount can and cannot do is in `mount.tsx` and `useScope.ts`.
 */
+
+type PageInsteadArgs = [StudioPageProps, unknown, React.ComponentType<StudioPageProps>];
+
+interface PanelProps {
+    studio: StudioData;
+    collapsed?: boolean;
+    fullWidth?: boolean;
+}
 
 /*
    Opening Stash's edit form.
@@ -55,39 +62,35 @@ import "./styles/cascade.css";
    So the door is Stash's own Edit button, which the theme has always
    preferred anyway: leave the native control where React put it and
    forward the click to it (P4, and CLAUDE.md's rule about not moving
-   React-managed nodes). It is inside the header this page hides, and
-   `click()` does not care whether an element is painted.
-
-   Mousetrap stays as the fallback for a Stash that renders the row
-   differently.
+   React-managed nodes). On the development mount it is inside the header
+   this page hides, and `click()` does not care whether an element is
+   painted. Mousetrap stays the fallback for the page override, where
+   Stash's row is not rendered at all.
 */
-function openStashEdit(): void {
+function stashEditButton(): HTMLElement | null {
     try {
-        const btn = document.querySelector(
-            "#studio-page > .detail-header .details-edit .btn.edit"
+        return document.querySelector(
+            "#studio-page .detail-header .details-edit .btn.edit"
         ) as HTMLElement | null;
-        if (btn) {
-            btn.click();
-            return;
-        }
     } catch {
-        /* fall through */
+        return null;
+    }
+}
+
+function openStashEdit(): boolean {
+    const btn = stashEditButton();
+    if (btn) {
+        btn.click();
+        return true;
     }
     const mt = mousetrap();
-    if (!mt) return;
+    if (!mt) return false;
     try {
         mt.trigger("e");
     } catch (e) {
         warnOnce("could not open Stash's edit form", e);
     }
-}
-
-type PageInsteadArgs = [StudioPageProps, unknown, React.ComponentType<StudioPageProps>];
-
-interface PanelProps {
-    studio: StudioData;
-    collapsed?: boolean;
-    fullWidth?: boolean;
+    return false;
 }
 
 /* The tab from the URL. `StudioDetailsPanel` is handed no tabKey, and
@@ -104,36 +107,43 @@ function useTabFromPath(id: string): TabKey | undefined {
 }
 
 /*
-   The v0.31.1 host.
+   The development mount.
 
-   Stash renders this only while it is NOT editing, so the whole edit
-   hand-over is the host's own lifecycle: our page disappears when the
-   form opens and comes back when it closes, with no keystroke to fire
-   and no mode to track. Edit therefore only has to reach Stash's own
-   toggle, which Mousetrap does: `Studio.tsx` binds `e` to
-   `toggleEditing` for as long as the page is mounted.
+   Stash renders `StudioDetailsPanel` only while it is NOT editing, so
+   the whole edit hand-over is this host's own lifecycle: the page
+   disappears when the form opens and comes back when it closes, with no
+   keystroke to fire and no mode to track.
+
+   It also says the version floor out loud. This component only ever
+   mounts on a studio page, which is the one moment the Studios chunk has
+   loaded and `PluginApi.components` can honestly be asked whether this
+   Stash has `StudioPage`. Asked at boot the answer is always "not yet".
 */
 const StudioPanelHost: React.FC<
     PanelProps & { next: React.ComponentType<PanelProps> }
 > = ({ next: Next, ...props }) => {
     const owned = useOwned();
+    const dev = devMountEnabled();
     const tabKey = useTabFromPath(props.studio.id);
-
     const openEdit = useCallback(openStashEdit, []);
+
+    useEffect(() => {
+        if (!ownStudioPageEnabled()) return;
+        if (stashComponent("StudioPage")) return;
+        warnOnce(
+            "StudioPage not patchable on this Stash (needs newer than 0.31.1, " +
+                "stashapp/stash #6967). The theme's patched studio page is in use."
+        );
+    }, []);
 
     const stash = <Next {...props} />;
 
-    /* Switched off, this host is Stash's own panel and nothing else.
-
-       It has to be stated rather than left to the portal: `PortalHost`
-       renders null when it is not active, so wrapping the whole return in
-       it deleted Stash's detail group on every studio page whose owner
-       had the switch OFF. Measured before it was noticed: zero
-       `.detail-item` elements anywhere on a page that has a Stash ID to
-       show. The template's rule is that every path which is not ours
-       renders the original, and the disabled path is the one most likely
-       to be forgotten. */
-    if (!owned) return stash;
+    /* Not the development mount: this host is Stash's own panel and
+       nothing else. It has to be stated rather than left to the portal,
+       because `PortalHost` renders null when it is not active, and
+       wrapping the whole return in it deleted Stash's detail group on
+       every studio page whose owner had the switch off. */
+    if (!dev || !owned) return stash;
 
     return (
         <PortalHost active bodyClass={OWNED_BODY_CLASS}>
@@ -149,20 +159,57 @@ const StudioPanelHost: React.FC<
 };
 
 /*
-   The page override, for a Stash that has it. Same page, same props, one
-   difference: it IS the route, so it carries the id and there is no
-   portal and no body class needed for standing Stash's own header down,
-   because Stash's own header was never rendered.
+   The page, on a Stash that has the patch point. It IS the route, so it
+   carries the id, there is no portal, and Stash's own header and tab
+   body are not rendered at all: the page owns the tabs too.
 */
 const StudioPageOverride: React.FC<
     StudioPageProps & { next: React.ComponentType<StudioPageProps> }
 > = ({ next: Next, studio, tabKey }) => {
     const owned = useOwned();
+    /* view: ours. stash: Stash's own page, told to open its edit form.
+       There is no third value, because Stash's studio action row carries
+       nothing the owned one does not (no Merge, no Submit draft), so
+       there is no reason to hand the page back except to edit. */
+    const [mode, setMode] = useState<"view" | "stash">("view");
+    const openEdit = useCallback(() => setMode("stash"), []);
 
-    const openEdit = useCallback(openStashEdit, []);
+    /*
+       The hand-over, and why it is a click rather than the performer
+       lane's keystroke.
+
+       On this path Stash's own page is not rendered, so its Edit button
+       does not exist until we render it, and `Mousetrap.trigger("e")` is
+       answered by whichever `Filtered*List` bound the key last, which
+       no-ops without a selection: measured on the development Stash,
+       the button clicked and the form never opened.
+
+       So the mode flips first, Stash's page mounts as a CHILD element
+       (never by calling `next` inline: its hooks and ours would
+       interleave in one fiber and the order would change with the mode),
+       and this effect then clicks the real button. React runs child
+       effects before parent effects, so by the time this runs Stash's
+       action row is in the DOM. The short retry covers the case where it
+       is not yet, and gives up rather than looping.
+
+       Leaving edit (Save or Cancel) leaves Stash's page in view mode
+       until the next navigation. That is the accepted cost, and it is
+       the same one the performer lane documented.
+    */
+    useEffect(() => {
+        if (mode !== "stash") return undefined;
+        let tries = 0;
+        const t = window.setInterval(() => {
+            tries += 1;
+            if (openStashEdit() || tries > 20) window.clearInterval(t);
+        }, 50);
+        return () => window.clearInterval(t);
+    }, [mode]);
+
+    const active = owned && mode === "view";
 
     useEffect(() => {
-        if (!owned) return undefined;
+        if (!active) return undefined;
         try {
             if (document.body) document.body.classList.add(OWNED_BODY_CLASS);
         } catch {
@@ -175,10 +222,10 @@ const StudioPageOverride: React.FC<
                 /* ignore */
             }
         };
-    }, [owned]);
+    }, [active]);
 
     const stash = <Next studio={studio} tabKey={tabKey} />;
-    if (!owned) return stash;
+    if (!active) return stash;
 
     return (
         <StudioRoute
