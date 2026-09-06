@@ -166,6 +166,92 @@
     },
     /* @__PURE__ */ R.createElement("path", { d: "M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z" })
   );
+  const claimed = {};
+  let original;
+  function install() {
+    const mt = mousetrap();
+    if (!mt || original) return;
+    const origBind = mt.bind;
+    const origUnbind = mt.unbind;
+    original = { bind: origBind, unbind: origUnbind };
+    mt.bind = function(key, fn) {
+      const r = origBind.call(mt, key, fn);
+      const mine = claimed[key];
+      if (mine && fn !== mine) origBind.call(mt, key, mine);
+      return r;
+    };
+    mt.unbind = function(key) {
+      const r = origUnbind.call(mt, key);
+      const mine = claimed[key];
+      if (mine) origBind.call(mt, key, mine);
+      return r;
+    };
+    original.ourBind = mt.bind;
+    original.ourUnbind = mt.unbind;
+  }
+  function uninstall() {
+    const mt = mousetrap();
+    if (!mt || !original) return;
+    for (const k in claimed) {
+      if (Object.prototype.hasOwnProperty.call(claimed, k)) return;
+    }
+    if (mt.bind !== original.ourBind || mt.unbind !== original.ourUnbind) return;
+    mt.bind = original.bind;
+    mt.unbind = original.unbind;
+    original = void 0;
+  }
+  function claim(keys, handlers) {
+    const mt = mousetrap();
+    if (!mt) return;
+    install();
+    for (const key of keys) {
+      claimed[key] = handlers[key];
+      mt.bind(key, handlers[key]);
+    }
+  }
+  function release(keys) {
+    for (const key of keys) delete claimed[key];
+    unbindAll(keys);
+    uninstall();
+  }
+  function modalOpen() {
+    try {
+      if (document.body && document.body.classList.contains("modal-open")) return true;
+      return !!document.querySelector(".modal.show");
+    } catch (e) {
+      return false;
+    }
+  }
+  function unbindAll(keys) {
+    const mt = mousetrap();
+    if (!mt) return;
+    for (const key of keys) {
+      try {
+        mt.unbind(key);
+      } catch (e) {
+      }
+    }
+  }
+  function usePageKeybinds(binds, active = true) {
+    const latest = useRef(binds);
+    latest.current = binds;
+    useEffect(() => {
+      if (!active) return void 0;
+      const mt = mousetrap();
+      if (!mt) return void 0;
+      const keys = Object.keys(latest.current);
+      const handlers = {};
+      for (const key of keys) {
+        handlers[key] = () => {
+          if (modalOpen()) return;
+          const fn = latest.current[key];
+          if (fn) fn();
+        };
+      }
+      claim(keys, handlers);
+      return () => release(keys);
+    }, [active]);
+  }
   const FavouriteButton = ({ id, favourite }) => {
     const [updateTag] = useTagUpdate();
     const toggle = useCallback(() => {
@@ -174,6 +260,7 @@
         (e) => warnOnce("could not set favourite", e)
       );
     }, [id, favourite, updateTag]);
+    usePageKeybinds({ f: toggle });
     return /* @__PURE__ */ R.createElement(
       "button",
       {
@@ -695,19 +782,7 @@
       };
     }, [tag.name]);
     const [confirming, setConfirming] = useState(false);
-    useEffect(() => {
-      const mt = mousetrap();
-      if (!mt) return void 0;
-      mt.bind("e", onEdit);
-      mt.bind("d d", () => setConfirming(true));
-      return () => {
-        try {
-          mt.unbind("e");
-          mt.unbind("d d");
-        } catch (e) {
-        }
-      };
-    }, [onEdit]);
+    usePageKeybinds({ e: onEdit, "d d": () => setConfirming(true) });
     const activeKey = tabKey && tabKey !== "default" ? tabKey : defaultTabFor(tag, wide);
     const activeSpec = TAB_SPECS.find((s) => s.key === activeKey) || TAB_SPECS[0];
     return /* @__PURE__ */ R.createElement("div", { id: "tag-page", className: "refract-tr" }, /* @__PURE__ */ R.createElement(
@@ -766,9 +841,9 @@
         const parent = stashPage ? stashPage.parentElement : null;
         if (!stashPage || !parent) return;
         const holder = parent;
-        const claim = holder._refractTagClaim;
+        const claim2 = holder._refractTagClaim;
         const now = Date.now();
-        if (claim && claim.token !== tokenRef.current && now - claim.at < 2e3) return;
+        if (claim2 && claim2.token !== tokenRef.current && now - claim2.at < 2e3) return;
         holder._refractTagClaim = { token: tokenRef.current, at: now };
         stashPage.id = "tag-page-stash";
         stashPage.setAttribute("data-refract-tag-dev-hidden", "1");
