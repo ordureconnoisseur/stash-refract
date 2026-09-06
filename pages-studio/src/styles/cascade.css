@@ -1,0 +1,181 @@
+/*
+   The declarations that lose, and the reason each one loses.
+
+   `studio.css` is one plain rule per selector with no !important, which
+   is possible because it styles markup only this bundle renders. This
+   file is the exception list: elements the theme and Bootstrap already
+   claim BY NAME (`a`, `.btn`, `.nav-tabs`), where a correct rule pitched
+   below an `!important` recipe is indistinguishable from no rule at all
+   (DESIGN_SYSTEM 10.3, and the performer lane's light pass, which found
+   two of these the same way).
+
+   Nothing goes in here on suspicion. Each entry was measured losing.
+*/
+
+/* The action row's own ground. The theme's button recipe in 09_buttons
+   is `!important`, so a rule pitched below it loses silently and the
+   buttons take the plain accent tint straight over the blurred wordmark.
+   The patched band measured 2.99:1 that way on a warm decile and solved
+   it with a half-black base; that rule is scoped to `.refract-ph` and
+   cannot reach this page.
+
+   The base is baked rather than tokenised because the ground here is
+   KNOWN (3.1 rule 6): this is one surface, not a token serving every
+   surface, so it can carry the composite that is actually correct on it
+   instead of a ground-blind fallback. */
+body.stash-liquid-glass .refract-sr-action-row .btn-primary,
+body.stash-liquid-glass .refract-sr-action-row .btn-secondary {
+    background:
+        linear-gradient(0deg, var(--accent-tint), var(--accent-tint)),
+        rgba(0, 0, 0, 0.45) !important;
+}
+
+body.stash-liquid-glass.refract-light .refract-sr-action-row .btn-primary,
+body.stash-liquid-glass.refract-light .refract-sr-action-row .btn-secondary {
+    background:
+        linear-gradient(0deg, var(--accent-tint), var(--accent-tint)),
+        rgba(255, 255, 255, 0.72) !important;
+}
+
+/* Delete: the quiet danger recipe, which 6.5 permits inline in a context
+   whose contract is changing things. It has to beat the same recipe. */
+body.stash-liquid-glass .refract-sr-action-row .btn.refract-sr-delete {
+    background:
+        linear-gradient(0deg, rgba(var(--danger-rgb), 0.14), rgba(var(--danger-rgb), 0.14)),
+        rgba(0, 0, 0, 0.45) !important;
+    border: 1px solid rgba(var(--danger-rgb), 0.4) !important;
+    color: var(--danger-bright) !important;
+}
+
+body.stash-liquid-glass.refract-light .refract-sr-action-row .btn.refract-sr-delete {
+    background:
+        linear-gradient(0deg, rgba(var(--danger-rgb), 0.14), rgba(var(--danger-rgb), 0.14)),
+        rgba(255, 255, 255, 0.72) !important;
+    color: color-mix(in srgb, var(--danger) 55%, #000) !important;
+}
+
+body.stash-liquid-glass .refract-sr-action-row .btn.refract-sr-delete:hover {
+    background:
+        linear-gradient(0deg, rgba(var(--danger-rgb), 0.24), rgba(var(--danger-rgb), 0.24)),
+        rgba(0, 0, 0, 0.45) !important;
+}
+
+/* The Stash-ID pill is an `<a>`, and the theme pegs every link to
+   `--bs-link-color`, which is `rgba(255,255,255,0.85)` and is NOT
+   flipped for light mode. The performer lane shipped this rule correctly
+   and it rendered white on a near-white pill. Same element, same fault,
+   answered the same way. */
+body.stash-liquid-glass .refract-sr-sid-pill,
+body.stash-liquid-glass .refract-sr-parent-link,
+body.stash-liquid-glass .refract-sr-kin-cell {
+    color: var(--text) !important;
+}
+
+body.stash-liquid-glass .refract-sr-sid-pill:hover,
+body.stash-liquid-glass .refract-sr-parent-link:hover {
+    color: var(--accent-ink) !important;
+}
+
+body.stash-liquid-glass .refract-sr-kin-name {
+    color: var(--text-muted) !important;
+}
+
+/* The network cell is an anchor, so Bootstrap's own underline-on-hover
+   applies to a surface that is not a link in a sentence. */
+body.stash-liquid-glass .refract-sr-kin-cell,
+body.stash-liquid-glass .refract-sr-kin-cell:hover {
+    text-decoration: none !important;
+}
+
+/* `.quality-group` is Stash's class and the owned page keeps it on
+   purpose: it is the contract Advanced Rating and Ascension anchor on.
+   Keeping it means the theme's own rule on that class applies too, and
+   that rule adds a 3.5px top margin which put the rating 3.5px below
+   where the patched page has it. The section step belongs to the head's
+   own rhythm, not to a borrowed class. */
+body.stash-liquid-glass .refract-sr-head > .refract-sr-quality:first-child {
+    margin-top: 0 !important;
+}
+
+/* ── Lite mode ─────────────────────────────────────────────────── */
+
+/* Lite is the theme on a machine that cannot composite, and it strips
+   `backdrop-filter` everywhere. It does NOT strip `filter`: the only two
+   `filter: none` rules in 15_lite are scoped to navbar icons and the
+   organized button, so a blur(52px) over roughly 1546 by 400 survives
+   untouched, which is exactly the GPU work lite exists to remove.
+
+   So the blurred mark goes and the floor and the veil stay. The band is
+   still a coloured field, because the floor was always what carried it
+   and the mark only ever tinted it: the design degrading in tiers rather
+   than falling off a cliff (P5), and only possible because the band is
+   floor-led. `15_lite` loads last and with !important, so this has to
+   answer it in kind. */
+body.stash-liquid-glass.refract-lite .refract-sr-blur {
+    display: none !important;
+}
+
+/* Without the mark the floor is doing all the work, so it leans a little
+   harder on the accent to stay a band rather than a flat panel. */
+body.stash-liquid-glass.refract-lite .refract-sr-band {
+    background:
+        radial-gradient(
+            58% 76% at 18% 22%,
+            rgba(var(--accent-rgb), 0.16) 0%,
+            rgba(var(--accent-rgb), 0) 70%
+        ),
+        var(--bg-1) !important;
+}
+
+/* ── Standing Stash's own header down ─────────────────── */
+
+/* On the Stash this theme runs against, the owned page is portalled into
+   `#studio-page` from the `StudioDetailsPanel` host, so Stash's own
+   header is still rendered beside it (mount.tsx has the argument). It is
+   hidden here rather than unmounted, because unmounting it is not ours
+   to do: the host replaces one panel, not the page.
+
+   Stash's TAB BODY is deliberately left alone. Two of the same list on
+   one page is not a styling question: both own the URL query string and
+   the saved view, and Stash's own localForage hook hangs the second one
+   to mount, permanently and silently (useScope.ts carries the
+   measurement). So the owned page draws the band and Stash keeps the
+   lists, which is what P4 would have said first.
+
+   Direct children only, so the strip the owned page draws for itself on
+   a Stash that HAS the page override is untouched: it is a descendant of
+   the portal container rather than a child of the page.
+
+   The sticky compressed header is caught by the same rule, which is
+   correct and is what the theme already does with it (08_misc_mid). */
+body.stash-liquid-glass.refract-owned-studio #studio-page > .detail-header {
+    display: none !important;
+}
+
+/* `#studio-page` is a Bootstrap `.row`, so it is a flex container and
+   the band's place in the page is one property rather than a DOM
+   insertion between nodes React owns. Appending and then ordering is
+   safe in a way that inserting is not: React reorders its own children
+   with `insertBefore` against its own anchors, and a foreign node used
+   as one of those anchors moves. */
+body.stash-liquid-glass .refract-sr-host {
+    order: -1;
+    width: 100%;
+    min-width: 0;
+}
+
+/* Stash's own switch stands down only while our proxy is actually up.
+   `refract-sr-has-scope` is set by the control itself and dropped the
+   moment it cannot draw, so any failure leaves Stash's control on screen
+   rather than leaving the page with no way to change scope at all (P6).
+
+   The second guard is narrower than it looks: hide the row only when the
+   switch is the ONLY thing in it. Stash puts other controls in
+   `.item-list-header` on other surfaces, and hiding those would take a
+   working control away with no proxy standing in for it. This is the
+   theme's own rule (18_entity_pages.css), keyed on our class instead of
+   its own. */
+body.stash-liquid-glass.refract-sr-has-scope
+    .item-list-header:has(#showSubContent):not(:has(> *:not(.custom-control))) {
+    display: none !important;
+}
