@@ -201,9 +201,25 @@ export function bakePlate(
 
   if (!cfg.hideName) drawName(ctx, p, color, bright, w)
 
+  /* THE STRIP RULE, refract.js's, stated beside `anyStat` in
+     buildPerformerStats: a pill with no value is drawn dim with a dash, but a
+     strip on which NO pill has a value is not drawn at all. A dash says "this
+     performer has no age"; four dashes say nothing and cost the card a 42px
+     band to say it. The DOM card has skipped the strip since it was written;
+     this port drew four dashes because the plate was calibrated against
+     performers who all had something.
+
+     `stripTop` then falls through to the same value the hideStats branch
+     leaves, which is where the DOM puts the country when the strip is not in
+     the chin. Measured on /performers, a card with a country and no rating,
+     age, scenes or o-count: chin 26.86px tall holding the 10.08px caption
+     alone, against 58.89px with a strip. Removing the element and hiding it
+     land in the same place, because the chin is a flex column and both take
+     the strip out of flow. */
   let stripTop = h - STRIP_BOTTOM
-  if (!cfg.hideStats) {
-    stripTop = drawPills(ctx, pillsFor(p, cfg), color, bright, w, h)
+  const pills = cfg.hideStats ? [] : pillsFor(p, cfg)
+  if (pills.some((q) => !q.empty)) {
+    stripTop = drawPills(ctx, pills, color, bright, w, h)
   }
 
   if (!cfg.hideCountry && p.country) {
