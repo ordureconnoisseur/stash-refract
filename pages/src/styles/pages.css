@@ -389,3 +389,267 @@
     border-radius: var(--radius-sm);
     cursor: pointer;
 }
+
+/* ── The standing row ──────────────────────────────────────────── */
+
+/* What she is in this library. Three figures, stated once. */
+.refract-pr-standing {
+    grid-row: 3;
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: flex-end;
+    gap: 2.25rem;
+    min-width: 0;
+}
+
+.refract-pr-standing-cell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-2xs);
+}
+
+.refract-pr-standing-label {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+/* One step down from the name. Two things at 28px on one surface is two
+   headlines and no hierarchy. */
+.refract-pr-standing-value {
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.refract-pr-standing-tail {
+    font-size: var(--fs-md);
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+/* ── The rating group ──────────────────────────────────────────── */
+
+/* Shares the standing row's grid line, so it takes the same step and
+   stays level with it rather than being pushed below. Its React children
+   never change; plugins append siblings inside it. */
+/* Scoped through the page id because Stash's own `.quality-group` rule
+   is, and a class selector cannot beat an id however many classes it
+   carries. It sits on the standing row's foot so the stars and the
+   figures share one baseline rather than floating at the row's top. */
+#performer-page .refract-pr-head > .quality-group {
+    grid-row: 3;
+    grid-column: 4;
+    justify-self: end;
+    align-self: end;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-sm);
+    margin-top: calc(var(--gap-xl) * 1.5);
+    min-width: 0;
+}
+
+/* ── The read-out grid ─────────────────────────────────────────── */
+
+/* One plate, and the 1px gaps between the cells ARE the dividers. Which
+   is why the plate colour shows through them and why every cell fills
+   its row: a cell that stops short leaves the hairline broken. */
+.refract-pr-grid {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 1px;
+    border: 1px solid var(--glass-border-bright);
+    border-radius: var(--radius);
+    background: rgba(var(--surface-rgb), 0.74);
+    overflow: hidden;
+    min-width: 0;
+}
+
+/* The grid packs to its content: nine read-outs in six fixed columns
+   fill six cells and then three, leaving a blank rectangle half the
+   band wide. Balanced to ceil(n/2) and capped at the six a dense
+   performer wants, that becomes two even rows. The count is the
+   component's, handed over as an attribute, because CSS cannot count
+   children. Wide only: below 1200 the breakpoints own the grid and they
+   know more than a count does. */
+@media (min-width: 1201px) {
+    .refract-pr-grid[data-refract-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .refract-pr-grid[data-refract-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .refract-pr-grid[data-refract-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .refract-pr-grid[data-refract-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+/* Opaque, not a fill: these sit over a blurred photograph, and a 0.03
+   white on top of that is a lighter band rather than a surface. */
+.refract-pr-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0.6rem 0.8rem;
+    background: rgba(var(--surface-rgb), 0.74);
+    box-shadow: 0 0 0 1px var(--glass-border);
+    min-width: 0;
+}
+
+.refract-pr-tile.is-wide {
+    grid-column: 1 / -1;
+}
+
+/* One eyebrow in this band, not two: these labels, the standing row's
+   and the Ascension keys all resolve to the same treatment. */
+.refract-pr-tile-label {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    line-height: 1.2;
+    color: var(--text-muted);
+}
+
+/* A block at the cell's width, not a flex row: a flex box sizes to its
+   content, so the text runs on and gets clipped at the band's edge
+   instead of ellipsised at the cell's. */
+.refract-pr-tile-value {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    font-size: var(--fs-md);
+    line-height: 1.3;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* A value that is a list of chips rather than a line: it wraps, and the
+   ellipsis that keeps one line honest would clip a second row of pills. */
+.refract-pr-tile.is-wide .refract-pr-tile-value,
+.refract-pr-tile-stash_ids .refract-pr-tile-value {
+    white-space: normal;
+    overflow: visible;
+}
+
+.refract-pr-tile-tail {
+    color: var(--text-muted);
+}
+
+/* A flag clipped to a disc, ringed in the accent: it belongs to the
+   country, not to the page, so it reads as part of the value. */
+.refract-pr-flag {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-right: 0.4em;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.45);
+    background-size: cover;
+    background-position: 50% 50%;
+    vertical-align: -0.12em;
+}
+
+.refract-pr-sid-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-xs);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.refract-pr-sid-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--accent-ink);
+    background: var(--fill-2);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+}
+
+/* ── Details ───────────────────────────────────────────────────── */
+
+/* Free user text gets a budget from the layout, never from the content.
+   Six lines, then the rest is behind the scroll of the page rather than
+   an inner scrollbar, which is the same failure wearing a hat. */
+.refract-pr-details {
+    grid-row: 5;
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-2xs);
+    min-width: 0;
+}
+
+.refract-pr-details-body {
+    margin: 0;
+    max-width: 78ch;
+    font-size: var(--fs-body);
+    line-height: 1.5;
+    color: var(--text);
+    white-space: pre-line;
+    display: -webkit-box;
+    -webkit-line-clamp: 6;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* ── Tags ──────────────────────────────────────────────────────── */
+
+.refract-pr-tags {
+    grid-row: 6;
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-xs);
+    min-width: 0;
+}
+
+.refract-pr-tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-sm);
+    min-width: 0;
+}
+
+/* ── The extension slot ────────────────────────────────────────── */
+
+/* Stash's CustomFields, unmodified, so every plugin selector written
+   against it keeps matching. Nothing here styles its insides: that is
+   13_plugins' job and it already does it. It is a full-width cell of the
+   read-out plate, not a block under it, so the surface runs unbroken
+   from the first read-out to the last plugin row. */
+.refract-pr-extension {
+    grid-column: 1 / -1;
+    padding: 0.6rem 0.8rem;
+    background: rgba(var(--surface-rgb), 0.74);
+    box-shadow: 0 0 0 1px var(--glass-border);
+    min-width: 0;
+}
+
+/* The score beside the stars is a figure, and it sits in a row of
+   figures: same step as the standing values, tabular so it does not
+   jitter between 3.8 and 10. */
+#performer-page .refract-pr-head .quality-group .star-rating-number {
+    display: block;
+    min-width: 3ch;
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    text-align: right;
+}

@@ -16,7 +16,7 @@
   const useState = R.useState;
   const useEffect = R.useEffect;
   const useLayoutEffect = R.useLayoutEffect;
-  R.useMemo;
+  const useMemo = R.useMemo;
   const useCallback = R.useCallback;
   const useRef = R.useRef;
   R.useContext;
@@ -216,7 +216,7 @@
     );
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-card", ref: slotRef }, Card ? /* @__PURE__ */ R.createElement(Card, { performer, cardWidth: width }) : null);
   };
-  const Band = ({ performer, actions, children }) => {
+  const Band = ({ performer, actions, standing, quality, children }) => {
     const ExternalLinkButtons = stashComponent("ExternalLinkButtons");
     const shot = performer.image_path;
     const aliases = (performer.alias_list || []).filter(Boolean);
@@ -238,7 +238,279 @@
         id: performer.id,
         favourite: !!performer.favorite
       }
-    ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), children));
+    ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), standing, quality, children));
+  };
+  const ExtensionSlot = ({
+    customFields
+  }) => {
+    const values = customFields || {};
+    const signature = useMemo(() => {
+      try {
+        return JSON.stringify(values);
+      } catch (e) {
+        return "";
+      }
+    }, [values]);
+    const CustomFields = stashComponent("CustomFields");
+    const island = useMemo(() => {
+      if (!CustomFields) return null;
+      if (!Object.keys(values).length) return null;
+      return /* @__PURE__ */ R.createElement(CustomFields, { values, fullWidth: true });
+    }, [signature, CustomFields]);
+    if (!island) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-extension" }, island);
+  };
+  function ageFrom(birthdate, deathDate) {
+    if (!birthdate) return null;
+    const b = String(birthdate).split("-");
+    if (b.length < 3) return null;
+    const end = deathDate ? new Date(deathDate) : /* @__PURE__ */ new Date();
+    if (isNaN(end.getTime())) return null;
+    let age = end.getFullYear() - parseInt(b[0], 10);
+    const m = end.getMonth() + 1 - parseInt(b[1], 10);
+    if (m < 0 || m === 0 && end.getDate() < parseInt(b[2], 10)) age -= 1;
+    return age > 0 && age < 130 ? age : null;
+  }
+  let regionNames;
+  function countryName(code) {
+    if (!code) return null;
+    if (regionNames === void 0) {
+      try {
+        const DN = Intl.DisplayNames;
+        regionNames = DN ? new DN(["en"], { type: "region" }) : null;
+      } catch (e) {
+        regionNames = null;
+      }
+    }
+    if (!regionNames) return code;
+    try {
+      return regionNames.of(code.toUpperCase()) || code;
+    } catch (e) {
+      return code;
+    }
+  }
+  function careerRange(start, end) {
+    if (!start && !end) return null;
+    if (start && end) return start === end ? String(start) : start + " to " + end;
+    if (start) return start + " to now";
+    return "until " + end;
+  }
+  function plain(v) {
+    const s = (v || "").trim();
+    return s ? s : null;
+  }
+  function stashIdTiles(ids) {
+    return /* @__PURE__ */ R.createElement("ul", { className: "refract-pr-sid-list" }, ids.map((s) => {
+      let host2 = s.endpoint;
+      try {
+        host2 = new URL(s.endpoint).hostname.replace(/^www\./, "");
+      } catch (e) {
+      }
+      const base = s.endpoint.replace(/\/graphql\/?$/, "");
+      return /* @__PURE__ */ R.createElement("li", { key: s.endpoint + s.stash_id }, /* @__PURE__ */ R.createElement(
+        "a",
+        {
+          className: "refract-pr-sid-pill",
+          href: base + "/performers/" + s.stash_id,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          title: s.stash_id
+        },
+        host2
+      ));
+    }));
+  }
+  function buildTiles(performer) {
+    const t = [];
+    const push = (key, label, value, wide) => {
+      if (value === null || value === void 0 || value === "") return;
+      t.push({ key, label, value, wide });
+    };
+    push("gender", "Gender", plain(performer.gender ? titleCase(performer.gender) : null));
+    const age = ageFrom(performer.birthdate, performer.death_date);
+    if (age != null || performer.birthdate) {
+      push(
+        "age",
+        performer.death_date ? "Age at death" : "Age",
+        /* @__PURE__ */ R.createElement(R.Fragment, null, age != null ? age : null, performer.birthdate ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-tail" }, age != null ? " " : "", "(" + performer.birthdate + ")") : null)
+      );
+    }
+    if (performer.country) {
+      push(
+        "country",
+        "Country",
+        /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(
+          "span",
+          {
+            className: "refract-pr-flag fi fi-" + performer.country.toLowerCase(),
+            "aria-hidden": "true"
+          }
+        ), countryName(performer.country))
+      );
+    }
+    push("ethnicity", "Ethnicity", plain(performer.ethnicity));
+    push("hair", "Hair colour", plain(performer.hair_color));
+    push("eyes", "Eye colour", plain(performer.eye_color));
+    if (performer.height_cm) push("height", "Height", performer.height_cm + " cm");
+    if (performer.weight) push("weight", "Weight", performer.weight + " kg");
+    push("measurements", "Measurements", plain(performer.measurements));
+    push("fake_tits", "Breast type", plain(performer.fake_tits));
+    if ((performer.gender || "").toUpperCase() === "MALE") {
+      if (performer.penis_length) {
+        push("penis_length", "Penis length", performer.penis_length + " cm");
+      }
+      push("circumcised", "Circumcised", plain(performer.circumcised ? titleCase(performer.circumcised) : null));
+    }
+    push("tattoos", "Tattoos", plain(performer.tattoos), true);
+    push("piercings", "Piercings", plain(performer.piercings), true);
+    push("death_date", "Died", plain(performer.death_date));
+    const ids = (performer.stash_ids || []).filter((s) => s && s.stash_id);
+    if (ids.length) push("stash_ids", "Stash IDs", stashIdTiles(ids));
+    return t;
+  }
+  function titleCase(v) {
+    return v.charAt(0).toUpperCase() + v.slice(1).toLowerCase().replace(/_/g, " ");
+  }
+  const ReadoutGrid = ({ performer, extension }) => {
+    const tiles = buildTiles(performer);
+    if (!tiles.length && !extension) return null;
+    const cols = Math.min(6, Math.max(2, Math.ceil(tiles.length / 2)));
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-grid", "data-refract-cols": cols }, tiles.map((tile) => /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "refract-pr-tile refract-pr-tile-" + tile.key + (tile.wide ? " is-wide" : ""),
+        key: tile.key
+      },
+      /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, tile.label),
+      /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-value" }, tile.value)
+    )), extension);
+  };
+  const DetailsRow = ({ details }) => {
+    const text = (details || "").trim();
+    if (!text) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-details" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, "Details"), /* @__PURE__ */ R.createElement("p", { className: "refract-pr-details-body" }, text));
+  };
+  const TagRow = ({ performer }) => {
+    const TagLink = stashComponent("TagLink");
+    const tags = performer.tags || [];
+    if (!TagLink || !tags.length) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tags" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, "Tags"), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tag-list" }, tags.map((tag) => /* @__PURE__ */ R.createElement(TagLink, { key: tag.id, tag, linkType: "performer" }))));
+  };
+  const BADGE_SELECTOR = "#hon-battle-rank-badge, .hon-battle-rank-badge";
+  const BADGE_TITLE = /battle\s+rank\s+#\s*(\d+)\s*of\s*([\d,]+)/i;
+  function readBadge() {
+    let el = null;
+    try {
+      el = document.querySelector(BADGE_SELECTOR);
+    } catch (e) {
+      return null;
+    }
+    if (!el) return null;
+    const m = BADGE_TITLE.exec(el.getAttribute("title") || "");
+    if (m) {
+      const position = parseInt(m[1], 10);
+      const of = parseInt(m[2].replace(/,/g, ""), 10);
+      if (position) return { position, of: of || null, source: "ascension" };
+    }
+    const rankEl = el.querySelector(".hon-rank-text");
+    const bare = parseInt((rankEl ? rankEl.textContent || "" : "").trim(), 10);
+    if (bare) return { position: bare, of: null, source: "ascension" };
+    return null;
+  }
+  const RANK_QUERY = `
+  query RefractPerformerRank($v: Int!) {
+    above: findPerformers(
+      filter: { per_page: 0 }
+      performer_filter: { rating100: { value: $v, modifier: GREATER_THAN } }
+    ) { count }
+    rated: findPerformers(
+      filter: { per_page: 0 }
+      performer_filter: { rating100: { value: 0, modifier: GREATER_THAN } }
+    ) { count }
+  }
+`;
+  const apollo = (() => {
+    const api = pluginApi();
+    return api && api.libraries && api.libraries.Apollo;
+  })();
+  const rankDocument = (() => {
+    try {
+      if (!apollo || !apollo.gql) return null;
+      return apollo.gql([RANK_QUERY]);
+    } catch (e) {
+      return null;
+    }
+  })();
+  const useApolloQuery = apollo && apollo.useQuery;
+  function useRank(rating100) {
+    const [badge, setBadge] = useState(null);
+    useEffect(() => {
+      setBadge(readBadge());
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        const found = readBadge();
+        if (found || tries > 8) {
+          window.clearInterval(t);
+          if (found) setBadge(found);
+        }
+      }, 250);
+      return () => window.clearInterval(t);
+    }, [rating100]);
+    const wantQuery = !badge && !!rating100 && !!rankDocument && !!useApolloQuery;
+    const result = useApolloQuery ? useApolloQuery(rankDocument, {
+      variables: { v: rating100 || 0 },
+      skip: !wantQuery
+    }) : void 0;
+    if (badge) return badge;
+    const above = result && result.data && result.data.above;
+    const rated = result && result.data && result.data.rated;
+    if (!above || !rated) return null;
+    return { position: above.count + 1, of: rated.count, source: "rating" };
+  }
+  const StandingRow = ({ performer }) => {
+    const rank = useRank(performer.rating100);
+    const career = careerRange(performer.career_start, performer.career_end);
+    const scenes = performer.scene_count;
+    const cells = [];
+    if (scenes != null) cells.push({ label: "Scenes", value: String(scenes) });
+    if (rank) {
+      cells.push({
+        label: "Ranking",
+        value: String(rank.position),
+        tail: rank.of ? "of " + rank.of.toLocaleString() : void 0
+      });
+    }
+    if (career) {
+      const parts = career.split(" to ");
+      cells.push({ label: "Active", value: parts[0], tail: parts[1] ? "to " + parts[1] : void 0 });
+    }
+    if (!cells.length) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-standing" }, cells.map((c) => /* @__PURE__ */ R.createElement("div", { className: "refract-pr-standing-cell", key: c.label }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-standing-label" }, c.label), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-standing-value" }, c.value, c.tail ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-standing-tail" }, " ", c.tail) : null))));
+  };
+  const QualityGroup = ({ performer }) => {
+    const RatingSystem = stashComponent("RatingSystem");
+    const [updatePerformer] = usePerformerUpdate();
+    const setRating = useCallback(
+      (value) => {
+        if (!canUpdatePerformer) return;
+        updatePerformer({
+          variables: { input: { id: performer.id, rating100: value } }
+        }).catch((e) => warnOnce("could not set rating", e));
+      },
+      [performer.id, updatePerformer]
+    );
+    if (!RatingSystem) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "quality-group" }, /* @__PURE__ */ R.createElement(
+      RatingSystem,
+      {
+        value: performer.rating100,
+        onSetRating: setRating,
+        clickToRate: true,
+        withoutContext: true,
+        disabled: !canUpdatePerformer
+      }
+    ));
   };
   class RefractErrorBoundary extends R.Component {
     constructor(props) {
@@ -357,6 +629,8 @@
       Band,
       {
         performer,
+        standing: /* @__PURE__ */ R.createElement(StandingRow, { performer }),
+        quality: /* @__PURE__ */ R.createElement(QualityGroup, { performer }),
         actions: /* @__PURE__ */ R.createElement(
           ActionBar,
           {
@@ -365,7 +639,16 @@
             onHandOver
           }
         )
-      }
+      },
+      /* @__PURE__ */ R.createElement(
+        ReadoutGrid,
+        {
+          performer,
+          extension: /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: performer.custom_fields })
+        }
+      ),
+      /* @__PURE__ */ R.createElement(DetailsRow, { details: performer.details }),
+      /* @__PURE__ */ R.createElement(TagRow, { performer })
     ));
   };
   function register() {

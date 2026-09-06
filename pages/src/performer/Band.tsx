@@ -22,8 +22,10 @@ import type { PerformerData } from "./types";
 export const Band: React.FC<{
     performer: PerformerData;
     actions?: React.ReactNode;
+    standing?: React.ReactNode;
+    quality?: React.ReactNode;
     children?: React.ReactNode;
-}> = ({ performer, actions, children }) => {
+}> = ({ performer, actions, standing, quality, children }) => {
     const ExternalLinkButtons = stashComponent<{ urls?: string[] }>("ExternalLinkButtons");
     const shot = performer.image_path;
     const aliases = (performer.alias_list || []).filter(Boolean);
@@ -71,6 +73,8 @@ export const Band: React.FC<{
 
                 <AliasChips aliases={aliases} />
 
+                {standing}
+                {quality}
                 {children}
             </div>
         </div>

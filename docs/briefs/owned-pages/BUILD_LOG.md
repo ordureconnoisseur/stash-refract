@@ -208,3 +208,97 @@ design later:
    own.
 
 Screenshot: `shots/p1-band-265-1600-dark.png`.
+
+---
+
+## Phase 2: the record
+
+**What shipped.** The standing row, the rating control, the read-out grid,
+the Details row, the tag chips and the extension slot.
+
+- **Standing row**: Scenes, Ranking, Active. None of these three exists as
+  a single element anywhere else on the page: the scene count lives on a
+  tab, the rank inside a plugin's badge, the career in a detail row.
+- **Ranking** has two sources, in order of how much they know. Ascension's
+  badge first, read from its `title` attribute; the "By rating" query
+  second, one request returning both counts, skipped entirely when the
+  performer has no rating. `skip` is what makes it conditional: the hook
+  is always called, because a hook order that changes when the badge
+  arrives is a crash waiting for the render that changes it.
+- **The rating control** is Stash's `RatingSystem` in a `div.quality-group`
+  whose React children never change. That is a contract, not an
+  implementation detail: Advanced Rating appends its trigger inside that
+  div and Ascension appends its badge after it, both with plain DOM calls,
+  and a tree that reconciled past them would destroy them. Measured with
+  both plugins live: the Advanced Rating chip renders and keeps its
+  score.
+- **Read-out grid**: only fields with values, balanced to `ceil(n / 2)`
+  columns capped at six. 265 draws 10 tiles in 5 columns, 1024 draws 8 in
+  4. Male-only fields appear only for male performers. Country carries a
+  flag clipped to a disc; Stash IDs are endpoint pills linking out.
+- **Details** is a full-width row clamped to six lines, because free user
+  text never sets a surface's height.
+- **Tags** are Stash's own `TagLink`, so the hover popover and the
+  link-to-performers behaviour are Stash's.
+- **Extension slot**: Stash's `CustomFields`, unmodified, memoised on the
+  JSON of `custom_fields`, rendered as a full-width cell INSIDE the
+  read-out plate exactly as the shipped band places it. Ascension's stats
+  grid and Past Matchups render inside it, styled by `13_plugins` as
+  before, because every selector it is written against still matches.
+
+**Measured, 1600x1000, dark, patched against owned, `[x y w h]` deltas.**
+
+| Landmark | 265 | 1024 |
+|---|---|---|
+| `#performer-page` x/y/w | 0 0 0 | 0 0 0 |
+| band x/y/w | 0 0 0 | 0 0 0 |
+| card | 0 0 0, h -1.0 | 0 0 0, h -1.0 |
+| head x/y/w | 0 0 0 | 0 0 0 |
+| name | 0 0 0 0 | 0 0 0 0 |
+| Edit button y/w/h | 0 0 0 | 0 0 0 |
+| alias row x/y | 0 0 | 0 0 |
+| standing row x/y/w/h | 0, -0.5, 0, 0 | 0 0 0 0 |
+| rating group x/w/h | 0 0 0, **y +3.5** | 0 0 0 (w -46.6), **y +4.0** |
+| read-out grid x/y/w | 0, -0.5, 0 | 0 0 0 |
+| read-out grid h | +10.7 | +11.5 |
+
+Zero console errors, zero uncaught, no horizontal overflow on either
+performer in either mode.
+
+**Node count under `#performer-page`, band only, tabs not yet built:**
+
+| Performer | Patched | Owned |
+|---|---|---|
+| 265 (2 scenes) | 628 | 283 |
+| 1024 (743 scenes) | 3,348 | 274 |
+
+**Four deliberate differences from the patched page**, each measured and
+each a decision rather than a slip:
+
+1. **The rating group sits 3.5 to 4px lower**, on the standing row's foot
+   (`align-self: end`) so the stars and the figures share one baseline.
+   The patched group floats 7px above that line, aligned to nothing.
+2. **Tags are chips, not a "4 tags" disclosure.** The patched band hides
+   them behind a toggle; the brief for this page asks for the chips. They
+   add 42px to the band on 265 and 78px on 1024, which is the whole of the
+   band-height delta.
+3. **The read-out grid balances its columns**, so 265's ten tiles make two
+   rows of five. The patched page draws six fixed columns and leaves the
+   sixth cell of the second row empty, which is the case `data-refract-cols`
+   was written for and did not fire on.
+4. **The grid is 10 to 11px taller**, which is the Ascension row's own
+   padding inside the plate rather than Stash's `.detail-item` padding.
+
+**What the map got wrong.** One thing, and it cost a wrong number on
+screen before it was caught: the map prescribes reading Ascension's rank
+from the badge's TEXT with `/#\s*(\d+)\s*(?:of\s*([\d,]+))?/i`. That badge's
+rendered text begins with the Ascended score, `8.92 | 988.92 of 492`, so
+the pattern reads the score's first digit and answers **8** for a performer
+ranked **98**. The rank is in the badge's `title` attribute
+(`Battle Rank #98 of 492 performers`), unambiguously and with the field
+size, and that is what the owned page parses. The patched band gets the
+right answer by a different route; anything copying the map's regex will
+not.
+
+Screenshots: `shots/p2-record-265-1600-dark.png`,
+`shots/p2-record-1024-1600-dark.png`.

@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ActionBar } from "./ActionBar";
 import { Band } from "./Band";
+import { ExtensionSlot } from "./ExtensionSlot";
+import { DetailsRow, ReadoutGrid, TagRow } from "./Readout";
+import { QualityGroup, StandingRow } from "./StandingRow";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { announceOnce, haveComponents, mousetrap } from "../plugin-api";
 import { ownPerformerPageEnabled } from "../settings";
@@ -137,6 +140,8 @@ const PerformerView: React.FC<
         <div id="performer-page" className="refract-pr">
             <Band
                 performer={performer}
+                standing={<StandingRow performer={performer} />}
+                quality={<QualityGroup performer={performer} />}
                 actions={
                     <ActionBar
                         performer={performer}
@@ -144,7 +149,14 @@ const PerformerView: React.FC<
                         onHandOver={onHandOver}
                     />
                 }
-            />
+            >
+                <ReadoutGrid
+                    performer={performer}
+                    extension={<ExtensionSlot customFields={performer.custom_fields} />}
+                />
+                <DetailsRow details={performer.details} />
+                <TagRow performer={performer} />
+            </Band>
         </div>
     );
 };
