@@ -1,0 +1,10 @@
+name: Refract Group Page (dev)
+description: Development harness for Refract's owned group page. Loads the group bundle beside the theme so the GroupPage override can be built and measured without touching the theme's deploy directory.
+version: 0.0.0-dev
+url: https://github.com/ordureconnoisseur/stash-refract
+ui:
+  javascript:
+    - dev-seed.js
+    - refract-group.js
+  css:
+    - refract-group.css

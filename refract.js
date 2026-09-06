@@ -825,6 +825,10 @@
             var ownPerfPageOn = ownPerfPageState[0];
             var setOwnPerfPageOn = ownPerfPageState[1];
 
+            var ownGroupPageState = R.useState(isOwnGroupPage());
+            var ownGroupPageOn = ownGroupPageState[0];
+            var setOwnGroupPageOn = ownGroupPageState[1];
+
 
             /* Card element visibility: one state map driven by the
                CARD_ELEMS table (key -> hidden bool). */
@@ -1383,6 +1387,16 @@
                 try { localStorage.setItem(OWN_PERFORMER_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setOwnPerfPageOn(next);
+            }
+
+            /* Same shape, same reason: the owned group page reads its key
+               on every render from its own bundle, so the change takes
+               effect on the next navigation to a group. */
+            function toggleOwnGroupPage() {
+                var next = !ownGroupPageOn;
+                try { localStorage.setItem(OWN_GROUP_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setOwnGroupPageOn(next);
             }
 
 
@@ -3094,6 +3108,28 @@
                                 )
                             )
                         ),
+                        R.createElement("div", { className: "setting", id: "plugin-refract-own-group-page" },
+                            R.createElement("div", null,
+                                R.createElement("h3", null, "Owned group page (preview)"),
+                                R.createElement("div", { className: "sub-heading" },
+                                    "Draw the group page as Refract's own component instead of restyling Stash's. The covers become one sleeve you can turn over, the running time, release date and scene count are stated once at the top, and the synopsis gets a readable measure. Editing still uses Stash's form. Needs a Stash newer than 0.31.1: the group page only became overridable after that release, and until then this switch does nothing.")
+                            ),
+                            R.createElement("div", { className: "refract-setting-control" },
+                                R.createElement("div", { className: "custom-control custom-switch" },
+                                    R.createElement("input", {
+                                        type: "checkbox",
+                                        className: "custom-control-input",
+                                        id: "refract-own-group-page-toggle",
+                                        checked: ownGroupPageOn,
+                                        onChange: toggleOwnGroupPage
+                                    }),
+                                    R.createElement("label", {
+                                        className: "custom-control-label",
+                                        htmlFor: "refract-own-group-page-toggle"
+                                    })
+                                )
+                            )
+                        ),
                         R.createElement("div", { className: "setting", id: "plugin-refract-view-minimiser" },
                             R.createElement("div", null,
                                 R.createElement("h3", null, "View-mode minimiser"),
@@ -3391,6 +3427,16 @@
        on body.refract-owned-performer) while that page is mounted. Opt-in;
        default off. */
     var OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
+    /* Group page: the same arrangement for /groups/:id, in the separate
+       refract-group bundle. Nothing in refract.js draws a group header
+       (the theme's whole group treatment is CSS in 18_entity_pages.css,
+       scoped to `.detail-header:has(.group-head)`, which the owned page
+       never renders), so there is no injector to stand down here: the
+       body class `refract-owned-group` exists as a contract for plugins
+       and for any future rule that needs to know. Opt-in; default off.
+       The override point itself only exists on a Stash newer than
+       v0.31.1. */
+    var OWN_GROUP_PAGE_KEY = "refract.ownGroupPage";
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
     var MOBILE_COLS_KEY = "refract.mobileCols";
@@ -4453,7 +4499,7 @@
         PLUGIN_SORT_DISABLED_BOTTOM_KEY, HIDE_CENTER_CONTROLS_KEY,
         SHOW_FILTER_TAGS_KEY, DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
         HIDE_SCENE_META_KEY,
-        OWN_PERFORMER_PAGE_KEY,
+        OWN_PERFORMER_PAGE_KEY, OWN_GROUP_PAGE_KEY,
         WEBGL_PERFORMER_GRID_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
@@ -5057,6 +5103,11 @@
     function isOwnPerformerPage() {
         try {
             return localStorage.getItem(OWN_PERFORMER_PAGE_KEY) === "1";
+        } catch (e) { return false; }
+    }
+    function isOwnGroupPage() {
+        try {
+            return localStorage.getItem(OWN_GROUP_PAGE_KEY) === "1";
         } catch (e) { return false; }
     }
     /* True while the owned performer page is mounted. The page adds the
