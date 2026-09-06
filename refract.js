@@ -12332,6 +12332,24 @@
                     countryNameSpan.className = "stash-perf-country-name";
                     countryNameSpan.textContent = countryName;
                     countryWrap.appendChild(countryNameSpan);
+                    /* Stash's flag is a LINK to everyone else from that
+                       country, and this caption replaced it with a span,
+                       so browsing by country stopped being possible from
+                       a card. The caption takes the same href. Built as
+                       an anchor only when there is one, so the markup
+                       does not claim an affordance it has not got. */
+                    var flagLink = flagEl.closest ? flagEl.closest("a[href]") : null;
+                    var flagHref = flagLink && flagLink.getAttribute("href");
+                    if (flagHref) {
+                        var countryLink = document.createElement("a");
+                        countryLink.className = countryWrap.className;
+                        countryLink.href = flagHref;
+                        countryLink.addEventListener("click", stopProp);
+                        while (countryWrap.firstChild) {
+                            countryLink.appendChild(countryWrap.firstChild);
+                        }
+                        countryWrap = countryLink;
+                    }
                     section.insertBefore(countryWrap, row);
                 }
             }
@@ -12366,6 +12384,24 @@
                 var bannerInner = document.createElement("span");
                 bannerInner.className = "refract-pc-name-text";
                 bannerInner.textContent = nameText;
+                /* The disambiguation, back on the card. Stash prints it
+                   after the name for exactly one reason: two performers
+                   with the same name are otherwise the same card. It was
+                   stripped here and hidden in CSS, so the grid had no way
+                   to tell them apart and no setting to get it back.
+
+                   Inside the name span rather than beside it, so the
+                   banner's fit ladder measures the pair and shrinks them
+                   together instead of pushing one off the edge. */
+                var disSrc = nameSrc &&
+                    nameSrc.querySelector(".performer-disambiguation, .disambiguation");
+                var disText = disSrc ? (disSrc.textContent || "").trim().replace(/^\(|\)$/g, "") : "";
+                if (disText) {
+                    var disSpan = document.createElement("span");
+                    disSpan.className = "refract-pc-name-dis";
+                    disSpan.textContent = disText;
+                    bannerInner.appendChild(disSpan);
+                }
                 banner.appendChild(bannerInner);
                 card.insertBefore(banner, card.firstChild);
 

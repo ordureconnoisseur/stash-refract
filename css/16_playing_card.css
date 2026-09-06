@@ -308,12 +308,36 @@ body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-p
 body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-ph-card) .card-section-title {
     display: none !important;
 }
-/* Disambiguation - Stash renders parenthetical disambiguation text
-   after the name (e.g. "John Smith (UK)"). It clutters the playing-card
-   layout. Hide it. */
+/* Disambiguation. Stash renders it after the name for one reason: two
+   performers with the same name are otherwise the same card. Hiding it
+   as clutter left the grid unable to tell them apart, with no setting to
+   ask for it back, so it is now redrawn inside the banner's own name
+   span (refract.js) and Stash's copy is what stays hidden - the same
+   substitution the name itself makes.
+
+   Set a step down and at the muted weight, so it reads as a qualifier
+   on the name rather than part of it, and takes the display face's
+   letterfit with it. */
 body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-ph-card) .performer-disambiguation,
 body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-ph-card) .disambiguation {
     display: none !important;
+}
+body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-ph-card) .refract-pc-name-dis {
+    margin-left: 0.32em;
+    font-size: 0.68em;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    opacity: 0.72;
+    white-space: nowrap;
+}
+/* The caption is Stash's country link when there is one, so it must not
+   read as body text underlined by the browser, and it lights on hover
+   the way every other link in the theme does. */
+body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-ph-card) a.stash-perf-country {
+    text-decoration: none !important;
+}
+body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-ph-card) a.stash-perf-country:hover .stash-perf-country-name {
+    color: var(--accent-light) !important;
 }
 /* Native country flag(s) - hide. The `:not(.stash-perf-country)`
    exclusion keeps our wrapper (which also has the flag class on it)
