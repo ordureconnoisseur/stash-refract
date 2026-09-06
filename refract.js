@@ -825,6 +825,10 @@
             var ownPerfPageOn = ownPerfPageState[0];
             var setOwnPerfPageOn = ownPerfPageState[1];
 
+            var ownScenePageState = R.useState(isOwnScenePage());
+            var ownScenePageOn = ownScenePageState[0];
+            var setOwnScenePageOn = ownScenePageState[1];
+
 
             /* Card element visibility: one state map driven by the
                CARD_ELEMS table (key -> hidden bool). */
@@ -1383,6 +1387,16 @@
                 try { localStorage.setItem(OWN_PERFORMER_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setOwnPerfPageOn(next);
+            }
+
+            /* Same contract as the performer switch above: the owned scene
+               panel reads this key on every render from its own bundle, so
+               the change takes effect on the next navigation to a scene. */
+            function toggleOwnScenePage() {
+                var next = !ownScenePageOn;
+                try { localStorage.setItem(OWN_SCENE_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setOwnScenePageOn(next);
             }
 
 
@@ -3094,6 +3108,28 @@
                                 )
                             )
                         ),
+                        R.createElement("div", { className: "setting", id: "plugin-refract-own-scene-page" },
+                            R.createElement("div", null,
+                                R.createElement("h3", null, "Owned scene page (preview)"),
+                                R.createElement("div", { className: "sub-heading" },
+                                    "Draw the scene panel beside the player as Refract's own component instead of restyling Stash's. Same marquee, same control strip, same tabs; the tags fold to what fits and the performers collapse to a row of faces. The player itself is untouched. Editing still uses Stash's form, and on Stash 0.31 Merge opens Stash's own panel first. Needs Stash 0.28 or newer; on anything older the restyled panel is used.")
+                            ),
+                            R.createElement("div", { className: "refract-setting-control" },
+                                R.createElement("div", { className: "custom-control custom-switch" },
+                                    R.createElement("input", {
+                                        type: "checkbox",
+                                        className: "custom-control-input",
+                                        id: "refract-own-scene-page-toggle",
+                                        checked: ownScenePageOn,
+                                        onChange: toggleOwnScenePage
+                                    }),
+                                    R.createElement("label", {
+                                        className: "custom-control-label",
+                                        htmlFor: "refract-own-scene-page-toggle"
+                                    })
+                                )
+                            )
+                        ),
                         R.createElement("div", { className: "setting", id: "plugin-refract-view-minimiser" },
                             R.createElement("div", null,
                                 R.createElement("h3", null, "View-mode minimiser"),
@@ -3391,6 +3427,16 @@
        on body.refract-owned-performer) while that page is mounted. Opt-in;
        default off. */
     var OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
+    /* Scene page: the same arrangement for the panel beside the player.
+       The panel lives in the separate refract-scene bundle, which reads
+       this key on every render; refract.js owns the switch and the sync,
+       and the scene-panel injectors that used to rebuild Stash's markup
+       early-return on body.refract-owned-scene while it is mounted. The
+       injectors that ADD a capability to markup the owned panel keeps
+       (the o-counter long press, the operations overlay, the tab-strip
+       wheel scroll, the activity badge) are deliberately NOT gated: they
+       still find their anchors and still work. Opt-in; default off. */
+    var OWN_SCENE_PAGE_KEY = "refract.ownScenePage";
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
     var MOBILE_COLS_KEY = "refract.mobileCols";
@@ -4454,6 +4500,7 @@
         SHOW_FILTER_TAGS_KEY, DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
         HIDE_SCENE_META_KEY,
         OWN_PERFORMER_PAGE_KEY,
+        OWN_SCENE_PAGE_KEY,
         WEBGL_PERFORMER_GRID_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
@@ -5066,6 +5113,20 @@
     function refractOwnsPerformerPage() {
         try {
             return !!document.body && document.body.classList.contains("refract-owned-performer");
+        } catch (e) { return false; }
+    }
+    function isOwnScenePage() {
+        try {
+            return localStorage.getItem(OWN_SCENE_PAGE_KEY) === "1";
+        } catch (e) { return false; }
+    }
+    /* True while the owned scene panel is mounted. Same contract as the
+       performer one: the panel adds the class on mount and drops it on
+       unmount and on hand-over to Stash's own panel, so the injectors
+       below stand down without knowing anything about the flag. */
+    function refractOwnsScenePage() {
+        try {
+            return !!document.body && document.body.classList.contains("refract-owned-scene");
         } catch (e) { return false; }
     }
     function applyFilterTagsShownClass(on) {
@@ -15632,6 +15693,7 @@
            count changes, single delegated keydown listener for arrow keys.
        Fully idempotent - guards via class presence and wrap.__refractPerf state. */
     function setupSceneTabsPerformers() {
+        if (refractOwnsScenePage()) { return; }
         /* Galleries render performers in `.gallery-performers` instead of
            scenes' `.scene-performers` (identical card layout + structure,
            just a different container class). Tag the gallery row with
@@ -15943,6 +16005,7 @@
        triggered whenever any tag-item in the col lacks data-sth-tag-origin,
        meaning React has re-rendered fresh nodes. */
     function wrapSceneTagList() {
+        if (refractOwnsScenePage()) { return; }
         document.querySelectorAll(".scene-tabs .tab-pane .col-12").forEach(function (col) {
             var headings = col.querySelectorAll(":scope > h6");
             var tagsHeading = null;
@@ -16060,6 +16123,7 @@
        and the description WAS the panel. Four lines, with the rest one
        button away, on the same pattern as the tags. */
     function stClampDescription() {
+        if (refractOwnsScenePage()) { return; }
         /* Sweep our own orphans first. The button belongs to a `p.pre`
            and is inserted after it, but the paragraph is React's: leaving
            a scene and coming back gives a NEW paragraph and leaves the old
@@ -16126,6 +16190,7 @@
     }
 
     function stPerformerCredit() {
+        if (refractOwnsScenePage()) { return; }
         document.querySelectorAll(":is(.scene-tabs, .image-tabs) .col-12.scene-performers-row").forEach(function (wrap) {
             var row = wrap.querySelector(":scope > .scene-performers");
             if (!row) { return; }
@@ -16777,6 +16842,7 @@
        mask on this class, so lists that fit cleanly don't get the
        half-faded last row. */
     function syncTagListFade() {
+        if (refractOwnsScenePage()) { return; }
         document.querySelectorAll(".scene-tabs .st-tag-list").forEach(function (el) {
             var overflows = el.scrollHeight > el.clientHeight + 1;
             el.classList.toggle("refract-overflow", overflows);
@@ -17289,6 +17355,7 @@
     }
 
     function stRatingTierChip() {
+        if (refractOwnsScenePage()) { return; }
         var bar = document.querySelector(
             ":is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar)");
         if (!bar) { return; }
@@ -17680,6 +17747,7 @@
     }
 
     function injectStudioName() {
+        if (refractOwnsScenePage()) { return; }
         var anchors = document.querySelectorAll(".scene-header-container h1.studio-logo > a");
         for (var i = 0; i < anchors.length; i++) {
             var a = anchors[i];
