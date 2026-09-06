@@ -1,0 +1,470 @@
+import { CardHandle, GridRenderer, type CardBox } from './renderer'
+import { cellRect, computeLayout, rowAt, type GridLayout } from './layout'
+import { heartPlacement, measureCard } from './plate'
+import { ZOOM_WIDTHS, describe, type Described, type Kind, type Subject } from './spec'
+import { configSignature, readCardConfig, type CardConfig } from './settings'
+import { themeSignature, readTheme } from './theme'
+
+/* The imperative half. React owns one div; everything inside it is this.
+
+   SCROLL. The page scrolls natively, because Stash's toolbar, pager and
+   keyboard all depend on it and because owning the page scroll to gain one
+   frame of sync would be GRID_REBUILD_PLAN.md's rejected approach 2 with the
+   roles reversed. The canvas is one viewport-sized surface positioned inside
+   the root by a transform written once per frame from `window.scrollY`, read
+   INSIDE the requestAnimationFrame callback, which the browser runs after
+   that frame's scroll offset is settled. Canvas and page land together.
+
+   The anchor (where the root sits in the document) is CACHED rather than
+   measured per frame: a `getBoundingClientRect` every frame is a forced
+   layout every frame, which is the exact cost this rebuild exists to remove.
+   It is refreshed on resize, on the ResizeObserver, and when scrolling stops,
+   which covers every way page chrome above the grid can change height. */
+
+const BUFFER = 500
+const CANVAS_BLEED = 24
+
+export interface GridCallbacks {
+  navigate: (id: string) => void
+  select: (id: string, selected: boolean, shiftKey: boolean) => void
+  isSelecting: () => boolean
+  setFavourite: (id: string, on: boolean) => Promise<void>
+}
+
+interface LiveCard {
+  handle: CardHandle
+  hit: HTMLAnchorElement
+  fav: HTMLButtonElement | null
+  index: number
+}
+
+export class GridController {
+  private kind: Kind
+  private root: HTMLElement
+  private canvasWrap: HTMLElement
+  private hits: HTMLElement
+  private renderer: GridRenderer
+  private cb: GridCallbacks
+
+  private described: Described[] = []
+  private selected: Set<string> = new Set()
+  private zoomIndex = 1
+  private cfg: CardConfig
+  private sig: string
+
+  private layout: GridLayout | null = null
+  private live = new Map<number, LiveCard>()
+  private favOverride = new Map<string, boolean>()
+  private anchorTop = 0
+  private viewH = 0
+  private canvasTop = -1
+  private ready = false
+  private stopped = false
+  private raf = 0
+  private scrollIdle = 0
+
+  constructor(kind: Kind, root: HTMLElement, cb: GridCallbacks) {
+    this.kind = kind
+    this.root = root
+    this.cb = cb
+    this.renderer = new GridRenderer(kind)
+    this.cfg = readCardConfig()
+    this.sig = configSignature(this.cfg, themeSignature(readTheme()))
+
+    this.canvasWrap = document.createElement('div')
+    this.canvasWrap.className = 'refract-eg-canvas-wrap'
+    this.hits = document.createElement('div')
+    this.hits.className = 'refract-eg-hits'
+    root.appendChild(this.canvasWrap)
+    root.appendChild(this.hits)
+  }
+
+  async start(items: Subject[], selected: Set<string>, zoomIndex: number): Promise<void> {
+    this.described = items.map((o) => describe(this.kind, o))
+    this.selected = selected
+    this.zoomIndex = zoomIndex
+    this.viewH = window.innerHeight
+    this.recompute()
+
+    await this.renderer.init(
+      this.canvasWrap,
+      (this.layout?.boxW ?? this.root.clientWidth) + CANVAS_BLEED * 2,
+      this.viewH,
+      this.cfg,
+    )
+    if (this.stopped) {
+      this.renderer.destroy()
+      return
+    }
+    this.ready = true
+    /* Faces load during init, and the measurer's line breaks depend on them,
+       so the layout computed before init is provisional. Redo it now. */
+    this.recompute()
+    this.publishDiagnostics()
+    this.canvasWrap.style.width = (this.layout?.boxW ?? 0) + CANVAS_BLEED * 2 + 'px'
+    this.canvasWrap.style.left = -CANVAS_BLEED + 'px'
+    window.addEventListener('scroll', this.onScroll, { passive: true })
+    window.addEventListener('resize', this.onResize)
+    this.canvasTop = -1
+    this.frame()
+  }
+
+  /* ── React-driven updates ─────────────────────────────────────────── */
+
+  setItems(items: Subject[]): void {
+    this.described = items.map((o) => describe(this.kind, o))
+    for (const d of this.described) {
+      if (d.favourite !== null && this.favOverride.get(d.id) === d.favourite) {
+        this.favOverride.delete(d.id)
+      }
+    }
+    this.rebuild()
+    this.renderer.releaseUnreferenced()
+  }
+
+  setSelected(selected: Set<string>): void {
+    this.selected = selected
+    for (const lc of this.live.values()) {
+      const d = this.described[lc.index]
+      if (!d) continue
+      const on = selected.has(d.id)
+      lc.handle.setSelected(on)
+      lc.hit.setAttribute('aria-selected', on ? 'true' : 'false')
+    }
+  }
+
+  setZoom(zoomIndex: number): void {
+    if (this.zoomIndex === zoomIndex) return
+    this.zoomIndex = zoomIndex
+    this.relayout()
+  }
+
+  /* The look can change at any moment: light mode and the accent picker are
+     body-class flips that fire no React render at all. Cheap to check, and
+     the alternative is a card that keeps drawing a palette the user has just
+     left. */
+  refreshConfig(): boolean {
+    const cfg = readCardConfig()
+    const sig = configSignature(cfg, themeSignature(readTheme()))
+    if (sig === this.sig) {
+      this.cfg = cfg
+      return false
+    }
+    this.cfg = cfg
+    this.sig = sig
+    if (this.ready) {
+      this.renderer.refreshTheme(cfg)
+      this.relayout()
+    }
+    return true
+  }
+
+  /* ── layout ───────────────────────────────────────────────────────── */
+
+  private recompute(): void {
+    this.layout = computeLayout({
+      root: this.root,
+      kind: this.kind,
+      count: this.described.length,
+      zoomIndex: this.zoomIndex,
+      zoomWidths: ZOOM_WIDTHS[this.kind],
+      heightOf: (i, cardW, headerH) =>
+        measureCard(this.kind, this.described[i], cardW, headerH).height,
+    })
+    this.root.style.height = this.layout.totalH + 'px'
+    this.renderer.setCacheBudget(this.layout.cardW)
+    this.refreshAnchor()
+  }
+
+  private refreshAnchor(): void {
+    const r = this.root.getBoundingClientRect()
+    this.anchorTop = r.top + window.scrollY
+  }
+
+  relayout(): void {
+    if (!this.ready) return
+    this.clearCards()
+    this.recompute()
+    this.canvasWrap.style.width = (this.layout?.boxW ?? 0) + CANVAS_BLEED * 2 + 'px'
+    this.viewH = window.innerHeight
+    this.renderer.resizeView((this.layout?.boxW ?? 0) + CANVAS_BLEED * 2, this.viewH)
+    /* Every baked texture is box-sized, so a new box means rebaking the lot.
+       It is the one genuinely expensive operation here, which is why it is
+       on relayout and not on the frame. */
+    this.renderer.dropBoxTextures()
+    this.canvasTop = -1
+  }
+
+  private rebuild(): void {
+    if (!this.ready) return
+    this.clearCards()
+    this.recompute()
+    this.canvasTop = -1
+  }
+
+  private favourite(d: Described): boolean {
+    const over = this.favOverride.get(d.id)
+    return over === undefined ? d.favourite === true : over
+  }
+
+  private clearCards(): void {
+    for (const lc of this.live.values()) {
+      lc.handle.destroy()
+      lc.hit.remove()
+      lc.fav?.remove()
+    }
+    this.live.clear()
+  }
+
+  /* ── the frame loop ───────────────────────────────────────────────── */
+
+  private onScroll = (): void => {
+    window.clearTimeout(this.scrollIdle)
+    this.scrollIdle = window.setTimeout(() => this.refreshAnchor(), 160)
+  }
+
+  private onResize = (): void => {
+    this.relayout()
+  }
+
+  private frame = (): void => {
+    if (this.stopped) return
+    this.raf = window.requestAnimationFrame(this.frame)
+    const layout = this.layout
+    if (!layout) return
+
+    const maxTop = Math.max(0, layout.totalH - this.viewH)
+    const want = Math.min(
+      maxTop + CANVAS_BLEED,
+      Math.max(-CANVAS_BLEED, window.scrollY - this.anchorTop),
+    )
+    if (want !== this.canvasTop) {
+      this.canvasTop = want
+      this.canvasWrap.style.transform = 'translate3d(0px,' + want + 'px,0px)'
+      this.renderer.setScroll(want, CANVAS_BLEED)
+      this.virtualize()
+    }
+    this.renderer.pump()
+  }
+
+  private virtualize(): void {
+    const layout = this.layout
+    if (!layout || layout.rowTops.length === 0) return
+    const top = this.canvasTop - BUFFER
+    const bottom = this.canvasTop + this.viewH + BUFFER
+    const firstRow = rowAt(layout, top)
+    const lastRow = rowAt(layout, bottom)
+    const first = Math.max(0, firstRow * layout.cols)
+    const last = Math.min(this.described.length, (lastRow + 1) * layout.cols)
+
+    for (const [i, lc] of this.live) {
+      if (i < first || i >= last) {
+        lc.handle.destroy()
+        lc.hit.remove()
+        lc.fav?.remove()
+        this.live.delete(i)
+      }
+    }
+    for (let i = first; i < last; i++) {
+      if (this.live.has(i)) continue
+      this.live.set(i, this.mount(i))
+    }
+  }
+
+  /* ── one card ─────────────────────────────────────────────────────── */
+
+  private mount(i: number): LiveCard {
+    const layout = this.layout!
+    const d = this.described[i]
+    const cell = cellRect(layout, i)
+    const box: CardBox = {
+      cardW: layout.cardW,
+      cardH: cell.h,
+      headerW: layout.headerW,
+      headerH: layout.headerH,
+    }
+    const isSel = this.selected.has(d.id)
+    const isFav = this.favourite(d)
+    const handle = this.renderer.createCard(d, box, cell.x, cell.y, isSel, isFav)
+
+    /* A real anchor, so the browser gives us the whole of its behaviour:
+       middle-click, ctrl-click, copy link address, the status bar, and a tab
+       stop in grid order. The click handler turns a plain left click into a
+       router push so the SPA does not reload. */
+    const href = this.hrefFor(d.id)
+    const hit = document.createElement('a')
+    hit.className = 'refract-eg-hit'
+    hit.href = href
+    hit.style.left = cell.x + 'px'
+    hit.style.top = cell.y + 'px'
+    hit.style.width = box.cardW + 'px'
+    hit.style.height = box.cardH + 'px'
+    hit.setAttribute('aria-label', d.name || href)
+    hit.setAttribute('aria-selected', isSel ? 'true' : 'false')
+    hit.textContent = d.name
+
+    hit.addEventListener('pointerenter', () => handle.setHover(true))
+    hit.addEventListener('pointerleave', () => handle.setHover(false))
+    hit.addEventListener('click', (e) => {
+      if (e.defaultPrevented) return
+      /* Stash's own GridCard: while a selection is running, a click on the
+         card toggles it instead of navigating. */
+      if (this.cb.isSelecting()) {
+        e.preventDefault()
+        e.stopPropagation()
+        this.cb.select(d.id, !this.selected.has(d.id), e.shiftKey)
+        return
+      }
+      /* Leave the modified clicks to the browser: they are the reason this
+         is an anchor and not a div. */
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+      e.preventDefault()
+      this.cb.navigate(d.id)
+    })
+    hit.addEventListener('keydown', (e) => {
+      if (e.key === ' ') {
+        e.preventDefault()
+        this.cb.select(d.id, !this.selected.has(d.id), e.shiftKey)
+      }
+    })
+    this.hits.appendChild(hit)
+
+    let fav: HTMLButtonElement | null = null
+    const hp = heartPlacement(this.kind, box.cardW)
+    if (hp && d.favourite !== null) {
+      /* A SIBLING of the hit rect, not a child: a button inside an anchor is
+         invalid HTML and gives assistive technology two interactive elements
+         claiming the same node. */
+      const zone = hp.size + 14
+      fav = document.createElement('button')
+      fav.type = 'button'
+      fav.className = 'refract-eg-fav'
+      const label = (on: boolean): string =>
+        on ? 'Remove ' + d.name + ' from favourites' : 'Add ' + d.name + ' to favourites'
+      fav.setAttribute('aria-label', label(isFav))
+      fav.setAttribute('aria-pressed', isFav ? 'true' : 'false')
+      fav.style.width = zone + 'px'
+      fav.style.height = zone + 'px'
+      fav.style.left = cell.x + hp.cx - zone / 2 + 'px'
+      fav.style.top = cell.y + hp.cy - zone / 2 + 'px'
+      fav.addEventListener('pointerenter', () => handle.setHover(true))
+      fav.addEventListener('click', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        const next = !this.favourite(d)
+        const apply = (on: boolean): void => {
+          this.favOverride.set(d.id, on)
+          handle.setFav(on)
+          fav!.setAttribute('aria-pressed', on ? 'true' : 'false')
+          fav!.setAttribute('aria-label', label(on))
+        }
+        apply(next)
+        /* Optimistic, and it puts itself back if the server refuses. */
+        this.cb.setFavourite(d.id, next).catch(() => apply(!next))
+      })
+      this.hits.appendChild(fav)
+    }
+
+    return { handle, hit, fav, index: i }
+  }
+
+  private hrefFor(id: string): string {
+    switch (this.kind) {
+      case 'studio':
+        return '/studios/' + id
+      case 'tag':
+        return '/tags/' + id
+      case 'group':
+        return '/groups/' + id
+      case 'gallery':
+        return '/galleries/' + id
+      case 'image':
+        return '/images/' + id
+    }
+  }
+
+  /* A small, stable read-out for the measuring harness. There is nothing to
+     inspect in a canvas: without this, "is the palette actually the light
+     one" and "did the zoom relayout happen" are unanswerable from a probe,
+     and 10.1's rule is that an unmeasurable claim is an unproven one. */
+  private publishDiagnostics(): void {
+    const w = window as unknown as { __refractEntityGrid?: Record<string, unknown> }
+    const self = this
+    const bag = (w.__refractEntityGrid ??= {})
+    bag[this.kind] = {
+      get kind() {
+        return self.kind
+      },
+      get cardW() {
+        return self.layout?.cardW ?? null
+      },
+      get cols() {
+        return self.layout?.cols ?? null
+      },
+      get mode() {
+        return self.layout?.mode ?? null
+      },
+      get headerW() {
+        return self.layout?.headerW ?? null
+      },
+      get headerH() {
+        return self.layout?.headerH ?? null
+      },
+      get rowHeights() {
+        return (self.layout?.rowHeights ?? []).slice(0, 12)
+      },
+      get rowTops() {
+        return (self.layout?.rowTops ?? []).slice(0, 12)
+      },
+      get totalH() {
+        return self.layout?.totalH ?? null
+      },
+      get liveCards() {
+        return self.live.size
+      },
+      get zoomIndex() {
+        return self.zoomIndex
+      },
+      get config() {
+        return self.cfg
+      },
+      get signature() {
+        return self.sig
+      },
+      get canvasTop() {
+        return self.canvasTop
+      },
+      get textures() {
+        return {
+          glass: self.renderer.glassTextures(),
+          plates: self.renderer.plateCount(),
+          thumbs: self.renderer.thumbCount(),
+        }
+      },
+      get thumbsDrawn() {
+        return self.renderer.thumbsDrawn
+      },
+    }
+  }
+
+  stop(): void {
+    this.stopped = true
+    try {
+      const w = window as unknown as { __refractEntityGrid?: Record<string, unknown> }
+      if (w.__refractEntityGrid) {
+        delete w.__refractEntityGrid[this.kind]
+        if (Object.keys(w.__refractEntityGrid).length === 0) delete w.__refractEntityGrid
+      }
+    } catch {
+      /* ignore */
+    }
+    if (this.raf) window.cancelAnimationFrame(this.raf)
+    window.clearTimeout(this.scrollIdle)
+    window.removeEventListener('scroll', this.onScroll)
+    window.removeEventListener('resize', this.onResize)
+    this.clearCards()
+    this.renderer.destroy()
+    this.canvasWrap.remove()
+    this.hits.remove()
+  }
+}

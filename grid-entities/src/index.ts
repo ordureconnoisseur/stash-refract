@@ -1,0 +1,186 @@
+import './style.css'
+import type { FC, ReactElement } from 'react'
+import { react, whenReady } from './pluginApi'
+import { gridEnabled, readCardConfig, unsupportedReason } from './settings'
+import { EntityGrid } from './component'
+import {
+  ITEMS_PROP,
+  KINDS,
+  PATCH_POINT,
+  describe,
+  pageReason,
+  type Described,
+  type Kind,
+  type Subject,
+} from './spec'
+
+/* Registration and the fallback gate, five times over.
+
+   Stash wraps each of these grids in its own patch point, so it keeps the
+   toolbar, the filters, the sort, the paging, the zoom slider and the whole
+   of selection state; we are handed the items for the current page and
+   nothing else. There is no URL to parse, no filter state to translate, and
+   no native node to hide.
+
+   FIVE REGISTRATIONS, ONE SETTING. They are one feature and they fail
+   independently: a rated studio takes the studio grid back to Stash's cards
+   and leaves the other four drawing. */
+
+export interface InsteadProps {
+  selectedIds?: Set<string>
+  zoomIndex?: number
+  onSelectChange?: (id: string, selected: boolean, shiftKey: boolean) => void
+  [key: string]: unknown
+}
+
+type NextFn = (props: InsteadProps) => ReactElement | null
+
+interface SwitchProps {
+  next: NextFn
+  inner: InsteadProps
+  kind: Kind
+}
+
+function webglAvailable(): boolean {
+  try {
+    const c = document.createElement('canvas')
+    const gl =
+      c.getContext('webgl2') ?? c.getContext('webgl') ?? c.getContext('experimental-webgl')
+    if (!gl) return false
+    const lose = (gl as WebGLRenderingContext).getExtension('WEBGL_lose_context')
+    if (lose) lose.loseContext()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/* One shared empty set, so a missing prop cannot make the selection effect
+   fire on every render with a new object. */
+const EMPTY_SELECTION: Set<string> = new Set()
+
+function itemsOf(kind: Kind, props: InsteadProps): Subject[] | null {
+  const v = props[ITEMS_PROP[kind]]
+  return Array.isArray(v) ? (v as Subject[]) : null
+}
+
+function log(msg: string): void {
+  try {
+    if (window.console && console.info) console.info('[refract-entitygrids] ' + msg)
+  } catch {
+    /* ignore */
+  }
+}
+
+export function register(): void {
+  void whenReady().then((api) => {
+    if (!api) {
+      log('PluginApi never arrived; the native grids are unchanged')
+      return
+    }
+    /* Decided once: a machine does not grow a GPU mid-session, and the probe
+       costs a context. */
+    if (!webglAvailable()) {
+      log('no WebGL context available; the native grids are unchanged')
+      return
+    }
+
+    const R = react()
+
+    /* Stash's own grid, rendered as its own component so that switching
+       between it and ours is an ordinary unmount, not a change in how many
+       hooks this fiber ran. Calling next(props) straight from the `instead`
+       function would run STASH's hooks (useContainerDimensions, useCardWidth)
+       in OUR fiber, and the first time the gate flipped mid-session React
+       would throw "rendered more hooks than during the previous render" and
+       blank the page. */
+    const NativeGrid: FC<SwitchProps> = (p) => p.next(p.inner)
+
+    /* One stable component type between Stash and either grid, so the gate
+       may be re-read on every render without ever reordering hooks. Its own
+       hooks are unconditional and always the same count; only the element it
+       RETURNS changes, which is an ordinary unmount and mount.
+
+       It polls, because light mode is a body class the toggle flips live and
+       a class change fires no React render. */
+    const lastReason = new Map<Kind, string | null | undefined>()
+
+    function gateReason(kind: Kind, props: InsteadProps): { reason: string | null; page: Described[] | null } {
+      if (!gridEnabled()) return { reason: 'setting off', page: null }
+      const items = itemsOf(kind, props)
+      if (!items) return { reason: 'no ' + ITEMS_PROP[kind] + ' prop', page: null }
+      const cfgReason = unsupportedReason(readCardConfig())
+      if (cfgReason) return { reason: cfgReason, page: null }
+      const page = items.map((o) => describe(kind, o))
+      return { reason: pageReason(page), page }
+    }
+
+    const GridSwitch: FC<SwitchProps> = (p) => {
+      const kind = p.kind
+      const tick = R.useState(0)
+      R.useEffect(() => {
+        let seen = gateReason(kind, p.inner).reason
+        const t = window.setInterval(() => {
+          const now = gateReason(kind, p.inner).reason
+          if (now !== seen) {
+            seen = now
+            tick[1]((n) => n + 1)
+          }
+        }, 400)
+        return () => window.clearInterval(t)
+      }, [])
+
+      const props = p.inner
+      const { reason } = gateReason(kind, props)
+      if (reason !== lastReason.get(kind)) {
+        lastReason.set(kind, reason)
+        if (reason) log(kind + ': falling back to the DOM grid: ' + reason)
+        else {
+          log(kind + ': drawing the WebGL grid')
+          /* Say what is missing rather than letting the user find it. */
+          log(
+            kind +
+              ': not drawn yet: the count row is drawn but not clickable, and its' +
+              ' hover popovers are absent; the studio overlay on gallery and image' +
+              ' cards; the animated image preview',
+          )
+        }
+      }
+
+      const items = itemsOf(kind, props)
+      if (reason || !items) {
+        return R.createElement(NativeGrid, p)
+      }
+      return R.createElement(EntityGrid, {
+        kind,
+        items,
+        selectedIds: props.selectedIds ?? EMPTY_SELECTION,
+        zoomIndex: typeof props.zoomIndex === 'number' ? props.zoomIndex : 1,
+        onSelectChange: props.onSelectChange,
+      })
+    }
+
+    for (const kind of KINDS) {
+      const point = PATCH_POINT[kind]
+      try {
+        api.patch!.instead!(point, function (...args: unknown[]) {
+          const next = args.pop() as NextFn
+          const props = (args[0] ?? {}) as InsteadProps
+          return R.createElement(GridSwitch, { next, inner: props, kind })
+        })
+        log('registered on ' + point)
+      } catch (e) {
+        /* Up to Stash 0.26 a second `instead` on one point threw, so another
+           plugin holding this point costs that one grid and nothing else. */
+        log(
+          'could not patch ' +
+            point +
+            ': ' +
+            (e instanceof Error ? e.message : String(e)),
+        )
+      }
+    }
+  })
+}
+
+register()

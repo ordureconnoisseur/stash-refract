@@ -1,0 +1,20 @@
+{
+  "name": "refract-grid-entities",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "WebGL studio, tag, group, gallery and image card grids for the Refract Stash theme",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "pixi.js": "8.6.6"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "typescript": "5.7.3",
+    "vite": "7.0.0"
+  }
+}
