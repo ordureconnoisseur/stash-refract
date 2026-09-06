@@ -1,7 +1,9 @@
 import './style.css'
 import type { FC, ReactElement } from 'react'
 import { react, whenReady } from './pluginApi'
-import { gridEnabled, readCardConfig, unsupportedReason } from './settings'
+import { gridEnabled, knownGaps, readCardConfig, unsupportedReason } from './settings'
+import { PerformerGrid } from './component'
+import type { CardSubject } from './renderer'
 
 /* Registration and the fallback gate.
 
@@ -43,6 +45,10 @@ function webglAvailable(): boolean {
   }
 }
 
+/* One shared empty set, so a missing prop cannot make the selection effect
+   fire on every render with a new object. */
+const EMPTY_SELECTION: Set<string> = new Set()
+
 function log(msg: string): void {
   try {
     if (window.console && console.info) console.info('[refract-grid] ' + msg)
@@ -74,32 +80,42 @@ export function register(): void {
        during the previous render" and blank the page. */
     const NativeGrid: FC<SwitchProps> = (p) => p.next(p.inner)
 
-    const Marker: FC<Record<string, never>> = () =>
-      R.createElement(
-        'div',
-        { className: 'refract-grid-marker' },
-        'Refract WebGL performer grid: mounted (phase 0 marker)',
-      )
-
     /* One stable component type between Stash and either grid, so the gate
        may be re-read on every render without ever reordering hooks. */
+    let lastReason: string | null | undefined
     const GridSwitch: FC<SwitchProps> = (p) => {
       const props = p.inner
-      const performers = Array.isArray(props.performers) ? props.performers : null
+      const performers = Array.isArray(props.performers)
+        ? (props.performers as CardSubject[])
+        : null
       let reason: string | null = null
+      let gaps: string[] = []
       if (!gridEnabled()) reason = 'setting off'
       else if (!performers) reason = 'no performers prop'
-      else reason = unsupportedReason(readCardConfig())
+      else {
+        const cfg = readCardConfig()
+        reason = unsupportedReason(cfg)
+        if (!reason) gaps = knownGaps(cfg)
+      }
 
-      if (reason) {
+      if (reason !== lastReason) {
+        lastReason = reason
+        if (reason) log('falling back to the DOM grid: ' + reason)
+        else {
+          log('drawing the WebGL grid')
+          /* Say what is missing rather than letting the user find it. */
+          if (gaps.length) log('not drawn yet: ' + gaps.join('; '))
+        }
+      }
+      if (reason || !performers) {
         return R.createElement(NativeGrid, p)
       }
-      return R.createElement(
-        R.Fragment,
-        null,
-        R.createElement(Marker, {} as Record<string, never>),
-        R.createElement(NativeGrid, p),
-      )
+      return R.createElement(PerformerGrid, {
+        performers,
+        selectedIds: props.selectedIds ?? EMPTY_SELECTION,
+        zoomIndex: typeof props.zoomIndex === 'number' ? props.zoomIndex : 1,
+        onSelectChange: props.onSelectChange,
+      })
     }
 
     try {

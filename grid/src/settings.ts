@@ -83,6 +83,16 @@ export function unsupportedReason(cfg: CardConfig): string | null {
   return null
 }
 
+/* Elements the grid knows about but does not draw yet. Kept apart from the
+   fallback reasons above because these are gaps in ONE card, not a look the
+   canvas would get wrong, and the caller reports them rather than refusing.
+   Anything that would make the card actively wrong belongs above. */
+export function knownGaps(cfg: CardConfig): string[] {
+  const out: string[] = []
+  if (cfg.ascension) out.push("Ascension's rank badge and score")
+  return out
+}
+
 /* A signature of everything the baked textures depend on. When it changes,
    every cached plate and tier texture is stale and the grid rebuilds. */
 export function configSignature(cfg: CardConfig): string {

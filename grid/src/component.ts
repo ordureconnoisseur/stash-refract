@@ -1,0 +1,135 @@
+import type { FC, ReactElement } from 'react'
+import { pluginApi, react } from './pluginApi'
+import { GridController } from './grid'
+import type { CardSubject } from './renderer'
+
+/* The React half: one div, three effects, no rendering.
+
+   Nothing inside this component is a React child. React owns the container
+   and its lifetime; the canvas, the hit rects and the frame loop belong to
+   GridController, which is created on mount and stopped on unmount. That
+   split is what keeps the DOM at one transparent rect per VISIBLE card
+   rather than fifteen to twenty nodes per card on the page.
+
+   Section 7.1's rule is honoured by construction: nothing here moves or
+   re-parents a node React manages. Everything we touch, we made. */
+
+export interface GridProps {
+  performers: CardSubject[]
+  selectedIds: Set<string>
+  zoomIndex: number
+  onSelectChange?: (id: string, selected: boolean, shiftKey: boolean) => void
+}
+
+export const PerformerGrid: FC<GridProps> = (props) => {
+  const R = react()
+  const rootRef = R.useRef<HTMLDivElement | null>(null)
+  const ctrlRef = R.useRef<GridController | null>(null)
+
+  /* The current props, read by the controller's own event handlers without
+     re-creating them. A handler that closed over the props would go stale
+     the moment Stash re-rendered, and re-binding several hundred listeners
+     per render is exactly the DOM churn we removed. */
+  const propsRef = R.useRef(props)
+  propsRef.current = props
+
+  const history = useRouterHistory()
+  const historyRef = R.useRef(history)
+  historyRef.current = history
+
+  R.useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const ctrl = new GridController(root, {
+      navigate: (id) => {
+        const h = historyRef.current
+        if (h && typeof h.push === 'function') h.push('/performers/' + id)
+        else window.location.assign('/performers/' + id)
+      },
+      select: (id, selected, shiftKey) => {
+        propsRef.current.onSelectChange?.(id, selected, shiftKey)
+      },
+      isSelecting: () => propsRef.current.selectedIds.size > 0,
+    })
+    ctrlRef.current = ctrl
+    void ctrl.start(
+      propsRef.current.performers,
+      propsRef.current.selectedIds,
+      propsRef.current.zoomIndex,
+    )
+
+    /* The card look lives in body classes the customiser flips live, and a
+       class change fires no React render. One poll, four times a second,
+       comparing a short signature; it relayouts only when something it
+       actually draws has changed. */
+    const look = window.setInterval(() => ctrl.refreshConfig(), 250)
+
+    /* The container is Stash's own `.row`, so its width follows the sidebar,
+       the window and the zoom slider alike. */
+    let ro: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      let lastW = root.clientWidth
+      ro = new ResizeObserver(() => {
+        const w = root.clientWidth
+        if (Math.abs(w - lastW) < 1) return
+        lastW = w
+        ctrl.relayout()
+      })
+      ro.observe(root)
+    }
+
+    return () => {
+      window.clearInterval(look)
+      ro?.disconnect()
+      ctrl.stop()
+      ctrlRef.current = null
+    }
+  }, [])
+
+  R.useEffect(() => {
+    ctrlRef.current?.setPerformers(props.performers)
+  }, [props.performers])
+
+  R.useEffect(() => {
+    ctrlRef.current?.setSelected(props.selectedIds)
+  }, [props.selectedIds])
+
+  R.useEffect(() => {
+    ctrlRef.current?.setZoom(props.zoomIndex)
+  }, [props.zoomIndex])
+
+  return R.createElement('div', {
+    /* Stash's own grid container classes, kept so that the width, the
+       negative gutter and Refract's mobile grid rule all still apply: the
+       layout maths reads them back off this element rather than restating
+       them. `refract-grid-root` only adds position and containment. */
+    className: 'row justify-content-center refract-grid-root',
+    ref: rootRef,
+  }) as ReactElement
+}
+
+/* react-router 5, published by Stash as PluginApi.libraries.ReactRouterDOM.
+   A missing router is not a reason to fail: the hit target is a real anchor
+   and still navigates, it just costs a full page load.
+
+   Which branch is taken is decided ONCE and cached, because the two branches
+   are two different hooks and React counts them. PluginApi.libraries is
+   fixed for the life of the page, so the cache cannot go stale, and both
+   branches call exactly one hook either way. */
+let cachedUseHistory: (() => { push: (p: string) => void }) | null | undefined
+
+function useRouterHistory(): { push: (p: string) => void } | null {
+  const R = react()
+  if (cachedUseHistory === undefined) {
+    const fn = pluginApi()?.libraries?.ReactRouterDOM?.useHistory
+    cachedUseHistory = typeof fn === 'function' ? fn : null
+  }
+  if (cachedUseHistory) {
+    try {
+      return cachedUseHistory()
+    } catch {
+      return null
+    }
+  }
+  return R.useRef<{ push: (p: string) => void } | null>(null).current
+}

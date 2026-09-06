@@ -6,15 +6,30 @@
    remove. What is left is one transparent rect per visible card, which is
    also what makes the grid keyboard-reachable and screen-reader-legible. */
 
+/* The root keeps Stash's own `.row justify-content-center` classes so the
+   width, the negative gutter and Refract's mobile grid rule all still apply
+   and the layout maths can read them back. Both layers inside it are
+   absolutely positioned, so the row has no in-flow items and its computed
+   display, gap and padding stay the authentic ones. */
 .refract-grid-root {
   position: relative;
-  width: 100%;
-  contain: layout paint;
+  display: block;
+  contain: layout;
+}
+
+/* One viewport-sized surface, moved by a transform once per frame. `contain`
+   is deliberately NOT `paint` here: the tier glow reaches 120px past a card
+   and the wrapper is grown sideways to let it. */
+.refract-grid-canvas-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+  pointer-events: none;
 }
 
 .refract-grid-canvas {
   display: block;
-  width: 100%;
   pointer-events: none;
 }
 
