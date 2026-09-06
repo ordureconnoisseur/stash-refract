@@ -1015,11 +1015,51 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .table th {
 
 /* ── Details tab inner sections (flat - no nested cards) ──────────── */
 
-/* Metadata strip (Created At / Updated At / Studio Code) - hidden per
-   user preference. The full row is wrapped, so hide the row too. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12.scene-details,
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .row:has(> .col-12.scene-details) {
+/* Stash's metadata strip: Created at, Updated at, Production date,
+   Scene code, Director.
+
+   It used to be hidden here unconditionally, under a comment reading
+   "hidden per user preference" - a preference nothing in the theme
+   could express, which is how one person's layout became everyone's.
+   Created at and Updated at appear nowhere else in the application, and
+   Director is a link. Ruled a regression with the other four (2026-09-06).
+
+   It is Stash's five `h6` rows, so it comes back as a run rather than a
+   stack: five 16px lines above a 568px panel is a twentieth of the
+   panel spent on facts nobody reads twice, and one wrapped line is not.
+   Set at --fs-xs in --text-muted, the panel's caption idiom, with the
+   labels Stash writes into the text left alone (they are React's text
+   nodes, and rewriting one is how the date control broke). The switch is
+   Settings > Interface > Refract > Scene metadata, on by default. */
+body.stash-liquid-glass.refract-hide-scene-meta :is(.scene-tabs, .image-tabs) .col-12.scene-details,
+body.stash-liquid-glass.refract-hide-scene-meta :is(.scene-tabs, .image-tabs) .row:has(> .col-12.scene-details) {
     display: none !important;
+}
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12.scene-details {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--gap-md);
+    row-gap: 2px;
+    margin: 0 0 var(--gap-sm) !important;
+    padding: 0 !important;
+}
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12.scene-details > h6 {
+    margin: 0 !important;
+    font-size: var(--fs-xs) !important;
+    font-weight: 500 !important;
+    letter-spacing: var(--track-tight) !important;
+    text-transform: none !important;
+    line-height: 1.4 !important;
+    color: var(--text-muted) !important;
+    white-space: nowrap;
+}
+/* Director is Stash's own link and stays one. */
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12.scene-details a {
+    color: var(--text) !important;
+}
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12.scene-details a:hover {
+    color: var(--accent-light) !important;
 }
 
 /* Description+Tags column - flat content, no nested chrome.

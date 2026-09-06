@@ -813,6 +813,9 @@
             var filterTagsState = R.useState(isFilterTagsShown());
             var filterTagsOn = filterTagsState[0];
             var setFilterTagsOn = filterTagsState[1];
+            var sceneMetaState = R.useState(!isSceneMetaHidden());
+            var sceneMetaOn = sceneMetaState[0];
+            var setSceneMetaOn = sceneMetaState[1];
 
 
             /* Card element visibility: one state map driven by the
@@ -1344,6 +1347,17 @@
                 scheduleServerSync();
                 applyFilterTagsShownClass(next);
                 setFilterTagsOn(next);
+            }
+
+            /* The switch reads as "show it", so the stored key is its
+               inverse: an unset key has to mean shown, because that is
+               what Stash does. */
+            function toggleSceneMeta() {
+                var next = !sceneMetaOn;
+                try { localStorage.setItem(HIDE_SCENE_META_KEY, next ? "0" : "1"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                applySceneMetaHiddenClass(!next);
+                setSceneMetaOn(next);
             }
 
 
@@ -2989,6 +3003,28 @@
                                 )
                             )
                         ),
+                        R.createElement("div", { className: "setting", id: "plugin-refract-scene-meta" },
+                            R.createElement("div", null,
+                                R.createElement("h3", null, "Scene metadata"),
+                                R.createElement("div", { className: "sub-heading" },
+                                    "Show Created at, Updated at, Production date, Scene code and Director at the top of a scene's Details tab. On by default, the way Stash draws it; off gives the panel that room back.")
+                            ),
+                            R.createElement("div", { className: "refract-setting-control" },
+                                R.createElement("div", { className: "custom-control custom-switch" },
+                                    R.createElement("input", {
+                                        type: "checkbox",
+                                        className: "custom-control-input",
+                                        id: "refract-scene-meta-toggle",
+                                        checked: sceneMetaOn,
+                                        onChange: toggleSceneMeta
+                                    }),
+                                    R.createElement("label", {
+                                        className: "custom-control-label",
+                                        htmlFor: "refract-scene-meta-toggle"
+                                    })
+                                )
+                            )
+                        ),
                         R.createElement("div", { className: "setting", id: "plugin-refract-view-minimiser" },
                             R.createElement("div", null,
                                 R.createElement("h3", null, "View-mode minimiser"),
@@ -3263,6 +3299,13 @@
        default off (overlay shown). */
     var HIDE_CENTER_CONTROLS_KEY = "refract.hideCenterControls";
     var SHOW_FILTER_TAGS_KEY = "refract.showFilterTags";
+    /* Scene Details tab: the strip of Created at, Updated at, Production
+       date, Scene code and Director that Stash renders above the
+       description. Refract hid it outright, with a comment saying "per
+       user preference" and no preference anywhere to express - which is
+       how one person's layout became everybody's. Opt-in HIDE, so the
+       default is Stash's own behaviour. */
+    var HIDE_SCENE_META_KEY = "refract.hideSceneMeta";
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
     var MOBILE_COLS_KEY = "refract.mobileCols";
@@ -4323,7 +4366,8 @@
         HELP_BUTTON_STORAGE_KEY, STUDIO_BANNER_STORAGE_KEY, PERFORMER_CARD_HOVER_KEY,
         MINIMAL_CARDS_STORAGE_KEY, PERF_CARD_STYLE_KEY, FLOURISH_KEY,
         PLUGIN_SORT_DISABLED_BOTTOM_KEY, HIDE_CENTER_CONTROLS_KEY,
-        SHOW_FILTER_TAGS_KEY, DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY
+        SHOW_FILTER_TAGS_KEY, DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
+        HIDE_SCENE_META_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
     function isMobileOneCol() {
@@ -4807,6 +4851,18 @@
         document.body.classList.toggle("refract-show-filter-tags", !!on);
     }
     refractInit(function () { applyFilterTagsShownClass(isFilterTagsShown()); });
+
+    /* The scene Details tab's metadata strip. Unset means shown, because
+       Stash shows it; the key only ever records a decision to hide. */
+    function isSceneMetaHidden() {
+        try { return localStorage.getItem(HIDE_SCENE_META_KEY) === "1"; }
+        catch (e) { return false; }
+    }
+    function applySceneMetaHiddenClass(on) {
+        if (!document.body) { return; }
+        document.body.classList.toggle("refract-hide-scene-meta", !!on);
+    }
+    refractInit(function () { applySceneMetaHiddenClass(isSceneMetaHidden()); });
 
     /* Scene card style. "refract" (default) = tidier minimal layout -
        description block hidden so the grid stays consistent across
