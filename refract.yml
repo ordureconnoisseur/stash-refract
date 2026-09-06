@@ -9,6 +9,11 @@ ui:
     - refract.js
     - pages/dist/refract-pages.js
     - grid/dist/refract-grid.js
+    - pages-scene/dist/refract-scene.js
+    - pages-tag/dist/refract-tag.js
+    - pages-group/dist/refract-group.js
+    - pages-front/dist/refract-front.js
+    - grid-entities/dist/refract-entitygrids.js
   css:
     - css/01_tokens.css
     - css/02_navbar.css
@@ -30,6 +35,11 @@ ui:
     - css/15_lite.css
     - pages/dist/refract-pages.css
     - grid/dist/refract-grid.css
+    - pages-scene/dist/refract-scene.css
+    - pages-tag/dist/refract-tag.css
+    - pages-group/dist/refract-group.css
+    - pages-front/dist/refract-front.css
+    - grid-entities/dist/refract-entitygrids.css
 settings:
   accent:
     displayName: Accent colour
