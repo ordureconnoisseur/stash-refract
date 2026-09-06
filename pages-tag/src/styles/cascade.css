@@ -24,48 +24,60 @@
 /* The buttons own their ground. `--accent-tint` is a glaze, and what is
    behind it here is a photograph under a veil, so a button painted only
    in accent takes its contrast from whatever frame the tag happens to
-   carry. A half-black base carries the accent as a glaze over it and the
-   ink then measures the same on every tag. */
+   carry. A dark film carries the accent as a glaze over it and the ink
+   then measures the same on every tag.
+
+   EVERY VALUE BELOW IS NOW A TOKEN, which it was not. The film was the
+   literal `rgba(0, 0, 0, 0.5)` and the glaze a literal 0.16 rising to
+   0.26. 3.2 names the sanctioned dark film for something sitting on
+   artwork and it is `--scrim-rgb`, which is mode-fixed on purpose and is
+   exactly this job; 6.5 names the glaze and it is `--accent-tint`, 0.12
+   filling to 0.22 on hover. The owned performer and group pages carry
+   the same five literals, so this is the family's drift rather than this
+   page's, and the other two want the same edit. */
 #tag-page .refract-tr-action-row .btn-primary {
     background:
-        linear-gradient(rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.16)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(var(--accent-tint), var(--accent-tint)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     border-color: var(--accent-glow) !important;
     color: var(--accent-bright) !important;
 }
 
 #tag-page .refract-tr-action-row .btn-primary:hover {
     background:
-        linear-gradient(rgba(var(--accent-rgb), 0.26), rgba(var(--accent-rgb), 0.26)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.22)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     color: var(--text) !important;
 }
 
 #tag-page .refract-tr-action-row .btn-secondary {
-    background: rgba(0, 0, 0, 0.5) !important;
+    background: rgba(var(--scrim-rgb), 0.5) !important;
     border-color: var(--glass-border) !important;
     color: var(--text) !important;
 }
 
 #tag-page .refract-tr-action-row .btn-secondary:hover {
-    background: rgba(0, 0, 0, 0.62) !important;
+    background: rgba(var(--scrim-rgb), 0.62) !important;
     border-color: var(--glass-border-bright) !important;
 }
 
 /* Quiet danger, inline, in a context whose contract is changing things
-   (6.5). Never primary weight. */
+   (6.5). Never primary weight. The danger glaze takes the accent glaze's
+   own alphas so the row has one rhythm; there is no `--danger-tint`, and
+   adding one is a token move for the foundations lane's file rather than
+   for this one. */
 #tag-page .refract-tr-action-row .refract-tr-delete {
     background:
-        linear-gradient(rgba(var(--danger-rgb), 0.16), rgba(var(--danger-rgb), 0.16)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(rgba(var(--danger-rgb), 0.12), rgba(var(--danger-rgb), 0.12)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     border-color: rgba(var(--danger-rgb), 0.4) !important;
     color: var(--danger-light) !important;
 }
 
 #tag-page .refract-tr-action-row .refract-tr-delete:hover {
     background:
-        linear-gradient(rgba(var(--danger-rgb), 0.26), rgba(var(--danger-rgb), 0.26)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(rgba(var(--danger-rgb), 0.22), rgba(var(--danger-rgb), 0.22)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     border-color: rgba(var(--danger-rgb), 0.6) !important;
 }
 
@@ -77,6 +89,30 @@
 #tag-page .refract-tr .tag-item > a:hover {
     color: var(--text) !important;
     text-decoration: none !important;
+}
+
+/* THE WHOLE PILL NAVIGATES, and the deviation is that the recipe's box
+   is paid by the anchor rather than by the chip.
+
+   Stash builds a tag chip as a badge with one child, a `<Link>`, so the
+   recipe's 10px side band belongs to the chip and the anchor sits inside
+   it. Measured: the chip reported `cursor: auto` while its anchor
+   reported `pointer`, so a fifth of a 106px pill looked like a link,
+   answered hover, and did nothing when clicked. Moving the recipe's own
+   padding on to the anchor keeps the pill exactly the size it was and
+   makes all of it the target. Nothing about the material changes; the
+   recipe in 10_pills_badges still owns every colour. */
+#tag-page .refract-tr .tag-item {
+    padding: 0;
+    cursor: pointer;
+}
+
+#tag-page .refract-tr .tag-item > a {
+    display: inline-flex;
+    align-items: center;
+    align-self: stretch;
+    padding: 0 10px;
+    cursor: pointer;
 }
 
 /* The endpoint pill is a link for the same reason. It takes the accent
@@ -91,16 +127,22 @@
 /* The half-black base is the right argument with the wrong sign in light
    mode: the same reasoning wants a half-WHITE base, with the accent and
    danger tokens as ink over it. */
+/* `--bg-0-rgb` is the page floor in channel form and 14_light re-points
+   it to white, so this is one declaration with the mode supplying the
+   colour rather than a hand-written near-white. `--scrim-rgb` cannot do
+   this job: it is deliberately mode-FIXED (3.2), because most things
+   sitting on artwork want a dark film in both modes, and these buttons
+   are the case that does not. */
 body.refract-light #tag-page .refract-tr-action-row .btn-primary,
 body.refract-light #tag-page .refract-tr-action-row .btn-secondary,
 body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete {
-    background: rgba(255, 255, 255, 0.78) !important;
+    background: rgba(var(--bg-0-rgb), 0.78) !important;
 }
 
 body.refract-light #tag-page .refract-tr-action-row .btn-primary:hover,
 body.refract-light #tag-page .refract-tr-action-row .btn-secondary:hover,
 body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete:hover {
-    background: rgba(255, 255, 255, 0.92) !important;
+    background: rgba(var(--bg-0-rgb), 0.92) !important;
 }
 
 body.refract-light #tag-page .refract-tr-action-row .btn-primary,

@@ -41,6 +41,16 @@
             backdrop-filter: none !important;
     line-height: 0 !important;
     cursor: zoom-in;
+    /* The sleeve's height budget is set on this wrapper because this
+       wrapper, not the plate, is the sleeve's flex item: Stash's
+       LightboxLink puts a Button between them. Basis 0 so the cover's
+       natural height is not what the band is sized from, a floor so a
+       sparse record cannot shrink the artwork to a stamp, and growth so
+       a full record hands the cover everything it has. The floor is the
+       sleeve track's own width; responsive.css carries the other two
+       steps. group.css's sleeve block has the whole argument. */
+    flex: 1 1 0 !important;
+    min-height: 260px !important;
 }
 
 #group-page .refract-gr-sleeve .btn:focus-visible {
@@ -50,37 +60,49 @@
 /* The buttons own their ground. `--accent-tint` is a glaze, and what is
    behind it here is a cover under a veil, so a button painted only in
    accent takes its contrast from whatever the artwork happens to be. A
-   half-black base carries the accent as a glaze over it and the ink then
-   measures the same on every group. */
+   dark film carries the accent as a glaze over it and the ink then
+   measures the same on every group.
+
+   EVERY VALUE BELOW IS NOW A TOKEN, which it was not. The film was the
+   literal `rgba(0, 0, 0, 0.5)` and the glaze a literal 0.16 rising to
+   0.26. 3.2 names the sanctioned dark film for something sitting on
+   artwork and it is `--scrim-rgb`, mode-fixed on purpose and exactly
+   this job; 6.5 names the glaze and it is `--accent-tint`, 0.12 filling
+   to 0.22 on hover. The owned tag and performer pages carry the same
+   five literals, so this is the family's drift rather than this page's,
+   and the tag page takes the identical edit in this pass. */
 #group-page .refract-gr-action-row .btn-primary {
     background:
-        linear-gradient(rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.16)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(var(--accent-tint), var(--accent-tint)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     border-color: var(--accent-glow) !important;
     color: var(--accent-bright) !important;
 }
 
 #group-page .refract-gr-action-row .btn-primary:hover {
     background:
-        linear-gradient(rgba(var(--accent-rgb), 0.26), rgba(var(--accent-rgb), 0.26)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.22)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     color: var(--text) !important;
 }
 
 /* Quiet danger, inline, in a context whose contract is changing things
-   (DESIGN_SYSTEM 6.5). Never primary weight. */
+   (DESIGN_SYSTEM 6.5). Never primary weight. The danger glaze takes the
+   accent glaze's own alphas so the row has one rhythm; there is no
+   `--danger-tint`, and adding one is a token move for the foundations
+   lane's file rather than for this one. */
 #group-page .refract-gr-action-row .refract-gr-delete {
     background:
-        linear-gradient(rgba(var(--danger-rgb), 0.16), rgba(var(--danger-rgb), 0.16)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(rgba(var(--danger-rgb), 0.12), rgba(var(--danger-rgb), 0.12)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     border: 1px solid rgba(var(--danger-rgb), 0.4) !important;
     color: var(--danger-light) !important;
 }
 
 #group-page .refract-gr-action-row .refract-gr-delete:hover {
     background:
-        linear-gradient(rgba(var(--danger-rgb), 0.26), rgba(var(--danger-rgb), 0.26)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(rgba(var(--danger-rgb), 0.22), rgba(var(--danger-rgb), 0.22)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     border-color: rgba(var(--danger-rgb), 0.6) !important;
 }
 
@@ -102,14 +124,20 @@
 /* The half-black base is the right argument with the wrong sign in light
    mode: the same reasoning wants a half-WHITE base, with the accent and
    danger tokens as ink over it. */
+/* `--bg-0-rgb` is the page floor in channel form and 14_light re-points
+   it to white, so this is one declaration with the mode supplying the
+   colour rather than a hand-written near-white. `--scrim-rgb` cannot do
+   this job: it is deliberately mode-FIXED (3.2), because most things
+   sitting on artwork want a dark film in both modes, and these buttons
+   are the case that does not. */
 body.refract-light #group-page .refract-gr-action-row .btn-primary,
 body.refract-light #group-page .refract-gr-action-row .refract-gr-delete {
-    background: rgba(255, 255, 255, 0.78) !important;
+    background: rgba(var(--bg-0-rgb), 0.78) !important;
 }
 
 body.refract-light #group-page .refract-gr-action-row .btn-primary:hover,
 body.refract-light #group-page .refract-gr-action-row .refract-gr-delete:hover {
-    background: rgba(255, 255, 255, 0.92) !important;
+    background: rgba(var(--bg-0-rgb), 0.92) !important;
 }
 
 body.refract-light #group-page .refract-gr-action-row .btn-primary,

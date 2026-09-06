@@ -2268,9 +2268,15 @@ body.stash-liquid-glass .spinner-grow {
    recipe's 0.05 with everything else about it correct. The exclusion is
    narrow on purpose: this rule still dresses every badge Refract has
    not given a recipe, and the day one of those joins, its selector goes
-   in here too. */
-body.stash-liquid-glass .badge:not(.nav-link .badge),
-body.stash-liquid-glass .bg-secondary.badge:not(.nav-link .badge) {
+   in here too.
+
+   That day came for the owned tag page's band. Its sub-tag and lineage
+   chips are Stash's `.tag-item` badge, so this blanket painted them
+   --fill-4 while the alias chips beside them, at --fill-3 from the
+   recipe, sat 40px away: two vocabularies in one band, which is the
+   review's T8. `.refract-tr *` excludes the band and nothing else. */
+body.stash-liquid-glass .badge:not(.nav-link .badge):not(.refract-tr *),
+body.stash-liquid-glass .bg-secondary.badge:not(.nav-link .badge):not(.refract-tr *) {
     background: var(--fill-4) !important;
     color: var(--text) !important;
     border: 1px solid var(--glass-border) !important;

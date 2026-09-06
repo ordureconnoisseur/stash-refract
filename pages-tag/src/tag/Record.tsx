@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChipRun, num } from "./ChipRun";
 import { stashComponent } from "../plugin-api";
 import type { CustomFieldMap, SlimTag, StashId } from "./types";
@@ -14,20 +14,69 @@ import type { CustomFieldMap, SlimTag, StashId } from "./types";
 /*
    The description. Free user text, so the budget comes from the layout
    and not from the content (6.4): a measure it can be read at, six lines
-   of it, and the rest behind the page's own scroll rather than an inner
-   one, which is the same failure wearing a hat.
+   of it, and a way past them.
 
-   It is drawn at all because the theme's regression sweep found it was
-   not: G4 in HIDDEN_INVENTORY, the tag page's Description hidden with
-   nothing else on the page carrying it.
+   The way past is the half that was missing, and it is the same
+   disclosure the sibling group page already draws for its synopsis: the
+   same six-line clamp, the same 72ch measure, the same two words. The
+   review measured this block at 390 with 126px drawn against a 210px
+   scroll height and no control anywhere in it, so about 40 per cent of
+   the text was unreachable and the only signal was the clamp's own
+   ellipsis. 6.4 is explicit that a budget comes with an affordance, and
+   the block this one hides is the field HIDDEN_INVENTORY G4 exists
+   because the theme had lost once already.
+
+   It is drawn at all for that same reason: G4 is the tag page's
+   Description going missing with nothing else on the page carrying it.
 */
 export const Description: React.FC<{ text?: string | null }> = ({ text }) => {
     const body = (text || "").trim();
+    const [open, setOpen] = useState(false);
+    const [clipped, setClipped] = useState(false);
+    const bodyRef = useRef<HTMLParagraphElement | null>(null);
+
+    useLayoutEffect(() => {
+        const el = bodyRef.current;
+        if (!el) return undefined;
+        const measure = () => {
+            /* scrollHeight against clientHeight is the honest question:
+               is there a seventh line inside the six-line window.
+               Counted characters would be a guess and the answer changes
+               with the width. Not asked while the text is open: an open
+               body never overflows, so the answer would be "not
+               clipped", the control would unmount for one render on
+               Less, and a keyboard user pressing it would land on
+               nothing. That is the group page's ecbb955, carried across
+               with the pattern rather than rediscovered. The clamped
+               answer stands until the text is closed again. */
+            if (open) return;
+            setClipped(el.scrollHeight - el.clientHeight > 1);
+        };
+        measure();
+        if (typeof ResizeObserver === "undefined") return undefined;
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [body, open]);
+
     if (!body) return null;
+
     return (
-        <div className="refract-tr-description">
+        <div className={"refract-tr-description" + (open ? " is-open" : "")}>
             <span className="refract-tr-label">Description</span>
-            <p className="refract-tr-description-body">{body}</p>
+            <p className="refract-tr-description-body" ref={bodyRef}>
+                {body}
+            </p>
+            {clipped || open ? (
+                <button
+                    type="button"
+                    className="refract-tr-reveal"
+                    onClick={() => setOpen(!open)}
+                    aria-expanded={open}
+                >
+                    {open ? "Less" : "More"}
+                </button>
+            ) : null}
         </div>
     );
 };
@@ -54,8 +103,13 @@ export const SubTags: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
             className="refract-tr-subtags"
             budget="rows"
             count={tags.length}
+            /* Verb first, quantity second, and the same shape as the
+               control that puts it back. "All 140 sub-tags" was a
+               quantity where 6.21 asks for the plain verb, and it
+               paired with "Show fewer", so the two halves of one
+               control did not read as one control. */
             moreLabel={(n) =>
-                n === 1 ? "Show the 1 sub-tag" : "All " + num(n) + " sub-tags"
+                n === 1 ? "Show the sub-tag" : "Show all " + num(n) + " sub-tags"
             }
         >
             {tags.map((c) => (
@@ -85,8 +139,11 @@ export const AliasChips: React.FC<{ aliases: string[] }> = ({ aliases }) => {
             className="refract-tr-aliases"
             budget="row"
             count={aliases.length}
-            moreLabel={(n) => "all " + num(n)}
-            fewerLabel="fewer"
+            /* "all 6" named nothing and was lower case. The pair is the
+               sub-tag run's pair, so one band has one voice. */
+            moreLabel={(n) =>
+                n === 1 ? "Show the alias" : "Show all " + num(n) + " aliases"
+            }
         >
             {aliases.map((a) => (
                 <span className="refract-chip" key={a}>

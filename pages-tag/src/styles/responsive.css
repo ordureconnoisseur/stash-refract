@@ -168,11 +168,29 @@
     }
 }
 
+/* Every transition on this page, not four of them.
+
+   The rule used to list the icon button, the scope segment and the two
+   chip kinds, and the build log claimed it "drops the chip and button
+   transitions". Measured with the media feature emulated, the four
+   action-row buttons and the reveal control all kept theirs: Edit at
+   `background 0.18s, box-shadow 0.18s, color 0.18s` and the rest at
+   0.15s. They are colour transitions, which 3.7 rule 3 permits under
+   reduced motion, so the defect was the claim and the split inside one
+   band rather than the motion. The band now answers the query the same
+   way everywhere, and it says so in one place.
+
+   Scoped to the BAND rather than the whole page: the tab panels below
+   it are Stash's own components under the theme's own rules, and this
+   lane does not get to answer a media query on their behalf. The second
+   pair of selectors is the action row again at an id, because Bootstrap
+   sets the Delete button's transition from a `.btn` rule and a bare
+   descendant selector only ties it. */
 @media (prefers-reduced-motion: reduce) {
-    .refract-tr-icon-btn,
-    .refract-tr-scope-seg,
-    .refract-tr .refract-chip,
-    .refract-tr .tag-item {
+    .refract-tr-band,
+    .refract-tr-band *,
+    #tag-page .refract-tr-action-row .btn,
+    #tag-page .refract-tr-action-row .btn:hover {
         transition: none;
     }
 }

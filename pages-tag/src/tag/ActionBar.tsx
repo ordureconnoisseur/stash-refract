@@ -1,23 +1,82 @@
 import React, { useCallback, useState } from "react";
-import { stashComponent, warnOnce } from "../plugin-api";
+import { formattedMessage, stashComponent, warnOnce } from "../plugin-api";
 import { canDestroyTag, stashService, useHistory, useTagDestroy } from "../stash-service";
 import type { TagData } from "./types";
 
 /*
    The action row.
 
-   Edit is a door to Stash's own form (the hand-over is in TagRoute).
-   Auto tag and Delete are Stash's own mutations, reached through
-   StashService so the cache stays honest. Merge is not owned and is
-   reachable through Stash's page in view mode, which is where it was
-   reached from before: P6 says reachable beats visible, and one click is
-   not lost access. Set image lives inside Stash's edit form on a tag
-   page rather than in its action row, so Edit reaches it unchanged.
+   Full parity with Stash's own row, in place. Stash draws Edit, Auto
+   tag…, Merge... and Delete on this page and every one of them is here,
+   so nothing on it needs the page handed over to reach.
+
+   Edit is a door to Stash's own form (the hand-over is in TagRoute, and
+   so is the way back from it). Auto tag and Delete are Stash's own
+   mutations through StashService, so Apollo's cache stays honest. Merge
+   is Stash's own `TagMergeModal` from the component registry: the dialog
+   the user sees is the one Stash wrote, including its two steps and its
+   redirect when the merge destination is another tag.
+
+   Merge used to be a "More actions" button that replaced the whole page
+   with Stash's, which is what the review measured and named: a control
+   says what it does, and that one said the opposite. The door survives
+   only for a Stash whose registry has no `TagMergeModal`, where there is
+   genuinely nothing to open in place, and it is reversible now (Escape,
+   see useHandBack.ts).
+
+   Set image lives inside Stash's edit form on a tag page rather than in
+   its action row, so Edit reaches it unchanged.
 
    Delete wears the quiet danger recipe and sits inline, which 6.5
    permits in a context whose contract is changing things, and it goes
    through a confirmation, which is Stash's own AlertModal.
 */
+
+/*
+   Auto tag rewrites metadata across the library from file paths, cannot
+   be undone, and can match the wrong thing. Stash therefore confirms it
+   first and labels the button with an ellipsis to say so. This page fired
+   the mutation straight off the click and dropped the ellipsis, so the
+   label was honest about a dialog that did not exist and the safeguard
+   was gone. Both are back: Stash's own three lines of warning, through
+   Stash's own AlertModal, under Stash's own label.
+*/
+const AUTO_TAG_MESSAGE_IDS = [
+    "config.tasks.auto_tag_based_on_filenames",
+    "config.tasks.auto_tag_confirm",
+    "config.tasks.auto_tag_warning",
+];
+
+/* The same three lines in English, for a Stash that does not publish
+   react-intl. Stash's own wording, so the two paths say one thing. */
+const AUTO_TAG_FALLBACK = [
+    "Auto tag content based on file paths.",
+    "This will attempt to match your content against existing metadata.",
+    "This process cannot be undone and may produce incorrect matches.",
+];
+
+const AutoTagWarning: React.FC = () => {
+    const FormattedMessage = formattedMessage();
+    if (!FormattedMessage) {
+        return (
+            <>
+                {AUTO_TAG_FALLBACK.map((line) => (
+                    <p key={line}>{line}</p>
+                ))}
+            </>
+        );
+    }
+    return (
+        <>
+            {AUTO_TAG_MESSAGE_IDS.map((id) => (
+                <p key={id}>
+                    <FormattedMessage id={id} />
+                </p>
+            ))}
+        </>
+    );
+};
+
 export const ActionBar: React.FC<{
     tag: TagData;
     onEdit: () => void;
@@ -26,7 +85,10 @@ export const ActionBar: React.FC<{
     setConfirming: (v: boolean) => void;
 }> = ({ tag, onEdit, onHandOver, confirming, setConfirming }) => {
     const [busy, setBusy] = useState(false);
+    const [confirmingAutoTag, setConfirmingAutoTag] = useState(false);
+    const [merging, setMerging] = useState(false);
     const svc = stashService();
+    const history = useHistory();
     const AlertModal = stashComponent<{
         text: React.ReactNode;
         show?: boolean;
@@ -36,7 +98,18 @@ export const ActionBar: React.FC<{
         onCancel: () => void;
     }>("AlertModal");
 
+    /* Stash's own merge dialog, rendered in place. It is in the same
+       chunk as the tag page itself, so on any Stash that can render this
+       route at all it is in the registry by the time this row draws;
+       the guard is for the one that is not. */
+    const TagMergeModal = stashComponent<{
+        show: boolean;
+        onClose: (mergedId?: string) => void;
+        tags: TagData[];
+    }>("TagMergeModal");
+
     const autoTag = useCallback(() => {
+        setConfirmingAutoTag(false);
         const fn = svc.mutateMetadataAutoTag;
         if (!fn) return;
         setBusy(true);
@@ -46,7 +119,6 @@ export const ActionBar: React.FC<{
     }, [svc, tag.id]);
 
     const [destroyTag] = useTagDestroy(tag.id);
-    const history = useHistory();
 
     const confirmDelete = useCallback(() => {
         setConfirming(false);
@@ -59,6 +131,21 @@ export const ActionBar: React.FC<{
             .catch((e) => warnOnce("could not delete tag", e));
     }, [destroyTag, history, setConfirming]);
 
+    /* Stash's own behaviour on close: the merge destination defaults to
+       this tag, and when the user picks another one the page has to
+       follow the record. */
+    const closeMerge = useCallback(
+        (mergedId?: string) => {
+            setMerging(false);
+            if (mergedId !== undefined && mergedId !== tag.id) {
+                history.replace("/tags/" + mergedId);
+            }
+        },
+        [history, tag.id]
+    );
+
+    const autoTagDisabled = busy || !svc.mutateMetadataAutoTag || !!tag.ignore_auto_tag;
+
     return (
         <div className="refract-tr-action-row">
             <button type="button" className="btn btn-primary refract-tr-edit" onClick={onEdit}>
@@ -67,25 +154,33 @@ export const ActionBar: React.FC<{
             <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={autoTag}
-                disabled={busy || !svc.mutateMetadataAutoTag || !!tag.ignore_auto_tag}
+                onClick={() => setConfirmingAutoTag(true)}
+                disabled={autoTagDisabled || !AlertModal}
                 title={
                     tag.ignore_auto_tag
                         ? "Auto tagging is switched off for this tag"
                         : undefined
                 }
             >
-                Auto tag
+                Auto tag&#8230;
             </button>
-            {/* Merge is Stash's, it lives in its own action row, and
-                nothing may become unreachable. This is the door to that row:
-                it hands the page back in VIEW mode, where Merge is one click
-                away, rather than reimplementing its dialog. Measured: the
-                row that appears carries Edit, Auto tag, Merge... and Delete,
-                with the edit form closed. */}
-            <button type="button" className="btn btn-secondary" onClick={onHandOver}>
-                More actions
-            </button>
+            {TagMergeModal ? (
+                <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setMerging(true)}
+                >
+                    Merge...
+                </button>
+            ) : (
+                /* No merge dialog in this Stash's registry, so the only
+                   way to Merge is Stash's own row. The label says what
+                   the button does rather than promising a menu, and
+                   Escape hands the page back (useHandBack.ts). */
+                <button type="button" className="btn btn-secondary" onClick={onHandOver}>
+                    Open Stash&#8217;s page
+                </button>
+            )}
             <button
                 type="button"
                 className="btn refract-tr-delete"
@@ -103,6 +198,18 @@ export const ActionBar: React.FC<{
                     onConfirm={confirmDelete}
                     onCancel={() => setConfirming(false)}
                 />
+            ) : null}
+            {AlertModal ? (
+                <AlertModal
+                    show={confirmingAutoTag}
+                    text={<AutoTagWarning />}
+                    confirmVariant="danger"
+                    onConfirm={autoTag}
+                    onCancel={() => setConfirmingAutoTag(false)}
+                />
+            ) : null}
+            {TagMergeModal ? (
+                <TagMergeModal show={merging} onClose={closeMerge} tags={[tag]} />
             ) : null}
         </div>
     );

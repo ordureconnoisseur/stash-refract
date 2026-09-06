@@ -627,6 +627,44 @@
       )
     ))));
   };
+  const EDIT_SELECTOR = ".detail-header.edit";
+  function inEditMode() {
+    try {
+      return !!document.querySelector(EDIT_SELECTOR);
+    } catch (e) {
+      return false;
+    }
+  }
+  function useReturnFromEdit(active, done) {
+    useEffect(() => {
+      if (!active) return void 0;
+      if (typeof MutationObserver === "undefined") return void 0;
+      let seen = inEditMode();
+      let finished = false;
+      const check = () => {
+        if (finished) return;
+        if (inEditMode()) {
+          seen = true;
+          return;
+        }
+        if (!seen) return;
+        finished = true;
+        observer.disconnect();
+        done();
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["class"]
+      });
+      return () => {
+        finished = true;
+        observer.disconnect();
+      };
+    }, [active, done]);
+  }
   class RefractErrorBoundary extends R.Component {
     constructor(props) {
       super(props);
@@ -726,6 +764,8 @@
       }
     }, [mode]);
     const startEdit = useCallback(() => setMode("edit"), []);
+    const returnToView = useCallback(() => setMode("view"), []);
+    useReturnFromEdit(mode !== "view", returnToView);
     useEffect(() => {
       if (!owning) return void 0;
       const mt = mousetrap();

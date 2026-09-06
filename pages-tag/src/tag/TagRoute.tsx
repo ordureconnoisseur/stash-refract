@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { ActionBar } from "./ActionBar";
 import { Band } from "./Band";
 import { countFor, defaultTabFor, TAB_SPECS, TagTabs } from "./TagTabs";
+import { useEscapeToReturn, useReturnFromEdit } from "./useHandBack";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
 import { ownTagPageEnabled } from "../settings";
@@ -131,6 +132,14 @@ export const TagRoute: React.FC<RouteProps> = (props) => {
 
     const startEdit = useCallback(() => setMode("edit"), []);
     const handOver = useCallback(() => setMode("stash"), []);
+    const returnToView = useCallback(() => setMode("view"), []);
+
+    /* And the way back from both doors. Stash's form closing ends the
+       edit hand-over; Escape ends the "stash" one, which opens no form
+       and so has nothing else to say it is finished. See useHandBack.ts
+       for the signal and why it is that one. */
+    useReturnFromEdit(mode !== "view", returnToView);
+    useEscapeToReturn(mode === "stash", returnToView);
 
     const fallback = Next ? <Next tag={tag} tabKey={tabKey} /> : null;
 
