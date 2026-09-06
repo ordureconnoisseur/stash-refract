@@ -8331,10 +8331,25 @@ body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.d
    band, because the studio and tag pages carry the same field and were
    measured running 1,349px wide, which is around 180 characters. Those
    two were checked for the hide as well and never had it: their
-   Description shows, so only the measure needed fixing. */
+   Description shows, so only the measure needed fixing.
+
+   The performer-scoped half of the list is not a duplicate and cannot be
+   dropped again. The band's own value rule above carries `#performer-page`
+   and so scores (1,4,1); the `.detail-header` form scores (0,5,1), and an
+   id beats any number of classes. Written with `.detail-header` alone this
+   rule reached studios and tags and lost the performer page, which put a
+   3,710-character biography into one ellipsised line 502px wide and read
+   as the hide it was written to undo. Same declarations, one list, both
+   scopes: the second three score (1,5,1) and win where the first three
+   cannot. Measured after: 546px, 14px, pre-wrap, 51 lines on performer
+   257, `scrollWidth` equal to `clientWidth`, and studios and tags
+   unmoved. */
 body.stash-liquid-glass .detail-header .detail-item.details .detail-item-value,
 body.stash-liquid-glass .detail-header .detail-item.description .detail-item-value,
-body.stash-liquid-glass .detail-header .detail-item.synopsis .detail-item-value {
+body.stash-liquid-glass .detail-header .detail-item.synopsis .detail-item-value,
+body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.details .detail-item-value,
+body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.description .detail-item-value,
+body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.synopsis .detail-item-value {
     font-size: var(--fs-body) !important;
     line-height: 1.55;
     max-width: 62ch;
