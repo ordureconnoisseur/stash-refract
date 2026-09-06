@@ -194,3 +194,82 @@ the slot's own two conditions before the element is constructed.
 
 The hairline the review measured at `[45.5, 153.3, 224, 2]` on 50 is
 gone, and the populated cases are untouched.
+
+---
+
+## F4. The tab strip started 15.7px left of everything else
+
+Three files, because the fault was in three places and only the first
+one was visible from any of them.
+
+1. `css/07_scene_details.css`. The scene panel's compact-strip recipe
+   claimed `padding: 0.2rem !important` on a selector list ending in a
+   bare `body.stash-liquid-glass .nav-tabs`, so it took the studio, tag
+   and group strips too. The padding is now its own rule and its bare
+   arm excludes those three: `.nav-tabs:not(:is(.studio-tabs, .tag-tabs,
+   .group-tabs) > .nav-tabs)`. The child combinator matches 18's rules
+   exactly, so the set excluded here is the set claimed there. The other
+   four declarations still apply to every strip.
+2. `css/18_entity_pages.css`. `padding-left: 1.25rem` became
+   `padding: 0.2rem 0.2rem 0.2rem calc(1.25rem + 1px)`. The value is the
+   band's own inset plus its 1px rim, which is where the band's other
+   rows start: measured, the strip box begins at 27 and every row in the
+   band at 45.5, and both hold at 1600, 1440, 968, 807, 600 and 390, so
+   this is one value and not a ladder. 1.25rem alone is 17.5px and lands
+   at 44.5, a pixel short, which is the rim.
+   `scroll-padding-inline: calc(1.25rem + 1px)` came with it, and it is
+   the part reading the source could not predict: `12_mobile.css` turns
+   these strips into a snapping scroller below 900 with
+   `scroll-padding-inline: 12px`, and a snap port narrower than the
+   strip's own inset drags the first tab back off the content edge.
+   Measured at 390 with the padding correct and the snap padding not:
+   `scrollLeft` 7, first tab 38.5. It is a resting position, not a
+   transient; setting `scrollLeft` back to 0 did nothing.
+   The `@media (max-width: 900px)` rule that zeroed the padding went with
+   them. It was dead too, and live it would reopen the same two edges at
+   600 and 390, where the content edge does not move.
+3. `pages-studio/src/styles/studio.css`. The bundle's own corrective
+   rule, one selector deeper, is gone. It lost to the same `!important`
+   the theme's rule lost to, and it could not be caught on this host
+   because the strip is never ours here. The theme's rule now serves all
+   four surfaces, which is what the review asked for.
+
+**Measured.** Verified by rewriting those exact rules in place through
+CSSOM, in their own sheets and positions, with no `!important` added, so
+what is measured is the cascade the files now describe rather than an
+injected override. The three rewrites are asserted in every run, and so
+is the new 07 selector NOT matching this strip while still matching a
+scene strip.
+
+Studio 464, `.studio-tabs > .nav-tabs`, first tab x against the band's
+content edge, switch on and switch off:
+
+| Width | before (both) | after, switch on | after, switch off | content edge |
+|---|---|---|---|---|
+| 1600 | 29.8 | 45.5 | 45.5 | 45.5 |
+| 1440 | 29.8 | 45.5 | 45.5 | 45.5 |
+| 968 | 29.8 | 45.5 | 45.5 | 45.5 |
+| 807 | 29.8 | 45.5 | 45.5 | 45.5 |
+| 600 | 29.8 | 45.5 | 45.5 | 45.5 |
+| 390 | 29.8 | 45.5 | 45.5 | 45.5 |
+
+Delta 0 at every step, `scrollLeft` 0 at every step, no horizontal
+overflow, zero errors.
+
+The other strips, same rewrite, 1600 dark:
+
+| Page | strip | padding-left | first tab | content edge |
+|---|---|---|---|---|
+| `/tags/381` | `.tag-tabs > .nav-tabs` | 18.5px | 45.5 | 45.5 |
+| `/groups/1` | `.group-tabs > .nav-tabs` | 18.5px | 45.5 | 45.5 |
+| `/scenes/419` | `.scene-tabs .nav-tabs` | 2.8px | unchanged | - |
+| `/performers/265` | `.performer-tabs .nav-tabs` | 2.8px | unchanged | - |
+
+The two errors on the scene page are another plugin's
+(`findScene.performers is not iterable`) and are there with the rewrite
+off.
+
+**Whose files these are.** `07` belongs to the scene panel lane and `18`
+to this tree's entity-pages lane. Both were edited on the instruction in
+this lane's brief, which named the two line numbers; the scene and
+performer strips are measured unchanged above for exactly that reason.

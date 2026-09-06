@@ -880,9 +880,27 @@ body.stash-liquid-glass .gallery-tabs .nav-tabs,
 body.stash-liquid-glass .nav-tabs {
     border-bottom-color: var(--glass-border) !important;
     gap: 0 !important;
-    padding: 0.2rem !important;
     flex-wrap: nowrap !important;
     margin: 0 0 0.85rem 0 !important;
+}
+
+/* The padding is this panel's, so it says which strips it is for.
+
+   It used to ride in the rule above, blanket and !important, and it beat
+   the entity pages' own rule for the studio, tag and group strips, which
+   sets a left padding so the first tab starts on the same edge as the
+   band above it (18_entity_pages.css). Measured on the studio page: the
+   strip computed 2.8px on all four sides and the first tab sat at
+   x=29.8 against a content edge of 45.5, at 1600, 1440, 968, 807, 600
+   and 390, on the theme's page and on the owned one. Specificity is
+   irrelevant against !important, so the correct rule in the later file
+   was invisible; and so was the owned bundle's own deeper copy of it.
+   The exclusion is a child combinator because 18's rules are, so the set
+   named here is exactly the set that rule claims. */
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .nav-tabs,
+body.stash-liquid-glass .gallery-tabs .nav-tabs,
+body.stash-liquid-glass .nav-tabs:not(:is(.studio-tabs, .tag-tabs, .group-tabs) > .nav-tabs) {
+    padding: 0.2rem !important;
 }
 /* Horizontal-scroll only for the scene/gallery tab strips (where wheel-scroll
    matters). Bare .nav-tabs (performer/studio detail page count tabs) keep

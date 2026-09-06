@@ -558,7 +558,22 @@ body.stash-liquid-glass .studio-tabs > .nav-tabs,
 body.stash-liquid-glass .tag-tabs > .nav-tabs,
 body.stash-liquid-glass .group-tabs > .nav-tabs {
     justify-content: flex-start;
-    padding-left: 1.25rem;
+    /* The band's own inset plus its 1px rim, which is where every other
+       row in the band starts: measured 45.5 against a strip box at 27,
+       and both numbers hold at 1600, 1440, 968, 807, 600 and 390, so
+       this is one value rather than a ladder. The vertical padding is
+       07_scene_details.css's, restated because that rule no longer
+       claims this strip; it used to claim it with !important, which is
+       why this rule shipped correct and computed 2.8px.
+
+       `scroll-padding-inline` matches it because 12_mobile.css turns
+       these strips into a snapping scroller below 900 with a 12px scroll
+       padding, and a snap port narrower than the strip's own inset pulls
+       the first tab back off the content edge: measured at 390 as
+       scrollLeft 7 and the first tab at 38.5 with the padding otherwise
+       correct. The snap's resting position is the content edge now. */
+    padding: 0.2rem 0.2rem 0.2rem calc(1.25rem + 1px);
+    scroll-padding-inline: calc(1.25rem + 1px);
 }
 
 /* The scope control sits with the name rather than under the stars, so
@@ -621,11 +636,13 @@ body.stash-liquid-glass .detail-header:has(.group-head) .detail-header-image {
         max-width: 8rem !important;
     }
 
-    body.stash-liquid-glass .studio-tabs > .nav-tabs,
-    body.stash-liquid-glass .tag-tabs > .nav-tabs,
-    body.stash-liquid-glass .group-tabs > .nav-tabs {
-        padding-left: 0;
-    }
+    /* The strip used to lose its left padding here. It was written
+       against a page whose content edge moved at this step and measured
+       against a cascade where the padding never applied at any width
+       (07_scene_details.css claimed it with !important). Measured now:
+       the band's content edge is 45.5 and the strip box starts at 27 at
+       600 and 390 exactly as at 1600, so taking the inset away below 900
+       would reopen the two left edges the rule above closes. */
 }
 
 /* ===================================================================

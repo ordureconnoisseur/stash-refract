@@ -766,18 +766,21 @@
     padding-right: 0;
 }
 
-/* The strip starts where the content starts.
+/* The strip starts where the content starts, and the rule that says so
+   is the theme's (`18_entity_pages.css`), which is where it belongs: the
+   theme's studio, tag and group pages share this strip and the page
+   override renders the same `.studio-tabs > .nav-tabs` chain, so one
+   rule serves all four surfaces.
 
-   `18_entity_pages.css` phase 3 says exactly this and states the rule,
-   and on the live page the rule LOSES: the strip's computed padding is
-   2.8px on all four sides, so the first tab sits at x=29.8 against a
-   band content edge of 45.5, and the page still has the two left edges
-   that pass was written to close. A one-selector-deeper rule here does
-   what that one intended, with no !important, because this strip is
-   inside markup only this page renders. Recorded in the build log as a
-   live 7.20 instance in the theme rather than fixed there from this
-   lane. */
-body.stash-liquid-glass .refract-sr-tabs .studio-tabs > .nav-tabs {
-    justify-content: flex-start;
-    padding-left: 18.5px;
-}
+   A copy lived here, one selector deeper and without `!important`, on
+   the argument that a deeper rule would do what the theme's intended.
+   It was dead for the same reason the theme's was:
+   `07_scene_details.css` claimed `.nav-tabs` padding blanket and
+   `!important`, and specificity does not answer that. Simulated on the
+   live page by adding `refract-sr-tabs` to the ancestor of Stash's
+   strip, the padding stayed 2.8px and the first tab stayed at 29.8.
+   Both are fixed at the source now: 07 no longer claims these three
+   strips, and 18 sets the inset (and the scroll padding that the
+   phone-width snap needs to rest on it). Measured after: first tab
+   x=45.5 against a content edge of 45.5, at 1600, 1440, 968, 807, 600
+   and 390, switch on and switch off. */
