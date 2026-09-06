@@ -14,6 +14,7 @@ ui:
     - pages-group/dist/refract-group.js
     - pages-front/dist/refract-front.js
     - grid-entities/dist/refract-entitygrids.js
+    - grid-scenes/dist/refract-scenegrid.js
   css:
     - css/01_tokens.css
     - css/02_navbar.css
@@ -40,6 +41,7 @@ ui:
     - pages-group/dist/refract-group.css
     - pages-front/dist/refract-front.css
     - grid-entities/dist/refract-entitygrids.css
+    - grid-scenes/dist/refract-scenegrid.css
 settings:
   accent:
     displayName: Accent colour

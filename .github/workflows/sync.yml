@@ -30,7 +30,7 @@ jobs:
           mkdir -p plugins-repo/plugins/refract/pages/dist plugins-repo/plugins/refract/grid/dist
           cp pages/dist/refract-pages.js pages/dist/refract-pages.css plugins-repo/plugins/refract/pages/dist/
           cp grid/dist/refract-grid.js grid/dist/refract-grid.css plugins-repo/plugins/refract/grid/dist/
-          for d in pages-scene pages-tag pages-group pages-front grid-entities; do
+          for d in pages-scene pages-tag pages-group pages-front grid-entities grid-scenes; do
             mkdir -p plugins-repo/plugins/refract/$d/dist
             cp $d/dist/*.js $d/dist/*.css plugins-repo/plugins/refract/$d/dist/
           done
