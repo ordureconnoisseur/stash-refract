@@ -805,6 +805,10 @@
             var webglGridOn = webglGridState[0];
             var setWebglGridOn = webglGridState[1];
 
+            var webglEntityState = R.useState(isWebglEntityGrids());
+            var webglEntityOn = webglEntityState[0];
+            var setWebglEntityOn = webglEntityState[1];
+
 
             var pluginSortState = R.useState(isPluginSortDisabledBottom());
             var pluginSortDisabledBottomOn = pluginSortState[0];
@@ -1346,6 +1350,13 @@
                 try { localStorage.setItem(WEBGL_PERFORMER_GRID_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setWebglGridOn(next);
+            }
+
+            function toggleWebglEntityGrids() {
+                var next = !webglEntityOn;
+                try { localStorage.setItem(WEBGL_ENTITY_GRIDS_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setWebglEntityOn(next);
             }
 
             function toggleCenterControlsHidden() {
@@ -2984,6 +2995,28 @@
                                 )
                             )
                         ),
+                        R.createElement("div", { className: "setting", id: "plugin-refract-webgl-entity-grids" },
+                            R.createElement("div", null,
+                                R.createElement("h3", null, "WebGL studio, tag, group, gallery and image grids (preview)"),
+                                R.createElement("div", { className: "sub-heading" },
+                                    "Draw those five lists on one canvas each instead of thousands of DOM nodes. Same cards, same toolbar, same filters. The count row under each card is drawn but is not clickable yet, and each list falls back to Stash's own cards on its own when it meets something the canvas does not draw. Takes effect the next time one of those lists renders.")
+                            ),
+                            R.createElement("div", { className: "refract-setting-control" },
+                                R.createElement("div", { className: "custom-control custom-switch" },
+                                    R.createElement("input", {
+                                        type: "checkbox",
+                                        className: "custom-control-input",
+                                        id: "refract-webgl-entity-grids-toggle",
+                                        checked: webglEntityOn,
+                                        onChange: toggleWebglEntityGrids
+                                    }),
+                                    R.createElement("label", {
+                                        className: "custom-control-label",
+                                        htmlFor: "refract-webgl-entity-grids-toggle"
+                                    })
+                                )
+                            )
+                        ),
                         R.createElement("div", { className: "setting", id: "plugin-refract-plugin-sort" },
                             R.createElement("div", null,
                                 R.createElement("h3", null, "Group by enabled state"),
@@ -3368,6 +3401,17 @@
        Opt-in, default off, and it falls back to Stash's grid whenever the
        card look is one the canvas does not draw. */
     var WEBGL_PERFORMER_GRID_KEY = "refract.webglPerformerGrid";
+    /* The WebGL studio, tag, group, gallery and image grids: the same
+       component, on Stash's own StudioCardGrid, TagCardGrid, GroupCardGrid,
+       GalleryCardGrid and ImageCardGrid patch points. ONE key for all five,
+       because they are one feature: the same canvas, the same layout maths
+       and the same fallbacks, and five switches would be five ways to
+       describe one decision. The bundle that draws them ships separately
+       (grid-entities/dist/refract-entitygrids.js) and reads this key off
+       localStorage; refract.js owns the switch and the server mirror, so the
+       preference travels with every other Refract setting. Opt-in, default
+       off, and each grid falls back to Stash's own cards on its own. */
+    var WEBGL_ENTITY_GRIDS_KEY = "refract.webglEntityGrids";
     /* Settings → Plugins list: float disabled plugins to the bottom (the
        pre-v1.15 behaviour) instead of one flat A→Z run. Opt-in; default off. */
     var PLUGIN_SORT_DISABLED_BOTTOM_KEY = "refract.pluginSortDisabledBottom";
@@ -4454,7 +4498,8 @@
         SHOW_FILTER_TAGS_KEY, DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
         HIDE_SCENE_META_KEY,
         OWN_PERFORMER_PAGE_KEY,
-        WEBGL_PERFORMER_GRID_KEY
+        WEBGL_PERFORMER_GRID_KEY,
+        WEBGL_ENTITY_GRIDS_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
     function isMobileOneCol() {
@@ -5023,6 +5068,19 @@
     function isWebglPerformerGrid() {
         try {
             return localStorage.getItem(WEBGL_PERFORMER_GRID_KEY) === "1";
+        } catch (e) { return false; }
+    }
+
+    /* WebGL entity grids. Same shape as the performer grid above and for the
+       same reason: no body class and no apply step, because nothing in
+       refract.js reads this. The bundle registers itself on Stash's five
+       card-grid patch points and reads the key at render time, so switching
+       it re-draws the next time one of those lists renders. refract.js owns
+       the key only so the preference syncs to the server with every other
+       one. Defaults OFF. */
+    function isWebglEntityGrids() {
+        try {
+            return localStorage.getItem(WEBGL_ENTITY_GRIDS_KEY) === "1";
         } catch (e) { return false; }
     }
 
