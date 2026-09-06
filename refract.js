@@ -801,6 +801,10 @@
             var perfCardHoverOn = perfCardHoverState[0];
             var setPerfCardHoverOn = perfCardHoverState[1];
 
+            var webglGridState = R.useState(isWebglPerformerGrid());
+            var webglGridOn = webglGridState[0];
+            var setWebglGridOn = webglGridState[1];
+
 
             var pluginSortState = R.useState(isPluginSortDisabledBottom());
             var pluginSortDisabledBottomOn = pluginSortState[0];
@@ -1322,6 +1326,13 @@
                 scheduleServerSync();
                 applyPerformerCardHoverClass(next);
                 setPerfCardHoverOn(next);
+            }
+
+            function toggleWebglGrid() {
+                var next = !webglGridOn;
+                try { localStorage.setItem(WEBGL_PERFORMER_GRID_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setWebglGridOn(next);
             }
 
             function toggleCenterControlsHidden() {
@@ -2917,6 +2928,28 @@
                                 )
                             )
                         ),
+                        R.createElement("div", { className: "setting", id: "plugin-refract-webgl-grid" },
+                            R.createElement("div", null,
+                                R.createElement("h3", null, "WebGL performer grid (preview)"),
+                                R.createElement("div", { className: "sub-heading" },
+                                    "Draw the performer list on one canvas instead of thousands of DOM nodes. Same cards, same toolbar, same filters. Falls back to Stash's own grid on a card look it cannot draw yet, and on a machine with no WebGL. Takes effect the next time a performer list renders.")
+                            ),
+                            R.createElement("div", { className: "refract-setting-control" },
+                                R.createElement("div", { className: "custom-control custom-switch" },
+                                    R.createElement("input", {
+                                        type: "checkbox",
+                                        className: "custom-control-input",
+                                        id: "refract-webgl-grid-toggle",
+                                        checked: webglGridOn,
+                                        onChange: toggleWebglGrid
+                                    }),
+                                    R.createElement("label", {
+                                        className: "custom-control-label",
+                                        htmlFor: "refract-webgl-grid-toggle"
+                                    })
+                                )
+                            )
+                        ),
                         R.createElement("div", { className: "setting", id: "plugin-refract-plugin-sort" },
                             R.createElement("div", null,
                                 R.createElement("h3", null, "Group by enabled state"),
@@ -3249,6 +3282,14 @@
     var PREVIEW_SCENE_ID_KEY = "refract.previewSceneId";    /* local only */
     var PREVIEW_PERF_ID_KEY = "refract.previewPerfId";      /* local only */
     var FLOURISH_KEY = "refract.flourish";                  /* "minimal" | "extravagant" */
+    /* The WebGL performer grid: Refract's own component in place of Stash's
+       DOM card grid, on Stash's `PerformerCardGrid` patch point. The bundle
+       that draws it ships separately (grid/dist/refract-grid.js) and reads
+       this key off localStorage; refract.js owns the switch and the server
+       mirror, so the preference travels with every other Refract setting.
+       Opt-in, default off, and it falls back to Stash's grid whenever the
+       card look is one the canvas does not draw. */
+    var WEBGL_PERFORMER_GRID_KEY = "refract.webglPerformerGrid";
     /* Settings → Plugins list: float disabled plugins to the bottom (the
        pre-v1.15 behaviour) instead of one flat A→Z run. Opt-in; default off. */
     var PLUGIN_SORT_DISABLED_BOTTOM_KEY = "refract.pluginSortDisabledBottom";
@@ -4288,7 +4329,8 @@
         HELP_BUTTON_STORAGE_KEY, STUDIO_BANNER_STORAGE_KEY, PERFORMER_CARD_HOVER_KEY,
         MINIMAL_CARDS_STORAGE_KEY, PERF_CARD_STYLE_KEY, FLOURISH_KEY,
         PLUGIN_SORT_DISABLED_BOTTOM_KEY, HIDE_CENTER_CONTROLS_KEY,
-        SHOW_FILTER_TAGS_KEY, DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY
+        SHOW_FILTER_TAGS_KEY, DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
+        WEBGL_PERFORMER_GRID_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
     function isMobileOneCol() {
@@ -4738,6 +4780,18 @@
         document.body.classList.toggle("refract-performer-card-hover", !!on);
     }
     refractInit(function () { applyPerformerCardHoverClass(isPerformerCardHover()); });
+
+    /* WebGL performer grid. There is no body class and no apply step here on
+       purpose: nothing in refract.js reads this. The grid bundle registers
+       itself on Stash's `PerformerCardGrid` patch point and reads the key at
+       render time, so switching it re-draws the next time a performer list
+       renders. refract.js owns the key only so the preference syncs to the
+       server with every other one. Defaults OFF. */
+    function isWebglPerformerGrid() {
+        try {
+            return localStorage.getItem(WEBGL_PERFORMER_GRID_KEY) === "1";
+        } catch (e) { return false; }
+    }
 
     /* Scene-player center controls hide. Refract overlays back-10 /
        play / forward-10 buttons on the scene player; this opt-in toggle

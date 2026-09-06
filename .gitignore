@@ -29,3 +29,7 @@ design-declutter/
 design-performer-page/
 # Design working files for the studio, tag and group pages (real library data, private)
 design-entity-pages/
+
+# The WebGL grid component builds with Vite; its dist IS committed (the
+# plugin has no build step on any user's machine), its dependencies are not.
+grid/node_modules/
