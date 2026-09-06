@@ -1,0 +1,376 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { RefractErrorBoundary } from "../ErrorBoundary";
+import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
+import { ownScenePageEnabled } from "../settings";
+import { Marquee } from "./Marquee";
+import { ControlStrip } from "./ControlStrip";
+import { SceneDialogs, useSceneOperations } from "./operations";
+import { SceneTabs } from "./SceneTabs";
+import { useRatingKeybinds } from "./useRatingKeybinds";
+import { getAbLoopPlugin, getPlayerPosition } from "./player";
+import { sceneTitle } from "./format";
+import {
+    TAB_DETAILS,
+    TAB_FILE_INFO,
+    TAB_HISTORY,
+    TAB_MARKERS,
+    TAB_QUEUE,
+} from "./types";
+import type { SceneData, SceneMarker, ScenePageProps } from "./types";
+
+/*
+   The components this page composes out of Stash's own registry. Every
+   one is a PatchComponent on v0.31.1, so third-party before / instead /
+   after patches on them keep firing inside our layout. If any name is
+   missing, this Stash is not one we know how to build a panel from and
+   we hand the page back rather than rendering half of it.
+
+   Short, compared with the performer page's list, and the route map says
+   why: on the scene page almost nothing is registered. Seven of the
+   eight tab panels are plain function components with no patch point,
+   and they are composed through `PluginApi.loadableComponents` instead.
+
+   Shorter still than the list this page actually composes, and that is
+   the second lesson. Every name here is one that Scene.tsx imports
+   STATICALLY, so it is registered before `ScenePage` can render.
+   `TagLink`, `SceneFileInfoPanel`, `PerformerCard` and `CustomFields`
+   are behind lazy imports; gating on them made the first renders fail,
+   handed the page to Stash, and cost a plugin its injected controls
+   (see the note in `loadable.ts`). They are warmed at bundle load and
+   rendered when they arrive instead.
+*/
+export const REQUIRED_COMPONENTS = [
+    "ScenePage.Tabs",
+    "ScenePage.TabContent",
+    "RatingSystem",
+    "Icon",
+    "SweatDrops",
+] as const;
+
+export const OWNED_BODY_CLASS = "refract-owned-scene";
+
+/*
+   view    ours.
+   edit    Stash's own panel, told to open its edit form.
+   stash   Stash's own panel, as it is.
+
+   The mode is three-valued for the same reason the owned performer page's
+   is. Stash keeps `activeTabKey` in `useState` inside its own component,
+   so an override can neither read it nor set it, and `SceneEditPanel` is
+   neither a registered component nor a loadable one. Edit therefore hands
+   the page back and fires the key Stash binds to that tab.
+
+   `stash` is the door for the one control this Stash cannot lend us:
+   `SceneMergeModal` only became a `PatchComponent` after v0.31.1, so on
+   the running server the merge dialog is unreachable from a plugin.
+   Rather than reimplement a dialog that changed by 39 lines between two
+   tags, Merge hands the page back in VIEW mode, where Stash's own
+   operations menu carries it. Where the registry does have the modal,
+   the menu opens it in place and this door is never used.
+*/
+type Mode = "view" | "edit" | "stash";
+
+export interface RouteProps extends ScenePageProps {
+    /* Stash's own ScenePage. Rendered as an ELEMENT, never called
+       inline: calling it would interleave its hooks with ours in one
+       fiber and the hook order would change with our mode. */
+    next: React.ComponentType<ScenePageProps>;
+}
+
+function setBodyClass(on: boolean): void {
+    try {
+        if (!document.body) return;
+        document.body.classList.toggle(OWNED_BODY_CLASS, on);
+    } catch {
+        /* ignore */
+    }
+}
+
+/*
+   "Is this Stash one we can build a panel from" is not a question the
+   first render can answer.
+
+   `PluginApi.components` fills as Stash's lazy chunks load, and on a
+   cold load ScenePage can render before every component this page
+   composes has registered. Reading the registry once and handing the
+   page back on a miss therefore answers "no" to a question that was only
+   "not yet", and it does so intermittently. So the check retries for
+   three seconds and only then stands down. A Stash that genuinely lacks
+   a component never becomes capable and the retry costs it 3s of one
+   interval; a Stash that was merely mid-load takes the page as soon as
+   it can.
+*/
+function useCapability(): boolean {
+    const [capable, setCapable] = useState(() => haveComponents(REQUIRED_COMPONENTS));
+
+    useEffect(() => {
+        if (capable) return undefined;
+        let tries = 0;
+        const t = window.setInterval(() => {
+            tries += 1;
+            if (haveComponents(REQUIRED_COMPONENTS)) {
+                window.clearInterval(t);
+                setCapable(true);
+            } else if (tries > 60) {
+                window.clearInterval(t);
+                warnOnce(
+                    "standing down: this Stash is missing one of " +
+                        REQUIRED_COMPONENTS.join(", ")
+                );
+            }
+        }, 50);
+        return () => window.clearInterval(t);
+    }, [capable]);
+
+    return capable;
+}
+
+export const SceneRoute: React.FC<RouteProps> = (props) => {
+    const { next: Next, scene, ...rest } = props;
+    const [mode, setMode] = useState<Mode>("view");
+    const [handedBack, setHandedBack] = useState(false);
+
+    /* The flag is read on every render, so the switch takes effect on
+       the next navigation with no reload. */
+    const enabled = ownScenePageEnabled();
+    const capable = useCapability();
+    const owning = enabled && capable && !handedBack && mode === "view";
+
+    /* Stash keeps one ScenePage mounted across a move to the next scene
+       in the queue, so a hand-over would otherwise outlive the scene it
+       was made for. The panel comes back at the scene boundary. */
+    useEffect(() => {
+        setMode("view");
+    }, [scene.id]);
+
+    useEffect(() => {
+        if (!owning) return undefined;
+        announceOnce("owns the scene panel on /scenes/" + scene.id);
+        setBodyClass(true);
+        return () => setBodyClass(false);
+    }, [owning, scene.id]);
+
+    /* Edit is Stash's. Ours is a door to it: flip to the handed-over
+       render, then fire the key Stash binds to its edit tab. React runs
+       child effects before parent effects, so by the time this runs
+       Stash's panel has mounted and bound "e" over ours. */
+    useEffect(() => {
+        if (mode !== "edit") return;
+        const mt = mousetrap();
+        if (!mt) return;
+        try {
+            mt.trigger("e");
+        } catch {
+            /* ignore */
+        }
+    }, [mode]);
+
+    const startEdit = useCallback(() => setMode("edit"), []);
+    const handOver = useCallback(() => setMode("stash"), []);
+
+    const fallback = <Next scene={scene} {...rest} />;
+
+    if (!owning) return fallback;
+
+    return (
+        <RefractErrorBoundary fallback={fallback} onTrip={() => setHandedBack(true)}>
+            <SceneView
+                scene={scene}
+                {...rest}
+                onEdit={startEdit}
+                onHandOver={handOver}
+            />
+        </RefractErrorBoundary>
+    );
+};
+
+type ViewProps = ScenePageProps & { onEdit: () => void; onHandOver: () => void };
+
+/*
+   The panel.
+
+   `.scene-tabs` is kept as the root class, and that is load-bearing
+   rather than sentimental. The page's two-column grid is
+   `.row:has(> :is(.scene-tabs, .image-tabs))` in `07_scene_details.css`,
+   the collapse reflow and the divider's seam position are keyed on the
+   same selector, and `12_mobile.css` restacks the panel under the player
+   below 1200px through it. The player container is Stash's sibling in
+   that grid: renaming our root would leave the player laid out against a
+   column that no longer exists.
+*/
+const SceneView: React.FC<ViewProps> = (props) => {
+    const {
+        scene,
+        collapsed,
+        setCollapsed,
+        setTimestamp,
+        onQueueNext,
+        onQueuePrevious,
+        onQueueRandom,
+        onEdit,
+        onHandOver,
+    } = props;
+
+    const [activeTabKey, setActiveTabKey] = useState<string>(TAB_DETAILS);
+    const ops = useSceneOperations(props);
+
+    const title = useMemo(() => sceneTitle(scene), [scene]);
+
+    useEffect(() => {
+        const was = document.title;
+        if (title) document.title = title;
+        return () => {
+            document.title = was;
+        };
+    }, [title]);
+
+    /* Marker clicks, verbatim from Stash's page: seek, and if an A-B
+       loop is running that does not contain the marker, turn the loop
+       off rather than fighting the seek. */
+    const onClickMarker = useCallback(
+        (marker: SceneMarker) => {
+            const plugin = getAbLoopPlugin();
+            const opts = plugin && plugin.getOptions();
+            const start = opts && opts.start;
+            const end = opts && opts.end;
+            const hasRange =
+                !!opts &&
+                !!opts.enabled &&
+                typeof start === "number" &&
+                typeof end === "number" &&
+                isFinite(start) &&
+                isFinite(end);
+            if (
+                plugin &&
+                opts &&
+                hasRange &&
+                (marker.seconds < Math.min(start as number, end as number) ||
+                    marker.seconds > Math.max(start as number, end as number))
+            ) {
+                plugin.setOptions({ ...opts, enabled: false });
+            }
+            setTimestamp(marker.seconds);
+        },
+        [setTimestamp]
+    );
+
+    const onLoopMarker = useCallback(
+        (marker: SceneMarker) => {
+            if (marker.end_seconds === null || marker.end_seconds === undefined) return;
+            setTimestamp(marker.seconds);
+            const start = Math.min(marker.seconds, marker.end_seconds);
+            const end = Math.max(marker.seconds, marker.end_seconds);
+            const plugin = getAbLoopPlugin();
+            const opts = plugin && plugin.getOptions();
+            if (plugin && opts) {
+                plugin.setOptions({ ...opts, start, end, enabled: true });
+            }
+        },
+        [setTimestamp]
+    );
+
+    /*
+       Every keybind Stash's panel binds, rebound here. P6: nothing that
+       worked may stop working. Stash binds these in an effect with no
+       dependency array, so it rebinds on every render and its cleanup
+       unbinds; ours runs only while the owned panel is mounted, and the
+       hand-over to Stash's panel lets Stash bind over us in the same
+       commit.
+
+       Absent deliberately: none. `.` belongs to SceneLoader, which is
+       above this component and untouched.
+    */
+    useEffect(() => {
+        const mt = mousetrap();
+        if (!mt) return undefined;
+        const binds: Array<[string, () => void]> = [
+            ["a", () => setActiveTabKey(TAB_DETAILS)],
+            ["q", () => setActiveTabKey(TAB_QUEUE)],
+            ["e", onEdit],
+            ["k", () => setActiveTabKey(TAB_MARKERS)],
+            ["i", () => setActiveTabKey(TAB_FILE_INFO)],
+            ["h", () => setActiveTabKey(TAB_HISTORY)],
+            ["o", () => ops.incrementO()],
+            ["p n", () => onQueueNext()],
+            ["p p", () => onQueuePrevious()],
+            ["p r", () => onQueueRandom()],
+            [",", () => setCollapsed(!collapsed)],
+            ["d d", () => ops.openDelete()],
+            ["c c", () => ops.generateScreenshot(getPlayerPosition())],
+            ["c d", () => ops.generateScreenshot()],
+        ];
+        for (const [key, fn] of binds) mt.bind(key, fn);
+        return () => {
+            for (const [key] of binds) {
+                try {
+                    mt.unbind(key);
+                } catch {
+                    /* ignore */
+                }
+            }
+        };
+    }, [ops, onEdit, onQueueNext, onQueuePrevious, onQueueRandom, setCollapsed, collapsed]);
+
+    useRatingKeybinds(ops.setRating);
+
+    return (
+        <>
+            <SceneDialogs ops={ops} scene={scene} title={title} />
+            <div
+                className={
+                    "scene-tabs refract-sp order-xl-first order-last" +
+                    (collapsed ? " collapsed" : "")
+                }
+            >
+                <div className="refract-sp-marquee">
+                    <Marquee scene={scene} title={title} />
+                    <ControlStrip scene={scene} ops={ops} onHandOver={onHandOver} />
+                </div>
+                <SceneTabs
+                    {...props}
+                    activeTabKey={activeTabKey}
+                    setActiveTabKey={setActiveTabKey}
+                    onEdit={onEdit}
+                    onClickMarker={onClickMarker}
+                    onLoopMarker={onLoopMarker}
+                />
+            </div>
+            <div className="scene-divider d-none d-xl-block">
+                <button
+                    type="button"
+                    className="btn btn-primary"
+                    title={collapsed ? "Show the panel" : "Hide the panel"}
+                    aria-expanded={!collapsed}
+                    onClick={() => setCollapsed(!collapsed)}
+                >
+                    <Chevron pointsRight={collapsed} />
+                </button>
+            </div>
+        </>
+    );
+};
+
+/* Stash draws this with Font Awesome's chevron; the theme then scales it
+   2x vertically. Drawn here as a path so the control carries no icon
+   dependency and inherits currentColor (6.12). */
+const Chevron: React.FC<{ pointsRight: boolean }> = ({ pointsRight }) => (
+    <svg
+        className="fa-fw refract-sp-chevron"
+        viewBox="0 0 320 512"
+        width="1em"
+        height="1em"
+        aria-hidden="true"
+        focusable="false"
+    >
+        <path
+            fill="currentColor"
+            d={
+                pointsRight
+                    ? "M285.5 273L91.5 467c-9.4 9.4-24.6 9.4-33.9 0l-22.6-22.6c-9.4-9.4-9.4-24.6 0-33.9L188.5 256 34.9 101.5c-9.4-9.4-9.4-24.6 0-33.9L57.5 45c9.4-9.4 24.6-9.4 33.9 0l194 194c9.4 9.4 9.4 24.6 0 34z"
+                    : "M34.5 239L228.5 45c9.4-9.4 24.6-9.4 33.9 0l22.6 22.6c9.4 9.4 9.4 24.6 0 33.9L131.5 256l153.6 154.5c9.4 9.4 9.4 24.6 0 33.9L262.5 467c-9.4 9.4-24.6 9.4-33.9 0l-194-194c-9.4-9.4-9.4-24.6 0-34z"
+            }
+        />
+    </svg>
+);
+
+export type { SceneData };
