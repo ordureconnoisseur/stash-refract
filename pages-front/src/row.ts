@@ -458,8 +458,19 @@ export class RowController {
     const lo = this.infinite ? first : Math.max(0, first)
     const hi = this.infinite ? last : Math.min(n - 1, last)
 
+    /* KEYBOARD FOCUS SURVIVES THE SLIDE. Advancing the row destroys the cards
+       that left the viewport, and one of them can be the card the user is
+       standing on: measured, pressing Right removed the focused anchor from
+       the document and left `document.activeElement` on `<body>`, which also
+       killed the arrow handler, because it is scoped to the row. A keyboard
+       user could press Right exactly once. So a card that is about to go
+       hands focus on to the first card now in view. */
+    const active = document.activeElement as HTMLElement | null
+    let hadFocus = false
+
     for (const [slot, lc] of this.live) {
       if (slot < lo || slot > hi) {
+        if (active && (lc.hit === active || lc.extras.indexOf(active) >= 0)) hadFocus = true
         lc.handle.destroy()
         lc.hit.remove()
         for (const el of lc.extras) el.remove()
@@ -475,6 +486,21 @@ export class RowController {
       }
       const lc = this.mount(slot)
       this.live.set(slot, lc)
+    }
+
+    if (hadFocus) this.focusFirstVisible()
+  }
+
+  /* The leftmost card whose box is inside the strip. `preventScroll` because
+     the row is mid-slide and the page must not jump to chase it. */
+  private focusFirstVisible(): void {
+    const slot = Math.ceil(this.offset / this.pitch)
+    const lc = this.live.get(slot) ?? this.live.get(slot + 1)
+    if (!lc) return
+    try {
+      lc.hit.focus({ preventScroll: true })
+    } catch {
+      lc.hit.focus()
     }
   }
 
@@ -672,14 +698,28 @@ export class RowController {
     const y = STRIP_PAD + CARD_MARGIN
     lc.hit.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
 
+    /* WHAT NOBODY CAN SEE IS NOT A TAB STOP. The strip keeps a card of margin
+       either side so a slide never shows a hole, and those cards are clipped
+       by `overflow: hidden` but were still in the tab order: measured at
+       1440, nine of the row's twenty-eight tabbable elements had their whole
+       box outside the viewport, at x = -313, -304 and -130, so Tab reached
+       them with no scroll and no ring on screen.
+
+       PER ELEMENT, not per card. A card straddling the right edge is itself
+       reachable and visible, and its studio link can still sit entirely in
+       the clipped part: that is exactly the one tab stop a per-card test left
+       behind, a studio anchor at x 1520 on a 1416-wide strip. */
+    this.setTab(lc.hit, x, this.cardW)
+
     const item = this.items[mod(slot, this.items.length)]
     let i = 0
     if (isScene(item)) {
       if (!this.cfg.hideSceneStudio && item.studio) {
         const a = lc.extras[i++]
         const w = (this.cardW - 2) * STUDIO_HIT_W
-        a.style.transform =
-          'translate3d(' + (x + this.cardW - STUDIO_INSET - w) + 'px,' + (y + STUDIO_INSET) + 'px,0)'
+        const sx = x + this.cardW - STUDIO_INSET - w
+        a.style.transform = 'translate3d(' + sx + 'px,' + (y + STUDIO_INSET) + 'px,0)'
+        this.setTab(a, sx, w)
       }
       if (!this.cfg.hideScenePerformers && item.performers?.length) {
         const rects = avatarRects(this.cardW, this.cardH, item.performers.length)
@@ -688,19 +728,24 @@ export class RowController {
           if (!a) break
           a.style.transform =
             'translate3d(' + (x + rects[k].x) + 'px,' + (y + rects[k].y) + 'px,0)'
+          this.setTab(a, x + rects[k].x, rects[k].size)
         }
       }
     } else {
       const btn = lc.extras[i++]
       if (btn) {
-        btn.style.transform =
-          'translate3d(' +
-          (x + this.cardW - FAV_BUTTON_RIGHT - FAV_BUTTON_SIZE) +
-          'px,' +
-          (y + FAV_BUTTON_TOP) +
-          'px,0)'
+        const bx = x + this.cardW - FAV_BUTTON_RIGHT - FAV_BUTTON_SIZE
+        btn.style.transform = 'translate3d(' + bx + 'px,' + (y + FAV_BUTTON_TOP) + 'px,0)'
+        this.setTab(btn, bx, FAV_BUTTON_SIZE)
       }
     }
+  }
+
+  /* Reading `tabIndex` back is a property read, not a layout flush, so the
+     write only happens when the answer changes. */
+  private setTab(el: HTMLElement, x: number, w: number): void {
+    const want = x + w <= 0 || x >= this.viewW ? -1 : 0
+    if (el.tabIndex !== want) el.tabIndex = want
   }
 
   private favourite(p: PerformerSubject): boolean {
