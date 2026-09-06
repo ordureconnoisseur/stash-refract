@@ -806,6 +806,18 @@ body.stash-liquid-glass .sidebar-toggle-button-container .sidebar-toggle-button:
     background: var(--glass-bg-strong) !important;
     color: var(--text) !important;
 }
+/* The panel is `position: fixed; top: 0` with Stash's own navbar height
+   as its margin, and Refract's navbar floats at a different one, so its
+   first control sat under the bar. Same expression the sticky toolbar
+   uses, so the two start on the same line. */
+body.stash-liquid-glass .sidebar-pane .sidebar {
+    margin-top: calc(var(--nav-btn-size) + 2.6rem) !important;
+    background: var(--glass-bg) !important;
+    border-right: 1px solid var(--glass-border) !important;
+}
+body.stash-liquid-glass .sidebar-toolbar {
+    background: transparent !important;
+}
 
 /* Image lists now use the same sticky-pill toolbar design as scene/
    performer lists. But inside a gallery → Images tab the panel is its
