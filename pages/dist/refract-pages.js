@@ -387,8 +387,33 @@
   };
   const DetailsRow = ({ details }) => {
     const text = (details || "").trim();
+    const [open, setOpen] = useState(false);
+    const [clipped, setClipped] = useState(false);
+    const bodyRef = useRef(null);
+    useLayoutEffect(() => {
+      const el = bodyRef.current;
+      if (!el) return void 0;
+      const measure = () => {
+        if (open) return;
+        setClipped(el.scrollHeight - el.clientHeight > 1);
+      };
+      measure();
+      if (typeof ResizeObserver === "undefined") return void 0;
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, [text, open]);
     if (!text) return null;
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-details" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, "Details"), /* @__PURE__ */ R.createElement("p", { className: "refract-pr-details-body" }, text));
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-details" + (open ? " is-open" : "") }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, "Details"), /* @__PURE__ */ R.createElement("p", { className: "refract-pr-details-body", ref: bodyRef }, text), clipped || open ? /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "refract-pr-more",
+        onClick: () => setOpen(!open),
+        "aria-expanded": open
+      },
+      open ? "Less" : "More"
+    ) : null);
   };
   const TagRow = ({ performer }) => {
     const TagLink = stashComponent("TagLink");
