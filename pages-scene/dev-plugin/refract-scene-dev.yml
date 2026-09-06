@@ -1,0 +1,10 @@
+name: Refract Scene (dev)
+description: Development harness for Refract's owned scene page. Loads the scene bundle beside the theme so the ScenePage override can be built and measured without touching the theme's deploy directory.
+version: 0.0.0-dev
+url: https://github.com/ordureconnoisseur/stash-refract
+ui:
+  javascript:
+    - dev-seed.js
+    - refract-scene.js
+  css:
+    - refract-scene.css

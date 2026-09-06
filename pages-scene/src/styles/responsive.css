@@ -1,0 +1,113 @@
+/*
+   Every width the panel is asked to be.
+
+   The scene panel is not a column at every width. Above 1200px it is a
+   fixed track, clamp(385px, 22.5vw, 405px), which is 338px of content at
+   1600 and 358 at 1920, and it does not grow. Below 1200px the page
+   stops being two columns: the theme's `12_mobile.css` restacks the
+   panel UNDER the player at the full width of the viewport, which is a
+   different surface with a different problem. Rule 7.17 is exactly this:
+   anything tuned to 338px has to say what it does at 1060.
+
+   So the steps below are the panel's own, in the two shapes it takes.
+*/
+
+/* ── The column, 1200 and up ─────────────────────────────────────── */
+
+/* Nothing changes here, and the reason is worth writing down because
+   the first draft had a step at 1500 that did not belong. The column is
+   `clamp(385px, 22.5vw, 405px)`, so 22.5vw only exceeds the 385px floor
+   above about 1711px: between 1200 and 1711 the panel is the SAME 385px
+   it is at 1440, and a breakpoint in that range changes type in a column
+   whose width did not move. Measured, a 0.04 step in the title's
+   line-height there put every landmark below it 0.8px out of line with
+   the panel it replaces, for nothing.
+
+   The steps that follow are keyed on the shape of the page, not on a
+   round number. */
+
+/* ── Stacked under the player, below 1200 ────────────────────────── */
+
+/* The panel is now as wide as the page, which is the width at which a
+   line of body text stops being readable. Text takes a measure; the
+   rows that were columns spread out. */
+@media (max-width: 1199.98px) {
+    .refract-sp .refract-sp-desc,
+    .refract-sp .refract-sp-names,
+    .refract-sp .refract-sp-tag-run {
+        max-width: 68ch;
+    }
+
+    /* With the pane no longer a fixed height there is nothing to pin the
+       credit row to, and pinning it would leave a band of nothing above
+       it. */
+    .refract-sp .refract-sp-credit-slot {
+        margin-top: 0;
+    }
+
+    .refract-sp .refract-sp-cards {
+        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    }
+}
+
+/* ── Touch, 820 and below ────────────────────────────────────────── */
+
+/* A touch target is a physical size and does not scale with the type
+   ramp, so this floor is in pixels. It applies to the panel's own
+   controls; the strip's controls are the theme's and carry its own. */
+@media (max-width: 820px) {
+    .refract-sp .refract-sp-more {
+        min-height: 44px;
+        padding-block: 0.5rem;
+    }
+
+    .refract-sp .refract-sp-face {
+        height: 40px;
+        width: 40px;
+    }
+
+    .refract-sp .refract-sp-tag {
+        padding: 5px 10px;
+    }
+}
+
+/* ── Phone, 600 and below ────────────────────────────────────────── */
+
+/* The title does NOT shrink here, and the instinct to shrink it is
+   wrong on this surface: stacked under the player the panel is WIDER
+   than the sidebar it replaces (366px at a 390 viewport against 338 in
+   the column), so the measure is not the constraint it looks like.
+   Measured, a step down here moved every landmark below it 4.2px out of
+   line with the panel it replaces for no gain. */
+@media (max-width: 600px) {
+    .refract-sp .refract-sp-details {
+        gap: var(--gap-lg);
+    }
+
+    /* The names run is the disambiguating information once the faces are
+       small, so it keeps its size while the record shrinks out of the
+       way. */
+    .refract-sp .refract-sp-record {
+        column-gap: var(--gap-sm);
+    }
+
+    .refract-sp .refract-sp-cards {
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    }
+}
+
+/* ── Reduced transparency ────────────────────────────────────────── */
+
+/* The chips borrow their fill from the panel's glass. With transparency
+   reduced the ramp goes opaque theme-wide; what needs saying here is
+   that the chip must still read as raised against a flat ground, which
+   the rim does on its own once the fill stops helping. */
+@media (prefers-reduced-transparency: reduce) {
+    .refract-sp .refract-sp-tag {
+        border-color: rgba(var(--fg-rgb), 0.22);
+    }
+
+    .refract-sp .refract-sp-face {
+        border-color: rgba(var(--fg-rgb), 0.22);
+    }
+}

@@ -1,0 +1,629 @@
+/*
+   The owned scene panel.
+
+   What this sheet does NOT contain is as deliberate as what it does. The
+   panel keeps `.scene-tabs` on its root, `.scene-toolbar` on its control
+   strip and Bootstrap's own tab classes on its strip, so the theme's
+   `07_scene_details.css` and `09_buttons.css` continue to draw the
+   container's glass, the control pill, the tier chip and the tab
+   segments exactly as they draw them on the patched panel. Restating
+   three hundred lines of that here would be a second implementation to
+   keep in step, and the first thing to fall out of step.
+
+   What is here is the panel's own content: the marquee, the record, the
+   tags, the credit row, and the rhythm between them. One rule per
+   selector, no `!important` (the two declarations that genuinely lost a
+   cascade live in cascade.css with the reason written above them), and
+   every size, gap, colour and duration from a token.
+
+   Type: seven size and weight pairs, which is the budget section 3.5
+   sets for a surface.
+     eyebrow   --fs-xs  / 700 / uppercase / --track-eyebrow
+     title     --fs-xl  / 700
+     specs     --fs-sm  / 500
+     label     --fs-xs  / 700 / uppercase / --track-eyebrow
+     body      --fs-md  / 400
+     chip      --fs-sm  / 600
+     figure    --fs-xs  / 600 / tabular
+*/
+
+/* ── The marquee ─────────────────────────────────────────────────── */
+
+.refract-sp .refract-sp-marquee {
+    display: flex;
+    flex-direction: column;
+}
+
+.refract-sp .refract-sp-head {
+    display: flex;
+    flex-direction: column;
+}
+
+/* The eyebrow labels the title, so it is never louder than the title
+   (P1, 6.13). It carries the accent only on hover, where it is a link
+   answering a pointer rather than a standing colour. */
+.refract-sp .refract-sp-studio {
+    align-self: flex-start;
+    color: var(--text-muted);
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    letter-spacing: var(--track-eyebrow);
+    /* 1.46, measured: the eyebrow's line box is 14.7px on the shipped
+       panel and every landmark below it inherits the difference. */
+    line-height: 1.46;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    transition: color var(--dur-fast) ease;
+    white-space: nowrap;
+}
+
+.refract-sp .refract-sp-studio:hover,
+.refract-sp .refract-sp-studio:focus-visible {
+    color: var(--accent-light);
+}
+
+.refract-sp .refract-sp-studio-logo {
+    display: block;
+    height: 2.75rem;
+    max-width: 100%;
+    object-fit: contain;
+    object-position: left center;
+    width: auto;
+}
+
+/* The one display-sized thing in the column. Titles here are often file
+   names, which have no spaces to break on, so the wrap is forced rather
+   than left to chance. */
+.refract-sp .refract-sp-title {
+    color: var(--text);
+    font-size: var(--fs-xl);
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.22;
+    /* 1rem, not the gap scale, and measured rather than chosen: the
+       shipped panel puts 13.9px between the eyebrow's ink and the
+       title's, and this is what reproduces it to a tenth. Padding and
+       margins are not on the token scale yet (3.6). */
+    margin: 1rem 0 0 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+/* With no studio there is no eyebrow to sit under, so the title is the
+   first ink in the panel and takes the marquee's own inset instead. */
+.refract-sp .refract-sp-title-lead {
+    margin-top: 0.7rem;
+}
+
+/* Stash's truncator inherits the title, rather than resetting it. */
+.refract-sp .refract-sp-title .TruncatedText {
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    line-height: inherit;
+}
+
+/* The specification line: a date and what the file is. Secondary text,
+   so it sits at the 3:1 floor rather than the 4.5:1 one, and each part
+   is omitted rather than drawn empty when the file has no such fact. */
+.refract-sp .refract-sp-specs {
+    align-items: baseline;
+    color: rgba(var(--fg-rgb), 0.45);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    margin: 0.5rem 0 0 0;
+}
+
+.refract-sp .refract-sp-sep::before {
+    color: rgba(var(--fg-rgb), 0.42);
+    content: "\00b7";
+    margin: 0 7px;
+}
+
+/* ── The control strip ───────────────────────────────────────────── */
+
+/* The strip is the theme's, drawn by 07's state-row rules against
+   `.scene-toolbar`. The one thing this sheet adds is the top inset,
+   because the marquee above it is ours and 07 measures that gap from
+   Stash's own subheader margin. */
+.refract-sp .refract-sp-strip {
+    margin-top: 0.85rem;
+}
+
+/* ── The Details tab ─────────────────────────────────────────────── */
+
+/* The tab pane is a column and the credit row is pinned to its foot, so
+   the tag fold has a known amount of room and the panel has no dead
+   band under it at any cast size. */
+.refract-sp .refract-sp-details {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--gap-xl);
+    min-height: 0;
+}
+
+.refract-sp .refract-sp-credit-slot {
+    margin-top: auto;
+}
+
+/* Section labels. The count sits with the label rather than in the
+   content, so a section says how much it holds before it is read. */
+.refract-sp .refract-sp-label {
+    align-items: baseline;
+    color: rgba(var(--fg-rgb), 0.42);
+    display: flex;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    gap: var(--gap-xs);
+    letter-spacing: var(--track-eyebrow);
+    margin: 0 0 var(--gap-md) 0;
+    text-transform: uppercase;
+}
+
+.refract-sp .refract-sp-count {
+    font-feature-settings: "tnum" 1;
+    font-weight: 600;
+    opacity: 0.75;
+}
+
+/* The one control this panel repeats: a quiet disclosure. It is a text
+   button, not a pill, because a pill that mutates nothing and a pill
+   that does would then look alike (6.7). */
+/* `--accent-ink` and not `--accent-light`: the light token is high-key
+   TEXT in dark and a pale FILL tint in light (3.1 rule 5), and measured
+   on rendered pixels this control read 1.75:1 in light mode while
+   looking entirely correct in dark and in the source. `--accent-ink` is
+   the accent in its INK role and resolves per mode. */
+.refract-sp .refract-sp-more {
+    background: none;
+    border: 0;
+    color: var(--accent-ink);
+    cursor: pointer;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    padding: 0;
+    text-align: left;
+    transition: color var(--dur-fast) ease;
+    width: fit-content;
+}
+
+.refract-sp .refract-sp-more:hover {
+    color: var(--accent-bright);
+}
+
+/* ── Description ─────────────────────────────────────────────────── */
+
+.refract-sp .refract-sp-description {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-sm);
+}
+
+/* Free user text gets a budget, not the panel's whole height (6.4).
+   Four lines, and the disclosure only appears when four were not
+   enough, which is measured on the rendered box. */
+.refract-sp .refract-sp-desc {
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    color: rgba(var(--fg-rgb), 0.62);
+    display: -webkit-box;
+    font-size: var(--fs-md);
+    line-height: 1.55;
+    margin: 0;
+    max-width: 64ch;
+    overflow: hidden;
+    white-space: pre-line;
+}
+
+.refract-sp .refract-sp-desc.is-open {
+    -webkit-line-clamp: unset;
+    display: block;
+    overflow: visible;
+}
+
+/* ── Tags ────────────────────────────────────────────────────────── */
+
+.refract-sp .refract-sp-tags {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-sm);
+}
+
+.refract-sp .refract-sp-tag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-xs);
+}
+
+/* A tag chip carries its own rarity. The number is the reason the row
+   is ordered the way it is, so it is drawn rather than left implicit,
+   and it is quieter than the name it qualifies. */
+.refract-sp .refract-sp-tag {
+    align-items: center;
+    background: var(--fill-4);
+    border: 1px solid rgba(var(--fg-rgb), 0.14);
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    gap: var(--gap-2xs);
+    line-height: 1.5;
+    padding: 2px 8px;
+    transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+.refract-sp .refract-sp-tag:hover {
+    background: var(--fill-4);
+    border-color: var(--glass-border-bright);
+}
+
+/* 0.5, not the theme's ruled 0.42 for its own tag counts: this count
+   sits on a `--fill-4` chip rather than the panel ground, and measured
+   in light it lands at 2.94:1 there, under the 3:1 secondary floor. The
+   figure is the reason the row is ordered as it is, so it clears the
+   floor rather than being quieter. */
+.refract-sp .refract-sp-tag-n {
+    color: rgba(var(--fg-rgb), 0.5);
+    font-feature-settings: "tnum" 1;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+}
+
+/* The remainder is prose, not more chips. Forty chips in a scrolling box
+   is P7's failure; forty names in a sentence is a sentence. */
+.refract-sp .refract-sp-tag-run {
+    color: var(--text-muted);
+    font-size: var(--fs-sm);
+    line-height: 1.62;
+    margin: 0;
+}
+
+/* ── The credit row ──────────────────────────────────────────────── */
+
+.refract-sp .refract-sp-credit {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-sm);
+}
+
+.refract-sp .refract-sp-faces {
+    align-items: center;
+    display: flex;
+    padding-left: 9px;
+}
+
+/* Overlapping discs, in cast order. The image is the subject, so the
+   crop favours the upper third of the frame where a face is. */
+.refract-sp .refract-sp-face {
+    background: var(--fill-3);
+    border: 2px solid rgba(var(--fg-rgb), 0.14);
+    border-radius: 50%;
+    display: block;
+    flex: 0 0 auto;
+    height: 34px;
+    margin-left: -9px;
+    overflow: hidden;
+    transition: transform var(--dur-move) var(--ease-glide),
+        border-color var(--dur-fast) ease;
+    width: 34px;
+}
+
+.refract-sp .refract-sp-face:hover,
+.refract-sp .refract-sp-face:focus-visible {
+    border-color: var(--accent-glow);
+    transform: translateY(-2px);
+}
+
+.refract-sp .refract-sp-face img {
+    display: block;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+    object-fit: cover;
+    object-position: 50% 30%;
+    width: 100%;
+}
+
+.refract-sp .refract-sp-face-initial {
+    align-items: center;
+    color: var(--text-muted);
+    display: flex;
+    font-size: var(--fs-sm);
+    font-weight: 700;
+    height: 100%;
+    justify-content: center;
+    width: 100%;
+}
+
+.refract-sp .refract-sp-face-more {
+    color: var(--text-muted);
+    font-feature-settings: "tnum" 1;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    margin-left: var(--gap-sm);
+}
+
+.refract-sp .refract-sp-credit-foot {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-2xs);
+}
+
+.refract-sp .refract-sp-names {
+    color: rgba(var(--fg-rgb), 0.62);
+    font-size: var(--fs-md);
+    line-height: 1.45;
+    margin: 0;
+}
+
+.refract-sp .refract-sp-cards {
+    display: grid;
+    gap: var(--gap-md);
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+/* ── The record ──────────────────────────────────────────────────── */
+
+/* The quietest thing in the panel, and the only place in the whole
+   application that Added and Updated appear. */
+.refract-sp .refract-sp-record {
+    color: var(--text-muted);
+    column-gap: var(--gap-md);
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--fs-xs);
+    margin: 0;
+    row-gap: 2px;
+}
+
+.refract-sp .refract-sp-fact {
+    align-items: baseline;
+    display: flex;
+    gap: var(--gap-2xs);
+}
+
+.refract-sp .refract-sp-fact dt {
+    font-weight: 700;
+    letter-spacing: var(--track-tight);
+    margin: 0;
+}
+
+.refract-sp .refract-sp-fact dd {
+    color: rgba(var(--fg-rgb), 0.62);
+    font-weight: 500;
+    margin: 0;
+}
+
+/* ── Degrading in tiers (P5) ─────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+    .refract-sp .refract-sp-face,
+    .refract-sp .refract-sp-studio,
+    .refract-sp .refract-sp-more,
+    .refract-sp .refract-sp-tag {
+        transition: none;
+    }
+
+    .refract-sp .refract-sp-face:hover,
+    .refract-sp .refract-sp-face:focus-visible {
+        transform: none;
+    }
+}
+/*
+   Every width the panel is asked to be.
+
+   The scene panel is not a column at every width. Above 1200px it is a
+   fixed track, clamp(385px, 22.5vw, 405px), which is 338px of content at
+   1600 and 358 at 1920, and it does not grow. Below 1200px the page
+   stops being two columns: the theme's `12_mobile.css` restacks the
+   panel UNDER the player at the full width of the viewport, which is a
+   different surface with a different problem. Rule 7.17 is exactly this:
+   anything tuned to 338px has to say what it does at 1060.
+
+   So the steps below are the panel's own, in the two shapes it takes.
+*/
+
+/* ── The column, 1200 and up ─────────────────────────────────────── */
+
+/* Nothing changes here, and the reason is worth writing down because
+   the first draft had a step at 1500 that did not belong. The column is
+   `clamp(385px, 22.5vw, 405px)`, so 22.5vw only exceeds the 385px floor
+   above about 1711px: between 1200 and 1711 the panel is the SAME 385px
+   it is at 1440, and a breakpoint in that range changes type in a column
+   whose width did not move. Measured, a 0.04 step in the title's
+   line-height there put every landmark below it 0.8px out of line with
+   the panel it replaces, for nothing.
+
+   The steps that follow are keyed on the shape of the page, not on a
+   round number. */
+
+/* ── Stacked under the player, below 1200 ────────────────────────── */
+
+/* The panel is now as wide as the page, which is the width at which a
+   line of body text stops being readable. Text takes a measure; the
+   rows that were columns spread out. */
+@media (max-width: 1199.98px) {
+    .refract-sp .refract-sp-desc,
+    .refract-sp .refract-sp-names,
+    .refract-sp .refract-sp-tag-run {
+        max-width: 68ch;
+    }
+
+    /* With the pane no longer a fixed height there is nothing to pin the
+       credit row to, and pinning it would leave a band of nothing above
+       it. */
+    .refract-sp .refract-sp-credit-slot {
+        margin-top: 0;
+    }
+
+    .refract-sp .refract-sp-cards {
+        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    }
+}
+
+/* ── Touch, 820 and below ────────────────────────────────────────── */
+
+/* A touch target is a physical size and does not scale with the type
+   ramp, so this floor is in pixels. It applies to the panel's own
+   controls; the strip's controls are the theme's and carry its own. */
+@media (max-width: 820px) {
+    .refract-sp .refract-sp-more {
+        min-height: 44px;
+        padding-block: 0.5rem;
+    }
+
+    .refract-sp .refract-sp-face {
+        height: 40px;
+        width: 40px;
+    }
+
+    .refract-sp .refract-sp-tag {
+        padding: 5px 10px;
+    }
+}
+
+/* ── Phone, 600 and below ────────────────────────────────────────── */
+
+/* The title does NOT shrink here, and the instinct to shrink it is
+   wrong on this surface: stacked under the player the panel is WIDER
+   than the sidebar it replaces (366px at a 390 viewport against 338 in
+   the column), so the measure is not the constraint it looks like.
+   Measured, a step down here moved every landmark below it 4.2px out of
+   line with the panel it replaces for no gain. */
+@media (max-width: 600px) {
+    .refract-sp .refract-sp-details {
+        gap: var(--gap-lg);
+    }
+
+    /* The names run is the disambiguating information once the faces are
+       small, so it keeps its size while the record shrinks out of the
+       way. */
+    .refract-sp .refract-sp-record {
+        column-gap: var(--gap-sm);
+    }
+
+    .refract-sp .refract-sp-cards {
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    }
+}
+
+/* ── Reduced transparency ────────────────────────────────────────── */
+
+/* The chips borrow their fill from the panel's glass. With transparency
+   reduced the ramp goes opaque theme-wide; what needs saying here is
+   that the chip must still read as raised against a flat ground, which
+   the rim does on its own once the fill stops helping. */
+@media (prefers-reduced-transparency: reduce) {
+    .refract-sp .refract-sp-tag {
+        border-color: rgba(var(--fg-rgb), 0.22);
+    }
+
+    .refract-sp .refract-sp-face {
+        border-color: rgba(var(--fg-rgb), 0.22);
+    }
+}
+/*
+   The declarations that lost.
+
+   This is the one sheet in the bundle that carries `!important`, and
+   only on declarations that were measured losing a cascade to a rule
+   this page does not own. Each one names what beat it. Everything else
+   in the bundle is one plain rule per selector against markup this page
+   invented, which needs no weight at all.
+
+   The performer lane found both of the classes of defect below the hard
+   way, in light mode, with nothing visible in the source: a rule that
+   ships, is correctly written, and matches nothing on screen is
+   indistinguishable from a rule that was never written (7.20, 10.3).
+*/
+
+/* The theme pegs every link in the application to `--bs-link-color`,
+   which is `rgba(255,255,255,0.85)` and does NOT flip for light mode. So
+   a performer name, the director and the studio eyebrow are white on
+   white in light mode, and the panel's own colour rule loses to a
+   body-level variable it cannot outrank by specificity. MEASURED on
+   rendered pixels: the studio eyebrow came out at 1.03:1 in light, which
+   is invisible, and nothing in the source said so. Ink follows the
+   flipping channel token instead (3.1 rule 4). */
+body.stash-liquid-glass .refract-sp .refract-sp-names a,
+body.stash-liquid-glass .refract-sp .refract-sp-tag-run a,
+body.stash-liquid-glass .refract-sp .refract-sp-fact dd a {
+    color: rgba(var(--fg-rgb), 0.78) !important;
+}
+
+body.stash-liquid-glass .refract-sp a.refract-sp-studio {
+    color: var(--text-muted) !important;
+}
+
+body.stash-liquid-glass .refract-sp .refract-sp-names a:hover,
+body.stash-liquid-glass .refract-sp .refract-sp-tag-run a:hover,
+body.stash-liquid-glass .refract-sp .refract-sp-fact dd a:hover,
+body.stash-liquid-glass .refract-sp a.refract-sp-studio:hover,
+body.stash-liquid-glass .refract-sp a.refract-sp-studio:focus-visible {
+    color: var(--accent-ink) !important;
+}
+
+/*
+   The tag chip draws the surface; Stash's badge inside it is the label.
+
+   The theme's own badge recipe is
+   `body.stash-liquid-glass :is(.scene-tabs, .image-tabs, .gallery-tabs)
+   .tag-item.tag-link.badge.badge-secondary`, and every declaration in it
+   is `!important`. Counted properly (7.9) that is SIX classes and one
+   element, because an `:is()` takes the specificity of its strongest
+   branch. A doubled class here ties it at (0,6,1) and then loses on
+   source order, which is invisible: the label kept rendering at 10.08px
+   and weight 500 against the 11.2 and 600 the chip asks for, with both
+   rules correct in their own source. Tripled, it wins at (0,7,1).
+*/
+body.stash-liquid-glass
+    .refract-sp
+    .refract-sp-tag.refract-sp-tag.refract-sp-tag
+    .tag-item.tag-item {
+    font-size: var(--fs-sm) !important;
+    font-weight: 600 !important;
+    margin: 0 !important;
+}
+
+/* Stash's `TagLink` renders a Bootstrap badge whose own recipe sets a
+   fill, a rim and a radius with weight the theme then matches. Inside
+   the panel's own chip the badge is the LABEL, not the chip: the chip
+   around it draws the surface. Without these the tag reads as a pill
+   inside a pill. */
+body.stash-liquid-glass .refract-sp .refract-sp-tag .tag-item {
+    background: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    color: inherit !important;
+    font-size: inherit !important;
+    font-weight: inherit !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+/* The theme sets `scrollbar-color` on `.scene-tabs`, and both standard
+   scrollbar properties are INHERITED, so every descendant with a
+   scrollport silently loses its `::-webkit-scrollbar` styling and draws
+   the 15px platform default instead (6.10). Handing the property back is
+   what restores the thin bar; the width is then the theme's own. */
+body.stash-liquid-glass .refract-sp .refract-sp-desc.is-open,
+body.stash-liquid-glass .refract-sp .refract-sp-tag-run {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+}
+
+/* Focus must be visible on every control (6.6, 10.3). The theme's own
+   ring is an outline rather than a shadow, because the surfaces these
+   controls sit on set `box-shadow: none` with weight; the disclosure
+   buttons in this panel are plain text buttons and would otherwise take
+   the browser default, which is the one thing 6.6 forbids. */
+body.stash-liquid-glass .refract-sp .refract-sp-more:focus-visible,
+body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
+    outline: 2px solid var(--accent-glow);
+    outline-offset: 2px;
+}

@@ -1,0 +1,100 @@
+/*
+   The declarations that lost.
+
+   This is the one sheet in the bundle that carries `!important`, and
+   only on declarations that were measured losing a cascade to a rule
+   this page does not own. Each one names what beat it. Everything else
+   in the bundle is one plain rule per selector against markup this page
+   invented, which needs no weight at all.
+
+   The performer lane found both of the classes of defect below the hard
+   way, in light mode, with nothing visible in the source: a rule that
+   ships, is correctly written, and matches nothing on screen is
+   indistinguishable from a rule that was never written (7.20, 10.3).
+*/
+
+/* The theme pegs every link in the application to `--bs-link-color`,
+   which is `rgba(255,255,255,0.85)` and does NOT flip for light mode. So
+   a performer name, the director and the studio eyebrow are white on
+   white in light mode, and the panel's own colour rule loses to a
+   body-level variable it cannot outrank by specificity. MEASURED on
+   rendered pixels: the studio eyebrow came out at 1.03:1 in light, which
+   is invisible, and nothing in the source said so. Ink follows the
+   flipping channel token instead (3.1 rule 4). */
+body.stash-liquid-glass .refract-sp .refract-sp-names a,
+body.stash-liquid-glass .refract-sp .refract-sp-tag-run a,
+body.stash-liquid-glass .refract-sp .refract-sp-fact dd a {
+    color: rgba(var(--fg-rgb), 0.78) !important;
+}
+
+body.stash-liquid-glass .refract-sp a.refract-sp-studio {
+    color: var(--text-muted) !important;
+}
+
+body.stash-liquid-glass .refract-sp .refract-sp-names a:hover,
+body.stash-liquid-glass .refract-sp .refract-sp-tag-run a:hover,
+body.stash-liquid-glass .refract-sp .refract-sp-fact dd a:hover,
+body.stash-liquid-glass .refract-sp a.refract-sp-studio:hover,
+body.stash-liquid-glass .refract-sp a.refract-sp-studio:focus-visible {
+    color: var(--accent-ink) !important;
+}
+
+/*
+   The tag chip draws the surface; Stash's badge inside it is the label.
+
+   The theme's own badge recipe is
+   `body.stash-liquid-glass :is(.scene-tabs, .image-tabs, .gallery-tabs)
+   .tag-item.tag-link.badge.badge-secondary`, and every declaration in it
+   is `!important`. Counted properly (7.9) that is SIX classes and one
+   element, because an `:is()` takes the specificity of its strongest
+   branch. A doubled class here ties it at (0,6,1) and then loses on
+   source order, which is invisible: the label kept rendering at 10.08px
+   and weight 500 against the 11.2 and 600 the chip asks for, with both
+   rules correct in their own source. Tripled, it wins at (0,7,1).
+*/
+body.stash-liquid-glass
+    .refract-sp
+    .refract-sp-tag.refract-sp-tag.refract-sp-tag
+    .tag-item.tag-item {
+    font-size: var(--fs-sm) !important;
+    font-weight: 600 !important;
+    margin: 0 !important;
+}
+
+/* Stash's `TagLink` renders a Bootstrap badge whose own recipe sets a
+   fill, a rim and a radius with weight the theme then matches. Inside
+   the panel's own chip the badge is the LABEL, not the chip: the chip
+   around it draws the surface. Without these the tag reads as a pill
+   inside a pill. */
+body.stash-liquid-glass .refract-sp .refract-sp-tag .tag-item {
+    background: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    color: inherit !important;
+    font-size: inherit !important;
+    font-weight: inherit !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+/* The theme sets `scrollbar-color` on `.scene-tabs`, and both standard
+   scrollbar properties are INHERITED, so every descendant with a
+   scrollport silently loses its `::-webkit-scrollbar` styling and draws
+   the 15px platform default instead (6.10). Handing the property back is
+   what restores the thin bar; the width is then the theme's own. */
+body.stash-liquid-glass .refract-sp .refract-sp-desc.is-open,
+body.stash-liquid-glass .refract-sp .refract-sp-tag-run {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+}
+
+/* Focus must be visible on every control (6.6, 10.3). The theme's own
+   ring is an outline rather than a shadow, because the surfaces these
+   controls sit on set `box-shadow: none` with weight; the disclosure
+   buttons in this panel are plain text buttons and would otherwise take
+   the browser default, which is the one thing 6.6 forbids. */
+body.stash-liquid-glass .refract-sp .refract-sp-more:focus-visible,
+body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
+    outline: 2px solid var(--accent-glow);
+    outline-offset: 2px;
+}

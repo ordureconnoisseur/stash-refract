@@ -1,0 +1,206 @@
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { pluginApi, stashComponent } from "../plugin-api";
+import { settingWithDefault, HIDE_SCENE_META_KEY } from "../settings";
+import { AppLink } from "./Link";
+import { CreditRow } from "./CreditRow";
+import { TagRow } from "./TagRow";
+import type { SceneData } from "./types";
+
+/*
+   The Details tab, which is the panel's own.
+
+   Every other tab is Stash's component composed unchanged. This one is
+   Refract's, because it is the tab the theme redesigned and the only one
+   whose content the theme was rewriting node by node on every DOM
+   mutation: cloning tag chips out of Stash's list, hiding the originals
+   in place, appending a name run and a chevron inside a live performer
+   row, and clamping a paragraph by adding a class to it.
+
+   Reading order, and the reason for it. What the scene IS sits in the
+   marquee above. This panel answers, in order: what it is about (the
+   description), what it contains (the tags), and who is in it (the
+   credit row, pinned to the foot). The record of the file itself, when
+   it was made and by whom, is the quietest thing here and sits last but
+   one, behind its own switch.
+*/
+export const DetailsPanel: React.FC<{ scene: SceneData }> = ({ scene }) => {
+    const CustomFields = stashComponent<{
+        values?: Record<string, unknown> | null;
+        fullWidth?: boolean;
+    }>("CustomFields");
+
+    const customFields = scene.custom_fields;
+    const hasCustomFields = !!(
+        customFields && Object.keys(customFields).length > 0
+    );
+
+    return (
+        <div className="refract-sp-details">
+            <Description details={scene.details} />
+            <TagRow tags={scene.tags} />
+            {hasCustomFields && CustomFields ? (
+                <div className="refract-sp-custom">
+                    <CustomFields values={customFields} fullWidth />
+                </div>
+            ) : null}
+            <MetaStrip scene={scene} />
+            <div className="refract-sp-credit-slot">
+                <CreditRow performers={scene.performers} ageFromDate={scene.date} />
+            </div>
+        </div>
+    );
+};
+
+/*
+   The description.
+
+   Free user text never sets a panel's height (6.4). A 1,838px
+   description once pushed everything under it out of an 890px panel with
+   no signal that anything was there. So it gets a budget of four lines
+   and a disclosure, and the disclosure appears only when the text
+   actually exceeds the budget, which is measured rather than guessed at
+   from a character count: the same 300 characters are three lines or six
+   depending on where they break.
+*/
+const Description: React.FC<{ details?: string | null }> = ({ details }) => {
+    const [open, setOpen] = useState(false);
+    const [clamped, setClamped] = useState(false);
+    const ref = useRef<HTMLParagraphElement | null>(null);
+
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el) {
+            setClamped(false);
+            return undefined;
+        }
+        const read = () => setClamped(el.scrollHeight - el.clientHeight > 1);
+        read();
+        if (typeof ResizeObserver === "undefined") return undefined;
+        const ro = new ResizeObserver(read);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [details]);
+
+    const toggle = useCallback(() => setOpen((o) => !o), []);
+
+    if (!details) return null;
+
+    return (
+        <section className="refract-sp-description">
+            <p className={"refract-sp-desc" + (open ? " is-open" : "")} ref={ref}>
+                {details}
+            </p>
+            {clamped || open ? (
+                <button
+                    type="button"
+                    className="refract-sp-more"
+                    aria-expanded={open}
+                    onClick={toggle}
+                >
+                    {open ? "Read less" : "Read more"}
+                </button>
+            ) : null}
+        </section>
+    );
+};
+
+/*
+   The record: created, updated, scene code, director.
+
+   These four were hidden unconditionally for a long time on a comment
+   claiming a user preference that did not exist, and Created at and
+   Updated at appear nowhere else in the application. They are back,
+   behind a real switch that defaults to shown, and the switch is the
+   theme's existing `refract.hideSceneMeta`, so the owned panel and the
+   patched one obey the same control.
+
+   The director is a link, as Stash's is, built from Stash's own
+   NavUtils so the filter it lands on is byte-identical to Stash's.
+*/
+const MetaStrip: React.FC<{ scene: SceneData }> = ({ scene }) => {
+    const [shown, setShown] = useState(() => !settingWithDefault(HIDE_SCENE_META_KEY, false));
+
+    /* refract.js announces preference changes on the document, so the
+       switch takes effect without a reload. On a refract.js that does
+       not, the value is simply read at mount. */
+    useEffect(() => {
+        const onChange = () => setShown(!settingWithDefault(HIDE_SCENE_META_KEY, false));
+        document.addEventListener("refract:settings", onChange);
+        return () => document.removeEventListener("refract:settings", onChange);
+    }, []);
+
+    const directorUrl = useMemo(() => directorLink(scene.director), [scene.director]);
+
+    if (!shown) return null;
+
+    const rows: React.ReactNode[] = [];
+    if (scene.created_at) {
+        rows.push(<Fact key="created" label="Added" value={formatDateTime(scene.created_at)} />);
+    }
+    if (scene.updated_at) {
+        rows.push(<Fact key="updated" label="Updated" value={formatDateTime(scene.updated_at)} />);
+    }
+    if (scene.code) {
+        rows.push(<Fact key="code" label="Code" value={scene.code} />);
+    }
+    if (scene.director) {
+        rows.push(
+            <Fact
+                key="director"
+                label="Director"
+                value={
+                    directorUrl ? (
+                        <AppLink to={directorUrl}>{scene.director}</AppLink>
+                    ) : (
+                        scene.director
+                    )
+                }
+            />
+        );
+    }
+
+    if (!rows.length) return null;
+
+    return <dl className="refract-sp-record">{rows}</dl>;
+};
+
+const Fact: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
+    <div className="refract-sp-fact">
+        <dt>{label}</dt>
+        <dd>{value}</dd>
+    </div>
+);
+
+interface NavUtilsShape {
+    makeDirectorScenesUrl?: (director: string) => string;
+}
+
+function directorLink(director?: string | null): string | undefined {
+    if (!director) return undefined;
+    const api = pluginApi();
+    const nav = (api && api.utils && (api.utils as Record<string, unknown>).NavUtils) as
+        | NavUtilsShape
+        | undefined;
+    if (!nav || typeof nav.makeDirectorScenesUrl !== "function") return undefined;
+    try {
+        return nav.makeDirectorScenesUrl(director);
+    } catch {
+        return undefined;
+    }
+}
+
+function formatDateTime(value: string): string {
+    try {
+        const d = new Date(value);
+        if (isNaN(d.getTime())) return value;
+        return new Intl.DateTimeFormat(undefined, {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+        }).format(d);
+    } catch {
+        return value;
+    }
+}
