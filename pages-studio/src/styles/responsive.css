@@ -1,0 +1,164 @@
+/*
+   Every width, and the two reduced-preference modes.
+
+   The steps are the theme's own, reproduced so the owned page and the
+   patched one behave the same way as the window shrinks. Loaded after
+   `studio.css` so a tie goes to the narrower rule by source order.
+
+   Widths measured at: 1440, 968, 807, 600 and 390.
+*/
+
+/* ── 1200: the mark gets smaller before the name wraps ─────────── */
+
+/* Below the stack point the read-out and the network both drop to four
+   tracks. Six 187px cells become unreadable long before the page does,
+   and the two grids must move together: a grid nested in a cell cannot
+   inherit its parent's tracks, and the theme has a live drift row for
+   exactly this on the performer band. Here they are one file and one
+   step, which retires the class of fault rather than the instance. */
+@media (max-width: 1200px) {
+    .refract-sr-band.has-logo {
+        grid-template-columns: 220px minmax(0, 1fr);
+    }
+
+    .refract-sr-grid,
+    .refract-sr-grid[data-refract-cols],
+    .refract-sr-kin-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .refract-sr-scope-seg {
+        flex: 1 1 auto;
+        min-width: 9rem;
+    }
+}
+
+/* ── 900: the mark is a badge, not a banner ────────────────────── */
+
+@media (max-width: 900px) {
+    .refract-sr-band.has-logo {
+        grid-template-columns: 160px minmax(0, 1fr);
+        column-gap: var(--gap-lg);
+    }
+
+    .refract-sr-name {
+        font-size: var(--fs-xl);
+    }
+}
+
+/* ── 820: touch targets take a floor ───────────────────────────── */
+
+/* 44px in pixels, not rem: a touch target is a physical size and does
+   not scale with the type ramp. */
+@media (max-width: 820px) {
+    .refract-sr-grid,
+    .refract-sr-grid[data-refract-cols],
+    .refract-sr-kin-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .refract-sr-action-row .btn,
+    .refract-sr-icon-btn,
+    .refract-sr-name-icons .btn,
+    .refract-sr-name-icons .dropdown-toggle {
+        min-height: 44px;
+        min-width: 44px;
+    }
+
+    .refract-sr-name-icons {
+        gap: var(--gap-xs);
+    }
+}
+
+/* ── 600: the identity centres, the record does not ────────────── */
+
+/* The same ruling the performer band takes below its stack point, and
+   the theme applies to all three entity headers: a picture, a name and a
+   table of facts under them. The mark stops being a column and centres
+   as a box; the name centres its inline content.
+
+   Everything below keeps its own left edge, and that reset IS the rule
+   rather than a detail: the read-out grid, the network grid and the tag
+   list are data, read by scanning a left edge, and `text-align` is
+   inherited. Without the reset this becomes the centred-everything page
+   the ruling is trying to avoid. */
+@media (max-width: 600px) {
+    .refract-sr-band,
+    .refract-sr-band.has-logo {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: var(--gap-md);
+    }
+
+    .refract-sr-logo {
+        grid-row: 1;
+        grid-column: 1;
+        width: 200px;
+        max-width: 100%;
+        margin: 0 auto;
+    }
+
+    .refract-sr-title {
+        grid-row: 2;
+        grid-column: 1;
+        flex-direction: column;
+        gap: var(--gap-sm);
+        text-align: center;
+    }
+
+    .refract-sr-head {
+        grid-row: 3;
+        text-align: left;
+    }
+
+    .refract-sr-name {
+        white-space: normal;
+        text-align: center;
+    }
+
+    .refract-sr-scope {
+        align-self: stretch;
+    }
+
+    .refract-sr-scope-seg {
+        min-width: 0;
+    }
+}
+
+/* ── 390: the network is six cells, not twelve ─────────────────── */
+
+/* Measured on the patched page at 390: the studio header ran 701.52px on
+   an 844px screen, so the whole viewport was header and the scenes began
+   below the fold. Fewer COLUMNS is not the same as less content, so the
+   collapsed grid also shows fewer cells, and the disclosure still
+   reaches all of them. */
+@media (max-width: 420px) {
+    .refract-sr-kin:not(.is-open) .refract-sr-kin-cell:nth-child(n + 7) {
+        display: none;
+    }
+
+    .refract-sr-details-body {
+        -webkit-line-clamp: 4;
+    }
+}
+
+/* ── Reduced preferences ───────────────────────────────────────── */
+
+/* The blurred mark is an effect; the band's ground is not. Reduced
+   transparency turns the one into a quiet wash rather than removing the
+   other, which is the same answer lite arrives at from a different
+   direction (cascade.css). */
+@media (prefers-reduced-transparency: reduce) {
+    .refract-sr-blur {
+        filter: none;
+        opacity: 0.12;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .refract-sr-icon-btn,
+    .refract-sr-scope-seg,
+    .refract-sr-kin-cell,
+    .refract-sr-quality.is-unrated {
+        transition: none;
+    }
+}

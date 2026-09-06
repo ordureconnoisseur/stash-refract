@@ -1,0 +1,10 @@
+name: Refract Studio (dev)
+description: Development harness for Refract's owned studio page. Loads the studio bundle beside the theme so the studio page override can be built and measured without touching the theme's deploy directory.
+version: 0.0.0-dev
+url: https://github.com/ordureconnoisseur/stash-refract
+ui:
+  javascript:
+    - dev-seed.js
+    - refract-studio.js
+  css:
+    - refract-studio.css

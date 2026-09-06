@@ -825,6 +825,10 @@
             var ownPerfPageOn = ownPerfPageState[0];
             var setOwnPerfPageOn = ownPerfPageState[1];
 
+            var ownStudioPageState = R.useState(isOwnStudioPage());
+            var ownStudioPageOn = ownStudioPageState[0];
+            var setOwnStudioPageOn = ownStudioPageState[1];
+
 
             /* Card element visibility: one state map driven by the
                CARD_ELEMS table (key -> hidden bool). */
@@ -1383,6 +1387,13 @@
                 try { localStorage.setItem(OWN_PERFORMER_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setOwnPerfPageOn(next);
+            }
+
+            function toggleOwnStudioPage() {
+                var next = !ownStudioPageOn;
+                try { localStorage.setItem(OWN_STUDIO_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setOwnStudioPageOn(next);
             }
 
 
@@ -3094,6 +3105,28 @@
                                 )
                             )
                         ),
+                        R.createElement("div", { className: "setting", id: "plugin-refract-own-studio-page" },
+                            R.createElement("div", null,
+                                R.createElement("h3", null, "Owned studio page (preview)"),
+                                R.createElement("div", { className: "sub-heading" },
+                                    "Draw the studio page as Refract's own component instead of restyling Stash's. Same band, same scope control, same network grid, fewer moving parts, and the two scene counts come from the page's own data rather than an extra request. Two of Stash's settings stop applying here: the details collapse and the blurred background image. Editing still uses Stash's form.")
+                            ),
+                            R.createElement("div", { className: "refract-setting-control" },
+                                R.createElement("div", { className: "custom-control custom-switch" },
+                                    R.createElement("input", {
+                                        type: "checkbox",
+                                        className: "custom-control-input",
+                                        id: "refract-own-studio-page-toggle",
+                                        checked: ownStudioPageOn,
+                                        onChange: toggleOwnStudioPage
+                                    }),
+                                    R.createElement("label", {
+                                        className: "custom-control-label",
+                                        htmlFor: "refract-own-studio-page-toggle"
+                                    })
+                                )
+                            )
+                        ),
                         R.createElement("div", { className: "setting", id: "plugin-refract-view-minimiser" },
                             R.createElement("div", null,
                                 R.createElement("h3", null, "View-mode minimiser"),
@@ -3391,6 +3424,13 @@
        on body.refract-owned-performer) while that page is mounted. Opt-in;
        default off. */
     var OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
+    /* Studio page: the same arrangement for /studios/:id. The page lives
+       in the separate refract-studio bundle, which reads this key on
+       every render; refract.js only owns the switch and the sync, and
+       stands its own entity-page injectors down (refractEpContext
+       early-returns on body.refract-owned-studio) while that page is
+       mounted. Opt-in; default off. */
+    var OWN_STUDIO_PAGE_KEY = "refract.ownStudioPage";
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
     var MOBILE_COLS_KEY = "refract.mobileCols";
@@ -4454,6 +4494,7 @@
         SHOW_FILTER_TAGS_KEY, DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
         HIDE_SCENE_META_KEY,
         OWN_PERFORMER_PAGE_KEY,
+        OWN_STUDIO_PAGE_KEY,
         WEBGL_PERFORMER_GRID_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
@@ -5066,6 +5107,20 @@
     function refractOwnsPerformerPage() {
         try {
             return !!document.body && document.body.classList.contains("refract-owned-performer");
+        } catch (e) { return false; }
+    }
+    function isOwnStudioPage() {
+        try {
+            return localStorage.getItem(OWN_STUDIO_PAGE_KEY) === "1";
+        } catch (e) { return false; }
+    }
+    /* True while the owned studio page is mounted. The page adds the
+       class on mount and drops it on unmount and while Stash's edit form
+       is open, so the entity-page injectors below can stand down without
+       knowing anything about the flag. */
+    function refractOwnsStudioPage() {
+        try {
+            return !!document.body && document.body.classList.contains("refract-owned-studio");
         } catch (e) { return false; }
     }
     function applyFilterTagsShownClass(on) {
@@ -7164,6 +7219,15 @@
     };
 
     function refractEpContext() {
+        /* The owned studio page draws the band, the scope control, the
+           network grid and the relation rows itself, so every injector
+           that reaches this function stands down while it is mounted.
+           One gate rather than four, because all four ask this question
+           first, and `setupEntityBand` already treats a null context as
+           "take the class back off", which is the correct stand-down.
+           Tag pages are unaffected: the class is only ever set by the
+           studio page's own component. */
+        if (refractOwnsStudioPage()) { return null; }
         var m = refractPathFromLocation().match(/^\/(studios|tags)\/(\d+)/);
         if (!m) { return null; }
         var spec = REFRACT_EP_KINDS[m[1]];

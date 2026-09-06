@@ -1,0 +1,252 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ActionBar, QualityGroup } from "./ActionBar";
+import { Band } from "./Band";
+import { KinGrid } from "./KinGrid";
+import { AliasChips, DetailsRow, ExtensionSlot, ReadoutGrid, TagRow } from "./Readout";
+import { ScopeControl } from "./ScopeControl";
+import { StudioTabs } from "./StudioTabs";
+import { useScope } from "./useScope";
+import { RefractErrorBoundary } from "../ErrorBoundary";
+import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
+import { ownStudioPageEnabled } from "../settings";
+import { canUpdateStudio, useStudioUpdate, useUiConfig } from "../stash-service";
+import type { StudioData, TabKey } from "./types";
+
+/*
+   The components this page composes out of Stash's own registry. Every
+   one is a PatchComponent on v0.31.1, so third-party before/instead/after
+   patches on them keep firing inside our layout. If any name is missing,
+   this Stash is not one we know how to build a page from and the caller
+   hands the route back rather than rendering half of it.
+
+   `TabTitleCounter` and `CustomFields` are deliberately NOT required:
+   each has a defined fallback (the message id as a plain label; no
+   extension slot), and neither is worth refusing the whole page over.
+*/
+export const REQUIRED_COMPONENTS = [
+    "RatingSystem",
+    "TagLink",
+    "ExternalLinkButtons",
+    "FilteredSceneList",
+    "FilteredGalleryList",
+    "FilteredImageList",
+    "FilteredPerformerList",
+    "FilteredGroupList",
+    "FilteredStudioList",
+] as const;
+
+export const OWNED_BODY_CLASS = "refract-owned-studio";
+
+/*
+   "Is this Stash one we can build a page from" is not a question the
+   first render can answer.
+
+   `PluginApi.components` fills as Stash's lazy chunks load, and on a cold
+   load the page can render before every component it composes has
+   registered. Reading the registry once and standing down on a miss
+   answers "no" to a question that was only "not yet", intermittently:
+   the performer lane measured one cold load in four falling through with
+   every component present a moment later. So the check retries for three
+   seconds and only then gives up.
+*/
+export function useCapability(): boolean {
+    const [capable, setCapable] = useState(() => haveComponents(REQUIRED_COMPONENTS));
+
+    useEffect(() => {
+        if (capable) return undefined;
+        let tries = 0;
+        const t = window.setInterval(() => {
+            tries += 1;
+            if (haveComponents(REQUIRED_COMPONENTS)) {
+                window.clearInterval(t);
+                setCapable(true);
+            } else if (tries > 60) {
+                window.clearInterval(t);
+                warnOnce(
+                    "standing down: this Stash is missing one of " +
+                        REQUIRED_COMPONENTS.join(", ")
+                );
+            }
+        }, 50);
+        return () => window.clearInterval(t);
+    }, [capable]);
+
+    return capable;
+}
+
+export function useOwned(): boolean {
+    /* Both halves are evaluated every render, never short-circuited:
+       `useCapability` is a hook, and a hook skipped because a flag is off
+       is a hook order that changes the moment the flag goes on. */
+    const capable = useCapability();
+    return ownStudioPageEnabled() && capable;
+}
+
+export interface RouteProps {
+    studio: StudioData;
+    tabKey?: TabKey;
+    /* What to render when we stand down. On the StudioPage override this
+       is Stash's own page; on the panel host it is Stash's details panel,
+       which is what that patch point was asked for. */
+    fallback: React.ReactNode;
+    /* Open Stash's edit form. The two hosts answer this differently and
+       the difference is described in StudioView. */
+    onEdit: () => void;
+    /* The id to put on the page root, or nothing. On the StudioPage
+       override this page IS the route, so it carries `studio-page`; on
+       the panel host Stash's own element already has that id and this
+       subtree is inside it, so a second one would be a duplicate id in
+       the document. */
+    rootId?: string;
+    /* Whether this page also draws the tab strip and the six lists.
+
+       True only when it has replaced Stash's page outright. On the
+       details-panel host Stash's own tab body is still mounted below us
+       and two of the same list on one page is a conflict that cannot be
+       styled away: both own the URL query string and the saved view, and
+       Stash's own localForage hook hangs the second one to mount
+       permanently. useScope.ts carries the measurement. */
+    ownTabs: boolean;
+}
+
+export const StudioRoute: React.FC<RouteProps> = ({
+    studio,
+    tabKey,
+    fallback,
+    onEdit,
+    rootId,
+    ownTabs,
+}) => {
+    const [handedBack, setHandedBack] = useState(false);
+
+    useEffect(() => {
+        announceOnce("owns /studios/" + studio.id);
+    }, [studio.id]);
+
+    if (handedBack) return <>{fallback}</>;
+
+    return (
+        <RefractErrorBoundary fallback={fallback} onTrip={() => setHandedBack(true)}>
+            <StudioView
+                studio={studio}
+                tabKey={tabKey}
+                onEdit={onEdit}
+                rootId={rootId}
+                ownTabs={ownTabs}
+            />
+        </RefractErrorBoundary>
+    );
+};
+
+/*
+   The page.
+
+   The id is kept. `setRouteClass` gives the body
+   `stash-route-studios-<id>` from the URL, but the theme's own
+   `#studio-page`-scoped rules and any third party keying on it read the
+   element, and an owned page that renames it takes those with it.
+
+   **Edit is Stash's, and on this page it is free.** Stash renders
+   `StudioDetailsPanel` only when it is not editing, so the host that
+   carries this subtree unmounts the moment Stash's form opens and
+   remounts when it closes. There is no keystroke to fire and no
+   three-valued mode to document, which is the one place this page is
+   simpler than the performer page rather than harder. The Edit button
+   therefore has to reach Stash's own toggle, and Mousetrap is how: Stash
+   binds `e` to `toggleEditing` on this page exactly as it does on the
+   performer page.
+*/
+const StudioView: React.FC<{
+    studio: StudioData;
+    tabKey?: TabKey;
+    onEdit: () => void;
+    rootId?: string;
+    ownTabs: boolean;
+}> = ({ studio, tabKey, onEdit, rootId, ownTabs }) => {
+    const ui = useUiConfig();
+    const scope = useScope(ownTabs, ui);
+
+    useEffect(() => {
+        const was = document.title;
+        document.title = studio.name;
+        return () => {
+            document.title = was;
+        };
+    }, [studio.name]);
+
+    const [updateStudio] = useStudioUpdate();
+    const toggleFavourite = useCallback(() => {
+        if (!canUpdateStudio) return;
+        updateStudio({
+            variables: { input: { id: studio.id, favorite: !studio.favorite } },
+        }).catch((e) => warnOnce("could not set favourite", e));
+    }, [updateStudio, studio.id, studio.favorite]);
+
+    /* The page's two keybinds. `c`, `g` and `m` belong to the tabs and
+       are bound there; `,` is deliberately absent, because the band has
+       no collapsed state and that subtraction is settled (DESIGN_SYSTEM
+       section 8). `d d` is Stash's delete chord and is not rebound:
+       Delete is a button here and a keyboard chord that deletes a studio
+       without a visible control is not a capability worth reproducing. */
+    useEffect(() => {
+        const mt = mousetrap();
+        if (!mt) return undefined;
+        mt.bind("f", toggleFavourite);
+        return () => {
+            try {
+                mt.unbind("f");
+            } catch {
+                /* ignore */
+            }
+        };
+    }, [toggleFavourite]);
+
+    const scopeCounts = useMemo(
+        () => ({
+            own: studio.scene_count || 0,
+            all: studio.scene_count_all ?? studio.scene_count ?? 0,
+            children: (studio.child_studios || []).length,
+        }),
+        [studio]
+    );
+
+    return (
+        <div id={rootId} className="refract-sr">
+            {/* The order is the theme's page, read top to bottom, so the
+                two pages are the same page. What each row IS differs in
+                two measured places, both recorded in the build log: the
+                read-outs are eyebrow tiles in a plate rather than a
+                two-column label list, so they share a vocabulary with the
+                network grid directly below them; and the tags are chips
+                rather than a row in that list. */}
+            <Band studio={studio}>
+                <AliasChips aliases={studio.aliases} />
+                <QualityGroup studio={studio} />
+                <ScopeControl
+                    counts={scopeCounts}
+                    wide={scope.wide}
+                    onChange={scope.setWide}
+                />
+                <ReadoutGrid
+                    studio={studio}
+                    extension={<ExtensionSlot customFields={studio.custom_fields} />}
+                />
+                <DetailsRow details={studio.details} />
+                <TagRow studio={studio} />
+                <KinGrid studio={studio} />
+                <ActionBar studio={studio} onEdit={onEdit} />
+            </Band>
+            {/* Stash's own strip stays when it is still mounted; see
+                useScope.ts for why two of the same list on one page is
+                not a styling question. */}
+            {ownTabs ? (
+                <StudioTabs
+                    studio={studio}
+                    tabKey={tabKey}
+                    wide={scope.wide}
+                    abbreviateCounter={!!ui.abbreviateCounters}
+                />
+            ) : null}
+        </div>
+    );
+};

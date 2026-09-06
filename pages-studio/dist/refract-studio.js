@@ -1,0 +1,1039 @@
+(function() {
+  "use strict";
+  const host$1 = window;
+  const React = host$1.PluginApi && host$1.PluginApi.React;
+  if (!React) {
+    throw new Error("refract-studio: PluginApi.React is not available");
+  }
+  const R = React;
+  R.createElement;
+  R.cloneElement;
+  R.Fragment;
+  R.Component;
+  R.memo;
+  R.forwardRef;
+  R.createContext;
+  const useState = R.useState;
+  const useEffect = R.useEffect;
+  R.useLayoutEffect;
+  const useMemo = R.useMemo;
+  const useCallback = R.useCallback;
+  R.useRef;
+  R.useContext;
+  R.useReducer;
+  R.isValidElement;
+  R.Children;
+  const host = window;
+  const ReactDOM = host.PluginApi && host.PluginApi.ReactDOM;
+  if (!ReactDOM) {
+    throw new Error("refract-studio: PluginApi.ReactDOM is not available");
+  }
+  const D = ReactDOM;
+  D.createPortal;
+  D.flushSync;
+  function pluginApi() {
+    return window.PluginApi;
+  }
+  function stashComponent(name) {
+    const api = pluginApi();
+    const reg = api && api.components;
+    if (!reg) return void 0;
+    return reg[name];
+  }
+  function haveComponents(names) {
+    for (const n of names) {
+      if (!stashComponent(n)) return false;
+    }
+    return true;
+  }
+  function mousetrap() {
+    const api = pluginApi();
+    return api && api.libraries && api.libraries.Mousetrap || void 0;
+  }
+  const announced = {};
+  function announceOnce(what) {
+    if (announced[what]) return;
+    announced[what] = true;
+    try {
+      console.info("[refract-studio] " + what);
+    } catch (e) {
+    }
+  }
+  function warnOnce(what, err) {
+    if (announced["warn:" + what]) return;
+    announced["warn:" + what] = true;
+    try {
+      console.warn("[refract-studio] " + what, err);
+    } catch (e) {
+    }
+  }
+  const HOST_CLASS = "refract-sr-host";
+  let hostSeq = 0;
+  function pageRoot() {
+    try {
+      return document.querySelector("#studio-page");
+    } catch (e) {
+      return null;
+    }
+  }
+  function usePortalContainer(active) {
+    const [node, setNode] = useState(null);
+    useEffect(() => {
+      if (!active) {
+        setNode(null);
+        return void 0;
+      }
+      const root = pageRoot();
+      if (!root) {
+        warnOnce("no #studio-page to mount into");
+        return void 0;
+      }
+      const existing = root.querySelector(":scope > ." + HOST_CLASS);
+      if (existing) {
+        return void 0;
+      }
+      hostSeq += 1;
+      const el = document.createElement("div");
+      el.className = HOST_CLASS;
+      el.setAttribute("data-refract-host", String(hostSeq));
+      root.appendChild(el);
+      setNode(el);
+      return () => {
+        setNode(null);
+        if (el.parentNode) el.parentNode.removeChild(el);
+      };
+    }, [active]);
+    return node;
+  }
+  function useBodyClass(cls, on) {
+    useEffect(() => {
+      if (!on) return void 0;
+      try {
+        if (document.body) document.body.classList.add(cls);
+      } catch (e) {
+      }
+      return () => {
+        try {
+          if (document.body) document.body.classList.remove(cls);
+        } catch (e) {
+        }
+      };
+    }, [cls, on]);
+  }
+  const PortalHost = ({ active, bodyClass, children }) => {
+    const container = usePortalContainer(active);
+    useBodyClass(bodyClass, active && !!container);
+    useEffect(() => {
+      if (container) announceOnce("owns the studio page through StudioDetailsPanel");
+    }, [container]);
+    if (!active || !container) return null;
+    return D.createPortal(children, container);
+  };
+  function stashService() {
+    const api = pluginApi();
+    return api && api.utils && api.utils.StashService || {};
+  }
+  const studioUpdateHook = stashService().useStudioUpdate;
+  const studioDestroyHook = stashService().useStudioDestroy;
+  const noopTuple = [
+    () => Promise.reject(new Error("refract-studio: mutation unavailable")),
+    void 0
+  ];
+  const canUpdateStudio = !!studioUpdateHook;
+  const canDestroyStudio = !!studioDestroyHook;
+  function useStudioUpdate() {
+    if (!studioUpdateHook) return noopTuple;
+    return studioUpdateHook();
+  }
+  function useStudioDestroy(id) {
+    if (!studioDestroyHook) {
+      return noopTuple;
+    }
+    return studioDestroyHook({ id });
+  }
+  const routerLibrary = (() => {
+    const api = pluginApi();
+    return api && api.libraries && api.libraries.ReactRouterDOM;
+  })();
+  const useRouterHistory = routerLibrary && routerLibrary.useHistory;
+  const useRouterLocation = routerLibrary && routerLibrary.useLocation;
+  function useHistory() {
+    if (useRouterHistory) return useRouterHistory();
+    return {
+      push: (to) => {
+        window.location.href = to;
+      },
+      replace: (to) => {
+        window.location.replace(to);
+      }
+    };
+  }
+  function useLocationPath() {
+    if (useRouterLocation) return useRouterLocation().pathname;
+    return window.location.pathname;
+  }
+  const configurationHook = stashService().useConfiguration;
+  function useUiConfig() {
+    const result = configurationHook ? configurationHook() : void 0;
+    const data = result && result.data;
+    return data && data.configuration && data.configuration.ui || {};
+  }
+  const ActionBar = ({ studio, onEdit }) => {
+    const [confirming, setConfirming] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const svc = stashService();
+    const AlertModal = stashComponent("AlertModal");
+    const autoTag = useCallback(() => {
+      const fn = svc.mutateMetadataAutoTag;
+      if (!fn) return;
+      setBusy(true);
+      fn({ studios: [studio.id] }).catch((e) => warnOnce("could not start auto tagging", e)).then(() => setBusy(false));
+    }, [svc, studio.id]);
+    const [destroyStudio] = useStudioDestroy(studio.id);
+    const history = useHistory();
+    const confirmDelete = useCallback(() => {
+      setConfirming(false);
+      if (!canDestroyStudio) return;
+      destroyStudio({ variables: {} }).then(() => history.push("/studios")).catch((e) => warnOnce("could not delete studio", e));
+    }, [destroyStudio, history]);
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-action-row details-edit" }, /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-primary refract-sr-edit",
+        onClick: onEdit
+      },
+      "Edit"
+    ), /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-secondary",
+        onClick: autoTag,
+        disabled: busy || !svc.mutateMetadataAutoTag || !!studio.ignore_auto_tag,
+        title: studio.ignore_auto_tag ? "Auto tagging is switched off for this studio" : void 0
+      },
+      "Auto tag"
+    ), /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "btn refract-sr-delete",
+        onClick: () => setConfirming(true),
+        disabled: !canDestroyStudio
+      },
+      "Delete"
+    ), AlertModal ? /* @__PURE__ */ R.createElement(
+      AlertModal,
+      {
+        show: confirming,
+        text: "Delete " + studio.name + "?",
+        confirmVariant: "danger",
+        confirmButtonText: "Delete",
+        onConfirm: confirmDelete,
+        onCancel: () => setConfirming(false)
+      }
+    ) : null);
+  };
+  const QualityGroup = ({ studio }) => {
+    const RatingSystem = stashComponent("RatingSystem");
+    const setRating = useSetRating(studio.id);
+    if (!RatingSystem) return null;
+    return /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "quality-group refract-sr-quality" + (studio.rating100 ? "" : " is-unrated")
+      },
+      /* @__PURE__ */ R.createElement(
+        RatingSystem,
+        {
+          value: studio.rating100,
+          onSetRating: setRating,
+          clickToRate: true,
+          withoutContext: true
+        }
+      )
+    );
+  };
+  function useSetRating(id) {
+    const [updateStudio] = useStudioUpdate();
+    return useCallback(
+      (value) => {
+        updateStudio({ variables: { input: { id, rating100: value } } }).catch(
+          (e) => warnOnce("could not set rating", e)
+        );
+      },
+      [id, updateStudio]
+    );
+  }
+  const VALID_TABS = [
+    "default",
+    "scenes",
+    "galleries",
+    "images",
+    "performers",
+    "groups",
+    "childstudios"
+  ];
+  function hasRealLogo(studio) {
+    const src = studio.image_path || "";
+    return !!src && src.indexOf("default=true") < 0;
+  }
+  const LogoPlate = ({ studio }) => {
+    if (!hasRealLogo(studio)) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-logo" }, /* @__PURE__ */ R.createElement(
+      "img",
+      {
+        className: "refract-sr-logo-img",
+        src: studio.image_path || void 0,
+        alt: studio.name
+      }
+    ));
+  };
+  const HeartIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 512 512", fill: "currentColor", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("path", { d: "M225.8 468.2l-2.5-2.3L48.1 303.2C17.4 274.7 0 234.7 0 192.8l0-3.3c0-70.4 50-130.8 119.2-144 39.1-7.4 79.4 .9 109.4 22.8c12.2 8.9 19.4 18.2 27.4 28.5 8-10.3 15.3-19.6 27.4-28.5 30-21.9 70.3-30.2 109.4-22.8C462 53.5 512 113.9 512 184.3l0 3.5c0 41.9-17.4 81.9-48.1 110.4L289.6 466c-.8 .8-1.7 1.5-2.5 2.3-9.5 8.8-22 13.7-35 13.7s-25.5-4.9-35-13.7z" }));
+  const BoxIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 448 512", fill: "currentColor", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("path", { d: "M50.7 58.5L0 160l208 0 0-128L93.7 32C75.5 32 58.9 42.3 50.7 58.5zM240 160l208 0L397.3 58.5C389.1 42.3 372.5 32 354.3 32L240 32l0 128zm208 32L0 192 0 416c0 35.3 28.7 64 64 64l320 0c35.3 0 64-28.7 64-64l0-224z" }));
+  const NameIcons = ({ studio }) => {
+    const ExternalLinkButtons = stashComponent("ExternalLinkButtons");
+    const [updateStudio] = useStudioUpdate();
+    const [busy, setBusy] = useState(false);
+    const write = useCallback(
+      (patch, what) => {
+        if (!canUpdateStudio) return;
+        setBusy(true);
+        updateStudio({ variables: { input: { id: studio.id, ...patch } } }).catch((e) => warnOnce("could not set " + what, e)).then(() => setBusy(false));
+      },
+      [updateStudio, studio.id]
+    );
+    const favourite = !!studio.favorite;
+    const organised = !!studio.organized;
+    return /* @__PURE__ */ R.createElement("span", { className: "name-icons refract-sr-name-icons" }, /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "refract-sr-icon-btn refract-sr-favourite" + (favourite ? " is-on" : ""),
+        onClick: () => write({ favorite: !favourite }, "favourite"),
+        disabled: !canUpdateStudio,
+        "aria-pressed": favourite,
+        title: favourite ? "Remove from favourites" : "Add to favourites"
+      },
+      /* @__PURE__ */ R.createElement(HeartIcon, null)
+    ), /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "refract-sr-icon-btn refract-sr-organised" + (organised ? " is-on" : ""),
+        onClick: () => write({ organized: !organised }, "organised"),
+        disabled: !canUpdateStudio || busy,
+        "aria-pressed": organised,
+        title: organised ? "Mark as not organised" : "Mark as organised"
+      },
+      /* @__PURE__ */ R.createElement(BoxIcon, null)
+    ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: studio.urls || void 0 }) : null);
+  };
+  const Band = ({ studio, children }) => {
+    const logo = hasRealLogo(studio);
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-band" + (logo ? " has-logo" : "") }, /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "refract-sr-fill",
+        style: logo ? {
+          "--refract-sr-shot": 'url("' + studio.image_path + '")'
+        } : void 0,
+        "aria-hidden": "true"
+      },
+      logo ? /* @__PURE__ */ R.createElement("div", { className: "refract-sr-blur" }) : null,
+      /* @__PURE__ */ R.createElement("div", { className: "refract-sr-veil" })
+    ), /* @__PURE__ */ R.createElement(LogoPlate, { studio }), /* @__PURE__ */ R.createElement("h2", { className: "refract-sr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-sr-name studio-name" }, studio.name), /* @__PURE__ */ R.createElement(NameIcons, { studio })), /* @__PURE__ */ R.createElement("div", { className: "refract-sr-head" }, children));
+  };
+  function num(n) {
+    const v = n || 0;
+    try {
+      return v.toLocaleString();
+    } catch (e) {
+      return String(v);
+    }
+  }
+  function plain(v) {
+    const s = (v || "").trim();
+    return s ? s : null;
+  }
+  function endpointHost(endpoint) {
+    try {
+      return new URL(endpoint).hostname.replace(/^www\./, "");
+    } catch (e) {
+      return endpoint;
+    }
+  }
+  function endpointBase(endpoint) {
+    return endpoint.replace(/\/graphql\/?$/, "");
+  }
+  function defaultTab(counts) {
+    if (counts.scenes) return "scenes";
+    if (counts.galleries) return "galleries";
+    if (counts.images) return "images";
+    if (counts.performers) return "performers";
+    if (counts.groups) return "groups";
+    if (counts.children) return "childstudios";
+    return "scenes";
+  }
+  const CACHE = {};
+  const apollo = (() => {
+    const api = pluginApi();
+    return api && api.libraries && api.libraries.Apollo;
+  })();
+  const QUERY = `
+  query RefractStudioChildCounts($id: ID!) {
+    findStudio(id: $id) {
+      id
+      child_studios { id scene_count }
+    }
+  }
+`;
+  const document_ = (() => {
+    try {
+      if (!apollo || !apollo.gql) return null;
+      return apollo.gql([QUERY]);
+    } catch (e) {
+      return null;
+    }
+  })();
+  const useApolloQuery = apollo && apollo.useQuery;
+  function useRankedChildren(studio) {
+    const children = studio.child_studios || [];
+    const [, force] = useState(0);
+    const want = children.length > 0 && !!document_ && !!useApolloQuery;
+    const cached = CACHE[studio.id];
+    const result = useApolloQuery ? useApolloQuery(document_, { variables: { id: studio.id }, skip: !want || !!cached }) : void 0;
+    const rows = result && result.data && result.data.findStudio && result.data.findStudio.child_studios;
+    useEffect(() => {
+      if (!rows || CACHE[studio.id]) return;
+      const map = {};
+      rows.forEach((r) => {
+        map[r.id] = r.scene_count || 0;
+      });
+      CACHE[studio.id] = map;
+      force((n) => n + 1);
+    }, [rows, studio.id]);
+    const counts = cached || (rows ? rows.reduce((acc, r) => {
+      acc[r.id] = r.scene_count || 0;
+      return acc;
+    }, {}) : null);
+    const kin = children.map((c) => {
+      var _a;
+      return {
+        id: c.id,
+        name: c.name || "Untitled",
+        count: counts ? (_a = counts[c.id]) != null ? _a : 0 : null
+      };
+    });
+    if (counts) {
+      kin.sort((a, b) => (b.count || 0) - (a.count || 0));
+    }
+    return kin;
+  }
+  const CAP = 12;
+  const KinGrid = ({ studio }) => {
+    const [open, setOpen] = useState(false);
+    const kin = useRankedChildren(studio);
+    if (!kin.length) return null;
+    const shown = open ? kin : kin.slice(0, CAP);
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-kin" + (open ? " is-open" : "") }, /* @__PURE__ */ R.createElement("div", { className: "refract-sr-kin-head" }, /* @__PURE__ */ R.createElement("span", { className: "refract-sr-kin-label" }, "The network, by what each site holds"), kin.length > CAP ? /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "refract-sr-kin-more",
+        "aria-expanded": open,
+        onClick: () => setOpen(!open)
+      },
+      open ? "Show the top " + CAP : "All " + num(kin.length) + " sites"
+    ) : null), /* @__PURE__ */ R.createElement("div", { className: "refract-sr-kin-grid" }, shown.map((k) => /* @__PURE__ */ R.createElement("a", { className: "refract-sr-kin-cell", key: k.id, href: "/studios/" + k.id }, /* @__PURE__ */ R.createElement("span", { className: "refract-sr-kin-name" }, k.name), /* @__PURE__ */ R.createElement("span", { className: "refract-sr-kin-count" }, k.count === null ? "" : num(k.count))))));
+  };
+  function stashIdList(ids) {
+    return /* @__PURE__ */ R.createElement("ul", { className: "refract-sr-sid-list" }, ids.map((s) => /* @__PURE__ */ R.createElement("li", { key: s.endpoint + s.stash_id }, /* @__PURE__ */ R.createElement(
+      "a",
+      {
+        className: "refract-sr-sid-pill",
+        href: endpointBase(s.endpoint) + "/studios/" + s.stash_id,
+        target: "_blank",
+        rel: "noopener noreferrer",
+        title: s.stash_id
+      },
+      endpointHost(s.endpoint)
+    ))));
+  }
+  function buildTiles(studio) {
+    var _a;
+    const t = [];
+    const push = (key, label, value, wide) => {
+      if (value === null || value === void 0 || value === "") return;
+      t.push({ key, label, value, wide });
+    };
+    if (studio.parent_studio && studio.parent_studio.id) {
+      push(
+        "parent",
+        "Part of",
+        /* @__PURE__ */ R.createElement(
+          "a",
+          {
+            className: "refract-sr-parent-link",
+            href: "/studios/" + studio.parent_studio.id
+          },
+          studio.parent_studio.name
+        )
+      );
+    }
+    const o = (_a = studio.o_counter_all) != null ? _a : studio.o_counter;
+    if (o) push("o_counter", "O count", num(o));
+    if (studio.scene_marker_count) {
+      push("markers", "Markers", num(studio.scene_marker_count));
+    }
+    const ids = (studio.stash_ids || []).filter((s) => s && s.stash_id);
+    if (ids.length) push("stash_ids", "Stash IDs", stashIdList(ids));
+    return t;
+  }
+  const ReadoutGrid = ({ studio, extension }) => {
+    const tiles = buildTiles(studio);
+    if (!tiles.length && !extension) return null;
+    const cols = tiles.length <= 1 ? 1 : Math.min(6, Math.max(2, Math.ceil(tiles.length / 2)));
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-grid", "data-refract-cols": cols }, tiles.map((tile) => /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "refract-sr-tile refract-sr-tile-" + tile.key + (tile.wide ? " is-wide" : ""),
+        key: tile.key
+      },
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sr-tile-label" }, tile.label),
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sr-tile-value" }, tile.value)
+    )), extension);
+  };
+  const AliasChips = ({ aliases }) => {
+    const list = (aliases || []).filter(Boolean);
+    if (!list.length) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-alias" }, list.map((a) => /* @__PURE__ */ R.createElement("span", { className: "refract-sr-alias-chip", key: a }, a)));
+  };
+  const DetailsRow = ({ details }) => {
+    const text = plain(details);
+    if (!text) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-details" }, /* @__PURE__ */ R.createElement("span", { className: "refract-sr-tile-label" }, "Description"), /* @__PURE__ */ R.createElement("p", { className: "refract-sr-details-body" }, text));
+  };
+  const TagRow = ({ studio }) => {
+    const TagLink = stashComponent("TagLink");
+    const tags = studio.tags || [];
+    if (!TagLink || !tags.length) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-tags" }, /* @__PURE__ */ R.createElement("span", { className: "refract-sr-tile-label" }, "Tags"), /* @__PURE__ */ R.createElement("div", { className: "refract-sr-tag-list" }, tags.map((tag) => /* @__PURE__ */ R.createElement(TagLink, { key: tag.id, tag, linkType: "studio" }))));
+  };
+  const ExtensionSlot = ({
+    customFields
+  }) => {
+    const values = customFields || {};
+    const signature = useMemo(() => {
+      try {
+        return JSON.stringify(values);
+      } catch (e) {
+        return "";
+      }
+    }, [values]);
+    const CustomFields = stashComponent("CustomFields");
+    const island = useMemo(() => {
+      if (!CustomFields) return null;
+      if (!Object.keys(values).length) return null;
+      return /* @__PURE__ */ R.createElement(CustomFields, { values, fullWidth: true });
+    }, [signature, CustomFields]);
+    if (!island) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-extension" }, island);
+  };
+  const ScopeControl = ({ counts, wide, onChange }) => {
+    const drawn = !!counts.children && !!counts.all;
+    useEffect(() => {
+      if (!drawn) return void 0;
+      try {
+        if (document.body) document.body.classList.add("refract-sr-has-scope");
+      } catch (e) {
+      }
+      return () => {
+        try {
+          if (document.body) {
+            document.body.classList.remove("refract-sr-has-scope");
+          }
+        } catch (e) {
+        }
+      };
+    }, [drawn]);
+    if (!drawn) return null;
+    const sites = counts.children === 1 ? "With its 1 site" : "With all " + num(counts.children) + " sites";
+    const segments = [
+      { seg: "own", label: "This studio", value: counts.own },
+      { seg: "all", label: sites, value: counts.all }
+    ];
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-scope", "data-scope": wide ? "all" : "own", role: "group" }, segments.map((s) => {
+      const on = s.seg === "all" === wide;
+      return /* @__PURE__ */ R.createElement(
+        "button",
+        {
+          key: s.seg,
+          type: "button",
+          className: "refract-sr-scope-seg",
+          "data-seg": s.seg,
+          "aria-pressed": on,
+          onClick: () => onChange(s.seg === "all")
+        },
+        /* @__PURE__ */ R.createElement("span", { className: "refract-sr-scope-label" }, s.label),
+        /* @__PURE__ */ R.createElement("span", { className: "refract-sr-scope-value" }, num(s.value), " scenes")
+      );
+    }));
+  };
+  const bootstrap = (() => {
+    const api = pluginApi();
+    return api && api.libraries && api.libraries.Bootstrap;
+  })();
+  function studioFilterHook(studio, wide) {
+    return (filter) => {
+      const value = { id: studio.id, label: studio.name };
+      let c = filter.criteria.find((x) => x.criterionOption.type === "studios");
+      if (c) {
+        c.value = { items: [value], excluded: [], depth: wide ? -1 : 0 };
+        c.modifier = "INCLUDES";
+      } else {
+        c = filter.makeCriterion("studios");
+        c.value = { items: [value], excluded: [], depth: wide ? -1 : 0 };
+        c.modifier = "INCLUDES";
+        filter.criteria.push(c);
+      }
+      return filter;
+    };
+  }
+  function childFilterHook(studio) {
+    return (filter) => {
+      const value = { id: studio.id, label: studio.name };
+      let c = filter.criteria.find((x) => x.criterionOption.type === "parents");
+      if (c) {
+        c.value = { items: [value], excluded: [], depth: 0 };
+        c.modifier = "INCLUDES_ALL";
+      } else {
+        c = filter.makeCriterion("parents");
+        c.value = { items: [value], excluded: [], depth: 0 };
+        c.modifier = "INCLUDES_ALL";
+        filter.criteria.push(c);
+      }
+      return filter;
+    };
+  }
+  const StudioTabs = ({ studio, tabKey, wide, abbreviateCounter }) => {
+    const history = useHistory();
+    const TabTitleCounter = stashComponent("TabTitleCounter");
+    const pick = (own, all) => {
+      var _a;
+      return (_a = wide ? all != null ? all : own : own) != null ? _a : 0;
+    };
+    const counts = {
+      scenes: pick(studio.scene_count, studio.scene_count_all),
+      galleries: pick(studio.gallery_count, studio.gallery_count_all),
+      images: pick(studio.image_count, studio.image_count_all),
+      performers: pick(studio.performer_count, studio.performer_count_all),
+      groups: pick(studio.group_count, studio.group_count_all),
+      children: (studio.child_studios || []).length
+    };
+    const fallbackTab = useMemo(() => defaultTab(counts), [
+      counts.scenes,
+      counts.galleries,
+      counts.images,
+      counts.performers,
+      counts.groups,
+      counts.children
+    ]);
+    const setTabKey = useCallback(
+      (next) => {
+        const key = next || fallbackTab;
+        if (key === tabKey) return;
+        if (VALID_TABS.indexOf(key) < 0) return;
+        history.replace("/studios/" + studio.id + "/" + key);
+      },
+      [fallbackTab, tabKey, history, studio.id]
+    );
+    useEffect(() => {
+      if (!tabKey || tabKey === "default") setTabKey(fallbackTab);
+    }, [setTabKey, fallbackTab, tabKey]);
+    useEffect(() => {
+      const mt = mousetrap();
+      if (!mt) return void 0;
+      mt.bind("c", () => setTabKey("scenes"));
+      mt.bind("g", () => setTabKey("galleries"));
+      mt.bind("m", () => setTabKey("groups"));
+      return () => {
+        try {
+          mt.unbind("c");
+          mt.unbind("g");
+          mt.unbind("m");
+        } catch (e) {
+        }
+      };
+    }, [setTabKey]);
+    const contentHook = useMemo(() => studioFilterHook(studio, wide), [studio, wide]);
+    const kinHook = useMemo(() => childFilterHook(studio), [studio]);
+    const panels = [
+      { key: "scenes", component: "FilteredSceneList", messageID: "scenes", count: counts.scenes, view: "studio_scenes" },
+      { key: "galleries", component: "FilteredGalleryList", messageID: "galleries", count: counts.galleries, view: "studio_galleries" },
+      { key: "images", component: "FilteredImageList", messageID: "images", count: counts.images, view: "studio_images" },
+      { key: "performers", component: "FilteredPerformerList", messageID: "performers", count: counts.performers, view: "studio_performers" },
+      { key: "groups", component: "FilteredGroupList", messageID: "groups", count: counts.groups, view: "studio_groups" },
+      { key: "childstudios", component: "FilteredStudioList", messageID: "subsidiary_studios", count: counts.children, view: "studio_children", extra: { fromParent: true } }
+    ];
+    const Tabs = bootstrap && bootstrap.Tabs;
+    const Tab = bootstrap && bootstrap.Tab;
+    if (!Tabs || !Tab) return null;
+    const active = tabKey && tabKey !== "default" ? tabKey : fallbackTab;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-tabs detail-body" }, /* @__PURE__ */ R.createElement("div", { className: "studio-body" }, /* @__PURE__ */ R.createElement("div", { className: "studio-tabs" }, /* @__PURE__ */ R.createElement(
+      Tabs,
+      {
+        id: "studio-tabs",
+        mountOnEnter: true,
+        unmountOnExit: true,
+        activeKey: active,
+        onSelect: setTabKey
+      },
+      panels.map((p) => {
+        const List = stashComponent(p.component);
+        return /* @__PURE__ */ R.createElement(
+          Tab,
+          {
+            key: p.key,
+            eventKey: p.key,
+            title: TabTitleCounter ? /* @__PURE__ */ R.createElement(
+              TabTitleCounter,
+              {
+                messageID: p.messageID,
+                count: p.count,
+                abbreviateCounter
+              }
+            ) : p.messageID
+          },
+          List ? /* @__PURE__ */ R.createElement(
+            List,
+            {
+              filterHook: p.key === "childstudios" ? kinHook : contentHook,
+              alterQuery: active === p.key,
+              view: p.view,
+              ...p.extra || {}
+            }
+          ) : null
+        );
+      })
+    ))));
+  };
+  const SWITCH = "#showSubContent";
+  function readSwitch() {
+    try {
+      const el = document.querySelector(SWITCH);
+      return el ? !!el.checked : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  function useScope(ownTabs, ui) {
+    const [wide, setLocal] = useState(() => !!ui.showChildStudioContent);
+    useEffect(() => {
+      if (ownTabs) return void 0;
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        const v = readSwitch();
+        if (v !== null) {
+          window.clearInterval(t);
+          setLocal((prev) => prev === v ? prev : v);
+        } else if (tries > 20) {
+          window.clearInterval(t);
+        }
+      }, 100);
+      return () => window.clearInterval(t);
+    }, [ownTabs]);
+    useEffect(() => {
+      if (ownTabs) return void 0;
+      const onChange = (e) => {
+        const t = e.target;
+        if (!t || t.id !== "showSubContent") return;
+        setLocal(!!t.checked);
+      };
+      document.addEventListener("change", onChange, true);
+      return () => document.removeEventListener("change", onChange, true);
+    }, [ownTabs]);
+    const setWide = useCallback(
+      (v) => {
+        if (ownTabs) {
+          setLocal(v);
+          return;
+        }
+        try {
+          const el = document.querySelector(SWITCH);
+          if (el && el.checked !== v) el.click();
+        } catch (e) {
+        }
+        setLocal(v);
+      },
+      [ownTabs]
+    );
+    return { wide, setWide, owned: ownTabs };
+  }
+  class RefractErrorBoundary extends R.Component {
+    constructor(props) {
+      super(props);
+      this.state = { tripped: false };
+    }
+    static getDerivedStateFromError() {
+      return { tripped: true };
+    }
+    componentDidCatch(error) {
+      warnOnce("owned page threw, handing back to Stash's page", error);
+      if (this.props.onTrip) {
+        try {
+          this.props.onTrip();
+        } catch (e) {
+        }
+      }
+    }
+    render() {
+      if (this.state.tripped) return this.props.fallback;
+      return this.props.children;
+    }
+  }
+  const OWN_STUDIO_PAGE_KEY = "refract.ownStudioPage";
+  function readSetting(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch (e) {
+      return null;
+    }
+  }
+  function settingIsOn(key) {
+    return readSetting(key) === "1";
+  }
+  function ownStudioPageEnabled() {
+    return settingIsOn(OWN_STUDIO_PAGE_KEY);
+  }
+  const REQUIRED_COMPONENTS = [
+    "RatingSystem",
+    "TagLink",
+    "ExternalLinkButtons",
+    "FilteredSceneList",
+    "FilteredGalleryList",
+    "FilteredImageList",
+    "FilteredPerformerList",
+    "FilteredGroupList",
+    "FilteredStudioList"
+  ];
+  const OWNED_BODY_CLASS = "refract-owned-studio";
+  function useCapability() {
+    const [capable, setCapable] = useState(() => haveComponents(REQUIRED_COMPONENTS));
+    useEffect(() => {
+      if (capable) return void 0;
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        if (haveComponents(REQUIRED_COMPONENTS)) {
+          window.clearInterval(t);
+          setCapable(true);
+        } else if (tries > 60) {
+          window.clearInterval(t);
+          warnOnce(
+            "standing down: this Stash is missing one of " + REQUIRED_COMPONENTS.join(", ")
+          );
+        }
+      }, 50);
+      return () => window.clearInterval(t);
+    }, [capable]);
+    return capable;
+  }
+  function useOwned() {
+    const capable = useCapability();
+    return ownStudioPageEnabled() && capable;
+  }
+  const StudioRoute = ({
+    studio,
+    tabKey,
+    fallback,
+    onEdit,
+    rootId,
+    ownTabs
+  }) => {
+    const [handedBack, setHandedBack] = useState(false);
+    useEffect(() => {
+      announceOnce("owns /studios/" + studio.id);
+    }, [studio.id]);
+    if (handedBack) return /* @__PURE__ */ R.createElement(R.Fragment, null, fallback);
+    return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(
+      StudioView,
+      {
+        studio,
+        tabKey,
+        onEdit,
+        rootId,
+        ownTabs
+      }
+    ));
+  };
+  const StudioView = ({ studio, tabKey, onEdit, rootId, ownTabs }) => {
+    const ui = useUiConfig();
+    const scope = useScope(ownTabs, ui);
+    useEffect(() => {
+      const was = document.title;
+      document.title = studio.name;
+      return () => {
+        document.title = was;
+      };
+    }, [studio.name]);
+    const [updateStudio] = useStudioUpdate();
+    const toggleFavourite = useCallback(() => {
+      if (!canUpdateStudio) return;
+      updateStudio({
+        variables: { input: { id: studio.id, favorite: !studio.favorite } }
+      }).catch((e) => warnOnce("could not set favourite", e));
+    }, [updateStudio, studio.id, studio.favorite]);
+    useEffect(() => {
+      const mt = mousetrap();
+      if (!mt) return void 0;
+      mt.bind("f", toggleFavourite);
+      return () => {
+        try {
+          mt.unbind("f");
+        } catch (e) {
+        }
+      };
+    }, [toggleFavourite]);
+    const scopeCounts = useMemo(
+      () => {
+        var _a, _b;
+        return {
+          own: studio.scene_count || 0,
+          all: (_b = (_a = studio.scene_count_all) != null ? _a : studio.scene_count) != null ? _b : 0,
+          children: (studio.child_studios || []).length
+        };
+      },
+      [studio]
+    );
+    return /* @__PURE__ */ R.createElement("div", { id: rootId, className: "refract-sr" }, /* @__PURE__ */ R.createElement(Band, { studio }, /* @__PURE__ */ R.createElement(AliasChips, { aliases: studio.aliases }), /* @__PURE__ */ R.createElement(QualityGroup, { studio }), /* @__PURE__ */ R.createElement(
+      ScopeControl,
+      {
+        counts: scopeCounts,
+        wide: scope.wide,
+        onChange: scope.setWide
+      }
+    ), /* @__PURE__ */ R.createElement(
+      ReadoutGrid,
+      {
+        studio,
+        extension: /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: studio.custom_fields })
+      }
+    ), /* @__PURE__ */ R.createElement(DetailsRow, { details: studio.details }), /* @__PURE__ */ R.createElement(TagRow, { studio }), /* @__PURE__ */ R.createElement(KinGrid, { studio }), /* @__PURE__ */ R.createElement(ActionBar, { studio, onEdit })), ownTabs ? /* @__PURE__ */ R.createElement(
+      StudioTabs,
+      {
+        studio,
+        tabKey,
+        wide: scope.wide,
+        abbreviateCounter: !!ui.abbreviateCounters
+      }
+    ) : null);
+  };
+  function useTabFromPath(id) {
+    const path = useLocationPath();
+    const m = new RegExp("^/studios/" + id + "/([a-z]+)").exec(path || "");
+    if (!m) return void 0;
+    const tab = m[1];
+    return VALID_TABS.indexOf(tab) >= 0 ? tab : void 0;
+  }
+  const StudioPanelHost = ({ next: Next, ...props }) => {
+    const owned = useOwned();
+    const tabKey = useTabFromPath(props.studio.id);
+    const openEdit = useCallback(() => {
+      const mt = mousetrap();
+      if (!mt) return;
+      try {
+        mt.trigger("e");
+      } catch (e) {
+        warnOnce("could not open Stash's edit form", e);
+      }
+    }, []);
+    const stash = /* @__PURE__ */ R.createElement(Next, { ...props });
+    return /* @__PURE__ */ R.createElement(PortalHost, { active: owned, bodyClass: OWNED_BODY_CLASS }, /* @__PURE__ */ R.createElement(
+      StudioRoute,
+      {
+        studio: props.studio,
+        tabKey,
+        fallback: stash,
+        onEdit: openEdit,
+        ownTabs: false
+      }
+    ));
+  };
+  const StudioPageOverride = ({ next: Next, studio, tabKey }) => {
+    const owned = useOwned();
+    const openEdit = useCallback(() => {
+      const mt = mousetrap();
+      if (!mt) return;
+      try {
+        mt.trigger("e");
+      } catch (e) {
+        warnOnce("could not open Stash's edit form", e);
+      }
+    }, []);
+    useEffect(() => {
+      if (!owned) return void 0;
+      try {
+        if (document.body) document.body.classList.add(OWNED_BODY_CLASS);
+      } catch (e) {
+      }
+      return () => {
+        try {
+          if (document.body) document.body.classList.remove(OWNED_BODY_CLASS);
+        } catch (e) {
+        }
+      };
+    }, [owned]);
+    const stash = /* @__PURE__ */ R.createElement(Next, { studio, tabKey });
+    if (!owned) return stash;
+    return /* @__PURE__ */ R.createElement(
+      StudioRoute,
+      {
+        studio,
+        tabKey,
+        fallback: stash,
+        onEdit: openEdit,
+        rootId: "studio-page",
+        ownTabs: true
+      }
+    );
+  };
+  function register() {
+    const api = pluginApi();
+    if (!api || !api.patch || typeof api.patch.instead !== "function" || !api.React) {
+      window.setTimeout(register, 100);
+      return;
+    }
+    try {
+      api.patch.instead("StudioPage", function(...args) {
+        const next = args.pop();
+        const props = args[0];
+        if (!props || !props.studio) {
+          return R.createElement(next, props);
+        }
+        return R.createElement(StudioPageOverride, {
+          studio: props.studio,
+          tabKey: props.tabKey,
+          next
+        });
+      });
+    } catch (e) {
+      warnOnce("could not patch StudioPage", e);
+    }
+    try {
+      api.patch.instead("StudioDetailsPanel", function(...args) {
+        const next = args.pop();
+        const props = args[0];
+        if (!props || !props.studio) {
+          return R.createElement(next, props);
+        }
+        return R.createElement(StudioPanelHost, { ...props, next });
+      });
+    } catch (e) {
+      warnOnce("could not patch StudioDetailsPanel", e);
+    }
+  }
+  register();
+})();

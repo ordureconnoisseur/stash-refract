@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useState } from "react";
+import type { UiConfig } from "../stash-service";
+
+/*
+   Who owns "include sub-studio content", and why it is not always us.
+
+   Stash keeps that answer in a `useState` inside its own `StudioTabs`,
+   reachable from nothing: not a prop, not context, not the URL. The only
+   handle on it is the checkbox it renders, `#showSubContent`.
+
+   Which matters because the owned page draws its own tab strip only when
+   it has replaced Stash's page outright. On the Stash this theme runs
+   against it has not: the page is portalled in from the details-panel
+   host and Stash's own tab body is still mounted below it (mount.tsx).
+   Two answers follow from that, and the second one was measured rather
+   than reasoned:
+
+   1. Two `FilteredSceneList`s with the same `view` and `alterQuery` on
+      one page both own the URL query string, the saved per-view filter
+      and the pager. That is a conflict whoever wins it.
+   2. They cannot both mount anyway. Stash's `useLocalForage` starts one
+      load per key and guards it with a module-level `Loading[key]`; a
+      second consumer that mounts DURING that load initialises its own
+      `loading` to `true` and then never runs the effect that would clear
+      it, because the effect's guard is `if (!loading && !Cache[key])`.
+      Its `loading` stays true for the life of the component.
+      `FilteredSceneList` returns null while `sidebarStateLoading`, so the
+      loser of that race renders an empty tab pane, permanently and
+      silently. Measured: our pane came back as an empty div with Stash's
+      hidden one holding 84,595 characters beside it, and no error
+      anywhere.
+
+   So on this host the owned page draws the band and leaves Stash's tab
+   strip and panels exactly where they are, which is what P4 would have
+   said in the first place. The scope control then has to reach Stash's
+   own checkbox, the way the theme's injected one already does: the click
+   is forwarded, the state stays Stash's, and the readout follows it.
+
+   Reading one boolean off one input is the single place this page looks
+   at Stash's DOM, and it is here because Stash exposes the value nowhere
+   else. It is an event listener rather than a poll, so it costs nothing
+   between changes.
+*/
+
+const SWITCH = "#showSubContent";
+
+function readSwitch(): boolean | null {
+    try {
+        const el = document.querySelector(SWITCH) as HTMLInputElement | null;
+        return el ? !!el.checked : null;
+    } catch {
+        return null;
+    }
+}
+
+export interface Scope {
+    wide: boolean;
+    setWide: (v: boolean) => void;
+    /* True when this page also owns the lists, so the value is ours to
+       keep rather than Stash's to be told about. */
+    owned: boolean;
+}
+
+export function useScope(ownTabs: boolean, ui: UiConfig): Scope {
+    /* Stash initialises its own switch from the same setting, so this is
+       the right opening position on both paths and is correct before the
+       tab pane that carries the checkbox has mounted. */
+    const [wide, setLocal] = useState(() => !!ui.showChildStudioContent);
+
+    /* The checkbox arrives with the tab pane, which mounts after we do.
+       A bounded retry reads it once it is there and then stops; a
+       standing observer for one boolean is not worth its ticks. */
+    useEffect(() => {
+        if (ownTabs) return undefined;
+        let tries = 0;
+        const t = window.setInterval(() => {
+            tries += 1;
+            const v = readSwitch();
+            if (v !== null) {
+                window.clearInterval(t);
+                setLocal((prev) => (prev === v ? prev : v));
+            } else if (tries > 20) {
+                window.clearInterval(t);
+            }
+        }, 100);
+        return () => window.clearInterval(t);
+    }, [ownTabs]);
+
+    /* Stash re-renders the switch in every tab pane, and a user can also
+       click the native control directly when it is visible. Either way
+       the readout follows rather than drifting. */
+    useEffect(() => {
+        if (ownTabs) return undefined;
+        const onChange = (e: Event) => {
+            const t = e.target as HTMLElement | null;
+            if (!t || (t as HTMLInputElement).id !== "showSubContent") return;
+            setLocal(!!(t as HTMLInputElement).checked);
+        };
+        document.addEventListener("change", onChange, true);
+        return () => document.removeEventListener("change", onChange, true);
+    }, [ownTabs]);
+
+    const setWide = useCallback(
+        (v: boolean) => {
+            if (ownTabs) {
+                setLocal(v);
+                return;
+            }
+            try {
+                const el = document.querySelector(SWITCH) as HTMLInputElement | null;
+                /* The click goes to Stash's own input. It is never moved
+                   and never mirrored: whatever Stash does with the state
+                   is what the lists show. */
+                if (el && el.checked !== v) el.click();
+            } catch {
+                /* ignore */
+            }
+            setLocal(v);
+        },
+        [ownTabs]
+    );
+
+    return { wide, setWide, owned: ownTabs };
+}
