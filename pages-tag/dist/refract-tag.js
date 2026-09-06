@@ -38,6 +38,12 @@
     }
     return true;
   }
+  function formattedMessage() {
+    const api = pluginApi();
+    const intl = api && api.libraries && api.libraries.Intl;
+    const fm = intl && intl.FormattedMessage;
+    return typeof fm === "function" ? fm : void 0;
+  }
   function mousetrap() {
     const api = pluginApi();
     return api && api.libraries && api.libraries.Mousetrap || void 0;
@@ -55,7 +61,11 @@
     if (announced["warn:" + what]) return;
     announced["warn:" + what] = true;
     try {
-      console.warn("[refract-tag] " + what, err);
+      if (err === void 0) {
+        console.warn("[refract-tag] " + what);
+      } else {
+        console.warn("[refract-tag] " + what, err);
+      }
     } catch (e) {
     }
   }
@@ -106,34 +116,79 @@
     const data = result && result.data;
     return data && data.configuration && data.configuration.ui || {};
   }
+  const AUTO_TAG_MESSAGE_IDS = [
+    "config.tasks.auto_tag_based_on_filenames",
+    "config.tasks.auto_tag_confirm",
+    "config.tasks.auto_tag_warning"
+  ];
+  const AUTO_TAG_FALLBACK = [
+    "Auto tag content based on file paths.",
+    "This will attempt to match your content against existing metadata.",
+    "This process cannot be undone and may produce incorrect matches."
+  ];
+  const AutoTagWarning = () => {
+    const FormattedMessage = formattedMessage();
+    if (!FormattedMessage) {
+      return /* @__PURE__ */ R.createElement(R.Fragment, null, AUTO_TAG_FALLBACK.map((line) => /* @__PURE__ */ R.createElement("p", { key: line }, line)));
+    }
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, AUTO_TAG_MESSAGE_IDS.map((id) => /* @__PURE__ */ R.createElement("p", { key: id }, /* @__PURE__ */ R.createElement(FormattedMessage, { id }))));
+  };
   const ActionBar = ({ tag, onEdit, onHandOver, confirming, setConfirming }) => {
     const [busy, setBusy] = useState(false);
+    const [confirmingAutoTag, setConfirmingAutoTag] = useState(false);
+    const [merging, setMerging] = useState(false);
     const svc = stashService();
+    const history = useHistory();
     const AlertModal = stashComponent("AlertModal");
+    const TagMergeModal = stashComponent("TagMergeModal");
     const autoTag = useCallback(() => {
+      setConfirmingAutoTag(false);
       const fn = svc.mutateMetadataAutoTag;
       if (!fn) return;
       setBusy(true);
       fn({ tags: [tag.id] }).catch((e) => warnOnce("could not start auto tagging", e)).then(() => setBusy(false));
     }, [svc, tag.id]);
     const [destroyTag] = useTagDestroy(tag.id);
-    const history = useHistory();
     const confirmDelete = useCallback(() => {
       setConfirming(false);
       if (!canDestroyTag) return;
       destroyTag().then(() => history.push("/tags")).catch((e) => warnOnce("could not delete tag", e));
     }, [destroyTag, history, setConfirming]);
+    const closeMerge = useCallback(
+      (mergedId) => {
+        setMerging(false);
+        if (mergedId !== void 0 && mergedId !== tag.id) {
+          history.replace("/tags/" + mergedId);
+        }
+      },
+      [history, tag.id]
+    );
+    const autoTagDisabled = busy || !svc.mutateMetadataAutoTag || !!tag.ignore_auto_tag;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-tr-action-row" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-primary refract-tr-edit", onClick: onEdit }, "Edit"), /* @__PURE__ */ R.createElement(
       "button",
       {
         type: "button",
         className: "btn btn-secondary",
-        onClick: autoTag,
-        disabled: busy || !svc.mutateMetadataAutoTag || !!tag.ignore_auto_tag,
+        onClick: () => setConfirmingAutoTag(true),
+        disabled: autoTagDisabled || !AlertModal,
         title: tag.ignore_auto_tag ? "Auto tagging is switched off for this tag" : void 0
       },
-      "Auto tag"
-    ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", onClick: onHandOver }, "More actions"), /* @__PURE__ */ R.createElement(
+      "Auto tag…"
+    ), TagMergeModal ? /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "btn btn-secondary",
+        onClick: () => setMerging(true)
+      },
+      "Merge..."
+    ) : (
+      /* No merge dialog in this Stash's registry, so the only
+         way to Merge is Stash's own row. The label says what
+         the button does rather than promising a menu, and
+         Escape hands the page back (useHandBack.ts). */
+      /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", onClick: onHandOver }, "Open Stash’s page")
+    ), /* @__PURE__ */ R.createElement(
       "button",
       {
         type: "button",
@@ -152,7 +207,16 @@
         onConfirm: confirmDelete,
         onCancel: () => setConfirming(false)
       }
-    ) : null);
+    ) : null, AlertModal ? /* @__PURE__ */ R.createElement(
+      AlertModal,
+      {
+        show: confirmingAutoTag,
+        text: /* @__PURE__ */ R.createElement(AutoTagWarning, null),
+        confirmVariant: "danger",
+        onConfirm: autoTag,
+        onCancel: () => setConfirmingAutoTag(false)
+      }
+    ) : null, TagMergeModal ? /* @__PURE__ */ R.createElement(TagMergeModal, { show: merging, onClose: closeMerge, tags: [tag] }) : null);
   };
   const HeartIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 512 512", fill: "currentColor", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("path", { d: "M225.8 468.2l-2.5-2.3L48.1 303.2C17.4 274.7 0 234.7 0 192.8l0-3.3c0-70.4 50-130.8 119.2-144 39.1-7.4 79.4 .9 109.4 22.8c12.2 8.9 19.4 18.2 27.4 28.5 8-10.3 15.3-19.6 27.4-28.5 30-21.9 70.3-30.2 109.4-22.8C462 53.5 512 113.9 512 184.3l0 3.5c0 41.9-17.4 81.9-48.1 110.4L289.6 466c-.8 .8-1.7 1.5-2.5 2.3-9.5 8.8-22 13.7-35 13.7s-25.5-4.9-35-13.7z" }));
   const LineageStep = () => /* @__PURE__ */ R.createElement(
@@ -288,7 +352,7 @@
       }
     ))), /* @__PURE__ */ R.createElement(LineageStep, null));
   };
-  const ChipRun = ({ label, className, budget, count, moreLabel, fewerLabel, children }) => {
+  const ChipRun = ({ label, className, budget, count, moreLabel, children }) => {
     const [open, setOpen] = useState(false);
     const [clipped, setClipped] = useState(false);
     const listRef = useRef(null);
@@ -321,7 +385,7 @@
         onClick: () => setOpen(!open),
         "aria-expanded": open ? "true" : "false"
       },
-      open ? fewerLabel || "Show fewer" : moreLabel(count)
+      open ? "Show fewer" : moreLabel(count)
     ) : null);
   };
   function num(n) {
@@ -333,8 +397,33 @@
   }
   const Description = ({ text }) => {
     const body = (text || "").trim();
+    const [open, setOpen] = useState(false);
+    const [clipped, setClipped] = useState(false);
+    const bodyRef = useRef(null);
+    useLayoutEffect(() => {
+      const el = bodyRef.current;
+      if (!el) return void 0;
+      const measure = () => {
+        if (open) return;
+        setClipped(el.scrollHeight - el.clientHeight > 1);
+      };
+      measure();
+      if (typeof ResizeObserver === "undefined") return void 0;
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, [body, open]);
     if (!body) return null;
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-tr-description" }, /* @__PURE__ */ R.createElement("span", { className: "refract-tr-label" }, "Description"), /* @__PURE__ */ R.createElement("p", { className: "refract-tr-description-body" }, body));
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-tr-description" + (open ? " is-open" : "") }, /* @__PURE__ */ R.createElement("span", { className: "refract-tr-label" }, "Description"), /* @__PURE__ */ R.createElement("p", { className: "refract-tr-description-body", ref: bodyRef }, body), clipped || open ? /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "refract-tr-reveal",
+        onClick: () => setOpen(!open),
+        "aria-expanded": open
+      },
+      open ? "Less" : "More"
+    ) : null);
   };
   const SubTags = ({ tags }) => {
     const TagLink = stashComponent("TagLink");
@@ -346,7 +435,7 @@
         className: "refract-tr-subtags",
         budget: "rows",
         count: tags.length,
-        moreLabel: (n) => n === 1 ? "Show the 1 sub-tag" : "All " + num(n) + " sub-tags"
+        moreLabel: (n) => n === 1 ? "Show the sub-tag" : "Show all " + num(n) + " sub-tags"
       },
       tags.map((c) => /* @__PURE__ */ R.createElement(
         TagLink,
@@ -369,8 +458,7 @@
         className: "refract-tr-aliases",
         budget: "row",
         count: aliases.length,
-        moreLabel: (n) => "all " + num(n),
-        fewerLabel: "fewer"
+        moreLabel: (n) => n === 1 ? "Show the alias" : "Show all " + num(n) + " aliases"
       },
       aliases.map((a) => /* @__PURE__ */ R.createElement("span", { className: "refract-chip", key: a }, a))
     );
@@ -669,6 +757,64 @@
       })
     ))));
   };
+  const EDIT_SELECTOR = ".detail-header.edit";
+  function inEditMode() {
+    try {
+      return !!document.querySelector(EDIT_SELECTOR);
+    } catch (e) {
+      return false;
+    }
+  }
+  function useReturnFromEdit(active, done) {
+    useEffect(() => {
+      if (!active) return void 0;
+      if (typeof MutationObserver === "undefined") return void 0;
+      let seen = inEditMode();
+      let finished = false;
+      const check = () => {
+        if (finished) return;
+        if (inEditMode()) {
+          seen = true;
+          return;
+        }
+        if (!seen) return;
+        finished = true;
+        observer.disconnect();
+        done();
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["class"]
+      });
+      return () => {
+        finished = true;
+        observer.disconnect();
+      };
+    }, [active, done]);
+  }
+  function useEscapeToReturn(active, done) {
+    useEffect(() => {
+      if (!active) return void 0;
+      const onKey = (e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        try {
+          if (document.querySelector(EDIT_SELECTOR)) return;
+          if (document.querySelector(".modal.show, .dropdown-menu.show")) return;
+          const t = e.target;
+          const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
+          if (tag === "input" || tag === "textarea" || tag === "select") return;
+          if (t && t.isContentEditable) return;
+        } catch (e2) {
+        }
+        done();
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }, [active, done]);
+  }
   class RefractErrorBoundary extends R.Component {
     constructor(props) {
       super(props);
@@ -763,6 +909,9 @@
     }, [mode]);
     const startEdit = useCallback(() => setMode("edit"), []);
     const handOver = useCallback(() => setMode("stash"), []);
+    const returnToView = useCallback(() => setMode("view"), []);
+    useReturnFromEdit(mode !== "view", returnToView);
+    useEscapeToReturn(mode === "stash", returnToView);
     const fallback = Next ? /* @__PURE__ */ R.createElement(Next, { tag, tabKey }) : null;
     if (!owning) return fallback;
     return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(TagView, { tag, tabKey, onEdit: startEdit, onHandOver: handOver }));
@@ -878,6 +1027,7 @@
       container
     );
   };
+  let tagPageIsPatchable = false;
   function register() {
     const api = pluginApi();
     if (!api || !api.patch || typeof api.patch.instead !== "function" || !api.React) {
@@ -886,6 +1036,7 @@
     }
     try {
       api.patch.instead("TagPage", function(...args) {
+        tagPageIsPatchable = true;
         const next = args.pop();
         const props = args[0];
         if (!props || !props.tag) {
@@ -917,6 +1068,29 @@
         warnOnce("could not patch " + point, e);
       }
     });
+    watchForUnpatchableTagPage();
+  }
+  const TAG_ROUTE = /^\/tags\/\d+(\/|$)/;
+  function watchForUnpatchableTagPage() {
+    let ticks = 0;
+    let onRoute = 0;
+    const t = window.setInterval(() => {
+      ticks += 1;
+      if (tagPageIsPatchable || ticks > 600) {
+        window.clearInterval(t);
+        return;
+      }
+      if (!TAG_ROUTE.test(window.location.pathname || "")) {
+        onRoute = 0;
+        return;
+      }
+      onRoute += 1;
+      if (onRoute < 3) return;
+      window.clearInterval(t);
+      warnOnce(
+        `TagPage not patchable on this Stash, so the theme's tag page is in use. The override point arrives upstream in 3050d900 (PR 6967) and is in no release up to v0.31.1. To look at the owned page here, set localStorage refract.tagPageDevMount to "1" and reload.`
+      );
+    }, 1e3);
   }
   register();
 })();

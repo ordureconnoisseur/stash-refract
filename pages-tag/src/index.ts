@@ -31,6 +31,10 @@ import "./styles/cascade.css";
 */
 type InsteadArgs = [TagPageProps, unknown, React.ComponentType<TagPageProps>];
 
+/* Set the first time Stash calls our override, which is proof that
+   `TagPage` is a patch point here. Read by the watcher below. */
+let tagPageIsPatchable = false;
+
 function register(): void {
     const api = pluginApi();
     if (!api || !api.patch || typeof api.patch.instead !== "function" || !api.React) {
@@ -40,6 +44,7 @@ function register(): void {
 
     try {
         api.patch.instead("TagPage", function (...args: unknown[]) {
+            tagPageIsPatchable = true;
             const next = args.pop() as InsteadArgs[2];
             const props = args[0] as TagPageProps;
             if (!props || !props.tag) {
@@ -95,6 +100,57 @@ function register(): void {
             warnOnce("could not patch " + point, e);
         }
     });
+
+    watchForUnpatchableTagPage();
+}
+
+/*
+   Say once, in the console, that this Stash cannot host the page.
+
+   Silence is the wrong answer here, and this bundle had it. With the
+   switch on and nothing changing, "the flag is broken" and "this Stash
+   has no such patch point" look identical, and on every released Stash
+   today it is the second one. The bundle's other diagnostics do not
+   cover it: the patch call succeeds, every required component is
+   present, and the override is simply never called.
+
+   The group bundle answers the same question by looking for a component
+   registered from the same module as `GroupPage`. `Tag.tsx` registers
+   nothing but `TagPage` on any revision, so there is no such sibling
+   here, and a version string would be wrong for anyone running a build
+   between the two commits. The test used instead is the direct one: the
+   user is on a tag page, and our override has not been called. That is
+   the fact the message reports, and it is true whatever the version.
+
+   It looks for three consecutive seconds on the route, so a page that is
+   merely mid-load never trips it, and it gives up after ten minutes of
+   ticks so a session left open does not keep a timer for the day.
+*/
+const TAG_ROUTE = /^\/tags\/\d+(\/|$)/;
+
+function watchForUnpatchableTagPage(): void {
+    let ticks = 0;
+    let onRoute = 0;
+    const t = window.setInterval(() => {
+        ticks += 1;
+        if (tagPageIsPatchable || ticks > 600) {
+            window.clearInterval(t);
+            return;
+        }
+        if (!TAG_ROUTE.test(window.location.pathname || "")) {
+            onRoute = 0;
+            return;
+        }
+        onRoute += 1;
+        if (onRoute < 3) return;
+        window.clearInterval(t);
+        warnOnce(
+            "TagPage not patchable on this Stash, so the theme's tag page is in use. " +
+                "The override point arrives upstream in 3050d900 (PR 6967) and is in no release " +
+                "up to v0.31.1. To look at the owned page here, set localStorage " +
+                "refract.tagPageDevMount to \"1\" and reload."
+        );
+    }, 1000);
 }
 
 register();

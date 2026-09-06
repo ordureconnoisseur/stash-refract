@@ -220,25 +220,57 @@ body.stash-liquid-glass.refract-light {
     transform: rotate(90deg);
 }
 
+/* `flex-start`, not `center`: with a name that can take two lines,
+   centring floats the favourite heart down to the middle of the block.
+   It belongs beside the FIRST line, which is where it sits on a one-line
+   name and where it has to stay on a two-line one. */
 .refract-tr-title {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: var(--gap-lg);
     margin: 0;
     min-width: 0;
 }
 
+/* The name WRAPS, and that is the whole of the change.
+
+   It used to be one nowrap line with an ellipsis and no `title`, on the
+   span or on its h2. A name is the one field that identifies the entity
+   (section 8), and a truncated one with no way to read it is the card
+   rule broken on the page the card points at: measured at 390 on the
+   sibling group page, "The Ashgrove Sequence" rendered as "The Ashgrove
+   Se..." in a 238px box against 303px of text. Stash's own h2 at that
+   width computes `white-space: normal`, wraps to two lines and never
+   truncates.
+
+   Two lines, then: Stash's own wrap with a clamp under it, because a
+   name is still not allowed to set the band's height (6.4). At 28px a
+   two-line budget is 58.8px and holds roughly fifty characters at 390,
+   which is past every name either fixture carries. `anywhere` is for the
+   one case wrapping cannot answer on its own: a single unbroken
+   forty-character string has nowhere to break and would push the band
+   wider than the page.
+
+   The clamp stays on the name itself even though the name is a flex item
+   beside its icons, and that was worth checking rather than assuming:
+   `display: -webkit-box` reports as `flow-root` on a flex item, which
+   reads exactly like blockification, and a wrapper element was written
+   and then thrown away when the measurement said otherwise. Fed a name
+   needing four lines, the flex item clamped to 58.8px against 207px of
+   scroll height, identically to the wrapped version. No wrapper. */
 .refract-tr-name {
-    display: block;
+    min-width: 0;
     font-size: var(--fs-2xl);
     font-weight: 600;
     line-height: 1.05;
     letter-spacing: -0.02em;
     color: var(--text);
-    min-width: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 /* The icon sits inside an h2 set at 28px, and an inline control on a
@@ -366,18 +398,25 @@ body.stash-liquid-glass.refract-light {
     max-height: 1.75rem;
 }
 
-/* Four rows. Measured on tag 2629, whose 1,328 chips otherwise render
-   4,731px tall and put the tab strip at y=4,998. */
+/* Four rows, and four rows EXACTLY. Measured on tag 2629, whose 1,328
+   chips otherwise render 4,731px tall and put the tab strip at y=4,998.
+
+   The budget used to be a round 10rem, which is 140px against a row
+   pitch of 29.6 (a 24px chip plus the 5.6px gap): four rows and 22px of
+   a fifth, drawn at half height under the fade. A budget that cuts
+   through a row says the layout ran out of room; one that stops at a row
+   boundary says it chose four. The calc keeps the two in step, so
+   retuning the chip height or the gap cannot bring the half row back.
+
+   No mask over it any more. The fade was there to say "there is more",
+   and over a clean boundary all it did was dim the fourth row; what says
+   there is more is the control underneath, which names the number. */
 .refract-tr-run-list[data-budget="rows"] {
-    max-height: 10rem;
-    -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent 100%);
-            mask-image: linear-gradient(180deg, #000 72%, transparent 100%);
+    max-height: calc(4 * 24px + 3 * var(--gap-sm));
 }
 
 .refract-tr-run.is-open .refract-tr-run-list {
     max-height: none;
-    -webkit-mask-image: none;
-            mask-image: none;
 }
 
 .refract-tr-aliases {
@@ -420,40 +459,23 @@ body.stash-liquid-glass.refract-light {
 }
 
 /* ── Chips ─────────────────────────────────────────────────────────
-   The house chip (6.7), restated here with the numbers from
-   10_pills_badges.css rather than joined to that file's `:is()` list,
-   because this bundle owns its own sheet and the shared file belongs to
-   the theme. Every value is the recipe's; if the recipe moves, this
-   moves with it, and joining the list is a release decision.
+   NOTHING HERE STATES A CHIP'S BOX OR ITS MATERIAL. Both runs of chips
+   in this band, the aliases and the sub-tag and lineage rows, take the
+   house recipe from `css/10_pills_badges.css`, which is where a chip's
+   recipe lives and where both are now listed by name so that list stays
+   the inventory.
 
-   `.tag-item` is Stash's own Bootstrap badge, which is why the three
-   type declarations carry `!important`: Bootstrap sets font-size on
-   `.badge` and a plain rule here loses to it. The recipe does exactly
-   the same thing for the same reason. */
-.refract-tr .refract-chip,
-.refract-tr .tag-item {
-    display: inline-flex;
-    align-items: center;
-    height: 24px;
-    padding: 0 10px;
-    margin: 0;
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius-pill);
-    background: var(--fill-3);
-    font-size: var(--fs-sm) !important;
-    font-weight: 500 !important;
-    line-height: 1 !important;
-    color: var(--text);
-    -webkit-backdrop-filter: none !important;
-            backdrop-filter: none !important;
-    transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
-}
+   This sheet used to restate the recipe here, "because this bundle owns
+   its own sheet". Measured, the restatement never applied: the sub-tag
+   chips came out at a 0.08 fill, 2.464px by 7.84px of padding and a
+   15.68px line-height, from two theme rules that carry !important on
+   every declaration (04's detail-pill block, 08's blanket badge fill).
+   The aliases, which use `.refract-chip`, took the recipe. So the band
+   held two chip vocabularies 40px apart and this comment was describing
+   a surface that did not exist. Those two theme rules now exclude this
+   band and the recipe reaches it.
 
-.refract-tr .refract-chip:hover,
-.refract-tr .tag-item:hover {
-    border-color: var(--glass-border-bright);
-    background: var(--fill-4);
-}
+   What is left below is deviations, each one a fact about THIS markup. */
 
 /* The hierarchy glyph Stash hangs inside a chip when the tag has
    relations of its own. It is a second piece of information inside a
@@ -552,12 +574,25 @@ body.stash-liquid-glass.refract-light {
    own scroll rather than an inner one. */
 .refract-tr-description {
     grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     min-width: 0;
 }
 
+/* Six lines at a 72ch measure, with a way past them. The clamp on its
+   own was the review's T3: about 40 per cent of a description was
+   unreachable at 390 (126px drawn against a 210px scroll height) with no
+   control anywhere in the block, and the only signal was the clamp's own
+   ellipsis. 6.4 asks for both halves, "clamp with a visible affordance",
+   and the sibling group page's synopsis already had them.
+
+   72ch rather than the 78 this block used to carry, because it is the
+   group page's number and these are the same block on two pages of one
+   product. Both are inside the sub-80 measure the type rules ask for. */
 .refract-tr-description-body {
     margin: var(--gap-xs) 0 0;
-    max-width: 78ch;
+    max-width: 72ch;
     font-size: var(--fs-body);
     line-height: 1.5;
     color: var(--text);
@@ -566,6 +601,12 @@ body.stash-liquid-glass.refract-light {
     -webkit-line-clamp: 6;
     -webkit-box-orient: vertical;
     overflow: hidden;
+}
+
+.refract-tr-description.is-open .refract-tr-description-body {
+    -webkit-line-clamp: unset;
+    display: block;
+    overflow: visible;
 }
 
 /* ── Stash IDs ─────────────────────────────────────────────────────*/
@@ -803,12 +844,30 @@ body.stash-liquid-glass.refract-light {
     }
 }
 
+/* Every transition on this page, not four of them.
+
+   The rule used to list the icon button, the scope segment and the two
+   chip kinds, and the build log claimed it "drops the chip and button
+   transitions". Measured with the media feature emulated, the four
+   action-row buttons and the reveal control all kept theirs: Edit at
+   `background 0.18s, box-shadow 0.18s, color 0.18s` and the rest at
+   0.15s. They are colour transitions, which 3.7 rule 3 permits under
+   reduced motion, so the defect was the claim and the split inside one
+   band rather than the motion. The band now answers the query the same
+   way everywhere, and it says so in one place.
+
+   Scoped to the BAND rather than the whole page: the tab panels below
+   it are Stash's own components under the theme's own rules, and this
+   lane does not get to answer a media query on their behalf. The second
+   pair of selectors is the action row again at an id, because Bootstrap
+   sets the Delete button's transition from a `.btn` rule and a bare
+   descendant selector only ties it. */
 @media (prefers-reduced-motion: reduce) {
-    .refract-tr-icon-btn,
-    .refract-tr-scope-seg,
-    .refract-tr .refract-chip,
-    .refract-tr .tag-item {
-        transition: none;
+    #tag-page .refract-tr-band,
+    #tag-page .refract-tr-band *,
+    #tag-page .refract-tr-action-row .btn,
+    #tag-page .refract-tr-action-row .btn:hover {
+        transition: none !important;
     }
 }
 
@@ -854,59 +913,102 @@ body.refract-lite .refract-tr-fill {
 /* The buttons own their ground. `--accent-tint` is a glaze, and what is
    behind it here is a photograph under a veil, so a button painted only
    in accent takes its contrast from whatever frame the tag happens to
-   carry. A half-black base carries the accent as a glaze over it and the
-   ink then measures the same on every tag. */
+   carry. A dark film carries the accent as a glaze over it and the ink
+   then measures the same on every tag.
+
+   EVERY VALUE BELOW IS NOW A TOKEN, which it was not. The film was the
+   literal `rgba(0, 0, 0, 0.5)` and the glaze a literal 0.16 rising to
+   0.26. 3.2 names the sanctioned dark film for something sitting on
+   artwork and it is `--scrim-rgb`, which is mode-fixed on purpose and is
+   exactly this job; 6.5 names the glaze and it is `--accent-tint`, 0.12
+   filling to 0.22 on hover. The owned performer and group pages carry
+   the same five literals, so this is the family's drift rather than this
+   page's, and the other two want the same edit. */
 #tag-page .refract-tr-action-row .btn-primary {
     background:
-        linear-gradient(rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.16)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(var(--accent-tint), var(--accent-tint)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     border-color: var(--accent-glow) !important;
     color: var(--accent-bright) !important;
 }
 
 #tag-page .refract-tr-action-row .btn-primary:hover {
     background:
-        linear-gradient(rgba(var(--accent-rgb), 0.26), rgba(var(--accent-rgb), 0.26)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.22)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     color: var(--text) !important;
 }
 
 #tag-page .refract-tr-action-row .btn-secondary {
-    background: rgba(0, 0, 0, 0.5) !important;
+    background: rgba(var(--scrim-rgb), 0.5) !important;
     border-color: var(--glass-border) !important;
     color: var(--text) !important;
 }
 
 #tag-page .refract-tr-action-row .btn-secondary:hover {
-    background: rgba(0, 0, 0, 0.62) !important;
+    background: rgba(var(--scrim-rgb), 0.62) !important;
     border-color: var(--glass-border-bright) !important;
 }
 
 /* Quiet danger, inline, in a context whose contract is changing things
-   (6.5). Never primary weight. */
+   (6.5). Never primary weight. The danger glaze takes the accent glaze's
+   own alphas so the row has one rhythm; there is no `--danger-tint`, and
+   adding one is a token move for the foundations lane's file rather than
+   for this one. */
 #tag-page .refract-tr-action-row .refract-tr-delete {
     background:
-        linear-gradient(rgba(var(--danger-rgb), 0.16), rgba(var(--danger-rgb), 0.16)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(rgba(var(--danger-rgb), 0.12), rgba(var(--danger-rgb), 0.12)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     border-color: rgba(var(--danger-rgb), 0.4) !important;
     color: var(--danger-light) !important;
 }
 
 #tag-page .refract-tr-action-row .refract-tr-delete:hover {
     background:
-        linear-gradient(rgba(var(--danger-rgb), 0.26), rgba(var(--danger-rgb), 0.26)),
-        rgba(0, 0, 0, 0.5) !important;
+        linear-gradient(rgba(var(--danger-rgb), 0.22), rgba(var(--danger-rgb), 0.22)),
+        rgba(var(--scrim-rgb), 0.5) !important;
     border-color: rgba(var(--danger-rgb), 0.6) !important;
 }
+
+/* NOTE THE COMPOUND: `#tag-page.refract-tr`, no space. The id and the
+   class are on the SAME element (TagRoute renders one div carrying
+   both), so the descendant form `#tag-page .refract-tr` asks for a
+   `.refract-tr` inside `#tag-page` and matches nothing. The ink rule
+   below shipped in the descendant form and was measured never applying:
+   the sub-tag anchors were taking Stash's own link colour. */
 
 /* The chip's ink. Stash puts an `<a>` inside every `.tag-item`, and the
    theme's link colour is a white that light mode does not flip, so
    without this the sub-tag and lineage chips are white on a pale chip in
    light mode. The chip's own `color` cannot reach the anchor. */
-#tag-page .refract-tr .tag-item > a,
-#tag-page .refract-tr .tag-item > a:hover {
+#tag-page.refract-tr .tag-item > a,
+#tag-page.refract-tr .tag-item > a:hover {
     color: var(--text) !important;
     text-decoration: none !important;
+}
+
+/* THE WHOLE PILL NAVIGATES, and the deviation is that the recipe's box
+   is paid by the anchor rather than by the chip.
+
+   Stash builds a tag chip as a badge with one child, a `<Link>`, so the
+   recipe's 10px side band belongs to the chip and the anchor sits inside
+   it. Measured: the chip reported `cursor: auto` while its anchor
+   reported `pointer`, so a fifth of a 106px pill looked like a link,
+   answered hover, and did nothing when clicked. Moving the recipe's own
+   padding on to the anchor keeps the pill exactly the size it was and
+   makes all of it the target. Nothing about the material changes; the
+   recipe in 10_pills_badges still owns every colour. */
+#tag-page.refract-tr .tag-item {
+    padding: 0;
+    cursor: pointer;
+}
+
+#tag-page.refract-tr .tag-item > a {
+    display: inline-flex;
+    align-items: center;
+    align-self: stretch;
+    padding: 0 10px;
+    cursor: pointer;
 }
 
 /* The endpoint pill is a link for the same reason. It takes the accent
@@ -921,16 +1023,22 @@ body.refract-lite .refract-tr-fill {
 /* The half-black base is the right argument with the wrong sign in light
    mode: the same reasoning wants a half-WHITE base, with the accent and
    danger tokens as ink over it. */
+/* `--bg-0-rgb` is the page floor in channel form and 14_light re-points
+   it to white, so this is one declaration with the mode supplying the
+   colour rather than a hand-written near-white. `--scrim-rgb` cannot do
+   this job: it is deliberately mode-FIXED (3.2), because most things
+   sitting on artwork want a dark film in both modes, and these buttons
+   are the case that does not. */
 body.refract-light #tag-page .refract-tr-action-row .btn-primary,
 body.refract-light #tag-page .refract-tr-action-row .btn-secondary,
 body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete {
-    background: rgba(255, 255, 255, 0.78) !important;
+    background: rgba(var(--bg-0-rgb), 0.78) !important;
 }
 
 body.refract-light #tag-page .refract-tr-action-row .btn-primary:hover,
 body.refract-light #tag-page .refract-tr-action-row .btn-secondary:hover,
 body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete:hover {
-    background: rgba(255, 255, 255, 0.92) !important;
+    background: rgba(var(--bg-0-rgb), 0.92) !important;
 }
 
 body.refract-light #tag-page .refract-tr-action-row .btn-primary,

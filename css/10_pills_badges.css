@@ -101,7 +101,25 @@ body.stash-liquid-glass :is(
        favourite and count buttons, and the tier chip. */
     .adv-favourite-btn,
     .count-button,
-    .st-tier-chip
+    .st-tier-chip,
+
+    /* owned group page -- read-out silhouette, control material below:
+       the sleeve flip, which turns the cover over. It is the only
+       control on that page that changes what you see and it wore the
+       read-out plate's own fill at a muted ink (G5). */
+    .refract-gr-sleeve-flip,
+
+    /* owned tag page -- read-out: the sub-tag run and the lineage run,
+       both of them Stash's own TagLink badge. They were the review's T8:
+       aliases in this same band took `.refract-chip` and these took a
+       restatement in the bundle's own sheet that never applied, because
+       08's blanket badge fill and 04's detail-pill block both carry
+       !important. Two chip vocabularies, 40px apart, in one band. The
+       exclusions in both of those files are what let this branch reach
+       them; see the note beside each. The compound has no space in it:
+       the id and the class are on one element, and the descendant form
+       matches nothing. */
+    :where(#tag-page.refract-tr) .tag-item
 ) {
     display: inline-flex;
     align-items: center;
@@ -138,7 +156,8 @@ body.stash-liquid-glass :is(
 body.stash-liquid-glass :is(
     .refract-chip,
     :where(#performer-page) .refract-ph-alias__n,
-    :where(#performer-page .refract-ph-tags) .tag-item
+    :where(#performer-page .refract-ph-tags) .tag-item,
+    :where(#tag-page.refract-tr) .tag-item
 ):hover {
     border-color: var(--glass-border-bright);
     background: var(--fill-4);
@@ -156,7 +175,11 @@ body.stash-liquid-glass :is(
        the tier chip, which is the rating drawer's trigger. */
     .adv-favourite-btn,
     .count-button,
-    .st-tier-chip
+    .st-tier-chip,
+
+    /* owned group page: the sleeve flip turns the cover over, which is
+       the one thing on that page that changes what is on screen. */
+    .refract-gr-sleeve-flip
 ) {
     box-shadow: none;
     border-color: rgba(var(--accent-rgb), 0.28);

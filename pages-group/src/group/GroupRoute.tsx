@@ -4,6 +4,7 @@ import { Band } from "./Band";
 import { QualityGroup, StandingRow } from "./Billing";
 import { GroupTabs } from "./GroupTabs";
 import { ExtensionSlot, Notes, ReadoutGrid } from "./Record";
+import { useReturnFromEdit } from "./useHandBack";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { usePageKeybinds } from "../keybinds";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
@@ -143,6 +144,12 @@ export const GroupRoute: React.FC<RouteProps> = (props) => {
     }, [mode]);
 
     const startEdit = useCallback(() => setMode("edit"), []);
+    const returnToView = useCallback(() => setMode("view"), []);
+
+    /* And the way back. Stash's form closing is the end of the hand-over,
+       so the mode follows it rather than latching for the life of the
+       route. See useHandBack.ts for the signal and why it is that one. */
+    useReturnFromEdit(mode !== "view", returnToView);
 
     /* The page's own keybind, bound exactly as Stash binds it and, like
        Stash's, swallowed by the scene list's own `e` binding once that
