@@ -128,6 +128,16 @@ body.stash-liquid-glass .refract-mobile-drawer {
         justify-content: flex-start !important;
         flex-wrap: wrap !important;
     }
+    /* The stacked row is left-aligned, so a switch's reason note is too:
+       right-aligned it would be the only thing on the phone panel
+       hanging off the far edge. */
+    body.stash-liquid-glass #refract-settings-section .refract-setting-control-why {
+        align-items: flex-start !important;
+    }
+    body.stash-liquid-glass #refract-settings-section .refract-setting-why {
+        text-align: left !important;
+        max-width: none !important;
+    }
     body.stash-liquid-glass #refract-settings-section .refract-accent-swatches {
         flex-wrap: wrap !important;
         justify-content: flex-start !important;
