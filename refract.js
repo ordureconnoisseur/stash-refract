@@ -15593,6 +15593,23 @@
        and the description WAS the panel. Four lines, with the rest one
        button away, on the same pattern as the tags. */
     function stClampDescription() {
+        /* Sweep our own orphans first. The button belongs to a `p.pre`
+           and is inserted after it, but the paragraph is React's: leaving
+           a scene and coming back gives a NEW paragraph and leaves the old
+           button behind, because React never owned it and so never
+           removed it. Each navigation leaked one, and each one pushed the
+           tag list 41px further down the pane -- which is how the same
+           scene folded at 24 chips on arrival and 20 on the way back. A
+           button whose previous sibling is not a paragraph has nothing to
+           disclose. */
+        document.querySelectorAll(
+            ":is(.scene-tabs, .image-tabs) .tab-pane .st-desc-more"
+        ).forEach(function (b) {
+            var prev = b.previousElementSibling;
+            if (!prev || !prev.classList || !prev.classList.contains("st-desc")) {
+                b.remove();
+            }
+        });
         document.querySelectorAll(":is(.scene-tabs, .image-tabs) .tab-pane p.pre").forEach(function (p) {
             if (!p.classList.contains("st-desc")) { p.classList.add("st-desc"); }
             var btn = p.nextElementSibling;
