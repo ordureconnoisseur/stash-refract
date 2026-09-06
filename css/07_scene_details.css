@@ -1042,7 +1042,13 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12.scene-details {
     column-gap: var(--gap-md);
     row-gap: 2px;
     margin: 0 0 var(--gap-sm) !important;
-    padding: 0 !important;
+    /* Bootstrap's own column padding STAYS. Zeroing it put the run 15px
+       to the left of the description and the tag row and clipped the
+       first three characters of every line against the panel: the `.row`
+       this column sits in carries a -15px margin, and the padding is
+       what compensates for it. Measured "ated At:", "dated At:",
+       "ector:". */
+    padding: 0 15px !important;
 }
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12.scene-details > h6 {
     margin: 0 !important;
