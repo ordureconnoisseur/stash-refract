@@ -338,10 +338,17 @@ Measured, by toggling each class live and reading the signature back
 | performers hidden | `t--s-----r--P---` | 6 | **0** | 2 |
 | o count hidden | `t--s-----r---O--` | 6 | 41 | **0** |
 | studio as text | `t--s-----rx-----` | 6 | 41 | 2 |
+| forced `prefers-reduced-motion` | `t-ms-----r------` | 6 | 41 | 2 |
 | light mode | grid gone, 40 native cards | | 0 | 0 |
 | Classic card | grid gone, 40 native cards | | 0 | 0 |
 | studio in the bottom corner | grid gone, 40 native cards | | 0 | 0 |
 | back to base | `t--s-----r------` | 6 | 41 | 2 |
+
+Reduced motion keeps its six halo textures and stops what moves: the halo is
+a static texture and only its pulse, the sheen sweep, the sparkle pulse and
+the Legendary and Perfect float are switched off. Verified with Chrome's own
+`--force-prefers-reduced-motion`, so the media query really matched rather
+than the class being faked.
 
 `refract-sc-studio-text` needed a different test from the rest: refract.js
 re-applies that class from the stored preference on every observer tick, and
