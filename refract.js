@@ -817,6 +817,10 @@
             var sceneMetaOn = sceneMetaState[0];
             var setSceneMetaOn = sceneMetaState[1];
 
+            var ownPerfPageState = R.useState(isOwnPerformerPage());
+            var ownPerfPageOn = ownPerfPageState[0];
+            var setOwnPerfPageOn = ownPerfPageState[1];
+
 
             /* Card element visibility: one state map driven by the
                CARD_ELEMS table (key -> hidden bool). */
@@ -1358,6 +1362,16 @@
                 scheduleServerSync();
                 applySceneMetaHiddenClass(!next);
                 setSceneMetaOn(next);
+            }
+
+            /* Nothing to apply here: the owned page reads this key on every
+               render from its own bundle, so the change takes effect on the
+               next navigation to a performer. */
+            function toggleOwnPerformerPage() {
+                var next = !ownPerfPageOn;
+                try { localStorage.setItem(OWN_PERFORMER_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setOwnPerfPageOn(next);
             }
 
 
@@ -3025,6 +3039,28 @@
                                 )
                             )
                         ),
+                        R.createElement("div", { className: "setting", id: "plugin-refract-own-performer-page" },
+                            R.createElement("div", null,
+                                R.createElement("h3", null, "Owned performer page (preview)"),
+                                R.createElement("div", { className: "sub-heading" },
+                                    "Draw the performer page as Refract's own component instead of restyling Stash's. Same card, same read-outs, same tabs, fewer moving parts. Two of Stash's settings stop applying here: the details collapse and the blurred background image. Editing still uses Stash's form. Needs Stash 0.28 or newer; on anything older the restyled page is used.")
+                            ),
+                            R.createElement("div", { className: "refract-setting-control" },
+                                R.createElement("div", { className: "custom-control custom-switch" },
+                                    R.createElement("input", {
+                                        type: "checkbox",
+                                        className: "custom-control-input",
+                                        id: "refract-own-performer-page-toggle",
+                                        checked: ownPerfPageOn,
+                                        onChange: toggleOwnPerformerPage
+                                    }),
+                                    R.createElement("label", {
+                                        className: "custom-control-label",
+                                        htmlFor: "refract-own-performer-page-toggle"
+                                    })
+                                )
+                            )
+                        ),
                         R.createElement("div", { className: "setting", id: "plugin-refract-view-minimiser" },
                             R.createElement("div", null,
                                 R.createElement("h3", null, "View-mode minimiser"),
@@ -3306,6 +3342,14 @@
        how one person's layout became everybody's. Opt-in HIDE, so the
        default is Stash's own behaviour. */
     var HIDE_SCENE_META_KEY = "refract.hideSceneMeta";
+    /* Performer page: render Refract's own React component through Stash's
+       PerformerPage override instead of restyling Stash's DOM. The page
+       itself lives in the separate refract-pages bundle, which reads this
+       key on every render; refract.js only owns the switch and the sync,
+       and steps out of the way (the initPerformerHeader family early-return
+       on body.refract-owned-performer) while that page is mounted. Opt-in;
+       default off. */
+    var OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
     var MOBILE_COLS_KEY = "refract.mobileCols";
@@ -4367,7 +4411,8 @@
         MINIMAL_CARDS_STORAGE_KEY, PERF_CARD_STYLE_KEY, FLOURISH_KEY,
         PLUGIN_SORT_DISABLED_BOTTOM_KEY, HIDE_CENTER_CONTROLS_KEY,
         SHOW_FILTER_TAGS_KEY, DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
-        HIDE_SCENE_META_KEY
+        HIDE_SCENE_META_KEY,
+        OWN_PERFORMER_PAGE_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
     function isMobileOneCol() {
@@ -4953,6 +4998,20 @@
     function isFilterTagsShown() {
         try {
             return localStorage.getItem(SHOW_FILTER_TAGS_KEY) === "1";
+        } catch (e) { return false; }
+    }
+    function isOwnPerformerPage() {
+        try {
+            return localStorage.getItem(OWN_PERFORMER_PAGE_KEY) === "1";
+        } catch (e) { return false; }
+    }
+    /* True while the owned performer page is mounted. The page adds the
+       class on mount and drops it on unmount and on hand-over to Stash's
+       edit form, so every DOM-augment function below that used to build
+       the band can stand down without knowing anything about the flag. */
+    function refractOwnsPerformerPage() {
+        try {
+            return !!document.body && document.body.classList.contains("refract-owned-performer");
         } catch (e) { return false; }
     }
     function applyFilterTagsShownClass(on) {
@@ -7762,6 +7821,7 @@
     }
 
     function applyPerformerBackControl() {
+        if (refractOwnsPerformerPage()) { return; }
         var pid = refractPerformerIdFromUrl();
         var host = document.querySelector(".detail-header-image");
         if (!pid || !host) { refractApplyBackToolbar(); return; }
@@ -10125,6 +10185,7 @@
     }
 
     function initPerformerEdit() {
+        if (refractOwnsPerformerPage()) { return; }
         var page = document.querySelector("#performer-page");
         if (!page) { return; }
         var header = page.querySelector(".detail-header");
@@ -10324,6 +10385,11 @@
     }
 
     function initPerformerHeader() {
+        /* The owned page draws its own band. Standing down here is what
+           makes the two paths exclusive: the class is added on mount and
+           dropped again on hand-over to Stash's edit form, so the restyle
+           resumes on the very next observer tick without a reload. */
+        if (refractOwnsPerformerPage()) { return; }
         var page = document.querySelector("#performer-page");
         if (!page) { return; }
         var header = page.querySelector(".detail-header");

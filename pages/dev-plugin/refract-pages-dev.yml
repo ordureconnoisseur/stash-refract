@@ -1,0 +1,10 @@
+name: Refract Pages (dev)
+description: Development harness for Refract's owned pages. Loads the pages bundle beside the theme so the performer page override can be built and measured without touching the theme's deploy directory.
+version: 0.0.0-dev
+url: https://github.com/ordureconnoisseur/stash-refract
+ui:
+  javascript:
+    - dev-seed.js
+    - refract-pages.js
+  css:
+    - refract-pages.css

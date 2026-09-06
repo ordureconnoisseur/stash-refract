@@ -1,0 +1,108 @@
+/*
+   The four places the owned page does have a cascade to beat.
+
+   Owning the markup removes the specificity fight almost everywhere, and
+   the rest of this bundle's CSS is one plain rule per selector. These are
+   the exceptions, and each is here because the element is one the theme
+   or Bootstrap already claims by name rather than one this page invented:
+
+   - `a` inside the read-out is a link, and the theme pegs every link to
+     `--bs-link-color`, which is a white it does not flip in light mode.
+     Measured: the Stash-ID pill rendered white on a near-white pill.
+   - `.btn` is Bootstrap's, and the theme's button recipe is `!important`
+     throughout (8,268 of them theme-wide, largely unavoidable against
+     Bootstrap). A rule pitched below that loses silently: measured, the
+     action row's own ground never applied and the buttons took the
+     accent tint straight over the portrait, which is the case that
+     measured 2.99:1 on a warm decile.
+
+   So these carry `!important` deliberately, and only the declarations
+   that actually lost. Loaded last of the three sheets.
+*/
+
+/* The buttons own their ground. `--accent-tint` is a glaze, and what is
+   behind it here is a photograph under a veil, so a button painted only
+   in accent takes its contrast from whatever the portrait happens to be.
+   A half-black base carries the accent as a glaze over it and the ink
+   then measures the same on every performer. */
+#performer-page .refract-pr-action-row .btn-primary {
+    background:
+        linear-gradient(rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.16)),
+        rgba(0, 0, 0, 0.5) !important;
+    border-color: var(--accent-glow) !important;
+    color: var(--accent-bright) !important;
+}
+
+#performer-page .refract-pr-action-row .btn-primary:hover {
+    background:
+        linear-gradient(rgba(var(--accent-rgb), 0.26), rgba(var(--accent-rgb), 0.26)),
+        rgba(0, 0, 0, 0.5) !important;
+    color: var(--text) !important;
+}
+
+#performer-page .refract-pr-action-row .btn-secondary {
+    background: rgba(0, 0, 0, 0.5) !important;
+    border-color: var(--glass-border) !important;
+    color: var(--text) !important;
+}
+
+#performer-page .refract-pr-action-row .btn-secondary:hover {
+    background: rgba(0, 0, 0, 0.62) !important;
+    border-color: var(--glass-border-bright) !important;
+}
+
+/* Quiet danger, inline, in a context whose contract is changing things
+   (DESIGN_SYSTEM 6.5). Never primary weight. */
+#performer-page .refract-pr-action-row .refract-pr-delete {
+    background:
+        linear-gradient(rgba(var(--danger-rgb), 0.16), rgba(var(--danger-rgb), 0.16)),
+        rgba(0, 0, 0, 0.5) !important;
+    border-color: rgba(var(--danger-rgb), 0.4) !important;
+    color: var(--danger-light) !important;
+}
+
+#performer-page .refract-pr-action-row .refract-pr-delete:hover {
+    background:
+        linear-gradient(rgba(var(--danger-rgb), 0.26), rgba(var(--danger-rgb), 0.26)),
+        rgba(0, 0, 0, 0.5) !important;
+    border-color: rgba(var(--danger-rgb), 0.6) !important;
+}
+
+/* The endpoint pill is a link, so it inherits the theme's link colour,
+   which is a white that light mode does not flip. */
+#performer-page .refract-pr-sid-pill {
+    color: var(--accent-ink) !important;
+}
+
+/* ── Light ─────────────────────────────────────────────────────── */
+
+/* The half-black base is the right argument with the wrong sign in light
+   mode: the same reasoning wants a half-WHITE base, with the accent and
+   danger tokens as ink over it. */
+body.refract-light #performer-page .refract-pr-action-row .btn-primary,
+body.refract-light #performer-page .refract-pr-action-row .btn-secondary,
+body.refract-light #performer-page .refract-pr-action-row .refract-pr-delete {
+    background: rgba(255, 255, 255, 0.78) !important;
+}
+
+body.refract-light #performer-page .refract-pr-action-row .btn-primary:hover {
+    background: rgba(255, 255, 255, 0.92) !important;
+}
+
+body.refract-light #performer-page .refract-pr-action-row .btn-secondary:hover,
+body.refract-light #performer-page .refract-pr-action-row .refract-pr-delete:hover {
+    background: rgba(255, 255, 255, 0.92) !important;
+}
+
+body.refract-light #performer-page .refract-pr-action-row .btn-primary,
+body.refract-light #performer-page .refract-pr-action-row .btn-primary:hover {
+    color: var(--accent-ink) !important;
+}
+
+body.refract-light #performer-page .refract-pr-action-row .btn-secondary {
+    color: var(--text) !important;
+}
+
+body.refract-light #performer-page .refract-pr-action-row .refract-pr-delete {
+    color: var(--danger-ink, var(--danger)) !important;
+}
