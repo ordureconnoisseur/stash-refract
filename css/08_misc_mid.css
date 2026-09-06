@@ -8321,9 +8321,9 @@ body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.d
 body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.description .detail-item-value,
 body.stash-liquid-glass .refract-eh .detail-group .detail-item.details .detail-item-value,
 body.stash-liquid-glass .refract-eh .detail-group .detail-item.description .detail-item-value {
-    font-size: var(--fs-base) !important;
+    font-size: var(--fs-body) !important;
     line-height: 1.55;
-    max-width: 68ch;
+    max-width: 62ch;
     white-space: pre-wrap;
     overflow: visible;
     overflow-wrap: break-word;
