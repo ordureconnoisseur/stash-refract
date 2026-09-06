@@ -1,0 +1,201 @@
+/* We own the layout: every card position comes from this maths, and the Pixi
+   sprites and the DOM hit rects are placed from the same numbers. That is
+   what dissolves the sync problem GRID_REBUILD_PLAN.md rejected approach 2
+   over.
+
+   But the NUMBERS are Stash's and Refract's. The root carries `row
+   justify-content-center`, exactly the classes Stash's own grid container
+   has, and both layers sit inside it as absolutely positioned children so
+   nothing is in its flow. So on desktop the container is Stash's flex row
+   and the card width comes from `calculateCardWidth` with Stash's own zoom
+   table; at 768px and below Refract's own CSS turns that same selector into
+   a two-column grid, and the gap and padding are read off the live element
+   rather than restated here (6.1's warning about two readers of one
+   question applies to layout as much as to settings).
+
+   WHAT IS NEW HERE, AND WHY. The performer card is 2:3 plus its rim, so its
+   grid could multiply. These five are not a fixed ratio of anything: a card
+   is as tall as its picture plus its title plus however many caption rows
+   the subject has plus a count row if it has any counts, and the `.row` is a
+   flex container, so EVERY CARD IN A FLEX LINE STRETCHES TO THE TALLEST ONE
+   and the next line may be a different height entirely. Measured on one page
+   of tags: 268.67 for the first line, 287.47 for the seven below it, because
+   the first five tags happened to have no counts. A uniform height would be
+   19px out on seven eighths of that page. So rows are sized one at a time,
+   from the natural height of the cards in them, and the pitch is a prefix
+   sum rather than a multiplication. */
+
+import { headerHeight, headerWidth, type Kind } from './spec'
+
+/* Stash: components/Shared/GridCard/GridCard.tsx calculateCardWidth. The two
+   constants are locals in that function, not exports, so they are copied
+   with their values rather than imported. */
+const CONTAINER_PADDING = 30
+const CARD_MARGIN = 10
+
+export function calculateCardWidth(containerWidth: number, preferredWidth: number): number {
+  const maxUsableWidth = containerWidth - CONTAINER_PADDING
+  const maxElementsOnRow = Math.ceil(maxUsableWidth / preferredWidth)
+  return maxUsableWidth / maxElementsOnRow - CARD_MARGIN
+}
+
+export interface GridLayout {
+  cols: number
+  cardW: number
+  /** the thumbnail box, the one part of the card that is a fixed shape */
+  headerW: number
+  headerH: number
+  /** first card's left and top edge, in the root's padding-box coordinates */
+  originX: number
+  originY: number
+  pitchX: number
+  /** rowTops[r] is row r's top edge; rowHeights[r] its height */
+  rowTops: number[]
+  rowHeights: number[]
+  totalH: number
+  boxW: number
+  mode: 'flex' | 'grid'
+  gapY: number
+}
+
+function numeric(v: string): number {
+  const n = parseFloat(v)
+  return Number.isFinite(n) ? n : 0
+}
+
+/* Refract's mobile rule turns the row into a grid. Read the track count off
+   the computed value where the engine resolved it; a container with no
+   in-flow items can report the authored value instead, so fall back to the
+   body class that drove the rule in the first place. */
+function gridCols(cs: CSSStyleDeclaration): number {
+  const tracks = cs.gridTemplateColumns.trim()
+  if (tracks && tracks !== 'none') {
+    const parts = tracks.split(/\s+/).filter((p) => /^[\d.]+px$/.test(p))
+    if (parts.length >= 1) return parts.length
+  }
+  try {
+    return document.body.classList.contains('refract-mobile-onecol') ? 1 : 2
+  } catch {
+    return 2
+  }
+}
+
+export interface LayoutInput {
+  root: HTMLElement
+  kind: Kind
+  count: number
+  zoomIndex: number
+  zoomWidths: number[]
+  /** natural height of card i at this card width, from the plate measurer */
+  heightOf: (index: number, cardW: number, headerH: number) => number
+}
+
+export function computeLayout(input: LayoutInput): GridLayout {
+  const { root, kind, count, zoomIndex, zoomWidths, heightOf } = input
+  const cs = getComputedStyle(root)
+  const padL = numeric(cs.paddingLeft)
+  const padR = numeric(cs.paddingRight)
+  const padT = numeric(cs.paddingTop)
+  const padB = numeric(cs.paddingBottom)
+  const boxW = root.clientWidth
+  const contentW = Math.max(1, boxW - padL - padR)
+  const isGrid = cs.display.indexOf('grid') >= 0
+
+  let cols: number
+  let cardW: number
+  let pitchX: number
+  let originX: number
+  let originY: number
+  let gapY: number
+
+  if (isGrid) {
+    cols = Math.max(1, gridCols(cs))
+    const gapX = numeric(cs.columnGap)
+    gapY = numeric(cs.rowGap) || gapX
+    cardW = (contentW - gapX * (cols - 1)) / cols
+    pitchX = cardW + gapX
+    originX = padL
+    originY = padT
+  } else {
+    const zi = zoomIndex >= 0 && zoomIndex < zoomWidths.length ? zoomIndex : 1
+    /* Stash measures the container element itself, so the width fed to
+       `calculateCardWidth` is the row's own client width. */
+    cardW = calculateCardWidth(contentW, zoomWidths[zi])
+    cols = Math.max(1, Math.ceil((contentW - CONTAINER_PADDING) / zoomWidths[zi]))
+    pitchX = cardW + CARD_MARGIN
+    /* justify-content: center, with each card carrying a 5px margin. The
+       slack is exactly CONTAINER_PADDING by construction, but derive it
+       anyway so a future zoom table cannot silently move the first column. */
+    originX = padL + (contentW - cols * pitchX) / 2 + CARD_MARGIN / 2
+    originY = padT + CARD_MARGIN / 2
+    gapY = CARD_MARGIN
+  }
+
+  const headerW = headerWidth(kind, cardW)
+  const headerH = headerHeight(kind, headerW)
+
+  const rows = Math.max(0, Math.ceil(count / cols))
+  const rowHeights: number[] = new Array(rows).fill(0)
+  const rowTops: number[] = new Array(rows).fill(0)
+  for (let i = 0; i < count; i++) {
+    const r = Math.floor(i / cols)
+    const h = heightOf(i, cardW, headerH)
+    if (h > rowHeights[r]) rowHeights[r] = h
+  }
+  let y = originY
+  for (let r = 0; r < rows; r++) {
+    rowTops[r] = y
+    y += rowHeights[r] + gapY
+  }
+  /* the last row's gap is not below it; the flex row's own trailing margin
+     is, which is why this closes on originY rather than on 0 */
+  const contentH = rows > 0 ? rowTops[rows - 1] + rowHeights[rows - 1] - originY : 0
+  const totalH = padT + (isGrid ? contentH : CARD_MARGIN / 2 + contentH + CARD_MARGIN / 2) + padB
+
+  return {
+    cols,
+    cardW,
+    headerW,
+    headerH,
+    originX,
+    originY,
+    pitchX,
+    rowTops,
+    rowHeights,
+    totalH,
+    boxW,
+    mode: isGrid ? 'grid' : 'flex',
+    gapY,
+  }
+}
+
+export function cellRect(
+  l: GridLayout,
+  i: number,
+): { x: number; y: number; w: number; h: number } {
+  const row = Math.floor(i / l.cols)
+  const col = i % l.cols
+  return {
+    x: l.originX + col * l.pitchX,
+    y: l.rowTops[row] ?? 0,
+    w: l.cardW,
+    h: l.rowHeights[row] ?? 0,
+  }
+}
+
+/* Rows are not a fixed pitch any more, so "which row is at this y" is a
+   search rather than a division. Binary, because a page of 250 images at
+   zoom 0 is 42 rows and a linear scan would run on every scrolled frame. */
+export function rowAt(l: GridLayout, y: number): number {
+  const tops = l.rowTops
+  if (tops.length === 0) return 0
+  let lo = 0
+  let hi = tops.length - 1
+  if (y <= tops[0]) return 0
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (tops[mid] <= y) lo = mid
+    else hi = mid - 1
+  }
+  return lo
+}

@@ -1,0 +1,629 @@
+import { Application, Container, Sprite, Texture } from 'pixi.js'
+import {
+  FRAME_PAD,
+  bakeFrame,
+  bakeHeart,
+  bakeHoverFrame,
+  bakePlate,
+  bakeSelectFrame,
+  bakeThumb,
+  heartPlacement,
+  loadFaces,
+  measureCard,
+} from './plate'
+import type { Described, Kind } from './spec'
+import type { CardConfig } from './settings'
+import { readRem, readTheme, themeSignature, type Theme } from './theme'
+
+/* One WebGL canvas for every card on the page.
+
+   Everything static is baked once with the 2D canvas and reused as batched
+   sprites: the frame (shadow, glass, rim) once per card BOX, the plate once
+   per subject, the thumbnail once per picture. Per-frame work is a transform
+   and an alpha on hover and nothing else. Section 7.2's finding was that
+   style recalculation, not paint, was the cost; a card that is a sprite has
+   no style to recalculate.
+
+   What is deliberately absent, against the performer grid: no tier glow, no
+   breathing, no float, no particles. Section 4's tier system is scoped to
+   `.performer-card` and `.scene-card` in every one of its selectors, and
+   `applyCardTier`'s only call sites close over exactly those two. These five
+   card types are quiet glass in the theme and they are quiet glass here. */
+
+/* Pipeline budgets, the anti-jank knobs: fetches in flight are capped and the
+   expensive per-card work is spread across frames rather than bursting when a
+   fast scroll's backlog of image loads resolves at once. */
+const FETCH_MAX = 8
+const THUMB_BAKES_PER_FRAME = 3
+const PLATE_BAKES_PER_FRAME = 4
+
+interface Entry<T> {
+  tex: Texture
+  refs: number
+  extra?: T
+}
+
+export interface CardBox {
+  cardW: number
+  cardH: number
+  headerW: number
+  headerH: number
+}
+
+export class GridRenderer {
+  app = new Application()
+  world = new Container()
+
+  kind: Kind
+  cfg!: CardConfig
+  theme!: Theme
+  themeSig = ''
+
+  private frames = new Map<string, Entry<void>>()
+  private plates = new Map<string, Entry<void>>()
+  private thumbs = new Map<string, Entry<void>>()
+  private selects = new Map<string, Texture>()
+  private hovers = new Map<string, Texture>()
+  private heartOn: Texture | null = null
+  private heartOff: Texture | null = null
+
+  private wantThumb = new Map<string, Set<CardHandle>>()
+  private fetchQ: string[] = []
+  private inflight = 0
+  private bakeQ: { src: string; img: HTMLImageElement }[] = []
+  private plateQ: CardHandle[] = []
+
+  private cacheMax = 150
+  private destroyed = false
+
+  /** how many card thumbnails have reached a sprite */
+  thumbsDrawn = 0
+
+  constructor(kind: Kind) {
+    this.kind = kind
+  }
+
+  async init(
+    canvasParent: HTMLElement,
+    viewW: number,
+    viewH: number,
+    cfg: CardConfig,
+  ): Promise<void> {
+    this.cfg = cfg
+    readRem()
+    this.theme = readTheme()
+    this.themeSig = themeSignature(this.theme)
+    await this.app.init({
+      width: Math.max(1, viewW),
+      height: Math.max(1, viewH),
+      backgroundAlpha: 0,
+      /* OFF, deliberately, and for the reason the performer grid found only
+         in a screenshot: every texture here is pre-baked with the 2D canvas
+         at 2x, so MSAA buys nothing, and it costs something real. A
+         full-card sprite is two triangles and MSAA renders their shared
+         edge, which drew a faint dotted diagonal corner to corner across
+         every card in that grid. Nothing in the source says "draw a line". */
+      antialias: false,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: true,
+      preference: 'webgl',
+    })
+    if (this.destroyed) {
+      this.app.destroy(true, { children: true, texture: true })
+      return
+    }
+    this.app.canvas.className = 'refract-eg-canvas'
+    canvasParent.appendChild(this.app.canvas)
+    this.app.stage.addChild(this.world)
+    await loadFaces()
+    if (this.destroyed) {
+      this.app.destroy(true, { children: true, texture: true })
+      return
+    }
+  }
+
+  /* The palette can change under us: the light-mode toggle and the accent
+     picker are both body-class flips that fire no React render. Returns true
+     when something a texture depends on moved. */
+  refreshTheme(cfg: CardConfig): boolean {
+    const next = readTheme()
+    const sig = themeSignature(next)
+    this.cfg = cfg
+    if (sig === this.themeSig) {
+      this.theme = next
+      return false
+    }
+    this.theme = next
+    this.themeSig = sig
+    this.dropAll()
+    return true
+  }
+
+  resizeView(w: number, h: number): void {
+    if (this.destroyed) return
+    this.app.renderer.resize(Math.max(1, w), Math.max(1, h))
+  }
+
+  /* The canvas wrapper starts CANVAS_BLEED to the LEFT of the root so a
+     leftmost card's drop shadow is not clipped square, so the world has to
+     be pushed back by the same amount or every sprite lands one bleed to the
+     left of the hit rect that is supposed to be over it. The hit rects are
+     positioned in the root's own coordinates and looked perfectly correct
+     while the pictures beneath them did not, which is the failure mode a
+     geometry probe reading the DOM layer cannot see at all. */
+  setScroll(y: number, bleed: number): void {
+    this.world.x = bleed
+    this.world.y = -y
+  }
+
+  createCard(
+    d: Described,
+    box: CardBox,
+    x: number,
+    y: number,
+    selected: boolean,
+    favourite: boolean,
+  ): CardHandle {
+    return new CardHandle(this, d, box, x, y, selected, favourite)
+  }
+
+  /* ── shared textures ───────────────────────────────────────────────── */
+
+  frameTex(box: CardBox, headerTop: number, headerLeft: number): Texture {
+    const key = box.cardW.toFixed(2) + 'x' + box.cardH.toFixed(2)
+    const hit = this.frames.get(key)
+    if (hit) {
+      hit.refs++
+      return hit.tex
+    }
+    const tex = bakeFrame(
+      this.kind,
+      box.cardW,
+      box.cardH,
+      box.headerW,
+      box.headerH,
+      headerTop,
+      headerLeft,
+      this.theme,
+    )
+    this.frames.set(key, { tex, refs: 1 })
+    return tex
+  }
+
+  releaseFrame(box: CardBox): void {
+    const e = this.frames.get(box.cardW.toFixed(2) + 'x' + box.cardH.toFixed(2))
+    if (e) e.refs--
+  }
+
+  selectTex(box: CardBox): Texture {
+    const key = box.cardW.toFixed(2) + 'x' + box.cardH.toFixed(2)
+    let t = this.selects.get(key)
+    if (!t) {
+      t = bakeSelectFrame(box.cardW, box.cardH, this.theme)
+      this.selects.set(key, t)
+    }
+    return t
+  }
+
+  hoverTex(box: CardBox): Texture | null {
+    /* lite mode strips the hover glow outright (section 5) */
+    if (this.cfg.lite) return null
+    const key = box.cardW.toFixed(2) + 'x' + box.cardH.toFixed(2)
+    let t = this.hovers.get(key)
+    if (!t) {
+      t = bakeHoverFrame(box.cardW, box.cardH, this.theme)
+      this.hovers.set(key, t)
+    }
+    return t
+  }
+
+  heartTex(on: boolean, size: number): Texture {
+    if (on) {
+      if (!this.heartOn) this.heartOn = bakeHeart(true, size, this.theme)
+      return this.heartOn
+    }
+    if (!this.heartOff) this.heartOff = bakeHeart(false, size, this.theme)
+    return this.heartOff
+  }
+
+  /* ── budgeted pipeline ─────────────────────────────────────────────── */
+
+  requestThumb(src: string, key: string, handle: CardHandle): void {
+    const hit = this.thumbs.get(key)
+    if (hit) {
+      hit.refs++
+      this.thumbs.delete(key)
+      this.thumbs.set(key, hit) /* LRU touch */
+      handle.receiveThumb(hit.tex)
+      return
+    }
+    let set = this.wantThumb.get(key)
+    if (!set) {
+      set = new Set()
+      this.wantThumb.set(key, set)
+      this.fetchQ.push(key)
+      this.srcOf.set(key, src)
+    }
+    set.add(handle)
+  }
+
+  private srcOf = new Map<string, string>()
+
+  cancelThumb(key: string, handle: CardHandle): void {
+    this.wantThumb.get(key)?.delete(handle)
+  }
+
+  releaseThumb(key: string): void {
+    const e = this.thumbs.get(key)
+    if (e) e.refs--
+  }
+
+  requestPlate(handle: CardHandle): void {
+    const key = handle.plateKey()
+    const hit = this.plates.get(key)
+    if (hit) {
+      hit.refs++
+      this.plates.delete(key)
+      this.plates.set(key, hit)
+      handle.receivePlate(hit.tex)
+      return
+    }
+    this.plateQ.push(handle)
+  }
+
+  releasePlate(key: string): void {
+    const e = this.plates.get(key)
+    if (e) e.refs--
+  }
+
+  /** Called once per frame by the controller, so the budget is per frame
+      rather than per scroll event. */
+  pump(): void {
+    if (this.destroyed) return
+
+    while (this.inflight < FETCH_MAX && this.fetchQ.length) {
+      const key = this.fetchQ.shift()!
+      const set = this.wantThumb.get(key)
+      if (!set || set.size === 0) {
+        this.wantThumb.delete(key)
+        continue
+      }
+      const src = this.srcOf.get(key)
+      if (!src) {
+        this.wantThumb.delete(key)
+        continue
+      }
+      this.inflight++
+      /* A plain Image, not Pixi's loader: Stash's image URLs carry no
+         extension, so `Assets.load` needs `loadParser: 'loadTextures'` named
+         by hand. Loading the image ourselves sidesteps that, decodes off the
+         main thread, and lets the whole fit happen on a 2D canvas where the
+         rounding is a clip rather than a tessellated mask. */
+      const img = new Image()
+      img.decoding = 'async'
+      const done = (ok: boolean): void => {
+        this.inflight--
+        if (ok) this.bakeQ.push({ src: key, img })
+        else this.wantThumb.delete(key)
+      }
+      img.onload = () => done(true)
+      img.onerror = () => done(false)
+      img.src = src
+    }
+
+    let n = 0
+    while (this.bakeQ.length && n < THUMB_BAKES_PER_FRAME) {
+      const { src: key, img } = this.bakeQ.shift()!
+      const set = this.wantThumb.get(key)
+      this.wantThumb.delete(key)
+      if (!set || set.size === 0) continue
+      n++
+      const first = set.values().next().value as CardHandle
+      const box = first.box
+      const tex = bakeThumb(img, this.kind, box.headerW, box.headerH, this.theme.radiusSm)
+      this.thumbs.set(key, { tex, refs: set.size })
+      for (const h of set) h.receiveThumb(tex)
+      this.evict(this.thumbs)
+    }
+
+    let m = 0
+    while (this.plateQ.length && m < PLATE_BAKES_PER_FRAME) {
+      const handle = this.plateQ.shift()!
+      if (handle.isDead()) continue
+      m++
+      const key = handle.plateKey()
+      const existing = this.plates.get(key)
+      if (existing) {
+        existing.refs++
+        handle.receivePlate(existing.tex)
+        continue
+      }
+      const tex = handle.bakeOwnPlate()
+      this.plates.set(key, { tex, refs: 1 })
+      handle.receivePlate(tex)
+      this.evict(this.plates)
+    }
+  }
+
+  private evict(map: Map<string, Entry<void>>): void {
+    if (map.size <= this.cacheMax) return
+    for (const [k, e] of map) {
+      if (map.size <= this.cacheMax) break
+      if (e.refs <= 0) {
+        e.tex.destroy(true)
+        map.delete(k)
+      }
+    }
+  }
+
+  bakePlateFor(d: Described, box: CardBox): Texture {
+    return bakePlate(this.kind, d, box.cardW, box.cardH, box.headerH, this.theme)
+  }
+
+  /** Texture memory scales with the square of the card, so the cache shrinks
+      as the cards grow. */
+  setCacheBudget(cardW: number): void {
+    const f = cardW / 273
+    this.cacheMax = Math.max(48, Math.min(150, Math.round(150 / (f * f))))
+  }
+
+  glassTextures(): number {
+    return this.frames.size + this.selects.size + this.hovers.size
+  }
+  plateCount(): number {
+    return this.plates.size
+  }
+  thumbCount(): number {
+    return this.thumbs.size
+  }
+
+  /** Every card box changed, so every box-sized texture is the wrong shape. */
+  dropBoxTextures(): void {
+    for (const e of this.frames.values()) e.tex.destroy(true)
+    this.frames.clear()
+    for (const t of this.selects.values()) t.destroy(true)
+    this.selects.clear()
+    for (const t of this.hovers.values()) t.destroy(true)
+    this.hovers.clear()
+    for (const e of this.plates.values()) e.tex.destroy(true)
+    this.plates.clear()
+    for (const e of this.thumbs.values()) e.tex.destroy(true)
+    this.thumbs.clear()
+    this.wantThumb.clear()
+    this.srcOf.clear()
+    this.fetchQ = []
+    this.bakeQ = []
+    this.plateQ = []
+  }
+
+  private dropAll(): void {
+    this.dropBoxTextures()
+    this.heartOn?.destroy(true)
+    this.heartOff?.destroy(true)
+    this.heartOn = null
+    this.heartOff = null
+  }
+
+  /** Everything that left the page gives its GPU memory back now, rather
+      than waiting for the cache to overflow. */
+  releaseUnreferenced(): void {
+    for (const map of [this.thumbs, this.plates]) {
+      for (const [k, e] of map) {
+        if (e.refs <= 0) {
+          e.tex.destroy(true)
+          map.delete(k)
+        }
+      }
+    }
+  }
+
+  destroy(): void {
+    if (this.destroyed) return
+    this.destroyed = true
+    this.dropAll()
+    try {
+      this.app.destroy(true, { children: true, texture: true })
+    } catch {
+      /* an application that never finished init has nothing to destroy */
+    }
+  }
+}
+
+/* ── per-card handle ───────────────────────────────────────────────────
+   Owns the sprite stack for one card. The DOM never animates: the hit rects
+   stay put and the canvas does the moving. */
+export class CardHandle {
+  container = new Container()
+  box: CardBox
+  private r: GridRenderer
+  private d: Described
+  private thumb: Sprite
+  private plate: Sprite
+  private heart: Sprite | null = null
+  private selection: Sprite | null = null
+  private hover: Sprite | null = null
+  private thumbKey: string | null = null
+  private thumbAcquired = false
+  private plateAcquired = false
+  private frameAcquired = false
+  private dead = false
+  private hovered = false
+  private selected: boolean
+  /* Our own favourite state, never the prop's: Stash's records come out of
+     Apollo's cache and the cache FREEZES them. Writing `o.favorite = next`
+     throws "Cannot assign to read only property", inside a click handler,
+     before the mutation is ever sent - which is inert and silent, and is the
+     bug the performer grid found only when a real click was made. */
+  private fav: boolean
+  private cx: number
+  private cy: number
+
+  constructor(
+    r: GridRenderer,
+    d: Described,
+    box: CardBox,
+    x: number,
+    y: number,
+    selected: boolean,
+    favourite: boolean,
+  ) {
+    this.r = r
+    this.d = d
+    this.box = box
+    this.selected = selected
+    this.fav = favourite
+    this.cx = x + box.cardW / 2
+    this.cy = y + box.cardH / 2
+    this.container.pivot.set(box.cardW / 2, box.cardH / 2)
+    this.container.position.set(this.cx, this.cy)
+
+    const m = measureCard(r.kind, d, box.cardW, box.headerH)
+
+    const frame = new Sprite(r.frameTex(box, m.headerTop, m.headerLeft))
+    this.frameAcquired = true
+    frame.position.set(-FRAME_PAD, -FRAME_PAD)
+    frame.setSize(box.cardW + FRAME_PAD * 2, box.cardH + FRAME_PAD * 2)
+    this.container.addChild(frame)
+
+    this.thumb = new Sprite()
+    this.thumb.visible = false
+    this.thumb.position.set(m.headerLeft, m.headerTop)
+    this.container.addChild(this.thumb)
+
+    this.plate = new Sprite()
+    this.plate.visible = false
+    this.container.addChild(this.plate)
+
+    const hp = heartPlacement(r.kind, box.cardW)
+    if (hp && d.favourite !== null) {
+      const heart = new Sprite(r.heartTex(favourite, hp.size))
+      heart.anchor.set(0.5)
+      heart.position.set(hp.cx, hp.cy)
+      heart.setSize(hp.size + 14, hp.size + 14)
+      /* Refract keeps the heart hidden until the card is hovered, and shows
+         it always once it is set. */
+      heart.visible = favourite
+      this.container.addChild(heart)
+      this.heart = heart
+    }
+
+    this.syncSelection()
+
+    if (d.imageUrl) {
+      this.thumbKey =
+        d.imageUrl + '|' + box.headerW.toFixed(1) + 'x' + box.headerH.toFixed(1)
+      r.requestThumb(d.imageUrl, this.thumbKey, this)
+    }
+    r.requestPlate(this)
+    r.world.addChild(this.container)
+  }
+
+  id(): string {
+    return this.d.id
+  }
+
+  /* The plate is a function of the subject AND of the box it is drawn in, so
+     the key carries both or a zoom change would serve a stale texture out of
+     the cache. */
+  plateKey(): string {
+    return this.d.id + '|' + this.box.cardW.toFixed(2) + 'x' + this.box.cardH.toFixed(2)
+  }
+
+  isDead(): boolean {
+    return this.dead
+  }
+
+  bakeOwnPlate(): Texture {
+    this.plateAcquired = true
+    return this.r.bakePlateFor(this.d, this.box)
+  }
+
+  receiveThumb(tex: Texture): void {
+    if (this.dead) {
+      if (this.thumbKey) this.r.releaseThumb(this.thumbKey)
+      return
+    }
+    this.thumbAcquired = true
+    this.r.thumbsDrawn++
+    this.thumb.texture = tex
+    this.thumb.setSize(this.box.headerW, this.box.headerH)
+    this.thumb.visible = true
+  }
+
+  receivePlate(tex: Texture): void {
+    if (this.dead) {
+      this.r.releasePlate(this.plateKey())
+      return
+    }
+    this.plateAcquired = true
+    this.plate.texture = tex
+    this.plate.setSize(this.box.cardW, this.box.cardH)
+    this.plate.visible = true
+  }
+
+  setFav(on: boolean): void {
+    if (this.dead || !this.heart) return
+    this.fav = on
+    const hp = heartPlacement(this.r.kind, this.box.cardW)!
+    this.heart.texture = this.r.heartTex(on, hp.size)
+    this.heart.visible = on || this.hovered
+  }
+
+  setSelected(on: boolean): void {
+    if (this.dead || this.selected === on) return
+    this.selected = on
+    this.syncSelection()
+  }
+
+  private syncSelection(): void {
+    if (this.selected && !this.selection) {
+      const sp = new Sprite(this.r.selectTex(this.box))
+      sp.setSize(this.box.cardW, this.box.cardH)
+      this.container.addChild(sp)
+      this.selection = sp
+    } else if (!this.selected && this.selection) {
+      this.selection.destroy()
+      this.selection = null
+    }
+  }
+
+  /* Refract's hover does three things and only three (6.1): lift 2px, warm
+     the rim, scale. The DOM card scales 1.04; the canvas does the same, from
+     the card's own centre, so nothing chases anything. */
+  setHover(on: boolean): void {
+    if (this.dead || this.hovered === on) return
+    this.hovered = on
+    if (this.heart) this.heart.visible = this.fav || on
+    if (on) {
+      const tex = this.r.hoverTex(this.box)
+      if (tex && !this.hover) {
+        const sp = new Sprite(tex)
+        sp.setSize(this.box.cardW, this.box.cardH)
+        this.container.addChildAt(sp, this.container.children.length)
+        this.hover = sp
+      }
+      if (!this.r.cfg.reducedMotion) {
+        this.container.scale.set(1.04)
+        this.container.position.set(this.cx, this.cy - 2)
+      }
+      this.container.zIndex = 1
+    } else {
+      this.hover?.destroy()
+      this.hover = null
+      this.container.scale.set(1)
+      this.container.position.set(this.cx, this.cy)
+      this.container.zIndex = 0
+    }
+  }
+
+  destroy(): void {
+    this.dead = true
+    if (this.thumbKey) {
+      if (this.thumbAcquired) this.r.releaseThumb(this.thumbKey)
+      else this.r.cancelThumb(this.thumbKey, this)
+    }
+    if (this.plateAcquired) this.r.releasePlate(this.plateKey())
+    if (this.frameAcquired) this.r.releaseFrame(this.box)
+    this.container.destroy({ children: true })
+  }
+}

@@ -1,0 +1,82 @@
+/* The DOM half of the grids: interaction only.
+
+   Nothing in here paints. Every visible pixel of a card is on the canvas,
+   because a styled DOM layer over a scrolling canvas re-rasterises its
+   filters every frame and that is the whole cost the rebuild exists to
+   remove. What is left is one transparent rect per visible card, plus a
+   favourite button where the type has one, which is also what makes the
+   grids keyboard-reachable and screen-reader-legible. */
+
+/* The root keeps Stash's own `.row justify-content-center` classes so the
+   width, the negative gutter and Refract's mobile grid rule all still apply
+   and the layout maths can read them back. Both layers inside it are
+   absolutely positioned, so the row has no in-flow items and its computed
+   display, gap and padding stay the authentic ones. */
+.refract-eg-root {
+  position: relative;
+  display: block;
+  contain: layout;
+}
+
+/* One viewport-sized surface, moved by a transform once per frame.
+   `contain` is deliberately NOT `paint`: the card's own drop shadow reaches
+   28px past it and the wrapper is grown sideways to let it. */
+.refract-eg-canvas-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.refract-eg-canvas {
+  display: block;
+  pointer-events: none;
+}
+
+.refract-eg-hits {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.refract-eg-hit {
+  position: absolute;
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  text-decoration: none;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 16px;
+}
+
+.refract-eg-hit:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+/* Light mode's ring has to be dark to be visible at all: 6.6's house ring is
+   a contrast affordance, not a colour. */
+body.refract-light .refract-eg-hit:focus-visible {
+  outline-color: rgba(0, 0, 0, 0.7);
+}
+
+.refract-eg-fav {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 50%;
+}
+
+.refract-eg-fav:focus-visible {
+  outline: 2px solid rgba(244, 114, 182, 0.9);
+  outline-offset: 1px;
+}

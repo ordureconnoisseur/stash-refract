@@ -1,0 +1,8 @@
+name: Refract entity grids (dev)
+description: Lane build of the WebGL studio, tag, group, gallery and image card grids. Loads nothing but its own bundle; the theme is installed separately.
+version: 0.1.0
+ui:
+  javascript:
+    - refract-entitygrids.js
+  css:
+    - refract-entitygrids.css
