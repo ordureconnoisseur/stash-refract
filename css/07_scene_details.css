@@ -2797,29 +2797,24 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 /* Counters -> word chips. Still Stash's buttons, still incrementing; the
    word is a pseudo-element so React never sees it. Told apart by the
    inner button's title, because both carry the same class. */
-/* The counts leave the strip.
+/* The counts stay in the strip.
 
-   They were the only text in a row of glyphs and the only readouts among
-   controls, so they broke its rhythm twice over. Two ways out: give them
-   a different display, or take them off the strip. The first does not
-   fit -- as an eyebrow label with a value after it, the pair measured
-   63.9px and 40.3px against a strip that had 41px less room than that,
-   and buying the space meant shrinking the stars and every action glyph
-   past the sizes they were measured into.
+   They were hidden here for a composition reason: the only text in a row
+   of glyphs, and the only readouts among controls. The History tab was
+   given the same numbers and the hide was signed off against 6.6, on the
+   reading that the tab was an equivalent.
 
-   So they go, and 6.6's rule is what makes that safe rather than
-   lossy: nothing Stash could do before may become impossible. The
-   History tab carries both counts in its section headings (Play History
-   5, O History 2), every play and every O with its timestamp, an "Add
-   play" and an "Add O" control, and an operations menu on each. Every
-   capability the two chips carried is there, with the numbers in
-   context instead of stranded in a control row.
+   It was not. The O counter is a one-click control the user reaches for
+   while a scene is open, and the tab is three clicks and a different
+   surface. Reported as a loss (forum 206) and ruled a regression: a
+   control Stash shows by default does not leave the surface because the
+   surface reads better without it. The History badge stays, because it
+   is additive; the buttons come back beside it.
 
-   Hidden, not removed: the buttons stay in the DOM with their handlers
-   (P4), so nothing about Stash's own state changes. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .count-button {
-    display: none !important;
-}
+   They come back as the pill the block at the top of this file already
+   draws for them, with the eye and drop glyphs from the icon set, so
+   they are two more objects in the same row rather than the two word
+   chips that broke it. */
 
 /* Toggles become the minimal icon button 6.5 already defines -- "the
    glyph is the button", and the favourite heart is the example it names.
