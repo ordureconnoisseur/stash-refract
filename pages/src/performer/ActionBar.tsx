@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { stashComponent, warnOnce } from "../plugin-api";
 import {
     canDestroyPerformer,
@@ -21,6 +21,18 @@ import type { PerformerData } from "./types";
    DESIGN_SYSTEM 6.5 permits in a context whose contract is changing
    things, and it goes through a confirmation, which is Stash's own
    AlertModal.
+
+   The row is also this page's extension point for other people's
+   controls. Plugins that add an action to a performer look for
+   `.details-edit`, which is Stash's own class for this row and the
+   first anchor performerSource tries; the owned page renders no
+   `.detail-header`, so that plugin fell through to its last resort and
+   pinned two buttons to the bottom-left corner of the window in a fixed
+   z-1200 box, over the band at 807 and over the mobile dock at 390.
+   The row now ends in a host carrying that class, and the host is
+   `display: contents`, so an injected control becomes a child of the
+   row itself and takes the row's gap, its button recipe and its ground
+   rather than a private box of its own. Empty, it occupies nothing.
 */
 export const ActionBar: React.FC<{
     performer: PerformerData;
@@ -50,6 +62,31 @@ export const ActionBar: React.FC<{
 
     const [destroyPerformer] = usePerformerDestroy();
     const history = useHistory();
+
+    /* Escape closes the confirmation.
+
+       Stash's AlertModal renders `<Modal show={show}>` with no `onHide`,
+       so react-bootstrap has nothing to call and its own keyboard
+       handling cannot fire: measured, the dialog stayed open and only
+       Cancel closed it, while Stash's own performer delete dialog
+       (a different component, which does hook onHide) closes. Escape is
+       the standard way out of a destructive confirmation (6.14, and
+       10.3's "nothing Stash could do before has become impossible"), so
+       the page binds it for as long as the dialog is up and unbinds it
+       the moment the dialog goes. Capture, because the modal is what has
+       focus and the listener has to see the key before anything inside
+       it can swallow it. */
+    useEffect(() => {
+        if (!confirming) return undefined;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== "Escape" && e.key !== "Esc") return;
+            e.preventDefault();
+            e.stopPropagation();
+            setConfirming(false);
+        };
+        document.addEventListener("keydown", onKey, true);
+        return () => document.removeEventListener("keydown", onKey, true);
+    }, [confirming]);
 
     const confirmDelete = useCallback(() => {
         setConfirming(false);
@@ -88,6 +125,13 @@ export const ActionBar: React.FC<{
             <button type="button" className="btn btn-secondary" onClick={onHandOver}>
                 More actions
             </button>
+            {/* The extension point: `details-edit` is the class every
+                plugin that adds an action to a detail page looks for,
+                and this host is where they land. It is empty until one
+                of them fills it, and `display: contents` keeps it
+                weightless until then. Before Delete, so the destructive
+                control stays the row's last word. */}
+            <span className="refract-pr-action-ext details-edit" />
             <button
                 type="button"
                 className="btn refract-pr-delete"

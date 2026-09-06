@@ -5,9 +5,17 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 
    A list of unknown length needs one (DESIGN_SYSTEM 6.4: free user text
    never sets a surface's height). The run is clipped to one chip row and
-   an "all N" control un-clips it. The control only appears when there is
+   a control un-clips it. The control only appears when there is
    something clipped, which is measured rather than guessed from a count:
    six short aliases fit on one row at 1600 and do not at 807.
+
+   Its two labels are a pair, in the same voice and the same grammar:
+   "Show all 6" and "Show fewer". The first build said "all 6" and
+   "fewer", which is a quantity against a comparative and reads as two
+   different controls. It carries `aria-expanded`, because the thing it
+   expands is the row beside it and a reader who cannot see the row has
+   nothing else to go on. Its box takes the 44px floor with every other
+   control on the page below 820 (10.3); it measured 33 x 22 at 390.
 */
 export const AliasChips: React.FC<{ aliases: string[] }> = ({ aliases }) => {
     const [open, setOpen] = useState(false);
@@ -45,8 +53,9 @@ export const AliasChips: React.FC<{ aliases: string[] }> = ({ aliases }) => {
                     type="button"
                     className="refract-pr-alias-more"
                     onClick={() => setOpen(!open)}
+                    aria-expanded={open}
                 >
-                    {open ? "fewer" : "all " + aliases.length}
+                    {open ? "Show fewer" : "Show all " + aliases.length}
                 </button>
             )}
         </div>
