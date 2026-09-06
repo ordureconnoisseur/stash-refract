@@ -14,11 +14,11 @@ theme's, in `css/`.
 | Instances | the two lanes' development fixtures, tag on :9994 and group on :9995, both serving `stash-fork/ui/v2.5/build` |
 | Why not the real Stash | `TagPage` and `GroupPage` are not patch points on v0.31.1, so neither owned page can render there |
 | Build measured | this lane's committed tree copied into each fixture's own `config/plugins/refract/`, with a line appended to that directory's `DEPLOYED_FROM.txt` per deploy |
-| The fixtures' own dev plugins | `refract-tag-dev`, `refract-group-dev` and another lane's `zz-refract-kb-dev` disabled for the whole sweep and re-enabled afterwards |
+| The fixtures' own dev plugins | `refract-tag-dev`, `refract-group-dev` and another lane's `zz-refract-kb-dev` (which loads its own copies of both bundles after the theme's) disabled for the whole sweep and re-enabled afterwards; the third had been removed by its owner by then |
 | Probe | private copy of `probe.js` and `stamped.sh` on port 9253, `PROBE_LANE=taggroup-fixes`. The copy adds one thing: `PROBE_MEDIA_FEATURES`, which passes `Emulation.setEmulatedMedia` features through, so `prefers-reduced-motion` can be emulated |
 | Guard | every run carried the write guard over fetch AND XHR, plus a prescript pinning `refract.ownTagPage` and `refract.ownGroupPage` to "1" through `Storage.prototype` so the boot pull cannot overwrite them |
 | Contrast | sampled from the rendered screenshot: the modal colour of a three-pixel band under each element's top edge across the middle 60 per cent of its width, with the element's own computed colour composited on to it |
-| Afterwards | `{ configuration { ui } }` on both fixtures holds no `refract` key |
+| Afterwards | `{ configuration { ui } }` holds no `refract` key on :9994 and a null one on :9995, which is not where it started; see the last section |
 
 **One thing the rig taught, and it cost two wrong readings.** A contrast
 sampler that takes the modal colour of an element's whole interior reads the
@@ -289,3 +289,54 @@ Before, group 1: 10.08/600, 11.2/500, 11.2/600, 12.25/400, 12.25/600,
 - **An ink token for the artwork scrim.** 3.2 describes `--scrim-rgb` as
   having a never-flipping ink counterpart and no such token exists; the scene
   number writes the literal with the reason beside it. Same lane boundary.
+
+## The sweep, after
+
+Five widths plus 1600, dark and light, on `/tags/3` and `/groups/1`. Twenty
+four runs, every one of them zero horizontal overflow, zero console errors,
+the body class present and the band's left edge at x=27:
+
+| Width | tag band | group band |
+|---|---|---|
+| 1600 | 517.4 | 403.0 (was 458.0) |
+| 1440 | 517.4 | 403.0 |
+| 968 | 573.0 | 550.0 |
+| 807 | 633.2 | 694.2 |
+| 600 | 678.8 | 1003.1 |
+| 390 | 703.9 | 1158.2 |
+
+Node counts are identical between the two modes at every width (tag 1,646 in
+the page and 1,966 in the document at 1600; group 1,618 and 1,929).
+
+The sparse cases: group 2, a name and nothing else, draws a 125px one-column
+band with no empty cover track, 17 own nodes, no errors. Tag 41, one sub-tag
+and nothing at either scope, draws a 172px band, 21 own nodes, no errors.
+
+The flip still works after joining the recipe: Back to Front and back, the
+image src moving front to back and back again, `aria-pressed` following, the
+face 337px tall inside a band the record set, zero errors.
+
+## Three things the fixtures said that the review could not
+
+- **The theme's own group page renders its Scenes tab here.** The review
+  records it as empty (pane height 0, no cards) and says the card-chin
+  comparison could not be made against it. With the switch off on the same
+  fixture it draws all 18 cards, and it takes the same fix: card height 174.2,
+  the title reserving 84px, the number in its pill on the same line. So the
+  collision was on both pages and both are fixed.
+- **The Save exit is proven on the group page and not on the tag page.** With
+  the form dirtied so Stash enables Save, the group page's form closes and the
+  band returns at 53 nodes. On the tag page the mutation is swallowed by the
+  guard, whose stub response is not shaped like a real one, and Stash's page
+  correctly treats that as a failed save and keeps its form open, so the class
+  never leaves and the hand-back correctly does not fire. The signal is the
+  same class on the same `toggleEditing` call for both exits; Cancel proves it
+  on both pages and Save proves it on one.
+- **A preview key was on the group fixture and has been removed.** After this
+  lane's runs `{ configuration { ui } }` on :9995 held
+  `refract: { "refract.ownGroupPage": "1" }`. The tag fixture, measured with
+  the identical guard and prescripts, held no `refract` key at all, and this
+  lane's guard reported every settings write swallowed, so the likely author
+  is another lane whose dev plugin was live on that fixture earlier in the
+  evening. Either way it is cleared: the key now reads null and no preview
+  flag survives on either fixture.
