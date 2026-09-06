@@ -168,7 +168,7 @@ export class GridRenderer {
      geometry probe reading the DOM layer cannot see at all. */
   setScroll(y: number, bleed: number): void {
     this.world.x = bleed
-    this.world.y = -y
+    this.world.y = -y + bleed
   }
 
   createCard(

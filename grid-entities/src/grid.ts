@@ -31,7 +31,18 @@ import { themeSignature, readTheme } from './theme'
    which covers every way page chrome above the grid can change height. */
 
 const BUFFER = 500
-const CANVAS_BLEED = 24
+/* The canvas is grown past the root on all four sides so a card's drop shadow
+   is not clipped square against it. It used to be 24 sideways and nothing at
+   all vertically, against a shadow texture that reaches FRAME_PAD (34) past
+   the card: measured on /studios at 1440 light, the band above the first row
+   read up to 2 grey levels lighter than the DOM's, because the top 5px of
+   that shadow fell outside the canvas. 40 clears the pad on every side.
+
+   Vertically it is a bleed rather than an offset, so the surface still covers
+   the whole viewport when the grid is mounted flush against the top of the
+   page: the wrapper moves up by the bleed AND the canvas grows by twice it,
+   which the scroll-clamp alone would not have done. */
+const CANVAS_BLEED = 40
 
 /* 10.3's floor for a pointer target. Stash's own checkbox is 17.5 square and
    its favourite button 39.2 x 30.5, so both of these improve on what they
@@ -109,7 +120,7 @@ export class GridController {
     await this.renderer.init(
       this.canvasWrap,
       (this.layout?.boxW ?? this.root.clientWidth) + CANVAS_BLEED * 2,
-      this.viewH,
+      this.viewH + CANVAS_BLEED * 2,
       this.cfg,
     )
     if (this.stopped) {
@@ -123,6 +134,7 @@ export class GridController {
     this.publishDiagnostics()
     this.canvasWrap.style.width = (this.layout?.boxW ?? 0) + CANVAS_BLEED * 2 + 'px'
     this.canvasWrap.style.left = -CANVAS_BLEED + 'px'
+    this.canvasWrap.style.top = -CANVAS_BLEED + 'px'
     window.addEventListener('scroll', this.onScroll, { passive: true })
     window.addEventListener('resize', this.onResize)
     this.canvasTop = -1
@@ -212,7 +224,10 @@ export class GridController {
     this.recompute()
     this.canvasWrap.style.width = (this.layout?.boxW ?? 0) + CANVAS_BLEED * 2 + 'px'
     this.viewH = window.innerHeight
-    this.renderer.resizeView((this.layout?.boxW ?? 0) + CANVAS_BLEED * 2, this.viewH)
+    this.renderer.resizeView(
+      (this.layout?.boxW ?? 0) + CANVAS_BLEED * 2,
+      this.viewH + CANVAS_BLEED * 2,
+    )
     /* Every baked texture is box-sized, so a new box means rebaking the lot.
        It is the one genuinely expensive operation here, which is why it is
        on relayout and not on the frame. */
@@ -463,12 +478,29 @@ export class GridController {
         ;(el as HTMLAnchorElement).href = chip.href
         el.addEventListener('click', (e) => {
           const me = e as MouseEvent
+          /* Stash's own chip is a Link inside the Card, so while a selection
+             is running the Card's onClick toggles it instead of following the
+             link. Same here, or a bulk selection would be lost to a stray
+             click on a count. */
+          if (this.cb.isSelecting()) {
+            e.preventDefault()
+            e.stopPropagation()
+            this.cb.select(d.id, !this.selected.has(d.id), me.shiftKey)
+            return
+          }
           if (me.metaKey || me.ctrlKey || me.shiftKey || me.altKey || me.button !== 0) return
           e.preventDefault()
           e.stopPropagation()
           this.cb.route(chip.href!)
         })
       } else {
+        el.addEventListener('click', (e) => {
+          if (!this.cb.isSelecting()) return
+          const me = e as MouseEvent
+          e.preventDefault()
+          e.stopPropagation()
+          this.cb.select(d.id, !this.selected.has(d.id), me.shiftKey)
+        })
         el.setAttribute('aria-label', chip.title)
       }
       el.addEventListener('pointerenter', () => handle.setHover(true))

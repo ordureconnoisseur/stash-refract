@@ -339,13 +339,22 @@ function ratingOf(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
 }
 
+/* A caption row is NOT clamped on the DOM card. Nothing in `08_misc_mid.css`
+   gives `.studio-parent-studios`, `.studio-child-studios`, `.tag-sub-tags` or
+   `.tag-parent-tags` a line clamp: only the tag DESCRIPTION has one. At 1440
+   every one of these fits on a line and the difference never shows, which is
+   why one line looked right; in the mobile grid at 390 the text box is 105px
+   and "Part of Naughty America (Network)" takes two, so the DOM card measured
+   316.09 against the canvas's 302 - one caption line, on the second row of the
+   phone layout. Four is a practical ceiling rather than a clamp the theme
+   has; a name that needs a fifth line is one this reports rather than draws. */
 function caption(prefix: string, link: string): DetailRow {
   return {
     text: prefix + link,
     size: CAPTION_SIZE(),
     line: CAPTION_LINE(),
     marginBottom: 0,
-    maxLines: 1,
+    maxLines: 4,
     linkStart: link ? prefix.length : -1,
   }
 }
