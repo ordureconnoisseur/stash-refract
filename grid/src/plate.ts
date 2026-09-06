@@ -125,23 +125,31 @@ interface Pill {
   empty: boolean
 }
 
+/* What counts as "the performer does not have this", per pill, is refract.js's
+   own rule in the DOM card (buildPerformerStats): rating is real only when
+   above zero, O count and scene count only when non-zero, age whenever Stash
+   printed one. An empty pill draws a "-" and takes the dim `stash-perf-empty`
+   treatment. The scene pill wrote "0" here until 2026-09-06, where the DOM
+   card beside it said "-", and a zero rating drew "0" for the same reason. */
 function pillsFor(p: PlateSubject, cfg: CardConfig): Pill[] {
   const a = age(p.birthdate)
   const o = p.o_counter ?? 0
+  const rating = p.rating100 ?? 0
+  const scenes = p.scene_count ?? 0
   return [
     {
       label: 'Rating',
-      value: p.rating100 != null ? formatRating(p.rating100, cfg.ratingStars) : '-',
+      value: rating > 0 ? formatRating(rating, cfg.ratingStars) : '-',
       icon: 'star',
-      empty: p.rating100 == null,
+      empty: !(rating > 0),
     },
     { label: 'Age', value: a != null ? String(a) : '-', icon: 'cake', empty: a == null },
     { label: 'O Count', value: o ? String(o) : '-', icon: 'drop', empty: !o },
     {
       label: 'Scenes',
-      value: String(p.scene_count ?? 0),
+      value: scenes ? String(scenes) : '-',
       icon: 'play',
-      empty: !p.scene_count,
+      empty: !scenes,
     },
   ]
 }

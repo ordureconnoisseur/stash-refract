@@ -186,6 +186,17 @@ export class GridRenderer {
     this.bakeAll()
   }
 
+  /* The canvas surface is grown sideways so a halo reaching past the row's
+     edge is not clipped square, and the wrapper is pulled left by the same
+     amount. The world has to be pushed back by it, so a sprite placed at the
+     layout's own x lands where the layout says. Without this every card sat
+     one bleed (24px) to the left of its own hit rect, which no numeric check
+     of the hit rects can see because the hit rects were always right. Found
+     by the scene grid lane, fixed here 2026-09-06. */
+  setBleed(x: number): void {
+    this.world.x = x
+  }
+
   setScroll(y: number): void {
     this.world.y = -y
   }
@@ -353,11 +364,15 @@ export class GridRenderer {
     ctx.beginPath()
     ctx.roundRect(0, 0, w, h, RADIUS)
     ctx.clip()
-    /* cover-fit, cropped toward the top, where faces are */
+    /* cover-fit, top-anchored. Stash's own rule on the card image is
+       `object-fit: cover` with `object-position: top`, which is an offset of
+       0, not a nudge. This took 0.3 of the overflow until 2026-09-06, on the
+       reasoning that faces sit near the top; side by side against the DOM
+       card that visibly loses the top of the frame. */
     const iw = img.naturalWidth || 1
     const ih = img.naturalHeight || 1
     const s = Math.max(w / iw, h / ih)
-    ctx.drawImage(img, (w - iw * s) / 2, (h - ih * s) * 0.3, iw * s, ih * s)
+    ctx.drawImage(img, (w - iw * s) / 2, 0, iw * s, ih * s)
     const grad = ctx.createLinearGradient(0, h - GRAD_H, 0, h)
     grad.addColorStop(0, 'rgba(7,9,14,0)')
     grad.addColorStop(0.55, 'rgba(7,9,14,0.28)')
@@ -635,11 +650,32 @@ export class CardHandle {
     }
   }
 
-  /* refract hides the heart on a favourited card (the twinkle ring IS the
-     indicator) and brings it back on hover, so unfavouriting stays possible. */
+  /* Hidden at rest in BOTH states, revealed while the card is hovered, and
+     never beating. Measured off the live playing card on 2026-09-06 rather
+     than read off one stylesheet, because two rules disagree and the later
+     one wins:
+
+       Stash        button.favorite-button.not-favorite.hide-not-favorite
+                    { opacity: 0 }, and .performer-card:hover .not-favorite
+                    { opacity: 1 }
+       03_cards.css .favorite-button.favorite { animation: refractHeartbeat }
+       16_playing   body.refract-perf-layout-card .performer-card
+                    .favorite-button.favorite { opacity: 0 !important;
+                    animation: none !important }, with :hover { opacity: 1
+                    !important }
+
+     16 loads last, carries !important and is gated on exactly the layout
+     this grid draws, so in playing-card mode the twinkle vignette is the
+     favourite indicator and the heart is the unfavourite affordance, which
+     is what its own comment says it is for. Computed opacity on the live
+     card, favourite id 5 and unfavourited id 1691: 0 and 0 at rest, 1 and 1
+     with the card hovered, animationName "none" throughout.
+
+     What was wrong before was the unfavourited half: it drew the heart at
+     rest, where the DOM draws nothing. */
   private syncHeart(): void {
     this.heart.texture = this.fav ? this.r.heartOn : this.r.heartOff
-    this.heart.visible = !this.fav || this.hovered
+    this.heart.visible = this.hovered
   }
 
   /* 6.19: the checkbox is invisible until the card is hovered or checked,
@@ -724,7 +760,10 @@ export class CardHandle {
     if (!this.dead) this.syncHeart()
   }
 
-  /** Per-frame: twinkles, glow breathing, hover boost, bob. */
+  /* Per-frame: twinkles, glow breathing, hover boost, bob. No heartbeat:
+     16_playing_card.css kills `refractHeartbeat` with `animation: none
+     !important` in this layout, measured as animationName "none" on a live
+     favourited card. */
   tick(tSec: number): void {
     if (this.particleLayer) {
       /* refractHeartTwinkle: opacity 0.45*peak to peak, scale 0.82 to 1.12,
