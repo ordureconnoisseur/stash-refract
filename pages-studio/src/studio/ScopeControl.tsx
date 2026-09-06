@@ -27,6 +27,20 @@ import { num } from "./format";
    `!counts.kids || !counts.all`), stated here as a prop rather than
    discovered from the DOM.
 
+   **The Subsidiary Studios tab is the same rule again**, and it took a
+   review to find because the control looked alive: the segment moved and
+   the counts did not. That tab lists the direct children and nothing
+   else. Stash gives it no `#showSubContent` (`Studio.tsx` hands
+   `contentSwitch` to the other five tabs only), and there is no depth to
+   drive instead: the list is built from a `ParentStudiosCriterion`,
+   which is an `ILabeledIdCriterion` and carries no depth, unlike the
+   hierarchical `StudiosCriterion` the content tabs use. So on that tab
+   the question has no answer to switch between, and the honest thing is
+   the theme's: draw nothing. The frequency is the reason it matters,
+   not the severity: 146 of this library's 221 network studios have no
+   own content, so Stash opens them on that tab and the control was dead
+   on first paint.
+
    The state is ours, because on this page there is no Stash control left
    to forward a click to: the theme's proxy exists to avoid owning state
    Stash owns (P4), and here the whole page including the tab panels is
@@ -45,8 +59,11 @@ export const ScopeControl: React.FC<{
     counts: ScopeCounts;
     wide: boolean;
     onChange: (wide: boolean) => void;
-}> = ({ counts, wide, onChange }) => {
-    const drawn = !!counts.children && !!counts.all;
+    /* False on a tab whose list cannot answer the question. The caller
+       owns this because it is the one that knows which tab is open. */
+    actionable: boolean;
+}> = ({ counts, wide, onChange, actionable }) => {
+    const drawn = actionable && !!counts.children && !!counts.all;
 
     /* Stash's own switch stands down only while this control is actually
        up, so any failure here leaves that control on screen rather than

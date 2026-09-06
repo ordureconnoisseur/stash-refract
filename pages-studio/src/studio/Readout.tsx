@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { stashComponent } from "../plugin-api";
 import { endpointBase, endpointHost, num, plain } from "./format";
+import { RouteLink } from "./RouteLink";
 import type { CustomFields as CustomFieldMap, StashId, StudioData } from "./types";
 
 /*
@@ -62,12 +63,12 @@ export function buildTiles(studio: StudioData, wide: boolean): Tile[] {
         push(
             "parent",
             "Part of",
-            <a
+            <RouteLink
                 className="refract-sr-parent-link"
-                href={"/studios/" + studio.parent_studio.id}
+                to={"/studios/" + studio.parent_studio.id}
             >
                 {studio.parent_studio.name}
-            </a>
+            </RouteLink>
         );
     }
 
@@ -110,6 +111,19 @@ export const ReadoutGrid: React.FC<{
     extension?: React.ReactNode;
 }> = ({ studio, wide, extension }) => {
     const tiles = buildTiles(studio, wide);
+    /* `extension` is a React ELEMENT, and an element that renders null is
+       still truthy. So `!extension` was never false and the plate drew
+       itself over zero children: measured on 50 (SG-Video) and 49 (Lez
+       Poo) as a 224 by 2 hairline at the band's content edge, a stray
+       rule a quarter of the way across the band between the stars and
+       whatever came next. 64 of this library's 2,401 studios have neither
+       a parent nor a Stash ID and can reach it.
+
+       The caller now passes nothing when the slot has nothing in it
+       (`extensionHasContent`), so this test is about content rather than
+       about whether a component was constructed. 6.22 rule 1: an empty
+       slot carries information and a placeholder destroys it, and an
+       empty plate is a placeholder for a table that does not exist. */
     if (!tiles.length && !extension) return null;
     /* CSS cannot count children, so the balance is computed here and
        handed over as an attribute the stylesheet reads. */
@@ -221,6 +235,17 @@ export const TagRow: React.FC<{ studio: StudioData }> = ({ studio }) => {
    The slot draws nothing when there is nothing in it. A section header
    over an empty box is a promise the page cannot keep.
 */
+/* Whether the slot would draw anything, asked before it is constructed.
+
+   The plate is drawn for its contents, so the contents have to be
+   countable before the decision. Both halves are the slot's own
+   conditions, in the same order it applies them: Stash's component has to
+   exist, and there has to be at least one field. */
+export function extensionHasContent(customFields?: CustomFieldMap | null): boolean {
+    if (!Object.keys(customFields || {}).length) return false;
+    return !!stashComponent("CustomFields");
+}
+
 export const ExtensionSlot: React.FC<{ customFields?: CustomFieldMap | null }> = ({
     customFields,
 }) => {

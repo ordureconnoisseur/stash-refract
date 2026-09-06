@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { num } from "./format";
+import { RouteLink } from "./RouteLink";
 import { useRankedChildren } from "./useChildCounts";
 import type { StudioData } from "./types";
 
@@ -53,7 +54,11 @@ export const KinGrid: React.FC<{ studio: StudioData }> = ({ studio }) => {
             </div>
             <div className="refract-sr-kin-grid">
                 {shown.map((k) => (
-                    <a className="refract-sr-kin-cell" key={k.id} href={"/studios/" + k.id}>
+                    <RouteLink
+                        className="refract-sr-kin-cell"
+                        key={k.id}
+                        to={"/studios/" + k.id}
+                    >
                         <span className="refract-sr-kin-name">{k.name}</span>
                         {/* Resolving is not absent (6.22 rule 2): the cell
                             keeps its height and simply has no number yet,
@@ -62,7 +67,7 @@ export const KinGrid: React.FC<{ studio: StudioData }> = ({ studio }) => {
                         <span className="refract-sr-kin-count">
                             {k.count === null ? "" : num(k.count)}
                         </span>
-                    </a>
+                    </RouteLink>
                 ))}
             </div>
         </div>

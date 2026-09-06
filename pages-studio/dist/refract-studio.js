@@ -380,6 +380,22 @@
     if (counts.children) return "childstudios";
     return "scenes";
   }
+  let resolved;
+  function routerLink() {
+    if (resolved !== void 0) return resolved;
+    const api = pluginApi();
+    const lib = api && api.libraries && api.libraries.ReactRouterDOM;
+    const link = lib && lib.Link;
+    if (link) resolved = link;
+    return link || null;
+  }
+  const RouteLink = ({ to, className, title, children }) => {
+    const Link = routerLink();
+    if (Link) {
+      return /* @__PURE__ */ R.createElement(Link, { to, className, title }, children);
+    }
+    return /* @__PURE__ */ R.createElement("a", { href: to, className, title }, children);
+  };
   const CACHE = {};
   const apollo = (() => {
     const api = pluginApi();
@@ -450,7 +466,16 @@
         onClick: () => setOpen(!open)
       },
       open ? "Show the top " + CAP : "All " + num(kin.length) + " sites"
-    ) : null), /* @__PURE__ */ R.createElement("div", { className: "refract-sr-kin-grid" }, shown.map((k) => /* @__PURE__ */ R.createElement("a", { className: "refract-sr-kin-cell", key: k.id, href: "/studios/" + k.id }, /* @__PURE__ */ R.createElement("span", { className: "refract-sr-kin-name" }, k.name), /* @__PURE__ */ R.createElement("span", { className: "refract-sr-kin-count" }, k.count === null ? "" : num(k.count))))));
+    ) : null), /* @__PURE__ */ R.createElement("div", { className: "refract-sr-kin-grid" }, shown.map((k) => /* @__PURE__ */ R.createElement(
+      RouteLink,
+      {
+        className: "refract-sr-kin-cell",
+        key: k.id,
+        to: "/studios/" + k.id
+      },
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sr-kin-name" }, k.name),
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sr-kin-count" }, k.count === null ? "" : num(k.count))
+    ))));
   };
   function stashIdList(ids) {
     return /* @__PURE__ */ R.createElement("ul", { className: "refract-sr-sid-list" }, ids.map((s) => /* @__PURE__ */ R.createElement("li", { key: s.endpoint + s.stash_id }, /* @__PURE__ */ R.createElement(
@@ -477,10 +502,10 @@
         "parent",
         "Part of",
         /* @__PURE__ */ R.createElement(
-          "a",
+          RouteLink,
           {
             className: "refract-sr-parent-link",
-            href: "/studios/" + studio.parent_studio.id
+            to: "/studios/" + studio.parent_studio.id
           },
           studio.parent_studio.name
         )
@@ -525,6 +550,10 @@
     if (!TagLink || !tags.length) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-tags" }, /* @__PURE__ */ R.createElement("span", { className: "refract-sr-tile-label" }, "Tags"), /* @__PURE__ */ R.createElement("div", { className: "refract-sr-tag-list" }, tags.map((tag) => /* @__PURE__ */ R.createElement(TagLink, { key: tag.id, tag, linkType: "studio" }))));
   };
+  function extensionHasContent(customFields) {
+    if (!Object.keys(customFields || {}).length) return false;
+    return !!stashComponent("CustomFields");
+  }
   const ExtensionSlot = ({
     customFields
   }) => {
@@ -545,8 +574,8 @@
     if (!island) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-extension" }, island);
   };
-  const ScopeControl = ({ counts, wide, onChange }) => {
-    const drawn = !!counts.children && !!counts.all;
+  const ScopeControl = ({ counts, wide, onChange, actionable }) => {
+    const drawn = actionable && !!counts.children && !!counts.all;
     useEffect(() => {
       if (!drawn) return void 0;
       try {
@@ -764,10 +793,11 @@
         }
         try {
           const el = document.querySelector(SWITCH);
-          if (el && el.checked !== v) el.click();
+          if (!el) return;
+          if (el.checked !== v) el.click();
+          setLocal(v);
         } catch (e) {
         }
-        setLocal(v);
       },
       [ownTabs]
     );
@@ -909,19 +939,34 @@
       },
       [studio]
     );
+    const activeTab = useMemo(() => {
+      if (tabKey && tabKey !== "default" && VALID_TABS.indexOf(tabKey) >= 0) {
+        return tabKey;
+      }
+      const pick = (own, all) => (scope.wide ? all != null ? all : own : own) || 0;
+      return defaultTab({
+        scenes: pick(studio.scene_count, studio.scene_count_all),
+        galleries: pick(studio.gallery_count, studio.gallery_count_all),
+        images: pick(studio.image_count, studio.image_count_all),
+        performers: pick(studio.performer_count, studio.performer_count_all),
+        groups: pick(studio.group_count, studio.group_count_all),
+        children: scopeCounts.children
+      });
+    }, [tabKey, studio, scope.wide, scopeCounts.children]);
     return /* @__PURE__ */ R.createElement("div", { id: rootId, className: "refract-sr" }, /* @__PURE__ */ R.createElement(Band, { studio }, /* @__PURE__ */ R.createElement(AliasChips, { aliases: studio.aliases }), /* @__PURE__ */ R.createElement(QualityGroup, { studio }), /* @__PURE__ */ R.createElement(
       ScopeControl,
       {
         counts: scopeCounts,
         wide: scope.wide,
-        onChange: scope.setWide
+        onChange: scope.setWide,
+        actionable: activeTab !== "childstudios"
       }
     ), /* @__PURE__ */ R.createElement(
       ReadoutGrid,
       {
         studio,
         wide: scope.wide,
-        extension: /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: studio.custom_fields })
+        extension: extensionHasContent(studio.custom_fields) ? /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: studio.custom_fields }) : null
       }
     ), /* @__PURE__ */ R.createElement(DetailsRow, { details: studio.details }), /* @__PURE__ */ R.createElement(TagRow, { studio }), /* @__PURE__ */ R.createElement(KinGrid, { studio }), /* @__PURE__ */ R.createElement(ActionBar, { studio, onEdit })), ownTabs ? /* @__PURE__ */ R.createElement(
       StudioTabs,

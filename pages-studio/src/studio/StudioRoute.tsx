@@ -2,10 +2,19 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActionBar, QualityGroup } from "./ActionBar";
 import { Band } from "./Band";
 import { KinGrid } from "./KinGrid";
-import { AliasChips, DetailsRow, ExtensionSlot, ReadoutGrid, TagRow } from "./Readout";
+import {
+    AliasChips,
+    DetailsRow,
+    ExtensionSlot,
+    ReadoutGrid,
+    TagRow,
+    extensionHasContent,
+} from "./Readout";
 import { ScopeControl } from "./ScopeControl";
 import { StudioTabs } from "./StudioTabs";
 import { useScope } from "./useScope";
+import { defaultTab } from "./format";
+import { VALID_TABS } from "./types";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
 import { ownStudioPageEnabled } from "../settings";
@@ -210,6 +219,39 @@ const StudioView: React.FC<{
         [studio]
     );
 
+    /*
+       Which tab is open, resolved the way Stash resolves it, because the
+       scope control cannot act on one of them.
+
+       The Subsidiary Studios list is direct children and nothing else, on
+       both hosts: Stash gives that tab no `#showSubContent` to forward a
+       click to, and the criterion behind the list carries no depth to set
+       instead. So the control is not drawn there (ScopeControl has the
+       argument and useScope has the second guard).
+
+       The URL names the tab, and where it does not, Stash's own
+       `useTabKey` replaces it with the resolved default on its first
+       effect. Computing the same default here rather than waiting for
+       that replace is what keeps the band from drawing a control for one
+       frame and taking it away in the next, on exactly the studios that
+       land on that tab.
+    */
+    const activeTab = useMemo(() => {
+        if (tabKey && tabKey !== "default" && VALID_TABS.indexOf(tabKey) >= 0) {
+            return tabKey;
+        }
+        const pick = (own?: number | null, all?: number | null) =>
+            (scope.wide ? all ?? own : own) || 0;
+        return defaultTab({
+            scenes: pick(studio.scene_count, studio.scene_count_all),
+            galleries: pick(studio.gallery_count, studio.gallery_count_all),
+            images: pick(studio.image_count, studio.image_count_all),
+            performers: pick(studio.performer_count, studio.performer_count_all),
+            groups: pick(studio.group_count, studio.group_count_all),
+            children: scopeCounts.children,
+        });
+    }, [tabKey, studio, scope.wide, scopeCounts.children]);
+
     return (
         <div id={rootId} className="refract-sr">
             {/* The order is the theme's page, read top to bottom, so the
@@ -226,11 +268,16 @@ const StudioView: React.FC<{
                     counts={scopeCounts}
                     wide={scope.wide}
                     onChange={scope.setWide}
+                    actionable={activeTab !== "childstudios"}
                 />
                 <ReadoutGrid
                     studio={studio}
                     wide={scope.wide}
-                    extension={<ExtensionSlot customFields={studio.custom_fields} />}
+                    extension={
+                        extensionHasContent(studio.custom_fields) ? (
+                            <ExtensionSlot customFields={studio.custom_fields} />
+                        ) : null
+                    }
                 />
                 <DetailsRow details={studio.details} />
                 <TagRow studio={studio} />

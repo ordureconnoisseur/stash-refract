@@ -34,7 +34,7 @@ longer applies.
 
 ## F1. The switch is inert on every released Stash
 
-`3f0f0f0` (see below for the real hash)
+`3f2fdc5`
 
 **The ruling.** The details-panel door is a legitimate component
 override, not a development detour, and it becomes the shipping mount
@@ -100,3 +100,97 @@ body.refract-owned-studio   false
 console                     no [refract-studio] line at all
 errors                      0
 ```
+
+---
+
+## F2. The scope control on the Subsidiary Studios tab
+
+**Cause, confirmed in Stash's source rather than inferred.**
+`Studio.tsx` builds `contentSwitch` once and hands it to five of the six
+tabs; the `childstudios` tab gets `<StudioChildrenPanel>` and no switch.
+`StudioChildrenPanel` builds its list from a `ParentStudiosCriterion`,
+which extends `ILabeledIdCriterion`, not the hierarchical
+`IHierarchicalLabeledIdCriterion` the content tabs' `StudiosCriterion`
+extends, so **there is no depth to drive instead**: the subsidiaries list
+is direct children and cannot be anything else. The reviewer's first
+option is not available, so the second one is the fix.
+
+**What changed.** Two guards, in the two places a control can fail:
+
+1. `ScopeControl` takes `actionable` and draws nothing when it is false.
+   `StudioView` resolves the active tab the way Stash resolves it (the
+   URL segment, and where there is none, `defaultTab` over the same
+   counts `populatedDefaultTab` uses) so the answer is right on the first
+   frame rather than after Stash's `useTabKey` replaces the URL. Studios
+   that land on that tab are exactly the ones where a one-frame control
+   would be worst.
+2. `useScope.setWide` no longer calls `setLocal` unless there was
+   something to forward the click to. It used to click Stash's input if
+   the element existed and then set local state either way, which is how
+   the segment moved with nothing behind it (P8).
+
+**Measured**, 1600x1000 dark, switch on, guard on.
+
+| Page | `.refract-sr-scope` | `#showSubContent` | body `refract-sr-has-scope` |
+|---|---|---|---|
+| `/studios/464` (lands on scenes) | 1 | present | true |
+| `/studios/464/childstudios` | 0 | absent | false |
+| `/studios/458` (lands on childstudios) | 0 | absent | false |
+
+The control's presence now matches Stash's switch exactly, which is the
+test that it can act. The theme's page draws none on that tab either, so
+the regression is closed rather than traded.
+
+The working case is unchanged, re-measured on 464's Scenes tab because
+the `setWide` change touches it: clicking "With all 21 sites" moves
+`aria-pressed` to the second segment, `data-scope` to `all`, Stash's
+switch to checked, the tab counts from Scenes 12 / Performers 6 to Scenes
+980 / Performers 214 and the pane from 12 cards to 40. Clicking back
+restores all five. Zero errors on both legs.
+
+---
+
+## F3. Network cells and "Part of" were full document reloads
+
+`pages-studio/src/studio/RouteLink.tsx`, the component the group and
+scene lanes already wrote, with one difference: the library is resolved
+on first use rather than at module scope, because this bundle's
+`register()` polls for `PluginApi` and so admits it can be absent when
+the file is evaluated. A module-level read one tick early would pin the
+anchor fallback for the session. Only a hit is cached.
+
+**Measured** on 464 and 756, 1600x1000 dark. A marker is written to
+`window` and to `sessionStorage` before the click; a document navigation
+loses the `window` copy and keeps the other.
+
+| Click | href | before | after | window marker |
+|---|---|---|---|---|
+| first network cell, 464 | `/studios/4` | `/studios/464/scenes` | `/studios/4/scenes` | survived |
+| "Part of", 756 | `/studios/470` | `/studios/756/scenes` | `/studios/470/childstudios` | survived |
+
+Both landed inside the router: one `.refract-sr` after,
+`body.refract-owned-studio` still set, zero errors. The Stash ID pill
+stays a plain anchor, correctly: it is an external link with
+`target="_blank"`.
+
+---
+
+## F5. The empty read-out plate
+
+`extension` is a React ELEMENT, and an element that renders null is still
+truthy, so `if (!tiles.length && !extension) return null` could never
+fire: the plate drew itself over zero children. The caller now passes
+`null` when the slot has nothing in it, through a predicate that applies
+the slot's own two conditions before the element is constructed.
+
+**Measured**, 1600x1000 dark, switch on:
+
+| Studio | `.refract-sr-grid` | children | box |
+|---|---|---|---|
+| 49 Lez Poo | 0 | - | - |
+| 50 SG-Video | 0 | - | - |
+| 347 OnlyFans | 1 | 1 | 45.5, 153.3, 224, 55.2 |
+| 1839 lilijunex | 1 | 2 | 45.5, 236.2, 1509, 56.5 |
+
+The hairline the review measured at `[45.5, 153.3, 224, 2]` on 50 is
+gone, and the populated cases are untouched.

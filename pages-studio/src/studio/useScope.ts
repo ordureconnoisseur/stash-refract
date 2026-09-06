@@ -100,6 +100,26 @@ export function useScope(ownTabs: boolean, ui: UiConfig): Scope {
         return () => document.removeEventListener("change", onChange, true);
     }, [ownTabs]);
 
+    /*
+       No forward, no state change.
+
+       This used to click Stash's input IF the element was there and then
+       call `setLocal(v)` either way, so on a tab that renders no
+       `#showSubContent` the segment moved, `aria-pressed` moved, and
+       nothing else did: the control reported a change it had not made.
+       Measured on the Subsidiary Studios tab, where Stash renders the
+       switch for five of its six tabs and not for that one (`Studio.tsx`
+       hands `contentSwitch` to every tab except `childstudios`), which is
+       146 of this library's 221 network studios on first paint because
+       that is the tab Stash opens them on.
+
+       So the local state follows the forward rather than leading it. On
+       this host the value is Stash's; if it cannot be handed over, it has
+       not changed. The control is also not drawn there at all
+       (`ScopeControl`), and this is the second of the two guards: the
+       render decides what a user can ask for, this decides what an ask
+       does.
+    */
     const setWide = useCallback(
         (v: boolean) => {
             if (ownTabs) {
@@ -111,11 +131,12 @@ export function useScope(ownTabs: boolean, ui: UiConfig): Scope {
                 /* The click goes to Stash's own input. It is never moved
                    and never mirrored: whatever Stash does with the state
                    is what the lists show. */
-                if (el && el.checked !== v) el.click();
+                if (!el) return;
+                if (el.checked !== v) el.click();
+                setLocal(v);
             } catch {
                 /* ignore */
             }
-            setLocal(v);
         },
         [ownTabs]
     );
