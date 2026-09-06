@@ -1505,9 +1505,42 @@ body.stash-liquid-glass h3 {
     font-weight: 600;
 }
 
+/* The theme's base link ink, and 3.1 rule 4 in one line: this was a
+   literal white and it never got a light counterpart, so in light mode
+   every plain link that had no more specific rule of its own rendered
+   white on white. Sampled in rendered pixels at 1.02:1 on the studio
+   card caption ("Part of DDF Network" showed as "Part of") and 1.01:1
+   on the scene-marker card title. Two of those cards measured a ground
+   SHARE of 1.00, which is to say the glyphs did not exist on screen.
+
+   The token is byte-identical in dark -- --fg-rgb is 255, 255, 255
+   there -- so this changes light only, and it flips for free on any
+   dark island that re-points --fg-rgb.
+
+   Enumerated before it was flipped, because a global ink rule cannot be
+   changed on the strength of the two pages that showed the fault. Every
+   element in light mode taking its colour from THIS rule, across twelve
+   routes: 31 studio-card caption links, 24 marker-card titles, and 4
+   scene-card studio overlays. Only the overlays sit on artwork, and the
+   tell is the one 3.1 rule 4 names -- they are the only ones carrying a
+   text-shadow -- so they keep the light ink below. */
 body.stash-liquid-glass a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link) {
-    color: rgba(255, 255, 255, 0.85);
+    color: rgba(var(--fg-rgb), 0.85);
     text-decoration: none;
+}
+/* Artwork is not a mode ground (3.1 rule 4). This link sits on a scene
+   thumbnail, which does not change with the colour scheme, so its ink
+   stays light in both modes and keeps the shadow that makes it legible
+   over a picture. Deliberately NOT on --fg-rgb.
+
+   The :not() chain is repeated rather than trimmed, and it is the whole
+   reason this rule works. Each :not() takes its argument's specificity,
+   so the rule above is FIVE classes; the readable short form of this
+   carve-out is three and loses to it. Measured: the first attempt left
+   the overlay black on a light thumbnail at 1.17:1, and it looked like
+   a correct exception in the source. */
+body.stash-liquid-glass .scene-card .studio-overlay a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link) {
+    color: rgba(255, 255, 255, 0.85);
 }
 body.stash-liquid-glass a:not(.btn):not(.nav-link):not(.dropdown-item):hover {
     color: var(--accent);
