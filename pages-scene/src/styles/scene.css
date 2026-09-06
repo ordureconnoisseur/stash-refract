@@ -105,6 +105,23 @@
     line-height: inherit;
 }
 
+/* The hook the theme's marker injector reads, kept out of sight and out
+   of the layout. Not `display: none`: the injector reads `textContent`,
+   which survives either way, but a zero box is the honest statement that
+   this carries no visual weight, and a removed box could not be measured
+   to prove it carries none. */
+.refract-sp .refract-sp-hook {
+    border: 0;
+    clip-path: inset(50%);
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+}
+
 /* The specification line: a date and what the file is. Secondary text,
    so it sits at the 3:1 floor rather than the 4.5:1 one, and each part
    is omitted rather than drawn empty when the file has no such fact. */
@@ -151,6 +168,38 @@
     margin-top: auto;
 }
 
+/* The pin only holds while there is something to pin against. Measured
+   on 17783 it was opening 445px of empty panel between the record and
+   the credit row, and on a fully sparse scene 616px, with nothing to say
+   the lower island was a foot. Dropped, the content runs together and
+   the empty space is one contiguous run at the bottom, which reads as
+   "that is all there is" rather than as a layout fault (6.22 rule 1).
+   The condition is measured in the component, because no selector can
+   ask how much slack a flex column has. */
+.refract-sp .refract-sp-details.is-loose .refract-sp-credit-slot {
+    margin-top: 0;
+}
+
+/* The invitation, for a scene with no description, no tags, no
+   performers and no custom fields: 14,509 of them on this instance. One
+   line saying what would fill the tab and the action that does it, in
+   the panel's own quiet register rather than as a call to action (P3).
+   The action is named for the tab it opens, so the word the user reads
+   here is the word they land on (6.21). */
+.refract-sp .refract-sp-invite {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-sm);
+}
+
+.refract-sp .refract-sp-invite p {
+    color: rgba(var(--fg-rgb), 0.62);
+    font-size: var(--fs-md);
+    line-height: 1.55;
+    margin: 0;
+    max-width: 64ch;
+}
+
 /* Section labels. The count sits with the label rather than in the
    content, so a section says how much it holds before it is read. */
 .refract-sp .refract-sp-label {
@@ -182,18 +231,55 @@
 .refract-sp .refract-sp-more {
     background: none;
     border: 0;
+    border-radius: var(--radius-sm);
     color: var(--accent-ink);
     cursor: pointer;
     font-size: var(--fs-sm);
     font-weight: 600;
-    padding: 0;
+    /* The plate the hover paints, reserved at rest. The padding and the
+       margin cancel, so the INK sits where it always did and the plate
+       bleeds 6px each side into the panel's own inset; measured, every
+       landmark is unmoved. */
+    margin: -2px -6px;
+    padding: 2px 6px;
     text-align: left;
-    transition: color var(--dur-fast) ease;
+    transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease,
+        color var(--dur-fast) ease;
     width: fit-content;
 }
 
+/* Hovered and unhovered measured IDENTICAL on every property: colour,
+   decoration, background, opacity and border. The rule was
+   `color: var(--accent-bright)` over `color: var(--accent-ink)`, and
+   `--accent-ink` IS `--accent-bright` in dark (01_tokens:254), so the
+   one property it changed could not change. In light it would have
+   moved the wrong way, from the darkened ink to the pale shade that
+   3.1 rule 5 reserves for fills.
+
+   The hover now speaks the panel's own language rather than a colour
+   nudge: the same accent-tint fill and accent-glow rim the tag chip
+   takes, as an inset shadow so the box does not move, plus the ink
+   lifting to the high-key text shade in dark. Three properties, none of
+   which can resolve to what it already was. */
 .refract-sp .refract-sp-more:hover {
-    color: var(--accent-bright);
+    background: var(--accent-tint);
+    box-shadow: inset 0 0 0 1px var(--accent-glow);
+    /* Restated rather than left to the resting rule: in light the ink is
+       already the darkest readable shade of the accent and there is
+       nowhere for it to go, so the fill and the rim carry the state and
+       the ink holds still. Saying so explicitly also stops any rule that
+       pegs a hovered control to `--accent-bright` from pulling it to the
+       pale shade. */
+    color: var(--accent-ink);
+}
+
+/* 3.1 rule 4: the ink move is real in dark and wrong in light, so it
+   takes a partner rule in dark's scope rather than a compromise value.
+   `--accent-light` is high-key TEXT in dark and a pale FILL tint in
+   light, which is exactly the token the disclosures were already caught
+   misusing once. */
+body.stash-liquid-glass:not(.refract-light) .refract-sp .refract-sp-more:hover {
+    color: var(--accent-light);
 }
 
 /* ── Description ─────────────────────────────────────────────────── */
@@ -363,8 +449,23 @@
 
 .refract-sp .refract-sp-cards {
     display: grid;
-    gap: var(--gap-md);
+    gap: var(--gap-lg);
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+/* A card in a grid takes its track (6.1). Stash sizes `.performer-card`
+   to a flat 280px for its own grids, which is 120px wider than the two
+   tracks this 328px column can hold: measured on 103836, card one ran
+   from x 39.5 to x 327.5 and card two started at x 211, so they
+   overlapped by 116.5px and card two ran to x 491 against a panel right
+   edge of 405. The theme's patched panel does not have the fault because
+   its own count-keyed rules hand the card `width: 100%` inside a two-up
+   grid; ours had no such rule and Stash's width was the only one on the
+   element. Same three declarations, unscoped from the count. */
+.refract-sp .refract-sp-cards > .performer-card {
+    max-width: none;
+    min-width: 0;
+    width: 100%;
 }
 
 /* ── The record ──────────────────────────────────────────────────── */

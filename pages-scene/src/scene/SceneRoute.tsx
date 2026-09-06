@@ -61,14 +61,22 @@ export const OWNED_BODY_CLASS = "refract-owned-scene";
    the page back and fires the key Stash binds to that tab.
 
    `stash` is the door for the one control this Stash cannot lend us:
-   `SceneMergeModal` only became a `PatchComponent` after v0.31.1, so on
-   the running server the merge dialog is unreachable from a plugin.
-   Rather than reimplement a dialog that changed by 39 lines between two
-   tags, Merge hands the page back in VIEW mode, where Stash's own
-   operations menu carries it. Where the registry does have the modal,
-   the menu opens it in place and this door is never used.
+   `SceneMergeModal` only became a `PatchComponent` after v0.31.1, and it
+   is not in `loadableComponents` there either (both checked live on the
+   running server: 69 registered components, no name matching /erge/, 35
+   loadables, none of them a merge dialog). So the merge dialog is
+   genuinely unreachable from a plugin on this Stash. Rather than
+   reimplement a dialog that changed by 39 lines between two tags, Merge
+   hands the page back and then opens Stash's own Merge, in the same
+   gesture: the hand-over carries an INTENT, and an effect completes it
+   once Stash's panel has mounted. One click, one dialog, which is what
+   the user asked for. Where the registry does have the modal, the menu
+   opens it in place and no hand-over happens at all.
 */
 type Mode = "view" | "edit" | "stash";
+
+/* What the hand-over was for, so it can be finished on the other side. */
+export type HandOverIntent = "merge" | undefined;
 
 export interface RouteProps extends ScenePageProps {
     /* Stash's own ScenePage. Rendered as an ELEMENT, never called
@@ -128,6 +136,7 @@ function useCapability(): boolean {
 export const SceneRoute: React.FC<RouteProps> = (props) => {
     const { next: Next, scene, ...rest } = props;
     const [mode, setMode] = useState<Mode>("view");
+    const [intent, setIntent] = useState<HandOverIntent>(undefined);
     const [handedBack, setHandedBack] = useState(false);
 
     /* The flag is read on every render, so the switch takes effect on
@@ -165,8 +174,73 @@ export const SceneRoute: React.FC<RouteProps> = (props) => {
         }
     }, [mode]);
 
+    /*
+       Finish what the hand-over was for.
+
+       Stash's own operations menu is a Bootstrap dropdown that only
+       renders its items while it is open, so the item cannot be clicked
+       until the toggle has been. Both clicks are real clicks on Stash's
+       own controls, which keeps every one of Stash's own handlers in
+       charge of what happens next; nothing here reimplements the dialog
+       or the mutation.
+
+       The item is found by POSITION rather than by text, and that is
+       the deliberate choice: Stash's menu order is fixed at both tags
+       (rescan with files, generate, two thumbnail items, submit with a
+       Stash-box, merge, delete), so Merge is always the last item but
+       one, and position is the one handle that survives a translated
+       install. The English label is checked as a sanity test only, and a
+       mismatch is logged rather than acted on.
+    */
+    useEffect(() => {
+        if (mode !== "stash" || intent !== "merge") return undefined;
+        let tries = 0;
+        const t = window.setInterval(() => {
+            tries += 1;
+            if (tries > 60) {
+                window.clearInterval(t);
+                warnOnce("handed the page back for Merge but never found Stash's menu");
+                setIntent(undefined);
+                return;
+            }
+            const toggle = document.querySelector(
+                "#operation-menu"
+            ) as HTMLElement | null;
+            if (!toggle) return;
+            if (toggle.getAttribute("aria-expanded") !== "true") {
+                toggle.click();
+                return;
+            }
+            const menu = toggle.parentElement;
+            const items = menu
+                ? (Array.prototype.slice.call(
+                      menu.querySelectorAll(".dropdown-item")
+                  ) as HTMLElement[])
+                : [];
+            if (items.length < 2) return;
+            const item = items[items.length - 2];
+            window.clearInterval(t);
+            setIntent(undefined);
+            if (!item) {
+                warnOnce("Stash's operations menu carried no Merge item");
+                return;
+            }
+            if (!/^merge/i.test((item.textContent || "").trim())) {
+                warnOnce(
+                    "Stash's second-from-last menu item does not read Merge: " +
+                        (item.textContent || "")
+                );
+            }
+            item.click();
+        }, 50);
+        return () => window.clearInterval(t);
+    }, [mode, intent]);
+
     const startEdit = useCallback(() => setMode("edit"), []);
-    const handOver = useCallback(() => setMode("stash"), []);
+    const handOver = useCallback((why?: HandOverIntent) => {
+        setIntent(why);
+        setMode("stash");
+    }, []);
 
     const fallback = <Next scene={scene} {...rest} />;
 
@@ -184,7 +258,10 @@ export const SceneRoute: React.FC<RouteProps> = (props) => {
     );
 };
 
-type ViewProps = ScenePageProps & { onEdit: () => void; onHandOver: () => void };
+type ViewProps = ScenePageProps & {
+    onEdit: () => void;
+    onHandOver: (why?: HandOverIntent) => void;
+};
 
 /*
    The panel.
