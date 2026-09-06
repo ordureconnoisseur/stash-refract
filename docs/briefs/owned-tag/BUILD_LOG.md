@@ -409,12 +409,33 @@ percent on the sparse tag, and that is the `:has()` load going away:
 the owned page matches none of them. Plus one fewer round trip on every
 tag opened, and a page whose default scope is not empty.
 
-### The controls that write, exercised without writing
+### The controls, exercised without writing
 
-The guard counts and refuses every tag mutation, and after the sweep
-`{ configuration { ui } }` on both servers carries neither this lane's
-key nor any other lane's preview key. Nothing was written at any point in
-this lane. The real library's tags were read only.
+The guard counts and refuses every tag mutation, so every control on the
+page could be clicked on a real tag without touching the database.
+
+| Control | Result |
+|---|---|
+| Favourite | one `tagUpdate` attempted and refused |
+| Auto tag | one `metadataAutoTag` attempted and refused |
+| Delete | Stash's `AlertModal` opens; Cancel closes it; nothing confirmed |
+| More actions | hands back in VIEW mode: body class dropped, our page unmounted, Stash's row showing Edit, Auto tag, **Merge...** and Delete, `.detail-header.edit` absent |
+| Edit | hands back and fires the key Stash binds: `.detail-header.edit` with 11 inputs, the theme's own edit restyle applied, body class dropped |
+
+Zero console errors on every path. Set image is inside Stash's edit form
+rather than its action row on a tag page, so it is reached through Edit,
+which is where it was reached from before.
+
+After the sweep, `{ configuration { ui } }` on both servers carries
+neither this lane's key nor any other lane's preview key. Nothing was
+written at any point in this lane. The real library's tags were read
+only.
+
+### The switch
+
+Measured on the settings page: `#plugin-refract-own-tag-page` renders
+"Owned tag page (preview)" immediately after the owned performer page
+switch, with its own control and no console errors.
 
 ---
 
@@ -443,8 +464,9 @@ the theme's page measures identical landmarks and zero errors.
    still costs what it costs. It exists so the design could be looked at
    and so the user can try it; it is deleted when the override point
    arrives.
-3. **Merge and Set image go through More actions**, one click further away
-   than they were, as on the performer page.
+3. **Merge goes through More actions**, one click further away than it
+   was, as on the performer page. Set image is inside Stash's edit form on
+   a tag page, so Edit reaches it exactly as before.
 4. **The tag chips restate the recipe** rather than joining
    `10_pills_badges.css`'s `:is()` list. Every number is that file's and
    they measure identically today; joining the list is the overseer's call

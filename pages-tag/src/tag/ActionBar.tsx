@@ -8,10 +8,11 @@ import type { TagData } from "./types";
 
    Edit is a door to Stash's own form (the hand-over is in TagRoute).
    Auto tag and Delete are Stash's own mutations, reached through
-   StashService so the cache stays honest. Merge and Set image are not
-   owned and are reachable through Stash's page in view mode, which is
-   where they were reached from before: P6 says reachable beats visible,
-   and one click is not lost access.
+   StashService so the cache stays honest. Merge is not owned and is
+   reachable through Stash's page in view mode, which is where it was
+   reached from before: P6 says reachable beats visible, and one click is
+   not lost access. Set image lives inside Stash's edit form on a tag
+   page rather than in its action row, so Edit reaches it unchanged.
 
    Delete wears the quiet danger recipe and sits inline, which 6.5
    permits in a context whose contract is changing things, and it goes
@@ -76,10 +77,12 @@ export const ActionBar: React.FC<{
             >
                 Auto tag
             </button>
-            {/* Merge and Set image are Stash's, they live in its own action
-                row, and nothing may become unreachable. This is the door to
-                that row: it hands the page back in VIEW mode, where both are
-                one click away, rather than reimplementing two dialogs. */}
+            {/* Merge is Stash's, it lives in its own action row, and
+                nothing may become unreachable. This is the door to that row:
+                it hands the page back in VIEW mode, where Merge is one click
+                away, rather than reimplementing its dialog. Measured: the
+                row that appears carries Edit, Auto tag, Merge... and Delete,
+                with the edit form closed. */}
             <button type="button" className="btn btn-secondary" onClick={onHandOver}>
                 More actions
             </button>
