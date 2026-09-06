@@ -2448,6 +2448,31 @@ body.stash-liquid-glass .custom-switch .custom-control-input:checked ~ .custom-c
         0 0 0 1px rgba(255, 255, 255, 0.35) inset !important;
 }
 
+/* Focus, on the thing you can see.
+
+   Bootstrap draws this switch as the label's ::before (the track) and
+   ::after (the knob) and puts the real checkbox behind the page:
+   position: absolute, opacity: 0, z-index: -1, a 14 x 17.5 box sitting
+   47px from the switch. 09's house ring selects `input:focus-visible`, so
+   it was being painted, correctly, on an invisible element in the wrong
+   place. Measured across the sixteen switches in the settings panel with
+   the keyboard genuinely used: `:focus-visible` matched, the input's
+   computed outline read `rgb(192,132,252) solid 2px`, and a 190 x 74
+   region around the focused switch held 0 accent pixels out of 14,060.
+   The ring moves to the track, which is the control a person sees.
+
+   `outline`, not 6.6's box-shadow ring: the track's own box-shadow
+   carries three bevel layers under !important and a ring cannot share
+   that declaration without restating them. `:focus-visible`, so it
+   answers the keyboard and never a mouse click, which is what every other
+   control in 09 does. The input keeps its own ring, harmlessly: at
+   opacity 0 it reaches no pixels either way. Light mode's partner is in
+   14, beside 09's. */
+body.stash-liquid-glass .custom-switch .custom-control-input:focus-visible ~ .custom-control-label::before {
+    outline: 2px solid var(--accent-bright) !important;
+    outline-offset: 2px !important;
+}
+
 body.stash-liquid-glass .form-switch .form-check-input {
     width: 3.05rem !important;
     height: 1.78rem !important;
