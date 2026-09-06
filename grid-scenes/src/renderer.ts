@@ -2,13 +2,20 @@ import { Application, Container, Graphics, Rectangle, Sprite, Texture } from 'pi
 import {
   AVATAR,
   AVATAR_PAD,
+  CHECK_SIZE,
+  CHECK_TEX_OFFSET,
+  CHECK_X,
+  CHECK_Y,
   MAX_AVATARS,
   RADIUS,
   avatarSlotX,
   bakeAvatar,
+  bakeCheckbox,
   bakePlate,
   bakeStudio,
+  bakeTwinkleHearts,
   bakeStudioText,
+  isFavouriteSubject,
   plateGeometry,
   readRem,
   type PlateSubject,
@@ -105,6 +112,12 @@ export class GridRenderer {
   private tierFrame = new Map<string, Texture>()
   private selectFrame!: Texture
   private hoverFrame!: Texture
+  private checkOn!: Texture
+  private checkOff!: Texture
+  private twinkleTex: Texture[] = []
+  /* Whether a selection is running. 6.19: while one is, every card's
+     checkbox is drawn, not only the hovered card's. */
+  selecting = false
 
   private images = new Map<string, ImageEntry>()
   private plates = new Map<string, ImageEntry>()
@@ -123,6 +136,14 @@ export class GridRenderer {
   cardW = 0
   cardH = 0
   private destroyed = false
+  /* Lite mode renders on demand instead of every frame (section 5: lite is
+     the theme on a machine that cannot composite, and a permanently running
+     render loop is the one thing such a machine cannot afford). The counter
+     is frames-still-to-draw rather than a boolean, because a change made
+     during a render has to survive into the next one. */
+  private dirty = 0
+  private bleedY = 0
+  private scrollY = 0
 
   async init(
     canvasParent: HTMLElement,
@@ -212,12 +233,47 @@ export class GridRenderer {
      layout's own x lands where the layout says. Without this every card sits
      one bleed to the left of its own hit rect, which no numeric check of the
      hit rects can see. */
-  setBleed(x: number): void {
+  setBleed(x: number, y: number): void {
     this.world.x = x
+    this.bleedY = y
+    this.world.y = y - this.scrollY
+    this.markDirty()
   }
 
   setScroll(y: number): void {
-    this.world.y = -y
+    this.scrollY = y
+    this.world.y = this.bleedY - y
+    this.markDirty()
+  }
+
+  /* Something on the canvas changed and it has to be drawn again. Free
+     outside lite, where Pixi's own ticker draws every frame anyway. */
+  markDirty(): void {
+    this.dirty = 2
+  }
+
+  setSelecting(on: boolean): void {
+    this.selecting = on
+  }
+
+  /* Outside lite the application ticker renders every frame, which is what
+     the tier animations need. In lite there is nothing animating (glow,
+     sheen, sparkles, ring and float are all off), so the ticker is stopped
+     and `pump` draws only when something has actually changed. Measured
+     before this: 14.71 mean channel change per second between two frames of
+     a still lite page, against the DOM grid's 0.00. */
+  private applyTickerMode(): void {
+    if (this.destroyed) return
+    try {
+      if (this.cfg.lite) {
+        this.app.ticker.stop()
+        this.markDirty()
+      } else if (!this.app.ticker.started) {
+        this.app.ticker.start()
+      }
+    } catch {
+      /* an application that never finished init has no ticker */
+    }
   }
 
   createCard(p: CardSubject, x: number, y: number, selected: boolean): CardHandle {
@@ -276,6 +332,14 @@ export class GridRenderer {
      frame rather than per scroll event. */
   pump(): void {
     if (this.destroyed) return
+    if (this.cfg.lite && this.dirty > 0) {
+      this.dirty--
+      try {
+        this.app.render()
+      } catch {
+        /* a destroyed renderer has nothing to draw */
+      }
+    }
 
     while (this.inflight < FETCH_MAX && this.fetchQ.length) {
       const key = this.fetchQ.shift()!
@@ -391,10 +455,12 @@ export class GridRenderer {
     return a
   }
 
-  plainTex(kind: 'base' | 'frame' | 'select' | 'hover'): Texture {
+  plainTex(kind: 'base' | 'frame' | 'select' | 'hover' | 'checkOn' | 'checkOff'): Texture {
     if (kind === 'base') return this.plainBase
     if (kind === 'select') return this.selectFrame
     if (kind === 'hover') return this.hoverFrame
+    if (kind === 'checkOn') return this.checkOn
+    if (kind === 'checkOff') return this.checkOff
     return this.plainFrame
   }
 
@@ -430,7 +496,10 @@ export class GridRenderer {
     this.plainFrame = bakePlainFrame(w, h)
     this.selectFrame = bakeSelectFrame(w, h, this.accent, this.accentBright)
     this.hoverFrame = bakeHoverFrame(w, h, this.accentBright)
+    this.checkOn = bakeCheckbox(true, this.accent, this.accentBright)
+    this.checkOff = bakeCheckbox(false, this.accent, this.accentBright)
     this.sparkleTex = bakeSparkles(w - 2, h - 2)
+    this.twinkleTex = bakeTwinkleHearts()
     if (this.cfg.tiers) {
       for (const t of ALL_TIERS) {
         if (!this.cfg.lite) this.glowTex.set(t.name, bakeGlow(t, w, h))
@@ -444,6 +513,12 @@ export class GridRenderer {
        as the cards grow. */
     const f = w / 273
     this.cacheMax = Math.max(48, Math.min(150, Math.round(150 / (f * f))))
+    this.applyTickerMode()
+    this.markDirty()
+  }
+
+  twinkles(): Texture[] {
+    return this.twinkleTex
   }
 
   private dropStatics(): void {
@@ -453,10 +528,14 @@ export class GridRenderer {
     }
     for (const a of this.ringPhases.values()) for (const t of a) t.destroy(true)
     this.ringPhases.clear()
+    for (const t of this.twinkleTex) t.destroy(true)
+    this.twinkleTex = []
     this.plainBase?.destroy(true)
     this.plainFrame?.destroy(true)
     this.selectFrame?.destroy(true)
     this.hoverFrame?.destroy(true)
+    this.checkOn?.destroy(true)
+    this.checkOff?.destroy(true)
     this.sparkleTex?.destroy(true)
   }
 
@@ -535,6 +614,9 @@ export class CardHandle {
   private sparkle: Sprite | null = null
   private ring: Sprite | null = null
   private ringTex: Texture[] | null = null
+  private check: Sprite
+  private hearts: Container | null = null
+  private heartParts: { sp: Sprite; size: number; peak: number; dur: number; delay: number }[] = []
   private acquired = new Set<string>()
   private plateAcquired = false
   private dead = false
@@ -625,6 +707,11 @@ export class CardHandle {
       this.container.addChild(layer)
     }
 
+    /* The favourite vignette, above the cover and below the chin's plate,
+       which is where refract.js's own layer sits: `z-index: 8` over the
+       thumbnail, under the card's own text. */
+    if (isFavouriteSubject(p)) this.buildHearts()
+
     this.plate = new Sprite()
     this.plate.visible = false
     this.container.addChild(this.plate)
@@ -693,6 +780,16 @@ export class CardHandle {
       }
     }
 
+    /* 6.19's checkbox, topmost, invisible until the card is hovered or a
+       selection is running. Its hit target is a real button in the card's
+       host, at these same coordinates. */
+    const check = new Sprite(selected ? r.plainTex('checkOn') : r.plainTex('checkOff'))
+    check.position.set(CHECK_X - CHECK_TEX_OFFSET, CHECK_Y - CHECK_TEX_OFFSET)
+    check.setSize(CHECK_SIZE + CHECK_TEX_OFFSET * 2, CHECK_SIZE + CHECK_TEX_OFFSET * 2)
+    check.visible = selected || r.selecting
+    this.container.addChild(check)
+    this.check = check
+
     this.syncSelection()
 
     const cover = p.paths?.screenshot
@@ -700,6 +797,63 @@ export class CardHandle {
     r.requestPlate(this)
 
     r.world.addChild(this.container)
+    r.markDirty()
+  }
+
+  /* The favourite vignette, porting refractBuildHearts(): 28 hearts crowding
+     the card's edges around a central void, bigger and brighter at the rim,
+     each pulsing on its own staggered cycle. The scene's favourite state is a
+     tag the Advanced Rating plugin owns and refract.js reads, and it is
+     already in the `scenes` prop, so nothing is fetched.
+
+     Sprites only, so a frame is alpha and transform writes. Lite and reduced
+     motion keep the ring and stop it moving, at the peak opacity the DOM
+     writes inline, which is exactly what 03_cards.css does for both. */
+  private buildHearts(): void {
+    const r = this.r
+    const tex = r.twinkles()
+    if (!tex.length) return
+    const layer = new Container()
+    const mask = new Graphics().roundRect(1, 1, this.w - 2, this.h - 2, RADIUS).fill(0xffffff)
+    layer.addChild(mask)
+    layer.mask = mask
+    const COUNT = 28
+    const BAND = 0.3
+    let placed = 0
+    let guard = 0
+    while (placed < COUNT && guard < COUNT * 50) {
+      guard++
+      const x = Math.random()
+      const y = Math.random()
+      const edge = Math.min(x, 1 - x, y, 1 - y)
+      const t = edge / BAND
+      if (t >= 1) continue /* the central void */
+      if (Math.random() > Math.pow(1 - t, 1.7)) continue /* vignette falloff */
+      const depth = 1 - t
+      /* The DOM's glyph list is four filled hearts to one outline, so the
+         outline variant (every odd texture) comes up one time in five. */
+      const hue = (Math.random() * 3) | 0
+      const outline = Math.random() < 0.2
+      const sp = new Sprite(tex[hue * 2 + (outline ? 1 : 0)])
+      sp.anchor.set(0.5)
+      sp.position.set(x * this.w, y * this.h)
+      sp.rotation = ((Math.random() * 46 - 23) * Math.PI) / 180
+      const size = 9 + depth * 16
+      const peak = 0.4 + depth * 0.55
+      sp.setSize(size, size)
+      sp.alpha = peak
+      layer.addChild(sp)
+      this.heartParts.push({
+        sp,
+        size,
+        peak,
+        dur: 2.4 + Math.random() * 2.8,
+        delay: Math.random() * 3.5,
+      })
+      placed++
+    }
+    this.container.addChild(layer)
+    this.hearts = layer
   }
 
   pid(): string {
@@ -721,7 +875,15 @@ export class CardHandle {
      it is drawn, so the key carries both or a settings change would serve a
      stale texture out of the cache. */
   plateKey(): string {
-    return this.p.id + '|' + (this.tier ? this.tier.name : '-')
+    /* The O COUNT is baked into the plate, so it belongs in the key. Without
+       it a click on the O pill unmounted the card, remounted it with the new
+       count, and was handed back the plate baked with the old one: the label
+       said 10 and the drawn pill said 9, through a full virtualisation round
+       trip. A readout that reports the wrong number is worse than one that is
+       not drawn (6.5). */
+    return (
+      this.p.id + '|' + (this.tier ? this.tier.name : '-') + '|' + String(this.p.o_counter ?? 0)
+    )
   }
 
   isDead(): boolean {
@@ -744,6 +906,7 @@ export class CardHandle {
       return
     }
     this.acquired.add(key)
+    this.r.markDirty()
     if (key.startsWith('cover|')) {
       this.cover.texture = tex
       this.cover.setSize(this.w - 2, this.h - 2)
@@ -781,17 +944,32 @@ export class CardHandle {
     this.plate.texture = tex
     this.plate.setSize(this.w, this.h)
     this.plate.visible = true
+    this.r.markDirty()
   }
 
   setSelected(on: boolean): void {
     if (this.dead || this.selected === on) return
     this.selected = on
     this.syncSelection()
+    this.refreshCheck()
+    this.r.markDirty()
   }
 
   /* 6.19: the checkbox is invisible until the card is hovered or checked, and
      checked fills accent. On the canvas that is a rim plus a mark, because
      the control itself is the DOM hit rect. */
+  /* Re-read the checkbox's two questions: is this card checked, and is a
+     selection running at all. Called on both. */
+  refreshCheck(): void {
+    if (this.dead) return
+    this.check.texture = this.selected
+      ? this.r.plainTex('checkOn')
+      : this.r.plainTex('checkOff')
+    this.check.setSize(CHECK_SIZE + CHECK_TEX_OFFSET * 2, CHECK_SIZE + CHECK_TEX_OFFSET * 2)
+    this.check.visible = this.selected || this.hovered || this.r.selecting
+    this.r.markDirty()
+  }
+
   private syncSelection(): void {
     if (this.selected && !this.selection) {
       const sp = new Sprite(this.r.plainTex('select'))
@@ -819,13 +997,26 @@ export class CardHandle {
       this.hoverRim = null
     }
     if (!this.tier?.float) this.container.position.set(this.cx, this.cy + (on ? -2 : 0))
+    this.refreshCheck()
+    this.r.markDirty()
   }
 
   /** Per-frame: breathing, sheen, sparkles, ring rotation, float. */
   tick(tSec: number): void {
+    const reduced = this.r.cfg.reducedMotion || this.r.cfg.lite
+    if (this.hearts && !reduced) {
+      /* refractHeartTwinkle: opacity 0.45*peak to peak, scale 0.82 to 1.12,
+         ease-in-out, per-heart duration and stagger. */
+      for (const pt of this.heartParts) {
+        const ph = ((tSec + pt.delay) % pt.dur) / pt.dur
+        const wave = 0.5 - 0.5 * Math.cos(TAU * ph)
+        pt.sp.alpha = pt.peak * (0.45 + 0.55 * wave)
+        const s = pt.size * (0.82 + 0.3 * wave)
+        pt.sp.setSize(s, s)
+      }
+    }
     const tier = this.tier
     if (!tier) return
-    const reduced = this.r.cfg.reducedMotion
     if (this.glow) {
       /* refractCardBreathe runs its alphas from 0.7 to 1.0 and back. The
          texture is baked at the 50% peak, so the pulse is one alpha write. */
@@ -885,6 +1076,7 @@ export class CardHandle {
 
   destroy(): void {
     this.dead = true
+    this.r.markDirty()
     for (const key of this.acquired) this.r.releaseImage(key)
     /* anything still queued no longer has a taker */
     for (const key of pendingKeys(this.p)) {
@@ -952,41 +1144,65 @@ function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: n
 function bakeGlow(tier: Tier, w: number, h: number): Texture {
   const P = GLOW_PAD
   const [cv, ctx] = makeCanvas(w + P * 2, h + P * 2, GLOW_R2)
-  ctx.globalCompositeOperation = 'lighter'
 
-  const pass = (color: string, blur: number, width: number, alpha: number): void => {
+  /* ONE box-shadow layer: the border box grown by `spread`, blurred by
+     `blur`, in `color` at `alpha`.
+
+     CSS casts the shadow of the whole card SILHOUETTE and clips it to
+     outside the border box. The first cut of this bake stroked a 3px ring
+     instead, and a thin ring casts a far weaker shadow than a filled shape
+     does: measured against the DOM on a page of Perfect cards, the canvas
+     halo was 1.57x dimmer at 32px out rising to 2.22x at 11px, with a chroma
+     of 2.9 against the DOM's 9.3. Filling the shape and punching the card
+     out afterwards is what CSS actually paints.
+
+     The layers are painted OUTERMOST FIRST and composited normally, which is
+     also what CSS does: a box-shadow list is painted back to front, each
+     layer over the one behind it. Adding them with `lighter` over-counts
+     wherever two layers overlap, and overlapping is the whole shape of a
+     halo. */
+  const layer = (color: string, blur: number, spread: number, alpha: number): void => {
     ctx.save()
     ctx.globalAlpha = alpha
-    ctx.strokeStyle = color
-    ctx.lineWidth = width
     ctx.shadowColor = color
     ctx.shadowBlur = blur
-    rr(ctx, P, P, w, h, RADIUS)
-    ctx.stroke()
+    ctx.fillStyle = color
+    rr(ctx, P - spread, P - spread, w + spread * 2, h + spread * 2, RADIUS + spread)
+    ctx.fill()
     ctx.restore()
   }
 
   if (tier.rainbow) {
-    pass(rgba(tier.rainbow[2], 1), 180, 4, 0.5)
-    pass(rgba(tier.rainbow[1], 1), 80, 4, 0.68)
-    pass(rgba(tier.rainbow[0], 1), 36, 3, 1)
-    pass('rgba(255,255,255,1)', 14, 3, 1)
-    pass(rgba(tier.bright, 1), 0, 5, 1)
-    pass('rgba(255,255,255,1)', 0, 2, 1)
+    /* refractCardBreathePerfect at 50%. */
+    layer(rgba(tier.rainbow[2], 1), 180, 0, 0.5)
+    layer(rgba(tier.rainbow[1], 1), 80, 0, 0.68)
+    layer(rgba(tier.rainbow[0], 1), 36, 0, 1)
+    layer('rgba(255,255,255,1)', 14, 0, 1)
+    layer(rgba(tier.bright, 1), 0, 2.5, 1)
+    layer('rgba(255,255,255,1)', 0, 1, 1)
   } else if (tier.color2 && tier.color3) {
-    pass(rgba(tier.color3, 1), 90, 3, 0.6)
-    pass(rgba(tier.color2, 1), 40, 3, 0.85)
-    pass(rgba(tier.color, 1), 16, 3, 1)
-    pass(rgba(tier.color, 1), 0, 5, 1)
-    pass('rgba(255,255,255,1)', 0, 2, 1)
+    /* refractCardBreatheLegendary at 50%. */
+    layer(rgba(tier.color3, 1), 180, 0, 0.35)
+    layer(rgba(tier.color3, 1), 90, 0, 0.6)
+    layer(rgba(tier.color2, 1), 40, 0, 0.85)
+    layer(rgba(tier.color, 1), 16, 0, 1)
+    layer(rgba(tier.color, 1), 0, 2.5, 1)
+    layer('rgba(255,255,255,1)', 0, 1, 1)
   } else {
-    pass(rgba(tier.color, 1), 130, 3, 0.32)
-    pass(rgba(tier.color, 1), 60, 3, 0.55)
-    pass(rgba(tier.color, 1), 26, 3, 0.9)
-    pass(rgba(tier.bright, 1), 12, 3, 1)
-    pass(rgba(tier.bright, 1), 0, 5, 1)
-    pass('rgba(255,255,255,1)', 0, 2, 1)
+    /* refractCardBreathe at 50%. */
+    layer(rgba(tier.color, 1), 130, 0, 0.32)
+    layer(rgba(tier.color, 1), 60, 0, 0.55)
+    layer(rgba(tier.color, 1), 26, 0, 0.9)
+    layer(rgba(tier.bright, 1), 12, 0, 1)
+    layer(rgba(tier.bright, 1), 0, 2.5, 1)
+    layer('rgba(255,255,255,1)', 0, 1, 1)
   }
+
+  /* An outer box-shadow is never painted under the border box. */
+  ctx.globalCompositeOperation = 'destination-out'
+  rr(ctx, P, P, w, h, RADIUS)
+  ctx.fillStyle = '#000'
+  ctx.fill()
   return Texture.from(cv)
 }
 
@@ -1053,10 +1269,10 @@ function bakeTierFrame(tier: Tier, w: number, h: number): Texture {
   return Texture.from(cv)
 }
 
-/* 6.19 selection state. The DOM draws a checkbox filled with the accent; here
-   the accent rim IS the state, because the control is the hit rect and a
-   canvas checkbox would be a picture of a control. The mark is drawn where
-   the DOM checkbox sits, top-left at 15, 17.8. */
+/* 6.19 selection state: the accent rim around the whole card. The CHECKBOX
+   itself is a separate sprite (`bakeCheckbox`) drawn where the DOM's control
+   sits, so it can be shown on hover in the unchecked state as the DOM's is,
+   and so a real button can sit over it. */
 function bakeSelectFrame(w: number, h: number, accent: RGB, bright: RGB): Texture {
   const [cv, ctx] = makeCanvas(w, h)
   ctx.save()
@@ -1066,23 +1282,6 @@ function bakeSelectFrame(w: number, h: number, accent: RGB, bright: RGB): Textur
   ctx.shadowBlur = 18
   rr(ctx, 1.5, 1.5, w - 3, h - 3, RADIUS)
   ctx.stroke()
-  ctx.stroke()
-  ctx.restore()
-  const cx = 15 + 8.75
-  const cy = 17.8 + 8.75
-  ctx.save()
-  ctx.beginPath()
-  ctx.arc(cx, cy, 10, 0, TAU)
-  ctx.fillStyle = rgba(accent, 0.92)
-  ctx.fill()
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)'
-  ctx.lineWidth = 2.2
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.beginPath()
-  ctx.moveTo(cx - 4.5, cy)
-  ctx.lineTo(cx - 1.3, cy + 3.6)
-  ctx.lineTo(cx + 5, cy - 3.6)
   ctx.stroke()
   ctx.restore()
   return Texture.from(cv)

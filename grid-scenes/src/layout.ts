@@ -45,7 +45,16 @@ export function cardHeightFor(cardW: number): number {
 
 export function calculateCardWidth(containerWidth: number, preferredWidth: number): number {
   const maxUsableWidth = containerWidth - CONTAINER_PADDING
-  const maxElementsOnRow = Math.ceil(maxUsableWidth / preferredWidth)
+  /* Stash's own arithmetic, with one guard Stash does not need and this does.
+     A grid mounted inside a TAB PANEL is measured while the panel is still
+     zero-width, and then `maxUsableWidth` is negative: `Math.ceil(-29 / 280)`
+     is -0, the division by it is -Infinity, and every number derived from the
+     card width is non-finite from there on. The first thing that touches one
+     is a canvas gradient, which throws
+     `createRadialGradient ... the provided double value is non-finite` and
+     takes the mount down. Seen on a performer's Scenes tab and on a studio's
+     Performers and Subsidiary Studios tabs. */
+  const maxElementsOnRow = Math.max(1, Math.ceil(maxUsableWidth / preferredWidth))
   return maxUsableWidth / maxElementsOnRow - CARD_MARGIN
 }
 
@@ -103,7 +112,7 @@ export function computeLayout(root: HTMLElement, count: number, zoomIndex: numbe
     const cols = Math.max(1, gridCols(cs))
     const gapX = numeric(cs.columnGap)
     const gapY = numeric(cs.rowGap) || gapX
-    const cardW = (contentW - gapX * (cols - 1)) / cols
+    const cardW = Math.max(1, (contentW - gapX * (cols - 1)) / cols)
     const cardH = cardHeightFor(cardW)
     const rows = Math.max(1, Math.ceil(count / cols))
     return {
@@ -123,8 +132,22 @@ export function computeLayout(root: HTMLElement, count: number, zoomIndex: numbe
 
   const zi = zoomIndex >= 0 && zoomIndex < ZOOM_WIDTHS.length ? zoomIndex : 1
   const preferred = ZOOM_WIDTHS[zi]
-  const cols = Math.max(1, Math.ceil((contentW - CONTAINER_PADDING) / preferred))
-  const cardW = calculateCardWidth(contentW, preferred)
+/* A row that has not been laid out yet is not a row one card wide.
+
+   A grid mounted inside a TAB PANEL is measured while the panel is still
+   display:none or zero-width, so `contentW` is 1 and every size derived from
+   it is degenerate: a negative card width, a negative card height, and the
+   first canvas gradient built from one throws
+   `createRadialGradient ... the provided double value is non-finite`, which
+   takes the whole mount down. Measured on a performer's Scenes tab and on a
+   studio's Performers and Subsidiary Studios tabs.
+
+   Treating an unmeasurable row as one card wide keeps every number finite and
+   the textures the right size; the ResizeObserver relayouts the moment the
+   panel gets its width. */
+  const usable = Math.max(preferred + CONTAINER_PADDING, contentW)
+  const cols = Math.max(1, Math.ceil((usable - CONTAINER_PADDING) / preferred))
+  const cardW = Math.max(1, calculateCardWidth(usable, preferred))
   const cardH = cardHeightFor(cardW)
   const pitchX = cardW + CARD_MARGIN
   const pitchY = cardH + CARD_MARGIN
