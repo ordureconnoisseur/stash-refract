@@ -101,6 +101,7 @@ export class GridController {
     }
     this.renderer.onFlagReady = this.onFlagReady
     this.ready = true
+    this.publishDiagnostics()
     this.canvasWrap.style.width = this.layout.boxW + CANVAS_BLEED * 2 + 'px'
     this.canvasWrap.style.left = -CANVAS_BLEED + 'px'
     window.addEventListener('scroll', this.onScroll, { passive: true })
@@ -358,8 +359,36 @@ export class GridController {
     return { handle, hit, fav, index: i }
   }
 
+  /* A small, stable read-out for the measuring harness. There is nothing to
+     inspect in a canvas: without this, "is lite mode actually off" and "did
+     the zoom relayout happen" are unanswerable from a probe, and section
+     10.1's rule is that an unmeasurable claim is an unproven one. */
+  private publishDiagnostics(): void {
+    const w = window as unknown as { __refractGrid?: unknown }
+    const self = this
+    w.__refractGrid = {
+      get cardW() { return self.layout?.cardW ?? null },
+      get cardH() { return self.layout?.cardH ?? null },
+      get cols() { return self.layout?.cols ?? null },
+      get mode() { return self.layout?.mode ?? null },
+      get totalH() { return self.layout?.totalH ?? null },
+      get liveCards() { return self.live.size },
+      get zoomIndex() { return self.zoomIndex },
+      get config() { return self.cfg },
+      get signature() { return self.cfgSig },
+      get canvasTop() { return self.canvasTop },
+      get glowing() { return self.renderer.glowCount() },
+      get thumbsDrawn() { return self.renderer.thumbsDrawn },
+    }
+  }
+
   stop(): void {
     this.stopped = true
+    try {
+      delete (window as unknown as { __refractGrid?: unknown }).__refractGrid
+    } catch {
+      /* ignore */
+    }
     if (this.raf) window.cancelAnimationFrame(this.raf)
     window.clearTimeout(this.scrollIdle)
     window.clearTimeout(this.flagTimer)

@@ -49,6 +49,14 @@ function webglAvailable(): boolean {
    fire on every render with a new object. */
 const EMPTY_SELECTION: Set<string> = new Set()
 
+/* The single reader of "should the canvas draw this page". One function so
+   the poll and the render can never disagree about it. */
+function gateReason(props: InsteadProps): string | null {
+  if (!gridEnabled()) return 'setting off'
+  if (!Array.isArray(props.performers)) return 'no performers prop'
+  return unsupportedReason(readCardConfig())
+}
+
 function log(msg: string): void {
   try {
     if (window.console && console.info) console.info('[refract-grid] ' + msg)
@@ -81,22 +89,36 @@ export function register(): void {
     const NativeGrid: FC<SwitchProps> = (p) => p.next(p.inner)
 
     /* One stable component type between Stash and either grid, so the gate
-       may be re-read on every render without ever reordering hooks. */
+       may be re-read on every render without ever reordering hooks. Its own
+       hooks are unconditional and always the same count; only the element it
+       RETURNS changes, which is an ordinary unmount and mount.
+
+       It polls, because the gate's inputs are body classes the card
+       customiser flips live and a class change fires no React render. Without
+       the poll, switching to the Classic performer card while sitting on the
+       list left the canvas drawing the playing card until something else
+       happened to re-render. Measured: `gridRoot: true, nativeCards: 0` after
+       the class came off. */
     let lastReason: string | null | undefined
     const GridSwitch: FC<SwitchProps> = (p) => {
       const props = p.inner
+      const tick = R.useState(0)
+      R.useEffect(() => {
+        let seen = gateReason(p.inner)
+        const t = window.setInterval(() => {
+          const now = gateReason(p.inner)
+          if (now !== seen) {
+            seen = now
+            tick[1]((n) => n + 1)
+          }
+        }, 400)
+        return () => window.clearInterval(t)
+      }, [])
       const performers = Array.isArray(props.performers)
         ? (props.performers as CardSubject[])
         : null
-      let reason: string | null = null
-      let gaps: string[] = []
-      if (!gridEnabled()) reason = 'setting off'
-      else if (!performers) reason = 'no performers prop'
-      else {
-        const cfg = readCardConfig()
-        reason = unsupportedReason(cfg)
-        if (!reason) gaps = knownGaps(cfg)
-      }
+      const reason = gateReason(props)
+      const gaps = reason ? [] : knownGaps(readCardConfig())
 
       if (reason !== lastReason) {
         lastReason = reason

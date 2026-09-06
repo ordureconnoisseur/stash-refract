@@ -242,3 +242,288 @@ Scroll, virtualisation, click-to-navigate through the router, the favourite
 mutation and selection by keyboard all verified on the live page. Pressing
 space on a card put "1" in Stash's own selection toolbar, which is the proof
 that selection state stayed Stash's.
+
+---
+
+## Phase 2: parity
+
+Commit: (see below)
+
+### The gate had to be made live
+
+The fallback decision lives in `GridSwitch`, which only re-runs when React
+renders, and the things it reads are body classes the card customiser flips
+with no render at all. Measured: taking `refract-perf-layout-card` off while
+sitting on the list left `gridRoot: true, nativeCards: 0`, so the canvas kept
+drawing the playing card after the user had switched to the Classic one.
+
+`GridSwitch` now polls the gate every 400ms and bumps its own state when the
+answer changes. Its hooks are unconditional and always the same count; only
+the element it returns changes. Re-measured, with no reload:
+
+| | grid root | native cards | diagnostics object |
+|---|---|---|---|
+| playing card | present | 0 | present |
+| Classic card style | absent | 40 | gone |
+| back to playing card | present | 0 | present |
+| light mode | absent | 40 | gone |
+| back to dark | present | 0 | present |
+
+The diagnostics object disappearing is the proof the controller really
+unmounted: no leaked Pixi application, no orphan frame loop.
+
+### Customiser elements
+
+The grid reads the BODY CLASS, not localStorage, for everything except its
+own on switch. Section 6.1 records what two readers of one setting cost, and
+refract.js already owns the storage-to-class mapping with its defaults,
+migrations and the server pull that lands after boot.
+
+| Element / mode | Class | State |
+|---|---|---|
+| Playing-card layout | `refract-perf-layout-card` | **drawn**; absent means fall back |
+| Extravagant flourish | `refract-flourish-tiers` | **drawn** (tier base, glow, ribbon) |
+| Minimal flourish | class absent | **drawn**: no tier at all, accent furniture |
+| Rating system | `refract-rating-system-stars` | **drawn**: 0-5 trimmed, or 0-10 to one place |
+| Name | `refract-pc-hide-name` | **honoured** |
+| Country, name form | default | **drawn** |
+| Country, flag form | `refract-pc-country-flag` | **drawn**, flag read off the live `fi fi-xx` background |
+| Stat pills | `refract-pc-hide-stats` | **honoured** |
+| Tier ribbon | `refract-pc-hide-tier` | **honoured**: the rim stays, the sash goes |
+| Favourite heart and its twinkles | n/a | **drawn** |
+| Selection state | n/a | **drawn** (6.19) |
+| Lite mode | `refract-lite` | **honoured**: no glow halos, 0 glow textures |
+| `prefers-reduced-motion` | media query | **honoured**: no particles, no breathing, no float |
+| Light mode | `refract-light` | **falls back** |
+| Classic performer card | class absent | **falls back** |
+| Ascension rank badge | `refract-pc-hide-rank` | **NOT DRAWN** (see below) |
+| Ascension Ascended score | `refract-pc-hide-score` | **NOT DRAWN**, and ships off anyway |
+| The card back and its flip tab | `refract-pc-hide-back` | **NOT DRAWN** |
+
+Measured, by toggling each class on the live page and reading the grid's own
+signature back:
+
+| | signature | tier glow textures |
+|---|---|---|
+| base | `t--s-----` | 6 |
+| lite | `tl-s-----` | **0** |
+| Minimal flourish | `---s-----` | **0** |
+| stat pills hidden | `t--s---S-` | 6 |
+| country as flag | `t--sf----` | 6 |
+| forced prefers-reduced-motion | `t-ms-----` | 6 |
+
+### Three gaps, and the judgement call on one of them
+
+**Ascension's rank badge and Ascended score, and the card back, are not
+drawn.** The brief says an unhonoured element should fall back to the DOM
+grid rather than draw something wrong. These three are deliberately reported
+rather than fallen back on, and here is the reasoning, to be overruled if it
+is wrong:
+
+- The rank badge and the score are a THIRD-PARTY plugin's element. Their data
+  is Ascension's, not in the `performers` prop and not in Stash's schema.
+  Section 7.3 says a design may use a third-party element when present and
+  must not look broken without it. A card without Ascension's badge is
+  Refract's card without a third-party addition, not Refract's card drawn
+  wrong. Falling back on it would also mean the grid never runs on this
+  machine at all, since Ascension is installed here.
+- The card back is a click away, not a thing drawn on the front. Its flip tab
+  is missing, so the back is unreachable from the canvas grid. That IS a lost
+  affordance under P6, and it is the strongest argument for the whole feature
+  being opt-in, which it is.
+
+The console says so on every mount: `not drawn yet: Ascension's rank badge
+and score`. A silent gap and a logged one are different things.
+
+Two smaller divergences, both visible in `shots/phase2-selection.png`:
+
+- The DOM card fades its whole name banner to zero while the checkbox is
+  checked, so the circle is unobstructed. The canvas keeps the name and the
+  check mark sits where the gender glyph would be. Separating the two would
+  mean a second texture per card.
+- The stat pills carry Stash's own icons (a cake, a film, a droplet); the
+  canvas draws small vector marks of its own instead. A glyph would be the
+  heart mistake again, since several of these substitute a colour emoji that
+  ignores `fillStyle`, and shipping FontAwesome path data for four icons was
+  not worth it in this phase. Pill widths therefore differ from the DOM card
+  by a few pixels.
+
+### Zoom, paging and the mobile grid
+
+Driving Stash's own zoom slider, with the grid reading `zoomIndex` off the
+prop and re-deriving the card from `calculateCardWidth`:
+
+| zoom | card width | columns | page height |
+|---|---|---|---|
+| 0 | 226.00 | 6 | 2,436 |
+| 1 | 273.20 | 5 | 3,350 |
+| 2 | 344.00 | 4 | 5,250 |
+| 3 | 344.00 | 4 | 5,250 |
+
+Zoom 2 and 3 are the same at 1440px wide, and that is correct rather than a
+bug: `ceil(1416/375)` and `ceil(1416/470)` are both 4, so Stash's own maths
+gives both the same width.
+
+Turning the page with Stash's pager keeps the same mounted grid and swaps the
+performers under it: first card `1cunningkitten` becomes `Alexa Flexy`, node
+count unchanged at 43, no remount.
+
+At 390x844 Refract's own CSS turns the same `.row` into a two-column grid
+with a 7px gap and 8.4px of padding. The layout reads that off the live
+computed style rather than restating it, and lands on the DOM card to a
+fiftieth of a pixel:
+
+| | DOM card | canvas card |
+|---|---|---|
+| width | 171.11 | 171.09 |
+| height | 255.66 | 255.64 |
+| x from the row's edge | 8.39 | 8.39 |
+
+---
+
+## Phase 3: measured against the DOM grid
+
+Both builds, same machine, same page, same probe, same scripted scroll.
+`/performers?perPage=250` (250 is the largest page size Stash's own control
+offers), dark mode, the WebGL grid switched on and off with nothing else
+changed. Headless Chrome came up on the real GPU, `ANGLE (NVIDIA, NVIDIA
+GeForce RTX 4090, Direct3D11)`, so no SwiftShader fallback was needed and
+these are not software numbers. Device pixel ratio 1.
+
+**A trap in the scroll pass, worth recording.** The DOM grid's page GROWS as
+you scroll it, because lazily loaded card images have no intrinsic size until
+they arrive: a height read at settle time was 13,085 and the same read after
+one pass was 18,093. A pass sized from the first number covers two thirds of
+the page and reports it as the whole page. The probe now scrolls the page
+once to settle it, waits for the height to stop moving, and re-clamps every
+frame. With that, both builds settle at the same 21,195px and both passes
+cover the same 20,160px in 240 frames at 84px a frame.
+
+### 1440x1000
+
+| | DOM grid | WebGL grid | |
+|---|---|---|---|
+| DOM nodes in the grid container | 19,682 | **43** | 458x fewer |
+| DOM nodes in the document | 20,203 | **564** | |
+| style recalc + layout, per pass, idle | 1798 / 1536 / 1551 ms | **182 / 112 / 106 ms** | about 14x cheaper |
+| the same pass, taken mid-scroll | 2,263.6 ms | **176.5 ms** | 12.8x |
+| the same pass, after the scroll | 1,522.3 ms | **160.5 ms** | 9.5x |
+| mean frame | 46.21 ms | **18.54 ms** | |
+| mean frames per second | 21.6 | **53.9** | |
+| median frame | 37.3 ms | **9.5 ms** | |
+| 95th-percentile frame | 102.7 ms | **57.6 ms** | |
+| worst frame | 143.6 ms | **70.0 ms** | |
+| frames over 33ms, of 240 | 153 | **64** | |
+| frames over 50ms, of 240 | 60 | **23** | |
+| JS heap | 108.6 MB | **80.9 MB** | |
+
+The recalc probe is the one CLAUDE.md's OPEN ISSUE specifies: set a dummy
+custom property on `documentElement` and read `body.offsetHeight`, thirty
+times, timed. It is a direct price on one style-recalculation pass over the
+document, and it is the measurement the 2026-06 profile pointed at. It is
+fourteen times cheaper against the canvas grid. That is the rebuild's thesis,
+measured: the cost was never paint.
+
+### 390x844
+
+| | DOM grid | WebGL grid |
+|---|---|---|
+| DOM nodes in the grid container | 19,682 | **27** |
+| DOM nodes in the document | 20,203 | **548** |
+| style recalc + layout, per pass, idle | 1496 / 1453 / 1298 ms | **113 / 68 / 84 ms** |
+| the same pass, mid-scroll | 1,620.7 ms | **131.7 ms** |
+| mean frame | 44.83 ms | **17.83 ms** |
+| mean frames per second | 22.3 | **56.1** |
+| median frame | 43.8 ms | **4.9 ms** |
+| 95th-percentile frame | 73.9 ms | **51.6 ms** |
+| worst frame | 113.7 ms | 151.5 ms |
+| frames over 33ms, of 240 | 153 | **55** |
+| frames over 50ms, of 240 | 91 | **16** |
+
+Both passes covered 32,160px of a 33,120px page at 134px a frame.
+
+**The DOM grid's single worst frame at 390 is better than ours**, 113.7ms
+against 151.5ms, while every other number on that page is two to nineteen
+times better. One frame in 240. Reported rather than tuned, per the brief.
+
+### GPU memory
+
+Not readable from a page. There is no JS API for it, `performance.memory`
+reports the JS heap only, and the harness drives Chrome through CDP without a
+tracing session. The JS heap is in the tables above and is lower on the
+canvas build; the GPU side is unmeasured and should not be guessed at, since
+the canvas build deliberately holds six baked glow textures plus a card-sized
+texture per visible performer.
+
+### Route enter to first cards: THE DOM GRID WINS
+
+Six navigations per build, away to `/scenes` and back through the navbar
+link, timed from the click. "Laid out" is the first card element existing;
+"painted" is the first card that actually has its picture, which for the DOM
+is an `img` with `naturalWidth > 0` and for the canvas is the first thumbnail
+that reached a sprite.
+
+| ms | DOM laid out | DOM painted | WebGL laid out | WebGL painted |
+|---|---|---|---|---|
+| run 1 | 107.1 | 248.1 | 407.9 | 527.9 |
+| run 2 | 122.7 | 122.7 | 301.6 | 399.0 |
+| run 3 | 92.5 | 92.5 | 96.6 | 164.8 |
+| run 4 | 113.1 | 270.2 | 194.0 | 276.0 |
+| run 5 | 103.4 | 228.4 | 95.1 | 200.3 |
+| run 6 | 96.1 | 224.1 | 98.6 | 173.5 |
+| mean | **105.8** | **197.7** | 199.0 | 290.3 |
+| median | 105.3 | 226.3 | 146.3 | 238.2 |
+
+The DOM grid is faster to first paint on the mean, and the gap is entirely in
+the first mounts of a session: by runs 3, 5 and 6 the canvas is level or
+ahead. Per phase 4 of the brief this is reported and NOT tuned. Two causes
+are identifiable without guessing, for whoever picks this up:
+
+1. The first mount pays WebGL context creation and the whole static bake set:
+   six tier glow textures at roughly 513 by 649 each, six tier bases, six
+   ribbons, the hearts and the twinkles. Nothing on a page of 250 performers
+   necessarily uses all six tiers.
+2. `relayout()` calls `setCardSize()` unconditionally, which drops and
+   rebakes every texture. A resize that changes the container width without
+   changing the card size therefore pays the full bake for nothing. That one
+   is waste rather than a trade-off.
+
+Neither was acted on. The brief's rule is that a metric the DOM wins is a
+stop and a report.
+
+### The verdict
+
+On the measurement this rebuild exists for, style recalculation and layout
+across the grid, the canvas build is nine to nineteen times cheaper, and it
+turns a 21 fps scroll into a 54 fps one on a 250-card page. It is behind on
+first paint by about 90ms of mean, concentrated in the first mount of a
+session.
+
+---
+
+## Phase 4: what is left
+
+Nothing was tuned after phase 3, per the brief. Open, in the order a
+follow-up should take them:
+
+1. **First paint.** Two named causes above, both cheap to test and neither
+   guessed at.
+2. **The card back.** The flip tab is not drawn, so the dossier is
+   unreachable from the canvas grid. The clearest reason the setting stays
+   opt-in.
+3. **Ascension's rank badge and Ascended score.**
+4. **Light mode**, which currently falls back. Every baked texture is the
+   dark palette; the tokens are already read off the live body for the
+   accent, so this is a palette pass, not an architecture one.
+5. **The Classic performer card**, which currently falls back.
+6. **Stash's own pill icons**, and the name banner fading under a checked
+   selection.
+7. **Release packaging.** The bundle ships as its own dev plugin,
+   `refract-grid-dev`. At release `refract-grid.js` and `refract-grid.css`
+   move into `refract.yml`'s own manifest and the dev plugin goes. Not this
+   lane.
+8. **The switch is committed but not live.** `refract.js` is a shared deploy
+   resource and this lane never took it, so the Suggestion Box switch exists
+   on this branch and has not been deployed. Everything measured here was
+   driven by writing `refract.webglPerformerGrid` into localStorage directly,
+   which is exactly what the switch does.

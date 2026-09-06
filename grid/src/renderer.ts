@@ -156,9 +156,17 @@ export class GridRenderer {
     this.bakeAll()
   }
 
-  get f(): number {
-    return 1
+  /* How many tier glow textures exist. Zero in lite mode, zero with the
+     flourish set to Minimal, six otherwise: the one number that says which
+     of those three the grid is actually in. */
+  glowCount(): number {
+    return this.glowTex.size
   }
+
+  /* How many card thumbnails have reached a sprite. "The grid is up" and
+     "the grid has pictures in it" are different moments and the second is
+     the one a reader would call first paint. */
+  thumbsDrawn = 0
 
   resizeView(w: number, h: number): void {
     if (this.destroyed) return
@@ -661,6 +669,7 @@ export class CardHandle {
       return
     }
     this.thumbAcquired = true
+    this.r.thumbsDrawn++
     this.thumb.texture = rt
     this.thumb.setSize(this.w, this.h)
     this.thumb.visible = true
