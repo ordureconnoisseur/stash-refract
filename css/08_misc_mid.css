@@ -8295,9 +8295,7 @@ body.stash-liquid-glass #performer-page.refract-ph-has-active .refract-ph .detai
    moves no node (physics 3). The 9 is simply larger than any cell count
    the band has. */
 body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.details,
-body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.description,
-body.stash-liquid-glass .refract-eh .detail-group .detail-item.details,
-body.stash-liquid-glass .refract-eh .detail-group .detail-item.description {
+body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.description {
     grid-column: 1 / -1;
     order: 9;
 }
@@ -8316,11 +8314,16 @@ body.stash-liquid-glass .refract-eh .detail-group .detail-item.description {
    the measure is stated in: at 1440 the row is 969px wide, which is
    past 120 characters of Albert Sans, well beyond the 90 where the eye
    stops tracking a line back. The column can only ever be narrower than
-   the row, so the cap holds at every width. */
-body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.details .detail-item-value,
-body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.description .detail-item-value,
-body.stash-liquid-glass .refract-eh .detail-group .detail-item.details .detail-item-value,
-body.stash-liquid-glass .refract-eh .detail-group .detail-item.description .detail-item-value {
+   the row, so the cap holds at every width.
+
+   The value rule is scoped to `.detail-header`, not to the performer
+   band, because the studio and tag pages carry the same field and were
+   measured running 1,349px wide, which is around 180 characters. Those
+   two were checked for the hide as well and never had it: their
+   Description shows, so only the measure needed fixing. */
+body.stash-liquid-glass .detail-header .detail-item.details .detail-item-value,
+body.stash-liquid-glass .detail-header .detail-item.description .detail-item-value,
+body.stash-liquid-glass .detail-header .detail-item.synopsis .detail-item-value {
     font-size: var(--fs-body) !important;
     line-height: 1.55;
     max-width: 62ch;
