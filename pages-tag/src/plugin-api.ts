@@ -70,6 +70,24 @@ export function haveComponents(names: readonly string[]): boolean {
     return true;
 }
 
+/* react-intl, as Stash publishes it. Used for one thing only: printing
+   Stash's own localised strings inside a confirmation this page draws,
+   so the warning a user reads before auto tagging is the warning Stash
+   wrote, in their language, rather than a paraphrase of it. Absent, the
+   caller falls back to its own English. `FormattedMessage` is a
+   component and calls no hook in our fiber, which is why it is the only
+   thing taken from here. */
+export function formattedMessage():
+    | React.ComponentType<{ id: string }>
+    | undefined {
+    const api = pluginApi();
+    const intl = api && api.libraries && (api.libraries.Intl as Record<string, unknown>);
+    const fm = intl && intl.FormattedMessage;
+    return typeof fm === "function"
+        ? (fm as React.ComponentType<{ id: string }>)
+        : undefined;
+}
+
 export type Mousetrap = NonNullable<NonNullable<StashPluginApi["libraries"]>["Mousetrap"]>;
 
 export function mousetrap(): Mousetrap | undefined {
@@ -97,8 +115,17 @@ export function warnOnce(what: string, err?: unknown): void {
     if (announced["warn:" + what]) return;
     announced["warn:" + what] = true;
     try {
-        // eslint-disable-next-line no-console
-        console.warn("[refract-tag] " + what, err);
+        /* The second argument only when there IS one: console.warn(msg,
+           undefined) prints a trailing "undefined", and the one line this
+           bundle prints on a Stash that cannot host the page ended in it.
+           Same correction the group bundle already carries. */
+        if (err === undefined) {
+            // eslint-disable-next-line no-console
+            console.warn("[refract-tag] " + what);
+        } else {
+            // eslint-disable-next-line no-console
+            console.warn("[refract-tag] " + what, err);
+        }
     } catch {
         /* ignore */
     }

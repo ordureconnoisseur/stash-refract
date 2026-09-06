@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pluginApi, stashComponent } from "../plugin-api";
-import { settingWithDefault, HIDE_SCENE_META_KEY } from "../settings";
+import { onBodyClassChange, sceneMetaHidden } from "../settings";
 import { AppLink } from "./Link";
 import { CreditRow } from "./CreditRow";
 import { TagRow } from "./TagRow";
+import { LESS_LABEL, MORE_LABEL } from "./types";
 import type { SceneData } from "./types";
 
 /*
@@ -23,7 +24,31 @@ import type { SceneData } from "./types";
    it was made and by whom, is the quietest thing here and sits last but
    one, behind its own switch.
 */
-export const DetailsPanel: React.FC<{ scene: SceneData }> = ({ scene }) => {
+/*
+   How much empty pane it takes before the pin stops earning its keep.
+
+   The credit row is pinned to the foot so the tag fold has a known
+   amount of room, and on a scene with a description and two dozen tags
+   that costs nothing: the fold fills the pane and the pin absorbs the
+   remainder. On a sparse scene it opens a band of nothing in the MIDDLE
+   of the pane with no rule, ground or label to say the lower island is a
+   foot. Measured: 445px on 17783 (one tag, one performer) and 616px on
+   17189, and `findScenes(title IS_NULL, performer_count 0, tag_count 0)`
+   matches 14,509 scenes on this instance.
+
+   So the pin is conditional on there being something to pin against. The
+   measured distribution is bimodal, because the fold either fills the
+   pane or cannot: every scene measured came in under 12px of slack or
+   over 400, so the threshold is not a delicate number. 48px is one
+   collapsed credit row plus a section gap, which is the point at which a
+   gap stops reading as spacing.
+*/
+const LOOSE_SLACK = 48;
+
+export const DetailsPanel: React.FC<{
+    scene: SceneData;
+    onEdit: () => void;
+}> = ({ scene, onEdit }) => {
     const CustomFields = stashComponent<{
         values?: Record<string, unknown> | null;
         fullWidth?: boolean;
@@ -34,8 +59,30 @@ export const DetailsPanel: React.FC<{ scene: SceneData }> = ({ scene }) => {
         customFields && Object.keys(customFields).length > 0
     );
 
+    const columnRef = useRef<HTMLDivElement | null>(null);
+    const loose = usePinSlack(columnRef);
+
+    /* Nothing but the record, or not even that. 6.22 rule 3: an empty
+       screen says what would fill it and offers the action. */
+    const bare =
+        !scene.details &&
+        !scene.tags.length &&
+        !scene.performers.length &&
+        !hasCustomFields;
+
     return (
-        <div className="refract-sp-details">
+        <div
+            className={"refract-sp-details" + (loose ? " is-loose" : "")}
+            ref={columnRef}
+        >
+            {bare ? (
+                <section className="refract-sp-invite">
+                    <p>This scene has no description, tags or performers yet.</p>
+                    <button type="button" className="refract-sp-more" onClick={onEdit}>
+                        Edit
+                    </button>
+                </section>
+            ) : null}
             <Description details={scene.details} />
             <TagRow tags={scene.tags} />
             {hasCustomFields && CustomFields ? (
@@ -50,6 +97,104 @@ export const DetailsPanel: React.FC<{ scene: SceneData }> = ({ scene }) => {
         </div>
     );
 };
+
+/*
+   Is the pin opening a band of nothing?
+
+   Measured pin-independently, which matters: with the pin on, the slot's
+   auto margin absorbs the slack, so the pane's own scrollHeight says
+   nothing. What is read instead is the bottom of the element BEFORE the
+   slot, which the pin does not move, plus the slot's own height, which
+   the pin does not change. So the answer cannot depend on itself and the
+   class cannot oscillate.
+
+   Re-measured on the same signals the tag fold watches, for the same
+   reason: the pane resizes when the star rating opens, and the reserve
+   changes when the metadata switch removes the record.
+*/
+function usePinSlack(ref: React.MutableRefObject<HTMLDivElement | null>): boolean {
+    const [loose, setLoose] = useState(false);
+
+    const rafRef = useRef<number>(0);
+    const aliveRef = useRef<boolean>(true);
+    useEffect(() => () => {
+        aliveRef.current = false;
+        if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+    }, []);
+
+    useLayoutEffect(() => {
+        const column = ref.current;
+        if (!column) return undefined;
+        const measure = () => {
+            const slot = column.querySelector(
+                ".refract-sp-credit-slot"
+            ) as HTMLElement | null;
+            const port = scrollPortOf(column);
+            if (!slot || !port || !port.clientHeight) return;
+            const gap = parseFloat(window.getComputedStyle(column).rowGap || "0") || 0;
+            const prev = slot.previousElementSibling as HTMLElement | null;
+            const above = prev
+                ? prev.getBoundingClientRect().bottom + gap
+                : column.getBoundingClientRect().top;
+            const natural = above + slot.offsetHeight;
+            const slack = port.getBoundingClientRect().bottom - natural;
+            setLoose(slack > LOOSE_SLACK);
+        };
+        /* Deferred out of the observation cycle for the reason the tag
+           fold's is: the two answers move each other's inputs, and doing
+           the work inside the delivery raised Chrome's undelivered
+           notifications error twice per load. */
+        const later = () => {
+            if (rafRef.current) return;
+            rafRef.current = window.requestAnimationFrame(() => {
+                rafRef.current = 0;
+                if (aliveRef.current) measure();
+            });
+        };
+
+        measure();
+        if (typeof ResizeObserver === "undefined") return undefined;
+        const port = scrollPortOf(column);
+        const ro = new ResizeObserver(later);
+        if (port) ro.observe(port);
+        ro.observe(column);
+        /* Every child, not just the column. The column is `flex: 1 1
+           auto` in a fixed-height pane, so it does not resize when the
+           tag fold settles; the TAG SECTION does. Measured before this
+           line went in: 103836 read 14.6px of slack and was still
+           carrying the loose class it was given at 8 chips. Sizes only,
+           so a change of position cannot feed this back into itself. */
+        for (const child of Array.prototype.slice.call(
+            column.children
+        ) as Element[]) {
+            ro.observe(child);
+        }
+        let mo: MutationObserver | null = null;
+        if (typeof MutationObserver !== "undefined") {
+            mo = new MutationObserver(later);
+            mo.observe(column, { childList: true });
+        }
+        return () => {
+            ro.disconnect();
+            if (mo) mo.disconnect();
+        };
+    });
+
+    return loose;
+}
+
+/* The nearest ancestor that actually scrolls; the same walk the tag fold
+   uses, and for the same reason (6.10: ask the element, never the
+   stylesheet). */
+function scrollPortOf(el: HTMLElement): HTMLElement | null {
+    let node: HTMLElement | null = el.parentElement;
+    while (node && node !== document.body) {
+        const oy = window.getComputedStyle(node).overflowY;
+        if ((oy === "auto" || oy === "scroll") && node.clientHeight > 0) return node;
+        node = node.parentElement;
+    }
+    return null;
+}
 
 /*
    The description.
@@ -76,9 +221,25 @@ const Description: React.FC<{ details?: string | null }> = ({ details }) => {
         const read = () => setClamped(el.scrollHeight - el.clientHeight > 1);
         read();
         if (typeof ResizeObserver === "undefined") return undefined;
-        const ro = new ResizeObserver(read);
+        /* Deferred out of the observation cycle: reading the clamp
+           mounts or unmounts the disclosure, which resizes the section
+           the pane's other observers watch, and Chrome reports that as
+           an undelivered notification. Measured, this was the last of
+           three such errors the panel was raising per load. */
+        let pending = 0;
+        const later = () => {
+            if (pending) return;
+            pending = window.requestAnimationFrame(() => {
+                pending = 0;
+                read();
+            });
+        };
+        const ro = new ResizeObserver(later);
         ro.observe(el);
-        return () => ro.disconnect();
+        return () => {
+            ro.disconnect();
+            if (pending) window.cancelAnimationFrame(pending);
+        };
     }, [details]);
 
     const toggle = useCallback(() => setOpen((o) => !o), []);
@@ -97,7 +258,7 @@ const Description: React.FC<{ details?: string | null }> = ({ details }) => {
                     aria-expanded={open}
                     onClick={toggle}
                 >
-                    {open ? "Read less" : "Read more"}
+                    {open ? LESS_LABEL : MORE_LABEL}
                 </button>
             ) : null}
         </section>
@@ -118,15 +279,25 @@ const Description: React.FC<{ details?: string | null }> = ({ details }) => {
    NavUtils so the filter it lands on is byte-identical to Stash's.
 */
 const MetaStrip: React.FC<{ scene: SceneData }> = ({ scene }) => {
-    const [shown, setShown] = useState(() => !settingWithDefault(HIDE_SCENE_META_KEY, false));
+    const [shown, setShown] = useState(() => !sceneMetaHidden());
 
-    /* refract.js announces preference changes on the document, so the
-       switch takes effect without a reload. On a refract.js that does
-       not, the value is simply read at mount. */
+    /* The switch is a body class, and the class is what this follows.
+
+       The first draft listened for a `refract:settings` document event.
+       refract.js never dispatches one, so the strip stayed drawn until
+       the next navigation while the patched panel, which is a CSS rule
+       over the same class, changed at once. Measured: the record left
+       the pane in the same tick as the switch. The event listener is
+       kept as well, so a refract.js that grows the contract is heard
+       too. */
     useEffect(() => {
-        const onChange = () => setShown(!settingWithDefault(HIDE_SCENE_META_KEY, false));
+        const onChange = () => setShown(!sceneMetaHidden());
+        const off = onBodyClassChange(onChange);
         document.addEventListener("refract:settings", onChange);
-        return () => document.removeEventListener("refract:settings", onChange);
+        return () => {
+            off();
+            document.removeEventListener("refract:settings", onChange);
+        };
     }, []);
 
     const directorUrl = useMemo(() => directorLink(scene.director), [scene.director]);

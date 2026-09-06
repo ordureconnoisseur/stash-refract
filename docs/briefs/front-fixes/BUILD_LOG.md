@@ -588,3 +588,131 @@ Nothing else in `grid/` was touched, and `grid/src/grid.ts`, `component.ts`,
 5. **The focus-ring literals are in three other bundles.** Under F13.
 6. **The favourite heart's pixel parity is unverified**, because the
    favourites row does not return a stable order. Under F8.
+
+---
+
+## The grid-fixes-2 merge
+
+`git merge entity-pages` at 14a40fa, which carries grid-fixes-2's thirteen
+findings across `grid/src`. Three files conflicted: `grid/src/plate.ts` (three
+hunks), `grid/src/renderer.ts` (four) and `grid/dist`. Every hunk kept both
+lanes' facts; the one place the two builds genuinely disagreed was measured
+rather than picked.
+
+### What was reconciled, hunk by hunk
+
+**`plate.ts`, the declarations.** Both lanes added something at the same spot:
+this lane's `BADGE_BRIGHT` (the untiered rim is the literal white
+`--badge-color-bright`, not `--accent-bright`) and theirs' `bannerText` for the
+diagnostics read-out. Both kept. `bakePlate` itself merged cleanly and now
+reads `BADGE_BRIGHT` while taking their `hitsOut` parameter and their
+roster-driven `pillsFor`.
+
+**`plate.ts`, `drawPill`.** The same object, fixed twice, from opposite ends of
+the card: this lane measured the untiered home card (fill 50,45,62 against the
+DOM's 159,126,190) and theirs the Legendary grid card (pill interior 67 against
+158). One comment now states both measurements and one implementation carries
+the tier gradient fill, the ground shadow, and the shadow's change of technique
+(cast by an opaque shape inside a clip that excludes the pill, because a canvas
+shadow takes its source's alpha).
+
+**The one real disagreement: where the glow chain is painted.** This lane put
+the three-layer halo INSIDE the clip that excludes the pill, on the grounds
+that a CSS outer box-shadow is never painted under its own border box; theirs
+left it outside the clip, after the fill. With an opaque fill the two are
+identical; with a translucent one they are not.
+
+Built both ways on the merged source and measured on the same bronze card
+(Aaliyah Hadid, `/performers?sortby=name&perPage=40`, 1440 dark), card-relative
+against the DOM card's own four pill rects:
+
+| | pill interior median | picture in the gaps | lift over the picture | edge band minus core |
+|---|---|---|---|---|
+| DOM | 123.3 | 99.8 | +23.5 | **-12.3** |
+| clipped (this lane) | 113.2 | 71.5 | +41.7 | **+19.2** |
+| unclipped (theirs) | 116.7 | 71.5 | +45.2 | **+22.4** |
+
+The last column is the one that isolates the difference: walking inward from
+the rim along each pill's middle row, the DOM's interior is 12.3 levels
+BRIGHTER at the core than in the band 3 to 7px in, because nothing but its two
+inset whites lights it from the edge. Both canvas builds are edge-heavy, and
+the clipped one is 3.2 closer. The absolute median favours the unclipped one by
+3.5, but that column is confounded by the whole canvas card being darker than
+the DOM's, which grid-fixes-2's own finding 11 attributes to neighbouring cards'
+halos and explicitly calls "not the pill's fill". The lift column agrees with
+the profile.
+
+**Kept: clipped.** `shots/pill-dom-clipped-unclipped.png` is the same strip
+three times, DOM then clipped then unclipped.
+
+**`renderer.ts`, `bakeThumb`.** Their silhouette recolour (finding 2) and this
+lane's scrim removal are not in tension: the tint recolours a white placeholder
+that has no picture to protect, and the scrim was dimming the ones that do.
+Their signature (`img, silhouette`) with this lane's body, no gradient.
+
+**`renderer.ts`, `plainHoverTex` and `bakeHoverFrame`.** This lane's, kept
+whole; they left the hover rim alone deliberately.
+
+**`renderer.ts`, `setHover`.** Both lanes added a line. It now calls
+`syncHeart`, then their `syncCheck`, then this lane's rim swap.
+
+**`renderer.ts`, the comment above `bakeSelectFrame`.** Theirs, which describes
+the bake as it now is.
+
+**`grid/src/settings.ts` was not touched**, so its Ascension read still comes
+from a `.hon-battle-rank-badge` the WebGL grid does not draw. This lane's fix
+for the same defect is in `pages-front`, and the grid's remains for its lane.
+
+### Two things the merge broke that only showed up downstream
+
+The shared plate gained two inputs in their lane: Stash's star precision, which
+decides how a rating is quantised, and `refract.pcPills`, the customiser's
+front-pill roster. Both are read by `bakePlate` through `readCardConfig`, and
+`pages-front` honoured neither.
+
+1. **The precision was never read on this page.** `setRatingPrecision` is
+   called from `grid/src/index.ts` only, so the home card quantised every
+   rating at the default full-star precision while this instance is on tenths.
+   It now comes off the same `configuration { ui }` blob the page already
+   fetches for the row order, so it costs no extra query.
+2. **The front page's signature did not carry either field**, so a change to
+   the roster or the precision would have served a stale texture. Appended
+   after a separator, never inserted, the way theirs is, so the eighteen
+   leading positions two build logs and a review quote still read the same:
+   `tR--s-------------|t|rating,age,o,scenes`.
+
+### Re-measured on the merged build
+
+Everything below is this lane's own findings, measured again after the merge,
+with the dev plugins put back and then removed.
+
+| | before this lane | merged build | theme |
+|---|---|---|---|
+| F1 scene card hover, pixels changed | 0.00% | **1.73%** (987 of 1,063 in the rim ring) | 9.98% |
+| F1 rim solve residual, top edge | n/a | **+0.1 / +0.3 / +0.1** | -0.3 / 0.0 / -0.4 |
+| F2 performer card hover, pixels changed | 0.84% | **3.79%** (rim 1,102, heart 3,345) | 3.89% (rim 1,400, heart plus flip tab) |
+| F3 home strip band, mean luminance | 81.2 | **129.0** | 124.5 |
+| F3 mean absolute delta against the theme | 52.9 | **24.9** | |
+| F3 picture above the strip | 9.5 | **9.1** | |
+| F3 grid strip band, delta against the DOM | 50.9 | **23.8** | |
+| F7 tag mark, brightest patch in the pill | 161,83,237 | **255,255,255** | 255,255,255 |
+| F8 heart centre, hovered | 164,161,180 | **223.0, 222.4, 223.7** | 223.0, 222.6, 223.7 |
+| their finding 11, pill interior median | 67 (their baseline) | **113.2** | 123.3 |
+
+F2 is higher than the 1.93% first recorded against this lane's own earlier
+commit, and the extra is the heart, not the merge: 1.93% predates the
+`heartBox` fix, which took the drawn heart from 40 x 35 to its correct size.
+The heat map of the merged card shows the change confined to the rim ring and
+the heart's own corner, which is the theme's pattern minus the flip tab.
+
+Three-row page, three loads on the merged build, identical every time: 449
+nodes, 3 canvases, 24 hits, 0 DOM cards, rows 282.80 / 509.80 / 509.80, 0
+horizontal overflow, 0 uncaught errors, 17 tabbables with none off screen.
+Eleven rows, three loads: 8 canvases, fallbacks always [8, 9, 10], granted
+orders always 0 through 7.
+
+`tsc --noEmit` and `vite build` clean in `grid` and `pages-front`;
+`grid-scenes` type-checks against the merged shared code and nothing there was
+committed. `node --check refract.js` clean and `bash tools/lint/run.sh
+refract.js` exit 0. The server's `configuration { ui }` still holds no preview
+key and `frontPageContent` still has its three entries.

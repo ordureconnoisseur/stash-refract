@@ -1,7 +1,21 @@
-import { setFavorite } from './pluginApi'
-import { computeLayout, type GridLayout } from './layout'
-import { CardHandle, GridRenderer, type CardSubject } from './renderer'
-import { HEART_RIGHT, HEART_SIZE, HEART_TOP } from './plate'
+import { navUtils, setFavorite } from './pluginApi'
+import { cellRect, computeLayout, type GridLayout } from './layout'
+import {
+  CardHandle,
+  GridRenderer,
+  CHECK_BOX,
+  CHECK_INSET,
+  CHECK_SIZE,
+  type CardSubject,
+} from './renderer'
+import {
+  bannerText,
+  pillsFor,
+  HEART_RIGHT,
+  HEART_SIZE,
+  HEART_TOP,
+  type PlateHit,
+} from './plate'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 
 /* The imperative half. React owns one div; everything inside it is this.
@@ -29,7 +43,8 @@ const BUFFER = 500
 const CANVAS_BLEED = 24
 
 export interface GridCallbacks {
-  navigate: (id: string) => void
+  /** router push; a path, because the card links to more than one place */
+  navigate: (path: string) => void
   select: (id: string, selected: boolean, shiftKey: boolean) => void
   isSelecting: () => boolean
 }
@@ -38,7 +53,46 @@ interface LiveCard {
   handle: CardHandle
   hit: HTMLAnchorElement
   fav: HTMLButtonElement
+  check: HTMLButtonElement
+  /** the anchors laid over the plate's own links, once the plate is baked */
+  extra: HTMLElement[]
+  /* ONE HOVER REGION, NOT THREE.
+
+     The favourite button is a SIBLING of the hit anchor rather than a child
+     (a button inside an anchor is invalid HTML and gives assistive
+     technology two interactive elements on one node), and it is painted over
+     it. So moving the pointer onto the heart fired `pointerleave` on the
+     anchor, the card stopped being hovered, and the renderer stopped drawing
+     the heart: measured, the 48px heart box was byte-identical to its
+     resting state with the pointer sitting in the middle of it, mean
+     absolute difference 0.00. The click still landed, which is worse, not
+     better: the user was aiming at something invisible.
+
+     The cure is to make the card's hover state the UNION of its parts rather
+     than one element's own. Every part registers itself here on enter and
+     drops out on leave, and the card is hovered while the set is not empty.
+     Boundary events fire leave-then-enter, so crossing from the card body
+     onto the heart never empties the set. */
+  hover: Set<string>
   index: number
+}
+
+/* Stash prints the disambiguation after the name for exactly one reason:
+   two performers with the same name are otherwise the same card. The plate
+   draws it now; the hit anchor's accessible name carries it too, because a
+   label read aloud has no picture beside it to disambiguate from. */
+function accessibleName(p: CardSubject): string {
+  const dis = (p.disambiguation ?? '').trim().replace(/^\(|\)$/g, '')
+  return dis ? p.name + ' ' + dis : p.name
+}
+
+function subLabel(key: string, p: CardSubject): string {
+  if (key === 'country') return 'Performers from ' + (p.country ?? '')
+  if (key === 'scenes') return 'Scenes with ' + p.name
+  if (key === 'images') return 'Images of ' + p.name
+  if (key === 'galleries') return 'Galleries with ' + p.name
+  if (key === 'groups') return 'Groups with ' + p.name
+  return p.name
 }
 
 export class GridController {
@@ -137,6 +191,7 @@ export class GridController {
       const on = selected.has(p.id)
       lc.handle.setSelected(on)
       lc.hit.setAttribute('aria-selected', on ? 'true' : 'false')
+      lc.check.setAttribute('aria-checked', on ? 'true' : 'false')
     }
   }
 
@@ -200,12 +255,17 @@ export class GridController {
     return over === undefined ? !!p.favorite : over
   }
 
+  private unmount(lc: LiveCard): void {
+    lc.handle.destroy()
+    lc.hit.remove()
+    lc.fav.remove()
+    lc.check.remove()
+    for (const el of lc.extra) el.remove()
+    lc.extra = []
+  }
+
   private clearCards(): void {
-    for (const lc of this.live.values()) {
-      lc.handle.destroy()
-      lc.hit.remove()
-      lc.fav.remove()
-    }
+    for (const lc of this.live.values()) this.unmount(lc)
     this.live.clear()
   }
 
@@ -272,9 +332,7 @@ export class GridController {
 
     for (const [i, lc] of this.live) {
       if (i < first || i >= last) {
-        lc.handle.destroy()
-        lc.hit.remove()
-        lc.fav.remove()
+        this.unmount(lc)
         this.live.delete(i)
       }
     }
@@ -289,13 +347,42 @@ export class GridController {
   private mount(i: number): LiveCard {
     const layout = this.layout!
     const p = this.performers[i]
-    const row = Math.floor(i / layout.cols)
-    const col = i % layout.cols
-    const x = layout.originX + col * layout.pitchX
-    const y = layout.originY + row * layout.pitchY
+    /* Through cellRect, so a short final row is centred the way Stash's own
+       flex row centres it. Placing from `originX` here and from cellRect
+       elsewhere would have been two readers of one question. */
+    const cell = cellRect(layout, i)
+    const x = cell.x
+    const y = cell.y
     const isSel = this.selected.has(p.id)
     const isFav = this.favourite(p)
-    const handle = this.renderer.createCard(p, x, y, isSel, isFav)
+
+    const lc: LiveCard = {
+      handle: null as unknown as CardHandle,
+      hit: null as unknown as HTMLAnchorElement,
+      fav: null as unknown as HTMLButtonElement,
+      check: null as unknown as HTMLButtonElement,
+      extra: [],
+      hover: new Set<string>(),
+      index: i,
+    }
+
+    const handle = this.renderer.createCard(p, x, y, isSel, isFav, (hits) =>
+      this.placePlateHits(lc, hits, x, y),
+    )
+    lc.handle = handle
+
+    /* Every interactive part of the card reports into one hover set, so the
+       card stays hovered while the pointer is anywhere inside it. */
+    const hoverPart = (el: HTMLElement, name: string): void => {
+      el.addEventListener('pointerenter', () => {
+        lc.hover.add(name)
+        handle.setHover(true)
+      })
+      el.addEventListener('pointerleave', () => {
+        lc.hover.delete(name)
+        if (lc.hover.size === 0) handle.setHover(false)
+      })
+    }
 
     /* A real anchor, so the browser gives us the whole of its behaviour:
        middle-click, ctrl-click, copy link address, the status bar, and a
@@ -308,12 +395,16 @@ export class GridController {
     hit.style.top = y + 'px'
     hit.style.width = layout.cardW + 'px'
     hit.style.height = layout.cardH + 'px'
-    hit.setAttribute('aria-label', p.name)
+    /* The accessible name carries the disambiguation, for the reason Stash
+       prints it at all: two performers with the same name are otherwise the
+       same card, and that is truer of a label read aloud than of one seen. */
+    const label = accessibleName(p)
+    hit.setAttribute('aria-label', label)
     hit.setAttribute('aria-selected', isSel ? 'true' : 'false')
-    hit.textContent = p.name
+    hit.textContent = label
+    lc.hit = hit
 
-    hit.addEventListener('pointerenter', () => handle.setHover(true))
-    hit.addEventListener('pointerleave', () => handle.setHover(false))
+    hoverPart(hit, 'card')
     hit.addEventListener('click', (e) => {
       if (e.defaultPrevented) return
       /* Stash's own GridCard: while a selection is running, a click on the
@@ -328,7 +419,7 @@ export class GridController {
          is an anchor and not a div. */
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
       e.preventDefault()
-      this.cb.navigate(p.id)
+      this.cb.navigate('/performers/' + p.id)
     })
     hit.addEventListener('keydown', (e) => {
       /* Space is the selection key on a grid item; Enter is the link. */
@@ -346,14 +437,16 @@ export class GridController {
     const fav = document.createElement('button')
     fav.type = 'button'
     fav.className = 'refract-grid-fav'
-    const label = (on: boolean): string =>
+    const favLabel = (on: boolean): string =>
       on ? 'Remove ' + p.name + ' from favourites' : 'Add ' + p.name + ' to favourites'
-    fav.setAttribute('aria-label', label(isFav))
+    fav.setAttribute('aria-label', favLabel(isFav))
     fav.setAttribute('aria-pressed', isFav ? 'true' : 'false')
     fav.style.width = zone + 'px'
     fav.style.height = zone + 'px'
     fav.style.left = x + layout.cardW - HEART_RIGHT - zone / 2 + 'px'
     fav.style.top = y + HEART_TOP - zone / 2 + 'px'
+    lc.fav = fav
+    hoverPart(fav, 'fav')
     fav.addEventListener('pointerenter', () => handle.setHeartHover(true))
     fav.addEventListener('pointerleave', () => handle.setHeartHover(false))
     fav.addEventListener('click', (e) => {
@@ -364,15 +457,133 @@ export class GridController {
         this.favOverride.set(p.id, on)
         handle.setFav(on)
         fav.setAttribute('aria-pressed', on ? 'true' : 'false')
-        fav.setAttribute('aria-label', label(on))
+        fav.setAttribute('aria-label', favLabel(on))
       }
       apply(next)
       /* Optimistic, and it puts itself back if the server refuses. */
       setFavorite(p.id, next).catch(() => apply(!next))
     })
+
+    /* 6.19's checkbox, which this grid had no drawing of and no target for.
+       Measured against the DOM grid: 40 `.card-check` elements there, none
+       here, so the only ways into a selection were "Select All" in the
+       toolbar's ellipsis menu and Space on a keyboard-focused card. The
+       target is larger than the 17.5px disc it covers, because the drawn
+       circle is Stash's size and this only says where the click lands.
+       `role="checkbox"` rather than a real input: Stash owns the selection
+       and this forwards to it (P4). */
+    const check = document.createElement('button')
+    check.type = 'button'
+    check.className = 'refract-grid-check'
+    check.setAttribute('role', 'checkbox')
+    check.setAttribute('aria-checked', isSel ? 'true' : 'false')
+    check.setAttribute('aria-label', 'Select ' + p.name)
+    check.style.width = CHECK_BOX + 'px'
+    check.style.height = CHECK_BOX + 'px'
+    check.style.left = x + CHECK_INSET + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
+    check.style.top = y + CHECK_INSET + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
+    lc.check = check
+    hoverPart(check, 'check')
+    check.addEventListener('click', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      this.cb.select(p.id, !this.selected.has(p.id), e.shiftKey)
+    })
+
     this.hits.appendChild(hit)
     this.hits.appendChild(fav)
-    return { handle, hit, fav, index: i }
+    this.hits.appendChild(check)
+    return lc
+  }
+
+  /* THE PLATE'S OWN LINKS, GIVEN BACK THEIR CLICKS.
+
+     On the DOM card the country caption is
+     `a href="/performers?c=(country EQUALS XX)..."` and the Scenes pill is
+     `a href="/scenes?c=(performers INCLUDES_ALL id)..."`; the counts Stash
+     draws in its own popover row keep their hrefs too. On the canvas all of
+     those are painted pixels inside the card's own anchor, so a click on any
+     of them went to the performer page. That is `HIDDEN_INVENTORY` G14,
+     which refract.js had restored on the DOM card the same day this
+     candidate was cut, reappearing on a new surface.
+
+     The URLs are Stash's own, through `PluginApi.utils.NavUtils`, rather
+     than rebuilt here: the criterion encoding, the reserved-character
+     escaping and the default sort all belong to Stash and have changed
+     between releases (P4). With no NavUtils there is simply no extra anchor,
+     which is the state this started in.
+
+     The plate is baked a few frames after the card mounts and its geometry
+     is only known once it has been, so this runs when the hits arrive. */
+  private placePlateHits(lc: LiveCard, hits: PlateHit[], x: number, y: number): void {
+    for (const el of lc.extra) el.remove()
+    lc.extra = []
+    if (!hits.length) return
+    const p = this.performers[lc.index]
+    if (!p) return
+
+    for (const h of hits) {
+      const href = this.hrefFor(h.key, p)
+      if (!href || href === '#') continue
+      const a = document.createElement('a')
+      a.className = 'refract-grid-sub'
+      a.href = href
+      a.style.left = x + h.x + 'px'
+      a.style.top = y + h.y + 'px'
+      a.style.width = h.w + 'px'
+      a.style.height = h.h + 'px'
+      const text = subLabel(h.key, p)
+      a.setAttribute('aria-label', text)
+      a.textContent = text
+      a.addEventListener('pointerenter', () => {
+        lc.hover.add('sub-' + h.key)
+        lc.handle.setHover(true)
+      })
+      a.addEventListener('pointerleave', () => {
+        lc.hover.delete('sub-' + h.key)
+        if (lc.hover.size === 0) lc.handle.setHover(false)
+      })
+      a.addEventListener('click', (e) => {
+        if (e.defaultPrevented) return
+        if (this.cb.isSelecting()) {
+          e.preventDefault()
+          e.stopPropagation()
+          this.cb.select(p.id, !this.selected.has(p.id), e.shiftKey)
+          return
+        }
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+        e.preventDefault()
+        e.stopPropagation()
+        this.cb.navigate(href)
+      })
+      /* Inserted after this card's own check button rather than appended,
+         so a card's country and Scenes links sit beside it in DOM order and
+         Tab reaches them with the card. Appending put every sub-anchor in
+         the page after every card's, which is a tab order nobody could
+         follow. */
+      const at = lc.extra.length ? lc.extra[lc.extra.length - 1] : lc.check
+      this.hits.insertBefore(a, at.nextSibling)
+      lc.extra.push(a)
+    }
+  }
+
+  /* Which drawn things are links, and where they go. The tag count is
+     deliberately not one: in Stash it is a hover popover rather than a link,
+     and refract.js draws its pill as a plain readout for the same reason. */
+  private hrefFor(key: string, p: CardSubject): string | null {
+    const nav = navUtils()
+    if (!nav) return null
+    try {
+      if (key === 'country') return nav.makePerformersCountryUrl?.(p) ?? null
+      if (key === 'scenes') return nav.makePerformerScenesUrl?.(p) ?? null
+      if (key === 'images') return nav.makePerformerImagesUrl?.(p) ?? null
+      if (key === 'galleries') return nav.makePerformerGalleriesUrl?.(p) ?? null
+      if (key === 'groups') return nav.makePerformerGroupsUrl?.(p) ?? null
+    } catch {
+      /* a builder that throws costs one link, not the card */
+      return null
+    }
+    return null
   }
 
   /* A small, stable read-out for the measuring harness. There is nothing to
@@ -395,6 +606,35 @@ export class GridController {
       get canvasTop() { return self.canvasTop },
       get glowing() { return self.renderer.glowCount() },
       get thumbsDrawn() { return self.renderer.thumbsDrawn },
+      /* One number per hit-layer element kind. Without these, "is there a
+         way to select a card with a mouse" and "did the country caption get
+         its link back" are unanswerable from a probe, which is how both went
+         missing unnoticed in the first place. */
+      get checkTargets() { return self.hits.querySelectorAll('.refract-grid-check').length },
+      get subLinks() { return self.hits.querySelectorAll('.refract-grid-sub').length },
+      /* What the mounted cards were drawn WITH: the banner line and the stat
+         strip, read back through the same two functions the bake reads them
+         through. A canvas has no text to query, and both the rating value
+         and the missing disambiguation were faults only a comparison against
+         the DOM card's own text could find. */
+      get cards() {
+        const out: unknown[] = []
+        for (const lc of self.live.values()) {
+          const p = self.performers[lc.index]
+          if (!p) continue
+          out.push({
+            id: p.id,
+            banner: bannerText(p),
+            pills: pillsFor(p, self.cfg).map((q) => ({
+              key: q.key,
+              label: q.label,
+              value: q.value,
+              empty: q.empty,
+            })),
+          })
+        }
+        return out
+      },
     }
   }
 

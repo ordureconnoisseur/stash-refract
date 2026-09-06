@@ -104,3 +104,42 @@ export async function addO(id: string): Promise<number | null> {
   const d = await gql<{ sceneAddO?: { count?: number } }>(SCENE_ADD_O, { id })
   return d.sceneAddO?.count ?? null
 }
+
+/* Stash's `interface.continuePlaylistDefault`, which its own scene card feeds
+   to `queue.makeLink`. Asked for once and cached: it is a user setting, not
+   page state, and a card's href cannot wait on a round trip.
+
+   It is genuinely asynchronous, so the reader is in two halves. An href built
+   before the answer lands carries Stash's own default of `false` and would
+   stay wrong for the life of the mount, which is how the first cut shipped
+   `continue=false` where the DOM card had `continue=true`; the promise is
+   what lets the grid rewrite those hrefs the moment the answer arrives. */
+let continueDefault = false
+let continuePromise: Promise<boolean> | null = null
+const CONTINUE_QUERY = `
+  query RefractSceneGridContinueDefault {
+    configuration { interface { continuePlaylistDefault } }
+  }
+`
+
+export function continuePlaylistReady(): Promise<boolean> {
+  if (!continuePromise) {
+    continuePromise = gql<{
+      configuration?: { interface?: { continuePlaylistDefault?: boolean } }
+    }>(CONTINUE_QUERY)
+      .then((d) => {
+        continueDefault = !!d.configuration?.interface?.continuePlaylistDefault
+        return continueDefault
+      })
+      .catch(() => {
+        /* an older server without the field keeps Stash's own default */
+        return continueDefault
+      })
+  }
+  return continuePromise
+}
+
+export function continuePlaylistDefault(): boolean {
+  void continuePlaylistReady()
+  return continueDefault
+}

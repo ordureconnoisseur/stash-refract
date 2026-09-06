@@ -191,7 +191,7 @@ body.stash-liquid-glass .video-js.vjs-scrubbing .st-player-overlay {
     opacity: 0 !important;
     visibility: hidden !important;
 }
-/* Suggestion Box opt-out ("Hide player center controls"): no center
+/* Suggestion Box opt-out ("Hide the player's centre controls"): no
    overlay at all; the stock control bar is the whole player UI. */
 body.refract-hide-center-controls .st-player-overlay {
     display: none !important;

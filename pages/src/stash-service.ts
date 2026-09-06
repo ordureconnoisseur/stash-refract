@@ -79,3 +79,24 @@ export function useHistory(): { push: (to: string) => void; replace: (to: string
         },
     };
 }
+
+const configurationHook = stashService().useConfiguration;
+
+/* Stash's rating system, read the way Stash's own RatingSystem component
+   reads it (configuration.ui.ratingSystemOptions, defaulting to stars at
+   full precision when the object is absent). Only the type matters to the
+   keybinds: stars takes one key, decimal takes two. Through Stash's hook
+   so it shares the Apollo cache rather than issuing a second query. */
+export interface RatingSystemOptions {
+    type?: string;
+    starPrecision?: string;
+}
+
+export function useRatingSystemOptions(): RatingSystemOptions {
+    const result = configurationHook ? configurationHook() : undefined;
+    const data = result && (result.data as
+        | { configuration?: { ui?: { ratingSystemOptions?: RatingSystemOptions } } }
+        | undefined);
+    const ui = data && data.configuration && data.configuration.ui;
+    return (ui && ui.ratingSystemOptions) || {};
+}

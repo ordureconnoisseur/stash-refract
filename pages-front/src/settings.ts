@@ -140,7 +140,17 @@ export function configSignature(cfg: FrontConfig): string {
     cfg.hideSceneTagCount ? 'g' : '-',
     cfg.hideSceneRating ? 'b' : '-',
     cfg.hideSceneTier ? 'B' : '-',
-  ].join('')
+  ]
+    .join('')
+    /* THE SHARED PLATE GAINED TWO INPUTS in the grid-fixes-2 merge: Stash's
+       star precision, which decides how a rating is quantised, and the
+       customiser's front-pill roster, which decides which pills the strip
+       draws at all. Both are read by `bakePlate` through `readCardConfig`,
+       so a signature that does not carry them serves a stale texture the
+       first time a user changes either. Appended after a separator, never
+       inserted, for the reason the grid's own signature gives: the eighteen
+       leading positions are quoted in two build logs and a review. */
+    .concat('|', cfg.starPrecision[0], '|', cfg.pills.join(','))
 }
 
 export type { CardConfig }

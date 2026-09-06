@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo } from "react";
-import { mousetrap, pluginApi, stashComponent } from "../plugin-api";
+import { usePageKeybinds } from "../keybinds";
+import { pluginApi, stashComponent } from "../plugin-api";
 import { useHistory } from "../stash-service";
 import { defaultTab } from "./format";
 import { VALID_TABS } from "./types";
@@ -202,22 +203,11 @@ export const StudioTabs: React.FC<{
 
     /* The three tab keybinds Stash binds on a detail page. `e` and `f`
        belong to the page and are bound there. */
-    useEffect(() => {
-        const mt = mousetrap();
-        if (!mt) return undefined;
-        mt.bind("c", () => setTabKey("scenes"));
-        mt.bind("g", () => setTabKey("galleries"));
-        mt.bind("m", () => setTabKey("groups"));
-        return () => {
-            try {
-                mt.unbind("c");
-                mt.unbind("g");
-                mt.unbind("m");
-            } catch {
-                /* ignore */
-            }
-        };
-    }, [setTabKey]);
+    usePageKeybinds({
+        c: () => setTabKey("scenes"),
+        g: () => setTabKey("galleries"),
+        m: () => setTabKey("groups"),
+    });
 
     const contentHook = useMemo(() => studioFilterHook(studio, wide), [studio, wide]);
     const kinHook = useMemo(() => childFilterHook(studio), [studio]);

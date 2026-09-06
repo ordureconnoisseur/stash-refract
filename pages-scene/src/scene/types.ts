@@ -1,4 +1,17 @@
 /*
+   The panel's one disclosure pair.
+
+   Three disclosures in a 328px pane shipped three vocabularies for the
+   same gesture ("Read more" / "Read less", "3 more" / "Show fewer",
+   "Show cards" / "Show faces"), two of which changed verb between
+   states. 6.21: an action keeps the same name through the whole flow,
+   and the vocabulary of an interface is its signposting. One pair, and
+   it is the pair the owned performer and group pages already use.
+*/
+export const MORE_LABEL = "More";
+export const LESS_LABEL = "Less";
+
+/*
    SceneDataFragment, as much of it as the owned page reads.
 
    Hand-declared rather than generated: the bundle has no access to

@@ -4,7 +4,9 @@ import { Band } from "./Band";
 import { QualityGroup, StandingRow } from "./Billing";
 import { GroupTabs } from "./GroupTabs";
 import { ExtensionSlot, Notes, ReadoutGrid } from "./Record";
+import { useReturnFromEdit } from "./useHandBack";
 import { RefractErrorBoundary } from "../ErrorBoundary";
+import { usePageKeybinds } from "../keybinds";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
 import { ownGroupPageEnabled } from "../settings";
 import type { GroupPageProps } from "./types";
@@ -142,6 +144,12 @@ export const GroupRoute: React.FC<RouteProps> = (props) => {
     }, [mode]);
 
     const startEdit = useCallback(() => setMode("edit"), []);
+    const returnToView = useCallback(() => setMode("view"), []);
+
+    /* And the way back. Stash's form closing is the end of the hand-over,
+       so the mode follows it rather than latching for the life of the
+       route. See useHandBack.ts for the signal and why it is that one. */
+    useReturnFromEdit(mode !== "view", returnToView);
 
     /* The page's own keybind, bound exactly as Stash binds it and, like
        Stash's, swallowed by the scene list's own `e` binding once that
@@ -153,19 +161,7 @@ export const GroupRoute: React.FC<RouteProps> = (props) => {
        have nothing to control. That extends a subtraction DESIGN_SYSTEM
        section 8 currently scopes to the performer page, and it wants a
        ruling rather than a comment. */
-    useEffect(() => {
-        if (!owning) return undefined;
-        const mt = mousetrap();
-        if (!mt) return undefined;
-        mt.bind("e", startEdit);
-        return () => {
-            try {
-                mt.unbind("e");
-            } catch {
-                /* ignore */
-            }
-        };
-    }, [owning, startEdit]);
+    usePageKeybinds({ e: startEdit }, owning);
 
     const fallback = <Next group={group} tabKey={tabKey} />;
 

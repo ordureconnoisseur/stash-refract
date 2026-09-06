@@ -6,6 +6,7 @@ import { faBox, faEllipsisV, faEye, faThumbsUp } from "./icons";
 import { ratingDisplay, tierFor } from "./format";
 import { getPlayerPosition } from "./player";
 import type { SceneOps } from "./operations";
+import type { HandOverIntent } from "./SceneRoute";
 import type { SceneData } from "./types";
 
 /*
@@ -47,7 +48,7 @@ const OPERATION_MENU_ID = "operation-menu";
 export const ControlStrip: React.FC<{
     scene: SceneData;
     ops: SceneOps;
-    onHandOver: () => void;
+    onHandOver: (why?: HandOverIntent) => void;
 }> = ({ scene, ops, onHandOver }) => {
     const { ui, sfwContentMode } = useStashConfiguration();
     const starsMode = (ui.ratingSystemOptions && ui.ratingSystemOptions.type) !== "decimal";
@@ -290,16 +291,17 @@ const OrganizedButton: React.FC<{
 const OperationsMenu: React.FC<{
     scene: SceneData;
     ops: SceneOps;
-    onHandOver: () => void;
+    onHandOver: (why?: HandOverIntent) => void;
 }> = ({ ops, onHandOver }) => {
     const Icon = stashComponent<{ icon: unknown; className?: string }>("Icon");
     const [open, setOpen] = useState(false);
 
     /* `SceneMergeModal` became a registered component after v0.31.1. On
        a server that has it the menu opens it here; on one that does not,
-       the item hands the panel back to Stash's own, where Merge is one
-       click away in Stash's operations menu. Reachable beats visible
-       (P6), and neither answer reimplements the dialog. */
+       the item hands the panel back to Stash's own AND opens Stash's own
+       Merge from there, so the click still ends in a dialog rather than
+       in a silent change of panel. Neither answer reimplements the
+       dialog (P4). */
     const canMerge = !!stashComponent("SceneMergeModal");
 
     const items = useMemo(() => {
@@ -307,7 +309,7 @@ const OperationsMenu: React.FC<{
         if (ops.hasFiles) {
             list.push({ key: "rescan", label: "Rescan", run: ops.rescan });
         }
-        list.push({ key: "generate", label: "Generate...", run: ops.openGenerate });
+        list.push({ key: "generate", label: "Generate…", run: ops.openGenerate });
         list.push({
             key: "generate-screenshot",
             label: "Generate thumbnail from current",
@@ -328,9 +330,9 @@ const OperationsMenu: React.FC<{
         list.push({
             key: "merge-scene",
             label: "Merge...",
-            run: canMerge ? ops.openMerge : onHandOver,
+            run: canMerge ? ops.openMerge : () => onHandOver("merge"),
         });
-        list.push({ key: "delete-scene", label: "Delete Scene", run: ops.openDelete });
+        list.push({ key: "delete-scene", label: "Delete", run: ops.openDelete });
         return list;
     }, [ops, canMerge, onHandOver]);
 

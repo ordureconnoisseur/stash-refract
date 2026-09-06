@@ -7,7 +7,8 @@ import { ScopeControl } from "./ScopeControl";
 import { StudioTabs } from "./StudioTabs";
 import { useScope } from "./useScope";
 import { RefractErrorBoundary } from "../ErrorBoundary";
-import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
+import { usePageKeybinds } from "../keybinds";
+import { announceOnce, haveComponents, warnOnce } from "../plugin-api";
 import { ownStudioPageEnabled } from "../settings";
 import { canUpdateStudio, useStudioUpdate, useUiConfig } from "../stash-service";
 import type { StudioData, TabKey } from "./types";
@@ -182,24 +183,19 @@ const StudioView: React.FC<{
         }).catch((e) => warnOnce("could not set favourite", e));
     }, [updateStudio, studio.id, studio.favorite]);
 
-    /* The page's two keybinds. `c`, `g` and `m` belong to the tabs and
-       are bound there; `,` is deliberately absent, because the band has
-       no collapsed state and that subtraction is settled (DESIGN_SYSTEM
+    /* The page's keybinds. `c`, `g` and `m` belong to the tabs and are
+       bound there; `,` is deliberately absent, because the band has no
+       collapsed state and that subtraction is settled (DESIGN_SYSTEM
        section 8). `d d` is Stash's delete chord and is not rebound:
        Delete is a button here and a keyboard chord that deletes a studio
-       without a visible control is not a capability worth reproducing. */
-    useEffect(() => {
-        const mt = mousetrap();
-        if (!mt) return undefined;
-        mt.bind("f", toggleFavourite);
-        return () => {
-            try {
-                mt.unbind("f");
-            } catch {
-                /* ignore */
-            }
-        };
-    }, [toggleFavourite]);
+       without a visible control is not a capability worth reproducing.
+       `e` is Stash's and is bound: it opens the same edit form the Edit
+       button does.
+
+       Held through the shared module, which re-asserts them: the lists
+       inside the tabs bind e and f over the page about 300ms after it
+       mounts. See keybinds.ts. */
+    usePageKeybinds({ e: onEdit, f: toggleFavourite });
 
     const scopeCounts = useMemo(
         () => ({

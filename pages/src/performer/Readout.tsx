@@ -1,16 +1,26 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { stashComponent } from "../plugin-api";
 import { ageFrom, countryName, plain } from "./format";
-import type { PerformerData, StashId } from "./types";
+import type { PerformerData, SlimTag, StashId } from "./types";
 
 /*
    The read-out grid.
 
    Only fields with values. A tile that says "Eye colour -" is a cell of
    nothing dressed as information, and a fixed six-column table full of
-   them is what "why does it look so empty" was describing. The column
-   count is ceil(n / 2), capped at six, so nine read-outs make two even
-   rows instead of six and then three.
+   them is what "why does it look so empty" was describing.
+
+   The cells are flex items, not grid cells, and that is the whole of
+   what stops the plate going ragged. A grid track exists whether or not
+   anything occupies it, so a run that does not divide by the column
+   count leaves cells of nothing INSIDE the plate, with the 1px gaps
+   drawing dividers straight across them: measured on August Ames, two
+   empty cells after Breast type and four after Stash IDs, and on a
+   performer with one read-out, 564px of Gender beside 564px of nothing.
+   Flex items on a short line simply grow into the space, so the last
+   row of a run finishes the row. The column count below is therefore an
+   ideal width rather than a table, and it is the only thing the
+   component has to compute.
 */
 
 interface Tile {
@@ -124,19 +134,52 @@ function titleCase(v: string): string {
     return v.charAt(0).toUpperCase() + v.slice(1).toLowerCase().replace(/_/g, " ");
 }
 
+/*
+   How wide the plate should run, in cells.
+
+   Not from the tile count: two read-outs (Tattoos, Piercings) take a
+   whole row each and so does the extension slot, so the tiles arrive as
+   RUNS of ordinary cells separated by full-width ones. August Ames is
+   twelve ordinary read-outs split 10 + 2 by her two wide ones, and
+   counting all fourteen together asked for six columns for a run of ten.
+   The longest run is what has to look deliberate, so it is what sets the
+   width: up to six read-outs are one row, more than six are two.
+*/
+export function columnCount(tiles: Tile[]): number {
+    let longest = 0;
+    let run = 0;
+    for (const t of tiles) {
+        if (t.wide) {
+            run = 0;
+            continue;
+        }
+        run += 1;
+        if (run > longest) longest = run;
+    }
+    if (longest <= 1) return 1;
+    if (longest <= 6) return longest;
+    return Math.min(6, Math.ceil(longest / 2));
+}
+
 export const ReadoutGrid: React.FC<{
     performer: PerformerData;
     /* The extension slot rides INSIDE the plate, as the shipped band
        does: one continuous surface from Gender to the last plugin row,
        with the 1px gaps carrying the dividers all the way down. A slot
-       below the plate would read as a second table. */
+       below the plate would read as a second table.
+
+       It is a node rather than a flag, and the caller passes null when
+       there is nothing to put in it. The first build passed the element
+       unconditionally and tested it for truth, and an element is always
+       truthy, so a performer with no read-outs and no custom fields
+       still drew the plate: 1131 x 2px of border on Alehia. */
     extension?: React.ReactNode;
 }> = ({ performer, extension }) => {
     const tiles = buildTiles(performer);
     if (!tiles.length && !extension) return null;
-    /* CSS cannot count children, so the balance is computed here and
+    /* CSS cannot count children, so the width is computed here and
        handed over as an attribute the stylesheet reads. */
-    const cols = Math.min(6, Math.max(2, Math.ceil(tiles.length / 2)));
+    const cols = columnCount(tiles);
 
     return (
         <div className="refract-pr-grid" data-refract-cols={cols}>
@@ -229,15 +272,92 @@ export const DetailsRow: React.FC<{ details?: string | null }> = ({ details }) =
 };
 
 /*
+   The criterion scores, and the tag run they were buried in.
+
+   Advanced Rating stores each criterion as a TAG whose name ends in a
+   star and a number, so eight of August Ames's seventeen chips are
+   scores wearing a description's clothes. Rendered as chips they are
+   strings; rendered as meters they are data, which is P3 exactly, and
+   the theme's own band has drawn them as meters on this surface since
+   1.22. This is that behaviour, from the tag list rather than from the
+   DOM: the same split rule (refract.js refractPhCats), the same class
+   names, so `08_misc_mid.css` styles them here unchanged and light mode
+   comes with them.
+
+   The rest stay chips rather than going behind the patched band's
+   "9 tags" count. That difference is the owned page's, it was decided
+   in phase 2 and it is unchanged: a count is what a band with
+   thirty-one chips needs, and this one budgets its rows instead.
+*/
+const CRITERION = /^(.+?)\s*★\s*:\s*(\d+(?:\.\d+)?)\s*$/;
+
+export interface Criterion {
+    label: string;
+    value: number;
+}
+
+export function splitTags(tags: SlimTag[]): {
+    scored: Criterion[];
+    plain: SlimTag[];
+} {
+    const scored: Criterion[] = [];
+    const plain: SlimTag[] = [];
+    for (const t of tags) {
+        const m = CRITERION.exec(((t && t.name) || "").trim());
+        if (m) scored.push({ label: m[1].trim(), value: parseFloat(m[2]) });
+        else if (t) plain.push(t);
+    }
+    return { scored, plain };
+}
+
+export const CriterionMeters: React.FC<{ scores: Criterion[] }> = ({ scores }) => {
+    if (!scores.length) return null;
+    /* Advanced Rating is a five-point scale; anything above that is
+       somebody else's tag that happens to end in a number, so the bar is
+       drawn against the largest score present rather than against an
+       assumed maximum. */
+    let top = 5;
+    for (const s of scores) if (s.value > top) top = s.value;
+    return (
+        <div className="refract-ph-cats refract-pr-cats">
+            {scores.map((s) => (
+                <div
+                    className={
+                        "refract-ph-cats__cell" + (s.value >= top ? " is-full" : "")
+                    }
+                    key={s.label}
+                >
+                    <div className="refract-ph-cats__head">
+                        <span className="refract-ph-cats__label" title={s.label}>
+                            {s.label}
+                        </span>
+                        <span className="refract-ph-cats__value">
+                            {s.value + " of " + top}
+                        </span>
+                    </div>
+                    {/* The bar repeats the figure beside it, so it is
+                        decoration to a reader who cannot see it. */}
+                    <div className="refract-ph-cats__track" aria-hidden="true">
+                        <div
+                            className="refract-ph-cats__fill"
+                            style={{ width: Math.round((s.value / top) * 100) + "%" }}
+                        />
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+};
+
+/*
    Tags, as Stash's own TagLink so the hover popover and the
    link-to-performers behaviour are Stash's, unchanged.
 */
-export const TagRow: React.FC<{ performer: PerformerData }> = ({ performer }) => {
+export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
     const TagLink = stashComponent<{
         tag: { id: string; name: string };
         linkType?: string;
     }>("TagLink");
-    const tags = performer.tags || [];
     if (!TagLink || !tags.length) return null;
     return (
         <div className="refract-pr-tags">

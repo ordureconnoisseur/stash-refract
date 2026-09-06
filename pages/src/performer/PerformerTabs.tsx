@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo } from "react";
-import { mousetrap, pluginApi, stashComponent } from "../plugin-api";
+import { usePageKeybinds } from "../keybinds";
+import { pluginApi, stashComponent } from "../plugin-api";
 import { stashService, useHistory } from "../stash-service";
 import type { PerformerData, TabKey } from "./types";
 
@@ -106,22 +107,11 @@ export const PerformerTabs: React.FC<{
 
     /* The three tab keybinds Stash binds. `e` and `f` belong to the
        page and are bound there. */
-    useEffect(() => {
-        const mt = mousetrap();
-        if (!mt) return undefined;
-        mt.bind("c", () => setTabKey("scenes"));
-        mt.bind("g", () => setTabKey("galleries"));
-        mt.bind("m", () => setTabKey("groups"));
-        return () => {
-            try {
-                mt.unbind("c");
-                mt.unbind("g");
-                mt.unbind("m");
-            } catch {
-                /* ignore */
-            }
-        };
-    }, [setTabKey]);
+    usePageKeybinds({
+        c: () => setTabKey("scenes"),
+        g: () => setTabKey("galleries"),
+        m: () => setTabKey("groups"),
+    });
 
     const Tabs = bootstrap && bootstrap.Tabs;
     const Tab = bootstrap && bootstrap.Tab;

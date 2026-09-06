@@ -1,6 +1,6 @@
 import { Texture } from 'pixi.js'
 import { flagImage } from './flags'
-import type { CardConfig } from './settings'
+import { PILL_CATALOGUE, type CardConfig, type PillKey } from './settings'
 import { rgba, type RGB, type Tier } from './tiers'
 
 /* The card's furniture, baked into ONE card-sized texture per performer:
@@ -49,6 +49,12 @@ const BANNER_GAP = 0.4
 const NAME_SIZES = [1.25, 1.1, 0.95, 0.85, 0.75, 0.7]
 const NAME_LINE = 1.1
 const NAME_TRACK = 0.015 /* em */
+/* .refract-pc-name-dis, 16_playing_card.css: a step down at the muted
+   weight, so it reads as a qualifier on the name rather than part of it. */
+const DIS_SIZE = 0.68
+const DIS_LEAD = 0.32 /* em of the name's own size */
+const DIS_TRACK = 0.01
+const DIS_ALPHA = 0.72
 
 /* refract.js steps --pc-badge-scale down this ladder until the strip fits. */
 const BADGE_STEPS = [1, 0.85, 0.7, 0.55, 0.45]
@@ -66,16 +72,59 @@ const VALUE_MID = 26.26
 const COUNTRY_SIZE = 0.72 /* rem */
 const COUNTRY_TRACK = 0.04 /* em */
 const COUNTRY_BOTTOM_GAP = 14.7 /* country baseline above the strip's top */
+/* The flag chip is a DISC, not a bitmap rectangle: `.refract-flag-chip` in
+   08_misc_mid.css is a 28px circle with a 1.5px accent ring, a dark drop and
+   `background-size: cover`, and 03_cards.css sets the 28px explicitly with
+   its reasoning (a flag at the caption's own cap height is a coloured speck;
+   28 is 78% of the 36.2px pill beside it, which is as large as it can be and
+   still not be the headline). The canvas drew the raw `fi fi-xx` bitmap at
+   the caption's height, letterboxed and square. */
+const FLAG_CHIP = 28
+const FLAG_RING = 2
+/* Measured on the live card in flag mode: the chip's bottom edge sits this
+   far below where the caption's text baseline would be. The chin is a flex
+   column pinned to the card's bottom, so the taller line grows UP into the
+   picture and the strip does not move; both forms therefore share a bottom
+   edge, which is the number to anchor from. */
+const FLAG_CHIP_DROP = 1.31
 
 export interface PlateSubject {
   id: string
   name: string
+  /* Stash prints this after the name for exactly one reason: two performers
+     with the same name are otherwise the same card. refract.js redraws it
+     inside the banner's own name span; the canvas dropped it, and dropped it
+     from the hit anchor's accessible name too. */
+  disambiguation?: string | null
   gender?: string | null
   country?: string | null
   birthdate?: string | null
   rating100?: number | null
   scene_count?: number | null
   o_counter?: number | null
+  /* The rest of the customiser's pill catalogue. Every one of these is
+     already on the `performers` prop (Stash's PerformerData fragment), so
+     honouring the slot list costs no query. */
+  height_cm?: number | null
+  weight?: number | null
+  measurements?: string | null
+  career_start?: string | null
+  career_end?: string | null
+  image_count?: number | null
+  gallery_count?: number | null
+  group_count?: number | null
+  tags?: { id: string }[] | null
+}
+
+/* Where a drawn thing sits on the plate, so the hit layer can put a real
+   anchor over it. The plate is a picture; a picture cannot be clicked. */
+export interface PlateHit {
+  /** 'country', or the pill's slot key */
+  key: string
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
 function age(birthdate: string | null | undefined): number | null {
@@ -107,17 +156,114 @@ export function countryName(code: string | null | undefined): string | null {
   }
 }
 
-/* refract's formatting: stars is the 0-5 scale rounded to 2 decimals with
-   trailing zeros stripped ("4.75", "4.5", "4"); decimal is 0-10 to one
-   place ("9.8"). */
-function formatRating(rating100: number, stars: boolean): string {
-  if (stars) return String(Math.round((rating100 / 20) * 100) / 100)
-  return (rating100 / 10).toFixed(1)
+/* THE NUMBER THE DOM CARD SHOWS, reproduced from rating100.
+
+   This was `rating100 / 20` and it disagreed with the card beside it on
+   every rating that is not a multiple of 5: Abella Danger read 4.75 on the
+   DOM grid and 4.9 here, on about a third of all rated cards. The mistake is
+   that Stash's rating is not shown raw anywhere. Two quantisations sit
+   between the stored 0-100 and the printed number, and refract.js walks
+   through both because it reads the value off Stash's own rendered banner.
+
+   1. `RatingBanner.tsx` (v0.31.1) writes the class. In the LEGACY case
+      (stars AND full precision) it is `rating-${round(rating/20)}`, a whole
+      star. In every other case, including half, quarter and tenth stars and
+      decimal mode alike, it is `rating-100-${Math.trunc(rating / 5)}`, which
+      TRUNCATES to a twentieth of the scale.
+   2. `initPerformerCards` parses that class back: `rating-100-N` becomes
+      N * 5 / 10 on refract's 0-10 scale, `rating-N` becomes N * 2. Stars
+      mode then halves it and rounds to two decimals; decimal mode prints the
+      0-10 value as it stands, so 82 is "8" and not "8.2".
+
+   So the precision matters, and it is the one part of the rating system
+   refract.js does not publish as a body class (its own comment says why: the
+   banner is ambiguous between every non-legacy mode). settings.ts reads it
+   once from Stash's config.
+
+   Returns null where the DOM card draws a dash: a rating that quantises to
+   zero is not a rating, which is refract.js's `ratingNum && ratingNum > 0`. */
+export function ratingDisplay(
+  rating100: number | null | undefined,
+  cfg: Pick<CardConfig, 'ratingStars' | 'starPrecision'>,
+): string | null {
+  const r = rating100 ?? 0
+  if (!(r > 0)) return null
+  const legacy = cfg.ratingStars && cfg.starPrecision === 'full'
+  const v10 = legacy ? Math.round(r / 20) * 2 : Math.trunc(r / 5) / 2
+  if (!(v10 > 0)) return null
+  const shown = cfg.ratingStars ? Math.round((v10 / 2) * 100) / 100 : v10
+  return String(shown)
 }
 
-type IconKind = 'star' | 'cake' | 'drop' | 'play' | null
+/* Stash's own career_length, rebuilt from the two fields the prop carries.
+   `FormatYearRange` (pkg/models/date.go) is four cases and no more; the
+   resolver returns null when both are absent. refract.js then turns the
+   range into a span, because "2018 -" rendered literally is a year with a
+   dash hanging off it, which is not a fact anyone can read at pill size. */
+function careerLength(
+  start: string | null | undefined,
+  end: string | null | undefined,
+): string | null {
+  const a = start ? String(start).trim() : ''
+  const b = end ? String(end).trim() : ''
+  if (!a && !b) return null
+  if (!b) return a + ' -'
+  if (!a) return '- ' + b
+  return a + ' - ' + b
+}
+
+/* refract.js's refractCareerLabel, character for character. */
+function careerLabel(v: string | null): string | null {
+  if (!v) return null
+  const t = v.trim().replace(/\s+/g, ' ')
+  if (!t) return null
+  if (/^\d+$/.test(t)) return t + ' yrs'
+  const m = /^(\d{4})\s*[-\u2013\u2014]?\s*(\d{4})?$/.exec(t)
+  if (m) {
+    const from = parseInt(m[1], 10)
+    const to = m[2] ? parseInt(m[2], 10) : new Date().getFullYear()
+    const span = Math.max(0, to - from)
+    return span <= 0 ? '<1 yr' : span + (span === 1 ? ' yr' : ' yrs')
+  }
+  return t.length <= 9 ? t : null
+}
+
+type IconKind =
+  | 'star'
+  | 'cake'
+  | 'drop'
+  | 'play'
+  | 'height'
+  | 'hourglass'
+  | 'tape'
+  | 'weight'
+  | 'images'
+  | 'galleries'
+  | 'groups'
+  | 'tags'
+  | null
+
+/* One mark per slot, the same noun getting the same mark it gets in the
+   navigation and the card popovers (6.12). Marks rather than glyphs, for the
+   reason the heart already records: the platform substitutes a colour emoji
+   for several of these and a colour emoji ignores fillStyle. */
+const PILL_ICON: Record<PillKey, IconKind> = {
+  rating: 'star',
+  age: 'cake',
+  o: 'drop',
+  scenes: 'play',
+  height: 'height',
+  career: 'hourglass',
+  measure: 'tape',
+  weight: 'weight',
+  images: 'images',
+  galleries: 'galleries',
+  groups: 'groups',
+  tags: 'tags',
+}
 
 interface Pill {
+  key: PillKey
   label: string
   value: string
   icon: IconKind
@@ -128,30 +274,66 @@ interface Pill {
 /* What counts as "the performer does not have this", per pill, is refract.js's
    own rule in the DOM card (buildPerformerStats): rating is real only when
    above zero, O count and scene count only when non-zero, age whenever Stash
-   printed one. An empty pill draws a "-" and takes the dim `stash-perf-empty`
-   treatment. The scene pill wrote "0" here until 2026-09-06, where the DOM
-   card beside it said "-", and a zero rating drew "0" for the same reason. */
-function pillsFor(p: PlateSubject, cfg: CardConfig): Pill[] {
-  const a = age(p.birthdate)
-  const o = p.o_counter ?? 0
-  const rating = p.rating100 ?? 0
-  const scenes = p.scene_count ?? 0
-  return [
-    {
-      label: 'Rating',
-      value: rating > 0 ? formatRating(rating, cfg.ratingStars) : '-',
-      icon: 'star',
-      empty: !(rating > 0),
-    },
-    { label: 'Age', value: a != null ? String(a) : '-', icon: 'cake', empty: a == null },
-    { label: 'O Count', value: o ? String(o) : '-', icon: 'drop', empty: !o },
-    {
-      label: 'Scenes',
-      value: scenes ? String(scenes) : '-',
-      icon: 'play',
-      empty: !scenes,
-    },
-  ]
+   printed one, and every count only when non-zero. An empty pill draws a "-"
+   and takes the dim `stash-perf-empty` treatment.
+
+   THE SLOT LIST DECIDES WHICH PILLS THESE ARE. `refract.pcPills` is the card
+   customiser's own control, six slots from a twelve-item catalogue, and this
+   drew the historic four whatever it said: seeded
+   `height,career,tags,galleries`, the DOM card drew HEIGHT / CAREER / TAGS /
+   GALLERIES and the canvas beside it drew RATING / AGE / O COUNT / SCENES,
+   with nothing logged. Every value below comes off the `performers` prop, so
+   there is no roster this has to refuse.
+
+   The order is the slot list's order, which is what refract.js's inline
+   `order` does on the DOM card. */
+function valueFor(k: PillKey, p: PlateSubject, cfg: CardConfig): string | null {
+  switch (k) {
+    case 'rating':
+      return ratingDisplay(p.rating100, cfg)
+    case 'age': {
+      const a = age(p.birthdate)
+      return a != null ? String(a) : null
+    }
+    case 'o':
+      return p.o_counter ? String(p.o_counter) : null
+    case 'scenes':
+      return p.scene_count ? String(p.scene_count) : null
+    case 'height':
+      return p.height_cm ? p.height_cm + ' cm' : null
+    case 'career':
+      return careerLabel(careerLength(p.career_start, p.career_end))
+    case 'measure':
+      return p.measurements ? String(p.measurements) : null
+    case 'weight':
+      return p.weight ? p.weight + ' kg' : null
+    case 'images':
+      return p.image_count ? String(p.image_count) : null
+    case 'galleries':
+      return p.gallery_count ? String(p.gallery_count) : null
+    case 'groups':
+      return p.group_count ? String(p.group_count) : null
+    case 'tags':
+      return p.tags && p.tags.length ? String(p.tags.length) : null
+  }
+}
+
+export function pillsFor(p: PlateSubject, cfg: CardConfig): Pill[] {
+  const slots = cfg.pills.length ? cfg.pills : ['rating', 'age', 'o', 'scenes']
+  const out: Pill[] = []
+  for (const k of slots as PillKey[]) {
+    const def = PILL_CATALOGUE.find((d) => d.key === k)
+    if (!def) continue
+    const v = valueFor(k, p, cfg)
+    out.push({
+      key: k,
+      label: def.label,
+      value: v == null ? '-' : v,
+      icon: PILL_ICON[k],
+      empty: v == null,
+    })
+  }
+  return out
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -197,6 +379,16 @@ function baselineFor(ctx: CanvasRenderingContext2D, boxTop: number, lineH: numbe
    three. */
 const BADGE_BRIGHT: RGB = [255, 255, 255]
 
+/* The name as the banner draws it, so a probe can read a picture. The
+   diagnostics object exists because there is nothing to inspect in a canvas
+   and an unmeasurable claim is an unproven one; a wrong rating and a missing
+   disambiguation are both things that could only be caught by reading these
+   back beside the DOM card. */
+export function bannerText(p: PlateSubject): string {
+  const dis = (p.disambiguation ?? '').trim().replace(/^\(|\)$/g, '')
+  return dis ? p.name + ' ' + dis : p.name
+}
+
 export function bakePlate(
   p: PlateSubject,
   tier: Tier | null,
@@ -206,6 +398,7 @@ export function bakePlate(
   w: number,
   h: number,
   onFlagReady: () => void = () => {},
+  hitsOut?: PlateHit[],
 ): Texture {
   const color: RGB = tier && cfg.tiers ? tier.color : accent
   const bright: RGB = tier && cfg.tiers ? tier.bright : BADGE_BRIGHT
@@ -232,7 +425,7 @@ export function bakePlate(
   let stripTop = h - STRIP_BOTTOM
   const pills = cfg.hideStats ? [] : pillsFor(p, cfg)
   if (pills.some((q) => !q.empty)) {
-    stripTop = drawPills(ctx, pills, color, bright, w, h)
+    stripTop = drawPills(ctx, pills, color, bright, w, h, hitsOut)
   }
 
   if (!cfg.hideCountry && p.country) {
@@ -243,14 +436,81 @@ export function bakePlate(
     if (cfg.countryFlag) {
       const img = flagImage(p.country, onFlagReady)
       if (img && img.naturalWidth) {
-        const fh = rem(COUNTRY_SIZE) * 1.15
-        const fw = (img.naturalWidth / img.naturalHeight) * fh
+        /* A DISC, cover-cropped, struck from the stat pill's die, not the
+           raw `fi fi-xx` bitmap letterboxed into a rectangle.
+
+           03_cards.css builds the chip from the pill's own recipe at disc
+           scale, and says why: a flat 1px border in the base colour read as
+           a sticker sitting on a card whose every other object is neon. So
+           2px in the BRIGHT variant, an inset white hairline, an inset
+           bloom, three glow layers at 10 / 22 / 40 (the pill's 14 / 32 / 64
+           taken to three quarters, the ratio of the two shortest sides) and
+           a ground shadow. No tint over the artwork: the pill fills itself
+           because it is a container for a number, and the chip's content IS
+           the picture. */
+        const d = FLAG_CHIP
+        const cx = STRIP_INSET_X + d / 2
+        const cy = baseline + FLAG_CHIP_DROP - d / 2
+        const disc = (r: number): void => {
+          ctx.beginPath()
+          ctx.arc(cx, cy, r, 0, Math.PI * 2)
+        }
+
+        /* the glow chain and the ground shadow, cast by an opaque disc that
+           is then clipped away so nothing darkens the flag */
         ctx.save()
-        ctx.shadowColor = 'rgba(0,0,0,0.75)'
-        ctx.shadowBlur = 4
-        ctx.shadowOffsetY = 1
-        ctx.drawImage(img, STRIP_INSET_X, baseline - fh + 1, fw, fh)
+        ctx.beginPath()
+        ctx.rect(-10000, -10000, 20000, 20000)
+        ctx.arc(cx, cy, d / 2, 0, Math.PI * 2)
+        ctx.clip('evenodd')
+        for (const [blur, alpha, oy] of [
+          [10, 1, 0],
+          [22, 0.6, 0],
+          [40, 0.28, 0],
+          [12, 0.6, 4],
+        ] as [number, number, number][]) {
+          ctx.shadowColor = oy ? 'rgba(0,0,0,' + alpha + ')' : rgba(color, alpha)
+          ctx.shadowBlur = blur
+          ctx.shadowOffsetY = oy
+          ctx.fillStyle = '#000000'
+          disc(d / 2)
+          ctx.fill()
+        }
         ctx.restore()
+
+        /* `background-clip: padding-box`: the picture stops at the ring's
+           inner edge, so a pale flag never paints under a pale ring, and
+           `background-size: cover`, because flag-icons ships `contain` and
+           that letterboxes a 4:3 flag inside a circle. */
+        const inner = d / 2 - FLAG_RING
+        ctx.save()
+        disc(inner)
+        ctx.clip()
+        const iw = img.naturalWidth
+        const ih = img.naturalHeight
+        const sc = Math.max((inner * 2) / iw, (inner * 2) / ih)
+        ctx.drawImage(img, cx - (iw * sc) / 2, cy - (ih * sc) / 2, iw * sc, ih * sc)
+        /* the two inset whites, the lit inner edge and the bloom */
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'
+        ctx.lineWidth = 2
+        disc(inner)
+        ctx.stroke()
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)'
+        ctx.lineWidth = 3
+        ctx.shadowColor = 'rgba(255,255,255,0.5)'
+        ctx.shadowBlur = 6
+        disc(inner)
+        ctx.stroke()
+        ctx.restore()
+
+        ctx.save()
+        disc(d / 2 - FLAG_RING / 2)
+        ctx.strokeStyle = rgba(bright, 0.95)
+        ctx.lineWidth = FLAG_RING
+        ctx.stroke()
+        ctx.restore()
+
+        hitsOut?.push({ key: 'country', x: cx - d / 2, y: cy - d / 2, w: d, h: d })
       }
     } else {
       const country = countryName(p.country)
@@ -266,6 +526,20 @@ export function bakePlate(
         ctx.fillStyle = 'rgba(255,255,255,0.95)'
         ctx.fillText(country, STRIP_INSET_X, baseline)
         ctx.restore()
+        /* The caption is Stash's own country LINK on the DOM card, restored
+           there on 2026-09-06 for the reason its source states: browsing by
+           country from the grid stopped being possible when the caption
+           became a span. The canvas paints it inside the card's own anchor,
+           so a click went to the performer instead; the hit layer needs the
+           caption's own box back. */
+        const cw = ctx.measureText(country).width
+        hitsOut?.push({
+          key: 'country',
+          x: STRIP_INSET_X,
+          y: baseline - rem(COUNTRY_SIZE),
+          w: cw,
+          h: rem(COUNTRY_SIZE) * 1.3,
+        })
       }
     }
   }
@@ -306,13 +580,32 @@ function drawName(
         ? [96, 165, 250]
         : [192, 132, 252]
 
-  /* The same ladder refract.js walks on the DOM card. */
+  /* The disambiguation, back on the banner. Stash prints it after the name
+     for exactly one reason: two performers with the same name are otherwise
+     the same card. refract.js redraws it inside the banner's own name span
+     (16_playing_card.css sizes it `0.68em`, weight 400, tracking 0.01em,
+     opacity 0.72, with a 0.32em lead), deliberately INSIDE the span so the
+     fit ladder measures the pair and shrinks them together instead of
+     pushing one off the edge. This port had neither the text nor that
+     property of the ladder. */
+  const dis = (p.disambiguation ?? '').trim().replace(/^\(|\)$/g, '')
+
+  /* The same ladder refract.js walks on the DOM card, measuring the name and
+     its qualifier as one run. */
   let size = rem(NAME_SIZES[0])
   for (let i = 0; i < NAME_SIZES.length; i++) {
     size = rem(NAME_SIZES[i])
     ctx.font = '400 ' + size + 'px "Concert One", "Segoe UI", system-ui, sans-serif'
     track(ctx, size * NAME_TRACK)
-    if (ctx.measureText(p.name).width <= maxW) break
+    let run = ctx.measureText(p.name).width
+    if (dis) {
+      run += size * DIS_LEAD
+      ctx.font =
+        '400 ' + size * DIS_SIZE + 'px "Concert One", "Segoe UI", system-ui, sans-serif'
+      track(ctx, size * DIS_SIZE * DIS_TRACK)
+      run += ctx.measureText(dis).width
+    }
+    if (run <= maxW) break
   }
   const lineH = size * NAME_LINE
   ctx.textAlign = 'left'
@@ -358,6 +651,20 @@ function drawName(
     ctx.shadowOffsetY = oy
     ctx.fillText(p.name, nameX, base)
   }
+  if (dis) {
+    const nameW = ctx.measureText(p.name).width
+    const disX = nameX + nameW + size * DIS_LEAD
+    ctx.font =
+      '400 ' + size * DIS_SIZE + 'px "Concert One", "Segoe UI", system-ui, sans-serif'
+    track(ctx, size * DIS_SIZE * DIS_TRACK)
+    ctx.globalAlpha = DIS_ALPHA
+    for (const [sc, blur, oy] of passes) {
+      ctx.shadowColor = sc
+      ctx.shadowBlur = blur
+      ctx.shadowOffsetY = oy
+      ctx.fillText(dis, disX, base)
+    }
+  }
   ctx.restore()
 }
 
@@ -372,6 +679,7 @@ function drawPills(
   bright: RGB,
   w: number,
   h: number,
+  hitsOut?: PlateHit[],
 ): number {
   const avail = w - STRIP_INSET_X * 2
 
@@ -405,6 +713,9 @@ function drawPills(
   let x = STRIP_INSET_X
   for (let i = 0; i < pills.length; i++) {
     drawPill(ctx, pills[i], color, bright, x, y, widths[i], pillH, scale)
+    if (!pills[i].empty) {
+      hitsOut?.push({ key: pills[i].key, x, y, w: widths[i], h: pillH })
+    }
     x += widths[i] + spread
   }
   /* the strip's own top edge: the 1px rule plus its padding, both measured */
@@ -429,45 +740,63 @@ function drawPill(
     ctx.roundRect(x, y, pw, ph, r)
   }
 
-  /* THE PILL IS GLASS, NOT A CHIP. 16_playing_card.css gives it
-     `background: linear-gradient(135deg, rgba(badge,.42), rgba(badge,.22))`
-     over `backdrop-filter: var(--glass-blur-xs)`, so the picture reads
-     through it and its luminance tracks the artwork behind it. This drew an
-     opaque `rgba(10,12,18,0.42)` slab instead: measured beside the DOM card
-     on the same performer, the theme's fill sampled 159,126,190 and matched
-     the picture next to it, and this one sampled 50,45,62, about thirty
-     luminance points BELOW its own surroundings. P1 says a control that is
-     more colourful, or here more opaque, than the thumbnail beside it is the
-     control that is wrong.
+  /* THE PILL IS GLASS, NOT A DARK PLATE, and two lanes measured their way to
+     the same sentence from opposite ends of the card.
+
+     16_playing_card.css gives it
+     `background: linear-gradient(135deg, rgba(badge-color,.42),
+     rgba(badge-color,.22))` over `backdrop-filter: var(--glass-blur-xs)`,
+     with no dark layer anywhere in it, so the picture reads through and the
+     pill is LIGHTER than the image behind it. This bake put an opaque
+     `rgba(10,12,18,.42)` slab in first. Measured on the untiered home card,
+     the theme's fill sampled 159,126,190 against this one's 50,45,62, about
+     thirty luminance points BELOW its own surroundings where the DOM's
+     matches the picture beside it; measured on a Legendary grid card, pill
+     interior median luminance 67 against the DOM's 158, over an image reading
+     73 here and 134 there. P1 and 6.7 agree, and the ruling was to match the
+     DOM.
 
      The 6px backdrop blur is the one part of the recipe a texture drawn OVER
      the cover cannot reproduce, and it is recorded as a gap rather than
      faked: the fill's colour and its luminance relationship to the picture
      are what the eye reads at this size, and both are now the DOM's.
 
-     OUTER SHADOWS ARE CLIPPED OUTSIDE THE PILL, which did not matter while
-     the fill was opaque and matters now. A CSS outer box-shadow is never
-     painted under its own border box; an unclipped canvas shadow is, and it
-     would smear a dark ring back through the glass the fill exists to keep
-     clear. The even-odd clip below is that rule. */
+     THE GROUND SHADOW STAYS, and it had to change technique to survive the
+     fill. `0 6px 16px rgba(0,0,0,.6)` is the last entry in the same
+     box-shadow list and is what separates the pill from the picture, but a
+     canvas shadow takes its source's alpha, so casting it off the translucent
+     fill would leave almost nothing and filling opaque first would put the
+     dark plate back. It is cast by an opaque shape drawn inside a clip that
+     excludes the pill itself.
+
+     THE GLOW CHAIN IS INSIDE THAT CLIP TOO, and that is the one place the
+     two lanes' pills differed. A CSS outer box-shadow is never painted under
+     its own border box; an unclipped canvas glow is, and with a translucent
+     fill it smears a coloured ring back through the glass the fill exists to
+     keep clear. Built both ways on the merged source and measured on the same
+     bronze card, card-relative against the DOM's own pill rects, walking
+     inward from the rim along each pill's middle row: the DOM's interior is
+     12.3 levels BRIGHTER at the core than in the band 3 to 7px in, because
+     nothing but its two inset whites lights it from the edge. Clipped, the
+     canvas reads +19.2 the other way; unclipped, +22.4. Clipped is the
+     closer of the two and it is the arrangement kept. */
   ctx.save()
   ctx.beginPath()
-  ctx.rect(x - ph * 2, y - ph * 2, pw + ph * 4, ph * 5)
+  ctx.rect(-10000, -10000, 20000, 20000)
   ctx.roundRect(x, y, pw, ph, r)
   ctx.clip('evenodd')
 
-  /* ground shadow (0 6px 16px rgba(0,0,0,.6)), then the tube-light chain at
-     the measured radii 14 / 32 / 64: the same order the box-shadow list
-     paints in. */
-  ctx.save()
   ctx.shadowColor = 'rgba(0,0,0,0.6)'
   ctx.shadowBlur = 16
   ctx.shadowOffsetY = 6
-  ctx.fillStyle = 'rgba(0,0,0,1)'
+  ctx.fillStyle = '#000000'
   path()
   ctx.fill()
-  ctx.restore()
-
+  ctx.shadowColor = 'transparent'
+  ctx.shadowBlur = 0
+  ctx.shadowOffsetY = 0
+  /* the tube-light chain at the measured radii 14 / 32 / 64, in the order
+     the box-shadow list paints them */
   const halo = (blur: number, alpha: number): void => {
     ctx.save()
     ctx.globalAlpha = alpha
@@ -603,6 +932,52 @@ function drawIcon(
     ctx.moveTo(cx, cy - r)
     ctx.bezierCurveTo(cx + r, cy - r * 0.1, cx + r * 0.8, cy + r, cx, cy + r)
     ctx.bezierCurveTo(cx - r * 0.8, cy + r, cx - r, cy - r * 0.1, cx, cy - r)
+    ctx.closePath()
+  } else if (kind === 'height') {
+    /* a rule between two end bars, the mark the dock already uses */
+    ctx.rect(cx - r * 0.75, cy - r, r * 1.5, r * 0.22)
+    ctx.rect(cx - r * 0.75, cy + r * 0.78, r * 1.5, r * 0.22)
+    ctx.rect(cx - r * 0.11, cy - r * 0.78, r * 0.22, r * 1.56)
+  } else if (kind === 'hourglass') {
+    ctx.moveTo(cx - r * 0.72, cy - r)
+    ctx.lineTo(cx + r * 0.72, cy - r)
+    ctx.lineTo(cx + r * 0.08, cy)
+    ctx.lineTo(cx + r * 0.72, cy + r)
+    ctx.lineTo(cx - r * 0.72, cy + r)
+    ctx.lineTo(cx - r * 0.08, cy)
+    ctx.closePath()
+  } else if (kind === 'tape') {
+    /* a measuring tape: a band with three graduations */
+    ctx.rect(cx - r, cy - r * 0.55, r * 2, r * 1.1)
+    ctx.rect(cx - r * 0.55, cy - r * 0.55, r * 0.16, r * 0.5)
+    ctx.rect(cx - r * 0.08, cy - r * 0.55, r * 0.16, r * 0.72)
+    ctx.rect(cx + r * 0.39, cy - r * 0.55, r * 0.16, r * 0.5)
+  } else if (kind === 'weight') {
+    /* a kettlebell: a handle over a body */
+    ctx.moveTo(cx - r * 0.85, cy + r)
+    ctx.lineTo(cx - r * 0.55, cy - r * 0.15)
+    ctx.lineTo(cx + r * 0.55, cy - r * 0.15)
+    ctx.lineTo(cx + r * 0.85, cy + r)
+    ctx.closePath()
+    ctx.moveTo(cx - r * 0.34, cy - r * 0.3)
+    ctx.arc(cx, cy - r * 0.3, r * 0.34, Math.PI, 0)
+    ctx.closePath()
+  } else if (kind === 'images') {
+    ctx.rect(cx - r, cy - r * 0.8, r * 1.7, r * 1.6)
+    ctx.rect(cx - r * 0.55, cy - r * 1.05, r * 1.7, r * 0.22)
+  } else if (kind === 'galleries') {
+    /* two frames, the second offset: a set of pictures rather than one */
+    ctx.rect(cx - r, cy - r * 0.55, r * 1.5, r * 1.35)
+    ctx.rect(cx - r * 0.45, cy - r, r * 1.5, r * 0.32)
+  } else if (kind === 'groups') {
+    ctx.rect(cx - r, cy - r * 0.9, r * 0.42, r * 1.8)
+    ctx.rect(cx - r * 0.36, cy - r * 0.9, r * 1.36, r * 1.8)
+  } else if (kind === 'tags') {
+    ctx.moveTo(cx - r, cy - r * 0.85)
+    ctx.lineTo(cx + r * 0.1, cy - r * 0.85)
+    ctx.lineTo(cx + r, cy + r * 0.05)
+    ctx.lineTo(cx - r * 0.1, cy + r * 0.95)
+    ctx.lineTo(cx - r, cy + r * 0.95)
     ctx.closePath()
   } else {
     /* cake: a slab with a candle */

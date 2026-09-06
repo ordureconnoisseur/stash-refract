@@ -2,6 +2,7 @@ import type { FC, ReactElement, ReactNode } from 'react'
 import { component, gql, log, pluginApi, react } from './pluginApi'
 import { RowController } from './row'
 import { contextsAvailable, MAX_CONTEXTS } from './renderer'
+import { setRatingPrecision } from '../../grid/src/settings'
 import {
   configSignature,
   knownGaps,
@@ -276,13 +277,22 @@ export async function loadContinueDefault(): Promise<void> {
     const d = await gql<{
       configuration?: {
         interface?: { continuePlaylistDefault?: boolean | null }
-        ui?: { frontPageContent?: { __typename?: string; mode?: string }[] | null } | null
+        ui?: {
+          frontPageContent?: { __typename?: string; mode?: string }[] | null
+          ratingSystemOptions?: { starPrecision?: string } | null
+        } | null
       }
     }>('query RefractFrontConfig { configuration { interface { continuePlaylistDefault } ui } }')
     continuePlaylist = !!d.configuration?.interface?.continuePlaylistDefault
     /* The row order, and the page's ONE query pays for it. `ui` is a scalar
        blob on this schema, so the list comes back whole and only its shape
        is read: one entry per row, in the order the rows appear. */
+    /* The same blob the grid asks its own question of. `configuration.ui` is
+       a Map! scalar and cannot be subselected, so the whole thing comes back
+       and each reader takes its field: the row order below, and the star
+       precision the shared plate quantises a rating with, which this page
+       never read and therefore quantised by the default. */
+    setRatingPrecision(d.configuration?.ui?.ratingSystemOptions?.starPrecision)
     const content = d.configuration?.ui?.frontPageContent
     if (Array.isArray(content)) {
       setContentKeys(

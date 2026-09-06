@@ -90,6 +90,15 @@ const BANNER_PAD_T = 5.74
 
 const PROGRESS_H = 4
 
+/* The selection checkbox, measured on the live DOM card at 1440 (card 273.19
+   by 159.53): 17.5px square at card-relative 15, 17.8, a circle with a 1px
+   rgba(255,255,255,0.35) rim over rgba(0,0,0,0.3), filled accent with a white
+   tick when checked (03_cards.css). Like every other piece of this card's
+   furniture it is a fixed size and does not scale with the card. */
+export const CHECK_X = 15
+export const CHECK_Y = 17.8
+export const CHECK_SIZE = 17.5
+
 /* The star the rating banner is masked with, straight off the live element's
    `mask-image` data URI: a 24x24 viewBox with rounded points. Read off the
    DOM rather than reinvented, per 7.11. */
@@ -214,8 +223,9 @@ function baselineFor(ctx: CanvasRenderingContext2D, boxTop: number, lineH: numbe
   return boxTop + (lineH - (asc + desc)) / 2 + asc
 }
 
-function ellipsise(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
-  if (ctx.measureText(text).width <= maxW) return text
+/* Clip to whole characters. The fallback, for a first word that does not fit
+   on its own. */
+function clipChars(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
   let lo = 0
   let hi = text.length
   while (lo < hi) {
@@ -224,6 +234,45 @@ function ellipsise(ctx: CanvasRenderingContext2D, text: string, maxW: number): s
     else hi = mid - 1
   }
   return lo <= 0 ? '…' : text.slice(0, lo) + '…'
+}
+
+/* The title's truncation, and it is NOT a character clip.
+
+   Measured on the live card: `.card-section-title` is an H5 with
+   `-webkit-line-clamp: 1`, `white-space: normal`, `overflow: hidden` and
+   `text-overflow: ellipsis`, 251.59px wide, in the same 12.88px face at the
+   same 0.15456px tracking this bake uses. So the engine WRAPS the heading at
+   word boundaries, keeps the first line, and puts the ellipsis after it. A
+   character clip fits more: "Episode #404 - Piss and Puke Highlig..." where
+   the DOM reads "Episode #404 - Piss and Puke...", and "Excuse my old rusty
+   to..." where the DOM reads "Excuse my old rusty...".
+
+   So: the most whole words that fit, then the ellipsis, drawn inside a clip
+   the width of the DOM's own box. */
+function ellipsise(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
+  if (ctx.measureText(text).width <= maxW) return text
+  const ell = '…'
+  /* Split on runs of whitespace, keeping the break positions, which is where
+     a line box may end. */
+  const breaks: number[] = []
+  const re = /\s+/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null) breaks.push(m.index)
+  let line = ''
+  for (const b of breaks) {
+    const candidate = text.slice(0, b)
+    if (ctx.measureText(candidate).width > maxW) break
+    line = candidate
+  }
+  if (!line) return clipChars(ctx, text, maxW)
+  /* The ellipsis is appended to the whole-word line even when it does not
+     fit, and the CALLER clips. Measured against Chrome's own line box on five
+     overflowing titles: on "Excuse my old rusty toilet but pls admire
+     ..." the engine keeps "admire" and paints the ellipsis into what is left
+     of the box rather than dropping back a word or trimming characters. With
+     that one line the rule matches Chrome on all five; trimming to fit
+     matched four. */
+  return line + ell
 }
 
 /* ── the pieces, each returning what the next one needs ─────────────── */
@@ -604,6 +653,12 @@ export function bakePlate(
     ctx.font = '700 ' + titleSize + 'px "Albert Sans", system-ui, sans-serif'
     track(ctx, titleSize * TITLE_TRACK)
     const title = ellipsise(ctx, stripExt(sceneTitle(p)), room)
+    /* The heading is `overflow: hidden`, so an ellipsis that does not quite
+       fit is clipped at the box edge rather than pushed past it. */
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x, boxTop - 2, room, lineH + 4)
+    ctx.clip()
     /* The DOM clips a 110deg gradient into the glyphs: white for the first
        third, then a run to the accent's bright. */
     const tg = ctx.createLinearGradient(x, base - lineH, x + room, base)
@@ -612,6 +667,7 @@ export function bakePlate(
     tg.addColorStop(1, rgba(accentBright, 1))
     ctx.fillStyle = tg
     ctx.fillText(title, x, base)
+    ctx.restore()
   }
 
   /* the counts cluster, right-aligned, in the order the DOM lays it out:
@@ -750,6 +806,134 @@ export function bakeStudioText(name: string, boxW: number, boxH: number): Textur
   ctx.shadowColor = 'rgba(0,0,0,1)'
   ctx.shadowBlur = 3
   ctx.fillStyle = 'rgba(255,255,255,0.85)'
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(0, 0, boxW, boxH)
+  ctx.clip()
   ctx.fillText(ellipsise(ctx, name, boxW), boxW, rem(1) * 0.75)
+  ctx.restore()
   return Texture.from(cv)
 }
+
+/* ── the favourite vignette ──────────────────────────────────────────────
+   refract.js gives a scene tagged "Favourite" (the Advanced Rating plugin's
+   tag) the class `refract-favourite` and appends `refractBuildHearts()`: a
+   ring of 28 hearts crowding the card's edges around a central void, each
+   twinkling on its own staggered cycle. It is the only thing that says a
+   scene is a favourite, and the tag is already in the `scenes` prop, so
+   nothing has to be fetched to draw it.
+
+   THE HEART GLYPH IS NOT USABLE. The DOM layer writes literal "♥" and "♡"
+   characters; on Windows those come out as the colour emoji, which ignores
+   fillStyle. The path below is FontAwesome's solid heart, the same one the
+   performer grid uses for the same reason. */
+const FA_HEART = new Path2D(
+  'M462.3 62.6C407.5 15.9 326 24.3 275.7 76.2L256 96.5l-19.7-20.3C186 24.3 ' +
+    '104.5 15.9 49.7 62.6c-62.8 53.6-66.1 149.8-9.9 207.9l193.5 199.8c12.5 ' +
+    '12.9 32.8 12.9 45.3 0l193.5-199.8c56.3-58.1 53-154.3-9.8-207.9z',
+)
+
+/* The three pink hues refractBuildHearts picks from. */
+export const TWINKLE_PALETTE: RGB[] = [
+  [255, 74, 130],
+  [255, 102, 150],
+  [255, 130, 170],
+]
+
+/* Six textures for the whole grid: three hues, filled and outline. The DOM's
+   glyph list is four filled to one outline, which the caller reproduces by
+   how it picks from these. */
+export function bakeTwinkleHearts(): Texture[] {
+  const out: Texture[] = []
+  for (const color of TWINKLE_PALETTE) {
+    for (const outline of [false, true]) {
+      const S = 34
+      const [cv, ctx] = makeCanvas(S, S)
+      const size = 24
+      const k = size / 512
+      ctx.save()
+      ctx.translate(S / 2 - 256 * k, S / 2 - 256 * k)
+      ctx.scale(k, k)
+      ctx.shadowColor = rgba(color, 0.5)
+      ctx.shadowBlur = 7 / k
+      if (outline) {
+        ctx.strokeStyle = rgba(color, 1)
+        ctx.lineWidth = 2.6 / k
+        ctx.stroke(FA_HEART)
+        ctx.stroke(FA_HEART)
+      } else {
+        ctx.fillStyle = rgba(color, 1)
+        ctx.fill(FA_HEART)
+        ctx.fill(FA_HEART)
+      }
+      ctx.restore()
+      out.push(Texture.from(cv))
+    }
+  }
+  return out
+}
+
+/* refract.js's own test, character for character: the tag the Advanced
+   Rating plugin writes is "Favourite" or "Favorite", sometimes with a star
+   suffix, so the match is a prefix and case-insensitive. */
+const FAVOURITE_RE = /^favou?rite/i
+export function isFavouriteSubject(p: PlateSubject): boolean {
+  const tags = p.tags ?? []
+  for (const t of tags) if (t && t.name && FAVOURITE_RE.test(t.name)) return true
+  return false
+}
+
+
+/* 6.19's card checkbox, drawn at CHECK_X / CHECK_Y. The DOM's is
+   `appearance: none` with `--glass-blur-xs` behind it, which is the one
+   small-control blur exception; a baked texture has nothing behind it to
+   blur, so the rest is reproduced exactly and the blur is the one part that
+   is not.
+
+     unchecked  1px rgba(255,255,255,0.35) rim over rgba(0,0,0,0.3)
+     checked    accent fill, accent-bright rim, white tick at 58% of the box,
+                and the 0 0 10px rgba(accent,0.55) glow */
+export function bakeCheckbox(on: boolean, accent: RGB, bright: RGB): Texture {
+  const PAD = 6
+  const S = CHECK_SIZE + PAD * 2
+  const [cv, ctx] = makeCanvas(S, S)
+  const cx = S / 2
+  const cy = S / 2
+  const r = CHECK_SIZE / 2 - 0.5
+  ctx.save()
+  if (on) {
+    ctx.shadowColor = rgba(accent, 0.55)
+    ctx.shadowBlur = 10
+  }
+  ctx.beginPath()
+  ctx.arc(cx, cy, r, 0, Math.PI * 2)
+  ctx.fillStyle = on ? rgba(accent, 1) : 'rgba(0,0,0,0.3)'
+  ctx.fill()
+  ctx.shadowBlur = 0
+  ctx.lineWidth = 1
+  ctx.strokeStyle = on ? rgba(bright, 1) : 'rgba(255,255,255,0.35)'
+  ctx.stroke()
+  ctx.restore()
+  if (on) {
+    /* The tick is Stash's own 12x12 path `M2 6l3 3 5-5`, painted by
+       03_cards.css at 58% of the control. */
+    const k = (CHECK_SIZE * 0.58) / 12
+    ctx.save()
+    ctx.translate(cx - 6 * k, cy - 6 * k)
+    ctx.scale(k, k)
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 2
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    ctx.moveTo(2, 6)
+    ctx.lineTo(5, 9)
+    ctx.lineTo(10, 4)
+    ctx.stroke()
+    ctx.restore()
+  }
+  return Texture.from(cv)
+}
+
+/** Where the checkbox texture's top-left corner goes on the card. */
+export const CHECK_TEX_OFFSET = 6

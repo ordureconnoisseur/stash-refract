@@ -68,13 +68,23 @@
         grid-row: auto;
     }
 
-    .refract-pr-details {
+    #performer-page .refract-pr-head > .refract-pr-cats.refract-ph-cats {
         order: 7;
         grid-row: auto;
     }
 
-    .refract-pr-tags {
+    .refract-pr-details {
         order: 8;
+        grid-row: auto;
+    }
+
+    .refract-pr-tags {
+        order: 9;
+        grid-row: auto;
+    }
+
+    .refract-pr-blank {
+        order: 6;
         grid-row: auto;
     }
 }
@@ -104,8 +114,12 @@
         margin-top: 0;
     }
 
-    .refract-pr-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+    /* At most three across, and never fewer cells than the read-out
+       asked for: `max` of the two bases keeps a one-read-out or
+       two-read-out performer at its own width instead of splitting a
+       single tile into three. */
+    .refract-pr-tile {
+        flex-basis: max(calc(33.3333% - 1px), var(--tile-basis));
     }
 }
 
@@ -138,18 +152,25 @@
         justify-self: start;
     }
 
-    .refract-pr-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    .refract-pr-tile {
+        flex-basis: max(calc(50% - 1px), var(--tile-basis));
     }
 
     /* A touch target is a physical size and does not scale with the type
        ramp, which is why this one measurement is in px. 44 is the floor
        the mobile chrome already keeps. Read-out chips stay at 24: nobody
-       taps an alias. */
+       taps an alias.
+
+       The two disclosures are on this list now. They were not, and they
+       are the only controls on the page a finger has to hit that are not
+       Stash's: the alias control measured 33 x 22 at 390 while every
+       other control on the same screen measured 44 tall. */
     .refract-pr-action-row .btn,
     .refract-pr-icon-btn,
     .refract-pr-name-icons .btn,
     .refract-pr-name-icons .dropdown-toggle,
+    .refract-pr-alias-more,
+    .refract-pr-more,
     #performer-page .refract-pr-head .quality-group .rating-stars button,
     #performer-page .refract-pr-head .quality-group .adv-rating-btn {
         min-height: 44px;
@@ -214,9 +235,18 @@
     /* The record keeps its own left edge, which is the whole point. */
     .refract-pr-grid,
     .refract-pr-details,
-    .refract-pr-tags {
+    .refract-pr-tags,
+    .refract-pr-blank,
+    #performer-page .refract-pr-head > .refract-pr-cats.refract-ph-cats {
         justify-self: stretch;
         text-align: left;
+    }
+
+    /* The card is already at its smallest here and the stack has no
+       column to give back, so the sparse band's only remaining saving is
+       the hang, which this step has taken already. */
+    .refract-pr-band.is-sparse {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 

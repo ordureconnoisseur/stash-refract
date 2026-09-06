@@ -105,6 +105,23 @@
     line-height: inherit;
 }
 
+/* The hook the theme's marker injector reads, kept out of sight and out
+   of the layout. Not `display: none`: the injector reads `textContent`,
+   which survives either way, but a zero box is the honest statement that
+   this carries no visual weight, and a removed box could not be measured
+   to prove it carries none. */
+.refract-sp .refract-sp-hook {
+    border: 0;
+    clip-path: inset(50%);
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    padding: 0;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+}
+
 /* The specification line: a date and what the file is. Secondary text,
    so it sits at the 3:1 floor rather than the 4.5:1 one, and each part
    is omitted rather than drawn empty when the file has no such fact. */
@@ -151,6 +168,38 @@
     margin-top: auto;
 }
 
+/* The pin only holds while there is something to pin against. Measured
+   on 17783 it was opening 445px of empty panel between the record and
+   the credit row, and on a fully sparse scene 616px, with nothing to say
+   the lower island was a foot. Dropped, the content runs together and
+   the empty space is one contiguous run at the bottom, which reads as
+   "that is all there is" rather than as a layout fault (6.22 rule 1).
+   The condition is measured in the component, because no selector can
+   ask how much slack a flex column has. */
+.refract-sp .refract-sp-details.is-loose .refract-sp-credit-slot {
+    margin-top: 0;
+}
+
+/* The invitation, for a scene with no description, no tags, no
+   performers and no custom fields: 14,509 of them on this instance. One
+   line saying what would fill the tab and the action that does it, in
+   the panel's own quiet register rather than as a call to action (P3).
+   The action is named for the tab it opens, so the word the user reads
+   here is the word they land on (6.21). */
+.refract-sp .refract-sp-invite {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-sm);
+}
+
+.refract-sp .refract-sp-invite p {
+    color: rgba(var(--fg-rgb), 0.62);
+    font-size: var(--fs-md);
+    line-height: 1.55;
+    margin: 0;
+    max-width: 64ch;
+}
+
 /* Section labels. The count sits with the label rather than in the
    content, so a section says how much it holds before it is read. */
 .refract-sp .refract-sp-label {
@@ -182,18 +231,55 @@
 .refract-sp .refract-sp-more {
     background: none;
     border: 0;
+    border-radius: var(--radius-sm);
     color: var(--accent-ink);
     cursor: pointer;
     font-size: var(--fs-sm);
     font-weight: 600;
-    padding: 0;
+    /* The plate the hover paints, reserved at rest. The padding and the
+       margin cancel, so the INK sits where it always did and the plate
+       bleeds 6px each side into the panel's own inset; measured, every
+       landmark is unmoved. */
+    margin: -2px -6px;
+    padding: 2px 6px;
     text-align: left;
-    transition: color var(--dur-fast) ease;
+    transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease,
+        color var(--dur-fast) ease;
     width: fit-content;
 }
 
+/* Hovered and unhovered measured IDENTICAL on every property: colour,
+   decoration, background, opacity and border. The rule was
+   `color: var(--accent-bright)` over `color: var(--accent-ink)`, and
+   `--accent-ink` IS `--accent-bright` in dark (01_tokens:254), so the
+   one property it changed could not change. In light it would have
+   moved the wrong way, from the darkened ink to the pale shade that
+   3.1 rule 5 reserves for fills.
+
+   The hover now speaks the panel's own language rather than a colour
+   nudge: the same accent-tint fill and accent-glow rim the tag chip
+   takes, as an inset shadow so the box does not move, plus the ink
+   lifting to the high-key text shade in dark. Three properties, none of
+   which can resolve to what it already was. */
 .refract-sp .refract-sp-more:hover {
-    color: var(--accent-bright);
+    background: var(--accent-tint);
+    box-shadow: inset 0 0 0 1px var(--accent-glow);
+    /* Restated rather than left to the resting rule: in light the ink is
+       already the darkest readable shade of the accent and there is
+       nowhere for it to go, so the fill and the rim carry the state and
+       the ink holds still. Saying so explicitly also stops any rule that
+       pegs a hovered control to `--accent-bright` from pulling it to the
+       pale shade. */
+    color: var(--accent-ink);
+}
+
+/* 3.1 rule 4: the ink move is real in dark and wrong in light, so it
+   takes a partner rule in dark's scope rather than a compromise value.
+   `--accent-light` is high-key TEXT in dark and a pale FILL tint in
+   light, which is exactly the token the disclosures were already caught
+   misusing once. */
+body.stash-liquid-glass:not(.refract-light) .refract-sp .refract-sp-more:hover {
+    color: var(--accent-light);
 }
 
 /* ── Description ─────────────────────────────────────────────────── */
@@ -363,8 +449,23 @@
 
 .refract-sp .refract-sp-cards {
     display: grid;
-    gap: var(--gap-md);
+    gap: var(--gap-lg);
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+/* A card in a grid takes its track (6.1). Stash sizes `.performer-card`
+   to a flat 280px for its own grids, which is 120px wider than the two
+   tracks this 328px column can hold: measured on 103836, card one ran
+   from x 39.5 to x 327.5 and card two started at x 211, so they
+   overlapped by 116.5px and card two ran to x 491 against a panel right
+   edge of 405. The theme's patched panel does not have the fault because
+   its own count-keyed rules hand the card `width: 100%` inside a two-up
+   grid; ours had no such rule and Stash's width was the only one on the
+   element. Same three declarations, unscoped from the count. */
+.refract-sp .refract-sp-cards > .performer-card {
+    max-width: none;
+    min-width: 0;
+    width: 100%;
 }
 
 /* ── The record ──────────────────────────────────────────────────── */
@@ -468,22 +569,178 @@
 
 /* ── Touch, 820 and below ────────────────────────────────────────── */
 
-/* A touch target is a physical size and does not scale with the type
-   ramp, so this floor is in pixels. It applies to the panel's own
-   controls; the strip's controls are the theme's and carry its own. */
+/*
+   A touch target is a physical size and does not scale with the type
+   ramp, so this floor is in pixels.
+
+   The sheet used to apply it to `.refract-sp-more` alone, give the face
+   40px and add padding to the tag chip's WRAPPER, which is not the hit
+   target: measured at 390 on 103836, 45 of the panel's 47 focusable
+   controls came in under 43.5px, the tag anchors at 20.7 inside a 34.7px
+   chip. The floor now reaches all 47, and it is the target's HEIGHT that
+   is brought to 44: that is what was measured short, and widening these
+   controls as well would make neighbours in a 386px strip overlap each
+   other, which trades one mis-tap for another.
+
+   Three techniques, and which one a control gets is decided by whether
+   it paints a box at rest, because the instruction is to reach 44
+   WITHOUT changing what is on screen.
+
+   1. A control with no resting box grows by padding and gives the growth
+      straight back as a negative margin. The element measures 44, its
+      ink does not move, and its container's height is unchanged. The
+      studio eyebrow is the only one, and only because it is a bare link
+      in the marquee.
+   2. A control that DOES paint a box at rest keeps its box and takes the
+      floor as a transparent overlay centred on it, so the target is what
+      receives the touch rather than what is drawn. The tier chip's
+      accent-tinted pill, the strip's 22px round buttons, the counters'
+      26px pill, the tag chip's glass pill and the credit row's discs are
+      all drawn at a size the design chose, and growing them to 44 would
+      be redrawing the panel rather than making it usable.
+   3. Links set in running prose become inline-flex boxes with a 44px
+      minimum, so the line pitch opens to hold them. An overlay is wrong
+      here and it is the one case where it would actively harm: 44px
+      overlays on links in a wrapped paragraph overlap each other
+      vertically, and the wrong link fires.
+
+   The tab strip is the exception that could not have both, and it is
+   recorded rather than hidden. `.nav-tabs` is `overflow-y: hidden` so
+   its horizontal scroller has no vertical bar, and overflow clipping
+   clips hit testing too: a 44px tab inside a 36.8px strip would measure
+   44 and be clipped to 36.8, which is worse than not doing it. So below
+   820 the strip itself takes the floor and grows from 36.8px to 50px.
+   That is 6.11's ruling applied one level down: at phone size this theme
+   imitates the platform's own chrome rather than its desktop self, and a
+   36.8px tab row is not platform chrome.
+*/
 @media (max-width: 820px) {
+    /* ---- 1. Grow the box, give the growth back ---- */
+
+    /* 14.7 measured. The growth is weighted upward, 18 above and 12
+       below, because what is above the eyebrow is the panel's own top
+       inset and what is below it is the title, which is a later sibling
+       and therefore wins the overlap: symmetric 15s measured 43.5,
+       because the lower 1.2px belonged to the title. */
+    .refract-sp .refract-sp-studio {
+        margin-bottom: -12px;
+        margin-top: -18px;
+        padding-bottom: 12px;
+        padding-top: 18px;
+    }
+
+    /* ---- 2. Keep the box, overlay the target ---- */
+
+    /* Every control in the strip is here rather than in group 1, and the
+       measurement is why: the round buttons draw a 22px pill in
+       `--fill-2` with a hairline rim, the counters draw a 26px pill
+       around their pair, and the tier chip draws its accent tint. All
+       three are `!important` in 07 and all three are the panel's own
+       look. Growing them would be redrawing it. */
+    .refract-sp :is(
+        .st-tier-chip,
+        .scene-toolbar .organized-button,
+        .scene-toolbar .dropdown > .dropdown-toggle,
+        .scene-toolbar .adv-favourite-btn,
+        .scene-toolbar .mv-scene-page-btn,
+        .scene-toolbar .count-button > .btn,
+        .refract-sp-tag a,
+        .refract-sp-face
+    ) {
+        position: relative;
+    }
+
+    /* The overlay is on the LINK inside the tag chip, not on the chip's
+       badge wrapper, and that is not a detail: an absolutely positioned
+       pseudo-element paints above its host's in-flow children, so an
+       overlay on the wrapper covered the anchor and every one of the 24
+       tag targets went from 20.7px to nothing. Measured, the point
+       reported the wrapper. */
+    .refract-sp :is(.st-tier-chip, .refract-sp-tag a, .refract-sp-face)::before,
+    /* The strip's buttons take `::after` instead, because `::before` on
+       every one of them IS the glyph: 07:2516 draws the eye, the drop,
+       the heart, the box, the kebab and the grid as a masked
+       pseudo-element 14px square. Overwriting it would have replaced
+       the icon with an invisible box, which measured as a 14px target
+       and would have shipped as six missing icons. */
+    .refract-sp .scene-toolbar :is(
+        .organized-button,
+        .dropdown > .dropdown-toggle,
+        .adv-favourite-btn,
+        .mv-scene-page-btn,
+        .count-button > .btn
+    )::after {
+        background: none;
+        /* Bootstrap draws the dropdown caret as a bordered triangle on
+           this same pseudo-element. */
+        border: 0;
+        content: "";
+        display: block;
+        height: 44px;
+        left: 0;
+        margin: 0;
+        position: absolute;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: auto;
+    }
+
+    /* The disc crops its image by clipping, and a clipped overlay is no
+       overlay. The crop moves onto the image itself so the anchor can
+       let the target out. */
+    .refract-sp .refract-sp-face {
+        height: 40px;
+        overflow: visible;
+        width: 40px;
+    }
+
+    .refract-sp .refract-sp-face img,
+    .refract-sp .refract-sp-face-initial {
+        border-radius: 50%;
+    }
+
+    /* ---- 3. Links in running prose ---- */
+
+    .refract-sp :is(.refract-sp-names, .refract-sp-tag-run, .refract-sp-fact dd) a {
+        align-items: center;
+        display: inline-flex;
+        min-height: 44px;
+    }
+
+    /* ---- The tab strip, which grows ---- */
+
+    .refract-sp .nav-tabs {
+        padding-bottom: 2px;
+        padding-top: 2px;
+    }
+
+    .refract-sp .nav-tabs .nav-link {
+        align-items: center;
+        display: flex;
+        justify-content: center;
+        min-height: 44px;
+    }
+
+    /* ---- Already there, kept ---- */
+
     .refract-sp .refract-sp-more {
         min-height: 44px;
         padding-block: 0.5rem;
     }
 
-    .refract-sp .refract-sp-face {
-        height: 40px;
-        width: 40px;
-    }
-
     .refract-sp .refract-sp-tag {
         padding: 5px 10px;
+    }
+
+    /* The chips wrap, and a wrapped row is where a touch floor runs out
+       of room: at a 34.7px chip and a 4.2px gap the pitch is 38.9, so
+       the row below's target reached up into this one's and every chip
+       measured 38.5 however tall its own overlay was. The chips keep
+       their size and the ROW gains the difference, 9.3px, which is the
+       spacing WCAG's own target-size rule allows in place of size. */
+    .refract-sp .refract-sp-tag-row {
+        row-gap: 9.3px;
     }
 }
 
@@ -626,4 +883,35 @@ body.stash-liquid-glass .refract-sp .refract-sp-more:focus-visible,
 body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
     outline: 2px solid var(--accent-glow);
     outline-offset: 2px;
+}
+
+/* Two of the strip's buttons have their `::after` cancelled outright
+   (07:2910, `content: none !important`, "no labels: the glyph is the
+   button"), and Bootstrap's own caret rule owns the third. That is the
+   pseudo-element the touch overlay needs at 820 and below, because
+   `::before` on all of them is the masked glyph. Content only: the
+   overlay's geometry is in responsive.css with the rest of the floor. */
+@media (max-width: 820px) {
+    body.stash-liquid-glass .refract-sp .scene-toolbar :is(
+        .organized-button,
+        .adv-favourite-btn,
+        .dropdown > .dropdown-toggle
+    )::after {
+        content: "" !important;
+        display: block !important;
+    }
+}
+
+/* The counter pair's group is `overflow: hidden !important` (07:771), so
+   it can clip its two buttons' fills to its own pill radius. Overflow
+   clipping clips HIT TESTING as well, so below 820 the two buttons could
+   not reach past 26px however they were sized, and the 44px floor was
+   unreachable on the two controls a phone user is most likely to press.
+   The clip is lifted at touch widths only; the pill's own fill, rim,
+   radius and height are untouched, and the buttons inside it draw no
+   fill of their own at rest. */
+@media (max-width: 820px) {
+    body.stash-liquid-glass .refract-sp .scene-toolbar .count-button {
+        overflow: visible !important;
+    }
 }

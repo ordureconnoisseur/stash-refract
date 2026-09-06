@@ -97,6 +97,23 @@ export const Marquee: React.FC<{ scene: SceneData; title: string }> = ({
             >
                 {TruncatedText ? <TruncatedText text={title} lineCount={2} /> : title}
             </h1>
+            {/*
+                The theme's own marker "See All" injector reads
+                `.scene-header-container h3.scene-header` for the label it
+                writes into the filter chip, and falls back to "Scene
+                <id>" when it finds nothing. The owned panel draws the
+                title as `h1.refract-sp-title`, so on 63572 the link
+                arrived labelled "Scene 63572" where the patched panel
+                carried the file name. The class is a contract this panel
+                keeps rather than a heading the design has a place for,
+                so it is rendered and hidden from sight and from
+                assistive technology alike: the visible h1 above is the
+                heading, and a second one would be a duplicate to a
+                screen reader. Section 6 of the route map now lists it.
+            */}
+            <h3 className="scene-header refract-sp-hook" aria-hidden="true">
+                {title}
+            </h3>
             {specs.length ? (
                 <p className="refract-sp-specs">
                     {specs.map((s, i) => (

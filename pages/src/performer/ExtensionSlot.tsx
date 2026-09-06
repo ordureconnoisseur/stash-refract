@@ -26,6 +26,24 @@ import type { CustomFields as CustomFieldMap } from "./types";
    The slot draws nothing when there is nothing in it. A section header
    over an empty box is a promise the page cannot keep.
 */
+/*
+   Whether there is anything to put in the slot, asked BEFORE the element
+   is built.
+
+   The plate that holds the slot needs the answer, and it cannot get it
+   from the element: a React element is truthy whether or not it renders
+   anything, so `!tiles.length && !extension` never fired and a performer
+   with no read-outs and no custom fields drew an empty 1131 x 2px plate.
+   The caller asks this and passes null.
+*/
+export function hasCustomFields(values?: CustomFieldMap | null): boolean {
+    try {
+        return !!values && Object.keys(values).length > 0;
+    } catch {
+        return false;
+    }
+}
+
 export const ExtensionSlot: React.FC<{ customFields?: CustomFieldMap | null }> = ({
     customFields,
 }) => {
