@@ -4464,6 +4464,30 @@
             return;
         }
         if (action === "cols") { setMobileOneCol(value === "1"); refractRenderListSheet(); return; }
+        /* Display mode (Grid, List, Wall, Tagger). The phone hid BOTH
+           Stash's own button group and refract's dropdown mirror of it,
+           and the sheet never carried it, so a phone could not leave
+           Grid at all. Proxied by index into the live group, so a build
+           that adds or drops a mode needs no change here. */
+        if (action === "view-mode") {
+            var vg = tb && tb.querySelector(".btn-group:has(> .btn-primary)");
+            var vb = vg ? vg.querySelectorAll(".btn") : null;
+            var vi = parseInt(value, 10);
+            if (vb && vb[vi]) {
+                refractListSheetBypass = true;
+                try { vb[vi].click(); } finally { refractListSheetBypass = false; }
+            }
+            setTimeout(refractRenderListSheet, 80);
+            return;
+        }
+        /* The two toolbar buttons the phone hid without a home: the
+           random-sort reshuffle and the play/cycle control. */
+        if (action === "reshuffle") {
+            refractSheetProxy(".sort-by-select > button + button");
+            setTimeout(refractRenderListSheet, 80);
+            return;
+        }
+        if (action === "play") { refractCloseListSheet(); refractSheetProxy(".play-button"); return; }
     }
     function refractSortDirection(tb) {
         var b = tb && (tb.querySelector(".sort-by-select .input-group-prepend + button") || tb.querySelector(".sort-by-select > button:not(.dropdown-toggle)"));
@@ -4512,6 +4536,15 @@
             newNoun = nouns[seg] || "";
         }
         var hasOps = !!tb.querySelector(".list-operations .dropdown-toggle");
+        var viewGroup = tb.querySelector(".btn-group:has(> .btn-primary)");
+        var viewBtns = viewGroup ? viewGroup.querySelectorAll(".btn") : null;
+        /* The reshuffle button only exists while the sort IS random, so
+           the row appears and disappears with it, the way the toolbar's
+           did. `button + button` is the same selector 12_mobile uses to
+           hide it: the sort toggle is wrapped, so the two bare buttons
+           are direction and reshuffle in that order. */
+        var hasShuffle = !!tb.querySelector(".sort-by-select > button + button");
+        var hasPlay = !!tb.querySelector(".play-button");
         var mvAdd = tb.querySelector("#mv-filter-add-btn, .mv-filter-add-btn");
         var oneCol = isMobileOneCol();
         var seg = function (items, current, action) {
@@ -4543,8 +4576,31 @@
         }
         html += '<div class="refract-sheet-row"><span class="refract-sheet-label">Cards per row</span>' +
             seg([{ v: "2", l: "Two cards per row", icon: REFRACT_SHEET_ICONS.cols2 }, { v: "1", l: "One card per row", icon: REFRACT_SHEET_ICONS.cols1 }], oneCol ? "1" : "2", "cols") + '</div>';
-        if (hasOps || mvAdd || newHref) {
+        /* Display mode. Read off the live group rather than listed here,
+           so the row says whatever Stash offers on this route: Grid and
+           List everywhere, Wall on scenes and images, Tagger where there
+           is one. Labelled from each button's own title. */
+        if (viewBtns && viewBtns.length > 1) {
+            var vItems = [];
+            var vCur = "0";
+            for (var vi2 = 0; vi2 < viewBtns.length; vi2++) {
+                var vt = (viewBtns[vi2].getAttribute("title") ||
+                          viewBtns[vi2].getAttribute("aria-label") || "").trim();
+                if (!vt) { vt = String(vi2 + 1); }
+                vItems.push({ v: String(vi2), l: vt });
+                if (viewBtns[vi2].classList.contains("btn-primary")) { vCur = String(vi2); }
+            }
+            html += '<div class="refract-sheet-row"><span class="refract-sheet-label">Display mode</span>' +
+                seg(vItems, vCur, "view-mode") + '</div>';
+        }
+        if (hasOps || mvAdd || newHref || hasShuffle || hasPlay) {
             html += '<div class="refract-sheet-group">Actions</div>';
+            if (hasShuffle) {
+                html += '<button type="button" class="refract-sheet-row" data-sheet-action="reshuffle"><span class="refract-sheet-label">Reshuffle</span><span class="refract-sheet-value">Random order</span></button>';
+            }
+            if (hasPlay) {
+                html += '<button type="button" class="refract-sheet-row" data-sheet-action="play"><span class="refract-sheet-label">Play through this list</span><span class="refract-sheet-chev" aria-hidden="true"></span></button>';
+            }
             if (newHref) {
                 html += '<button type="button" class="refract-sheet-row refract-sheet-primary" data-sheet-action="new" data-sheet-value="' + esc(newHref) + '"><span class="refract-sheet-label">New' + (newNoun ? " " + esc(newNoun) : "") + '</span><span class="refract-sheet-chev" aria-hidden="true"></span></button>';
             }
