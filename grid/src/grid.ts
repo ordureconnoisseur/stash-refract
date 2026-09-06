@@ -109,6 +109,7 @@ export class GridController {
     this.publishDiagnostics()
     this.canvasWrap.style.width = this.layout.boxW + CANVAS_BLEED * 2 + 'px'
     this.canvasWrap.style.left = -CANVAS_BLEED + 'px'
+    this.renderer.setBleed(CANVAS_BLEED)
     window.addEventListener('scroll', this.onScroll, { passive: true })
     window.addEventListener('resize', this.onResize)
     this.frame()
@@ -175,6 +176,7 @@ export class GridController {
     this.canvasWrap.style.width = this.layout.boxW + CANVAS_BLEED * 2 + 'px'
     this.viewH = window.innerHeight
     this.renderer.resizeView(this.layout.boxW + CANVAS_BLEED * 2, this.viewH)
+    this.renderer.setBleed(CANVAS_BLEED)
     this.clearCards()
     /* Every baked texture is card-sized, so a new size or a new look means
        rebaking the lot. It is the one genuinely expensive operation here,
