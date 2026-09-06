@@ -1,0 +1,107 @@
+/* The DOM half of the owned front page: interaction only.
+
+   Nothing in here paints a card. Every visible pixel of a card is on the
+   canvas, because a styled DOM layer over a moving canvas re-rasterises its
+   filters every frame and that is the whole cost the rebuild exists to
+   remove. What is left is one transparent rect per visible card plus its
+   sub-links, which is also what makes the row keyboard-reachable and
+   screen-reader-legible.
+
+   The row itself wears Stash's `slick-slider` and `slick-list` classes and
+   the theme's `stash-carousel-bar`, so the arrows, the hidden dots, the
+   vertical breathing room and the progress bar are the theme's own rules
+   rather than copies of them. Only the parts the theme has no rule for are
+   here. */
+
+.refract-front-strip {
+  position: relative;
+}
+
+.refract-front-list {
+  position: relative;
+  height: var(--refract-front-h, 200px);
+  /* The strip owns its horizontal motion, so the browser must not also try
+     to scroll it, and a vertical drag on a phone still scrolls the page. */
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.refract-front-canvas {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.refract-front-hits {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.refract-front-hit,
+.refract-front-sub,
+.refract-front-fav {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  line-height: 0;
+  text-decoration: none;
+  cursor: pointer;
+  pointer-events: auto;
+  overflow: hidden;
+  /* The rects move with a transform rather than left/top: a transform is a
+     compositor property, so a flick moves fifteen rects without a single
+     layout. */
+  will-change: transform;
+}
+
+.refract-front-hit {
+  border-radius: 16px;
+}
+
+.refract-front-sub {
+  border-radius: 50%;
+}
+
+.refract-front-studio {
+  border-radius: 4px;
+}
+
+.refract-front-fav {
+  border-radius: 50%;
+}
+
+/* The house focus ring (6.6). A canvas card cannot show focus itself, so the
+   rect that IS the control does. */
+.refract-front-hit:focus-visible,
+.refract-front-sub:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+.refract-front-fav:focus-visible {
+  outline: 2px solid rgba(255, 120, 150, 0.9);
+  outline-offset: 1px;
+}
+
+/* While a drag is running the cursor says so and text selection stays out of
+   the way. */
+.refract-front-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.refract-front-dragging .refract-front-hit,
+.refract-front-dragging .refract-front-sub,
+.refract-front-dragging .refract-front-fav {
+  cursor: grabbing;
+}

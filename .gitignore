@@ -49,3 +49,7 @@ pages-tag/node_modules/
 
 # The owned GROUP page bundle, same rule: dist committed, dependencies not.
 pages-group/node_modules/
+
+# The owned front page builds with Vite; its dist IS committed (the plugin has
+# no build step on any user's machine), its dependencies are not.
+pages-front/node_modules/
