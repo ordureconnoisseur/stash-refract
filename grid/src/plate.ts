@@ -618,15 +618,33 @@ function drawIcon(
    GLYPH IS NOT USABLE: on Windows it renders as the colour emoji, which
    ignores fillStyle entirely. Bezier path, measured 48.39px square with its
    centre 35.99px from the card's right edge and 36.70px from its top. */
+/* Read off the live button on 2026-09-06, not copied from a FontAwesome
+   release: Stash ships the FA6 heart, whose path fills the 512 viewBox edge
+   to edge (bbox 0,32 512x448), and this was the FA5 one, which is inset
+   about 24 units on each side. Measured, the drawn ink came to 48 x 43
+   against the DOM glyph's 52 x 48 for the same 48.39 box, which is that
+   inset. */
 const FA_HEART = new Path2D(
-  'M462.3 62.6C407.5 15.9 326 24.3 275.7 76.2L256 96.5l-19.7-20.3C186 24.3 ' +
-    '104.5 15.9 49.7 62.6c-62.8 53.6-66.1 149.8-9.9 207.9l193.5 199.8c12.5 ' +
-    '12.9 32.8 12.9 45.3 0l193.5-199.8c56.3-58.1 53-154.3-9.8-207.9z',
+  'M241 87.1l15 20.7 15-20.7C296 52.5 336.2 32 378.9 32 452.4 32 512 91.6 512 ' +
+    '165.1l0 2.6c0 112.2-139.9 242.5-212.9 298.2-12.4 9.4-27.6 14.1-43.1 ' +
+    '14.1s-30.8-4.6-43.1-14.1C139.9 410.2 0 279.9 0 167.7l0-2.6C0 91.6 59.6 32 ' +
+    '133.1 32 175.8 32 216 52.5 241 87.1z',
 )
 
 export const HEART_SIZE = 48.39
 export const HEART_RIGHT = 35.99
 export const HEART_TOP = 36.7
+
+/* The BUTTON is not the glyph, and confusing the two is how the canvas heart
+   was reported as 2px small and 6.6px off. Measured on the live card,
+   hovered: `button.favorite-button` is 50.39 square with its right edge
+   16.39 in from the card's and its top 11.50 down; the `svg` inside it is
+   48.39 square, centred 35.99 from the right and 36.70 down, which is what
+   the three constants above already are. So the drawing is right and it is
+   the HIT RECT that wants the button's box. */
+export const FAV_BUTTON_SIZE = 50.39
+export const FAV_BUTTON_RIGHT = 16.39
+export const FAV_BUTTON_TOP = 11.5
 
 function withHeartPath(
   ctx: CanvasRenderingContext2D,
@@ -643,32 +661,73 @@ function withHeartPath(
   ctx.restore()
 }
 
+/* BOTH STATES ARE SOLID, and both colours are the theme's own rather than
+   invented. `03_cards.css`:
+
+     .favorite-button:not(.favorite)  color: rgba(255,255,255,0.85), no filter
+     .favorite-button.favorite        color: #f472b6, with
+                                      drop-shadow(0 0 6px rgba(244,114,182,.85))
+                                      drop-shadow(0 0 14px rgba(244,114,182,.45))
+
+   The path is `fill="currentColor"`, so the colour IS the fill and there is
+   no outline anywhere. This drew the unfavourited heart as a hairline
+   outline over a 0.26 wash: sampled at its centre, the theme's 223,222,224
+   against this one's 164,161,180, which is the picture showing through. And
+   it drew the favourited one #ff4d6d with a white keyline, where the theme's
+   is the pink-400 above with two pink glows and no keyline. */
+/* THE TEXTURE IS PADDED AND THE SPRITE MUST BE SIZED TO THE PADDING, not to
+   the heart. The bake puts a HEART_SIZE heart in the middle of a larger
+   square so the favourite's glow is not cut off at the texture edge; a
+   caller that then sets the sprite to HEART_SIZE squashes the whole padded
+   square into it and draws the heart at HEART_SIZE * HEART_SIZE / HEART_BOX.
+   Measured before this was noticed: the canvas heart's ink came to 40 x 35
+   against the DOM glyph's 52 x 48, which is that ratio exactly. Callers ask
+   for a box with `heartBox()` and get a heart of the size they asked for. */
+const HEART_PAD = 20
+export const HEART_BOX = HEART_SIZE + HEART_PAD * 2
+
+/** The sprite box that draws a heart `ink` pixels across. */
+export function heartBox(ink: number): number {
+  return (ink * HEART_BOX) / HEART_SIZE
+}
+
 export function bakeHeart(on: boolean): Texture {
-  const S = HEART_SIZE + 12
-  const [cv, ctx] = makeCanvas(S, S)
-  withHeartPath(ctx, S / 2, S / 2, HEART_SIZE, (path, k) => {
+  const [cv, ctx] = makeCanvas(HEART_BOX, HEART_BOX)
+  withHeartPath(ctx, HEART_BOX / 2, HEART_BOX / 2, HEART_SIZE, (path, k) => {
+    /* The context is scaled by k for the 512-unit path, and a canvas shadow
+       blur scales with the transform, so a CSS Npx shadow is N/k here. At k
+       of about 0.094 a literal 14 rendered as one pixel of glow. */
     if (on) {
-      ctx.shadowColor = 'rgba(255,77,109,0.9)'
-      ctx.shadowBlur = 10
-      ctx.fillStyle = '#ff4d6d'
-      ctx.fill(path)
-      ctx.shadowBlur = 22
-      ctx.fill(path)
-      ctx.shadowBlur = 0
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)'
-      ctx.lineWidth = 1.6 / k
-      ctx.stroke(path)
-    } else {
-      ctx.shadowColor = 'rgba(0,0,0,0.7)'
-      ctx.shadowBlur = 6
-      ctx.shadowOffsetY = 2
-      ctx.fillStyle = 'rgba(255,255,255,0.26)'
-      ctx.fill(path)
+      /* the svg's own filter, then the button's, in that order */
+      ctx.fillStyle = '#f472b6'
+      const passes: [string, number, number][] = [
+        ['rgba(244,114,182,0.45)', 14, 0],
+        ['rgba(244,114,182,0.85)', 6, 0],
+        ['rgba(0,0,0,0.6)', 4, 1],
+        ['rgba(244,114,182,0.7)', 6, 0],
+      ]
+      for (const [colour, blur, dy] of passes) {
+        ctx.shadowColor = colour
+        ctx.shadowBlur = blur / k
+        ctx.shadowOffsetY = dy / k
+        ctx.fill(path)
+      }
+      ctx.shadowColor = 'transparent'
       ctx.shadowBlur = 0
       ctx.shadowOffsetY = 0
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)'
-      ctx.lineWidth = 1.3 / k
-      ctx.stroke(path)
+      ctx.fill(path)
+    } else {
+      /* `filter: drop-shadow(rgba(0,0,0,0.9) 0 0 2px)` on the button, read
+         off the live element. It is not decoration: the fill is translucent,
+         so under the glyph's own interior the shadow is 0.9 x 0.85 black and
+         the heart composites to a near-flat 223,222,224 rather than to the
+         picture behind it. Predicting the sampled value from the fill alone
+         gave 241,240,245 and the DOM's is 223,222,224; with the shadow the
+         prediction is 222.4,222.2,223.3. */
+      ctx.shadowColor = 'rgba(0,0,0,0.9)'
+      ctx.shadowBlur = 2 / k
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'
+      ctx.fill(path)
     }
   })
   return Texture.from(cv)

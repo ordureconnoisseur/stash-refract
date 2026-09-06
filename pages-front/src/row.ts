@@ -1,7 +1,7 @@
 import { cardHeightFor } from '../../grid/src/layout'
 import { RowRenderer, type PerformerCardHandle, type SceneCardHandle } from './renderer'
 import { avatarRects, sceneCardHeight } from './scene-plate'
-import { HEART_RIGHT, HEART_SIZE, HEART_TOP } from '../../grid/src/plate'
+import { FAV_BUTTON_RIGHT, FAV_BUTTON_SIZE, FAV_BUTTON_TOP } from '../../grid/src/plate'
 import { setFavorite } from './pluginApi'
 import { configSignature, readFrontConfig, type FrontConfig, type RowKind } from './settings'
 import { isScene, sceneTitle, type PerformerSubject, type Subject } from './subject'
@@ -643,8 +643,13 @@ export class RowController {
     } else {
       const btn = lc.extras[i++]
       if (btn) {
-        btn.style.width = HEART_SIZE + 'px'
-        btn.style.height = HEART_SIZE + 'px'
+        /* The BUTTON's box, not the heart's. `button.favorite-button` is
+           50.39 square with its right edge 16.39 in from the card's and its
+           top 11.50 down, measured on the live card; the heart glyph inside
+           it is 48.39 and sits 6.59 further right and 1.00 lower. Sizing the
+           hit rect from the glyph put the control 6.6px off the DOM's. */
+        btn.style.width = FAV_BUTTON_SIZE + 'px'
+        btn.style.height = FAV_BUTTON_SIZE + 'px'
       }
     }
   }
@@ -677,9 +682,9 @@ export class RowController {
       if (btn) {
         btn.style.transform =
           'translate3d(' +
-          (x + this.cardW - HEART_RIGHT - HEART_SIZE / 2) +
+          (x + this.cardW - FAV_BUTTON_RIGHT - FAV_BUTTON_SIZE) +
           'px,' +
-          (y + HEART_TOP - HEART_SIZE / 2) +
+          (y + FAV_BUTTON_TOP) +
           'px,0)'
       }
     }

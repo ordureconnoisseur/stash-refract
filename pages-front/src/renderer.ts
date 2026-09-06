@@ -3,6 +3,7 @@ import {
   bakeHeart,
   bakePlate,
   bakeTwinkleHearts,
+  heartBox,
   readRem as readPlateRem,
   HEART_RIGHT,
   HEART_SIZE,
@@ -794,7 +795,7 @@ export class PerformerCardHandle extends CardHandle {
     const heart = new Sprite(fav ? r.heartOn : r.heartOff)
     heart.anchor.set(0.5)
     heart.position.set(this.w - HEART_RIGHT, HEART_TOP)
-    heart.setSize(HEART_SIZE, HEART_SIZE)
+    heart.setSize(heartBox(HEART_SIZE), heartBox(HEART_SIZE))
     this.container.addChild(heart)
     this.heart = heart
 
@@ -890,11 +891,9 @@ export class PerformerCardHandle extends CardHandle {
     this.syncHeart()
   }
 
-  private heartHovered = false
   setHeartHover(on: boolean): void {
     if (this.dead) return
-    this.heartHovered = on
-    const s = on ? HEART_SIZE + 6 : HEART_SIZE
+    const s = heartBox(on ? HEART_SIZE + 6 : HEART_SIZE)
     this.heart.setSize(s, s)
   }
 
@@ -906,19 +905,17 @@ export class PerformerCardHandle extends CardHandle {
   /* The home carousel takes the tier GLOW off (03_cards.css), so there is no
      halo to breathe here and no float either: the theme's flat-hover block
      removes the lift from every card in a slider. What is left is the
-     favourite vignette, which is the theme's one carousel animation. */
+     favourite vignette, which is the theme's one carousel animation.
+
+     AND NO HEARTBEAT. This ran `refractHeartbeat` on a favourited card's
+     heart, which `syncHeart`'s own comment above already says cannot happen:
+     16_playing_card.css kills that animation with `animation: none
+     !important` in exactly the layout this row draws, measured as
+     animationName "none" on a live favourited card in both states. The
+     grid's renderer dropped it on the same evidence; this file kept the
+     code, so a hovered favourite beat here and sat still on the DOM card
+     beside it. */
   tick(tSec: number): void {
-    /* refractHeartbeat: 1 at rest, 1.16 at 14 percent of the cycle, 0.96 at
-       28, 1.1 at 42, back to 1 by 56, then still until the next beat. */
-    if (this.fav && !this.r.cfg.reducedMotion && !this.heartHovered) {
-      const ph = (tSec % 1.2) / 1.2
-      let k = 1
-      if (ph < 0.14) k = 1 + (0.16 * ph) / 0.14
-      else if (ph < 0.28) k = 1.16 - (0.2 * (ph - 0.14)) / 0.14
-      else if (ph < 0.42) k = 0.96 + (0.14 * (ph - 0.28)) / 0.14
-      else if (ph < 0.56) k = 1.1 - (0.1 * (ph - 0.42)) / 0.14
-      this.heart.setSize(HEART_SIZE * k, HEART_SIZE * k)
-    }
     if (!this.particleLayer) return
     for (const pt of this.particles) {
       const ph = ((tSec + pt.delay) % pt.dur) / pt.dur

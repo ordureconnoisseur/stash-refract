@@ -3,6 +3,7 @@ import {
   bakeHeart,
   bakePlate,
   bakeTwinkleHearts,
+  heartBox,
   readRem,
   HEART_RIGHT,
   HEART_SIZE,
@@ -604,7 +605,7 @@ export class CardHandle {
     const heart = new Sprite(favourite ? r.heartOn : r.heartOff)
     heart.anchor.set(0.5)
     heart.position.set(w - HEART_RIGHT, HEART_TOP)
-    heart.setSize(HEART_SIZE, HEART_SIZE)
+    heart.setSize(heartBox(HEART_SIZE), heartBox(HEART_SIZE))
     this.container.addChild(heart)
     this.heart = heart
 
@@ -780,7 +781,7 @@ export class CardHandle {
 
   setHeartHover(on: boolean): void {
     if (this.dead) return
-    const s = on ? HEART_SIZE + 6 : HEART_SIZE
+    const s = heartBox(on ? HEART_SIZE + 6 : HEART_SIZE)
     this.heart.setSize(s, s)
   }
 
