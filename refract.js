@@ -15838,15 +15838,115 @@
 
        Falls back to the old constant whenever the measurement cannot be
        trusted -- no scrollport, zero-height chips, a hidden tab -- because
-       a wrong count is recoverable and a collapsed list is not. */
+       a wrong count is recoverable and a collapsed list is not.
+
+       WHAT WENT WRONG WITH THAT, and why the settle below exists. Two
+       faults, both invisible in the source and both reported as "the
+       tags fold differently every time I open the same scene":
+
+       1. The fallback was declared and never used. When the budget could
+          not be measured it returned 0, and 0 meant "no fold", so an
+          unmeasured pane showed ALL of them. Measured on a 138-tag scene
+          250ms into a load: 138 lead chips in a 568px scrollport, which
+          is the state the report describes, and it takes the performer
+          row's `margin-top: auto` with it because the pane now scrolls.
+
+       2. The budget was measured once, at whatever moment the pass ran,
+          against a pane whose content had not finished settling. Same
+          scene, same viewport, measured twice: 32 lead chips with the
+          pane overflowing on a cold load, 26 with it not overflowing on
+          a warm one. Both were correct arithmetic on different numbers.
+
+       So the fold is no longer a one-shot. It is placed, and then it is
+       re-asked whenever the geometry it depends on changes, until that
+       geometry stops changing: same scene at the same width converges on
+       the same answer whatever order the page loaded in. The signature
+       is what makes that cheap -- the inputs are the scrollport's
+       distance below the lead row, the chip height and the row width,
+       none of which the fold itself moves, so a re-ask with an unchanged
+       signature costs one rect read and returns. */
     var ST_TAG_LEAD_FALLBACK = 8;
     var ST_TAG_MIN_ROWS = 2;
     var ST_TAG_TAIL_RESERVE = 32;
     var ST_TAG_FIT_TRIES = 6;
+    /* How long the fold keeps asking after it is built. Images, the
+       description and the performer cards all land at their own pace and
+       none of them resizes the scrollport BOX, so a ResizeObserver on the
+       pane does not see them; what moves is the lead row's top. Ticking
+       is the honest instrument for that. 3s at 8Hz, and every tick whose
+       signature is unchanged is free. */
+    var ST_TAG_SETTLE_MS = 125;
+    var ST_TAG_SETTLE_TICKS = 24;
 
     function stTagPane(wrapper) {
         return (wrapper.closest && wrapper.closest(".tab-content")) ||
             document.querySelector(":is(.scene-tabs, .image-tabs) .tab-content");
+    }
+
+    /* The inputs the fold is a function of. Null means "do not fold": no
+       scrollport, a hidden or unsized pane, zero-height chips, a lead row
+       with no width. Deliberately not the pane's own height -- what the
+       budget divides is the room BELOW the lead row, and that moves when
+       the description above it does even though the pane does not. */
+    function stTagFoldSig(wrapper, leadRow, sorted) {
+        var pane = stTagPane(wrapper);
+        if (!pane || !sorted.length) { return null; }
+        var pr = pane.getBoundingClientRect();
+        var lr = leadRow.getBoundingClientRect();
+        var chipH = sorted[0].getBoundingClientRect().height;
+        if (!pr.height || !chipH || lr.width < 1) { return null; }
+        if (pr.bottom <= lr.top) { return null; }
+        return Math.round(pr.bottom - lr.top) + "/" +
+               Math.round(chipH) + "/" + Math.round(lr.width);
+    }
+
+    /* The tag counts decide the ORDER, so a fold placed before they land
+       and a fold placed after are two different layouts of the same
+       chips. They belong in the guard with the geometry. */
+    function stTagDataSig(sorted) {
+        var out = [];
+        for (var i = 0; i < sorted.length; i++) {
+            out.push(sorted[i].__stId + ":" + stTagCountCache[sorted[i].__stId]);
+        }
+        return out.join(",");
+    }
+
+    /* Re-ask until the answer stops moving. Two instruments, because they
+       catch different things: the ticker catches content settling above
+       the tags, and the observer catches the window being resized, which
+       can happen long after the ticker has stopped. */
+    function stTagSettle(wrapper) {
+        if (wrapper.__stSettleTimer) { return; }
+        var ticks = 0;
+        wrapper.__stSettleTimer = setInterval(function () {
+            ticks++;
+            if (!wrapper.parentNode || ticks > ST_TAG_SETTLE_TICKS) {
+                clearInterval(wrapper.__stSettleTimer);
+                wrapper.__stSettleTimer = null;
+                return;
+            }
+            safeRun(function () { stApplyTagOrder(wrapper); });
+        }, ST_TAG_SETTLE_MS);
+
+        if (wrapper.__stFoldRo || !window.ResizeObserver) { return; }
+        var pane = stTagPane(wrapper);
+        if (!pane) { return; }
+        var pending = false;
+        var ro = new ResizeObserver(function () {
+            if (pending) { return; }
+            pending = true;
+            requestAnimationFrame(function () {
+                pending = false;
+                if (!wrapper.parentNode) {
+                    ro.disconnect();
+                    wrapper.__stFoldRo = null;
+                    return;
+                }
+                safeRun(function () { stApplyTagOrder(wrapper); });
+            });
+        });
+        ro.observe(pane);
+        wrapper.__stFoldRo = ro;
     }
 
     /* Row index per chip, read off the layout the flex row already did.
@@ -15942,6 +16042,16 @@
             return a.__stName.localeCompare(b.__stName);
         });
 
+        var pane = stTagPane(wrapper);
+        /* Nothing to do unless something the fold depends on has moved.
+           The overflow check is in the guard on purpose: a pane that has
+           started scrolling since the last pass is a fold that is now
+           wrong, even when every input still reads the same. */
+        var wasSig = wrapper.__stFoldSig;
+        var nowSig = stTagFoldSig(wrapper, leadRow, sorted) + "|" + stTagDataSig(sorted);
+        var scrolling = pane ? (pane.scrollHeight - pane.clientHeight > 1) : false;
+        if (wasSig && wasSig === nowSig && !scrolling) { return; }
+
         leadRow.textContent = "";
         restRun.textContent = "";
         /* Every chip goes in as a chip first: where the fold falls depends
@@ -15949,14 +16059,27 @@
            row has wrapped them. */
         stTagPlace(leadRow, restRun, sorted, sorted.length);
 
-        var pane = stTagPane(wrapper);
-        var rows = stTagRowBudget(wrapper, leadRow, sorted);
-        var lead = sorted.length;
-        if (rows > 0) {
+        var sig = stTagFoldSig(wrapper, leadRow, sorted);
+        var lead;
+        if (sig === null) {
+            /* Unmeasurable: the tab is hidden, or nothing has been sized
+               yet. Place the constant the comment above has always
+               promised and record NO signature, so the settle asks again.
+               Showing all of them here is what put 138 chips in a 568px
+               pane. */
+            lead = Math.min(ST_TAG_LEAD_FALLBACK, sorted.length);
+            stTagPlace(leadRow, restRun, sorted, lead);
+        } else {
+            var rows = stTagRowBudget(wrapper, leadRow, sorted);
             var rowOf = stTagRowIndex(sorted);
+            var maxRows = rowOf.length ? rowOf[rowOf.length - 1] + 1 : 0;
             lead = stTagCountForRows(rowOf, rows);
             stTagPlace(leadRow, restRun, sorted, lead);
-            /* The estimate places; the scrollport rules on it. */
+            /* The estimate places; the scrollport rules on it, in both
+               directions. Shrinking alone only ever corrected an estimate
+               that was too big, so an estimate that was too small stayed
+               too small and the panel went on hiding tags it had room
+               for. */
             var tries = 0;
             while (pane && rows > ST_TAG_MIN_ROWS && tries < ST_TAG_FIT_TRIES &&
                    pane.scrollHeight - pane.clientHeight > 1) {
@@ -15965,7 +16088,23 @@
                 lead = stTagCountForRows(rowOf, rows);
                 stTagPlace(leadRow, restRun, sorted, lead);
             }
+            while (pane && lead < sorted.length && rows < maxRows &&
+                   tries < ST_TAG_FIT_TRIES &&
+                   pane.scrollHeight - pane.clientHeight <= 1) {
+                tries++;
+                var grown = stTagCountForRows(rowOf, rows + 1);
+                if (grown <= lead) { break; }
+                stTagPlace(leadRow, restRun, sorted, grown);
+                if (pane.scrollHeight - pane.clientHeight > 1) {
+                    stTagPlace(leadRow, restRun, sorted, lead);
+                    break;
+                }
+                rows++;
+                lead = grown;
+            }
+            wrapper.__stFoldSig = sig + "|" + stTagDataSig(sorted);
         }
+        stTagSettle(wrapper);
 
         if (caption) {
             /* Just the count. It used to read "24, rarest first", which
