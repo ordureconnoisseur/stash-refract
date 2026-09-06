@@ -127,14 +127,28 @@ const StudioPanelHost: React.FC<
     const tabKey = useTabFromPath(props.studio.id);
     const openEdit = useCallback(openStashEdit, []);
 
+    /* The version floor, said only when it is the reason the page is not
+       here.
+
+       It used to be said whenever `StudioPage` was missing, which on
+       v0.31.1 with the switch on is every time, including the times the
+       page went on to mount through this very host. So the console
+       carried "the theme's patched studio page is in use" a line above
+       "owns the studio page through StudioDetailsPanel", and one of the
+       two was always wrong. There are two doors; the warning belongs to
+       the case where neither opened. `dev` is read from localStorage and
+       is settled on the first render, so this cannot fire ahead of the
+       capability poll and then be contradicted by it. */
     useEffect(() => {
         if (!ownStudioPageEnabled()) return;
+        if (dev) return;
         if (stashComponent("StudioPage")) return;
         warnOnce(
-            "StudioPage not patchable on this Stash (needs newer than 0.31.1, " +
-                "stashapp/stash #6967). The theme's patched studio page is in use."
+            "StudioPage is not a patch point on this Stash (needs newer than " +
+                "0.31.1, stashapp/stash #6967) and the StudioDetailsPanel mount " +
+                "is off, so the theme's patched studio page is in use."
         );
-    }, []);
+    }, [dev]);
 
     const stash = <Next {...props} />;
 

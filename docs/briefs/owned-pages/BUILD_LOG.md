@@ -621,3 +621,52 @@ takes it, which is exactly what ships today.
   only if the hang composition is kept" is right, and the hang is not
   kept: in a grid the band is as tall as the taller of its two items and
   there is nothing to measure.
+
+---
+
+## Polish, 2026-09-06: the details row gets its way out (lane polish-1)
+
+The six-line clamp on Details shipped without a disclosure, which
+DESIGN_SYSTEM 6.4 asks for in the same sentence as the budget: a clamp
+with nothing past it is a silent truncation, not a budget. It now carries
+the owned group page's synopsis treatment field for field, so the two
+pages read as one product: six lines, a 72ch measure (78ch before), a
+"More" that opens in place and a "Less" that comes back.
+
+Measured on the owned page, dark, the lane's own dev plugins, with the
+write guard and every preview key seeded explicitly.
+
+| Entity | Width | Clamped body | Expanded body | Measure | Focus after More / Less | Overflow |
+|---|---|---|---|---|---|---|
+| 257, 3,710 chars | 1440 | 126px (6 x 21) | 945px (45 lines) | 634.03px | on the control / on the control | 0 |
+| 257, 3,710 chars | 390 | 126px | 1,932px | 301px used | on the control / on the control | 0 |
+| 45, 937 chars | 1440 | 126px | 294px (14 lines) | 634.03px | on the control / on the control | 0 |
+| 45, 937 chars | 390 | 126px | 525px | 301px used | on the control / on the control | 0 |
+
+Page height moves with it and nothing else does: 257 at 1440 goes 2,663
+to 3,482 and back to 2,663, the row's own box 169.02 to 988.02 and back.
+`aria-expanded` tracks the state. No console error the page did not
+already have.
+
+**One line differs from the group page's synopsis, deliberately.** The
+overflow measure is skipped while the text is open. Without that, opening
+sets `clipped` false (open, scrollHeight and clientHeight are equal by
+construction), so the click that closes it unmounts the control for the
+one render before the layout effect measures again and brings it back.
+The remount is a new node, so a keyboard user who pressed Less lands on
+nothing. Measured both ways: focus survived More and was lost on Less
+until the guard went in. **The group page's synopsis has the same shape
+and the same fault** and wants the same line; it is another lane's file,
+so it is reported rather than changed here.
+
+**Two dev plugins, not one, and why.** The theme's deployed manifest
+already carries `pages/dist/refract-pages.js`, so a lane copy is a second
+registration of the same patch point and Stash serves each plugin's files
+concatenated at one URL, which means a single dev plugin cannot replace
+just this bundle. `sortPlugins` reverses the id order, so the lane's
+script sits in an id that sorts AFTER `refract` (it loads first, and
+`patch.instead` gives the first registration the outermost frame) and the
+lane's stylesheet in an id that sorts BEFORE it (it loads last, so the
+lane's copy of a duplicated rule wins). That pair reproduces exactly what
+one copy of the bundle looks like; a single plugin measured the theme's
+markup under the lane's stylesheet and looked plausible.

@@ -229,7 +229,8 @@
 
 .refract-pr-icon-btn:focus-visible,
 .refract-pr-action-row .btn:focus-visible,
-.refract-pr-alias-more:focus-visible {
+.refract-pr-alias-more:focus-visible,
+.refract-pr-more:focus-visible {
     outline: none;
     border-color: var(--accent-glow);
     box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
@@ -537,21 +538,23 @@
 
 /* ── Details ───────────────────────────────────────────────────── */
 
-/* Free user text gets a budget from the layout, never from the content.
-   Six lines, then the rest is behind the scroll of the page rather than
-   an inner scrollbar, which is the same failure wearing a hat. */
+/* Free user text gets a budget from the layout, never from the content:
+   six lines and a 72ch measure, the same pair the owned group page gives
+   its synopsis. Never an inner scrollbar, which is the same failure
+   wearing a hat. */
 .refract-pr-details {
     grid-row: 5;
     grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: var(--gap-2xs);
     min-width: 0;
 }
 
 .refract-pr-details-body {
     margin: 0;
-    max-width: 78ch;
+    max-width: 72ch;
     font-size: var(--fs-body);
     line-height: 1.5;
     color: var(--text);
@@ -560,6 +563,32 @@
     -webkit-line-clamp: 6;
     -webkit-box-orient: vertical;
     overflow: hidden;
+}
+
+.refract-pr-details.is-open .refract-pr-details-body {
+    -webkit-line-clamp: unset;
+    display: block;
+    overflow: visible;
+}
+
+/* The way past the budget. A text control, not a button dressed as a
+   peer of the action row: it reveals, it does not act (6.5). */
+.refract-pr-more {
+    margin-top: var(--gap-2xs);
+    padding: 0.15rem 6px;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--accent-ink);
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.refract-pr-more:hover {
+    color: var(--accent-bright);
+    text-decoration: underline;
 }
 
 /* ── Tags ──────────────────────────────────────────────────────── */

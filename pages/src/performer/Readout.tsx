@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { stashComponent } from "../plugin-api";
 import { ageFrom, countryName, plain } from "./format";
 import type { PerformerData, StashId } from "./types";
@@ -163,14 +163,67 @@ export const ReadoutGrid: React.FC<{
    rather than letting it set the band's height (DESIGN_SYSTEM 6.4). A
    full-width row of its own, because a paragraph in a 187px tile is a
    column of single words.
+
+   The budget was here from the first build; the way out was not, and a
+   clamp without one is not a budget, it is a silent truncation. 6.4's
+   second half asks for a visible affordance, so this is the owned group
+   page's synopsis treatment, field for field: six lines, a 72ch measure,
+   "More" to open in place and "Less" to come back. Same words and same
+   numbers on both pages, because two disclosures that behave alike and
+   read differently are two things to learn instead of one.
 */
 export const DetailsRow: React.FC<{ details?: string | null }> = ({ details }) => {
     const text = (details || "").trim();
+    const [open, setOpen] = useState(false);
+    const [clipped, setClipped] = useState(false);
+    const bodyRef = useRef<HTMLParagraphElement | null>(null);
+
+    useLayoutEffect(() => {
+        const el = bodyRef.current;
+        if (!el) return undefined;
+        const measure = () => {
+            /* scrollHeight against clientHeight is the honest question:
+               is there a seventh line inside the six-line window.
+               Counted characters would be a guess, and the answer
+               changes with the width.
+
+               Only asked while the text is clamped. Open, the two are
+               equal by construction, so measuring would set clipped
+               false, and then the click that closes it would unmount the
+               control for the one render before this effect re-measured
+               and brought it back. A remounted button is a new node, so
+               the keyboard user who pressed Less would be standing on
+               nothing. Measured: focus survived More and was lost on
+               Less until this line. The group page's synopsis has the
+               same shape and the same fault, one lane over. */
+            if (open) return;
+            setClipped(el.scrollHeight - el.clientHeight > 1);
+        };
+        measure();
+        if (typeof ResizeObserver === "undefined") return undefined;
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [text, open]);
+
     if (!text) return null;
+
     return (
-        <div className="refract-pr-details">
+        <div className={"refract-pr-details" + (open ? " is-open" : "")}>
             <span className="refract-pr-tile-label">Details</span>
-            <p className="refract-pr-details-body">{text}</p>
+            <p className="refract-pr-details-body" ref={bodyRef}>
+                {text}
+            </p>
+            {clipped || open ? (
+                <button
+                    type="button"
+                    className="refract-pr-more"
+                    onClick={() => setOpen(!open)}
+                    aria-expanded={open}
+                >
+                    {open ? "Less" : "More"}
+                </button>
+            ) : null}
         </div>
     );
 };

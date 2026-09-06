@@ -17536,91 +17536,6 @@
         }, false);
     }
 
-    /* ── Activity badge on the History tab ────────────────────────────
-       The play and O counts used to sit in the control strip as two
-       chips. They were the only text in a row of glyphs and the only
-       readouts among controls, and giving them a label wide enough to
-       say which was which did not fit the 338px strip.
-
-       So the number moves to the tab that already owns it. Stash puts a
-       badge on the File Info tab for its file count, so the idiom is on
-       the strip already; History gets the same badge carrying the play
-       count, sitting next to the word that explains it. Hovering shows
-       the full breakdown, and the badge pulses when either count goes
-       up, so an increment is visible from wherever you are in the panel.
-
-       This READS Stash's own counters (still in the DOM, hidden by CSS)
-       and never writes them: the badge is a mirror, not a second source
-       of truth (P4). */
-    function stSceneActivityBadge() {
-        var tabs = document.querySelector(
-            ":is(.scene-tabs, .image-tabs) .nav-tabs");
-        if (!tabs) { return; }
-        var links = tabs.querySelectorAll(".nav-link");
-        var link = null;
-        for (var i = 0; i < links.length; i++) {
-            if (/history/i.test(links[i].textContent || "")) {
-                link = links[i];
-                break;
-            }
-        }
-        if (!link) { return; }
-
-        var plays = null;
-        var os = null;
-        var buttons = document.querySelectorAll(
-            ":is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .count-button");
-        for (var j = 0; j < buttons.length; j++) {
-            var titled = buttons[j].querySelector("[title]");
-            var title = titled ? (titled.getAttribute("title") || "") : "";
-            var value = buttons[j].querySelector(".count-value");
-            if (!value) { continue; }
-            var n = parseInt((value.textContent || "").replace(/[^0-9]/g, ""), 10);
-            if (isNaN(n)) { continue; }
-            if (/play/i.test(title)) { plays = n; }
-            else if (/o count/i.test(title)) { os = n; }
-        }
-        if (plays === null && os === null) { return; }
-
-        var badge = link.querySelector(".st-activity");
-        if (!badge) {
-            badge = document.createElement("span");
-            badge.className = "st-activity";
-            link.appendChild(badge);
-        }
-        /* The badge carries the play count and appears only when there
-           is one. A "0" on a tab reads as a broken counter rather than
-           as an absence, and an unwatched scene has nothing to report. */
-        var total = (plays || 0);
-        var next = String(total);
-        var had = badge.__stPrev;
-        if (badge.textContent !== next) { badge.textContent = next; }
-        badge.hidden = !total;
-
-        /* The hover readout. Written as a custom property so the CSS can
-           put it in `content:` -- one tooltip, themed like the panel,
-           instead of the browser's own. */
-        var parts = [];
-        if (plays !== null) {
-            parts.push(plays + (plays === 1 ? " play" : " plays"));
-        }
-        if (os !== null) { parts.push(os + " O"); }
-        /* Built from a char code rather than a literal: the source stays
-           ASCII, which the deploy checks for. */
-        var sep = "  " + String.fromCharCode(183) + "  ";
-        link.style.setProperty("--st-activity-tip", JSON.stringify(parts.join(sep)));
-
-        /* Pulse only on a real increase, and only after a first read, so
-           opening a scene does not animate every badge on the way in. */
-        if (had !== undefined && total > had) {
-            badge.classList.remove("st-activity-bump");
-            /* reflow, or the class re-add does not restart the animation */
-            void badge.offsetWidth;
-            badge.classList.add("st-activity-bump");
-        }
-        badge.__stPrev = total;
-    }
-
     /* ── The rating tier chip ─────────────────────────────────────────
        The scene panel showed a rating the way every other application
        shows one: five stars. Refract has its own idea about ratings --
@@ -17841,7 +17756,6 @@
         wrapSceneTagList();
         stPerformerCredit();
         stClampDescription();
-        stSceneActivityBadge();
         stRatingTierChip();
         stAdvCriterionStars();
         initImageCardLightbox();
