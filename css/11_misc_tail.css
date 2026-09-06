@@ -1163,6 +1163,67 @@ body.stash-liquid-glass .refract-suggestion-body {
     border-top: 1px solid var(--glass-border);
 }
 
+/* ── The Previews drawer ────────────────────────────────────────────
+   A second drawer beside the Suggestion Box, carrying the nine switches
+   for parts of Refract being rebuilt. It borrows the whole suggestion-box
+   chrome, so what follows is only what the two bands need.
+
+   The band label is the house eyebrow (6.13): --fs-xs, 600, uppercase,
+   --track-eyebrow, and --text-muted, which keeps it quieter than the row
+   headings it introduces (P1). It is a divider as much as a label, so it
+   carries a hairline above it, except the first, which already has the
+   summary's own border above it. */
+body.stash-liquid-glass .refract-previews-box .refract-preview-band {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    line-height: 1.2;
+    color: var(--text-muted);
+    padding-top: 0.7rem;
+    border-top: 1px solid var(--glass-border);
+}
+body.stash-liquid-glass .refract-previews-box .refract-preview-band:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+
+/* A row whose switch cannot act on this server. Quietened rather than
+   hidden: the feature exists and will arrive, and 6.22.2 says absent is
+   permanent and says so, which this is not. The switch itself keeps the
+   theme's own recipe and takes Bootstrap's disabled cursor. */
+body.stash-liquid-glass #refract-settings-section .setting.refract-setting-inert > div:first-child h3,
+body.stash-liquid-glass #refract-settings-section .setting.refract-setting-inert > div:first-child .sub-heading {
+    opacity: 0.62;
+}
+body.stash-liquid-glass #refract-settings-section .setting.refract-setting-inert .custom-control-label {
+    cursor: not-allowed;
+}
+body.stash-liquid-glass #refract-settings-section .setting.refract-setting-inert .custom-control-input:disabled ~ .custom-control-label::before,
+body.stash-liquid-glass #refract-settings-section .setting.refract-setting-inert .custom-control-input:disabled ~ .custom-control-label::after {
+    opacity: 0.45;
+}
+
+/* The reason, at the switch. It used to be the last clause of a 568
+   character paragraph, which is where the one thing a user needs before
+   touching the control should never be. Stacked under the switch so it
+   reads as that switch's own note, and right-aligned with it. */
+body.stash-liquid-glass #refract-settings-section .refract-setting-control-why {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    flex-shrink: 0;
+    margin-left: auto;
+    gap: 0.1rem;
+}
+body.stash-liquid-glass #refract-settings-section .refract-setting-why {
+    font-size: var(--fs-xs);
+    line-height: 1.3;
+    color: var(--text-muted);
+    text-align: right;
+    max-width: 16rem;
+}
+
 /* Card customiser: a real <details> drawer since 2026-08-17, so it KEEPS the
    suggestion-box header affordances (pointer cursor, hover wash, chevron).
    The overrides that used to strip them, back when this was an always-open
