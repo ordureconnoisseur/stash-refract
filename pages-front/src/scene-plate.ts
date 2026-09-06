@@ -240,9 +240,10 @@ export function bakeScenePlate(
     grad.addColorStop(0, 'rgba(255,255,255,0.92)')
     grad.addColorStop(0.35, 'rgba(255,255,255,0.92)')
     grad.addColorStop(1, rgba(end, 1))
-    ctx.shadowColor = 'rgba(0,0,0,0.75)'
-    ctx.shadowBlur = 3
-    ctx.shadowOffsetY = 1
+    /* No text shadow. Measured on the DOM card: `.card-section-title` has
+       `text-shadow: none`, because the chin's own gradient is what makes the
+       title legible over any cover. A shadow here reads as a heavier title
+       beside the real one. */
     ctx.fillStyle = grad
     ctx.fillText(text, x, base)
     ctx.restore()

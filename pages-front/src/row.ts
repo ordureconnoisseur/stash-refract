@@ -52,6 +52,11 @@ function slickPreferred(windowWidth: number): number {
 const SLIDE_MS = 300
 const WHEEL_THRESHOLD = 40
 const DRAG_SLOP = 6
+/* `.studio-overlay { max-width: 40%; right: 0.7rem; top: 0.7rem }` on the
+   scene card, with its picture pinned to 50px tall. */
+const STUDIO_HIT_W = 0.4
+const STUDIO_HIT_H = 50
+const STUDIO_INSET = 9.8
 
 export interface RowCallbacks {
   navigate: (href: string) => void
@@ -248,19 +253,7 @@ export class RowController {
          lot. It is the one genuinely expensive operation here, which is why
          it is on relayout and never on the frame. */
       this.clearCards()
-      this.renderer.destroy()
-      this.renderer = new RowRenderer()
-      this.ready = false
-      void this.renderer
-        .init(this.list, this.kind, this.cardW, this.cardH, this.viewW, this.stripHeight(), this.cfg)
-        .then((ok) => {
-          if (ok && !this.stopped) {
-            this.renderer.setOriginY(STRIP_PAD + CARD_MARGIN)
-            this.ready = true
-            this.lastDrawnOffset = Number.NaN
-          }
-        })
-      return
+      this.renderer.rebake(this.cfg, this.cardW, this.cardH)
     }
     if (!this.infinite) this.offset = Math.min(this.offset, this.maxOffset())
     this.clearCards()
@@ -294,18 +287,8 @@ export class RowController {
     this.cfg = next
     this.cfgSig = sig
     this.clearCards()
-    this.renderer.destroy()
-    this.renderer = new RowRenderer()
-    this.ready = false
-    void this.renderer
-      .init(this.list, this.kind, this.cardW, this.cardH, this.viewW, this.stripHeight(), this.cfg)
-      .then((ok) => {
-        if (ok && !this.stopped) {
-          this.renderer.setOriginY(STRIP_PAD + CARD_MARGIN)
-          this.ready = true
-          this.lastDrawnOffset = Number.NaN
-        }
-      })
+    this.renderer.rebake(this.cfg, this.cardW, this.cardH)
+    this.lastDrawnOffset = Number.NaN
     return true
   }
 
@@ -477,7 +460,8 @@ export class RowController {
         this.placeHits(existing, slot)
         continue
       }
-      this.live.set(slot, this.mount(slot))
+      const lc = this.mount(slot)
+      this.live.set(slot, lc)
     }
   }
 
@@ -586,11 +570,33 @@ export class RowController {
       extras.push(btn)
     }
 
-    this.hits.appendChild(hit)
-    for (const el of extras) this.hits.appendChild(el)
+    /* Inserted in SLOT order, not appended. The tab order is the DOM order,
+       and a strip that appends every newly virtualised card sends the keyboard
+       backwards the moment you scroll it: card 9 would tab before card 4
+       because it mounted later. `insertBefore` against the next higher slot
+       already on the strip keeps reading order right and never moves a node
+       that already exists, which is what would blur a focused card. */
+    const after = this.firstHitAfter(slot)
+    this.hits.insertBefore(hit, after)
+    for (const el of extras) this.hits.insertBefore(el, after)
     const lc: LiveCard = { handle, hit, extras, slot }
+    this.sizeHits(lc, slot)
     this.placeHits(lc, slot)
     return lc
+  }
+
+  /* The hit rect of the lowest live slot above this one, or null for the end
+     of the strip. */
+  private firstHitAfter(slot: number): HTMLElement | null {
+    let bestSlot = Number.POSITIVE_INFINITY
+    let best: HTMLElement | null = null
+    for (const [s, lc] of this.live) {
+      if (s > slot && s < bestSlot) {
+        bestSlot = s
+        best = lc.hit
+      }
+    }
+    return best
   }
 
   private onCardClick(e: MouseEvent, href: string): void {
@@ -607,26 +613,55 @@ export class RowController {
     this.cb.navigate(href)
   }
 
+  /* Sizing is done ONCE, at mount and on relayout. Only the transform moves
+     per frame, because a transform is a compositor property and a width is a
+     layout one: writing eight widths a frame would put back exactly the kind
+     of per-frame layout this page exists to remove. */
+  private sizeHits(lc: LiveCard, slot: number): void {
+    lc.hit.style.width = this.cardW + 'px'
+    lc.hit.style.height = this.cardH + 'px'
+    const item = this.items[mod(slot, this.items.length)]
+    let i = 0
+    if (isScene(item)) {
+      if (!this.cfg.hideSceneStudio && item.studio) {
+        const a = lc.extras[i++]
+        /* The DOM logo is capped at 40% of the card and 0.7rem in; the hit box
+           is that corner rather than the picture, which is what the DOM anchor
+           covers too. */
+        a.style.width = (this.cardW - 2) * STUDIO_HIT_W + 'px'
+        a.style.height = STUDIO_HIT_H + 'px'
+      }
+      if (!this.cfg.hideScenePerformers && item.performers?.length) {
+        const rects = avatarRects(this.cardW, this.cardH, item.performers.length)
+        for (let k = 0; k < rects.length; k++) {
+          const a = lc.extras[i++]
+          if (!a) break
+          a.style.width = rects[k].size + 'px'
+          a.style.height = rects[k].size + 'px'
+        }
+      }
+    } else {
+      const btn = lc.extras[i++]
+      if (btn) {
+        btn.style.width = HEART_SIZE + 'px'
+        btn.style.height = HEART_SIZE + 'px'
+      }
+    }
+  }
+
   private placeHits(lc: LiveCard, slot: number): void {
     const x = slot * this.pitch + CARD_MARGIN - this.offset
     const y = STRIP_PAD + CARD_MARGIN
     lc.hit.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
-    lc.hit.style.width = this.cardW + 'px'
-    lc.hit.style.height = this.cardH + 'px'
 
     const item = this.items[mod(slot, this.items.length)]
     let i = 0
     if (isScene(item)) {
       if (!this.cfg.hideSceneStudio && item.studio) {
         const a = lc.extras[i++]
-        /* The DOM logo is capped at 40% of the card and 0.7rem in; the hit
-           box is that corner rather than the picture, which is what the DOM
-           anchor covers too. */
-        const w = (this.cardW - 2) * 0.4
+        const w = (this.cardW - 2) * STUDIO_HIT_W
         a.style.transform =
-          'translate3d(' + (x + this.cardW - 9.8 - w) + 'px,' + (y + 9.8) + 'px,0)'
-        a.style.width = w + 'px'
-        a.style.height = '50px'
+          'translate3d(' + (x + this.cardW - STUDIO_INSET - w) + 'px,' + (y + STUDIO_INSET) + 'px,0)'
       }
       if (!this.cfg.hideScenePerformers && item.performers?.length) {
         const rects = avatarRects(this.cardW, this.cardH, item.performers.length)
@@ -635,22 +670,17 @@ export class RowController {
           if (!a) break
           a.style.transform =
             'translate3d(' + (x + rects[k].x) + 'px,' + (y + rects[k].y) + 'px,0)'
-          a.style.width = rects[k].size + 'px'
-          a.style.height = rects[k].size + 'px'
         }
       }
     } else {
       const btn = lc.extras[i++]
       if (btn) {
-        const zone = HEART_SIZE
         btn.style.transform =
           'translate3d(' +
-          (x + this.cardW - HEART_RIGHT - zone / 2) +
+          (x + this.cardW - HEART_RIGHT - HEART_SIZE / 2) +
           'px,' +
-          (y + HEART_TOP - zone / 2) +
+          (y + HEART_TOP - HEART_SIZE / 2) +
           'px,0)'
-        btn.style.width = zone + 'px'
-        btn.style.height = zone + 'px'
       }
     }
   }
@@ -678,7 +708,7 @@ export class RowController {
     if (!w.__refractFront) w.__refractFront = { rows: [] }
     const rows = w.__refractFront.rows as unknown[]
     const self = this
-    rows.push({
+    this.diagnostics = {
       get kind() {
         return self.kind
       },
@@ -718,8 +748,11 @@ export class RowController {
       get thumbsDrawn() {
         return self.renderer.thumbsDrawn
       },
-    })
+    }
+    rows.push(this.diagnostics)
   }
+
+  private diagnostics: unknown = null
 
   stop(): void {
     this.stopped = true
@@ -732,8 +765,16 @@ export class RowController {
     this.clearCards()
     this.renderer.destroy()
     try {
+      /* Remove OUR entry, not everyone's: three rows unmounting used to clear
+         the whole array three times, and a row that remounted after a gate
+         flip left its old entry behind. */
       const w = window as unknown as { __refractFront?: { rows: unknown[] } }
-      if (w.__refractFront) w.__refractFront.rows = []
+      const rows = w.__refractFront?.rows
+      if (rows && this.diagnostics) {
+        const i = rows.indexOf(this.diagnostics)
+        if (i >= 0) rows.splice(i, 1)
+      }
+      this.diagnostics = null
     } catch {
       /* ignore */
     }

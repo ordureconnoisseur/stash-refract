@@ -137,6 +137,8 @@ export class RowRenderer {
   private bakeQ: (() => void)[] = []
 
   private destroyed = false
+  /* Only a context we actually took is a context we give back. */
+  private tookContext = false
   thumbsDrawn = 0
 
   async init(
@@ -174,6 +176,7 @@ export class RowRenderer {
       return false
     }
     liveContexts++
+    this.tookContext = true
     this.app.canvas.className = 'refract-front-canvas'
     parent.appendChild(this.app.canvas)
     this.app.stage.addChild(this.world)
@@ -182,7 +185,8 @@ export class RowRenderer {
        the first bake. */
     await loadFaces()
     if (this.destroyed) {
-      liveContexts--
+      liveContexts = Math.max(0, liveContexts - 1)
+      this.tookContext = false
       this.app.destroy(true, { children: true, texture: true })
       return false
     }
@@ -213,6 +217,38 @@ export class RowRenderer {
     }
     const f = w / 300
     this.cacheMax = Math.max(40, Math.min(150, Math.round(120 / (f * f))))
+  }
+
+  /* A new look, or a new card size, means every baked texture is wrong. Drop
+     them and bake again WITHOUT touching the application: a settings flip
+     should not cost a WebGL context, and a page that recreated one per toggle
+     would walk into Chrome's per-page context limit from the other direction.
+     The caller rebuilds its cards straight after. */
+  rebake(cfg: FrontConfig, cardW: number, cardH: number): void {
+    if (this.destroyed) return
+    this.cfg = cfg
+    this.cardW = cardW
+    this.cardH = cardH
+    this.accent = readAccent()
+    this.accentBright = readAccentBright()
+    for (const m of [this.covers, this.avatars, this.logos, this.plates]) {
+      for (const e of m.values()) e.tex.destroy(true)
+      m.clear()
+    }
+    this.waiters.clear()
+    this.fetchQ = []
+    this.bakeQ = []
+    for (const t of this.tierFrames.values()) t.destroy(true)
+    this.tierFrames.clear()
+    this.shadow?.destroy(true)
+    this.base?.destroy(true)
+    this.plainFrame?.destroy(true)
+    this.selectFrame?.destroy(true)
+    this.heartOn?.destroy(true)
+    this.heartOff?.destroy(true)
+    for (const t of this.twinkleTex) t.destroy(true)
+    this.twinkleTex = []
+    this.bakeStatics()
   }
 
   resizeView(w: number, h: number): void {
@@ -483,9 +519,12 @@ export class RowRenderer {
     this.bakeQ = []
     try {
       this.app.destroy(true, { children: true, texture: true })
-      liveContexts = Math.max(0, liveContexts - 1)
     } catch {
       /* an application that never finished init has nothing to destroy */
+    }
+    if (this.tookContext) {
+      this.tookContext = false
+      liveContexts = Math.max(0, liveContexts - 1)
     }
   }
 }

@@ -122,20 +122,58 @@ export function register(): void {
       return R.createElement(OwnedFront, { next: p.next as FC<unknown>, inner: p.inner })
     }
 
+    /* Every row's gate decision, published for the harness. A canvas has
+       nothing to inspect, so without this "did this row fall back, and why"
+       is unanswerable from a probe, and 10.1's rule is that an unmeasurable
+       claim is an unproven one. */
+    const gates = new Map<number, { props: RowProps; rendered: string | null }>()
+    let nextGateId = 0
+    ;(window as unknown as { __refractFrontGates?: () => unknown }).__refractFrontGates = () => ({
+      config: readFrontConfig(),
+      rows: [...gates.entries()].map(([id, g]) => ({
+        id,
+        /* what the last render decided, and what the gate says RIGHT NOW.
+           The two disagreeing is the tell that a re-render never happened. */
+        rendered: g.rendered,
+        live: rowGateReason(g.props),
+      })),
+    })
+
     const RowSwitch: FC<SwitchProps<RowProps>> = (p) => {
       const tick = R.useState(0)
+      const id = R.useRef(-1)
+      if (id.current < 0) id.current = nextGateId++
+      /* The poll reads the CURRENT props through a ref, not the first
+         render's through the effect's closure. Measured, and it is the kind
+         of bug that looks like nothing: a row's first render happens while
+         Stash's query is still in flight, so the closed-over props carry
+         `loading: true`, and `rowGateReason` short-circuits on that before it
+         ever looks at a body class. The poll then compared "still loading"
+         with "still loading" forever and no customiser change could ever
+         reach it. It looked correct because the RENDER path used the current
+         props and drew the right thing on first paint; only a class flipped
+         mid-session showed it, and only because the harness publishes the
+         rendered decision beside the live one. */
+      const propsRef = R.useRef(p.inner)
+      propsRef.current = p.inner
       R.useEffect(() => {
-        let seen = rowGateReason(p.inner)
+        const mine = id.current
+        let seen = rowGateReason(propsRef.current)
         const t = window.setInterval(() => {
-          const now = rowGateReason(p.inner)
+          const now = rowGateReason(propsRef.current)
           if (now !== seen) {
             seen = now
+            log('row ' + mine + ': ' + (now ?? 'drawing on the canvas'))
             tick[1]((n) => n + 1)
           }
         }, 400)
-        return () => window.clearInterval(t)
+        return () => {
+          window.clearInterval(t)
+          gates.delete(mine)
+        }
       }, [])
       const reason = rowGateReason(p.inner)
+      gates.set(id.current, { props: p.inner, rendered: reason })
       if (reason) return R.createElement(NativeRow, p)
       return R.createElement(CarouselRow, p.inner)
     }

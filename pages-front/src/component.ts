@@ -157,12 +157,25 @@ function hasUnsupportedCriteria(props: RowProps): boolean {
   return criteria.some((c) => c?.criterionOption?.messageID === 'unsupported_criterion')
 }
 
+/* The gate runs on a 400ms poll as well as on every render, so it reads the
+   row's KIND rather than building its whole item list: a full read allocates
+   an object per card, and forty of those two and a half times a second, per
+   row, for a question answered by the first child, is the kind of quiet waste
+   that ends up in a profile. */
+function readRowKind(props: RowProps): RowKind | null {
+  const kids = childArray(props.children)
+  if (!kids.length) return null
+  const first = kids[0]
+  if (readScene(first, false)) return 'scene'
+  if (readPerformer(first)) return 'performer'
+  return null
+}
+
 export function rowGateReason(props: RowProps): string | null {
   if (!page.mounted) return 'the owned front page is not mounted'
   if (hasUnsupportedCriteria(props)) return 'the filter carries an unsupported criterion'
   if (props.loading) return 'still loading'
-  const read = readRow(props)
-  const reason = rowUnsupportedReason(readFrontConfig(), read ? read.kind : null)
+  const reason = rowUnsupportedReason(readFrontConfig(), readRowKind(props))
   if (reason) return reason
   if (!contextsAvailable()) return 'no WebGL context budget left on this page'
   return null
