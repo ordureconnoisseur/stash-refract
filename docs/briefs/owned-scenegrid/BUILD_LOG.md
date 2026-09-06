@@ -326,6 +326,9 @@ reading the grid's own signature and hit-target counts back, without a reload.
 | Date, resolution, description | Classic only | | not drawn, and not reachable: they belong to the Classic card, which falls back |
 | Advanced Rating's favourite button | n/a | | **NOT DRAWN** (see below) |
 | 3D tilt and its glare | n/a | | **NOT DRAWN** (see below) |
+| Tag and performer hover popovers | n/a | | **NOT DRAWN** (see below) |
+| Favourite heart vignette | n/a | | **NOT DRAWN** (see below) |
+| Interactive heatmap and speed overlay | n/a | | **NOT DRAWN** (see below) |
 
 Measured, by toggling each class live and reading the signature back
 (`t--s-----r------` is the shipped configuration):
@@ -394,6 +397,28 @@ That side is not a decoration that can be absent: it moves the logo out of the
 corner and down beside the count pills, and drawing it in the corner anyway
 would be a card drawn WRONG. The brief's line is that wrong is a fallback and
 missing is a gap, so this one is a fallback.
+
+**The tag and performer hover popovers are not drawn.** The theme hangs a
+glass popup off the tag-count badge listing every tag as a link, and another
+off the performer pill listing every performer with an avatar and a name. Both
+are hover affordances that reach content, so losing them is a P6 loss rather
+than a cosmetic one, and it is the strongest single argument for this setting
+staying opt-in. The performer circles themselves ARE links, so a card's cast
+stays reachable; the tag list does not. The honest fix is a DOM popover
+positioned off the same numbers the plate is baked from, which is a phase of
+its own.
+
+**The Favourite heart vignette is not drawn.** refract.js gives a card tagged
+"Favourite" (the Advanced Rating plugin's tag) a class and a layer of
+twinkling hearts. The performer grid ported the equivalent vignette; this one
+did not, because the tag it keys on belongs to a plugin that is not installed
+on this machine and there was nothing to check the port against. The tag is in
+the `scenes` prop, so the data is there whenever someone can measure it.
+
+**The interactive heatmap and the interactive-speed overlay are not drawn.**
+Stash draws both only on a scene with a funscript, and the library measured
+here has none, so the same rule applies: no state to measure against, and a
+card without them is a card without a funscript.
 
 Two smaller divergences, both visible in `shots/phase1-card-dom-vs-canvas.png`:
 
@@ -616,27 +641,32 @@ visible scene.
 Nothing was tuned after phase 3, per the brief. Open, in the order a follow-up
 should take them:
 
-1. **The 3D tilt and its glare**, the one hover affordance not drawn.
-2. **Light mode**, which currently falls back. Every baked texture is the dark
+1. **The tag and performer hover popovers**, the one lost affordance that
+   reaches content rather than decoration.
+2. **The 3D tilt and its glare**, the one hover affordance not drawn.
+3. **The Favourite heart vignette**, the interactive heatmap and the
+   interactive-speed overlay, all three of which need a library state this
+   machine does not have to check a port against.
+4. **Light mode**, which currently falls back. Every baked texture is the dark
    palette; the accent is already read off the live token, so this is a
    palette pass and not an architecture one. It is the same open item the
    performer grid left.
-3. **The Classic scene card**, which currently falls back, and with it the
+5. **The Classic scene card**, which currently falls back, and with it the
    date, the resolution badge and the description that only that card draws.
-4. **The studio logo in the bottom corner**, which currently falls back.
-5. **The duration pill's backdrop blur**, which would mean baking the plate
+6. **The studio logo in the bottom corner**, which currently falls back.
+7. **The duration pill's backdrop blur**, which would mean baking the plate
    against the cover rather than beside it.
-6. **Advanced Rating's favourite button**, and the question of whether a
+8. **Advanced Rating's favourite button**, and the question of whether a
    third-party plugin's element should be drawn here at all.
-7. **The performer grid's own bleed offset.** Its `grid.ts` pulls the canvas
+9. **The performer grid's own bleed offset.** Its `grid.ts` pulls the canvas
    wrapper left by 24px and never pushes the Pixi world back, which is the
    fault described in phase 1 above. It should be checked in that lane; this
    one cannot touch it.
-8. **Release packaging.** The bundle ships as its own dev plugin,
+10. **Release packaging.** The bundle ships as its own dev plugin,
    `refract-scenegrid-dev`. At release `refract-scenegrid.js` and
    `refract-scenegrid.css` move into `refract.yml`'s own manifest and the dev
    plugin goes. Not this lane.
-9. **The switch is committed but not live.** `refract.js` is a shared deploy
+11. **The switch is committed but not live.** `refract.js` is a shared deploy
    resource and this lane never took it, so the Suggestion Box switch exists
    on this branch and has not been deployed. Everything measured here was
    driven by writing `refract.webglSceneGrid` into localStorage directly,
