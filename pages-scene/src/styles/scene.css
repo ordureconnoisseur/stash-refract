@@ -363,8 +363,23 @@
 
 .refract-sp .refract-sp-cards {
     display: grid;
-    gap: var(--gap-md);
+    gap: var(--gap-lg);
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+/* A card in a grid takes its track (6.1). Stash sizes `.performer-card`
+   to a flat 280px for its own grids, which is 120px wider than the two
+   tracks this 328px column can hold: measured on 103836, card one ran
+   from x 39.5 to x 327.5 and card two started at x 211, so they
+   overlapped by 116.5px and card two ran to x 491 against a panel right
+   edge of 405. The theme's patched panel does not have the fault because
+   its own count-keyed rules hand the card `width: 100%` inside a two-up
+   grid; ours had no such rule and Stash's width was the only one on the
+   element. Same three declarations, unscoped from the count. */
+.refract-sp .refract-sp-cards > .performer-card {
+    max-width: none;
+    min-width: 0;
+    width: 100%;
 }
 
 /* ── The record ──────────────────────────────────────────────────── */
