@@ -231,18 +231,55 @@
 .refract-sp .refract-sp-more {
     background: none;
     border: 0;
+    border-radius: var(--radius-sm);
     color: var(--accent-ink);
     cursor: pointer;
     font-size: var(--fs-sm);
     font-weight: 600;
-    padding: 0;
+    /* The plate the hover paints, reserved at rest. The padding and the
+       margin cancel, so the INK sits where it always did and the plate
+       bleeds 6px each side into the panel's own inset; measured, every
+       landmark is unmoved. */
+    margin: -2px -6px;
+    padding: 2px 6px;
     text-align: left;
-    transition: color var(--dur-fast) ease;
+    transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease,
+        color var(--dur-fast) ease;
     width: fit-content;
 }
 
+/* Hovered and unhovered measured IDENTICAL on every property: colour,
+   decoration, background, opacity and border. The rule was
+   `color: var(--accent-bright)` over `color: var(--accent-ink)`, and
+   `--accent-ink` IS `--accent-bright` in dark (01_tokens:254), so the
+   one property it changed could not change. In light it would have
+   moved the wrong way, from the darkened ink to the pale shade that
+   3.1 rule 5 reserves for fills.
+
+   The hover now speaks the panel's own language rather than a colour
+   nudge: the same accent-tint fill and accent-glow rim the tag chip
+   takes, as an inset shadow so the box does not move, plus the ink
+   lifting to the high-key text shade in dark. Three properties, none of
+   which can resolve to what it already was. */
 .refract-sp .refract-sp-more:hover {
-    color: var(--accent-bright);
+    background: var(--accent-tint);
+    box-shadow: inset 0 0 0 1px var(--accent-glow);
+    /* Restated rather than left to the resting rule: in light the ink is
+       already the darkest readable shade of the accent and there is
+       nowhere for it to go, so the fill and the rim carry the state and
+       the ink holds still. Saying so explicitly also stops any rule that
+       pegs a hovered control to `--accent-bright` from pulling it to the
+       pale shade. */
+    color: var(--accent-ink);
+}
+
+/* 3.1 rule 4: the ink move is real in dark and wrong in light, so it
+   takes a partner rule in dark's scope rather than a compromise value.
+   `--accent-light` is high-key TEXT in dark and a pale FILL tint in
+   light, which is exactly the token the disclosures were already caught
+   misusing once. */
+body.stash-liquid-glass:not(.refract-light) .refract-sp .refract-sp-more:hover {
+    color: var(--accent-light);
 }
 
 /* ── Description ─────────────────────────────────────────────────── */
