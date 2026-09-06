@@ -8306,12 +8306,17 @@ body.stash-liquid-glass .refract-eh .detail-group .detail-item.description {
    biography into one clipped line; all three declarations are undone
    here rather than weakened there.
 
-   `max-width` is the line-length cap 6.13's neighbour asks for, and it
-   is in `ch` because that is the unit the measure is stated in: at 1440
-   the row is 969px wide, which is 128 characters of Albert Sans at
-   --fs-base, well past the 90 the eye stops tracking. 68ch measures 74
-   characters on this face, and the column can only ever be narrower
-   than the row. */
+   --fs-body, which is the scale's own name for body copy and detail
+   values (3.5). Not --fs-base: that rung is for controls and sits BELOW
+   the --fs-md the read-outs beside this paragraph use, so prose set
+   there would be the smallest type in the band while being the only
+   thing on it anyone reads at length.
+
+   `max-width` is the line-length cap, in `ch` because that is the unit
+   the measure is stated in: at 1440 the row is 969px wide, which is
+   past 120 characters of Albert Sans, well beyond the 90 where the eye
+   stops tracking a line back. The column can only ever be narrower than
+   the row, so the cap holds at every width. */
 body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.details .detail-item-value,
 body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item.description .detail-item-value,
 body.stash-liquid-glass .refract-eh .detail-group .detail-item.details .detail-item-value,
