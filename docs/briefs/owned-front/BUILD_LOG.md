@@ -117,8 +117,10 @@ seeds `refract.ownFrontPage` explicitly rather than relying on a default.
 **Headless Chrome's `requestAnimationFrame` is not vsync-locked.** With no
 display there is no 60Hz cap, so a frames-per-second figure here is "how much
 work the frame cost", not "what the screen showed". Both builds are measured
-the same way through the same probe, so the RATIO is the finding; the absolute
-227fps is not a claim that anything renders at 227fps.
+the same way through the same probe, so the RATIO is the finding. The tables
+below therefore give frame COSTS in milliseconds rather than a frames-per-second
+figure, because a 2.8ms frame on a headless page is not a claim that anything
+renders at 357fps.
 
 ---
 
@@ -617,8 +619,8 @@ card of each kind side by side at 2x and 1.3x, theme on the left;
 
 On the measurement this page's OPEN ISSUE is about, style recalculation across
 a 270-card home page, the canvas build is 100 to 130 times cheaper, and it
-turns a 3.7fps scripted scroll and a 7 to 9fps carousel into passes whose
-frames cost 4 to 6ms. It is level on route enter to the first card box and
+turns a scripted scroll whose frames cost 267ms each, and carousel passes at
+106 and 134ms a frame, into passes whose frames cost 4 to 6ms. It is level on route enter to the first card box and
 about 30ms behind to the first picture. Two rows of geometry differ from the
 theme's, both explained above and neither by a number anyone chose.
 
