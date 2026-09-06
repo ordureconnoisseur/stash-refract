@@ -518,7 +518,14 @@
     ))));
   };
   const BADGE_SELECTOR = "#hon-battle-rank-badge, .hon-battle-rank-badge";
+  const RANK_TEXT_SELECTOR = ".hon-rank-text";
   const BADGE_TITLE = /battle\s+rank\s+#\s*(\d+)\s*of\s*([\d,]+)/i;
+  function wholeNumber(text) {
+    const t = text.trim();
+    if (!/^\d{1,9}$/.test(t)) return null;
+    const n = parseInt(t, 10);
+    return n > 0 ? n : null;
+  }
   function readBadge() {
     let el = null;
     try {
@@ -527,15 +534,20 @@
       return null;
     }
     if (!el) return null;
+    const rankEl = el.querySelector(RANK_TEXT_SELECTOR);
+    const shown = rankEl ? wholeNumber(rankEl.textContent || "") : null;
+    if (rankEl && shown === null) return null;
     const m = BADGE_TITLE.exec(el.getAttribute("title") || "");
     if (m) {
       const position = parseInt(m[1], 10);
       const of = parseInt(m[2].replace(/,/g, ""), 10);
-      if (position) return { position, of: of || null, source: "ascension" };
+      if (position > 0 && (!of || position <= of)) {
+        if (shown !== null && shown !== position) return null;
+        return { position, of: of || null, source: "ascension" };
+      }
+      return null;
     }
-    const rankEl = el.querySelector(".hon-rank-text");
-    const bare = parseInt((rankEl ? rankEl.textContent || "" : "").trim(), 10);
-    if (bare) return { position: bare, of: null, source: "ascension" };
+    if (shown !== null) return { position: shown, of: null, source: "ascension" };
     return null;
   }
   const RANK_QUERY = `
@@ -570,10 +582,10 @@
       let tries = 0;
       const t = window.setInterval(() => {
         tries += 1;
-        const found = readBadge();
-        if (found || tries > 8) {
+        const present = !!document.querySelector(BADGE_SELECTOR);
+        if (present || tries > 8) {
           window.clearInterval(t);
-          if (found) setBadge(found);
+          if (present) setBadge(readBadge());
         }
       }, 250);
       return () => window.clearInterval(t);
