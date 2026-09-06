@@ -62,9 +62,13 @@ const FETCH_MAX = 8
 const BAKES_PER_FRAME = 3
 const TAU = Math.PI * 2
 
-/* The bottom wash the performer plate's stat strip sits on. Scene cards do
-   not get it: their chin carries its own gradient. */
-const PERF_GRAD_H = 130
+/* THE PERFORMER THUMBNAIL CARRIES NO BOTTOM WASH. It baked a 130px gradient
+   to rgba(7,9,14,0.72) under the stat strip; the DOM performer card has
+   nothing of the kind, and measured card-relative against it the two
+   pictures were identical to y=340 and then diverged by up to 97 luminance
+   points. The same scrim is gone from the shared grid's `bakeThumb` for the
+   same reason. Scene cards never had one: their chin carries its own
+   gradient, which the DOM chin has too. */
 
 let liveContexts = 0
 export function contextsAvailable(): boolean {
@@ -436,14 +440,6 @@ export class RowRenderer {
        the frame, so this page follows the CSS. */
     const oy = 0
     ctx.drawImage(img, (w - iw * s) / 2, oy, iw * s, ih * s)
-    if (this.kind === 'performer') {
-      const grad = ctx.createLinearGradient(0, h - PERF_GRAD_H, 0, h)
-      grad.addColorStop(0, 'rgba(7,9,14,0)')
-      grad.addColorStop(0.55, 'rgba(7,9,14,0.28)')
-      grad.addColorStop(1, 'rgba(7,9,14,0.72)')
-      ctx.fillStyle = grad
-      ctx.fillRect(0, h - PERF_GRAD_H, w, PERF_GRAD_H)
-    }
     return Texture.from(cv)
   }
 

@@ -29,7 +29,6 @@ export const GLOW_PAD = 120
    baking it at 1x is a four-fold saving on the largest texture in the set. */
 const GLOW_R2 = 1
 const RADIUS = 16
-const GRAD_H = 130
 const R2 = 2
 
 /* Pipeline budgets, the anti-jank knobs. Fetches in flight are capped and
@@ -349,9 +348,20 @@ export class GridRenderer {
     return this.plainFrame
   }
 
-  /* Cover-fit, rounded, with the bottom gradient, into ONE card-sized
-     render texture; the caller frees the full-resolution source right after.
-     GPU cost per performer drops from the decoded original to one card. */
+  /* Cover-fit and rounded into ONE card-sized render texture; the caller
+     frees the full-resolution source right after. GPU cost per performer
+     drops from the decoded original to one card.
+
+     NO BOTTOM SCRIM. This baked a 130px wash from transparent to
+     rgba(7,9,14,0.72) over the foot of every thumbnail, to help the stat
+     strip read. The DOM card has nothing of the kind: measured card-relative
+     against it on the same performer, the two pictures were identical to
+     y=340 (deltas of -1.3, -0.7 and +0.3 luminance) and then diverged, -39
+     at the country line, -65 across the strip, -78 at the card's bottom
+     edge and up to -97 on a second card. P1: the image is the subject, and
+     a sixth of it was being dimmed to make chrome easier to read. The strip
+     carries its own legibility now that it is glass over the picture rather
+     than a slab under one. */
   private bakeThumb(img: HTMLImageElement): Texture {
     const w = this.cardW
     const h = this.cardH
@@ -373,12 +383,6 @@ export class GridRenderer {
     const ih = img.naturalHeight || 1
     const s = Math.max(w / iw, h / ih)
     ctx.drawImage(img, (w - iw * s) / 2, 0, iw * s, ih * s)
-    const grad = ctx.createLinearGradient(0, h - GRAD_H, 0, h)
-    grad.addColorStop(0, 'rgba(7,9,14,0)')
-    grad.addColorStop(0.55, 'rgba(7,9,14,0.28)')
-    grad.addColorStop(1, 'rgba(7,9,14,0.72)')
-    ctx.fillStyle = grad
-    ctx.fillRect(0, h - GRAD_H, w, GRAD_H)
     return Texture.from(cv)
   }
 

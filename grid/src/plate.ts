@@ -184,18 +184,31 @@ function baselineFor(ctx: CanvasRenderingContext2D, boxTop: number, lineH: numbe
   return boxTop + (lineH - (asc + desc)) / 2 + asc
 }
 
+/* `--badge-color-bright` on an UNTIERED card is the literal `255, 255, 255`,
+   not a bright accent. 16_playing_card.css declares the pair together
+   (`--badge-color: var(--accent-rgb); --badge-color-bright: 255, 255, 255`)
+   with its own comment saying why: the white stop is what gives an unrated
+   card's name and badges a white-to-accent metallic gradient instead of a
+   flat one-colour one. Reading `--accent-bright` for it instead put the
+   accent on the pill's rim, where the DOM card's is white: measured on the
+   deployed build 2026-09-06, the theme's rim sampled 247,245,250 and this
+   plate's 188,126,250. Every consumer of `bright` below is a
+   `--badge-color-bright` consumer in the CSS, so this is one fact, not
+   three. */
+const BADGE_BRIGHT: RGB = [255, 255, 255]
+
 export function bakePlate(
   p: PlateSubject,
   tier: Tier | null,
   cfg: CardConfig,
   accent: RGB,
-  accentBright: RGB,
+  _accentBright: RGB,
   w: number,
   h: number,
   onFlagReady: () => void = () => {},
 ): Texture {
   const color: RGB = tier && cfg.tiers ? tier.color : accent
-  const bright: RGB = tier && cfg.tiers ? tier.bright : accentBright
+  const bright: RGB = tier && cfg.tiers ? tier.bright : BADGE_BRIGHT
 
   const [cv, ctx] = makeCanvas(w, h)
 
@@ -416,13 +429,41 @@ function drawPill(
     ctx.roundRect(x, y, pw, ph, r)
   }
 
-  /* ground shadow, then the tube-light chain, then the pale rim: the same
-     order the box-shadow list paints in. Measured radii 14 / 32 / 64. */
+  /* THE PILL IS GLASS, NOT A CHIP. 16_playing_card.css gives it
+     `background: linear-gradient(135deg, rgba(badge,.42), rgba(badge,.22))`
+     over `backdrop-filter: var(--glass-blur-xs)`, so the picture reads
+     through it and its luminance tracks the artwork behind it. This drew an
+     opaque `rgba(10,12,18,0.42)` slab instead: measured beside the DOM card
+     on the same performer, the theme's fill sampled 159,126,190 and matched
+     the picture next to it, and this one sampled 50,45,62, about thirty
+     luminance points BELOW its own surroundings. P1 says a control that is
+     more colourful, or here more opaque, than the thumbnail beside it is the
+     control that is wrong.
+
+     The 6px backdrop blur is the one part of the recipe a texture drawn OVER
+     the cover cannot reproduce, and it is recorded as a gap rather than
+     faked: the fill's colour and its luminance relationship to the picture
+     are what the eye reads at this size, and both are now the DOM's.
+
+     OUTER SHADOWS ARE CLIPPED OUTSIDE THE PILL, which did not matter while
+     the fill was opaque and matters now. A CSS outer box-shadow is never
+     painted under its own border box; an unclipped canvas shadow is, and it
+     would smear a dark ring back through the glass the fill exists to keep
+     clear. The even-odd clip below is that rule. */
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x - ph * 2, y - ph * 2, pw + ph * 4, ph * 5)
+  ctx.roundRect(x, y, pw, ph, r)
+  ctx.clip('evenodd')
+
+  /* ground shadow (0 6px 16px rgba(0,0,0,.6)), then the tube-light chain at
+     the measured radii 14 / 32 / 64: the same order the box-shadow list
+     paints in. */
   ctx.save()
   ctx.shadowColor = 'rgba(0,0,0,0.6)'
   ctx.shadowBlur = 16
   ctx.shadowOffsetY = 6
-  ctx.fillStyle = 'rgba(10,12,18,0.42)'
+  ctx.fillStyle = 'rgba(0,0,0,1)'
   path()
   ctx.fill()
   ctx.restore()
@@ -441,6 +482,17 @@ function drawPill(
   halo(14, 1)
   halo(32, 0.6)
   halo(64, 0.28)
+  ctx.restore()
+
+  /* the glass fill: 135deg is the box diagonal, top left to bottom right */
+  ctx.save()
+  const fill = ctx.createLinearGradient(x, y, x + pw, y + ph)
+  fill.addColorStop(0, rgba(color, 0.42))
+  fill.addColorStop(1, rgba(color, 0.22))
+  ctx.fillStyle = fill
+  path()
+  ctx.fill()
+  ctx.restore()
 
   ctx.save()
   ctx.strokeStyle = rgba(bright, 0.95)
