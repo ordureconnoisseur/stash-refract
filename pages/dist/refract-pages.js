@@ -665,12 +665,33 @@
     } catch (e) {
     }
   }
+  function useCapability() {
+    const [capable, setCapable] = useState(() => haveComponents(REQUIRED_COMPONENTS));
+    useEffect(() => {
+      if (capable) return void 0;
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        if (haveComponents(REQUIRED_COMPONENTS)) {
+          window.clearInterval(t);
+          setCapable(true);
+        } else if (tries > 60) {
+          window.clearInterval(t);
+          warnOnce(
+            "standing down: this Stash is missing one of " + REQUIRED_COMPONENTS.join(", ")
+          );
+        }
+      }, 50);
+      return () => window.clearInterval(t);
+    }, [capable]);
+    return capable;
+  }
   const PerformerRoute = (props) => {
     const { performer, tabKey, next: Next } = props;
     const [mode, setMode] = useState("view");
     const [handedBack, setHandedBack] = useState(false);
     const enabled = ownPerformerPageEnabled();
-    const capable = haveComponents(REQUIRED_COMPONENTS);
+    const capable = useCapability();
     const owning = enabled && capable && !handedBack && mode === "view";
     useEffect(() => {
       if (!owning) return void 0;
@@ -689,18 +710,27 @@
     }, [mode]);
     const startEdit = useCallback(() => setMode("edit"), []);
     const handOver = useCallback(() => setMode("stash"), []);
+    const [updatePerformer] = usePerformerUpdate();
+    const toggleFavourite = useCallback(() => {
+      if (!canUpdatePerformer) return;
+      updatePerformer({
+        variables: { input: { id: performer.id, favorite: !performer.favorite } }
+      }).catch((e) => warnOnce("could not set favourite", e));
+    }, [updatePerformer, performer.id, performer.favorite]);
     useEffect(() => {
       if (!owning) return void 0;
       const mt = mousetrap();
       if (!mt) return void 0;
       mt.bind("e", startEdit);
+      mt.bind("f", toggleFavourite);
       return () => {
         try {
           mt.unbind("e");
+          mt.unbind("f");
         } catch (e) {
         }
       };
-    }, [owning, startEdit]);
+    }, [owning, startEdit, toggleFavourite]);
     const fallback = /* @__PURE__ */ R.createElement(Next, { performer, tabKey });
     if (!owning) return fallback;
     return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(

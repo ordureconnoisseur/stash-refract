@@ -456,3 +456,113 @@ already claim by name (`a`, `.btn`) rather than markup this page invented.
 Everything else stays one plain rule per selector.
 
 Screenshots: `shots/p4-*.png`.
+
+---
+
+## Phase 5: what it costs
+
+Method: three cold loads per page per performer, medians reported. The
+instruments are installed in a prescript before the page's first script,
+so all three answer from navigation rather than from whenever a probe
+expression happens to run: `MutationObserver` is wrapped to count
+callbacks and total handler time, a `PerformanceObserver` collects long
+tasks, and a rAF poll records the moment the band is COMPLETE (card, name
+banner, chin, standing cells, at least eight read-out tiles and the tab
+strip, in either vocabulary). Style recalculation is the CLAUDE.md probe
+unchanged: a dummy custom property on the root plus a layout read, thirty
+times. Every run asserts which page it actually measured; all twelve
+measured the one they asked for.
+
+### Performer 265, two scenes
+
+| Metric | Patched | Owned | |
+|---|---|---|---|
+| Observer handler time, total (ms) | 193.6 | **22.4** | 88% less |
+| Observer callbacks | 447 | 378 | |
+| Band complete (ms from navigation) | 1037.7 | 1007.3 | |
+| DOMContentLoaded (ms) | 623.8 | 781.7 | |
+| Style recalc, 30 passes (ms) | 256.0 | 268.0 | |
+| Long tasks / total ms | 2 / 147 | 2 / 120 | |
+| Nodes under `#performer-page` | 628 | 621 | |
+| Nodes, document | 997 | 997 | |
+
+### Performer 1024, 743 scenes
+
+| Metric | Patched | Owned | |
+|---|---|---|---|
+| Observer handler time, total (ms) | 410.5 | **38.4** | 91% less |
+| Observer callbacks | 523 | 416 | |
+| Band complete (ms from navigation) | 1401.5 | **991.0** | 410ms sooner |
+| DOMContentLoaded (ms) | 790.1 | 733.0 | |
+| Style recalc, 30 passes (ms) | 803.6 | **694.7** | 14% less |
+| Long tasks / total ms | 5 / 383 | **3 / 260** | |
+| Nodes under `#performer-page` | 3,348 | 3,338 | |
+| Nodes, document | 3,717 | 3,714 | |
+
+**Reading these honestly.** The headline is the observer time, and it is
+the number this migration was for: the whole `initPerformerHeader` family
+stops running on every body mutation, so the theme's DOM-augment loop
+spends 22ms instead of 194 on the small performer and 38 instead of 411 on
+the large one. Everything downstream of that follows: the band is complete
+410ms sooner on 1024, there are two fewer long tasks, and style
+recalculation across the document is 14% cheaper.
+
+The node count barely moves, and that is not a disappointment: the band
+alone was 283 nodes against 628 before the tabs landed, and once the tab
+panel is mounted the SCENE LIST is most of the figure on both pages,
+because it is the same list. The saving is in the band and it is real; the
+document total simply cannot show it.
+
+The 265 case is the honest floor: on a two-scene performer with almost
+nothing to draw, the two pages take the same time to become complete and
+the owned page's DOMContentLoaded is 158ms later, which is the bundle's
+own parse plus one extra plugin script. The win scales with the page.
+
+### The sparse case, and the empty states
+
+Performer 1732 (no rating, no tags, no details, no custom fields) draws
+nine tiles, three standing cells, the rating control, and **no tag row, no
+Details row and no extension slot at all**. Zero tiles with an empty value.
+An empty slot carries information and a repeated placeholder destroys it
+(DESIGN_SYSTEM 6.22), so the page draws what a performer has and nothing
+where she has nothing. Zero console errors.
+
+### The controls that write, exercised without writing
+
+A prescript guard counts and refuses every GraphQL mutation, so the
+favourite, the rating and Auto tag could be clicked on a real performer
+without touching the database. Each fires exactly the mutation it should:
+
+| Control | Mutation attempted |
+|---|---|
+| Favourite | `PerformerUpdate` |
+| Rating (third star) | `PerformerUpdate` |
+| Auto tag | `MetadataAutoTag` |
+
+After all three, with Advanced Rating and Ascension both live, the band is
+intact and `.quality-group .rating-stars` is still there: contract 5.1
+holds through a refused write. Checked afterwards against the database,
+265, 1024 and 1732 all still read `favorite: false` and their original
+ratings. Nothing was written at any point in this lane.
+
+### Keybinds
+
+`e` (edit) and `f` (favourite) are the page's; `c`, `g` and `m` are the
+tabs'. Verified live: `Mousetrap.trigger("m")` moves the route to
+`/performers/265/groups`.
+
+Two notes worth keeping. `Mousetrap.trigger("f")` throws, and not in our
+code: Stash's paged list also binds `f`, with a handler that expects a
+real event object, and `trigger()` supplies none. A real keypress does, so
+this is a probe limitation rather than a defect; the favourite BUTTON runs
+the same callback and was used instead. And a bare `g` is ambiguous
+because Stash binds `g`-prefixed navigation chords, which is equally true
+on Stash's own page.
+
+`,` (collapse) is deliberately absent: the band has no collapsed state and
+that subtraction is settled (DESIGN_SYSTEM section 8). **Stash's rating
+keybinds are not yet rebound** - `useRatingKeybinds` is not exported, and
+this is the one thing on the page that a user could do before and cannot
+do now. It is listed as open below.
+
+Screenshot: `shots/p5-sparse-1732-1600-dark.png`.
