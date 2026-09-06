@@ -4466,7 +4466,12 @@
        is read off the FontAwesome icon each button draws. An unknown
        icon falls back to its position, which is still a usable control. */
     var REFRACT_VIEW_MODE_LABELS = {
-        "th-large": "Grid", "list": "List", "square": "Wall", "tags": "Tagger"
+        /* Both spellings: FontAwesome renamed th-large to
+           table-cells-large, and Stash's own source still calls it
+           faThLarge, so which one the DOM carries depends on the FA
+           build. Measured as table-cells-large here. */
+        "th-large": "Grid", "table-cells-large": "Grid",
+        "list": "List", "square": "Wall", "tags": "Tagger"
     };
     function refractViewModeLabel(btn, i) {
         var svg = btn.querySelector("svg[data-icon]");
