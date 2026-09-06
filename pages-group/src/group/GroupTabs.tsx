@@ -98,7 +98,9 @@ function useGroupFilterHook(group: GroupData) {
 export const GroupTabs: React.FC<{
     group: GroupData;
     tabKey?: TabKey;
-}> = ({ group, tabKey }) => {
+    baseUrl?: string;
+}> = ({ group, tabKey, baseUrl }) => {
+    const base = baseUrl || "/groups/" + group.id;
     const history = useHistory();
     const { abbreviateCounters } = useStashUiConfig();
     const filterHook = useGroupFilterHook(group);
@@ -130,9 +132,9 @@ export const GroupTabs: React.FC<{
             if (VALID_TABS.indexOf(key) < 0) return;
             /* replace, not push: tabs do not fill the back stack, which
                is what Stash's own useTabKey does. */
-            history.replace("/groups/" + group.id + "/" + key);
+            history.replace(base + "/" + key);
         },
-        [defaultTabKey, tabKey, history, group.id]
+        [defaultTabKey, tabKey, history, base]
     );
 
     useEffect(() => {

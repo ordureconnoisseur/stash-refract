@@ -3112,7 +3112,7 @@
                             R.createElement("div", null,
                                 R.createElement("h3", null, "Owned group page (preview)"),
                                 R.createElement("div", { className: "sub-heading" },
-                                    "Draw the group page as Refract's own component instead of restyling Stash's. The covers become one sleeve you can turn over, the running time, release date and scene count are stated once at the top, and the synopsis gets a readable measure. Editing still uses Stash's form. Needs a Stash newer than 0.31.1: the group page only became overridable after that release, and until then this switch does nothing.")
+                                    "Draw the group page as Refract's own component instead of restyling Stash's. The covers become one sleeve you can turn over, the running time, release date and scene count are stated once at the top, and the synopsis gets a readable measure. Three of Stash's settings stop applying here: the details collapse, its compact variant, and the blurred background image, which the band replaces with its own. Editing still uses Stash's form. Needs a Stash newer than 0.31.1: the group page only became overridable after that release, and until then this switch does nothing.")
                             ),
                             R.createElement("div", { className: "refract-setting-control" },
                                 R.createElement("div", { className: "custom-control custom-switch" },

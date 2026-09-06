@@ -8,17 +8,16 @@ import type { CustomFields as CustomFieldMap, GroupData } from "./types";
    The record: the names, the words, and whatever a plugin has added.
 
    Only fields with values. A tile reading "Director -" is a cell of
-   nothing dressed as information, and a fixed table full of them is what
-   the patched page draws on a group that has three facts (DESIGN_SYSTEM
-   6.22 rule 1). The column count is ceil(n / 2) capped at four, so three
-   read-outs make two rows rather than one row and a hole; CSS cannot
-   count children, so the component counts and the sheet reads the
-   attribute.
+   nothing dressed as information, and a table full of them is what the
+   patched page draws on a group that has three facts (DESIGN_SYSTEM
+   6.22 rule 1).
 
-   Four, not the performer grid's six: a group's read-outs are all NAMES
-   (a studio, a director, a parent release) and a name needs a measure. A
-   187px cell ellipsises "Meridian Pictures Distribution"; a 370px one
-   does not.
+   Nothing here counts columns. The plate is a wrapping flex row whose
+   cells carry a 240px basis, so how many fit is the browser's answer at
+   every width and a short last row is filled by its own items growing.
+   The alternative, a grid with a column count computed here, draws a
+   hole wherever the count and the breakpoint's columns disagree, which
+   at 390 was a third of the plate.
 */
 
 interface NavUtilsShape {
@@ -124,17 +123,9 @@ export const ReadoutGrid: React.FC<{
 }> = ({ group, extension }) => {
     const tiles = buildTiles(group);
     if (!tiles.length && !hasCustomFields(group.custom_fields)) return null;
-    /* One row, as many columns as there are read-outs, capped at four.
-       A group's read-out set is small and CLOSED: studio, director, part
-       of, O count, and that is all of it. So the honest balance is not
-       the performer grid's ceil(n / 2), which for three tiles draws two
-       columns and leaves the second row a cell short; it is n. CSS
-       cannot count children, so the component counts and the sheet reads
-       the attribute. */
-    const cols = Math.min(4, Math.max(1, tiles.length));
 
     return (
-        <div className="refract-gr-grid" data-refract-cols={cols}>
+        <div className="refract-gr-grid">
             {tiles.map((tile) => (
                 <div className={"refract-gr-tile refract-gr-tile-" + tile.key} key={tile.key}>
                     <span className="refract-gr-tile-label">{tile.label}</span>

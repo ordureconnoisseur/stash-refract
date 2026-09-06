@@ -53,6 +53,10 @@ export interface RouteProps extends GroupPageProps {
        inline: calling it would interleave its hooks with ours in one
        fiber and the hook order would change with our mode. */
     next: React.ComponentType<GroupPageProps>;
+    /* Where the tab strip writes its URLs. `/groups/:id` on the real
+       page; the development mount (DevMount.tsx) passes its own path so
+       clicking a tab there does not navigate off it. */
+    baseUrl?: string;
 }
 
 function setBodyClass(on: boolean): void {
@@ -105,7 +109,7 @@ function useCapability(): boolean {
 }
 
 export const GroupRoute: React.FC<RouteProps> = (props) => {
-    const { group, tabKey, next: Next } = props;
+    const { group, tabKey, next: Next, baseUrl } = props;
     const [mode, setMode] = useState<Mode>("view");
     const [handedBack, setHandedBack] = useState(false);
 
@@ -139,11 +143,16 @@ export const GroupRoute: React.FC<RouteProps> = (props) => {
 
     const startEdit = useCallback(() => setMode("edit"), []);
 
-    /* The page's one keybind. Stash also binds `d d` for delete and `,`
-       for the collapse; `,` is deliberately absent, because the band has
-       no collapsed state and that subtraction is settled (DESIGN_SYSTEM
-       section 8). `d d` is a chord and Mousetrap owns the sequence, so
-       it is bound here the same way Stash binds it. */
+    /* The page's own keybind, bound exactly as Stash binds it and, like
+       Stash's, swallowed by the scene list's own `e` binding once that
+       list mounts (measured on both pages with real key events). `d d`
+       belongs to the action row, because the confirmation it opens is
+       that component's state. `,` is
+       deliberately absent: it toggles a collapse whose only effect is on
+       a `.detail-group` this page does not render, so the control would
+       have nothing to control. That extends a subtraction DESIGN_SYSTEM
+       section 8 currently scopes to the performer page, and it wants a
+       ruling rather than a comment. */
     useEffect(() => {
         if (!owning) return undefined;
         const mt = mousetrap();
@@ -164,7 +173,7 @@ export const GroupRoute: React.FC<RouteProps> = (props) => {
 
     return (
         <RefractErrorBoundary fallback={fallback} onTrip={() => setHandedBack(true)}>
-            <GroupView group={group} tabKey={tabKey} onEdit={startEdit} />
+            <GroupView group={group} tabKey={tabKey} baseUrl={baseUrl} onEdit={startEdit} />
         </RefractErrorBoundary>
     );
 };
@@ -175,11 +184,9 @@ export const GroupRoute: React.FC<RouteProps> = (props) => {
    go on working. The `row` class Stash puts beside it is NOT kept: it is
    a Bootstrap row whose negative side margins the theme then has to
    cancel, and this page has no Bootstrap grid inside it to serve. */
-const GroupView: React.FC<GroupPageProps & { onEdit: () => void }> = ({
-    group,
-    tabKey,
-    onEdit,
-}) => {
+const GroupView: React.FC<
+    GroupPageProps & { onEdit: () => void; baseUrl?: string }
+> = ({ group, tabKey, baseUrl, onEdit }) => {
     useEffect(() => {
         const was = document.title;
         document.title = group.name;
@@ -202,7 +209,7 @@ const GroupView: React.FC<GroupPageProps & { onEdit: () => void }> = ({
                 />
                 <Notes group={group} />
             </Band>
-            <GroupTabs group={group} tabKey={tabKey} />
+            <GroupTabs group={group} tabKey={tabKey} baseUrl={baseUrl} />
         </div>
     );
 };

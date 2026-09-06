@@ -35,7 +35,7 @@ export const StandingRow: React.FC<{ group: GroupData }> = ({ group }) => {
         cells.push({
             label: "Scenes",
             value: num(scenes),
-            tail: scenesAll > scenes ? num(scenesAll) + " with sub-groups" : undefined,
+            tail: scenesAll > scenes ? "of " + num(scenesAll) + " including sub-groups" : undefined,
         });
     }
 
@@ -58,7 +58,7 @@ export const StandingRow: React.FC<{ group: GroupData }> = ({ group }) => {
                One vocabulary per page (DESIGN_SYSTEM 6.21). */
             label: "Sub-groups",
             value: num(subs),
-            tail: subsAll > subs ? num(subsAll) + " nested" : undefined,
+            tail: subsAll > subs ? "of " + num(subsAll) + " including nested" : undefined,
         });
     }
 

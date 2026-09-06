@@ -455,14 +455,23 @@
 
 /* One plate, and the 1px gaps between the cells ARE the dividers. Which
    is why the plate colour shows through them and why every cell fills
-   its row: a cell that stops short leaves the hairline broken. Same
-   geometry as the performer band's grid and the studio band's kin grid,
-   so the three surfaces are one component. */
+   its row: a cell that stops short leaves the hairline broken.
+
+   FLEX, not the performer band's grid, and the difference is the group
+   read-out set rather than a preference. That set is closed at four
+   (studio, director, part of, O count), and a grid with a fixed column
+   count leaves the last row a cell short whenever the count and the
+   columns disagree: three read-outs in two columns draws a hole, at
+   every width where the breakpoint sets the columns rather than the
+   count. Measured at 390 with two tracks, that hole is a third of the
+   plate. A wrapping flex row has no such failure mode at any width,
+   because a short last row is filled by its own items growing. The
+   performer band's thirteen tiles want column discipline; four do not. */
 .refract-gr-grid {
     grid-row: 4;
     grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
     align-items: stretch;
     gap: 1px;
     border: 1px solid var(--glass-border-bright);
@@ -472,21 +481,16 @@
     min-width: 0;
 }
 
-/* One track per read-out, because the set is closed at four. Six tracks
-   would be 249px a cell for names that need a measure, and ceil(n / 2)
-   would draw three read-outs as two columns and leave the second row a
-   cell short, which in a plate whose 1px gaps ARE its dividers is a
-   hairline that stops rather than breathing room. Wide only: below 1200
-   the breakpoints own the grid and they know more than a count does. */
-@media (min-width: 1201px) {
-    .refract-gr-grid[data-refract-cols="1"] { grid-template-columns: minmax(0, 1fr); }
-    .refract-gr-grid[data-refract-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .refract-gr-grid[data-refract-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
 /* Opaque, not a fill: these sit over a blurred cover, and a 0.03 white
-   on top of that is a lighter band rather than a surface. */
+   on top of that is a lighter band rather than a surface.
+
+   The 240px basis is the measure a name needs. It is what decides the
+   wrap at every width without a single breakpoint: three read-outs make
+   one row at 1600, two and a full-width third at 807, and three full
+   rows at 390. `min-width: 0` is what lets a long studio name ellipsise
+   inside its cell rather than push the row wider. */
 .refract-gr-tile {
+    flex: 1 1 240px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -635,7 +639,7 @@
    read-out plate, not a block under it, so the surface runs unbroken
    from the first read-out to the last plugin row. */
 .refract-gr-extension {
-    grid-column: 1 / -1;
+    flex: 1 1 100%;
     padding: 0.6rem 0.8rem;
     background: rgba(var(--surface-rgb), 0.74);
     box-shadow: 0 0 0 1px var(--glass-border);
@@ -662,4 +666,26 @@
 .refract-gr-tabs.detail-body {
     padding-left: 0;
     padding-right: 0;
+}
+
+/* -- The development mount --------------------------------------- */
+
+/* The one note the development mount can need to print, and the only
+   rule in this sheet that is not part of the page. It is here rather
+   than inline so it takes the page's own type and ink rather than the
+   browser's. */
+.refract-gr-devnote {
+    max-width: 60ch;
+    margin: 2rem auto;
+    padding: 1rem 1.25rem;
+    font-size: var(--fs-body);
+    line-height: 1.5;
+    color: var(--text-muted);
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+}
+
+.refract-gr-devnote p {
+    margin: 0;
 }

@@ -83,10 +83,6 @@
         grid-template-columns: 200px minmax(0, 1fr);
     }
 
-    .refract-gr-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
     /* The pair stops being one: below this the synopsis measure and a
        chip run cannot both have a column, and the chips are the one
        that reads worse in a narrow track. */
@@ -116,18 +112,17 @@
         justify-self: start;
     }
 
-    .refract-gr-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
     /* A touch target is a physical size and does not scale with the type
        ramp, which is why this one measurement is in px. 44 is the floor
        the mobile chrome already keeps. */
+    /* The rating control is deliberately NOT in this list. Measured at
+       390 on both pages, the theme's own mobile sheet already sizes a
+       star button to exactly 44 by 44, so a rule here would be a second
+       selector saying the same thing, which is the drift 7.20 is about. */
     .refract-gr-action-row .btn,
     .refract-gr-sleeve-flip,
     .refract-gr-name-icons .btn,
-    .refract-gr-name-icons .dropdown-toggle,
-    #group-page .refract-gr-head .quality-group .rating-stars button {
+    .refract-gr-name-icons .dropdown-toggle {
         min-height: 44px;
         min-width: 44px;
     }

@@ -27,6 +27,14 @@ export interface StashPluginApi {
         ReactRouterDOM?: Record<string, unknown>;
     };
     components?: ComponentRegistry;
+    /* Only the development mount uses this, and only for a path Stash
+       has no built-in route for: a plugin route at a built-in path never
+       mounts, because App's Switch stops at the first match and every
+       built-in route is listed before PluginRoutes. */
+    register?: {
+        route?: (path: string, component: unknown, options?: unknown) => void;
+        component?: (name: string, component: unknown) => void;
+    };
     loadableComponents?: Record<string, () => Promise<unknown>>;
     utils?: {
         loadComponents?: (loaders: Array<() => Promise<unknown>>) => Promise<unknown>;

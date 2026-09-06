@@ -105,6 +105,17 @@
   const ActionBar = ({ group, onEdit }) => {
     const [confirming, setConfirming] = useState(false);
     const AlertModal = stashComponent("AlertModal");
+    useEffect(() => {
+      const mt = mousetrap();
+      if (!mt) return void 0;
+      mt.bind("d d", () => setConfirming(true));
+      return () => {
+        try {
+          mt.unbind("d d");
+        } catch (e) {
+        }
+      };
+    }, []);
     const [destroyGroup] = useGroupDestroy(group.id);
     const history = useHistory();
     const confirmDelete = useCallback(() => {
@@ -323,8 +334,7 @@
   const ReadoutGrid = ({ group, extension }) => {
     const tiles = buildTiles(group);
     if (!tiles.length && !hasCustomFields(group.custom_fields)) return null;
-    const cols = Math.min(4, Math.max(1, tiles.length));
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-gr-grid", "data-refract-cols": cols }, tiles.map((tile) => /* @__PURE__ */ R.createElement("div", { className: "refract-gr-tile refract-gr-tile-" + tile.key, key: tile.key }, /* @__PURE__ */ R.createElement("span", { className: "refract-gr-tile-label" }, tile.label), /* @__PURE__ */ R.createElement("span", { className: "refract-gr-tile-value" }, tile.value))), extension);
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-gr-grid" }, tiles.map((tile) => /* @__PURE__ */ R.createElement("div", { className: "refract-gr-tile refract-gr-tile-" + tile.key, key: tile.key }, /* @__PURE__ */ R.createElement("span", { className: "refract-gr-tile-label" }, tile.label), /* @__PURE__ */ R.createElement("span", { className: "refract-gr-tile-value" }, tile.value))), extension);
   };
   const Synopsis = ({ synopsis }) => {
     const text = (synopsis || "").trim();
@@ -426,7 +436,7 @@
       cells.push({
         label: "Scenes",
         value: num(scenes),
-        tail: scenesAll > scenes ? num(scenesAll) + " with sub-groups" : void 0
+        tail: scenesAll > scenes ? "of " + num(scenesAll) + " including sub-groups" : void 0
       });
     }
     const run = runningTime(group.duration);
@@ -446,7 +456,7 @@
            One vocabulary per page (DESIGN_SYSTEM 6.21). */
         label: "Sub-groups",
         value: num(subs),
-        tail: subsAll > subs ? num(subsAll) + " nested" : void 0
+        tail: subsAll > subs ? "of " + num(subsAll) + " including nested" : void 0
       });
     }
     if (!cells.length) return null;
@@ -503,7 +513,8 @@
       };
     }, [group.id, group.name]);
   }
-  const GroupTabs = ({ group, tabKey }) => {
+  const GroupTabs = ({ group, tabKey, baseUrl }) => {
+    const base = baseUrl || "/groups/" + group.id;
     const history = useHistory();
     const { abbreviateCounters } = useStashUiConfig();
     const filterHook = useGroupFilterHook(group);
@@ -523,9 +534,9 @@
         const key = next || defaultTabKey;
         if (key === tabKey) return;
         if (VALID_TABS.indexOf(key) < 0) return;
-        history.replace("/groups/" + group.id + "/" + key);
+        history.replace(base + "/" + key);
       },
-      [defaultTabKey, tabKey, history, group.id]
+      [defaultTabKey, tabKey, history, base]
     );
     useEffect(() => {
       if (!tabKey || tabKey === "default") setTabKey(defaultTabKey);
@@ -688,7 +699,7 @@
     return capable;
   }
   const GroupRoute = (props) => {
-    const { group, tabKey, next: Next } = props;
+    const { group, tabKey, next: Next, baseUrl } = props;
     const [mode, setMode] = useState("view");
     const [handedBack, setHandedBack] = useState(false);
     const enabled = ownGroupPageEnabled();
@@ -724,13 +735,9 @@
     }, [owning, startEdit]);
     const fallback = /* @__PURE__ */ R.createElement(Next, { group, tabKey });
     if (!owning) return fallback;
-    return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(GroupView, { group, tabKey, onEdit: startEdit }));
+    return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(GroupView, { group, tabKey, baseUrl, onEdit: startEdit }));
   };
-  const GroupView = ({
-    group,
-    tabKey,
-    onEdit
-  }) => {
+  const GroupView = ({ group, tabKey, baseUrl, onEdit }) => {
     useEffect(() => {
       const was = document.title;
       document.title = group.name;
@@ -754,7 +761,70 @@
         }
       ),
       /* @__PURE__ */ R.createElement(Notes, { group })
-    ), /* @__PURE__ */ R.createElement(GroupTabs, { group, tabKey }));
+    ), /* @__PURE__ */ R.createElement(GroupTabs, { group, tabKey, baseUrl }));
+  };
+  const DEV_MOUNT_KEY = "refract.devGroupMount";
+  const DEV_MOUNT_PATH = "/refract-group/:id/:tab?";
+  function devMountEnabled() {
+    try {
+      return window.localStorage.getItem(DEV_MOUNT_KEY) === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+  const CHUNKS = ["Groups", "Scenes", "Performers"];
+  function useChunks() {
+    const [ready, setReady] = useState(false);
+    useEffect(() => {
+      let live = true;
+      const api = pluginApi();
+      const utils = api && api.utils;
+      const lc = api && api.loadableComponents || {};
+      const loaders = CHUNKS.map((n) => lc[n]).filter(Boolean);
+      if (!utils || !utils.loadComponents || !loaders.length) {
+        setReady(true);
+        return void 0;
+      }
+      utils.loadComponents(loaders).catch(() => void 0).then(() => {
+        if (live) setReady(true);
+      });
+      return () => {
+        live = false;
+      };
+    }, []);
+    return ready;
+  }
+  const NoFallback = ({ group }) => /* @__PURE__ */ R.createElement("div", { className: "refract-gr-devnote" }, /* @__PURE__ */ R.createElement("p", null, "Refract stood down for group ", group.id, ". On a real group page Stash's own component renders here; this development mount has none to hand back to."));
+  const DevGroupMount = (props) => {
+    const api = pluginApi();
+    const svc = api && api.utils && api.utils.StashService || {};
+    const params = props.match && props.match.params || {};
+    const id = params.id || "";
+    const LoadingIndicator = stashComponent("LoadingIndicator");
+    const chunksReady = useChunks();
+    const result = svc.useFindGroup ? svc.useFindGroup(id) : void 0;
+    if (!svc.useFindGroup) {
+      return /* @__PURE__ */ R.createElement("div", { className: "refract-gr-devnote" }, "This Stash has no useFindGroup to load from.");
+    }
+    if (!chunksReady || result && result.loading) {
+      return LoadingIndicator ? /* @__PURE__ */ R.createElement(LoadingIndicator, null) : /* @__PURE__ */ R.createElement("div", { className: "refract-gr-devnote" }, "Loading…");
+    }
+    if (result && result.error) {
+      return /* @__PURE__ */ R.createElement("div", { className: "refract-gr-devnote" }, result.error.message);
+    }
+    const group = result && result.data && result.data.findGroup;
+    if (!group) {
+      return /* @__PURE__ */ R.createElement("div", { className: "refract-gr-devnote" }, "No group found with id ", id, ".");
+    }
+    return /* @__PURE__ */ R.createElement(
+      GroupRoute,
+      {
+        group,
+        tabKey: params.tab,
+        baseUrl: "/refract-group/" + id,
+        next: NoFallback
+      }
+    );
   };
   function register() {
     const api = pluginApi();
@@ -778,6 +848,36 @@
     } catch (e) {
       warnOnce("could not patch GroupPage", e);
     }
+    registerDevMount();
+    watchForUnpatchableGroupPage();
+  }
+  function registerDevMount() {
+    if (!devMountEnabled()) return;
+    const api = pluginApi();
+    const route = api && api.register && api.register.route;
+    if (typeof route !== "function") return;
+    try {
+      route(DEV_MOUNT_PATH, DevGroupMount);
+      console.info("[refract-group] development mount at " + DEV_MOUNT_PATH);
+    } catch (e) {
+      warnOnce("could not register the development mount", e);
+    }
+  }
+  function watchForUnpatchableGroupPage() {
+    let ticks = 0;
+    const t = window.setInterval(() => {
+      ticks += 1;
+      const chunkLoaded = !!stashComponent("GroupSubGroupsPanel");
+      if (!chunkLoaded) {
+        if (ticks > 120) window.clearInterval(t);
+        return;
+      }
+      window.clearInterval(t);
+      if (stashComponent("GroupPage")) return;
+      warnOnce(
+        `GroupPage not patchable on this Stash, so the theme's group page is in use. The override point arrives upstream in 3050d900 (PR 6967) and is in no release up to v0.31.1. To look at the owned page here, set localStorage refract.devGroupMount to "1" and open /refract-group/<id>.`
+      );
+    }, 1e3);
   }
   register();
 })();

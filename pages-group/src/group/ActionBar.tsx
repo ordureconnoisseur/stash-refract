@@ -1,5 +1,5 @@
-import React, { useCallback, useState } from "react";
-import { stashComponent, warnOnce } from "../plugin-api";
+import React, { useCallback, useEffect, useState } from "react";
+import { mousetrap, stashComponent, warnOnce } from "../plugin-api";
 import { canDestroyGroup, useGroupDestroy, useHistory } from "../stash-service";
 import type { GroupData } from "./types";
 
@@ -37,6 +37,33 @@ export const ActionBar: React.FC<{
         onConfirm: () => void;
         onCancel: () => void;
     }>("AlertModal");
+
+    /* Stash binds `d d` on this page to open the same confirmation, so
+       this page binds it too. It sits here rather than in the route
+       because the confirmation is this component's state and a chord
+       Mousetrap owns as a sequence has to be bound and unbound as one
+       thing.
+
+       What it actually does, measured with real key events through CDP:
+       nothing, on this page and on Stash's own, because Stash's
+       `ListOperationButtons` inside the scene list binds `d d` (and `e`)
+       AFTER the header does, Mousetrap's bind replaces rather than
+       stacks, and the list's handler is a no-op unless items are
+       selected. So both keys are dead on both pages. Parity is what this
+       binding buys; fighting the list for the combo would be new
+       behaviour rather than the page Stash draws. */
+    useEffect(() => {
+        const mt = mousetrap();
+        if (!mt) return undefined;
+        mt.bind("d d", () => setConfirming(true));
+        return () => {
+            try {
+                mt.unbind("d d");
+            } catch {
+                /* ignore */
+            }
+        };
+    }, []);
 
     const [destroyGroup] = useGroupDestroy(group.id);
     const history = useHistory();
