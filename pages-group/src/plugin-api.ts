@@ -105,8 +105,16 @@ export function warnOnce(what: string, err?: unknown): void {
     if (announced["warn:" + what]) return;
     announced["warn:" + what] = true;
     try {
-        // eslint-disable-next-line no-console
-        console.warn("[refract-group] " + what, err);
+        /* The second argument only when there IS one: console.warn(msg,
+           undefined) prints a trailing "undefined", and the one line this
+           bundle prints on a Stash that cannot host the page ended in it. */
+        if (err === undefined) {
+            // eslint-disable-next-line no-console
+            console.warn("[refract-group] " + what);
+        } else {
+            // eslint-disable-next-line no-console
+            console.warn("[refract-group] " + what, err);
+        }
     } catch {
         /* ignore */
     }

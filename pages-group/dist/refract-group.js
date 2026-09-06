@@ -55,7 +55,11 @@
     if (announced["warn:" + what]) return;
     announced["warn:" + what] = true;
     try {
-      console.warn("[refract-group] " + what, err);
+      if (err === void 0) {
+        console.warn("[refract-group] " + what);
+      } else {
+        console.warn("[refract-group] " + what, err);
+      }
     } catch (e) {
     }
   }
