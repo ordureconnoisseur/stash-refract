@@ -7,6 +7,8 @@ ui:
     /: .
   javascript:
     - refract.js
+    - pages/dist/refract-pages.js
+    - grid/dist/refract-grid.js
   css:
     - css/01_tokens.css
     - css/02_navbar.css
@@ -26,6 +28,8 @@ ui:
     - css/16_playing_card.css
     - css/17_scroll_perf.css
     - css/15_lite.css
+    - pages/dist/refract-pages.css
+    - grid/dist/refract-grid.css
 settings:
   accent:
     displayName: Accent colour
