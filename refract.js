@@ -955,6 +955,12 @@
                        clean on this card again. */
                 }
                 try { initPerformerCards(); } catch (e) { /* the observer will */ }
+                /* The performer page's own card is built from a cached
+                   record rather than from the grid's DOM, so it rebuilds
+                   on its signature. Dropping the signature is what makes
+                   the change land there in the same tick. */
+                document.querySelectorAll(".refract-ph-card .stash-perf-stats")
+                    .forEach(function (s) { s.removeAttribute("data-sig"); });
                 frontPillsState[1](list);
                 if (refractPreviewRefresh) { refractPreviewRefresh(); }
             }
@@ -9439,8 +9445,13 @@
        The stats come from one query rather than from the star DOM. The
        rating is the tier, and reading a tenth-precision star row back
        out of button classes is guesswork where `rating100` is a number. */
+    /* The four extra fields are the query-sourced stat slots (height,
+       career, measurements, weight). The grid card batches one request
+       for a whole screen of cards; this card is one performer, so they
+       ride along with the rest of its record. */
     var REFRACT_PH_CARD_QUERY =
-        "query($id: ID!) { findPerformer(id: $id) { rating100 o_counter scene_count birthdate gender country } }";
+        "query($id: ID!) { findPerformer(id: $id) { rating100 o_counter scene_count" +
+        " birthdate gender country height_cm career_length measurements weight } }";
     /* No Ascension, no rank -- so Refract works one out from the rating
        instead, exactly rather than approximately: everyone rated higher,
        plus one, out of everyone rated at all. It is a different question
@@ -9616,17 +9627,43 @@
             ratingTxt = refractStarsMode() ? (Math.round(d.rating100 / 2) / 10).toFixed(1)
                                            : String(Math.round(d.rating100 / 10 * 10) / 10);
         }
-        var sig = [ratingTxt, age, d.scene_count, d.o_counter].join("|");
+        /* The page card reads the SAME slot list as the grid card, because
+           it is the same card. It used to build a fixed four in a fixed
+           order and ignore the customiser entirely: a user who kept only
+           Age on the performer card watched the grid obey and this card go
+           on showing Rating, Scenes and O count. Reported as a bug and
+           ruled one. The order is the slot list's order too, so a strip
+           reordered in the customiser reads the same on both surfaces. */
+        var slots = frontPillsPref();
+        var vals = {
+            rating:  ratingTxt,
+            age:     (age == null) ? null : String(age),
+            o:       d.o_counter ? String(d.o_counter) : null,
+            scenes:  d.scene_count ? refractPhShort(d.scene_count) : null,
+            height:  d.height_cm ? (d.height_cm + " cm") : null,
+            career:  refractCareerLabel(d.career_length),
+            measure: d.measurements || null,
+            weight:  d.weight ? (d.weight + " kg") : null
+        };
+        var sig = slots.join(",") + "|" + slots.map(function (k) {
+            return vals[k] == null ? "" : vals[k];
+        }).join("|");
         if (strip.getAttribute("data-sig") !== sig) {
             strip.setAttribute("data-sig", sig);
             strip.innerHTML = "";
-            strip.appendChild(refractPhPill("stash-perf-rating", STAR_SVG, "Rating", ratingTxt));
-            strip.appendChild(refractPhPill("stash-perf-age", CAKE_SVG, "Age", age));
-            strip.appendChild(refractPhPill("stash-perf-scenes", PLAY_SVG, "Scenes",
-                d.scene_count ? refractPhShort(d.scene_count) : null));
-            strip.appendChild(refractPhPill("stash-perf-ocount", O_ICON_SVG, "O Count",
-                d.o_counter ? d.o_counter : null));
+            slots.forEach(function (k) {
+                var def = frontStatDef(k);
+                if (!def) { return; }
+                strip.appendChild(refractPhPill(
+                    frontPillClass(k), frontStatIcon(def.icon), def.label, vals[k]));
+            });
         }
+        /* An empty slot list is a real answer, the way the back's is: the
+           user asked for no strip, so the chin does not hold one open.
+           Hidden rather than removed, because removing it would have this
+           function build a fresh one on the next observer tick and remove
+           it again, every tick. */
+        strip.style.display = slots.length ? "" : "none";
     }
 
     /* Four digits do not fit a pill beside three others. */
