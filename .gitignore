@@ -34,3 +34,7 @@ design-entity-pages/
 # the plugin ships as files from a CDN and nothing builds on the user's
 # machine.
 pages/node_modules/
+
+# The WebGL grid component builds with Vite; its dist IS committed (the
+# plugin has no build step on any user's machine), its dependencies are not.
+grid/node_modules/

@@ -1,0 +1,1019 @@
+import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
+import {
+  bakeHeart,
+  bakePlate,
+  bakeTwinkleHearts,
+  readRem,
+  HEART_RIGHT,
+  HEART_SIZE,
+  HEART_TOP,
+  type PlateSubject,
+} from './plate'
+import type { CardConfig } from './settings'
+import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
+
+/* One WebGL canvas for every expensive visual.
+
+   Everything static is baked ONCE per tier (the neon glow stack, the tinted
+   base, the ribbon overlay) with the 2D canvas, whose `shadowBlur` gives the
+   same soft halos as the theme's box-shadow recipe, then reused as batched
+   sprites. Per-frame work is alpha pulses and two floats per floating card:
+   zero filters, zero DOM writes, which is the entire performance thesis.
+   Section 7.2's finding was that style recalculation, not paint, was the
+   cost; a card that is a sprite has no style to recalculate. */
+
+/* Measured off a bronze card mid-breath: the outermost atmospheric layer is
+   a 117px blur, so a smaller pad would cut the halo off square. */
+export const GLOW_PAD = 120
+/* The glow is nothing but blur, so it does not need the device pixel ratio;
+   baking it at 1x is a four-fold saving on the largest texture in the set. */
+const GLOW_R2 = 1
+const RADIUS = 16
+const GRAD_H = 130
+const R2 = 2
+
+/* Pipeline budgets, the anti-jank knobs. Fetches in flight are capped and
+   the expensive per-card work is spread across frames rather than bursting
+   when a fast scroll's backlog of image loads resolves at once. Work for
+   cards that already scrolled away is skipped entirely. */
+const FETCH_MAX = 8
+const THUMB_BAKES_PER_FRAME = 2
+const PLATE_BAKES_PER_FRAME = 3
+
+const TAU = Math.PI * 2
+
+/* The two faces the card is drawn in. Both are already loaded by the theme,
+   so this resolves immediately in the normal case; the timeout is for the
+   case where the theme is not installed at all and the promise would never
+   settle. */
+async function loadFaces(): Promise<void> {
+  try {
+    if (!document.fonts) return
+    await Promise.race([
+      Promise.all([
+        document.fonts.load('400 20px "Concert One"'),
+        document.fonts.load('900 14px "Albert Sans"'),
+        document.fonts.load('700 9px "Albert Sans"'),
+      ]),
+      new Promise((r) => setTimeout(r, 1500)),
+    ])
+  } catch {
+    /* a missing face is a fallback face, not a failure */
+  }
+}
+
+interface ThumbEntry {
+  rt: Texture
+  refs: number
+}
+
+interface PlateEntry {
+  tex: Texture
+  refs: number
+}
+
+export interface CardSubject extends PlateSubject {
+  favorite?: boolean | null
+  image_path?: string | null
+}
+
+export class GridRenderer {
+  app = new Application()
+  world = new Container()
+
+  private glowTex = new Map<string, Texture>()
+  private baseTex = new Map<string, Texture>()
+  private overlayTex = new Map<string, Texture>()
+  private plainBase!: Texture
+  private plainFrame!: Texture
+  private selectFrame!: Texture
+  heartOn!: Texture
+  heartOff!: Texture
+  twinkleTex!: Texture[]
+
+  private thumbs = new Map<string, ThumbEntry>()
+  private plates = new Map<string, PlateEntry>()
+  private cacheMax = 150
+
+  private wantThumb = new Map<string, Set<CardHandle>>()
+  private fetchQ: string[] = []
+  private inflight = 0
+  private bakeQ: { src: string; img: HTMLImageElement }[] = []
+  private plateQ: CardHandle[] = []
+
+  cfg!: CardConfig
+  accent: RGB = [249, 115, 22]
+  accentBright: RGB = [255, 255, 255]
+  private cardW = 0
+  private cardH = 0
+  private destroyed = false
+
+  async init(
+    canvasParent: HTMLElement,
+    cardW: number,
+    cardH: number,
+    viewW: number,
+    viewH: number,
+    cfg: CardConfig,
+  ): Promise<void> {
+    this.cardW = cardW
+    this.cardH = cardH
+    this.cfg = cfg
+    readRem()
+    this.accent = readAccent()
+    this.accentBright = readAccentBright()
+    await this.app.init({
+      width: Math.max(1, viewW),
+      height: Math.max(1, viewH),
+      backgroundAlpha: 0,
+      /* OFF, deliberately. Every texture is pre-baked with the 2D canvas at
+         2x, so MSAA buys nothing, and it costs something real: a full-card
+         sprite is two triangles and MSAA renders their shared edge, which
+         put a faint dotted diagonal corner to corner across every card in
+         the grid. Visible in a screenshot next to the DOM card, invisible in
+         the source. */
+      antialias: false,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: true,
+      /* The grid may be unmounted while this promise is still in flight. */
+      preference: 'webgl',
+    })
+    if (this.destroyed) {
+      this.app.destroy(true, { children: true, texture: true })
+      return
+    }
+    this.app.canvas.className = 'refract-grid-canvas'
+    canvasParent.appendChild(this.app.canvas)
+    this.app.stage.addChild(this.world)
+    /* A plate baked before the face is resident bakes with the fallback and
+       stays that way, because it is a texture and not text: nothing re-lays
+       it out when the font arrives. One await, before the first bake. */
+    await loadFaces()
+    if (this.destroyed) {
+      this.app.destroy(true, { children: true, texture: true })
+      return
+    }
+    this.bakeAll()
+  }
+
+  /* How many tier glow textures exist. Zero in lite mode, zero with the
+     flourish set to Minimal, six otherwise: the one number that says which
+     of those three the grid is actually in. */
+  glowCount(): number {
+    return this.glowTex.size
+  }
+
+  /* How many card thumbnails have reached a sprite. "The grid is up" and
+     "the grid has pictures in it" are different moments and the second is
+     the one a reader would call first paint. */
+  thumbsDrawn = 0
+
+  resizeView(w: number, h: number): void {
+    if (this.destroyed) return
+    this.app.renderer.resize(Math.max(1, w), Math.max(1, h))
+  }
+
+  /* A new card size means every baked texture is the wrong shape. Drop them
+     all and rebake; the caller rebuilds its cards straight after. */
+  setCardSize(cardW: number, cardH: number, cfg: CardConfig): void {
+    this.cardW = cardW
+    this.cardH = cardH
+    this.cfg = cfg
+    this.accent = readAccent()
+    this.accentBright = readAccentBright()
+    this.dropCaches()
+    this.dropStatics()
+    this.bakeAll()
+  }
+
+  setScroll(y: number): void {
+    this.world.y = -y
+  }
+
+  createCard(
+    p: CardSubject,
+    x: number,
+    y: number,
+    selected: boolean,
+    favourite: boolean,
+  ): CardHandle {
+    return new CardHandle(this, p, x, y, this.cardW, this.cardH, selected, favourite)
+  }
+
+  /* ── budgeted pipeline ────────────────────────────────────────────── */
+
+  requestThumb(src: string, handle: CardHandle): void {
+    const hit = this.thumbs.get(src)
+    if (hit) {
+      hit.refs++
+      this.thumbs.delete(src)
+      this.thumbs.set(src, hit) /* LRU touch */
+      handle.receiveThumb(hit.rt)
+      return
+    }
+    let set = this.wantThumb.get(src)
+    if (!set) {
+      set = new Set()
+      this.wantThumb.set(src, set)
+      this.fetchQ.push(src)
+    }
+    set.add(handle)
+  }
+
+  cancelThumb(src: string, handle: CardHandle): void {
+    this.wantThumb.get(src)?.delete(handle)
+  }
+
+  releaseThumb(src: string): void {
+    const e = this.thumbs.get(src)
+    if (e) e.refs--
+  }
+
+  requestPlate(handle: CardHandle): void {
+    const key = handle.plateKey()
+    const hit = this.plates.get(key)
+    if (hit) {
+      hit.refs++
+      this.plates.delete(key)
+      this.plates.set(key, hit)
+      handle.receivePlate(hit.tex)
+      return
+    }
+    this.plateQ.push(handle)
+  }
+
+  releasePlate(key: string): void {
+    const e = this.plates.get(key)
+    if (e) e.refs--
+  }
+
+  /* Called once per frame by the controller's ticker, so the budget is per
+     frame rather than per scroll event. */
+  pump(): void {
+    if (this.destroyed) return
+
+    while (this.inflight < FETCH_MAX && this.fetchQ.length) {
+      const src = this.fetchQ.shift()!
+      const set = this.wantThumb.get(src)
+      if (!set || set.size === 0) {
+        this.wantThumb.delete(src)
+        continue
+      }
+      this.inflight++
+      /* A plain Image, not Pixi's loader. The POC used `Assets.load` and had
+         to name `loadParser: 'loadTextures'` by hand, because Stash's image
+         URLs carry no extension and every parser declined them. Loading the
+         image ourselves sidesteps that, decodes off the main thread, and
+         lets the whole cover-fit happen on a 2D canvas where the rounding
+         is a clip rather than a tessellated Pixi mask. */
+      const img = new Image()
+      img.decoding = 'async'
+      const done = (ok: boolean): void => {
+        this.inflight--
+        if (ok) this.bakeQ.push({ src, img })
+        else this.wantThumb.delete(src)
+      }
+      img.onload = () => done(true)
+      img.onerror = () => done(false)
+      img.src = src
+    }
+
+    let n = 0
+    while (this.bakeQ.length && n < THUMB_BAKES_PER_FRAME) {
+      const { src, img } = this.bakeQ.shift()!
+      const set = this.wantThumb.get(src)
+      this.wantThumb.delete(src)
+      if (!set || set.size === 0) {
+        /* nobody wants it any more: drop the decode and move on */
+        continue
+      }
+      n++
+      const rt = this.bakeThumb(img)
+      this.thumbs.set(src, { rt, refs: set.size })
+      for (const h of set) h.receiveThumb(rt)
+      this.evict(this.thumbs, (e) => e.rt.destroy(true))
+    }
+
+    let m = 0
+    while (this.plateQ.length && m < PLATE_BAKES_PER_FRAME) {
+      const handle = this.plateQ.shift()!
+      if (handle.isDead()) continue
+      m++
+      const key = handle.plateKey()
+      const existing = this.plates.get(key)
+      if (existing) {
+        existing.refs++
+        handle.receivePlate(existing.tex)
+        continue
+      }
+      const tex = handle.bakeOwnPlate()
+      this.plates.set(key, { tex, refs: 1 })
+      handle.receivePlate(tex)
+      this.evict(this.plates, (e) => e.tex.destroy(true))
+    }
+  }
+
+  private evict<E extends { refs: number }>(map: Map<string, E>, free: (e: E) => void): void {
+    if (map.size <= this.cacheMax) return
+    for (const [k, e] of map) {
+      if (map.size <= this.cacheMax) break
+      if (e.refs <= 0) {
+        free(e)
+        map.delete(k)
+      }
+    }
+  }
+
+  /* ── internals shared with CardHandle ─────────────────────────────── */
+
+  texFor(kind: 'glow' | 'base' | 'overlay', tier: Tier): Texture | undefined {
+    if (kind === 'glow') return this.glowTex.get(tier.name)
+    if (kind === 'base') return this.baseTex.get(tier.name)
+    return this.overlayTex.get(tier.name)
+  }
+
+  plainTex(kind: 'base' | 'frame' | 'select'): Texture {
+    if (kind === 'base') return this.plainBase
+    if (kind === 'select') return this.selectFrame
+    return this.plainFrame
+  }
+
+  /* Cover-fit, rounded, with the bottom gradient, into ONE card-sized
+     render texture; the caller frees the full-resolution source right after.
+     GPU cost per performer drops from the decoded original to one card. */
+  private bakeThumb(img: HTMLImageElement): Texture {
+    const w = this.cardW
+    const h = this.cardH
+    const res = Math.min(window.devicePixelRatio || 1, 2)
+    const cv = document.createElement('canvas')
+    cv.width = Math.max(1, Math.round(w * res))
+    cv.height = Math.max(1, Math.round(h * res))
+    const ctx = cv.getContext('2d')!
+    ctx.scale(res, res)
+    ctx.beginPath()
+    ctx.roundRect(0, 0, w, h, RADIUS)
+    ctx.clip()
+    /* cover-fit, cropped toward the top, where faces are */
+    const iw = img.naturalWidth || 1
+    const ih = img.naturalHeight || 1
+    const s = Math.max(w / iw, h / ih)
+    ctx.drawImage(img, (w - iw * s) / 2, (h - ih * s) * 0.3, iw * s, ih * s)
+    const grad = ctx.createLinearGradient(0, h - GRAD_H, 0, h)
+    grad.addColorStop(0, 'rgba(7,9,14,0)')
+    grad.addColorStop(0.55, 'rgba(7,9,14,0.28)')
+    grad.addColorStop(1, 'rgba(7,9,14,0.72)')
+    ctx.fillStyle = grad
+    ctx.fillRect(0, h - GRAD_H, w, GRAD_H)
+    return Texture.from(cv)
+  }
+
+  /* ── static bakes ─────────────────────────────────────────────────── */
+
+  private bakeAll(): void {
+    const w = this.cardW
+    const h = this.cardH
+    this.plainBase = bakePlainBase(w, h)
+    this.plainFrame = bakePlainFrame(w, h)
+    this.selectFrame = bakeSelectFrame(w, h, this.accent, this.accentBright)
+    this.heartOn = bakeHeart(true)
+    this.heartOff = bakeHeart(false)
+    this.twinkleTex = bakeTwinkleHearts()
+    if (this.cfg.tiers) {
+      for (const t of ALL_TIERS) {
+        if (!this.cfg.lite) this.glowTex.set(t.name, bakeGlow(t, w, h))
+        this.baseTex.set(t.name, bakeBase(t, w, h))
+        if (!this.cfg.hideTier) this.overlayTex.set(t.name, bakeOverlay(t, w, h))
+        else this.overlayTex.set(t.name, bakeTierFrame(t, w, h))
+      }
+    }
+    /* Texture memory scales with the square of the card, so the cache
+       shrinks as the cards grow. */
+    const f = w / 273
+    this.cacheMax = Math.max(48, Math.min(150, Math.round(150 / (f * f))))
+  }
+
+  private dropStatics(): void {
+    for (const m of [this.glowTex, this.baseTex, this.overlayTex]) {
+      for (const t of m.values()) t.destroy(true)
+      m.clear()
+    }
+    this.plainBase?.destroy(true)
+    this.plainFrame?.destroy(true)
+    this.selectFrame?.destroy(true)
+    this.heartOn?.destroy(true)
+    this.heartOff?.destroy(true)
+    for (const t of this.twinkleTex ?? []) t.destroy(true)
+  }
+
+  /* Only the plates. Used when a country flag lands after its card was
+     already drawn: the thumbnails are unaffected and re-fetching them would
+     be a visible flash for nothing. */
+  dropPlateCache(): void {
+    for (const e of this.plates.values()) e.tex.destroy(true)
+    this.plates.clear()
+    this.plateQ = []
+  }
+
+  private dropCaches(): void {
+    for (const e of this.thumbs.values()) e.rt.destroy(true)
+    this.thumbs.clear()
+    for (const e of this.plates.values()) e.tex.destroy(true)
+    this.plates.clear()
+    this.wantThumb.clear()
+    this.fetchQ = []
+    this.bakeQ = []
+    this.plateQ = []
+  }
+
+  /* Every performer that left the page gives its GPU memory back. Called
+     when the `performers` prop changes: anything still referenced by a live
+     card keeps its refcount and survives. */
+  releaseUnreferenced(): void {
+    for (const [k, e] of this.thumbs) {
+      if (e.refs <= 0) {
+        e.rt.destroy(true)
+        this.thumbs.delete(k)
+      }
+    }
+    for (const [k, e] of this.plates) {
+      if (e.refs <= 0) {
+        e.tex.destroy(true)
+        this.plates.delete(k)
+      }
+    }
+  }
+
+  /* Set by the controller: a flag arriving after a plate was baked means
+     that plate is missing its picture, and the only cure is to bake it
+     again. Rare (once per country per session) and cheap. */
+  onFlagReady: () => void = () => {}
+
+  bakePlateFor(p: CardSubject, tier: Tier | null): Texture {
+    return bakePlate(
+      p,
+      this.cfg.tiers ? tier : null,
+      this.cfg,
+      this.accent,
+      this.accentBright,
+      this.cardW,
+      this.cardH,
+      this.onFlagReady,
+    )
+  }
+
+  destroy(): void {
+    if (this.destroyed) return
+    this.destroyed = true
+    this.dropCaches()
+    this.dropStatics()
+    try {
+      this.app.destroy(true, { children: true, texture: true })
+    } catch {
+      /* an application that never finished init has nothing to destroy */
+    }
+  }
+}
+
+/* ── per-card handle ──────────────────────────────────────────────────
+   Owns the sprite stack for one card and ALL of its animation. The DOM
+   never animates: the hit rects stay put and the canvas does the moving. */
+export class CardHandle {
+  container = new Container()
+  readonly tier: Tier | null
+  private r: GridRenderer
+  private p: CardSubject
+  private glow: Sprite | null = null
+  private thumb: Sprite
+  private plate: Sprite
+  private heart: Sprite
+  private overlay: Sprite
+  private selection: Sprite | null = null
+  private particleLayer: Container | null = null
+  private particles: { sp: Sprite; size: number; peak: number; dur: number; delay: number }[] = []
+  private thumbAcquired = false
+  private plateAcquired = false
+  private dead = false
+  private hovered = false
+  private selected: boolean
+  /* The favourite state is OURS, never the prop's. Stash's performers come
+     out of Apollo's cache and the cache freezes them: `p.favorite = next`
+     threw "Cannot assign to read only property 'favorite'" on the first real
+     click, which killed the handler before the mutation was ever sent. The
+     heart looked inert and nothing was logged anywhere the user would see. */
+  private fav: boolean
+  private phase: number
+  private cx: number
+  private cy: number
+  private w: number
+  private h: number
+
+  constructor(
+    r: GridRenderer,
+    p: CardSubject,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    selected: boolean,
+    favourite: boolean,
+  ) {
+    this.r = r
+    this.p = p
+    this.w = w
+    this.h = h
+    this.selected = selected
+    this.fav = favourite
+    this.tier = r.cfg.tiers ? tierOf(p.rating100) : null
+    /* a stable per-card phase, so breathing is not synchronised across the
+       grid the way a shared clock would make it */
+    this.phase = ((Number(p.id) || 0) % 97) / 97 * TAU
+    this.cx = x + w / 2
+    this.cy = y + h / 2
+    this.container.pivot.set(w / 2, h / 2)
+    this.container.position.set(this.cx, this.cy)
+
+    /* Lite mode kills glow halos outright (section 5). */
+    if (this.tier && !r.cfg.lite) {
+      const tex = r.texFor('glow', this.tier)
+      if (tex) {
+        const glow = new Sprite(tex)
+        glow.position.set(-GLOW_PAD, -GLOW_PAD)
+        glow.setSize(w + GLOW_PAD * 2, h + GLOW_PAD * 2)
+        this.container.addChild(glow)
+        this.glow = glow
+      }
+    }
+
+    const base = new Sprite(
+      this.tier ? (r.texFor('base', this.tier) ?? r.plainTex('base')) : r.plainTex('base'),
+    )
+    base.setSize(w, h)
+    this.container.addChild(base)
+
+    this.thumb = new Sprite()
+    this.thumb.visible = false
+    this.container.addChild(this.thumb)
+
+    /* 16_playing_card.css z-order: the heart emblem sits under the plate
+       text, the twinkles over both, the ribbon on top striking through the
+       heart. */
+    const heart = new Sprite(favourite ? r.heartOn : r.heartOff)
+    heart.anchor.set(0.5)
+    heart.position.set(w - HEART_RIGHT, HEART_TOP)
+    heart.setSize(HEART_SIZE, HEART_SIZE)
+    this.container.addChild(heart)
+    this.heart = heart
+
+    this.plate = new Sprite()
+    this.plate.visible = false
+    this.container.addChild(this.plate)
+
+    this.ensureParticles(favourite)
+
+    const overlay = new Sprite(
+      this.tier ? (r.texFor('overlay', this.tier) ?? r.plainTex('frame')) : r.plainTex('frame'),
+    )
+    overlay.setSize(w, h)
+    this.container.addChild(overlay)
+    this.overlay = overlay
+
+    this.syncSelection()
+    this.syncHeart()
+
+    if (p.image_path) r.requestThumb(p.image_path, this)
+    r.requestPlate(this)
+
+    r.world.addChild(this.container)
+  }
+
+  /* Twinkling heart vignette on favourited cards, porting
+     refractBuildHearts(): hearts crowd the card edges around a central
+     void, bigger and brighter at the rim, each pulsing on its own staggered
+     cycle. Sprites only, so a frame is transform and alpha writes.
+     prefers-reduced-motion takes the whole vignette off. */
+  private ensureParticles(on: boolean): void {
+    if (this.r.cfg.reducedMotion) return
+    if (on && !this.particleLayer) {
+      const layer = new Container()
+      const mask = new Graphics().roundRect(0, 0, this.w, this.h, RADIUS).fill(0xffffff)
+      layer.addChild(mask)
+      layer.mask = mask
+      const COUNT = 22
+      const BAND = 0.3
+      let placed = 0
+      let guard = 0
+      while (placed < COUNT && guard < COUNT * 50) {
+        guard++
+        const x = Math.random()
+        const y = Math.random()
+        const edge = Math.min(x, 1 - x, y, 1 - y)
+        const t = edge / BAND
+        if (t >= 1) continue /* the central void */
+        if (Math.random() > Math.pow(1 - t, 1.7)) continue /* vignette falloff */
+        const depth = 1 - t
+
+        const sp = new Sprite(this.r.twinkleTex[(Math.random() * this.r.twinkleTex.length) | 0])
+        sp.anchor.set(0.5)
+        sp.position.set(x * this.w, y * this.h)
+        sp.rotation = ((Math.random() * 46 - 23) * Math.PI) / 180
+        layer.addChild(sp)
+        this.particles.push({
+          sp,
+          size: 9 + depth * 16,
+          peak: 0.4 + depth * 0.55,
+          dur: 2.4 + Math.random() * 2.8,
+          delay: Math.random() * 3.5,
+        })
+        placed++
+      }
+      this.container.addChildAt(layer, this.container.getChildIndex(this.plate) + 1)
+      this.particleLayer = layer
+    } else if (!on && this.particleLayer) {
+      this.particleLayer.destroy({ children: true })
+      this.particleLayer = null
+      this.particles = []
+    }
+  }
+
+  /* refract hides the heart on a favourited card (the twinkle ring IS the
+     indicator) and brings it back on hover, so unfavouriting stays possible. */
+  private syncHeart(): void {
+    this.heart.texture = this.fav ? this.r.heartOn : this.r.heartOff
+    this.heart.visible = !this.fav || this.hovered
+  }
+
+  /* 6.19: the checkbox is invisible until the card is hovered or checked,
+     and checked fills accent. On the canvas that is a rim rather than a
+     control, because the control is the DOM hit rect. */
+  private syncSelection(): void {
+    if (this.selected && !this.selection) {
+      const sp = new Sprite(this.r.plainTex('select'))
+      sp.setSize(this.w, this.h)
+      this.container.addChildAt(sp, this.container.getChildIndex(this.overlay))
+      this.selection = sp
+    } else if (!this.selected && this.selection) {
+      this.selection.destroy()
+      this.selection = null
+    }
+  }
+
+  pid(): string {
+    return this.p.id
+  }
+
+  /* The plate is a function of the performer AND of everything that changes
+     how it is drawn, so the key has to carry both or a settings change would
+     serve a stale texture out of the cache. */
+  plateKey(): string {
+    return this.p.id + '|' + (this.tier ? this.tier.name : '-')
+  }
+
+  isDead(): boolean {
+    return this.dead
+  }
+
+  bakeOwnPlate(): Texture {
+    this.plateAcquired = true
+    return this.r.bakePlateFor(this.p, this.tier)
+  }
+
+  receiveThumb(rt: Texture): void {
+    if (this.dead) {
+      this.r.releaseThumb(this.p.image_path ?? '')
+      return
+    }
+    this.thumbAcquired = true
+    this.r.thumbsDrawn++
+    this.thumb.texture = rt
+    this.thumb.setSize(this.w, this.h)
+    this.thumb.visible = true
+  }
+
+  receivePlate(tex: Texture): void {
+    if (this.dead) {
+      this.r.releasePlate(this.plateKey())
+      return
+    }
+    this.plateAcquired = true
+    this.plate.texture = tex
+    this.plate.setSize(this.w, this.h)
+    this.plate.visible = true
+  }
+
+  setFav(on: boolean): void {
+    if (this.dead) return
+    this.fav = on
+    this.ensureParticles(on)
+    this.syncHeart()
+  }
+
+  setSelected(on: boolean): void {
+    if (this.dead || this.selected === on) return
+    this.selected = on
+    this.syncSelection()
+  }
+
+  setHeartHover(on: boolean): void {
+    if (this.dead) return
+    const s = on ? HEART_SIZE + 6 : HEART_SIZE
+    this.heart.setSize(s, s)
+  }
+
+  setHover(on: boolean): void {
+    this.hovered = on
+    if (!this.dead) this.syncHeart()
+  }
+
+  /** Per-frame: twinkles, glow breathing, hover boost, bob. */
+  tick(tSec: number): void {
+    if (this.particleLayer) {
+      /* refractHeartTwinkle: opacity 0.45*peak to peak, scale 0.82 to 1.12,
+         ease-in-out (cosine), per-heart duration and stagger. */
+      for (const pt of this.particles) {
+        const ph = ((tSec + pt.delay) % pt.dur) / pt.dur
+        const wave = 0.5 - 0.5 * Math.cos(TAU * ph)
+        pt.sp.alpha = pt.peak * (0.45 + 0.55 * wave)
+        const s = pt.size * (0.82 + 0.3 * wave)
+        pt.sp.setSize(s, s)
+      }
+    }
+    const tier = this.tier
+    if (!tier) return
+    if (this.glow) {
+      const breathe = this.r.cfg.reducedMotion
+        ? 0.86
+        : 0.72 + 0.28 * Math.sin((TAU * tSec) / tier.breatheSec + this.phase)
+      this.glow.alpha = this.hovered ? Math.max(breathe, 0.96) : breathe
+    }
+    if (!tier.float || this.r.cfg.reducedMotion) return
+    /* refractCardFloatLegendary: -4 to -8px, scale 1.025 to 1.04.
+       refractCardFloatPerfect:   -6 to -12px, scale 1.04 to 1.06. */
+    const k = 0.5 + 0.5 * Math.sin((TAU * tSec) / 7 + this.phase)
+    const dy = tier.float === 'perfect' ? -6 - 6 * k : -4 - 4 * k
+    const s = tier.float === 'perfect' ? 1.04 + 0.02 * k : 1.025 + 0.015 * k
+    this.container.position.set(this.cx, this.cy + dy)
+    this.container.scale.set(s)
+  }
+
+  destroy(): void {
+    this.dead = true
+    if (this.thumbAcquired) this.r.releaseThumb(this.p.image_path ?? '')
+    else if (this.p.image_path) this.r.cancelThumb(this.p.image_path, this)
+    if (this.plateAcquired) this.r.releasePlate(this.plateKey())
+    this.container.destroy({ children: true })
+  }
+}
+
+/* ── 2D-canvas bakes ──────────────────────────────────────────────────
+   `shadowBlur` reproduces the theme's box-shadow halos far better than
+   concentric strokes do. Everything here runs once per card size. */
+
+function makeCanvas(
+  w: number,
+  h: number,
+  scale = R2,
+): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(w * scale))
+  c.height = Math.max(1, Math.round(h * scale))
+  const ctx = c.getContext('2d')!
+  ctx.scale(scale, scale)
+  return [c, ctx]
+}
+
+function rr(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  ctx.beginPath()
+  ctx.roundRect(x, y, w, h, r)
+}
+
+/* The tier glow, measured off a live bronze card at peak breath:
+     0 0 0 1px    rgba(255,255,255,.88)
+     0 0 0 2.5px  rgba(bright,.88)
+     0 0 12px     rgba(bright,.94)
+     0 0 26px     rgba(color,.80)
+     0 0 60px     rgba(color,.48)
+     0 0 130px    rgba(color,.26)
+   Legendary goes triadic (pink core, blue mid, purple outer); Perfect is a
+   white core under a rainbow atmosphere. */
+function bakeGlow(tier: Tier, w: number, h: number): Texture {
+  const P = GLOW_PAD
+  const [cv, ctx] = makeCanvas(w + P * 2, h + P * 2, GLOW_R2)
+  ctx.globalCompositeOperation = 'lighter'
+
+  const pass = (color: string, blur: number, width: number, alpha: number): void => {
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = color
+    ctx.lineWidth = width
+    ctx.shadowColor = color
+    ctx.shadowBlur = blur
+    rr(ctx, P, P, w, h, RADIUS)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  if (tier.rainbow) {
+    pass(rgba(tier.rainbow[2], 1), 130, 4, 0.3)
+    pass(rgba(tier.rainbow[1], 1), 60, 4, 0.46)
+    pass(rgba(tier.rainbow[0], 1), 26, 3, 0.72)
+    pass('rgba(255,255,255,1)', 12, 3, 0.94)
+    pass(rgba(tier.bright, 1), 0, 5, 0.88)
+    pass('rgba(255,255,255,1)', 0, 2, 0.88)
+  } else if (tier.color2 && tier.color3) {
+    pass(rgba(tier.color3, 1), 130, 3, 0.26)
+    pass(rgba(tier.color2, 1), 60, 3, 0.42)
+    pass(rgba(tier.color2, 1), 26, 3, 0.5)
+    pass(rgba(tier.color, 1), 12, 3, 0.9)
+    pass(rgba(tier.bright, 1), 0, 5, 0.88)
+    pass('rgba(255,255,255,1)', 0, 2, 0.88)
+  } else {
+    pass(rgba(tier.color, 1), 130, 3, 0.26)
+    pass(rgba(tier.color, 1), 60, 3, 0.48)
+    pass(rgba(tier.color, 1), 26, 3, 0.8)
+    pass(rgba(tier.bright, 1), 12, 3, 0.94)
+    pass(rgba(tier.bright, 1), 0, 5, 0.88)
+    pass('rgba(255,255,255,1)', 0, 2, 0.88)
+  }
+  return Texture.from(cv)
+}
+
+/* Measured: a tiered card's own background is rgba(20,22,28,.92) with a
+   faint vertical tier tint. It shows while the thumb loads and wherever the
+   image does not reach. */
+function bakeBase(tier: Tier, w: number, h: number): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.fillStyle = 'rgba(20,22,28,0.92)'
+  ctx.fill()
+  const g = ctx.createLinearGradient(0, 0, 0, h)
+  g.addColorStop(0, rgba(tier.color, 0.12))
+  g.addColorStop(0.5, rgba(tier.color, 0.05))
+  g.addColorStop(1, rgba(tier.color, 0.12))
+  ctx.fillStyle = g
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.fill()
+  return Texture.from(cv)
+}
+
+/* Measured: an untiered card is rgba(255,255,255,.06) behind a
+   rgba(255,255,255,.12) rim, over a 0 4px 24px black drop. */
+function bakePlainBase(w: number, h: number): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.fillStyle = 'rgba(18,19,24,0.94)'
+  ctx.fill()
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.fillStyle = 'rgba(255,255,255,0.06)'
+  ctx.fill()
+  return Texture.from(cv)
+}
+
+function bakePlainFrame(w: number, h: number): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'
+  ctx.lineWidth = 1
+  ctx.stroke()
+  return Texture.from(cv)
+}
+
+/* 6.19 selection state. The DOM draws a checkbox filled with the accent;
+   here the accent rim IS the state, because the control is the hit rect and
+   a canvas checkbox would be a picture of a control. */
+function bakeSelectFrame(w: number, h: number, accent: RGB, bright: RGB): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  ctx.save()
+  ctx.strokeStyle = rgba(bright, 0.95)
+  ctx.lineWidth = 3
+  ctx.shadowColor = rgba(accent, 0.9)
+  ctx.shadowBlur = 18
+  rr(ctx, 1.5, 1.5, w - 3, h - 3, RADIUS)
+  ctx.stroke()
+  ctx.stroke()
+  ctx.restore()
+  /* the checked mark, top-left, where the DOM checkbox sits */
+  const cx = 20
+  const cy = 20
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(cx, cy, 11, 0, TAU)
+  ctx.fillStyle = rgba(accent, 0.92)
+  ctx.fill()
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+  ctx.lineWidth = 2.2
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.moveTo(cx - 5, cy)
+  ctx.lineTo(cx - 1.5, cy + 4)
+  ctx.lineTo(cx + 5.5, cy - 4)
+  ctx.stroke()
+  ctx.restore()
+  return Texture.from(cv)
+}
+
+/* The inner rim only, for the case where the tier ribbon is switched off in
+   the customiser but the tier itself is still on. */
+function bakeTierFrame(tier: Tier, w: number, h: number): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.clip()
+  innerBleed(ctx, tier, w, h)
+  return Texture.from(cv)
+}
+
+/* The measured inset on a tiered card is `inset 0 0 15.5px 1.6px
+   rgba(bright, .455)`: a lit-from-within bleed, not a rim. A spread inset
+   is a stroke of twice the spread carrying the blur, drawn inside a clip so
+   only the interior half survives. The POC drew a 1.5px rim with a 10px
+   shadow, which is why its cards read cooler than the theme's. */
+function innerBleed(ctx: CanvasRenderingContext2D, tier: Tier, w: number, h: number): void {
+  ctx.save()
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.clip()
+  ctx.strokeStyle = rgba(tier.bright, 0.455)
+  ctx.lineWidth = 3.2
+  ctx.shadowColor = rgba(tier.bright, 0.455)
+  ctx.shadowBlur = 15.5
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.stroke()
+  ctx.stroke()
+  ctx.shadowBlur = 0
+  ctx.strokeStyle = rgba(tier.bright, 0.5)
+  ctx.lineWidth = 2
+  rr(ctx, 1, 1, w - 2, h - 2, RADIUS)
+  ctx.stroke()
+  ctx.restore()
+}
+
+/* The inner rim plus the diagonal tier ribbon. Measured geometry from
+   16_playing_card.css and confirmed on the page: an 11rem bar, 0.3rem
+   padding, `top: 1.4rem; right: -3rem`, rotated 45 degrees about its own
+   centre, clipped by the card's rounded rect into the cut-corner sash. The
+   label is painted on ::after with gradient text-clip, so the whole thing
+   bakes into one texture per tier. */
+function bakeOverlay(tier: Tier, w: number, h: number): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  rr(ctx, 0, 0, w, h, RADIUS)
+  ctx.clip()
+
+  innerBleed(ctx, tier, w, h)
+
+  const REM = 14
+  const barW = 11 * REM
+  const labelSize = 0.72 * REM
+  const barH = 0.3 * REM * 2 + labelSize + 2
+  /* `right: -3rem` puts the bar's right edge 3rem past the card's, so its
+     centre is at w + 3rem - barW/2. Checked against the measured rotated
+     bounding box: centre (w - 36.0, 30.8) against (w - 35.0, 29.8) here. */
+  const centreX = w + 3 * REM - barW / 2
+  const cy = 1.4 * REM + barH / 2
+  ctx.save()
+  ctx.translate(centreX, cy)
+  ctx.rotate(Math.PI / 4)
+
+  const grad = ctx.createLinearGradient(-barW / 2, 0, barW / 2, 0)
+  grad.addColorStop(0, rgba(tier.color, 0))
+  grad.addColorStop(0.14, rgba(tier.color, 0.75))
+  grad.addColorStop(0.5, rgba(tier.color, 0.95))
+  grad.addColorStop(0.86, rgba(tier.color, 0.75))
+  grad.addColorStop(1, rgba(tier.color, 0))
+  ctx.shadowColor = rgba(tier.color, 0.85)
+  ctx.shadowBlur = 12
+  ctx.fillStyle = grad
+  ctx.fillRect(-barW / 2, -barH / 2, barW, barH)
+  ctx.shadowBlur = 0
+
+  /* the two 1px tier-bright rules top and bottom */
+  ctx.fillStyle = rgba(tier.bright, 0.85)
+  ctx.fillRect(-barW / 2 + barW * 0.14, -barH / 2, barW * 0.72, 1)
+  ctx.fillRect(-barW / 2 + barW * 0.14, barH / 2 - 1, barW * 0.72, 1)
+
+  ctx.font = '900 ' + labelSize + 'px "Albert Sans", system-ui, sans-serif'
+  try {
+    ctx.letterSpacing = labelSize * 0.18 + 'px'
+  } catch {
+    /* cosmetic */
+  }
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const tg = ctx.createLinearGradient(-barW / 4, -barH / 2, barW / 4, barH / 2)
+  tg.addColorStop(0, rgba(tier.bright, 1))
+  tg.addColorStop(0.5, 'rgba(255,255,255,0.95)')
+  tg.addColorStop(1, rgba(tier.bright, 1))
+  ctx.shadowColor = 'rgba(0,0,0,0.9)'
+  ctx.shadowBlur = 2
+  ctx.shadowOffsetY = 1
+  ctx.fillStyle = tg
+  ctx.fillText(tier.label, 0, 0.5)
+  ctx.restore()
+
+  return Texture.from(cv)
+}

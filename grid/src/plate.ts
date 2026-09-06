@@ -1,0 +1,634 @@
+import { Texture } from 'pixi.js'
+import { flagImage } from './flags'
+import type { CardConfig } from './settings'
+import { rgba, type RGB, type Tier } from './tiers'
+
+/* The card's furniture, baked into ONE card-sized texture per performer:
+   name banner, gender glyph, country caption and the four stat pills.
+
+   Every number here was MEASURED off the live playing card rather than read
+   out of the CSS, at three card widths (273.19, 259.00, 248.66) so that the
+   ones that scale could be told from the ones that do not.
+
+   THE POC GOT THIS WRONG. It scaled all of its furniture by `cardW / 220`,
+   on the assumption that a bigger card carries bigger type. It does not: at
+   all three widths the name is 17.5px, the pill value 13.09px, the pill
+   label 7.14px, the country 10.08px, the heart 50.39px square and the name's
+   left edge 35.98px from the card edge, to the hundredth. Only the widths
+   that depend on the card change. So the scale factor is 1, always, and what
+   varies is where the right-hand edge is. */
+
+const R2 = 2
+
+/* rem, read once. Refract's root font is 14px and every size below is
+   authored in rem, so a user who changes the browser's base font gets the
+   same card the DOM would draw. */
+let REM = 14
+export function readRem(): void {
+  try {
+    const v = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    if (Number.isFinite(v) && v > 4) REM = v
+  } catch {
+    /* keep the default */
+  }
+}
+function rem(n: number): number {
+  return n * REM
+}
+
+const CARD_BORDER = 1
+/* 16_playing_card.css: the banner is `right: 25%`, so it owns the left
+   three quarters of the card's inner width, leaving the right quarter to the
+   tier ribbon. */
+const BANNER_FRACTION = 0.75
+const BANNER_PAD_X = 0.75 /* rem */
+const BANNER_PAD_Y = 0.5
+const GENDER_SLOT = 1.35
+const BANNER_GAP = 0.4
+/* refract.js steps the name down this ladder until it fits the banner. */
+const NAME_SIZES = [1.25, 1.1, 0.95, 0.85, 0.75, 0.7]
+const NAME_LINE = 1.1
+const NAME_TRACK = 0.015 /* em */
+
+/* refract.js steps --pc-badge-scale down this ladder until the strip fits. */
+const BADGE_STEPS = [1, 0.85, 0.7, 0.55, 0.45]
+const STRIP_INSET_X = 8.69
+const STRIP_BOTTOM = 9.39
+const PILL_H = 42.6
+const PILL_PAD_X = 9.8
+const PILL_BORDER = 2
+const PILL_GAP = 0.4 /* rem, scaled */
+const LABEL_SIZE = 0.6 /* rem, scaled */
+const LABEL_TRACK = 0.08 /* em */
+const VALUE_SIZE = 1.1 /* rem, scaled */
+const LABEL_MID = 12.14 /* from the pill's top edge, scaled */
+const VALUE_MID = 26.26
+const COUNTRY_SIZE = 0.72 /* rem */
+const COUNTRY_TRACK = 0.04 /* em */
+const COUNTRY_BOTTOM_GAP = 14.7 /* country baseline above the strip's top */
+
+export interface PlateSubject {
+  id: string
+  name: string
+  gender?: string | null
+  country?: string | null
+  birthdate?: string | null
+  rating100?: number | null
+  scene_count?: number | null
+  o_counter?: number | null
+}
+
+function age(birthdate: string | null | undefined): number | null {
+  if (!birthdate) return null
+  const b = new Date(birthdate)
+  if (isNaN(b.getTime())) return null
+  const now = new Date()
+  let a = now.getFullYear() - b.getFullYear()
+  const m = now.getMonth() - b.getMonth()
+  if (m < 0 || (m === 0 && now.getDate() < b.getDate())) a--
+  return a >= 0 && a < 130 ? a : null
+}
+
+let regionNames: Intl.DisplayNames | null | undefined
+export function countryName(code: string | null | undefined): string | null {
+  if (!code) return null
+  if (regionNames === undefined) {
+    try {
+      regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
+    } catch {
+      regionNames = null
+    }
+  }
+  if (!regionNames) return code
+  try {
+    return regionNames.of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
+/* refract's formatting: stars is the 0-5 scale rounded to 2 decimals with
+   trailing zeros stripped ("4.75", "4.5", "4"); decimal is 0-10 to one
+   place ("9.8"). */
+function formatRating(rating100: number, stars: boolean): string {
+  if (stars) return String(Math.round((rating100 / 20) * 100) / 100)
+  return (rating100 / 10).toFixed(1)
+}
+
+type IconKind = 'star' | 'cake' | 'drop' | 'play' | null
+
+interface Pill {
+  label: string
+  value: string
+  icon: IconKind
+  /** Stash's own dim treatment for a stat the performer does not have */
+  empty: boolean
+}
+
+function pillsFor(p: PlateSubject, cfg: CardConfig): Pill[] {
+  const a = age(p.birthdate)
+  const o = p.o_counter ?? 0
+  return [
+    {
+      label: 'Rating',
+      value: p.rating100 != null ? formatRating(p.rating100, cfg.ratingStars) : '-',
+      icon: 'star',
+      empty: p.rating100 == null,
+    },
+    { label: 'Age', value: a != null ? String(a) : '-', icon: 'cake', empty: a == null },
+    { label: 'O Count', value: o ? String(o) : '-', icon: 'drop', empty: !o },
+    {
+      label: 'Scenes',
+      value: String(p.scene_count ?? 0),
+      icon: 'play',
+      empty: !p.scene_count,
+    },
+  ]
+}
+
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(w * R2))
+  c.height = Math.max(1, Math.round(h * R2))
+  const ctx = c.getContext('2d')!
+  ctx.scale(R2, R2)
+  return [c, ctx]
+}
+
+function track(ctx: CanvasRenderingContext2D, px: number): void {
+  try {
+    ctx.letterSpacing = px + 'px'
+  } catch {
+    /* older engines: tracking is cosmetic */
+  }
+}
+
+/* Canvas has no line box, so a CSS-authored y has to be turned into a
+   baseline. `fontBoundingBox*` gives the same ascent and descent the line box
+   is built from; where it is missing, fall back to the usual 0.8/0.2 split.
+   Optical centring (the harness README) is why this is worth doing properly:
+   the same y with `textBaseline: top` sits a pixel and a half high. */
+function baselineFor(ctx: CanvasRenderingContext2D, boxTop: number, lineH: number): number {
+  const m = ctx.measureText('Hxg')
+  const asc = m.fontBoundingBoxAscent || 0
+  const desc = m.fontBoundingBoxDescent || 0
+  if (!asc) return boxTop + lineH * 0.78
+  return boxTop + (lineH - (asc + desc)) / 2 + asc
+}
+
+export function bakePlate(
+  p: PlateSubject,
+  tier: Tier | null,
+  cfg: CardConfig,
+  accent: RGB,
+  accentBright: RGB,
+  w: number,
+  h: number,
+  onFlagReady: () => void = () => {},
+): Texture {
+  const color: RGB = tier && cfg.tiers ? tier.color : accent
+  const bright: RGB = tier && cfg.tiers ? tier.bright : accentBright
+
+  const [cv, ctx] = makeCanvas(w, h)
+
+  if (!cfg.hideName) drawName(ctx, p, color, bright, w)
+
+  let stripTop = h - STRIP_BOTTOM
+  if (!cfg.hideStats) {
+    stripTop = drawPills(ctx, pillsFor(p, cfg), color, bright, w, h)
+  }
+
+  if (!cfg.hideCountry && p.country) {
+    /* The customiser makes this ONE fact in ONE of two forms, never both:
+       a card carrying "Czechia" and the Czech flag side by side would be the
+       same fact told twice, which is why refract.js made it a mode. */
+    const baseline = stripTop - COUNTRY_BOTTOM_GAP + rem(COUNTRY_SIZE)
+    if (cfg.countryFlag) {
+      const img = flagImage(p.country, onFlagReady)
+      if (img && img.naturalWidth) {
+        const fh = rem(COUNTRY_SIZE) * 1.15
+        const fw = (img.naturalWidth / img.naturalHeight) * fh
+        ctx.save()
+        ctx.shadowColor = 'rgba(0,0,0,0.75)'
+        ctx.shadowBlur = 4
+        ctx.shadowOffsetY = 1
+        ctx.drawImage(img, STRIP_INSET_X, baseline - fh + 1, fw, fh)
+        ctx.restore()
+      }
+    } else {
+      const country = countryName(p.country)
+      if (country) {
+        ctx.save()
+        ctx.font = '600 ' + rem(COUNTRY_SIZE) + 'px "Albert Sans", system-ui, sans-serif'
+        track(ctx, rem(COUNTRY_SIZE) * COUNTRY_TRACK)
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'alphabetic'
+        ctx.shadowColor = 'rgba(0,0,0,0.9)'
+        ctx.shadowBlur = 3
+        ctx.shadowOffsetY = 1
+        ctx.fillStyle = 'rgba(255,255,255,0.95)'
+        ctx.fillText(country, STRIP_INSET_X, baseline)
+        ctx.restore()
+      }
+    }
+  }
+
+  return Texture.from(cv)
+}
+
+/* Name banner. 16_playing_card.css draws no background strip at all: the
+   name floats over the image and its legibility comes from a four-layer
+   drop-shadow chain (sharp black drop, white-hot inner, bright colour rim,
+   colour gas). The POC had this right; only its sizes were wrong. */
+function drawName(
+  ctx: CanvasRenderingContext2D,
+  p: PlateSubject,
+  color: RGB,
+  bright: RGB,
+  w: number,
+): void {
+  const bannerW = (w - CARD_BORDER * 2) * BANNER_FRACTION
+  const glyphX = CARD_BORDER + rem(BANNER_PAD_X)
+  const nameX = glyphX + rem(GENDER_SLOT) + rem(BANNER_GAP)
+  const maxW = bannerW - (nameX - CARD_BORDER) - rem(BANNER_PAD_X)
+  const boxTop = CARD_BORDER + rem(BANNER_PAD_Y)
+
+  const g = p.gender ?? ''
+  const glyph =
+    g === 'FEMALE' || g === 'TRANSGENDER_FEMALE'
+      ? '♀︎'
+      : g === 'MALE' || g === 'TRANSGENDER_MALE'
+        ? '♂︎'
+        : g === 'NON_BINARY' || g === 'INTERSEX'
+          ? '⚥︎'
+          : null
+  const glyphColor: RGB =
+    g === 'FEMALE' || g === 'TRANSGENDER_FEMALE'
+      ? [244, 114, 182]
+      : g === 'MALE' || g === 'TRANSGENDER_MALE'
+        ? [96, 165, 250]
+        : [192, 132, 252]
+
+  /* The same ladder refract.js walks on the DOM card. */
+  let size = rem(NAME_SIZES[0])
+  for (let i = 0; i < NAME_SIZES.length; i++) {
+    size = rem(NAME_SIZES[i])
+    ctx.font = '400 ' + size + 'px "Concert One", "Segoe UI", system-ui, sans-serif'
+    track(ctx, size * NAME_TRACK)
+    if (ctx.measureText(p.name).width <= maxW) break
+  }
+  const lineH = size * NAME_LINE
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  const base = baselineFor(ctx, boxTop, lineH)
+
+  if (glyph) {
+    ctx.save()
+    ctx.font = '700 ' + rem(GENDER_SLOT) * 0.9 + 'px "Segoe UI Symbol", system-ui, sans-serif'
+    track(ctx, 0)
+    ctx.textBaseline = 'middle'
+    /* The gender icon's own chain: black drop, white core, colour gas. */
+    const passes: [string, number, number][] = [
+      ['rgba(0,0,0,0.95)', 2, 1],
+      ['rgba(255,255,255,1)', 2, 0],
+      [rgba(glyphColor, 0.95), 8, 0],
+    ]
+    ctx.fillStyle = rgba(glyphColor, 1)
+    for (const [sc, blur, oy] of passes) {
+      ctx.shadowColor = sc
+      ctx.shadowBlur = blur
+      ctx.shadowOffsetY = oy
+      ctx.fillText(glyph, glyphX, boxTop + lineH / 2)
+    }
+    ctx.restore()
+  }
+
+  ctx.save()
+  ctx.font = '400 ' + size + 'px "Concert One", "Segoe UI", system-ui, sans-serif'
+  track(ctx, size * NAME_TRACK)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = '#ffffff'
+  const passes: [string, number, number][] = [
+    ['rgba(0,0,0,0.95)', 2, 1],
+    ['rgba(255,255,255,1)', 2, 0],
+    [rgba(bright, 1), 6, 0],
+    [rgba(color, 0.6), 14, 0],
+  ]
+  for (const [sc, blur, oy] of passes) {
+    ctx.shadowColor = sc
+    ctx.shadowBlur = blur
+    ctx.shadowOffsetY = oy
+    ctx.fillText(p.name, nameX, base)
+  }
+  ctx.restore()
+}
+
+/* The stat strip. `justify-content: space-between` across the card's inner
+   width, each pill sized to its widest row, the whole strip stepped down the
+   badge ladder until it fits. Returns the strip's top edge so the country
+   caption can sit above it. */
+function drawPills(
+  ctx: CanvasRenderingContext2D,
+  pills: Pill[],
+  color: RGB,
+  bright: RGB,
+  w: number,
+  h: number,
+): number {
+  const avail = w - STRIP_INSET_X * 2
+
+  const widthAt = (scale: number): number[] =>
+    pills.map((p) => {
+      ctx.font = '700 ' + rem(LABEL_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
+      track(ctx, rem(LABEL_SIZE) * scale * LABEL_TRACK)
+      const lw = ctx.measureText(p.label.toUpperCase()).width
+      ctx.font = '900 ' + rem(VALUE_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
+      track(ctx, 0)
+      const iw = p.icon ? rem(VALUE_SIZE) * scale * 0.85 : 0
+      const vw = ctx.measureText(p.value).width + iw
+      return Math.max(lw, vw) + (PILL_PAD_X + PILL_BORDER) * 2 * scale
+    })
+
+  let scale = 1
+  let widths = widthAt(scale)
+  for (let i = 0; i < BADGE_STEPS.length; i++) {
+    scale = BADGE_STEPS[i]
+    widths = widthAt(scale)
+    const total = widths.reduce((s, x) => s + x, 0) + rem(PILL_GAP) * scale * (pills.length - 1)
+    if (total <= avail) break
+  }
+
+  const pillH = PILL_H * scale
+  const y = h - STRIP_BOTTOM - pillH
+  const total = widths.reduce((s, x) => s + x, 0)
+  const slack = Math.max(0, avail - total)
+  const spread = pills.length > 1 ? slack / (pills.length - 1) : 0
+
+  let x = STRIP_INSET_X
+  for (let i = 0; i < pills.length; i++) {
+    drawPill(ctx, pills[i], color, bright, x, y, widths[i], pillH, scale)
+    x += widths[i] + spread
+  }
+  /* the strip's own top edge: the 1px rule plus its padding, both measured */
+  return y - 5.89
+}
+
+function drawPill(
+  ctx: CanvasRenderingContext2D,
+  pill: Pill,
+  color: RGB,
+  bright: RGB,
+  x: number,
+  y: number,
+  pw: number,
+  ph: number,
+  scale: number,
+): void {
+  const r = ph / 2
+
+  const path = (): void => {
+    ctx.beginPath()
+    ctx.roundRect(x, y, pw, ph, r)
+  }
+
+  /* ground shadow, then the tube-light chain, then the pale rim: the same
+     order the box-shadow list paints in. Measured radii 14 / 32 / 64. */
+  ctx.save()
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'
+  ctx.shadowBlur = 16
+  ctx.shadowOffsetY = 6
+  ctx.fillStyle = 'rgba(10,12,18,0.42)'
+  path()
+  ctx.fill()
+  ctx.restore()
+
+  const halo = (blur: number, alpha: number): void => {
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = rgba(color, 1)
+    ctx.lineWidth = PILL_BORDER * scale
+    ctx.shadowColor = rgba(color, 1)
+    ctx.shadowBlur = blur
+    path()
+    ctx.stroke()
+    ctx.restore()
+  }
+  halo(14, 1)
+  halo(32, 0.6)
+  halo(64, 0.28)
+
+  ctx.save()
+  ctx.strokeStyle = rgba(bright, 0.95)
+  ctx.lineWidth = PILL_BORDER * scale
+  path()
+  ctx.stroke()
+  ctx.restore()
+
+  /* the two inset whites, clipped so they read as interior luminosity */
+  ctx.save()
+  path()
+  ctx.clip()
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'
+  ctx.lineWidth = 2 * scale
+  path()
+  ctx.stroke()
+  ctx.strokeStyle = 'rgba(255,255,255,0.18)'
+  ctx.lineWidth = 4 * scale
+  ctx.shadowColor = 'rgba(255,255,255,0.5)'
+  ctx.shadowBlur = 10
+  path()
+  ctx.stroke()
+  ctx.restore()
+
+  const cx = x + pw / 2
+
+  /* label: gradient-clipped in the DOM, so a gradient fill here */
+  ctx.save()
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = '700 ' + rem(LABEL_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
+  track(ctx, rem(LABEL_SIZE) * scale * LABEL_TRACK)
+  const lg = ctx.createLinearGradient(x, y, x + pw, y + ph)
+  lg.addColorStop(0, rgba(bright, 1))
+  lg.addColorStop(0.5, 'rgba(255,255,255,0.95)')
+  lg.addColorStop(1, rgba(bright, 1))
+  ctx.shadowColor = 'rgba(0,0,0,0.85)'
+  ctx.shadowBlur = 2
+  ctx.shadowOffsetY = 1
+  ctx.fillStyle = lg
+  ctx.fillText(pill.label.toUpperCase(), cx, y + LABEL_MID * scale)
+  ctx.restore()
+
+  /* value: the metallic gradient the DOM clips into the number, plus one
+     coloured glow pass */
+  ctx.save()
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.font = '900 ' + rem(VALUE_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
+  track(ctx, 0)
+  const vSize = rem(VALUE_SIZE) * scale
+  const iconW = pill.icon ? vSize * 0.85 : 0
+  const vw = ctx.measureText(pill.value).width + iconW
+  const vx = cx - vw / 2
+  const vy = y + VALUE_MID * scale
+  const vg = ctx.createLinearGradient(x, y + ph * 0.3, x + pw, y + ph)
+  vg.addColorStop(0, 'rgba(255,255,255,1)')
+  vg.addColorStop(0.45, rgba(bright, 1))
+  vg.addColorStop(1, rgba(color, 1))
+  const dim = pill.empty ? 0.55 : 1
+  ctx.globalAlpha = dim
+  if (pill.icon) {
+    drawIcon(ctx, pill.icon, vx + iconW * 0.42, vy, vSize * 0.62, vg)
+  }
+  ctx.shadowColor = 'rgba(0,0,0,0.85)'
+  ctx.shadowBlur = 2
+  ctx.shadowOffsetY = 1
+  ctx.fillStyle = vg
+  ctx.fillText(pill.value, vx + iconW, vy)
+  ctx.shadowColor = rgba(color, 0.8)
+  ctx.shadowBlur = 5
+  ctx.shadowOffsetY = 0
+  ctx.fillText(pill.value, vx + iconW, vy)
+  ctx.restore()
+}
+
+/* Small vector marks rather than glyphs. A glyph would be the heart mistake
+   again: the platform substitutes a colour emoji for several of these and a
+   colour emoji ignores fillStyle. */
+function drawIcon(
+  ctx: CanvasRenderingContext2D,
+  kind: Exclude<IconKind, null>,
+  cx: number,
+  cy: number,
+  size: number,
+  fill: CanvasGradient,
+): void {
+  ctx.save()
+  ctx.fillStyle = fill
+  ctx.beginPath()
+  const r = size / 2
+  if (kind === 'star') {
+    for (let i = 0; i < 10; i++) {
+      const rad = i % 2 === 0 ? r : r * 0.42
+      const a = -Math.PI / 2 + (i * Math.PI) / 5
+      const px = cx + Math.cos(a) * rad
+      const py = cy + Math.sin(a) * rad
+      if (i === 0) ctx.moveTo(px, py)
+      else ctx.lineTo(px, py)
+    }
+    ctx.closePath()
+  } else if (kind === 'play') {
+    ctx.moveTo(cx - r * 0.7, cy - r)
+    ctx.lineTo(cx + r * 0.85, cy)
+    ctx.lineTo(cx - r * 0.7, cy + r)
+    ctx.closePath()
+  } else if (kind === 'drop') {
+    ctx.moveTo(cx, cy - r)
+    ctx.bezierCurveTo(cx + r, cy - r * 0.1, cx + r * 0.8, cy + r, cx, cy + r)
+    ctx.bezierCurveTo(cx - r * 0.8, cy + r, cx - r, cy - r * 0.1, cx, cy - r)
+    ctx.closePath()
+  } else {
+    /* cake: a slab with a candle */
+    ctx.rect(cx - r, cy - r * 0.1, r * 2, r * 1.1)
+    ctx.rect(cx - r * 0.12, cy - r * 0.95, r * 0.24, r * 0.8)
+  }
+  ctx.fill()
+  ctx.restore()
+}
+
+/* ── the favourite heart ────────────────────────────────────────────────
+   The FontAwesome solid heart Stash's favorite-button draws. The HEART
+   GLYPH IS NOT USABLE: on Windows it renders as the colour emoji, which
+   ignores fillStyle entirely. Bezier path, measured 48.39px square with its
+   centre 35.99px from the card's right edge and 36.70px from its top. */
+const FA_HEART = new Path2D(
+  'M462.3 62.6C407.5 15.9 326 24.3 275.7 76.2L256 96.5l-19.7-20.3C186 24.3 ' +
+    '104.5 15.9 49.7 62.6c-62.8 53.6-66.1 149.8-9.9 207.9l193.5 199.8c12.5 ' +
+    '12.9 32.8 12.9 45.3 0l193.5-199.8c56.3-58.1 53-154.3-9.8-207.9z',
+)
+
+export const HEART_SIZE = 48.39
+export const HEART_RIGHT = 35.99
+export const HEART_TOP = 36.7
+
+function withHeartPath(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  size: number,
+  draw: (path: Path2D, k: number) => void,
+): void {
+  const k = size / 512
+  ctx.save()
+  ctx.translate(cx - 256 * k, cy - 256 * k)
+  ctx.scale(k, k)
+  draw(FA_HEART, k)
+  ctx.restore()
+}
+
+export function bakeHeart(on: boolean): Texture {
+  const S = HEART_SIZE + 12
+  const [cv, ctx] = makeCanvas(S, S)
+  withHeartPath(ctx, S / 2, S / 2, HEART_SIZE, (path, k) => {
+    if (on) {
+      ctx.shadowColor = 'rgba(255,77,109,0.9)'
+      ctx.shadowBlur = 10
+      ctx.fillStyle = '#ff4d6d'
+      ctx.fill(path)
+      ctx.shadowBlur = 22
+      ctx.fill(path)
+      ctx.shadowBlur = 0
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+      ctx.lineWidth = 1.6 / k
+      ctx.stroke(path)
+    } else {
+      ctx.shadowColor = 'rgba(0,0,0,0.7)'
+      ctx.shadowBlur = 6
+      ctx.shadowOffsetY = 2
+      ctx.fillStyle = 'rgba(255,255,255,0.26)'
+      ctx.fill(path)
+      ctx.shadowBlur = 0
+      ctx.shadowOffsetY = 0
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)'
+      ctx.lineWidth = 1.3 / k
+      ctx.stroke(path)
+    }
+  })
+  return Texture.from(cv)
+}
+
+/* Twinkle hearts for the favourited-card vignette, porting
+   refractBuildHearts(): three pink hues, filled and outline variants, glow
+   baked in. Six shared textures for the whole grid. */
+export const TWINKLE_PALETTE: RGB[] = [
+  [255, 74, 130],
+  [255, 102, 150],
+  [255, 130, 170],
+]
+
+export function bakeTwinkleHearts(): Texture[] {
+  const out: Texture[] = []
+  for (const color of TWINKLE_PALETTE) {
+    for (const outline of [false, true]) {
+      const S = 34
+      const [cv, ctx] = makeCanvas(S, S)
+      withHeartPath(ctx, S / 2, S / 2, 24, (path, k) => {
+        ctx.shadowColor = rgba(color, 0.5)
+        ctx.shadowBlur = 7
+        if (outline) {
+          ctx.strokeStyle = rgba(color, 1)
+          ctx.lineWidth = 2.6 / k
+          ctx.stroke(path)
+          ctx.stroke(path)
+        } else {
+          ctx.fillStyle = rgba(color, 1)
+          ctx.fill(path)
+          ctx.fill(path)
+        }
+      })
+      out.push(Texture.from(cv))
+    }
+  }
+  return out
+}

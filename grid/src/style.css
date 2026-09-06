@@ -1,0 +1,98 @@
+/* The DOM half of the grid: interaction only.
+
+   Nothing in here paints. Every visible pixel of a card is on the canvas,
+   because a styled DOM layer over a scrolling canvas re-rasterises its
+   filters every frame and that is the whole cost the rebuild exists to
+   remove. What is left is one transparent rect per visible card, which is
+   also what makes the grid keyboard-reachable and screen-reader-legible. */
+
+/* The root keeps Stash's own `.row justify-content-center` classes so the
+   width, the negative gutter and Refract's mobile grid rule all still apply
+   and the layout maths can read them back. Both layers inside it are
+   absolutely positioned, so the row has no in-flow items and its computed
+   display, gap and padding stay the authentic ones. */
+.refract-grid-root {
+  position: relative;
+  display: block;
+  contain: layout;
+}
+
+/* One viewport-sized surface, moved by a transform once per frame. `contain`
+   is deliberately NOT `paint` here: the tier glow reaches 120px past a card
+   and the wrapper is grown sideways to let it. */
+.refract-grid-canvas-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.refract-grid-canvas {
+  display: block;
+  pointer-events: none;
+}
+
+.refract-grid-hits {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.refract-grid-hit {
+  position: absolute;
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  text-decoration: none;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 14px;
+}
+
+.refract-grid-hit:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+
+.refract-grid-fav {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 50%;
+}
+
+.refract-grid-fav:focus-visible {
+  outline: 2px solid rgba(255, 120, 150, 0.9);
+  outline-offset: 1px;
+}
+
+/* Phase-0 mount marker. Kept in the shipped stylesheet on purpose: it is the
+   only thing that says the override is live when the grid itself has fallen
+   back, and it is only ever rendered by the marker build. */
+.refract-grid-marker {
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 6px 12px;
+  border: 1px solid rgba(120, 220, 180, 0.5);
+  border-radius: 8px;
+  background: rgba(20, 60, 48, 0.55);
+  color: rgba(220, 255, 240, 0.92);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.refract-grid-status {
+  width: 100%;
+  padding: 24px 12px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 13px;
+}
