@@ -555,7 +555,7 @@
       if (ops.hasFiles) {
         list.push({ key: "rescan", label: "Rescan", run: ops.rescan });
       }
-      list.push({ key: "generate", label: "Generate...", run: ops.openGenerate });
+      list.push({ key: "generate", label: "Generate…", run: ops.openGenerate });
       list.push({
         key: "generate-screenshot",
         label: "Generate thumbnail from current",
@@ -578,7 +578,7 @@
         label: "Merge...",
         run: canMerge ? ops.openMerge : onHandOver
       });
-      list.push({ key: "delete-scene", label: "Delete Scene", run: ops.openDelete });
+      list.push({ key: "delete-scene", label: "Delete", run: ops.openDelete });
       return list;
     }, [ops, canMerge, onHandOver]);
     return /* @__PURE__ */ R.createElement("div", { className: "dropdown" + (open ? " show" : "") }, /* @__PURE__ */ R.createElement(
@@ -750,6 +750,17 @@
       }
     ) : null);
   };
+  const MORE_LABEL = "More";
+  const LESS_LABEL = "Less";
+  const TAB_DETAILS = "scene-details-panel";
+  const TAB_QUEUE = "scene-queue-panel";
+  const TAB_MARKERS = "scene-markers-panel";
+  const TAB_GROUP = "scene-group-panel";
+  const TAB_GALLERIES = "scene-galleries-panel";
+  const TAB_FILTER = "scene-video-filter-panel";
+  const TAB_FILE_INFO = "scene-file-info-panel";
+  const TAB_HISTORY = "scene-history-panel";
+  const TAB_EDIT = "scene-edit-panel";
   const STACK = 5;
   const CreditRow = ({ performers, ageFromDate }) => {
     const [open, setOpen] = useState(false);
@@ -789,7 +800,7 @@
         "aria-expanded": open,
         onClick: () => setOpen((o) => !o)
       },
-      open ? "Show faces" : "Show cards"
+      open ? LESS_LABEL : MORE_LABEL
     ) : null));
   };
   const GENDER_ORDER = [
@@ -957,7 +968,7 @@
     if (!sorted.length) return null;
     const lead = leadCount === null ? sorted : sorted.slice(0, leadCount);
     const rest = leadCount === null ? [] : sorted.slice(leadCount);
-    return /* @__PURE__ */ R.createElement("section", { className: "refract-sp-tags" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-sp-label" }, "Tags", /* @__PURE__ */ R.createElement("span", { className: "refract-sp-count" }, sorted.length)), /* @__PURE__ */ R.createElement("div", { className: "refract-sp-tag-row", ref: rowRef }, lead.map((tag) => /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag", key: tag.id }, TagLink ? /* @__PURE__ */ R.createElement(TagLink, { tag, linkType: "scene" }) : tag.name, typeof counts[tag.id] === "number" ? /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag-n" }, counts[tag.id]) : null))), rest.length ? /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("section", { className: "refract-sp-tags" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-sp-label" }, sorted.length === 1 ? "Tag" : "Tags", /* @__PURE__ */ R.createElement("span", { className: "refract-sp-count" }, sorted.length)), /* @__PURE__ */ R.createElement("div", { className: "refract-sp-tag-row", ref: rowRef }, lead.map((tag) => /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag", key: tag.id }, TagLink ? /* @__PURE__ */ R.createElement(TagLink, { tag, linkType: "scene" }) : tag.name, typeof counts[tag.id] === "number" ? /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag-n" }, counts[tag.id]) : null))), rest.length ? /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(
       "button",
       {
         type: "button",
@@ -965,7 +976,7 @@
         "aria-expanded": expanded,
         onClick: toggle
       },
-      expanded ? "Show fewer" : rest.length + " more"
+      expanded ? LESS_LABEL : rest.length + " " + MORE_LABEL.toLowerCase()
     ), expanded ? /* @__PURE__ */ R.createElement("p", { className: "refract-sp-tag-run" }, rest.map((tag, i) => /* @__PURE__ */ R.createElement(R.Fragment, { key: tag.id }, i > 0 ? ", " : null, TagLink ? /* @__PURE__ */ R.createElement(TagLink, { tag, linkType: "scene" }) : tag.name))) : null) : null);
   };
   function reservedBelow(row) {
@@ -1053,7 +1064,7 @@
         "aria-expanded": open,
         onClick: toggle
       },
-      open ? "Read less" : "Read more"
+      open ? LESS_LABEL : MORE_LABEL
     ) : null);
   };
   const MetaStrip = ({ scene }) => {
@@ -1117,15 +1128,6 @@
       return value;
     }
   }
-  const TAB_DETAILS = "scene-details-panel";
-  const TAB_QUEUE = "scene-queue-panel";
-  const TAB_MARKERS = "scene-markers-panel";
-  const TAB_GROUP = "scene-group-panel";
-  const TAB_GALLERIES = "scene-galleries-panel";
-  const TAB_FILTER = "scene-video-filter-panel";
-  const TAB_FILE_INFO = "scene-file-info-panel";
-  const TAB_HISTORY = "scene-history-panel";
-  const TAB_EDIT = "scene-edit-panel";
   const bootstrap = (() => {
     const api = pluginApi();
     return api && api.libraries && api.libraries.Bootstrap;

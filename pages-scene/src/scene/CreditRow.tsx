@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { stashComponent } from "../plugin-api";
 import { AppLink } from "./Link";
+import { LESS_LABEL, MORE_LABEL } from "./types";
 import type { ScenePerformer } from "./types";
 
 /*
@@ -108,7 +109,7 @@ export const CreditRow: React.FC<{
                         aria-expanded={open}
                         onClick={() => setOpen((o) => !o)}
                     >
-                        {open ? "Show faces" : "Show cards"}
+                        {open ? LESS_LABEL : MORE_LABEL}
                     </button>
                 ) : null}
             </div>

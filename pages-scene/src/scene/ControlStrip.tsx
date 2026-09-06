@@ -307,7 +307,7 @@ const OperationsMenu: React.FC<{
         if (ops.hasFiles) {
             list.push({ key: "rescan", label: "Rescan", run: ops.rescan });
         }
-        list.push({ key: "generate", label: "Generate...", run: ops.openGenerate });
+        list.push({ key: "generate", label: "Generate…", run: ops.openGenerate });
         list.push({
             key: "generate-screenshot",
             label: "Generate thumbnail from current",
@@ -330,7 +330,7 @@ const OperationsMenu: React.FC<{
             label: "Merge...",
             run: canMerge ? ops.openMerge : onHandOver,
         });
-        list.push({ key: "delete-scene", label: "Delete Scene", run: ops.openDelete });
+        list.push({ key: "delete-scene", label: "Delete", run: ops.openDelete });
         return list;
     }, [ops, canMerge, onHandOver]);
 

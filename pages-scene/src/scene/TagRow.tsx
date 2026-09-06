@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { stashComponent } from "../plugin-api";
 import { useTagCounts } from "./useTagCounts";
+import { LESS_LABEL, MORE_LABEL } from "./types";
 import type { SlimTag } from "./types";
 
 /*
@@ -254,7 +255,7 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
     return (
         <section className="refract-sp-tags">
             <h2 className="refract-sp-label">
-                Tags
+                {sorted.length === 1 ? "Tag" : "Tags"}
                 <span className="refract-sp-count">{sorted.length}</span>
             </h2>
             <div className="refract-sp-tag-row" ref={rowRef}>
@@ -275,7 +276,7 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
                         aria-expanded={expanded}
                         onClick={toggle}
                     >
-                        {expanded ? "Show fewer" : rest.length + " more"}
+                        {expanded ? LESS_LABEL : rest.length + " " + MORE_LABEL.toLowerCase()}
                     </button>
                     {expanded ? (
                         <p className="refract-sp-tag-run">

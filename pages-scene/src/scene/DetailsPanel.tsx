@@ -4,6 +4,7 @@ import { settingWithDefault, HIDE_SCENE_META_KEY } from "../settings";
 import { AppLink } from "./Link";
 import { CreditRow } from "./CreditRow";
 import { TagRow } from "./TagRow";
+import { LESS_LABEL, MORE_LABEL } from "./types";
 import type { SceneData } from "./types";
 
 /*
@@ -97,7 +98,7 @@ const Description: React.FC<{ details?: string | null }> = ({ details }) => {
                     aria-expanded={open}
                     onClick={toggle}
                 >
-                    {open ? "Read less" : "Read more"}
+                    {open ? LESS_LABEL : MORE_LABEL}
                 </button>
             ) : null}
         </section>
