@@ -187,11 +187,11 @@
    sets the Delete button's transition from a `.btn` rule and a bare
    descendant selector only ties it. */
 @media (prefers-reduced-motion: reduce) {
-    .refract-tr-band,
-    .refract-tr-band *,
+    #tag-page .refract-tr-band,
+    #tag-page .refract-tr-band *,
     #tag-page .refract-tr-action-row .btn,
     #tag-page .refract-tr-action-row .btn:hover {
-        transition: none;
+        transition: none !important;
     }
 }
 

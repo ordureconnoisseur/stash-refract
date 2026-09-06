@@ -116,8 +116,10 @@ body.stash-liquid-glass :is(
        08's blanket badge fill and 04's detail-pill block both carry
        !important. Two chip vocabularies, 40px apart, in one band. The
        exclusions in both of those files are what let this branch reach
-       them; see the note beside each. */
-    :where(#tag-page .refract-tr) .tag-item
+       them; see the note beside each. The compound has no space in it:
+       the id and the class are on one element, and the descendant form
+       matches nothing. */
+    :where(#tag-page.refract-tr) .tag-item
 ) {
     display: inline-flex;
     align-items: center;
@@ -155,7 +157,7 @@ body.stash-liquid-glass :is(
     .refract-chip,
     :where(#performer-page) .refract-ph-alias__n,
     :where(#performer-page .refract-ph-tags) .tag-item,
-    :where(#tag-page .refract-tr) .tag-item
+    :where(#tag-page.refract-tr) .tag-item
 ):hover {
     border-color: var(--glass-border-bright);
     background: var(--fill-4);

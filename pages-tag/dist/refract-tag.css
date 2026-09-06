@@ -249,20 +249,28 @@ body.stash-liquid-glass.refract-light {
    which is past every name either fixture carries. `anywhere` is for the
    one case wrapping cannot answer on its own: a single unbroken
    forty-character string has nowhere to break and would push the band
-   wider than the page. */
+   wider than the page.
+
+   The clamp stays on the name itself even though the name is a flex item
+   beside its icons, and that was worth checking rather than assuming:
+   `display: -webkit-box` reports as `flow-root` on a flex item, which
+   reads exactly like blockification, and a wrapper element was written
+   and then thrown away when the measurement said otherwise. Fed a name
+   needing four lines, the flex item clamped to 58.8px against 207px of
+   scroll height, identically to the wrapped version. No wrapper. */
 .refract-tr-name {
+    min-width: 0;
     font-size: var(--fs-2xl);
     font-weight: 600;
     line-height: 1.05;
     letter-spacing: -0.02em;
     color: var(--text);
-    min-width: 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 /* The icon sits inside an h2 set at 28px, and an inline control on a
@@ -855,11 +863,11 @@ body.stash-liquid-glass.refract-light {
    sets the Delete button's transition from a `.btn` rule and a bare
    descendant selector only ties it. */
 @media (prefers-reduced-motion: reduce) {
-    .refract-tr-band,
-    .refract-tr-band *,
+    #tag-page .refract-tr-band,
+    #tag-page .refract-tr-band *,
     #tag-page .refract-tr-action-row .btn,
     #tag-page .refract-tr-action-row .btn:hover {
-        transition: none;
+        transition: none !important;
     }
 }
 
@@ -962,12 +970,19 @@ body.refract-lite .refract-tr-fill {
     border-color: rgba(var(--danger-rgb), 0.6) !important;
 }
 
+/* NOTE THE COMPOUND: `#tag-page.refract-tr`, no space. The id and the
+   class are on the SAME element (TagRoute renders one div carrying
+   both), so the descendant form `#tag-page .refract-tr` asks for a
+   `.refract-tr` inside `#tag-page` and matches nothing. The ink rule
+   below shipped in the descendant form and was measured never applying:
+   the sub-tag anchors were taking Stash's own link colour. */
+
 /* The chip's ink. Stash puts an `<a>` inside every `.tag-item`, and the
    theme's link colour is a white that light mode does not flip, so
    without this the sub-tag and lineage chips are white on a pale chip in
    light mode. The chip's own `color` cannot reach the anchor. */
-#tag-page .refract-tr .tag-item > a,
-#tag-page .refract-tr .tag-item > a:hover {
+#tag-page.refract-tr .tag-item > a,
+#tag-page.refract-tr .tag-item > a:hover {
     color: var(--text) !important;
     text-decoration: none !important;
 }
@@ -983,12 +998,12 @@ body.refract-lite .refract-tr-fill {
    padding on to the anchor keeps the pill exactly the size it was and
    makes all of it the target. Nothing about the material changes; the
    recipe in 10_pills_badges still owns every colour. */
-#tag-page .refract-tr .tag-item {
+#tag-page.refract-tr .tag-item {
     padding: 0;
     cursor: pointer;
 }
 
-#tag-page .refract-tr .tag-item > a {
+#tag-page.refract-tr .tag-item > a {
     display: inline-flex;
     align-items: center;
     align-self: stretch;

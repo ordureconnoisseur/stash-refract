@@ -318,20 +318,23 @@
    allowed to set the band's height (6.4). `anywhere` is for the single
    unbroken string that has nowhere to break and would otherwise push the
    band wider than the page. The owned tag page takes the identical
-   treatment, from the identical recipe. */
+   treatment, from the identical recipe, including the check that the
+   clamp survives on an element that is itself a flex item: measured
+   there on a name needing four lines, 58.8px against 207px of scroll
+   height, with no wrapper element. */
 .refract-gr-name {
+    min-width: 0;
     font-size: var(--fs-2xl);
     font-weight: 600;
     line-height: 1.05;
     letter-spacing: -0.02em;
     color: var(--text);
-    min-width: 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 /* The icons sit inside an h2 set at 28px, and an inline control on a
@@ -1020,13 +1023,26 @@
    under the theme's own rules, and this lane does not get to answer a
    media query on their behalf. The action row is named again at an id
    because Bootstrap sets the Delete button's transition from a `.btn`
-   rule that a bare descendant selector only ties. */
+   rule that a bare descendant selector only ties.
+
+   `!important` and the page id are both answers to the same thing: the
+   theme's primary-button recipe sets its transition with !important in
+   09_buttons, so specificity alone leaves Edit still transitioning under
+   the query. This is the one !important in this sheet and it is here
+   rather than in cascade.css because the media query is what it belongs
+   to.
+
+   The band selectors carry the page id for the same kind of reason,
+   measured rather than assumed: at `.refract-gr-band *` the rule is
+   (0,1,0) and loses to the chip recipe's own (0,2,1), so with the media
+   feature emulated the chips and the buttons still reported their
+   transitions. The id takes it to (1,1,0) and they report none. */
 @media (prefers-reduced-motion: reduce) {
-    .refract-gr-band,
-    .refract-gr-band *,
+    #group-page .refract-gr-band,
+    #group-page .refract-gr-band *,
     #group-page .refract-gr-action-row .btn,
     #group-page .refract-gr-action-row .btn:hover {
-        transition: none;
+        transition: none !important;
     }
 }
 

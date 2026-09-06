@@ -2421,28 +2421,54 @@ body.stash-liquid-glass #group-page .scene-card .card-section {
     padding-bottom: 0.2rem !important;
 }
 
-/* Minimal cards: no chin to sit under, so the number joins the overlay
-   at the end of the title's line. Out of flow, which is also what stops
-   the card growing by a row and dragging the pinned chin over it. The
-   3.5rem the title gives up is measured against "Scene #128", the
-   longest string a group in this library can produce. */
+/* Minimal cards: there is no chin to sit under, because the chin is
+   itself an overlay pinned to the bottom of the thumbnail. So the number
+   becomes an overlay too, and taking it out of flow is also what stops
+   the card growing by a row and dragging the pinned chin on top of it:
+   the card goes back to 174.2 tall from 195.2.
+
+   IT WEARS A SCRIM, and that is the part that is not decoration. Here
+   the string sits on the chin's gradient over the thumbnail, which is
+   whatever the frame happens to be: measured across the fixture's
+   eighteen cards the ground behind it ranged from (64,64,63) to
+   (157,153,152) on the same page. `--text-muted` read 4.38:1 on the
+   first, under the floor; `--text` read 9.09 there and, being a token
+   that flips, 2.04 in light mode; a fixed white read 2.37 on the second.
+   No ink survives that range on its own. `--scrim-rgb` is 3.2's
+   sanctioned dark film for something sitting on imagery, mode-fixed for
+   exactly this reason, and it is what the duration pill and the carousel
+   chevrons already use. With it the ground is the theme's, not the
+   frame's, and the ratio is 6.2 at worst (a white frame under a 0.72
+   film) and 14.7 at best. The ink is written as a literal on purpose: it
+   must not flip with the mode, because the ground it sits on does not.
+
+   The reserve on the title is the pill's own width plus a gap, measured
+   against "Scene #128", the longest string this library's biggest group
+   can produce. */
 body.stash-liquid-glass.refract-minimal-cards #group-page .scene-card .card-section {
     padding-bottom: 0.5rem !important;
 }
 
 body.stash-liquid-glass.refract-minimal-cards #group-page .scene-card .card-section-title,
 body.stash-liquid-glass.refract-minimal-cards #group-page .scene-card .card-section-title .TruncatedText {
-    padding-right: 3.5rem !important;
+    padding-right: 6rem !important;
 }
 
 body.stash-liquid-glass.refract-minimal-cards #group-page .scene-card .scene-group-scene-number {
     position: absolute;
-    right: 0;
-    bottom: 0;
+    right: 0.7rem;
+    bottom: 0.5rem;
     left: auto;
     /* Above the chin's gradient (z 4) and below the hover scrubber (7),
-       which is a hover affordance and should stay on top of everything
-       it covers. */
+       which is a hover affordance and should stay on top of what it
+       covers. */
     z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    height: 16.8px;
+    padding: 0 8px;
+    border-radius: var(--radius-pill);
+    background: rgba(var(--scrim-rgb), 0.72);
+    color: rgba(255, 255, 255, 0.92);
     text-align: right;
 }
