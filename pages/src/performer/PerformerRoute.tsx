@@ -1,0 +1,129 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { RefractErrorBoundary } from "../ErrorBoundary";
+import { announceOnce, haveComponents, mousetrap } from "../plugin-api";
+import { ownPerformerPageEnabled } from "../settings";
+import type { PerformerPageProps } from "./types";
+
+/*
+   The components this page composes out of Stash's own registry. Every
+   one is a PatchComponent on v0.31.1, so third-party before/instead/after
+   patches on them keep firing inside our layout. If any name is missing,
+   this Stash is not one we know how to build a page from and we hand the
+   route back rather than rendering half of it.
+*/
+export const REQUIRED_COMPONENTS = [
+    "PerformerCard",
+    "RatingSystem",
+    "CustomFields",
+    "TagLink",
+    "TabTitleCounter",
+    "ExternalLinkButtons",
+    "PerformerScenesPanel",
+    "PerformerGalleriesPanel",
+    "PerformerImagesPanel",
+    "PerformerGroupsPanel",
+    "PerformerAppearsWithPanel",
+] as const;
+
+export const OWNED_BODY_CLASS = "refract-owned-performer";
+
+type Mode = "view" | "edit";
+
+export interface RouteProps extends PerformerPageProps {
+    /* Stash's own PerformerPage. Rendered as an ELEMENT, never called
+       inline: calling it would interleave its hooks with ours in one
+       fiber and the hook order would change with our mode. */
+    next: React.ComponentType<PerformerPageProps>;
+}
+
+function setBodyClass(on: boolean): void {
+    try {
+        if (!document.body) return;
+        document.body.classList.toggle(OWNED_BODY_CLASS, on);
+    } catch {
+        /* ignore */
+    }
+}
+
+export const PerformerRoute: React.FC<RouteProps> = (props) => {
+    const { performer, tabKey, next: Next } = props;
+    const [mode, setMode] = useState<Mode>("view");
+    const [handedBack, setHandedBack] = useState(false);
+
+    /* The flag is read on every render, so the switch takes effect on the
+       next navigation with no reload. */
+    const enabled = ownPerformerPageEnabled();
+    const capable = haveComponents(REQUIRED_COMPONENTS);
+    const owning = enabled && capable && !handedBack && mode === "view";
+
+    useEffect(() => {
+        if (!owning) return undefined;
+        announceOnce("owns /performers/" + performer.id);
+        setBodyClass(true);
+        return () => setBodyClass(false);
+    }, [owning, performer.id]);
+
+    /* Edit is Stash's. Ours is a door to it: flip to the handed-over
+       render, then fire the key Stash binds to toggleEditing. React runs
+       child effects before parent effects, so by the time this runs
+       Stash's page has mounted and re-bound "e" over ours. */
+    useEffect(() => {
+        if (mode !== "edit") return;
+        const mt = mousetrap();
+        if (!mt) return;
+        try {
+            mt.trigger("e");
+        } catch {
+            /* ignore */
+        }
+    }, [mode]);
+
+    const startEdit = useCallback(() => setMode("edit"), []);
+
+    useEffect(() => {
+        if (!owning) return undefined;
+        const mt = mousetrap();
+        if (!mt) return undefined;
+        mt.bind("e", startEdit);
+        return () => {
+            try {
+                mt.unbind("e");
+            } catch {
+                /* ignore */
+            }
+        };
+    }, [owning, startEdit]);
+
+    const fallback = <Next performer={performer} tabKey={tabKey} />;
+
+    if (!owning) return fallback;
+
+    return (
+        <RefractErrorBoundary fallback={fallback} onTrip={() => setHandedBack(true)}>
+            <PerformerView performer={performer} tabKey={tabKey} onEdit={startEdit} />
+        </RefractErrorBoundary>
+    );
+};
+
+/* Phase 0: proof that the override mounts, that the props arrive, and
+   that the hand-over to Stash's edit form works. The band, the read-out
+   grid and the tabs land in the phases after this one. */
+const PerformerView: React.FC<
+    PerformerPageProps & { onEdit: () => void }
+> = ({ performer, tabKey, onEdit }) => {
+    return (
+        <div id="performer-page" className="refract-pr refract-pr-scaffold">
+            <div className="refract-pr-marker">
+                <span className="refract-pr-marker-flag">Refract owns this page</span>
+                <span className="refract-pr-marker-name">{performer.name}</span>
+                <span className="refract-pr-marker-meta">
+                    id {performer.id} &middot; tab {tabKey || "default"} &middot;{" "}
+                    {performer.scene_count ?? 0} scenes
+                </span>
+                <button type="button" className="btn btn-secondary" onClick={onEdit}>
+                    Edit
+                </button>
+            </div>
+        </div>
+    );
+};

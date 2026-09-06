@@ -1,0 +1,46 @@
+/*
+   Refract's owned pages.
+
+   This sheet styles only markup this bundle renders, under class names
+   nothing else in the theme uses, so it has no cascade to beat and every
+   selector is one rule (DESIGN_SYSTEM 7.20). Tokens come from
+   01_tokens.css on body.stash-liquid-glass; light mode flips them for
+   free, so nothing here writes a colour literal.
+*/
+
+.refract-pr {
+    padding: 0 0 1.5rem 0;
+}
+
+.refract-pr-marker {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-lg, 0.75rem);
+    flex-wrap: wrap;
+    margin: 2rem 0;
+    padding: 1rem 1.25rem;
+    background: var(--glass-bg-strong);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    backdrop-filter: var(--glass-blur-md);
+}
+
+.refract-pr-marker-flag {
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    color: var(--accent-ink, var(--accent));
+}
+
+.refract-pr-marker-name {
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    color: var(--text);
+}
+
+.refract-pr-marker-meta {
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
+}

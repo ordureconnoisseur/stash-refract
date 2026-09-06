@@ -29,3 +29,8 @@ design-declutter/
 design-performer-page/
 # Design working files for the studio, tag and group pages (real library data, private)
 design-entity-pages/
+
+# Owned pages bundle: dependencies only. pages/dist IS committed, because
+# the plugin ships as files from a CDN and nothing builds on the user's
+# machine.
+pages/node_modules/
