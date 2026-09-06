@@ -422,3 +422,65 @@ true now.
 | 10.08 / 600 | scope label, tile label, kin label | those three plus `refract-sr-kin-name` |
 
 Seven is inside 3.5 rule 2. Identical at 1600, 600 and 390.
+
+---
+
+## Final pass
+
+Studio 464 at 1600, 807 and 390, plus 458, 50 and 49, all with the write
+guard on and `refract.ownStudioPage` the only key seeded and
+`refract.studioPageDevMount` cleared in the same prescript.
+
+| Page | width | switch | owned class | `.refract-sr` | host | theme scope | Stash detail items | scope control | `#showSubContent` | plate | kin cells | nodes | overflow | errors |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 464 | 1600 | on | yes | 1 | 1 | 0 | 0 | 1 | yes | 1 (1 tile) | 12 | 1190 | none | 0 |
+| 464 | 807 | on | yes | 1 | 1 | 0 | 0 | 1 | yes | 1 | 12 | 1190 | none | 0 |
+| 464 | 390 | on | yes | 1 | 1 | 0 | 0 | 1 | yes | 1 | 12 | 1190 | none | 0 |
+| 464 | 1600 | off | no | 0 | 0 | 1 | 2 | 0 | yes | 0 | 0 | 1144 | none | 0 |
+| 458 | 1600 | on | yes | 1 | 1 | 0 | 0 | **0** | no | 1 | 12 | 192 | none | 0 |
+| 50 | 1600 | on | yes | 1 | 1 | 0 | 0 | 0 | no | **0** | 0 | 2642 | none | 0 |
+| 49 | 390 | on | yes | 1 | 1 | 0 | 0 | 0 | no | **0** | 0 | 2559 | none | 0 |
+
+1,190 nodes under `#studio-page` at 1600 is the review's own baseline
+number, unchanged. Two info lines on every owned page, no warning, no
+console error anywhere.
+
+**The server's UI config.** Checked after the last run: the `refract`
+object holds 53 keys and none of them is `refract.ownStudioPage`,
+`refract.studioPageDevMount` or any other preview key. The review's note
+about one being on the server no longer applies; nothing here put one
+back, and the guard swallowed every `configureUISetting` (the counter was
+1 per run and no key changed).
+
+**The theme's deploy directory was never written.** `refract.js` still
+dated 2026-09-06 19:33 and `refract.yml` 20:09, and `DEPLOYED_FROM.txt`
+still ends at `4cfc936`.
+
+## What the overseer has to do
+
+The three theme CSS files are **committed and not deployed**, because
+this lane does not write the theme's deploy directory. F4 and F6 are live
+on the next full deploy of:
+
+- `css/07_scene_details.css` (the padding split)
+- `css/18_entity_pages.css` (the entity strips' inset and scroll padding,
+  and the deleted max-width 900 rule)
+- `css/14_light.css` (the active tab's light ink)
+
+Both were verified by rewriting exactly those rules in place through
+CSSOM with no `!important` added, so the numbers describe the cascade the
+files carry; a deploy should re-read the first tab's x and the light
+contrast once to close the loop.
+
+Two things are recorded and deliberately NOT changed:
+
+1. The segmented controls that share 09's active anatomy
+   (`.refract-list-sheet .refract-seg button.is-on`,
+   `.refract-segmented-btn`, `.refract-cc-seg-btn`, `.refract-cc-kind-btn`)
+   carry the same `--accent-bright` ink that failed for the tab label in
+   light, and presumably fail the same way. Not measured here.
+2. The review's F9 (the collapse chevron) and F10 (the network eyebrow
+   reading as a sentence, the scope segments only matching at 1600, the
+   residual transitions under reduced motion, "Stash IDs" plural over one
+   pill) were not in this lane's brief. F9 is already settled in
+   DESIGN_SYSTEM section 8 for every owned page.
