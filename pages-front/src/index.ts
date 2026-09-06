@@ -1,0 +1,176 @@
+import './style.css'
+import type { FC, ReactElement } from 'react'
+import { componentReady, log, react, whenReady } from './pluginApi'
+import { frontPageEnabled, pageUnsupportedReason, readFrontConfig } from './settings'
+import {
+  loadContinueDefault,
+  makeCarouselRow,
+  makeOwnedFront,
+  rowGateReason,
+  type RowProps,
+} from './component'
+
+/* Registration and the two gates.
+
+   TWO PATCH POINTS, and the split is a phase 0 finding rather than the shape
+   the brief assumed. `FrontPage` is where the page's identity lives: the
+   setting, the body class the theme stands down on, and the page-level
+   fallback. But the CARDS cannot be owned there. Stash's FrontPage renders a
+   `Control` per configured row, and `Control` resolves a saved filter through
+   `useFindSavedFilter` and builds a `ListFilterModel` from its
+   `object_filter`. Neither `Control` nor `ListFilterModel` is on the plugin
+   API, and `ListFilterModel.configureFromSavedFilter` walks every criterion
+   type's `setFromSavedCriterion`. Rebuilding that to own the page would be
+   reimplementing Stash's filter model, which rule 4 of the lane template
+   exists to forbid, and it would be wrong the first time a criterion changed
+   shape upstream. On this instance one of the three home rows IS a saved
+   filter, so it is the common case rather than a corner.
+
+   `FilteredRecommendationRow` is one level down and is handed everything:
+   the heading, the see-all URL, the count, the loading flag, the finished
+   `ListFilterModel`, and the card elements Stash built from the query it
+   already ran. So the page is owned at the top, the cards are owned at the
+   row, and a row type this bundle does not draw renders Stash's own
+   carousel untouched. Section 6.1's rule about one reader per question is
+   why the gate is written once, in `rowGateReason`, and read by both the
+   render and the poll. */
+
+type NextFn = (props: unknown) => ReactElement | null
+
+interface SwitchProps<P> {
+  next: NextFn
+  inner: P
+}
+
+function webglAvailable(): boolean {
+  try {
+    const c = document.createElement('canvas')
+    const gl =
+      c.getContext('webgl2') ?? c.getContext('webgl') ?? c.getContext('experimental-webgl')
+    if (!gl) return false
+    const lose = (gl as WebGLRenderingContext).getExtension('WEBGL_lose_context')
+    if (lose) lose.loseContext()
+    return true
+  } catch {
+    return false
+  }
+}
+
+function pageGateReason(): string | null {
+  if (!frontPageEnabled()) return 'setting off'
+  return pageUnsupportedReason(readFrontConfig())
+}
+
+export function register(): void {
+  void whenReady().then(async (api) => {
+    if (!api) {
+      log('PluginApi never arrived; the theme keeps the front page')
+      return
+    }
+    /* Decided once: a machine does not grow a GPU mid-session, and the probe
+       costs a context. */
+    const hasGL = webglAvailable()
+    if (!hasGL) log('no WebGL context available; the theme keeps the front page')
+
+    const R = react()
+    void loadContinueDefault()
+    /* The registry fills as Stash's lazy chunks load. Nothing here needs it
+       at registration time, but asking now turns "the row header is missing"
+       into a log line rather than a mystery. */
+    void componentReady('RecommendationRow').then((c) => {
+      if (!c) log('Stash never registered RecommendationRow; rows use a plain header')
+    })
+
+    const OwnedFront = makeOwnedFront()
+    const CarouselRow = makeCarouselRow()
+
+    /* Stash's own components, rendered as their own component type so that
+       switching between them and ours is an ordinary unmount rather than a
+       change in how many hooks a fiber ran. Calling next() straight from an
+       `instead` function runs STASH's hooks in OUR fiber, and the first time
+       a gate flipped mid-session React would throw "rendered more hooks than
+       during the previous render" and blank the page. The grid's build log
+       records the same trap. */
+    const NativePage: FC<SwitchProps<unknown>> = (p) => p.next(p.inner)
+    const NativeRow: FC<SwitchProps<RowProps>> = (p) => p.next(p.inner)
+
+    /* One stable component type between Stash and either page, so the gate may
+       be re-read on every render without reordering hooks. It polls because
+       the gate's inputs are a localStorage key and body classes the customiser
+       flips live, and neither fires a React render. */
+    let lastPageReason: string | null | undefined
+    const PageSwitch: FC<SwitchProps<unknown>> = (p) => {
+      const tick = R.useState(0)
+      R.useEffect(() => {
+        let seen = pageGateReason()
+        const t = window.setInterval(() => {
+          const now = pageGateReason()
+          if (now !== seen) {
+            seen = now
+            tick[1]((n) => n + 1)
+          }
+        }, 400)
+        return () => window.clearInterval(t)
+      }, [])
+      const reason = hasGL ? pageGateReason() : 'no WebGL context'
+      if (reason !== lastPageReason) {
+        lastPageReason = reason
+        if (reason) log('falling back to the theme front page: ' + reason)
+        else log('drawing the owned front page')
+      }
+      if (reason) return R.createElement(NativePage, p)
+      return R.createElement(OwnedFront, { next: p.next as FC<unknown>, inner: p.inner })
+    }
+
+    const RowSwitch: FC<SwitchProps<RowProps>> = (p) => {
+      const tick = R.useState(0)
+      R.useEffect(() => {
+        let seen = rowGateReason(p.inner)
+        const t = window.setInterval(() => {
+          const now = rowGateReason(p.inner)
+          if (now !== seen) {
+            seen = now
+            tick[1]((n) => n + 1)
+          }
+        }, 400)
+        return () => window.clearInterval(t)
+      }, [])
+      const reason = rowGateReason(p.inner)
+      if (reason) return R.createElement(NativeRow, p)
+      return R.createElement(CarouselRow, p.inner)
+    }
+
+    try {
+      api.patch!.instead!('FrontPage', function (...args: unknown[]) {
+        const next = args.pop() as NextFn
+        const props = args[0] ?? {}
+        return R.createElement(PageSwitch, { next, inner: props })
+      })
+      log('registered on FrontPage')
+    } catch (e) {
+      /* Up to Stash 0.26 a second `instead` on one point threw, so another
+         plugin holding this point costs the owned page and nothing else. */
+      log('could not patch FrontPage: ' + (e instanceof Error ? e.message : String(e)))
+      return
+    }
+
+    try {
+      api.patch!.instead!('FilteredRecommendationRow', function (...args: unknown[]) {
+        const next = args.pop() as NextFn
+        const props = (args[0] ?? {}) as RowProps
+        /* One component type, always: `RowSwitch`'s own gate answers "the
+           owned front page is not mounted" first, so a recommendation row
+           anywhere else in Stash renders Stash's own. */
+        return R.createElement(RowSwitch, { next, inner: props })
+      })
+      log('registered on FilteredRecommendationRow')
+    } catch (e) {
+      log(
+        'could not patch FilteredRecommendationRow: ' +
+          (e instanceof Error ? e.message : String(e)),
+      )
+    }
+  })
+}
+
+register()

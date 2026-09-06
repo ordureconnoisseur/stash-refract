@@ -825,6 +825,10 @@
             var ownPerfPageOn = ownPerfPageState[0];
             var setOwnPerfPageOn = ownPerfPageState[1];
 
+            var ownFrontPageState = R.useState(isOwnFrontPage());
+            var ownFrontPageOn = ownFrontPageState[0];
+            var setOwnFrontPageOn = ownFrontPageState[1];
+
 
             /* Card element visibility: one state map driven by the
                CARD_ELEMS table (key -> hidden bool). */
@@ -1383,6 +1387,15 @@
                 try { localStorage.setItem(OWN_PERFORMER_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setOwnPerfPageOn(next);
+            }
+
+            /* Same shape: the front bundle reads this on every render, so the
+               change takes effect the next time the home page is opened. */
+            function toggleOwnFrontPage() {
+                var next = !ownFrontPageOn;
+                try { localStorage.setItem(OWN_FRONT_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setOwnFrontPageOn(next);
             }
 
 
@@ -3094,6 +3107,28 @@
                                 )
                             )
                         ),
+                        R.createElement("div", { className: "setting", id: "plugin-refract-own-front-page" },
+                            R.createElement("div", null,
+                                R.createElement("h3", null, "Owned home page (preview)"),
+                                R.createElement("div", { className: "sub-heading" },
+                                    "Draw each home-page row's cards on one canvas instead of a card each. Same rows, same headings, same see-all links, same arrows and the same wheel and drag scrolling. Scene and performer rows are drawn; every other kind keeps Stash's own carousel, so nothing on the page can be worse than it is now. Needs Stash 0.28 or newer and a working WebGL context; without either, the theme's page is used.")
+                            ),
+                            R.createElement("div", { className: "refract-setting-control" },
+                                R.createElement("div", { className: "custom-control custom-switch" },
+                                    R.createElement("input", {
+                                        type: "checkbox",
+                                        className: "custom-control-input",
+                                        id: "refract-own-front-page-toggle",
+                                        checked: ownFrontPageOn,
+                                        onChange: toggleOwnFrontPage
+                                    }),
+                                    R.createElement("label", {
+                                        className: "custom-control-label",
+                                        htmlFor: "refract-own-front-page-toggle"
+                                    })
+                                )
+                            )
+                        ),
                         R.createElement("div", { className: "setting", id: "plugin-refract-view-minimiser" },
                             R.createElement("div", null,
                                 R.createElement("h3", null, "View-mode minimiser"),
@@ -3391,6 +3426,14 @@
        on body.refract-owned-performer) while that page is mounted. Opt-in;
        default off. */
     var OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
+    /* Home page: render the recommendation rows as Refract's own component
+       through Stash's FrontPage and FilteredRecommendationRow overrides,
+       drawing each row's cards on one canvas instead of a DOM card each. The
+       page lives in the separate refract-front bundle, which reads this key
+       on every render; refract.js only owns the switch and the sync. Rows for
+       types the bundle does not draw keep Stash's own carousel, so the page is
+       never worse than today. Opt-in; default off. */
+    var OWN_FRONT_PAGE_KEY = "refract.ownFrontPage";
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
     var MOBILE_COLS_KEY = "refract.mobileCols";
@@ -4454,6 +4497,7 @@
         SHOW_FILTER_TAGS_KEY, DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
         HIDE_SCENE_META_KEY,
         OWN_PERFORMER_PAGE_KEY,
+        OWN_FRONT_PAGE_KEY,
         WEBGL_PERFORMER_GRID_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
@@ -5057,6 +5101,15 @@
     function isOwnPerformerPage() {
         try {
             return localStorage.getItem(OWN_PERFORMER_PAGE_KEY) === "1";
+        } catch (e) { return false; }
+    }
+    /* Nothing in refract.js reads this one and there is no body class to
+       apply here: the front bundle reads the key at render time and adds
+       `refract-owned-front` itself while its page is mounted. refract.js owns
+       the key so the preference syncs to the server with every other one. */
+    function isOwnFrontPage() {
+        try {
+            return localStorage.getItem(OWN_FRONT_PAGE_KEY) === "1";
         } catch (e) { return false; }
     }
     /* True while the owned performer page is mounted. The page adds the

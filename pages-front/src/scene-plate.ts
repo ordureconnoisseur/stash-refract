@@ -1,0 +1,522 @@
+import { Texture } from 'pixi.js'
+import { rgba, type RGB, type Tier } from '../../grid/src/tiers'
+import type { FrontConfig } from './settings'
+import { sceneTitle, timestamp, type SceneSubject } from './subject'
+
+/* The Refract scene card's furniture, baked into ONE card-sized texture per
+   scene: the chin gradient and its title, the count pills, and the rating
+   badge.
+
+   Every number was MEASURED off the live home page at 1440x1000 with
+   Refract's 14px root, not read out of the CSS, per P9. The card is 320 wide
+   there because `components/FrontPage/styles.scss` pins
+   `.recommendation-row .card.zoom-1 { width: 320px }`, and 191.95 tall, which
+   is 3/5 of the width to within a twentieth of a pixel.
+
+   What is NOT in this bake, and why:
+
+   - The cover picture, the performer avatars and the studio logo are
+     SPRITES, not baked in. Each is an image that arrives whenever the
+     network says so, and a plate that waited for three of them would draw
+     nothing for as long as the slowest one took. Sprites also share: one
+     performer in six scenes is one 26px texture, and the same studio across
+     a row is one logo.
+   - The tier rim and ribbon are the row's shared frame textures (frame.ts),
+     because they are a function of the tier and the card size only.
+
+   THE CLASSIC SCENE CARD IS NOT DRAWN. `refract-minimal-cards` is Refract's
+   own scene card style, the tidy chin; its absence is Stash's Classic card,
+   which adds a date line, the description and the resolution badge and grows
+   the chin to fit them. A row falls back to Stash's own carousel there rather
+   than drawing a card three elements short. */
+
+const R2 = 2
+const CARD_BORDER = 1
+
+/* rem, read once, exactly as the grid's plate does: every size below is
+   authored in rem, so a user who changes the browser's base font gets the
+   card the DOM would draw. */
+let REM = 14
+export function readRem(): void {
+  try {
+    const v = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    if (Number.isFinite(v) && v > 4) REM = v
+  } catch {
+    /* keep the default */
+  }
+}
+function rem(n: number): number {
+  return n * REM
+}
+
+/* The card's aspect. Measured: 320.00 by 191.953 on every card in the row,
+   which is 3/5 to 0.05px. Stash lets the cover's own aspect drive the height
+   and slick then levels the slides; on a canvas we own the layout, so the
+   ratio is the layout and the cover is cropped to it, which is what
+   `object-fit: cover` does on the DOM card anyway. */
+export const SCENE_ASPECT = 3 / 5
+
+export function sceneCardHeight(cardW: number): number {
+  return cardW * SCENE_ASPECT
+}
+
+/* chin: `.card-section`, bottom-anchored over the picture */
+const CHIN_PAD_TOP = 0.4 /* rem */
+const CHIN_PAD_X = 0.7
+const CHIN_PAD_BOTTOM = 0.5
+const TITLE_SIZE = 0.92 /* rem, --fs-md */
+const TITLE_LINE = 1.25 /* of the size */
+const TITLE_TRACK = 0.012 /* em */
+
+/* band: `.stash-performer-circles`, sitting directly on top of the chin */
+const BAND_PAD_TOP = 0.4 /* rem */
+const BAND_PAD_X = 0.6
+const BAND_PAD_BOTTOM = 0.1
+const AVATAR = 26
+const AVATAR_PITCH = 17
+const AVATAR_MAX = 5
+
+/* counts: bottom-aligned inside the band, right-aligned in it */
+const COUNTS_GAP = 0.5 /* rem */
+const PILL_SIZE = 0.72 /* rem, --fs-xs */
+const PILL_H = 16.7
+const PILL_PAD_X = 5.544
+const PILL_ICON_GAP = 3.5
+const PILL_ICON = 8.56
+
+const STUDIO_INSET = 0.7 /* rem */
+const STUDIO_MAX_W = 0.4 /* of the card's inner width */
+
+const BADGE_INSET = 0.45 /* rem */
+const BADGE_STAR = 3.1 /* rem */
+const BADGE_PILL = 2.7 /* rem */
+
+export function chinHeight(): number {
+  return rem(CHIN_PAD_TOP) + rem(TITLE_SIZE) * TITLE_LINE + rem(CHIN_PAD_BOTTOM)
+}
+
+export function bandHeight(): number {
+  return rem(BAND_PAD_TOP) + AVATAR + rem(BAND_PAD_BOTTOM)
+}
+
+/** Where the avatar circles sit, in card coordinates. Shared with the hit
+    layer, so a link is exactly over the face it belongs to. */
+export function avatarRects(
+  cardW: number,
+  cardH: number,
+  count: number,
+): { x: number; y: number; size: number }[] {
+  const n = Math.min(count, AVATAR_MAX)
+  const bandTop = cardH - CARD_BORDER - chinHeight() - bandHeight()
+  const y = bandTop + rem(BAND_PAD_TOP)
+  const x0 = CARD_BORDER + rem(BAND_PAD_X)
+  const out: { x: number; y: number; size: number }[] = []
+  for (let i = 0; i < n; i++) out.push({ x: x0 + i * AVATAR_PITCH, y, size: AVATAR })
+  void cardW
+  return out
+}
+
+/** The studio logo's box, given the picture's aspect. */
+export function studioRect(
+  cardW: number,
+  ratio: number,
+): { x: number; y: number; w: number; h: number } {
+  const innerW = cardW - CARD_BORDER * 2
+  const w = innerW * STUDIO_MAX_W
+  const h = w / (ratio > 0 ? ratio : 2.5)
+  return { x: cardW - CARD_BORDER - rem(STUDIO_INSET) - w, y: CARD_BORDER + rem(STUDIO_INSET), w, h }
+}
+
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(w * R2))
+  c.height = Math.max(1, Math.round(h * R2))
+  const ctx = c.getContext('2d')!
+  ctx.scale(R2, R2)
+  return [c, ctx]
+}
+
+function track(ctx: CanvasRenderingContext2D, px: number): void {
+  try {
+    ctx.letterSpacing = px + 'px'
+  } catch {
+    /* older engines: tracking is cosmetic */
+  }
+}
+
+/* Canvas has no line box, so a CSS-authored y has to become a baseline.
+   `fontBoundingBox*` gives the same ascent and descent the line box is built
+   from. Section 3.5 rule 5's point exactly: the same y with
+   `textBaseline: top` sits a pixel and a half high. */
+function baselineFor(ctx: CanvasRenderingContext2D, boxTop: number, lineH: number): number {
+  const m = ctx.measureText('Hxg')
+  const asc = m.fontBoundingBoxAscent || 0
+  const desc = m.fontBoundingBoxDescent || 0
+  if (!asc) return boxTop + lineH * 0.78
+  return boxTop + (lineH - (asc + desc)) / 2 + asc
+}
+
+function ellipsise(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
+  if (ctx.measureText(text).width <= maxW) return text
+  let lo = 0
+  let hi = text.length
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (ctx.measureText(text.slice(0, mid) + '…').width <= maxW) lo = mid
+    else hi = mid - 1
+  }
+  return text.slice(0, lo) + '…'
+}
+
+interface CountPill {
+  value: string
+  icon: 'tag' | 'drop' | null
+  accent: boolean
+}
+
+function countsFor(s: SceneSubject, cfg: FrontConfig): CountPill[] {
+  const out: CountPill[] = []
+  const o = s.o_counter ?? 0
+  if (!cfg.hideSceneOCount && o > 0) out.push({ value: String(o), icon: 'drop', accent: true })
+  const tags = s.tags?.length ?? 0
+  if (!cfg.hideSceneTagCount && tags > 0) {
+    out.push({ value: String(tags), icon: 'tag', accent: true })
+  }
+  if (!cfg.hideSceneDuration) {
+    const d = timestamp(s.files?.[0]?.duration)
+    if (d) out.push({ value: d, icon: null, accent: false })
+  }
+  return out
+}
+
+export function bakeScenePlate(
+  s: SceneSubject,
+  tier: Tier | null,
+  cfg: FrontConfig,
+  accent: RGB,
+  accentBright: RGB,
+  w: number,
+  h: number,
+): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  const innerW = w - CARD_BORDER * 2
+  const chinH = chinHeight()
+  const chinTop = h - CARD_BORDER - chinH
+  const bandH = bandHeight()
+  const bandTop = chinTop - bandH
+
+  /* The chin's own gradient: transparent to rgba(0,0,0,0.3) at 60% to
+     rgba(0,0,0,0.55). It is what makes the title legible over any cover, and
+     it is the reason the cover sprite carries no gradient of its own. */
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(CARD_BORDER, chinTop, innerW, chinH)
+  ctx.clip()
+  const g = ctx.createLinearGradient(0, chinTop, 0, chinTop + chinH)
+  g.addColorStop(0, 'rgba(0,0,0,0)')
+  g.addColorStop(0.6, 'rgba(0,0,0,0.3)')
+  g.addColorStop(1, 'rgba(0,0,0,0.55)')
+  ctx.fillStyle = g
+  ctx.fillRect(CARD_BORDER, chinTop, innerW, chinH)
+  ctx.restore()
+
+  if (!cfg.hideSceneTitle) {
+    const size = rem(TITLE_SIZE)
+    const lineH = size * TITLE_LINE
+    const x = CARD_BORDER + rem(CHIN_PAD_X)
+    const maxW = innerW - rem(CHIN_PAD_X) * 2
+    ctx.save()
+    ctx.font = '700 ' + size + 'px "Albert Sans", system-ui, sans-serif'
+    track(ctx, size * TITLE_TRACK)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    const text = ellipsise(ctx, sceneTitle(s), maxW)
+    const base = baselineFor(ctx, chinTop + rem(CHIN_PAD_TOP), lineH)
+    /* `background-clip: text` with a 110deg gradient: white for the first
+       third, then into the accent. On a tiered card the tier owns the colour
+       (section 4 rule 4). */
+    const end: RGB = tier && cfg.tiers ? tier.bright : accentBright
+    const grad = ctx.createLinearGradient(x, base - size, x + maxW, base)
+    grad.addColorStop(0, 'rgba(255,255,255,0.92)')
+    grad.addColorStop(0.35, 'rgba(255,255,255,0.92)')
+    grad.addColorStop(1, rgba(end, 1))
+    ctx.shadowColor = 'rgba(0,0,0,0.75)'
+    ctx.shadowBlur = 3
+    ctx.shadowOffsetY = 1
+    ctx.fillStyle = grad
+    ctx.fillText(text, x, base)
+    ctx.restore()
+  }
+
+  const pills = countsFor(s, cfg)
+  if (pills.length) {
+    drawCounts(ctx, pills, tier && cfg.tiers ? tier.color : accent, w, bandTop, bandH)
+  }
+
+  if (!cfg.hideSceneRating && s.rating100 != null) {
+    drawBadge(ctx, s.rating100, tier && cfg.tiers ? tier : null, cfg, accent, accentBright)
+  }
+
+  return Texture.from(cv)
+}
+
+/* The count pills, bottom-aligned in the band and right-aligned in the card,
+   in the DOM's own order: the accent-tinted counts first, the duration last
+   at the right edge. Measured at 1440: the tag pill's left edge 223.67 and
+   the duration pill's 269.41, 7px apart, both ending at 310.61 which is
+   0.6rem in from the card's inner right edge. */
+function drawCounts(
+  ctx: CanvasRenderingContext2D,
+  pills: CountPill[],
+  accent: RGB,
+  w: number,
+  bandTop: number,
+  bandH: number,
+): void {
+  const size = rem(PILL_SIZE)
+  ctx.font = '600 ' + size + 'px "Albert Sans", system-ui, sans-serif'
+  track(ctx, size * 0.01)
+  const widths = pills.map((p) => {
+    const tw = ctx.measureText(p.value).width
+    const iw = p.icon ? PILL_ICON + PILL_ICON_GAP : 0
+    return tw + iw + PILL_PAD_X * 2 + 2
+  })
+  const gap = rem(COUNTS_GAP)
+  const total = widths.reduce((a, b) => a + b, 0) + gap * (pills.length - 1)
+  const right = w - CARD_BORDER - rem(BAND_PAD_X)
+  let x = right - total
+  const y = bandTop + bandH - rem(BAND_PAD_BOTTOM) - PILL_H
+  for (let i = 0; i < pills.length; i++) {
+    drawCountPill(ctx, pills[i], accent, x, y, widths[i], PILL_H, size)
+    x += widths[i] + gap
+  }
+}
+
+function drawCountPill(
+  ctx: CanvasRenderingContext2D,
+  pill: CountPill,
+  accent: RGB,
+  x: number,
+  y: number,
+  pw: number,
+  ph: number,
+  size: number,
+): void {
+  const r = ph / 2
+  const path = (): void => {
+    ctx.beginPath()
+    ctx.roundRect(x, y, pw, ph, r)
+  }
+
+  ctx.save()
+  if (pill.accent) {
+    /* `.stash-tag-count` / `.stash-o-count`: accent tint, accent rim, an 8px
+       accent bloom, no blur. */
+    ctx.shadowColor = rgba(accent, 0.2)
+    ctx.shadowBlur = 8
+    ctx.fillStyle = rgba(accent, 0.12)
+    path()
+    ctx.fill()
+    ctx.shadowBlur = 0
+    ctx.strokeStyle = rgba(accent, 0.28)
+  } else {
+    /* `.stash-duration-pill`: the artwork scrim (3.2's `--scrim-rgb`), a pale
+       hairline, a ground shadow and an inset highlight. */
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'
+    ctx.shadowBlur = 8
+    ctx.shadowOffsetY = 2
+    ctx.fillStyle = 'rgba(20,20,24,0.4)'
+    path()
+    ctx.fill()
+    ctx.shadowBlur = 0
+    ctx.shadowOffsetY = 0
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)'
+  }
+  ctx.lineWidth = 1
+  path()
+  ctx.stroke()
+  if (!pill.accent) {
+    ctx.save()
+    path()
+    ctx.clip()
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)'
+    ctx.lineWidth = 2
+    path()
+    ctx.stroke()
+    ctx.restore()
+  }
+  ctx.restore()
+
+  const iw = pill.icon ? PILL_ICON + PILL_ICON_GAP : 0
+  const tx = x + (pw - iw - ctx.measureText(pill.value).width) / 2 + iw
+  const cy = y + ph / 2
+
+  if (pill.icon) {
+    drawCountIcon(ctx, pill.icon, x + (pw - iw - ctx.measureText(pill.value).width) / 2 + PILL_ICON / 2, cy, PILL_ICON, accent)
+  }
+
+  ctx.save()
+  ctx.font = '600 ' + size + 'px "Albert Sans", system-ui, sans-serif'
+  track(ctx, size * 0.01)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = pill.accent ? '#ffffff' : 'rgba(255,255,255,0.92)'
+  if (!pill.accent) {
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'
+    ctx.shadowBlur = 2
+    ctx.shadowOffsetY = 1
+  }
+  /* +0.5 is the cap-height nudge 6.7 measures on every correctly-set chip in
+     this theme; a middle baseline centres the line box, which reserves
+     descender space these strings do not use. */
+  ctx.fillText(pill.value, tx, cy + 0.5)
+  ctx.restore()
+}
+
+/* Small vector marks rather than glyphs, for the reason 6.12 gives: on
+   Windows several of these substitute a colour emoji, and a colour emoji
+   ignores fillStyle entirely. */
+function drawCountIcon(
+  ctx: CanvasRenderingContext2D,
+  kind: 'tag' | 'drop',
+  cx: number,
+  cy: number,
+  size: number,
+  accent: RGB,
+): void {
+  const r = size / 2
+  ctx.save()
+  ctx.fillStyle = rgba(accent, 0.95)
+  ctx.beginPath()
+  if (kind === 'drop') {
+    ctx.moveTo(cx, cy - r)
+    ctx.bezierCurveTo(cx + r, cy - r * 0.1, cx + r * 0.8, cy + r, cx, cy + r)
+    ctx.bezierCurveTo(cx - r * 0.8, cy + r, cx - r, cy - r * 0.1, cx, cy - r)
+  } else {
+    /* a luggage-tag pentagon with its eyelet */
+    ctx.moveTo(cx - r, cy - r)
+    ctx.lineTo(cx + r * 0.2, cy - r)
+    ctx.lineTo(cx + r, cy + r * 0.1)
+    ctx.lineTo(cx - r * 0.1, cy + r)
+    ctx.closePath()
+  }
+  ctx.fill()
+  if (kind === 'tag') {
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.beginPath()
+    ctx.arc(cx - r * 0.45, cy - r * 0.45, r * 0.22, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+/* ── the rating badge ─────────────────────────────────────────────────── */
+
+/* The star silhouette `03_cards.css` masks the badge with, on a 24x24 box. */
+const STAR_PATH = new Path2D(
+  'M9.15316 5.40838C10.4198 3.13613 11.0531 2 12 2C12.9469 2 13.5802 3.13612 14.8468 ' +
+    '5.40837L15.1745 5.99623C15.5345 6.64193 15.7144 6.96479 15.9951 7.17781C16.2757 ' +
+    '7.39083 16.6251 7.4699 17.3241 7.62805L17.9605 7.77203C20.4201 8.32856 21.65 8.60682 ' +
+    '21.9426 9.54773C22.2352 10.4886 21.3968 11.4691 19.7199 13.4299L19.2861 13.9372C18.8096 ' +
+    '14.4944 18.5713 14.773 18.4641 15.1177C18.357 15.4624 18.393 15.8341 18.465 ' +
+    '16.5776L18.5306 17.2544C18.7841 19.8706 18.9109 21.1787 18.1449 21.7602C17.3788 22.3417 ' +
+    '16.2273 21.8115 13.9243 20.7512L13.3285 20.4768C12.6741 20.1755 12.3469 20.0248 12 ' +
+    '20.0248C11.6531 20.0248 11.3259 20.1755 10.6715 20.4768L10.0757 20.7512C7.77268 21.8115 ' +
+    '6.62118 22.3417 5.85515 21.7602C5.08912 21.1787 5.21588 19.8706 5.4694 17.2544L5.53498 ' +
+    '16.5776C5.60703 15.8341 5.64305 15.4624 5.53586 15.1177C5.42868 14.773 5.19043 14.4944 ' +
+    '4.71392 13.9372L4.2801 13.4299C2.60325 11.4691 1.76482 10.4886 2.05742 9.54773C2.35002 ' +
+    '8.60682 3.57986 8.32856 6.03954 7.77203L6.67589 7.62805C7.37485 7.4699 7.72433 7.39083 ' +
+    '8.00494 7.17781C8.28555 6.96479 8.46553 6.64194 8.82547 5.99623L9.15316 5.40838Z',
+)
+
+function formatRating(rating100: number, stars: boolean): string {
+  if (stars) return String(Math.round((rating100 / 20) * 100) / 100)
+  return (rating100 / 10).toFixed(1)
+}
+
+function drawBadge(
+  ctx: CanvasRenderingContext2D,
+  rating100: number,
+  tier: Tier | null,
+  cfg: FrontConfig,
+  accent: RGB,
+  accentBright: RGB,
+): void {
+  const colour: RGB = tier ? tier.color : accent
+  const bright: RGB = tier ? tier.bright : accentBright
+  const inset = rem(BADGE_INSET)
+  const value = formatRating(rating100, cfg.ratingStars)
+
+  if (cfg.ratingStars) {
+    /* The star badge: a translucent 135deg fill inside the silhouette, a
+       white-hot ring on its edge with the neon bloom chain, and the value in
+       the waist, nudged down by the 0.41rem the CSS pads it with. */
+    const S = rem(BADGE_STAR)
+    const k = S / 24
+    ctx.save()
+    ctx.translate(inset, inset)
+    ctx.scale(k, k)
+    const fill = ctx.createLinearGradient(0, 0, 24, 24)
+    fill.addColorStop(0, rgba(colour, 0.4))
+    fill.addColorStop(1, rgba(colour, 0.15))
+    ctx.fillStyle = fill
+    ctx.fill(STAR_PATH)
+    for (const [blur, alpha, col] of [
+      [22 / k, 0.3, colour],
+      [10 / k, 0.55, colour],
+      [4 / k, 0.85, colour],
+      [2 / k, 1, bright],
+    ] as [number, number, RGB][]) {
+      ctx.save()
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)'
+      ctx.lineWidth = 1
+      ctx.shadowColor = rgba(col, alpha)
+      ctx.shadowBlur = blur
+      ctx.stroke(STAR_PATH)
+      ctx.restore()
+    }
+    ctx.restore()
+
+    const size = rem(0.8) /* --fs-sm */
+    ctx.save()
+    ctx.font = '800 ' + size + 'px "Albert Sans", system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.shadowColor = rgba(bright, 0.9)
+    ctx.shadowBlur = 6
+    ctx.fillStyle = '#ffffff'
+    const cx = inset + S / 2
+    const cy = inset + S / 2 + rem(0.41) / 2
+    ctx.fillText(value, cx, cy)
+    ctx.fillText(value, cx, cy)
+    ctx.restore()
+    return
+  }
+
+  /* Decimal mode: the squircle pill. `border-radius: clamp(0.85rem, 28%,
+     1.2rem)` on a 2.7rem box resolves to the 0.85rem floor. */
+  const S = rem(BADGE_PILL)
+  const radius = rem(0.85)
+  ctx.save()
+  ctx.beginPath()
+  ctx.roundRect(inset, inset, S, S, radius)
+  ctx.fillStyle = 'rgba(20,20,24,0.78)'
+  ctx.fill()
+  ctx.strokeStyle = rgba(colour, 0.35)
+  ctx.lineWidth = 1
+  ctx.stroke()
+  ctx.strokeStyle = rgba(colour, 0.18)
+  ctx.lineWidth = 2
+  ctx.stroke()
+  ctx.restore()
+
+  ctx.save()
+  ctx.font = '800 ' + rem(1) + 'px "Albert Sans", system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.shadowColor = rgba(colour, 0.8)
+  ctx.shadowBlur = 8
+  ctx.fillStyle = rgba(bright, 1)
+  ctx.fillText(value, inset + S / 2, inset + S / 2 + 0.5)
+  ctx.restore()
+}

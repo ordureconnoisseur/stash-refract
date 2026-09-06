@@ -1,0 +1,742 @@
+import { cardHeightFor } from '../../grid/src/layout'
+import { RowRenderer, type PerformerCardHandle, type SceneCardHandle } from './renderer'
+import { avatarRects, sceneCardHeight } from './scene-plate'
+import { HEART_RIGHT, HEART_SIZE, HEART_TOP } from '../../grid/src/plate'
+import { setFavorite } from './pluginApi'
+import { configSignature, readFrontConfig, type FrontConfig, type RowKind } from './settings'
+import { isScene, sceneTitle, type PerformerSubject, type Subject } from './subject'
+
+/* One carousel row: the layout, the virtualisation, the hit layer and the
+   scroll behaviour. React owns one div; everything inside it is this.
+
+   The DOM inside a drawn row is a canvas, a transparent rect per VISIBLE
+   card, one small link per visible avatar, the two arrows and the progress
+   bar. Nothing in it paints, because a styled DOM layer over a moving canvas
+   re-rasterises its filters every frame, which is the cost the rebuild exists
+   to remove.
+
+   The row wears Stash's own `slick-slider` and `slick-list` class names, and
+   the theme's own `stash-carousel-bar`, deliberately: `08_misc_mid.css`
+   styles the arrows, hides slick's dots and paints the progress bar off those
+   selectors, so wearing them means the row is the theme's carousel rather
+   than an imitation of it. It carries `data-stash-slick="1"` so refract.js's
+   own `initSlickCarousels` stands down on it: that is the marker the function
+   already uses for idempotency, and it is the right gate here rather than a
+   body-class early return, because a page with the setting on can still hold
+   Stash's own carousels for row types this bundle does not draw, and those
+   still want the theme's enhancements. */
+
+/* `.slick-list { padding: 14px 0; margin: -14px 0 }` in the theme: vertical
+   breathing room so a hover-scaled card is not clipped by the overflow the
+   horizontal scroll needs, with the outer height unchanged. */
+const STRIP_PAD = 14
+/* `.card { margin: 5px }` on every card in a slide. */
+const CARD_MARGIN = 5
+/* Stash pins `.recommendation-row .card.zoom-1 { width: 320px }`; the
+   performer card is `width: 20rem`. Both are fixed, not container-derived,
+   which is why a home-page card does not change size with the window. */
+const SCENE_CARD_W = 320
+const PERFORMER_CARD_REM = 20
+
+/* How far one arrow click moves, from `core/recommendations.ts`. slick picks
+   the first breakpoint at or above the window width, so these are max-widths
+   read upwards. */
+function slickPreferred(windowWidth: number): number {
+  if (windowWidth <= 801) return 1
+  if (windowWidth <= 1170) return 2
+  if (windowWidth <= 1542) return 3
+  if (windowWidth <= 1909) return 4
+  return 5
+}
+
+const SLIDE_MS = 300
+const WHEEL_THRESHOLD = 40
+const DRAG_SLOP = 6
+
+export interface RowCallbacks {
+  navigate: (href: string) => void
+}
+
+interface LiveCard {
+  handle: SceneCardHandle | PerformerCardHandle
+  hit: HTMLAnchorElement
+  extras: HTMLElement[]
+  slot: number
+}
+
+function mod(a: number, n: number): number {
+  return ((a % n) + n) % n
+}
+
+export class RowController {
+  private root: HTMLElement
+  private list!: HTMLElement
+  private hits!: HTMLElement
+  private prev!: HTMLButtonElement
+  private next!: HTMLButtonElement
+  private fill!: HTMLElement
+  private renderer = new RowRenderer()
+  private cb: RowCallbacks
+
+  private items: Subject[] = []
+  private kind: RowKind
+  private cfg: FrontConfig
+  private cfgSig: string
+
+  private cardW = 0
+  private cardH = 0
+  private pitch = 0
+  private viewW = 0
+  private infinite = false
+  private step = 1
+
+  /** scroll position in px along the virtual strip */
+  private offset = 0
+  private target = 0
+  private animFrom = 0
+  private animStart = 0
+  private animating = false
+
+  private live = new Map<number, LiveCard>()
+  private favOverride = new Map<string, boolean>()
+  private raf = 0
+  private stopped = false
+  private visible = true
+  private io: IntersectionObserver | null = null
+  private ready = false
+  private lastDrawnOffset = Number.NaN
+
+  constructor(root: HTMLElement, kind: RowKind, cb: RowCallbacks) {
+    this.root = root
+    this.kind = kind
+    this.cb = cb
+    this.cfg = readFrontConfig()
+    this.cfgSig = configSignature(this.cfg)
+    this.build()
+  }
+
+  private build(): void {
+    this.root.className = 'slick-slider refract-front-strip'
+    this.root.setAttribute('data-stash-slick', '1')
+
+    this.list = document.createElement('div')
+    this.list.className = 'slick-list refract-front-list'
+    this.root.appendChild(this.list)
+
+    this.hits = document.createElement('div')
+    this.hits.className = 'refract-front-hits'
+    this.list.appendChild(this.hits)
+
+    this.prev = document.createElement('button')
+    this.prev.type = 'button'
+    this.prev.className = 'slick-arrow slick-prev'
+    this.prev.setAttribute('aria-label', 'Previous')
+    this.next = document.createElement('button')
+    this.next.type = 'button'
+    this.next.className = 'slick-arrow slick-next'
+    this.next.setAttribute('aria-label', 'Next')
+    this.root.appendChild(this.prev)
+    this.root.appendChild(this.next)
+
+    const bar = document.createElement('div')
+    bar.className = 'stash-carousel-bar'
+    this.fill = document.createElement('div')
+    this.fill.className = 'stash-carousel-fill'
+    bar.appendChild(this.fill)
+    this.root.appendChild(bar)
+
+    this.prev.addEventListener('click', (e) => {
+      e.preventDefault()
+      this.advance(-1)
+    })
+    this.next.addEventListener('click', (e) => {
+      e.preventDefault()
+      this.advance(1)
+    })
+    this.list.addEventListener('wheel', this.onWheel, { passive: false })
+    this.list.addEventListener('pointerdown', this.onPointerDown)
+    this.root.addEventListener('keydown', this.onKeyDown)
+  }
+
+  async start(items: Subject[]): Promise<boolean> {
+    this.items = items
+    this.measure()
+    this.root.style.setProperty('--refract-front-h', this.stripHeight() + 'px')
+    const ok = await this.renderer.init(
+      this.list,
+      this.kind,
+      this.cardW,
+      this.cardH,
+      this.viewW,
+      this.stripHeight(),
+      this.cfg,
+    )
+    if (!ok || this.stopped) {
+      if (!this.stopped) this.renderer.destroy()
+      return false
+    }
+    this.renderer.setOriginY(STRIP_PAD + CARD_MARGIN)
+    this.ready = true
+    this.publishDiagnostics()
+    this.frame()
+    return true
+  }
+
+  /* ── layout ───────────────────────────────────────────────────────── */
+
+  private rem(): number {
+    try {
+      const v = parseFloat(getComputedStyle(document.documentElement).fontSize)
+      if (Number.isFinite(v) && v > 4) return v
+    } catch {
+      /* fall through */
+    }
+    return 14
+  }
+
+  private measure(): void {
+    const boxW = this.list.clientWidth || this.root.clientWidth || 1
+    this.viewW = boxW
+    if (this.kind === 'scene') {
+      this.cardW = SCENE_CARD_W
+      this.cardH = sceneCardHeight(this.cardW)
+    } else {
+      this.cardW = PERFORMER_CARD_REM * this.rem()
+      this.cardH = cardHeightFor(this.cardW)
+    }
+    /* Phones: Refract's own rule takes the card to `width: 100%` below 576px,
+       so one card fills the strip. */
+    if (boxW > 0 && this.cardW + CARD_MARGIN * 2 > boxW) {
+      this.cardW = Math.max(120, boxW - CARD_MARGIN * 2)
+      this.cardH = this.kind === 'scene' ? sceneCardHeight(this.cardW) : cardHeightFor(this.cardW)
+    }
+    this.pitch = this.cardW + CARD_MARGIN * 2
+    const preferred = slickPreferred(window.innerWidth)
+    this.step = Math.min(this.items.length, preferred)
+    this.infinite = this.items.length > preferred
+  }
+
+  /* The strip is the card plus its own 5px margins, inside the theme's 14px
+     breathing room. Measured against the DOM row at 1440: this lands the
+     performer row's slide box on 429.0 against slick's 429.0, and the scene
+     row's on 202.0 against slick's 195.88. The scene row's own track height
+     is SIX PIXELS SHORTER than the card plus its margins, which is slick
+     clipping its own slides rather than a height anyone chose: the DOM card
+     is 191.95 tall with a 5px margin all round and slick's list gives it
+     195.88. Reported rather than reproduced. */
+  private stripHeight(): number {
+    return this.cardH + CARD_MARGIN * 2 + STRIP_PAD * 2
+  }
+
+  private contentW(): number {
+    return this.items.length * this.pitch
+  }
+
+  private maxOffset(): number {
+    return Math.max(0, this.contentW() - this.viewW)
+  }
+
+  relayout(): void {
+    if (!this.ready) return
+    const beforeW = this.cardW
+    const beforeH = this.cardH
+    this.measure()
+    this.root.style.setProperty('--refract-front-h', this.stripHeight() + 'px')
+    this.renderer.resizeView(this.viewW, this.stripHeight())
+    if (beforeW !== this.cardW || beforeH !== this.cardH) {
+      /* Every baked texture is card-sized, so a new size means rebaking the
+         lot. It is the one genuinely expensive operation here, which is why
+         it is on relayout and never on the frame. */
+      this.clearCards()
+      this.renderer.destroy()
+      this.renderer = new RowRenderer()
+      this.ready = false
+      void this.renderer
+        .init(this.list, this.kind, this.cardW, this.cardH, this.viewW, this.stripHeight(), this.cfg)
+        .then((ok) => {
+          if (ok && !this.stopped) {
+            this.renderer.setOriginY(STRIP_PAD + CARD_MARGIN)
+            this.ready = true
+            this.lastDrawnOffset = Number.NaN
+          }
+        })
+      return
+    }
+    if (!this.infinite) this.offset = Math.min(this.offset, this.maxOffset())
+    this.clearCards()
+    this.lastDrawnOffset = Number.NaN
+  }
+
+  setItems(items: Subject[]): void {
+    this.items = items
+    for (const s of items) {
+      if (!isScene(s)) {
+        const p = s as PerformerSubject
+        if (this.favOverride.get(p.id) === !!p.favorite) this.favOverride.delete(p.id)
+      }
+    }
+    this.measure()
+    if (!this.infinite) this.offset = Math.min(this.offset, this.maxOffset())
+    this.clearCards()
+    this.lastDrawnOffset = Number.NaN
+  }
+
+  /* The customiser can flip a body class at any moment and every baked
+     texture depends on those; a class change fires no React render, so the
+     row polls a short signature rather than waiting to be told. */
+  refreshConfig(): boolean {
+    const next = readFrontConfig()
+    const sig = configSignature(next)
+    if (sig === this.cfgSig) {
+      this.cfg = next
+      return false
+    }
+    this.cfg = next
+    this.cfgSig = sig
+    this.clearCards()
+    this.renderer.destroy()
+    this.renderer = new RowRenderer()
+    this.ready = false
+    void this.renderer
+      .init(this.list, this.kind, this.cardW, this.cardH, this.viewW, this.stripHeight(), this.cfg)
+      .then((ok) => {
+        if (ok && !this.stopped) {
+          this.renderer.setOriginY(STRIP_PAD + CARD_MARGIN)
+          this.ready = true
+          this.lastDrawnOffset = Number.NaN
+        }
+      })
+    return true
+  }
+
+  observeVisibility(): void {
+    if (typeof IntersectionObserver === 'undefined') return
+    this.io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) this.visible = e.isIntersecting
+      },
+      { rootMargin: '200px 0px' },
+    )
+    this.io.observe(this.root)
+  }
+
+  /* ── motion ───────────────────────────────────────────────────────── */
+
+  private advance(dir: number): void {
+    const delta = dir * this.step * this.pitch
+    let want = this.target + delta
+    if (!this.infinite) want = Math.max(0, Math.min(this.maxOffset(), want))
+    this.animateTo(want)
+  }
+
+  private animateTo(want: number): void {
+    if (this.cfg.reducedMotion) {
+      this.offset = want
+      this.target = want
+      this.animating = false
+      return
+    }
+    this.animFrom = this.offset
+    this.target = want
+    this.animStart = performance.now()
+    this.animating = true
+  }
+
+  private onWheel = (e: WheelEvent): void => {
+    const dx = Math.abs(e.deltaX)
+    const dy = Math.abs(e.deltaY)
+    /* Same rule refract.js applies to Stash's carousels: a plainly vertical
+       scroll belongs to the page. */
+    if (!e.shiftKey && dy > dx * 2) return
+    e.preventDefault()
+    this.wheelAccum += e.shiftKey ? e.deltaY : e.deltaX
+    window.clearTimeout(this.wheelTimer)
+    this.wheelTimer = window.setTimeout(() => {
+      this.wheelAccum = 0
+    }, 300)
+    if (Math.abs(this.wheelAccum) < WHEEL_THRESHOLD) return
+    const dir = this.wheelAccum > 0 ? 1 : -1
+    this.wheelAccum = 0
+    this.advance(dir)
+  }
+  private wheelAccum = 0
+  private wheelTimer = 0
+
+  /* Drag to scrub, which is slick's `swipeToSlide`. It runs on the list
+     rather than on the hit rects so a drag that starts on a card still
+     scrubs; a drag that passes the slop cancels the click that would
+     otherwise follow it. */
+  private onPointerDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return
+    const startX = e.clientX
+    const startOffset = this.offset
+    let dragging = false
+    const move = (ev: PointerEvent): void => {
+      const dx = ev.clientX - startX
+      if (!dragging && Math.abs(dx) < DRAG_SLOP) return
+      if (!dragging) {
+        dragging = true
+        this.animating = false
+        this.list.classList.add('refract-front-dragging')
+        try {
+          this.list.setPointerCapture(ev.pointerId)
+        } catch {
+          /* a browser that refuses capture still gets the move events */
+        }
+      }
+      let want = startOffset - dx
+      if (!this.infinite) want = Math.max(0, Math.min(this.maxOffset(), want))
+      this.offset = want
+      this.target = want
+    }
+    const up = (ev: PointerEvent): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      if (!dragging) return
+      this.list.classList.remove('refract-front-dragging')
+      try {
+        this.list.releasePointerCapture(ev.pointerId)
+      } catch {
+        /* ignore */
+      }
+      /* Settle on a card boundary, which is what swipeToSlide does. */
+      const snapped = Math.round(this.offset / this.pitch) * this.pitch
+      this.animateTo(this.infinite ? snapped : Math.max(0, Math.min(this.maxOffset(), snapped)))
+      this.suppressClickUntil = performance.now() + 250
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+  private suppressClickUntil = 0
+
+  private onKeyDown = (e: KeyboardEvent): void => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      this.advance(1)
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      this.advance(-1)
+    }
+  }
+
+  /* ── the frame loop ───────────────────────────────────────────────── */
+
+  private frame = (): void => {
+    if (this.stopped) return
+    this.raf = window.requestAnimationFrame(this.frame)
+    /* A row the browser is not painting (content-visibility, or simply
+       offscreen) does no work at all. */
+    if (!this.visible || !this.ready) return
+
+    if (this.animating) {
+      const t = Math.min(1, (performance.now() - this.animStart) / SLIDE_MS)
+      /* slick's own easing is a cubic ease-out; --ease-glide is the theme's
+         name for the same shape. */
+      const e = 1 - Math.pow(1 - t, 3)
+      this.offset = this.animFrom + (this.target - this.animFrom) * e
+      if (t >= 1) {
+        this.offset = this.target
+        this.animating = false
+      }
+    }
+
+    if (this.offset !== this.lastDrawnOffset) {
+      this.lastDrawnOffset = this.offset
+      this.renderer.setScrollX(this.offset)
+      this.virtualise()
+      this.syncChrome()
+    }
+
+    const t = performance.now() / 1000
+    for (const lc of this.live.values()) lc.handle.tick(t)
+    this.renderer.pump()
+  }
+
+  private virtualise(): void {
+    const n = this.items.length
+    if (!n) return
+    const first = Math.floor(this.offset / this.pitch) - 1
+    const last = Math.ceil((this.offset + this.viewW) / this.pitch) + 1
+    const lo = this.infinite ? first : Math.max(0, first)
+    const hi = this.infinite ? last : Math.min(n - 1, last)
+
+    for (const [slot, lc] of this.live) {
+      if (slot < lo || slot > hi) {
+        lc.handle.destroy()
+        lc.hit.remove()
+        for (const el of lc.extras) el.remove()
+        this.live.delete(slot)
+      }
+    }
+    for (let slot = lo; slot <= hi; slot++) {
+      const existing = this.live.get(slot)
+      if (existing) {
+        existing.handle.setX(slot * this.pitch + CARD_MARGIN)
+        this.placeHits(existing, slot)
+        continue
+      }
+      this.live.set(slot, this.mount(slot))
+    }
+  }
+
+  private syncChrome(): void {
+    const n = this.items.length
+    const idx = mod(Math.round(this.offset / this.pitch), Math.max(1, n))
+    const pct = n > 1 ? (idx / (n - 1)) * 100 : 100
+    this.fill.style.width = Math.min(100, Math.max(2, pct)) + '%'
+    const noScroll = this.contentW() <= this.viewW
+    this.prev.classList.toggle('slick-disabled', noScroll || (!this.infinite && this.offset <= 0.5))
+    this.next.classList.toggle(
+      'slick-disabled',
+      noScroll || (!this.infinite && this.offset >= this.maxOffset() - 0.5),
+    )
+    this.prev.style.display = noScroll ? 'none' : ''
+    this.next.style.display = noScroll ? 'none' : ''
+  }
+
+  /* ── one card ─────────────────────────────────────────────────────── */
+
+  private mount(slot: number): LiveCard {
+    const n = this.items.length
+    const item = this.items[mod(slot, n)]
+    const x = slot * this.pitch + CARD_MARGIN
+
+    /* A real anchor, so the browser gives us the whole of its behaviour:
+       middle-click, ctrl-click, copy link address, the status bar and a tab
+       stop in reading order. The click handler turns a plain left click into
+       a router push so the SPA does not reload. */
+    const hit = document.createElement('a')
+    hit.className = 'refract-front-hit'
+    hit.href = item.href
+    hit.textContent = isScene(item) ? sceneTitle(item) : (item as PerformerSubject).name
+    hit.addEventListener('click', (e) => this.onCardClick(e, item.href))
+
+    const extras: HTMLElement[] = []
+    let handle: SceneCardHandle | PerformerCardHandle
+
+    if (isScene(item)) {
+      const sc = this.renderer.createScene(item, x)
+      handle = sc
+      hit.addEventListener('pointerenter', () => sc.setHover(true))
+      hit.addEventListener('pointerleave', () => sc.setHover(false))
+      /* The studio and the performers are their own links on the DOM card, so
+         they are their own links here. P6: reachable beats visible, and
+         losing a link is losing an affordance. */
+      if (!this.cfg.hideSceneStudio && item.studio) {
+        const a = document.createElement('a')
+        a.className = 'refract-front-sub refract-front-studio'
+        a.href = '/studios/' + item.studio.id
+        a.title = item.studio.name
+        a.setAttribute('aria-label', item.studio.name)
+        a.addEventListener('click', (e) => this.onCardClick(e, a.href))
+        extras.push(a)
+      }
+      if (!this.cfg.hideScenePerformers && item.performers?.length) {
+        const rects = avatarRects(this.cardW, this.cardH, item.performers.length)
+        for (let i = 0; i < rects.length; i++) {
+          const p = item.performers[i]
+          const a = document.createElement('a')
+          a.className = 'refract-front-sub refract-front-face'
+          a.href = '/performers/' + p.id
+          a.title = p.name
+          a.setAttribute('aria-label', p.name)
+          a.addEventListener('click', (e) => this.onCardClick(e, a.href))
+          extras.push(a)
+        }
+      }
+    } else {
+      const p = item as PerformerSubject
+      const fav = this.favourite(p)
+      const pc = this.renderer.createPerformer(p, x, fav, false)
+      handle = pc
+      hit.addEventListener('pointerenter', () => pc.setHover(true))
+      hit.addEventListener('pointerleave', () => pc.setHover(false))
+
+      /* A SIBLING of the hit rect, not a child: a button inside an anchor is
+         invalid HTML and gives assistive technology two interactive elements
+         claiming one node. */
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'refract-front-fav'
+      const label = (on: boolean): string =>
+        on ? 'Remove ' + p.name + ' from favourites' : 'Add ' + p.name + ' to favourites'
+      btn.setAttribute('aria-label', label(fav))
+      btn.setAttribute('aria-pressed', fav ? 'true' : 'false')
+      btn.addEventListener('pointerenter', () => pc.setHeartHover(true))
+      btn.addEventListener('pointerleave', () => pc.setHeartHover(false))
+      btn.addEventListener('click', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        const nextOn = !this.favourite(p)
+        const apply = (on: boolean): void => {
+          this.favOverride.set(p.id, on)
+          for (const lc of this.live.values()) {
+            const h = lc.handle as PerformerCardHandle
+            if (typeof h.performer === 'function' && h.performer().id === p.id) h.setFav(on)
+          }
+          btn.setAttribute('aria-pressed', on ? 'true' : 'false')
+          btn.setAttribute('aria-label', label(on))
+        }
+        apply(nextOn)
+        /* Optimistic, and it puts itself back if the server refuses. */
+        setFavorite(p.id, nextOn).catch(() => apply(!nextOn))
+      })
+      extras.push(btn)
+    }
+
+    this.hits.appendChild(hit)
+    for (const el of extras) this.hits.appendChild(el)
+    const lc: LiveCard = { handle, hit, extras, slot }
+    this.placeHits(lc, slot)
+    return lc
+  }
+
+  private onCardClick(e: MouseEvent, href: string): void {
+    if (performance.now() < this.suppressClickUntil) {
+      e.preventDefault()
+      return
+    }
+    if (e.defaultPrevented) return
+    /* Leave the modified clicks to the browser: they are the reason these are
+       anchors and not divs. */
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    this.cb.navigate(href)
+  }
+
+  private placeHits(lc: LiveCard, slot: number): void {
+    const x = slot * this.pitch + CARD_MARGIN - this.offset
+    const y = STRIP_PAD + CARD_MARGIN
+    lc.hit.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
+    lc.hit.style.width = this.cardW + 'px'
+    lc.hit.style.height = this.cardH + 'px'
+
+    const item = this.items[mod(slot, this.items.length)]
+    let i = 0
+    if (isScene(item)) {
+      if (!this.cfg.hideSceneStudio && item.studio) {
+        const a = lc.extras[i++]
+        /* The DOM logo is capped at 40% of the card and 0.7rem in; the hit
+           box is that corner rather than the picture, which is what the DOM
+           anchor covers too. */
+        const w = (this.cardW - 2) * 0.4
+        a.style.transform =
+          'translate3d(' + (x + this.cardW - 9.8 - w) + 'px,' + (y + 9.8) + 'px,0)'
+        a.style.width = w + 'px'
+        a.style.height = '50px'
+      }
+      if (!this.cfg.hideScenePerformers && item.performers?.length) {
+        const rects = avatarRects(this.cardW, this.cardH, item.performers.length)
+        for (let k = 0; k < rects.length; k++) {
+          const a = lc.extras[i++]
+          if (!a) break
+          a.style.transform =
+            'translate3d(' + (x + rects[k].x) + 'px,' + (y + rects[k].y) + 'px,0)'
+          a.style.width = rects[k].size + 'px'
+          a.style.height = rects[k].size + 'px'
+        }
+      }
+    } else {
+      const btn = lc.extras[i++]
+      if (btn) {
+        const zone = HEART_SIZE
+        btn.style.transform =
+          'translate3d(' +
+          (x + this.cardW - HEART_RIGHT - zone / 2) +
+          'px,' +
+          (y + HEART_TOP - zone / 2) +
+          'px,0)'
+        btn.style.width = zone + 'px'
+        btn.style.height = zone + 'px'
+      }
+    }
+  }
+
+  private favourite(p: PerformerSubject): boolean {
+    const over = this.favOverride.get(p.id)
+    return over === undefined ? !!p.favorite : over
+  }
+
+  private clearCards(): void {
+    for (const lc of this.live.values()) {
+      lc.handle.destroy()
+      lc.hit.remove()
+      for (const el of lc.extras) el.remove()
+    }
+    this.live.clear()
+  }
+
+  /* A small, stable read-out for the measuring harness. There is nothing to
+     inspect in a canvas: without this, "did the row relayout" and "is lite
+     mode actually off" are unanswerable from a probe, and 10.1's rule is that
+     an unmeasurable claim is an unproven one. */
+  private publishDiagnostics(): void {
+    const w = window as unknown as { __refractFront?: Record<string, unknown> }
+    if (!w.__refractFront) w.__refractFront = { rows: [] }
+    const rows = w.__refractFront.rows as unknown[]
+    const self = this
+    rows.push({
+      get kind() {
+        return self.kind
+      },
+      get items() {
+        return self.items.length
+      },
+      get cardW() {
+        return self.cardW
+      },
+      get cardH() {
+        return self.cardH
+      },
+      get pitch() {
+        return self.pitch
+      },
+      get viewW() {
+        return self.viewW
+      },
+      get stripH() {
+        return self.stripHeight()
+      },
+      get step() {
+        return self.step
+      },
+      get infinite() {
+        return self.infinite
+      },
+      get offset() {
+        return self.offset
+      },
+      get liveCards() {
+        return self.live.size
+      },
+      get signature() {
+        return self.cfgSig
+      },
+      get thumbsDrawn() {
+        return self.renderer.thumbsDrawn
+      },
+    })
+  }
+
+  stop(): void {
+    this.stopped = true
+    if (this.raf) window.cancelAnimationFrame(this.raf)
+    window.clearTimeout(this.wheelTimer)
+    this.io?.disconnect()
+    this.list.removeEventListener('wheel', this.onWheel)
+    this.list.removeEventListener('pointerdown', this.onPointerDown)
+    this.root.removeEventListener('keydown', this.onKeyDown)
+    this.clearCards()
+    this.renderer.destroy()
+    try {
+      const w = window as unknown as { __refractFront?: { rows: unknown[] } }
+      if (w.__refractFront) w.__refractFront.rows = []
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
