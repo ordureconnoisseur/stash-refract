@@ -362,6 +362,12 @@ Nothing here forecloses it.
    after every data change, `detail: { id, mode }`, replacing the mutation
    tick as the signal for anything of Refract's own that still needs to react
    (the mobile drawer, the Ascension badge parking).
+9. **The action row ends in a `display: contents` host carrying
+   `.details-edit`**, Stash's class for the edit row, placed before Delete.
+   Plugins that append their controls to `.details-edit` (performerSource
+   does) land in the row and wrap with it instead of floating. Added by the
+   performer-fixes lane after the round 1 review found performerSource
+   fixed at the top of the band.
 
 ---
 
