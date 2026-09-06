@@ -4,6 +4,7 @@ import { rem } from './theme'
 import {
   CAPTION_LINE,
   FONT_STACK,
+  STAR_PATH,
   POPS_GAP,
   POPS_H,
   POPS_ICON,
@@ -17,6 +18,9 @@ import {
   TITLE_MARGIN,
   TITLE_SIZE,
   TITLE_TRACK,
+  bannerPlacement,
+  bannerStyle,
+  checkPlacement,
   contentLeft,
   frameFor,
   type Chip,
@@ -58,6 +62,17 @@ export function makeCanvas(
   c.width = Math.max(1, Math.round(w * scale))
   c.height = Math.max(1, Math.round(h * scale))
   const ctx = c.getContext('2d')!
+  /* F3. Nothing here set this, so every downscale used Chrome's default
+     low-quality filter while the DOM's <img> got the browser's high-quality
+     path: measured 0.74x the DOM's edge energy on a tag or gallery cover,
+     which is hair, eyelashes and fabric gone. It is one line and it costs
+     nothing on the upscales, where the two already matched at 1.00. */
+  ctx.imageSmoothingEnabled = true
+  try {
+    ctx.imageSmoothingQuality = 'high'
+  } catch {
+    /* older engines: the default filter, and the softness with it */
+  }
   ctx.scale(scale, scale)
   return [c, ctx]
 }
@@ -167,7 +182,13 @@ function wrap(
 interface Visitor {
   header?: (top: number) => void
   title?: (top: number, lines: string[]) => void
-  detail?: (top: number, lines: string[], size: number, line: number) => void
+  detail?: (
+    top: number,
+    lines: string[],
+    size: number,
+    line: number,
+    linkStart: number,
+  ) => void
   rule?: (top: number) => void
   chips?: (top: number) => void
 }
@@ -185,6 +206,7 @@ export function walk(
   cardW: number,
   headerH: number,
   v: Visitor,
+  slack = 0,
 ): CardMetrics {
   const f = frameFor(kind)
   const inner = contentLeft(kind)
@@ -194,6 +216,14 @@ export function walk(
   const headerTop = y
   v.header?.(y)
   y += headerH
+
+  /* A flex line's spare height, spent where the DOM card spends it. Gallery
+     and image cards carry `margin-top: auto` on `.card-section`, so the
+     slack opens here, between the picture and the text, and everything below
+     lands where the tallest card in the line puts it. The other three keep
+     their content at its natural top and the slack falls out under the count
+     row, which is what this function did for all five. */
+  if (slack > 0 && f.stretchAbove) y += slack
 
   y += SECTION_PAD_TOP()
 
@@ -209,7 +239,7 @@ export function walk(
     track(ctx, TITLE_TRACK)
     const lines = wrap(ctx, row.text, textW, row.maxLines)
     if (lines.length === 0) continue
-    v.detail?.(y, lines, row.size, row.line)
+    v.detail?.(y, lines, row.size, row.line, row.linkStart)
     y += lines.length * row.line
     y += row.marginBottom
   }
@@ -253,6 +283,19 @@ export function measureCard(
   return walk(measurer(), kind, d, cardW, headerH, {})
 }
 
+/** What this card leaves unused inside the row it landed in. */
+export function cardSlack(
+  kind: Kind,
+  d: Described,
+  cardW: number,
+  cardH: number,
+  headerH: number,
+): number {
+  const f = frameFor(kind)
+  if (!f.stretchAbove) return 0
+  return Math.max(0, cardH - measureCard(kind, d, cardW, headerH).height)
+}
+
 /* ── the frame ─────────────────────────────────────────────────────────
    Shadow, glass fill, rim, and for a studio card the tile its logo sits on.
    The canvas is transparent over the real page, so the fill is drawn at its
@@ -274,11 +317,39 @@ export function bakeFrame(
   const P = FRAME_PAD
   const [cv, ctx] = makeCanvas(cardW + P * 2, cardH + P * 2)
 
+  /* F2(a). THE SHADOW AND THE FILL ARE NOT ONE OPERATION.
+
+     A canvas shadow is a blurred copy of the shape drawn BEHIND it in the
+     same bitmap, and its alpha is modulated by the shape's own. So filling a
+     rounded rect that carries a shadow with a translucent glass colour does
+     two wrong things at once: the shadow shows through the fill, and it is
+     weaker than the CSS one. CSS `box-shadow` does neither, because it is
+     clipped to outside the border box and painted at the shadow colour's own
+     alpha. In dark, `--glass-bg` is 0.06 over a near-black page and the
+     error is invisible; in light it is 0.55 over white and the card sank
+     BELOW its own gutter, which is the figure-ground relationship inverted.
+
+     Three passes reproduce what CSS does: cast the shadow from an OPAQUE
+     proxy so its alpha is its own, cut the whole border box out so nothing
+     of it survives inside, then lay the real translucent fill on top. */
   ctx.save()
   ctx.shadowColor = theme.shadow.color
   ctx.shadowBlur = theme.shadow.blur
   ctx.shadowOffsetX = theme.shadow.x
   ctx.shadowOffsetY = theme.shadow.y
+  ctx.fillStyle = '#000000'
+  rr(ctx, P, P, cardW, cardH, theme.radius)
+  ctx.fill()
+  ctx.restore()
+
+  ctx.save()
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillStyle = '#000000'
+  rr(ctx, P, P, cardW, cardH, theme.radius)
+  ctx.fill()
+  ctx.restore()
+
+  ctx.save()
   ctx.fillStyle = theme.glassBg
   rr(ctx, P, P, cardW, cardH, theme.radius)
   ctx.fill()
@@ -287,7 +358,10 @@ export function bakeFrame(
   const f = frameFor(kind)
   if (f.border > 0) {
     ctx.save()
-    ctx.strokeStyle = theme.glassBorder
+    /* F2(c). Light mode does NOT take --glass-border here: 14_light.css
+       section 16 repoints every card rim to rgba(var(--accent-rgb), 0.18),
+       which is a lilac hairline where this drew neutral grey. */
+    ctx.strokeStyle = theme.rim
     ctx.lineWidth = f.border
     rr(ctx, P + f.border / 2, P + f.border / 2, cardW - f.border, cardH - f.border, theme.radius)
     ctx.stroke()
@@ -318,6 +392,7 @@ export function bakeThumb(
   w: number,
   h: number,
   radius: number,
+  fitH = h,
 ): Texture {
   const res = Math.min(window.devicePixelRatio || 1, 2)
   const [cv, ctx] = makeCanvas(w, h, res)
@@ -332,12 +407,56 @@ export function bakeThumb(
     const bw = Math.max(1, w - pad * 2)
     const bh = Math.max(1, h - pad * 2)
     const s = Math.min(bw / iw, bh / ih)
-    ctx.drawImage(img, pad + (bw - iw * s) / 2, pad + (bh - ih * s) / 2, iw * s, ih * s)
+    drawScaled(ctx, img, pad + (bw - iw * s) / 2, pad + (bh - ih * s) / 2, iw * s, ih * s)
   } else {
-    const s = Math.max(w / iw, h / ih)
-    ctx.drawImage(img, (w - iw * s) / 2, (h - ih * s) / 2, iw * s, ih * s)
+    /* F10. `fitH` is the box the picture is LAID OUT in, which on an image
+       card is taller than the box it is SEEN through: Stash gives
+       `.image-card-preview` an explicit 240px at zoom 1 and `.image-card-link`
+       clips it to 4:3. Cover-fitting into the visible height instead showed
+       88% of a 640-wide source where the DOM shows 71%, a wider and more
+       distant framing on every image card. For the other four types `fitH`
+       is `h` and this is the fit it always was. */
+    const s = Math.max(w / iw, fitH / ih)
+    drawScaled(ctx, img, (w - iw * s) / 2, (fitH - ih * s) / 2, iw * s, ih * s)
   }
   return Texture.from(cv)
+}
+
+/* A single `drawImage` past about 2x down is a box filter however good the
+   smoothing hint is, so halve until the last step is inside 2x and let the
+   high-quality filter do that one. Measured on a 640x430 tag cover into a
+   289x194 box: this is what closes the 0.74x edge-energy gap. */
+function drawScaled(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  const iw = img.naturalWidth || 1
+  const ih = img.naturalHeight || 1
+  if (iw <= w * 2 || ih <= h * 2 || w < 1 || h < 1) {
+    ctx.drawImage(img, x, y, w, h)
+    return
+  }
+  let cw = iw
+  let ch = ih
+  let src: CanvasImageSource = img
+  let step: HTMLCanvasElement | null = null
+  while (cw > w * 2 && ch > h * 2) {
+    const nw = Math.max(Math.round(w), Math.round(cw / 2))
+    const nh = Math.max(Math.round(h), Math.round(ch / 2))
+    const [c2, k2] = makeCanvas(nw, nh, 1)
+    k2.drawImage(src, 0, 0, nw, nh)
+    if (step) step.width = 0
+    step = c2
+    src = c2
+    cw = nw
+    ch = nh
+  }
+  ctx.drawImage(src, x, y, w, h)
+  if (step) step.width = 0
 }
 
 /* ── the plate ─────────────────────────────────────────────────────────
@@ -355,43 +474,72 @@ export function bakePlate(
   const inner = contentLeft(kind)
   const left = inner + SECTION_PAD_X()
   const textW = Math.max(1, cardW - 2 * left)
+  const slack = cardSlack(kind, d, cardW, cardH, headerH)
+  /* A tag card's caption LINK is the accent; every other type's is the ink
+     at 0.85 against a 0.65 caption. Both measured on the live card, both
+     modes; the build log drew the whole caption at one weight because the
+     theme's light link was white on white, and it no longer is. */
+  const linkInk = kind === 'tag' ? theme.captionLinkAccent : theme.captionLink
 
-  walk(ctx, kind, d, cardW, headerH, {
-    title: (top, lines) => {
-      ctx.save()
-      ctx.font = font(TITLE_SIZE(), 600)
-      track(ctx, TITLE_TRACK)
-      ctx.fillStyle = theme.titleFill
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'alphabetic'
-      lines.forEach((line, i) => {
-        ctx.fillText(line, left, baselineIn(ctx, top + i * TITLE_LINE(), TITLE_LINE()))
-      })
-      ctx.restore()
-    },
-    detail: (top, lines, size, line) => {
-      ctx.save()
+  walk(
+    ctx,
+    kind,
+    d,
+    cardW,
+    headerH,
+    {
+      title: (top, lines) => {
+        ctx.save()
+        ctx.font = font(TITLE_SIZE(), 600)
+        track(ctx, TITLE_TRACK)
+        ctx.fillStyle = theme.titleFill
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'alphabetic'
+        lines.forEach((line, i) => {
+          ctx.fillText(line, left, baselineIn(ctx, top + i * TITLE_LINE(), TITLE_LINE()))
+        })
+        ctx.restore()
+      },
+      detail: (top, lines, size, line, linkStart) => {
+        ctx.save()
       ctx.font = font(size, 400)
       track(ctx, TITLE_TRACK)
-      ctx.fillStyle = theme.textDim
       ctx.textAlign = 'left'
       ctx.textBaseline = 'alphabetic'
       lines.forEach((text, i) => {
-        ctx.fillText(text, left, baselineIn(ctx, top + i * line, line))
+        const base = baselineIn(ctx, top + i * line, line)
+        /* One run or two. These rows are single-line by construction and
+           the link is always the tail, so the split is the prefix's own
+           width; a line that got clamped before the link starts simply
+           draws as caption, which is what it is. */
+        const prefix = linkStart > 0 ? text.slice(0, linkStart) : ''
+        if (linkStart >= 0 && (linkStart === 0 || text.startsWith(prefix))) {
+          if (prefix) {
+            ctx.fillStyle = theme.textDim
+            ctx.fillText(prefix, left, base)
+          }
+          ctx.fillStyle = linkInk
+          ctx.fillText(text.slice(prefix.length), left + ctx.measureText(prefix).width, base)
+        } else {
+          ctx.fillStyle = theme.textDim
+          ctx.fillText(text, left, base)
+        }
       })
       ctx.restore()
     },
-    rule: (top) => {
-      ctx.save()
-      ctx.globalAlpha = theme.ruleOpacity
-      ctx.fillStyle = theme.ruleColor
-      ctx.fillRect(inner, top, cardW - inner * 2, RULE_H)
-      ctx.restore()
+      rule: (top) => {
+        ctx.save()
+        ctx.globalAlpha = theme.ruleOpacity
+        ctx.fillStyle = theme.ruleColor
+        ctx.fillRect(inner, top, cardW - inner * 2, RULE_H)
+        ctx.restore()
+      },
+      chips: (top) => {
+        drawChips(ctx, d.chips, inner, top, cardW - inner * 2, theme)
+      },
     },
-    chips: (top) => {
-      drawChips(ctx, d.chips, inner, top, cardW - inner * 2, theme)
-    },
-  })
+    slack,
+  )
 
   /* the free-text description is the only thing that can reach the box's
      edge, and `textW` is what kept it inside it */
@@ -421,6 +569,55 @@ export function chipsWidth(ctx: CanvasRenderingContext2D, chips: Chip[]): number
   return total + POPS_GAP() * (chips.length - 1)
 }
 
+/* Where each drawn chip lands inside the card, for the DOM hit layer that
+   gives the row back its links and its labels. Computed from the SAME walk
+   and the SAME widths the baker draws with (6.1: one reader owns the
+   question), so a target cannot drift off its mark. */
+export interface ChipHit {
+  chip: Chip
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export function chipHits(
+  kind: Kind,
+  d: Described,
+  cardW: number,
+  cardH: number,
+  headerH: number,
+): ChipHit[] {
+  if (d.chips.length === 0) return []
+  const ctx = measurer()
+  const inner = contentLeft(kind)
+  const boxW = cardW - inner * 2
+  let top = -1
+  walk(
+    ctx,
+    kind,
+    d,
+    cardW,
+    headerH,
+    {
+      chips: (y) => {
+        top = y
+      },
+    },
+    cardSlack(kind, d, cardW, cardH, headerH),
+  )
+  if (top < 0) return []
+  const total = chipsWidth(ctx, d.chips)
+  let x = inner + Math.max(0, (boxW - total) / 2)
+  const out: ChipHit[] = []
+  for (const chip of d.chips) {
+    const w = chipWidth(ctx, chip)
+    out.push({ chip, x, y: top, w, h: POPS_H })
+    x += w + POPS_GAP()
+  }
+  return out
+}
+
 function drawChips(
   ctx: CanvasRenderingContext2D,
   chips: Chip[],
@@ -435,7 +632,13 @@ function drawChips(
   const midY = top + POPS_H / 2
   for (const chip of chips) {
     const w = chipWidth(ctx, chip)
-    const accent = chip.icon === 'o' ? theme.text : theme.accentBright
+    /* F2(b). --accent-bright is 2.28 to 3.96:1 on a light card (3.1 rule 5)
+       and this row measured 3.41:1, under the 4.5 floor a count owes as the
+       sole carrier of its information. --accent-ink is the token for an
+       accent that is INK and resolves to --accent-bright in dark, so dark is
+       byte-identical and light is the colour the theme's own tag caption
+       count already uses. */
+    const accent = chip.icon === 'o' ? theme.text : theme.countInk
     drawIcon(ctx, chip.icon, x + 1 + POPS_ICON() / 2, midY, POPS_ICON(), accent)
     if (chip.value) {
       ctx.save()
@@ -631,15 +834,27 @@ export function bakeHeart(on: boolean, size: number, theme: Theme): Texture {
 }
 
 /* ── selection ─────────────────────────────────────────────────────────
-   6.19: the checkbox is invisible until the card is hovered or checked, and
-   checked fills accent. On the canvas that is a rim and a mark rather than a
-   control, because the control is the DOM hit rect and a canvas checkbox
-   would be a picture of a control. */
-export function bakeSelectFrame(
-  cardW: number,
-  cardH: number,
-  theme: Theme,
-): Texture {
+   6.19: the checkbox sits top-left inside the card, is invisible until the
+   card is hovered or it is checked, and fills accent when checked.
+
+   THIS USED TO BE ONE TEXTURE, AND THAT IS WHY A MOUSE COULD NOT SELECT.
+   The rim and the tick were baked together and drawn only once a card was
+   already selected, so a hovered card showed no checkbox at all, there was
+   nothing to aim at, and `grid.ts` routed a click to `select()` only when a
+   selection was already running. From a mouse the whole of bulk edit, bulk
+   delete, merge and add-to-gallery was unreachable on all five lists.
+
+   So they are two textures now. The RIM says "this card is selected"; the
+   CHECKBOX is the control, drawn in both of its states and revealed on hover
+   the way the DOM's is, with a real hit target over it in `grid.ts`.
+
+   The mark's own numbers are Stash's and Refract's, measured rather than
+   inferred: a 1.25rem circle at (border + 1rem, border + 1.2rem), a
+   `rgba(0,0,0,0.3)` well behind a 1.5px `rgba(255,255,255,0.35)` rim at
+   rest, `--accent` behind `--accent-bright` with a white tick at 58% of the
+   box when checked, and a 10px accent halo under it. The tick is the same
+   `M2 6l3 3 5-5` path `03_cards.css` inlines as an SVG background. */
+export function bakeSelectFrame(cardW: number, cardH: number, theme: Theme): Texture {
   const [cv, ctx] = makeCanvas(cardW, cardH)
   const accent =
     'rgba(' + theme.accentRgb[0] + ',' + theme.accentRgb[1] + ',' + theme.accentRgb[2] + ',0.92)'
@@ -652,26 +867,196 @@ export function bakeSelectFrame(
   ctx.stroke()
   ctx.stroke()
   ctx.restore()
+  return Texture.from(cv)
+}
 
-  /* where Stash's own `.card-check` sits, measured: 8px in, 10.8px down */
-  const cx = 8 + 9
-  const cy = 10.8 + 9
+/** The checkbox, one state per texture. `size` is the control; the texture
+    carries a halo's worth of padding around it so the checked glow is not
+    clipped square. */
+export const CHECK_PAD = 8
+
+export function bakeCheck(checked: boolean, size: number, theme: Theme): Texture {
+  const S = size + CHECK_PAD * 2
+  const [cv, ctx] = makeCanvas(S, S)
+  const c = S / 2
+  const r = size / 2
+  const a = theme.accentRgb
+
+  ctx.save()
+  if (checked) {
+    ctx.shadowColor = 'rgba(' + a[0] + ',' + a[1] + ',' + a[2] + ',0.55)'
+    ctx.shadowBlur = 10
+  }
+  ctx.beginPath()
+  ctx.arc(c, c, r - 0.75, 0, Math.PI * 2)
+  ctx.fillStyle = checked
+    ? 'rgb(' + a[0] + ',' + a[1] + ',' + a[2] + ')'
+    : 'rgba(0,0,0,0.3)'
+  ctx.fill()
+  ctx.restore()
+
   ctx.save()
   ctx.beginPath()
-  ctx.arc(cx, cy, 9.5, 0, Math.PI * 2)
-  ctx.fillStyle = accent
-  ctx.fill()
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)'
-  ctx.lineWidth = 2
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  ctx.beginPath()
-  ctx.moveTo(cx - 4.4, cy)
-  ctx.lineTo(cx - 1.3, cy + 3.5)
-  ctx.lineTo(cx + 4.8, cy - 3.5)
+  ctx.arc(c, c, r - 0.75, 0, Math.PI * 2)
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = checked ? theme.accentBright : 'rgba(255,255,255,0.35)'
   ctx.stroke()
   ctx.restore()
+
+  if (checked) {
+    /* `M2 6l3 3 5-5` on a 12x12 viewBox at `center/58%`, white, 2 wide,
+       round caps and joins. */
+    const box = size * 0.58
+    const k = box / 12
+    ctx.save()
+    ctx.translate(c - box / 2, c - box / 2)
+    ctx.scale(k, k)
+    ctx.beginPath()
+    ctx.moveTo(2, 6)
+    ctx.lineTo(5, 9)
+    ctx.lineTo(10, 4)
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 2
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.stroke()
+    ctx.restore()
+  }
   return Texture.from(cv)
+}
+
+/** Where the checkbox texture's top-left goes, in card coordinates. */
+export function checkSprite(kind: Kind): { x: number; y: number; size: number; pad: number } {
+  const c = checkPlacement(kind)
+  return { x: c.x - CHECK_PAD, y: c.y - CHECK_PAD, size: c.size, pad: CHECK_PAD }
+}
+
+/* ── the rating banner ─────────────────────────────────────────────────
+   Drawn, per card, from the shape `03_cards.css` actually paints. See
+   spec.ts's note for what the build log missed and why: the silhouette is a
+   `mask-image`, not a `clip-path`, and reading either pseudo-element's
+   background alone says "two solid squares", which is why it looked
+   unreadable and cost a whole page per rated subject.
+
+   The glow reaches past the badge box, so the texture is padded and the
+   sprite is placed back by the same amount. */
+export const BANNER_PAD = 26
+
+export function bakeBanner(kind: Kind, text: string, size: number, theme: Theme): Texture | null {
+  const style = bannerStyle(kind)
+  if (!style) return null
+  const P = BANNER_PAD
+  const S = size + P * 2
+  const [cv, ctx] = makeCanvas(S, S)
+  const a = theme.accentRgb
+  const rgba = (alpha: number): string =>
+    'rgba(' + a[0] + ',' + a[1] + ',' + a[2] + ',' + alpha + ')'
+
+  /* The pill card draws a circle behind the star and tints everything down;
+     the default card draws the star alone with a neon ring. */
+  const inset = style === 'pill' ? 1 : 0
+  if (style === 'pill') {
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(P + size / 2, P + size / 2, size / 2 - 0.5, 0, Math.PI * 2)
+    ctx.fillStyle = rgba(0.12)
+    ctx.fill()
+    ctx.lineWidth = 1
+    ctx.strokeStyle = rgba(0.28)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  const inner = size - inset * 2
+  const k = inner / 24
+  const star = new Path2D(STAR_PATH)
+
+  /* ::before, the fill: a 135deg gradient masked into the star, which on a
+     square box is the same as filling the path with that gradient. */
+  ctx.save()
+  ctx.translate(P + inset, P + inset)
+  ctx.scale(k, k)
+  const g = ctx.createLinearGradient(0, 0, 24, 24)
+  g.addColorStop(0, rgba(0.4))
+  g.addColorStop(1, rgba(0.15))
+  ctx.fillStyle = g
+  ctx.strokeStyle = g
+  ctx.lineWidth = 0.4
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.fill(star)
+  ctx.stroke(star)
+  ctx.restore()
+
+  /* ::after, the ring: the same path's stroke in white under the accent
+     drop-shadow chain. Canvas has one shadow per draw, so the chain is four
+     strokes from the widest bloom inwards, which lands in the same order the
+     filters do. */
+  ctx.save()
+  ctx.translate(P + inset, P + inset)
+  ctx.scale(k, k)
+  ctx.lineWidth = 1
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = '#ffffff'
+  for (const [blur, alpha] of [
+    [22, 0.3],
+    [10, 0.55],
+    [4, 0.85],
+    [2, 1],
+  ] as [number, number][]) {
+    ctx.shadowColor = rgba(alpha)
+    ctx.shadowBlur = blur / k
+    ctx.stroke(star)
+  }
+  ctx.shadowColor = 'rgba(255,255,255,0.9)'
+  ctx.shadowBlur = 1.5 / k
+  ctx.stroke(star)
+  ctx.restore()
+
+  /* The number. A five-point star's ink centroid sits below its box centre,
+     which is what `padding-top: 0.53rem` on a 4rem badge corrects; flex
+     centres in the content box, so the text moves by half that. */
+  if (text) {
+    const fs = style === 'pill' ? rem(0.72) : rem(0.92)
+    const cy = P + size / 2 + rem(style === 'pill' ? 0.41 : 0.53) / 2
+    ctx.save()
+    ctx.font = font(fs, 700)
+    track(ctx, style === 'pill' ? fs * 0.04 : -fs * 0.01)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    if (style === 'pill') {
+      ctx.fillStyle = theme.accentBright
+      ctx.fillText(text, P + size / 2, cy)
+    } else {
+      ctx.fillStyle = '#ffffff'
+      for (const [blur, alpha] of [
+        [32, 0.35],
+        [20, 0.55],
+        [12, 0.8],
+        [6, 0.9],
+      ] as [number, number][]) {
+        ctx.shadowColor = rgba(alpha)
+        ctx.shadowBlur = blur
+        ctx.fillText(text, P + size / 2, cy)
+      }
+      ctx.shadowColor = 'rgba(255,255,255,0.35)'
+      ctx.shadowBlur = 1
+      ctx.fillText(text, P + size / 2, cy)
+    }
+    ctx.restore()
+  }
+  return Texture.from(cv)
+}
+
+/** Where the banner texture's top-left goes, in card coordinates. */
+export function bannerSprite(
+  kind: Kind,
+  headerLeft: number,
+  headerTop: number,
+): { x: number; y: number; size: number; pad: number } {
+  const b = bannerPlacement(kind, headerLeft, headerTop)
+  return { x: b.x - BANNER_PAD, y: b.y - BANNER_PAD, size: b.size, pad: BANNER_PAD }
 }
 
 /* The hover rim. Refract's `.grid-card:hover` warms the border to the accent

@@ -1,7 +1,16 @@
 import { CardHandle, GridRenderer, type CardBox } from './renderer'
 import { cellRect, computeLayout, rowAt, type GridLayout } from './layout'
-import { heartPlacement, measureCard } from './plate'
-import { ZOOM_WIDTHS, describe, type Described, type Kind, type Subject } from './spec'
+import { chipHits, heartPlacement, measureCard } from './plate'
+import {
+  ZOOM_WIDTHS,
+  checkPlacement,
+  describe,
+  previewHeight,
+  type Described,
+  type DescribeCtx,
+  type Kind,
+  type Subject,
+} from './spec'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { themeSignature, readTheme } from './theme'
 
@@ -24,9 +33,16 @@ import { themeSignature, readTheme } from './theme'
 const BUFFER = 500
 const CANVAS_BLEED = 24
 
+/* 10.3's floor for a pointer target. Stash's own checkbox is 17.5 square and
+   its favourite button 39.2 x 30.5, so both of these improve on what they
+   replace; the drawn control stays the size the DOM card draws. */
+const TOUCH_MIN = 44
+
 export interface GridCallbacks {
   navigate: (id: string) => void
   select: (id: string, selected: boolean, shiftKey: boolean) => void
+  /** Push an arbitrary in-app path, for a count chip's own destination. */
+  route: (path: string) => void
   isSelecting: () => boolean
   setFavourite: (id: string, on: boolean) => Promise<void>
 }
@@ -35,6 +51,8 @@ interface LiveCard {
   handle: CardHandle
   hit: HTMLAnchorElement
   fav: HTMLButtonElement | null
+  check: HTMLButtonElement
+  chips: HTMLElement[]
   index: number
 }
 
@@ -51,6 +69,7 @@ export class GridController {
   private zoomIndex = 1
   private cfg: CardConfig
   private sig: string
+  private ctx: DescribeCtx
 
   private layout: GridLayout | null = null
   private live = new Map<number, LiveCard>()
@@ -63,10 +82,11 @@ export class GridController {
   private raf = 0
   private scrollIdle = 0
 
-  constructor(kind: Kind, root: HTMLElement, cb: GridCallbacks) {
+  constructor(kind: Kind, root: HTMLElement, cb: GridCallbacks, ctx: DescribeCtx) {
     this.kind = kind
     this.root = root
     this.cb = cb
+    this.ctx = ctx
     this.renderer = new GridRenderer(kind)
     this.cfg = readCardConfig()
     this.sig = configSignature(this.cfg, themeSignature(readTheme()))
@@ -80,7 +100,7 @@ export class GridController {
   }
 
   async start(items: Subject[], selected: Set<string>, zoomIndex: number): Promise<void> {
-    this.described = items.map((o) => describe(this.kind, o))
+    this.described = items.map((o) => describe(this.kind, o, this.ctx))
     this.selected = selected
     this.zoomIndex = zoomIndex
     this.viewH = window.innerHeight
@@ -112,7 +132,7 @@ export class GridController {
   /* ── React-driven updates ─────────────────────────────────────────── */
 
   setItems(items: Subject[]): void {
-    this.described = items.map((o) => describe(this.kind, o))
+    this.described = items.map((o) => describe(this.kind, o, this.ctx))
     for (const d of this.described) {
       if (d.favourite !== null && this.favOverride.get(d.id) === d.favourite) {
         this.favOverride.delete(d.id)
@@ -130,6 +150,11 @@ export class GridController {
       const on = selected.has(d.id)
       lc.handle.setSelected(on)
       lc.hit.setAttribute('aria-selected', on ? 'true' : 'false')
+      lc.check.setAttribute('aria-checked', on ? 'true' : 'false')
+      lc.check.setAttribute(
+        'aria-label',
+        (on ? 'Deselect ' : 'Select ') + (d.name || 'this item'),
+      )
     }
   }
 
@@ -208,12 +233,16 @@ export class GridController {
   }
 
   private clearCards(): void {
-    for (const lc of this.live.values()) {
-      lc.handle.destroy()
-      lc.hit.remove()
-      lc.fav?.remove()
-    }
+    for (const lc of this.live.values()) this.unmount(lc)
     this.live.clear()
+  }
+
+  private unmount(lc: LiveCard): void {
+    lc.handle.destroy()
+    lc.hit.remove()
+    lc.fav?.remove()
+    lc.check.remove()
+    for (const c of lc.chips) c.remove()
   }
 
   /* ── the frame loop ───────────────────────────────────────────────── */
@@ -259,9 +288,7 @@ export class GridController {
 
     for (const [i, lc] of this.live) {
       if (i < first || i >= last) {
-        lc.handle.destroy()
-        lc.hit.remove()
-        lc.fav?.remove()
+        this.unmount(lc)
         this.live.delete(i)
       }
     }
@@ -282,6 +309,7 @@ export class GridController {
       cardH: cell.h,
       headerW: layout.headerW,
       headerH: layout.headerH,
+      fitH: previewHeight(this.kind, this.zoomIndex, layout.headerH),
     }
     const isSel = this.selected.has(d.id)
     const isFav = this.favourite(d)
@@ -329,13 +357,59 @@ export class GridController {
     })
     this.hits.appendChild(hit)
 
+    /* THE SELECTION CONTROL. Stash's `.card-check` is a real input sitting
+       at the card's top-left with `pointer-events: auto` at all times: it is
+       transparent until the card is hovered, but it is always there to be
+       clicked or tapped, which is how selection starts on a phone as well as
+       with a mouse. This is the same contract. It exists whether or not a
+       selection is running, so a first click enters selection mode, and it
+       is a sibling of the hit anchor rather than a child of it, because a
+       button inside an anchor is invalid and gives assistive technology two
+       controls claiming one node.
+
+       Sized to the 44px floor rather than Stash's 17.5, which also fixes the
+       smaller harm the review recorded: a click where the checkbox lives
+       used to navigate away from the page. */
+    const cp = checkPlacement(this.kind)
+    const check = document.createElement('button')
+    check.type = 'button'
+    check.className = 'refract-eg-check'
+    check.setAttribute('role', 'checkbox')
+    const checkLabel = (on: boolean): string =>
+      (on ? 'Deselect ' : 'Select ') + (d.name || 'this item')
+    check.setAttribute('aria-label', checkLabel(isSel))
+    check.setAttribute('aria-checked', isSel ? 'true' : 'false')
+    check.style.width = TOUCH_MIN + 'px'
+    check.style.height = TOUCH_MIN + 'px'
+    check.style.left = cell.x + cp.x + cp.size / 2 - TOUCH_MIN / 2 + 'px'
+    check.style.top = cell.y + cp.y + cp.size / 2 - TOUCH_MIN / 2 + 'px'
+    check.addEventListener('pointerenter', () => handle.setHover(true))
+    check.addEventListener('pointerleave', () => handle.setHover(false))
+    check.addEventListener('click', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      this.cb.select(d.id, !this.selected.has(d.id), e.shiftKey)
+    })
+    this.hits.appendChild(check)
+
+    /* The count row. Two things were lost with it and they are two fixes:
+       the DOM's chips are real anchors to a filtered list, and every one of
+       them raises a tooltip naming what the icon means. Both come back here
+       on a hit layer over the drawn chips, so the canvas keeps the pixels
+       and the DOM keeps the affordance. A chip with no destination (the
+       hover-popover ones) is a labelled span, not a dead link. */
+    const chips = this.mountChips(d, cell.x, cell.y, box, handle)
+
     let fav: HTMLButtonElement | null = null
     const hp = heartPlacement(this.kind, box.cardW)
     if (hp && d.favourite !== null) {
       /* A SIBLING of the hit rect, not a child: a button inside an anchor is
          invalid HTML and gives assistive technology two interactive elements
          claiming the same node. */
-      const zone = hp.size + 14
+      /* The heart's own halo is 42 on a studio card and 33.6 on a tag one.
+         10.3's floor is 44, and Stash's own favourite button is 39.2 x 30.5,
+         so this is the larger target on both. The drawn heart is unchanged. */
+      const zone = Math.max(TOUCH_MIN, hp.size + 14)
       fav = document.createElement('button')
       fav.type = 'button'
       fav.className = 'refract-eg-fav'
@@ -365,7 +439,47 @@ export class GridController {
       this.hits.appendChild(fav)
     }
 
-    return { handle, hit, fav, index: i }
+    return { handle, hit, fav, check, chips, index: i }
+  }
+
+  /* One hit rect per drawn chip, positioned from the same maths the plate
+     baker lays the row out with, so the target is over the mark rather than
+     near it. */
+  private mountChips(
+    d: Described,
+    cardX: number,
+    cardY: number,
+    box: CardBox,
+    handle: CardHandle,
+  ): HTMLElement[] {
+    const hits = chipHits(this.kind, d, box.cardW, box.cardH, box.headerH)
+    const out: HTMLElement[] = []
+    for (const h of hits) {
+      const chip = h.chip
+      const el = document.createElement(chip.href ? 'a' : 'span')
+      el.className = 'refract-eg-count'
+      el.title = chip.title
+      if (chip.href) {
+        ;(el as HTMLAnchorElement).href = chip.href
+        el.addEventListener('click', (e) => {
+          const me = e as MouseEvent
+          if (me.metaKey || me.ctrlKey || me.shiftKey || me.altKey || me.button !== 0) return
+          e.preventDefault()
+          e.stopPropagation()
+          this.cb.route(chip.href!)
+        })
+      } else {
+        el.setAttribute('aria-label', chip.title)
+      }
+      el.addEventListener('pointerenter', () => handle.setHover(true))
+      el.style.left = cardX + h.x + 'px'
+      el.style.top = cardY + h.y + 'px'
+      el.style.width = h.w + 'px'
+      el.style.height = h.h + 'px'
+      this.hits.appendChild(el)
+      out.push(el)
+    }
+    return out
   }
 
   private hrefFor(id: string): string {
@@ -443,6 +557,9 @@ export class GridController {
       },
       get thumbsDrawn() {
         return self.renderer.thumbsDrawn
+      },
+      get bannerGaps() {
+        return Array.from(self.renderer.bannerGaps)
       },
     }
   }

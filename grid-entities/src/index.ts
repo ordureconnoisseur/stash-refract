@@ -1,6 +1,6 @@
 import './style.css'
 import type { FC, ReactElement } from 'react'
-import { react, whenReady } from './pluginApi'
+import { loadRatingOptions, react, whenReady } from './pluginApi'
 import { gridEnabled, readCardConfig, unsupportedReason } from './settings'
 import { EntityGrid } from './component'
 import {
@@ -85,6 +85,12 @@ export function register(): void {
       return
     }
 
+    /* One read of Stash's UI config, for the rating system the banner has to
+       agree with. It never blocks a grid: until it lands the banner uses
+       Stash's own defaults, which is the same race refract.js runs for its
+       rating-system body class. */
+    void loadRatingOptions()
+
     const R = react()
 
     /* Stash's own grid, rendered as its own component so that switching
@@ -137,11 +143,16 @@ export function register(): void {
         if (reason) log(kind + ': falling back to the DOM grid: ' + reason)
         else {
           log(kind + ': drawing the WebGL grid')
-          /* Say what is missing rather than letting the user find it. */
+          /* Say what is missing rather than letting the user find it. The
+             count row's links and labels are back and the rating banner is
+             drawn, so what remains is the popover LISTS, the two card types
+             whose banner treatment no rated instance exists here to read,
+             and the two elements the first build never reached. */
           log(
             kind +
-              ': not drawn yet: the count row is drawn but not clickable, and its' +
-              ' hover popovers are absent; the studio overlay on gallery and image' +
+              ": not drawn: the count row's hover popover lists (the chips" +
+              ' carry their label and their destination); the rating banner on' +
+              ' gallery and group cards; the studio overlay on gallery and image' +
               ' cards; the animated image preview',
           )
         }

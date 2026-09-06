@@ -1,7 +1,13 @@
 import type { FC, ReactElement } from 'react'
-import { pluginApi, react, setStudioFavorite, setTagFavorite } from './pluginApi'
+import {
+  pluginApi,
+  react,
+  setStudioFavorite,
+  setTagFavorite,
+  type IntlShape,
+} from './pluginApi'
 import { GridController } from './grid'
-import { ROUTE, type Kind, type Subject } from './spec'
+import { NO_CTX, ROUTE, type DescribeCtx, type Kind, type Subject } from './spec'
 
 /* The React half: one div, four effects, no rendering.
 
@@ -45,23 +51,33 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
   const historyRef = R.useRef(history)
   historyRef.current = history
 
+  const ctx = useDescribeCtx()
+  const ctxRef = R.useRef(ctx)
+  ctxRef.current = ctx
+
   R.useEffect(() => {
     const root = rootRef.current
     if (!root) return
     const kind = propsRef.current.kind
-    const ctrl = new GridController(kind, root, {
-      navigate: (id) => {
-        const path = ROUTE[kind] + id
-        const h = historyRef.current
-        if (h && typeof h.push === 'function') h.push(path)
-        else window.location.assign(path)
+    const push = (path: string): void => {
+      const h = historyRef.current
+      if (h && typeof h.push === 'function') h.push(path)
+      else window.location.assign(path)
+    }
+    const ctrl = new GridController(
+      kind,
+      root,
+      {
+        navigate: (id) => push(ROUTE[kind] + id),
+        route: push,
+        select: (id, selected, shiftKey) => {
+          propsRef.current.onSelectChange?.(id, selected, shiftKey)
+        },
+        isSelecting: () => propsRef.current.selectedIds.size > 0,
+        setFavourite: (id, on) => setFavourite(kind, id, on),
       },
-      select: (id, selected, shiftKey) => {
-        propsRef.current.onSelectChange?.(id, selected, shiftKey)
-      },
-      isSelecting: () => propsRef.current.selectedIds.size > 0,
-      setFavourite: (id, on) => setFavourite(kind, id, on),
-    })
+      ctxRef.current,
+    )
     ctrlRef.current = ctrl
     void ctrl.start(
       propsRef.current.items,
@@ -144,4 +160,67 @@ function useRouterHistory(): { push: (p: string) => void } | null {
     }
   }
   return R.useRef<{ push: (p: string) => void } | null>(null).current
+}
+
+/* The count row's words and destinations, both the host's own.
+
+   Cached the way `useRouterHistory` is and for the same reason: which branch
+   runs decides how many hooks this fiber calls, and React counts them. Both
+   branches call exactly one. */
+let cachedUseIntl: (() => IntlShape) | null | undefined
+
+function useDescribeCtx(): DescribeCtx {
+  const R = react()
+  if (cachedUseIntl === undefined) {
+    const fn = pluginApi()?.libraries?.Intl?.useIntl
+    cachedUseIntl = typeof fn === 'function' ? fn : null
+  }
+  let intl: IntlShape | null = null
+  if (cachedUseIntl) {
+    try {
+      intl = cachedUseIntl()
+    } catch {
+      intl = null
+    }
+  } else {
+    intl = R.useRef<IntlShape | null>(null).current
+  }
+  return R.useMemo(() => buildCtx(intl), [intl])
+}
+
+/* PopoverCountButton's own getTitle: the plural category from intl, the
+   countable's message id, and `${count} ${plural}`. */
+const PLURALS: Record<string, [string, string]> = {
+  scene: ['scene', 'scenes'],
+  image: ['image', 'images'],
+  gallery: ['gallery', 'galleries'],
+  marker: ['marker', 'markers'],
+  group: ['group', 'groups'],
+  sub_group: ['sub_group', 'sub_groups'],
+  performer: ['performer', 'performers'],
+  studio: ['studio', 'studios'],
+  tag: ['tag', 'tags'],
+  o: ['o_counter', 'o_counter'],
+}
+
+function buildCtx(intl: IntlShape | null): DescribeCtx {
+  const nav = pluginApi()?.utils?.NavUtils ?? null
+  if (!intl) return { ...NO_CTX, nav }
+  return {
+    nav,
+    label: (type, count) => {
+      const opts = PLURALS[type] ?? [type, type + 's']
+      let id = opts[1]
+      try {
+        id = opts[intl.formatPlural(count) === 'one' ? 0 : 1] || opts[1]
+      } catch {
+        /* a locale without a plural rule: the plural form */
+      }
+      try {
+        return String(count) + ' ' + intl.formatMessage({ id })
+      } catch {
+        return String(count) + ' ' + id
+      }
+    },
+  }
 }

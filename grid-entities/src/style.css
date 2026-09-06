@@ -66,8 +66,13 @@ body.refract-light .refract-eg-hit:focus-visible {
   outline-color: rgba(0, 0, 0, 0.7);
 }
 
+/* 44px, not the 42 the heart's own halo happened to give it: 10.3 counts
+   the floor and Stash's own favourite button is 39.2 x 30.5, so this is the
+   larger target either way. The drawn heart is unchanged. */
 .refract-eg-fav {
   position: absolute;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -79,4 +84,55 @@ body.refract-light .refract-eg-hit:focus-visible {
 .refract-eg-fav:focus-visible {
   outline: 2px solid rgba(244, 114, 182, 0.9);
   outline-offset: 1px;
+}
+
+/* The selection control's hit target. The circle itself is drawn on the
+   canvas, at Stash's own place and size; this is the thing a pointer or a
+   finger actually lands on. Always present, exactly as Stash's own
+   `.card-check` is: it is transparent until the card is hovered, but it has
+   never needed a selection to already be running before it would accept a
+   click, and neither does this. 44px because 10.3 counts it, over a 17.5px
+   mark. */
+.refract-eg-check {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 50%;
+  z-index: 2;
+}
+
+.refract-eg-check:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.9);
+  outline-offset: 1px;
+}
+
+/* One target per count chip, over the mark the canvas drew. An anchor where
+   the DOM card's chip is a link, a labelled span where it is a hover popover
+   with no destination, so a chip is never a link to nowhere. `title` carries
+   the same string Stash's own tooltip does. */
+.refract-eg-count {
+  position: absolute;
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  text-decoration: none;
+  pointer-events: auto;
+  z-index: 2;
+}
+
+a.refract-eg-count {
+  cursor: pointer;
+}
+
+.refract-eg-count:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.9);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
