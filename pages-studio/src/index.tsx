@@ -1,26 +1,53 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { PortalHost } from "./mount";
-import { StudioRoute, OWNED_BODY_CLASS, useOwned } from "./studio/StudioRoute";
+import {
+    REQUIRED_COMPONENTS,
+    StudioRoute,
+    OWNED_BODY_CLASS,
+    useOwned,
+} from "./studio/StudioRoute";
 import { VALID_TABS } from "./studio/types";
 import type { StudioData, StudioPageProps, TabKey } from "./studio/types";
-import { mousetrap, pluginApi, stashComponent, warnOnce } from "./plugin-api";
-import { devMountEnabled, ownStudioPageEnabled } from "./settings";
+import {
+    announceOnce,
+    haveComponents,
+    mousetrap,
+    pluginApi,
+    stashComponent,
+    warnOnce,
+} from "./plugin-api";
+import { ownStudioPageEnabled } from "./settings";
 import { useLocationPath } from "./stash-service";
 import "./styles/studio.css";
 import "./styles/responsive.css";
 import "./styles/cascade.css";
 
 /*
-   Registration, and the version floor.
+   Registration: two doors, and which one a given Stash opens.
 
-   The page is `patch.instead("StudioPage", fn)`. That patch point exists
-   only on Stash's development branch: commit 3050d900, 2026-06-04,
-   "Make StudioPage, TagPage, GroupPage Patchable" (#6967), which is in
-   no release, including the v0.31.1 this theme runs against. So the
-   floor is **Stash newer than 0.31.1**, and on anything older the name
-   is simply never called: the registration costs nothing, the theme's
-   patched page keeps the route, and the bundle says so once in the
-   console rather than failing silently.
+   The page wants `patch.instead("StudioPage", fn)`. That patch point
+   arrived after v0.31.1: commit 3050d900, 2026-06-04, "Make StudioPage,
+   TagPage, GroupPage Patchable" (#6967), which is on the development
+   branch and in no release. So on every Stash anyone is running today
+   the name is never called and that registration costs nothing.
+
+   `StudioDetailsPanel` IS a patch point on v0.31.1, it renders exactly
+   once per studio page, it is handed the whole `StudioDataFragment`, and
+   it sits inside every provider the page needs. It is a component
+   override like any other, so it is the shipping mount wherever
+   `StudioPage` is not one, rather than a development detour: the switch
+   the user turns on has to do what it says on the Stash the user has.
+   It used to be gated on `refract.studioPageDevMount`, a key no user
+   interface writes, which made the switch inert on every released Stash
+   and said so only in the console. That key is gone.
+
+   The two doors cannot both carry the page, and the reason is Stash's
+   own render order rather than a lock of ours. Where `StudioPage` is
+   patchable our override holds the route and Stash's page body is never
+   rendered, so `StudioDetailsPanel` is never reached; the panel host
+   stands down on the registry check anyway, so a crash that hands the
+   route back does not get a second attempt at the same crash through
+   the other door.
 
    The chain semantics matter. Stash calls our function with the original
    component appended as the last argument, and a function that never
@@ -31,12 +58,11 @@ import "./styles/cascade.css";
    forget on the disabled one, which is exactly where this lane broke it
    once (see the build log).
 
-   Beside it, a DEVELOPMENT-ONLY mount on `StudioDetailsPanel`, which IS
-   a patch point on v0.31.1. It exists so the page can be looked at and
-   measured against the theme's on the real library today, and it is
-   gated on a key the theme never writes, so no user ever reaches it: the
-   theme's own switch drives `StudioPage` and nothing else. What that
-   mount can and cannot do is in `mount.tsx` and `useScope.ts`.
+   What each door says in the console is one line, from the door that
+   actually opened. The case where NEITHER is patchable is the one no
+   component of ours can report, because in it none of them is ever
+   rendered, so it rides on Stash's own route event instead
+   (`watchForNoDoor` below).
 */
 
 type PageInsteadArgs = [StudioPageProps, unknown, React.ComponentType<StudioPageProps>];
@@ -107,57 +133,40 @@ function useTabFromPath(id: string): TabKey | undefined {
 }
 
 /*
-   The development mount.
+   The details-panel door, which is the shipping mount on every released
+   Stash.
 
    Stash renders `StudioDetailsPanel` only while it is NOT editing, so
    the whole edit hand-over is this host's own lifecycle: the page
    disappears when the form opens and comes back when it closes, with no
    keystroke to fire and no mode to track.
 
-   It also says the version floor out loud. This component only ever
-   mounts on a studio page, which is the one moment the Studios chunk has
+   It opens only where the page override cannot. This component mounts
+   only on a studio page, which is the one moment the Studios chunk has
    loaded and `PluginApi.components` can honestly be asked whether this
-   Stash has `StudioPage`. Asked at boot the answer is always "not yet".
+   Stash has `StudioPage`; asked at boot the answer is always "not yet",
+   which is why the question is not asked there. Where the answer is yes,
+   this door stays shut and the override holds the route.
 */
 const StudioPanelHost: React.FC<
     PanelProps & { next: React.ComponentType<PanelProps> }
 > = ({ next: Next, ...props }) => {
     const owned = useOwned();
-    const dev = devMountEnabled();
+    /* Read at render, not from state: on a Stash that has `StudioPage`
+       our override holds the route and this component is never reached
+       at all, and on one that does not the answer never changes. */
+    const pageDoorOpen = !!stashComponent("StudioPage");
     const tabKey = useTabFromPath(props.studio.id);
     const openEdit = useCallback(openStashEdit, []);
 
-    /* The version floor, said only when it is the reason the page is not
-       here.
-
-       It used to be said whenever `StudioPage` was missing, which on
-       v0.31.1 with the switch on is every time, including the times the
-       page went on to mount through this very host. So the console
-       carried "the theme's patched studio page is in use" a line above
-       "owns the studio page through StudioDetailsPanel", and one of the
-       two was always wrong. There are two doors; the warning belongs to
-       the case where neither opened. `dev` is read from localStorage and
-       is settled on the first render, so this cannot fire ahead of the
-       capability poll and then be contradicted by it. */
-    useEffect(() => {
-        if (!ownStudioPageEnabled()) return;
-        if (dev) return;
-        if (stashComponent("StudioPage")) return;
-        warnOnce(
-            "StudioPage is not a patch point on this Stash (needs newer than " +
-                "0.31.1, stashapp/stash #6967) and the StudioDetailsPanel mount " +
-                "is off, so the theme's patched studio page is in use."
-        );
-    }, [dev]);
-
     const stash = <Next {...props} />;
 
-    /* Not the development mount: this host is Stash's own panel and
-       nothing else. It has to be stated rather than left to the portal,
-       because `PortalHost` renders null when it is not active, and
-       wrapping the whole return in it deleted Stash's detail group on
-       every studio page whose owner had the switch off. */
-    if (!dev || !owned) return stash;
+    /* Standing down means rendering Stash's own panel and nothing else.
+       It has to be stated rather than left to the portal, because
+       `PortalHost` renders null when it is not active, and wrapping the
+       whole return in it deleted Stash's detail group on every studio
+       page whose owner had the switch off. */
+    if (pageDoorOpen || !owned) return stash;
 
     return (
         <PortalHost active bodyClass={OWNED_BODY_CLASS}>
@@ -222,6 +231,13 @@ const StudioPageOverride: React.FC<
 
     const active = owned && mode === "view";
 
+    /* The one line for this door. Its counterpart for the other one is
+       in mount.tsx, and exactly one of them can be printed per Stash. */
+    useEffect(() => {
+        if (!active) return;
+        announceOnce("mounted through StudioPage");
+    }, [active]);
+
     useEffect(() => {
         if (!active) return undefined;
         try {
@@ -252,6 +268,69 @@ const StudioPageOverride: React.FC<
         />
     );
 };
+
+/*
+   The case neither door can report.
+
+   If this Stash has neither `StudioPage` nor `StudioDetailsPanel`, then
+   nothing in this bundle is ever rendered on a studio page and there is
+   no component to say so from. Stash publishes a route event, so the
+   check rides on that.
+
+   "Missing" is only an answer once the Studios chunk has loaded: at boot
+   `PluginApi.components` is empty and every name reads as absent, which
+   is "not yet" rather than "no". `REQUIRED_COMPONENTS` are the ones this
+   page composes and they all arrive with that chunk, so their presence
+   is the proof that the registry has been filled and the two door names
+   are genuinely not in it. Until then the check simply retries, and it
+   gives up in silence rather than reporting an absence it cannot stand
+   behind (6.22 rule 2).
+*/
+const STUDIO_ROUTE = /^\/studios\/\d+/;
+
+function noDoorHere(): boolean {
+    if (!ownStudioPageEnabled()) return false;
+    if (!STUDIO_ROUTE.test(window.location.pathname)) return false;
+    if (stashComponent("StudioPage") || stashComponent("StudioDetailsPanel")) return false;
+    return haveComponents(REQUIRED_COMPONENTS);
+}
+
+function checkDoors(): void {
+    let tries = 0;
+    const t = window.setInterval(() => {
+        tries += 1;
+        if (!STUDIO_ROUTE.test(window.location.pathname) || tries > 40) {
+            window.clearInterval(t);
+            return;
+        }
+        if (stashComponent("StudioPage") || stashComponent("StudioDetailsPanel")) {
+            window.clearInterval(t);
+            return;
+        }
+        if (noDoorHere()) {
+            window.clearInterval(t);
+            warnOnce(
+                "neither StudioPage nor StudioDetailsPanel is a patch point on " +
+                    "this Stash, so the theme's patched studio page is in use."
+            );
+        }
+    }, 100);
+}
+
+function watchForNoDoor(): void {
+    const api = pluginApi();
+    const ev = api && api.Event;
+    if (ev && typeof ev.addEventListener === "function") {
+        try {
+            ev.addEventListener("stash:location", checkDoors);
+        } catch {
+            /* ignore */
+        }
+    }
+    /* A cold load straight onto a studio page has already dispatched
+       whatever route event there was to hear. */
+    checkDoors();
+}
 
 function register(): void {
     const api = pluginApi();
@@ -289,6 +368,8 @@ function register(): void {
     } catch (e) {
         warnOnce("could not patch StudioDetailsPanel", e);
     }
+
+    watchForNoDoor();
 }
 
 register();

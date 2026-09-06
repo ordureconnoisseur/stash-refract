@@ -15,13 +15,6 @@
         if (localStorage.getItem("refract.ownStudioPage") === null) {
             localStorage.setItem("refract.ownStudioPage", "1");
         }
-        /* The development mount, which is the only way to see the page on
-           a Stash older than the one that made StudioPage patchable
-           (#6967). The theme never writes this key, so nothing but this
-           file and a console can set it. */
-        if (localStorage.getItem("refract.studioPageDevMount") === null) {
-            localStorage.setItem("refract.studioPageDevMount", "1");
-        }
     } catch (e) {
         /* ignore */
     }

@@ -796,7 +796,6 @@
     }
   }
   const OWN_STUDIO_PAGE_KEY = "refract.ownStudioPage";
-  const STUDIO_DEV_MOUNT_KEY = "refract.studioPageDevMount";
   function readSetting(key) {
     try {
       return window.localStorage.getItem(key);
@@ -809,9 +808,6 @@
   }
   function ownStudioPageEnabled() {
     return settingIsOn(OWN_STUDIO_PAGE_KEY);
-  }
-  function devMountEnabled() {
-    return settingIsOn(STUDIO_DEV_MOUNT_KEY);
   }
   const REQUIRED_COMPONENTS = [
     "RatingSystem",
@@ -970,19 +966,11 @@
   }
   const StudioPanelHost = ({ next: Next, ...props }) => {
     const owned = useOwned();
-    const dev = devMountEnabled();
+    const pageDoorOpen = !!stashComponent("StudioPage");
     const tabKey = useTabFromPath(props.studio.id);
     const openEdit = useCallback(openStashEdit, []);
-    useEffect(() => {
-      if (!ownStudioPageEnabled()) return;
-      if (dev) return;
-      if (stashComponent("StudioPage")) return;
-      warnOnce(
-        "StudioPage is not a patch point on this Stash (needs newer than 0.31.1, stashapp/stash #6967) and the StudioDetailsPanel mount is off, so the theme's patched studio page is in use."
-      );
-    }, [dev]);
     const stash = /* @__PURE__ */ R.createElement(Next, { ...props });
-    if (!dev || !owned) return stash;
+    if (pageDoorOpen || !owned) return stash;
     return /* @__PURE__ */ R.createElement(PortalHost, { active: true, bodyClass: OWNED_BODY_CLASS }, /* @__PURE__ */ R.createElement(
       StudioRoute,
       {
@@ -1008,6 +996,10 @@
       return () => window.clearInterval(t);
     }, [mode]);
     const active = owned && mode === "view";
+    useEffect(() => {
+      if (!active) return;
+      announceOnce("mounted through StudioPage");
+    }, [active]);
     useEffect(() => {
       if (!active) return void 0;
       try {
@@ -1035,6 +1027,44 @@
       }
     );
   };
+  const STUDIO_ROUTE = /^\/studios\/\d+/;
+  function noDoorHere() {
+    if (!ownStudioPageEnabled()) return false;
+    if (!STUDIO_ROUTE.test(window.location.pathname)) return false;
+    if (stashComponent("StudioPage") || stashComponent("StudioDetailsPanel")) return false;
+    return haveComponents(REQUIRED_COMPONENTS);
+  }
+  function checkDoors() {
+    let tries = 0;
+    const t = window.setInterval(() => {
+      tries += 1;
+      if (!STUDIO_ROUTE.test(window.location.pathname) || tries > 40) {
+        window.clearInterval(t);
+        return;
+      }
+      if (stashComponent("StudioPage") || stashComponent("StudioDetailsPanel")) {
+        window.clearInterval(t);
+        return;
+      }
+      if (noDoorHere()) {
+        window.clearInterval(t);
+        warnOnce(
+          "neither StudioPage nor StudioDetailsPanel is a patch point on this Stash, so the theme's patched studio page is in use."
+        );
+      }
+    }, 100);
+  }
+  function watchForNoDoor() {
+    const api = pluginApi();
+    const ev = api && api.Event;
+    if (ev && typeof ev.addEventListener === "function") {
+      try {
+        ev.addEventListener("stash:location", checkDoors);
+      } catch (e) {
+      }
+    }
+    checkDoors();
+  }
   function register() {
     const api = pluginApi();
     if (!api || !api.patch || typeof api.patch.instead !== "function" || !api.React) {
@@ -1069,6 +1099,7 @@
     } catch (e) {
       warnOnce("could not patch StudioDetailsPanel", e);
     }
+    watchForNoDoor();
   }
   register();
 })();
