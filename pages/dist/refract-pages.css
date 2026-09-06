@@ -653,3 +653,28 @@
     color: var(--text);
     text-align: right;
 }
+
+/* ── The tabs ──────────────────────────────────────────────────── */
+
+/* The band no longer hangs its card past its own foot, so the 9rem the
+   patched page reserves below the plate has nothing to clear. In a grid
+   the card and the head are siblings in one container and the band is
+   simply as tall as the taller of them, which is why refract.js measures
+   the two boxes and sets `refract-ph-hang` and this page does not have
+   to. What is left is a section break between the record and the lists
+   under it. */
+.refract-pr-tabs {
+    /* The shorthand, not margin-top: `detail-body` arrives with 15px of
+       side margin of its own and a longhand here would leave it. */
+    margin: 2.5rem 0 0;
+    min-width: 0;
+}
+
+/* `detail-body` is one of Stash's landmarks, and it arrives carrying a
+   Bootstrap column's 15px of side padding. The page already sets its own
+   content edge, so taking that back is what keeps the strip on the same
+   line as the band above it. */
+.refract-pr-tabs.detail-body {
+    padding-left: 0;
+    padding-right: 0;
+}

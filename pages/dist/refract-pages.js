@@ -396,6 +396,102 @@
     if (!TagLink || !tags.length) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tags" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, "Tags"), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tag-list" }, tags.map((tag) => /* @__PURE__ */ R.createElement(TagLink, { key: tag.id, tag, linkType: "performer" }))));
   };
+  const VALID_TABS = [
+    "default",
+    "scenes",
+    "galleries",
+    "images",
+    "groups",
+    "appearswith"
+  ];
+  const bootstrap = (() => {
+    const api = pluginApi();
+    return api && api.libraries && api.libraries.Bootstrap;
+  })();
+  const configurationHook = stashService().useConfiguration;
+  function useAbbreviateCounters() {
+    const result = configurationHook ? configurationHook() : void 0;
+    const data = result && result.data;
+    return !!(data && data.configuration && data.configuration.ui && data.configuration.ui.abbreviateCounters);
+  }
+  const PerformerTabs = ({ performer, tabKey }) => {
+    const history = useHistory();
+    const abbreviateCounter = useAbbreviateCounters();
+    const TabTitleCounter = stashComponent("TabTitleCounter");
+    const defaultTabKey = useMemo(() => {
+      if (performer.scene_count) return "scenes";
+      if (performer.gallery_count) return "galleries";
+      if (performer.image_count) return "images";
+      if (performer.group_count) return "groups";
+      return "scenes";
+    }, [performer]);
+    const setTabKey = useCallback(
+      (next) => {
+        const key = next || defaultTabKey;
+        if (key === tabKey) return;
+        if (VALID_TABS.indexOf(key) < 0) return;
+        history.replace("/performers/" + performer.id + "/" + key);
+      },
+      [defaultTabKey, tabKey, history, performer.id]
+    );
+    useEffect(() => {
+      if (!tabKey) setTabKey(defaultTabKey);
+    }, [setTabKey, defaultTabKey, tabKey]);
+    useEffect(() => {
+      const mt = mousetrap();
+      if (!mt) return void 0;
+      mt.bind("c", () => setTabKey("scenes"));
+      mt.bind("g", () => setTabKey("galleries"));
+      mt.bind("m", () => setTabKey("groups"));
+      return () => {
+        try {
+          mt.unbind("c");
+          mt.unbind("g");
+          mt.unbind("m");
+        } catch (e) {
+        }
+      };
+    }, [setTabKey]);
+    const Tabs = bootstrap && bootstrap.Tabs;
+    const Tab = bootstrap && bootstrap.Tab;
+    const panels = [
+      { key: "scenes", component: "PerformerScenesPanel", messageID: "scenes", count: performer.scene_count || 0 },
+      { key: "galleries", component: "PerformerGalleriesPanel", messageID: "galleries", count: performer.gallery_count || 0 },
+      { key: "images", component: "PerformerImagesPanel", messageID: "images", count: performer.image_count || 0 },
+      { key: "groups", component: "PerformerGroupsPanel", messageID: "groups", count: performer.group_count || 0 },
+      { key: "appearswith", component: "PerformerAppearsWithPanel", messageID: "appears_with", count: performer.performer_count || 0 }
+    ];
+    if (!Tabs || !Tab) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tabs detail-body" }, /* @__PURE__ */ R.createElement("div", { className: "performer-body" }, /* @__PURE__ */ R.createElement("div", { className: "performer-tabs" }, /* @__PURE__ */ R.createElement(
+      Tabs,
+      {
+        id: "performer-tabs",
+        mountOnEnter: true,
+        unmountOnExit: true,
+        activeKey: tabKey,
+        onSelect: setTabKey
+      },
+      panels.map((p) => {
+        const Panel = stashComponent(p.component);
+        return /* @__PURE__ */ R.createElement(
+          Tab,
+          {
+            key: p.key,
+            eventKey: p.key,
+            title: TabTitleCounter ? /* @__PURE__ */ R.createElement(
+              TabTitleCounter,
+              {
+                messageID: p.messageID,
+                count: p.count,
+                abbreviateCounter
+              }
+            ) : p.messageID
+          },
+          Panel ? /* @__PURE__ */ R.createElement(Panel, { active: tabKey === p.key, performer }) : null
+        );
+      })
+    ))));
+  };
   const BADGE_SELECTOR = "#hon-battle-rank-badge, .hon-battle-rank-badge";
   const BADGE_TITLE = /battle\s+rank\s+#\s*(\d+)\s*of\s*([\d,]+)/i;
   function readBadge() {
@@ -617,7 +713,7 @@
       }
     ));
   };
-  const PerformerView = ({ performer, onEdit, onHandOver }) => {
+  const PerformerView = ({ performer, tabKey, onEdit, onHandOver }) => {
     useEffect(() => {
       const was = document.title;
       document.title = performer.name;
@@ -649,7 +745,7 @@
       ),
       /* @__PURE__ */ R.createElement(DetailsRow, { details: performer.details }),
       /* @__PURE__ */ R.createElement(TagRow, { performer })
-    ));
+    ), /* @__PURE__ */ R.createElement(PerformerTabs, { performer, tabKey }));
   };
   function register() {
     const api = pluginApi();

@@ -302,3 +302,71 @@ not.
 
 Screenshots: `shots/p2-record-265-1600-dark.png`,
 `shots/p2-record-1024-1600-dark.png`.
+
+---
+
+## Phase 3: the tabs
+
+**What shipped.** The tab strip and all five panels, composed from
+`PluginApi.components`: `PerformerScenesPanel`, `PerformerGalleriesPanel`,
+`PerformerImagesPanel`, `PerformerGroupsPanel`,
+`PerformerAppearsWithPanel`, with `TabTitleCounter` in each title and
+react-bootstrap's `Tabs`/`Tab` from `PluginApi.libraries.Bootstrap`,
+`mountOnEnter unmountOnExit` as Stash sets them. Nothing about the lists
+is reimplemented, so the filter toolbar, the saved per-view filter state,
+selection, bulk edit, pagination and the URL query string all keep
+working, and a third party's patch on any panel still fires.
+
+Rebuilt, because it is not exported: the 25 lines of `useTabKey`. The URL
+contract `/performers/:id/:tab?` survives, `history.replace` is used (not
+push, so tabs do not fill the back stack), and the default tab is the
+first of scenes / galleries / images / groups with a non-zero count. The
+three tab keybinds `c`, `g` and `m` are bound here; `e` and `f` belong to
+the page.
+
+**Three wrapper divs, and why they are not superstition.** The strip is
+wrapped in Stash's own `detail-body > performer-body > performer-tabs`
+chain. Measured without them, the strip loses `justify-content: center`
+and its 2px bottom rule: Stash's own stylesheet and four of the theme's
+files style the strip through those landmarks and through the theme's
+`:is(.performer-tabs, .studio-tabs, ...)` group, and the tag-editor plugin
+keys its injected pane on `.performer-tabs` too. Three nodes is cheaper
+than a private copy of everyone else's rules that would then have to be
+kept in step. `detail-body` arrives carrying 15px of side margin from
+Bootstrap, which the sheet takes back with a shorthand rather than a
+longhand, or the sides survive and the strip sits 15px in from the band.
+
+**Measured, 1600x1000, dark, patched against owned.**
+
+| Landmark | 265 delta | 1024 delta |
+|---|---|---|
+| tab strip x / w / h | 0 / 0 / 0 | 0 / 0 / 0 |
+| tab pane x / w / h | 0 / 0 / 0 | 0 / 0 / 0 |
+| tab strip y | -48.6 | -13.5 |
+
+The y is the band's height difference and nothing else: the tag chips add
+height, and the 9rem the patched page reserves below the plate is gone
+(see below). Zero console errors, no horizontal overflow, 621 nodes under
+the page against 628 on 265 and 3,338 against 3,717 on 1024 (the panel's
+own content is most of both figures).
+
+**The overhang is gone, deliberately.** The patched band reserves
+`margin-bottom: 9rem` because its card hangs past the plate's foot, and
+whether it hangs at all is a measured comparison of two sibling heights
+that refract.js has to make in JS and publish as `refract-ph-hang`, since
+CSS cannot compare siblings. In a grid the card and the head are items in
+one container and the band is simply as tall as the taller of them, so
+there is nothing to measure and nothing to reserve. The card's insets come
+out at 46px above and 42.4px below on 265, which reads as deliberate. What
+replaces the 9rem is a 2.5rem section break between the record and the
+lists. The map predicted exactly this ("or dissolve with a grid").
+
+**Reachability re-checked after the tabs landed.** Clicking **More
+actions** hands the page back in view mode and Stash's own row appears
+carrying Edit, Auto tag, **Merge...**, **Submit to Stash-Box** and Delete,
+with `.detail-header.edit` absent (so it is view mode, not edit) and the
+body class dropped. Clicking **Edit** still reaches Stash's form with its
+30 inputs and the theme's existing edit restyle applied. Zero console
+errors on both paths.
+
+Screenshot: `shots/p3-tabs-265-1600-dark.png`.

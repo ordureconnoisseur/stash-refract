@@ -3,6 +3,7 @@ import { ActionBar } from "./ActionBar";
 import { Band } from "./Band";
 import { ExtensionSlot } from "./ExtensionSlot";
 import { DetailsRow, ReadoutGrid, TagRow } from "./Readout";
+import { PerformerTabs } from "./PerformerTabs";
 import { QualityGroup, StandingRow } from "./StandingRow";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { announceOnce, haveComponents, mousetrap } from "../plugin-api";
@@ -127,7 +128,7 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
    and this id, not on Stash's inner class names. */
 const PerformerView: React.FC<
     PerformerPageProps & { onEdit: () => void; onHandOver: () => void }
-> = ({ performer, onEdit, onHandOver }) => {
+> = ({ performer, tabKey, onEdit, onHandOver }) => {
     useEffect(() => {
         const was = document.title;
         document.title = performer.name;
@@ -157,6 +158,7 @@ const PerformerView: React.FC<
                 <DetailsRow details={performer.details} />
                 <TagRow performer={performer} />
             </Band>
+            <PerformerTabs performer={performer} tabKey={tabKey} />
         </div>
     );
 };
