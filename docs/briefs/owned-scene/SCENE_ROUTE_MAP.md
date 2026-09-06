@@ -297,6 +297,10 @@ Four differences on this route, all of which the panel has to survive:
    `.st-tier-value`, `data-tier`, `data-rated`) so the theme's tier
    styling applies unchanged.
 5. **Body class `refract-owned-scene`** while mounted.
+5a. **`h3.scene-header` is rendered**, visually hidden and aria-hidden,
+   carrying the scene's title (or its file name). Plugins that read the
+   heading for a link or a label (Ascension's See All does) keep working.
+   Added by the scene-fixes lane after round 1.
 6. **Not called**: `SceneDetailPanel` (there is no patch point for it
    anyway). A plugin that patched it could not have, on Stash's page
    either.
