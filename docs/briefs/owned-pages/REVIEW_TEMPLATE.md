@@ -77,3 +77,21 @@ file you add). Structure:
 
 No em dashes, no emojis, no Claude attribution. Final message: the verdict
 and the ranked findings.
+
+## Round 2 and later
+
+You are reviewing a build the fix lanes have already been through once.
+Read the previous round's `REVIEW.md` for your surface and the fix lane's
+`BUILD_LOG.md` (named in your prompt) before the rig is up. Then:
+
+1. **Re-verify every previous finding** on the deployed build, by the
+   review's own steps and numbers, and say for each one closed, still open,
+   or regressed elsewhere. A fix lane's own measurement is a claim until a
+   reviewer who did not write it reads the same number.
+2. **The full click-through again**, not a spot check: a fix that moved a
+   control moved the tab order, the hit layer and the hover states with it.
+3. **The open ledger** (`docs/briefs/owned-pages/LEDGER.md`): confirm each
+   row that names your surface is still true, and add anything you find
+   that belongs there rather than in a fix.
+
+Report format is unchanged. Rank re-opened findings first.
