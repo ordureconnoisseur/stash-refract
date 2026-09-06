@@ -34,19 +34,56 @@ import type { SlimTag } from "./types";
    `6d3b135` fixed both with a documented fallback of eight and a
    bidirectional correction loop.
 
-   Here the question is asked once, in a layout effect, because this
-   component IS the render: there is nothing to wait for and no signature
-   to compare. The measure pass lays every chip out, reads the row each
-   one landed on, and commits the count before the browser paints. The
-   fallback of eight survives for the case that has no geometry at all, a
-   tab that has never been shown, and the answer is re-taken when the
-   pane resizes and at no other time.
+   Here the question is asked in a layout effect, because this component
+   IS the render: there is nothing to wait for. The measure pass lays
+   every chip out, reads the row each one landed on, and commits the
+   count before the browser paints.
+
+   It is asked AGAIN whenever any of its inputs move, and that took two
+   goes. The first draft attached a ResizeObserver to the scrollport in a
+   passive effect with an empty dependency list. Measured with the
+   constructor instrumented, that effect ran exactly once, 2,461ms in,
+   found the row but NOT a scrollport, and returned without observing
+   anything: `.tab-content` is not yet a bounded, scrolling box at the
+   moment React flushes the first commit's passive effects, and an empty
+   dependency list never asks again. So the fold was taken once and never
+   re-taken, and opening the star rating from the tier chip, which takes
+   the scrollport from 666px to 397px, left 21 chips in place and pushed
+   the credit row 236px below the panel.
+
+   The regression lane's rule for the patched panel applies here: an
+   unmeasurable pane is not an answer, it is a reason to ask again, and
+   the correction has to work in both directions. So:
+
+   - the observer is attached from the MEASURE path, not from a one-shot
+     effect, so a scrollport that appears late is picked up;
+   - what is observed is every element the answer depends on, not just
+     the scrollport: the port's own box, and every sibling of the tag
+     section in the column. "Read more" does not resize the scrollport
+     at all, it grows a sibling above the row, which is why a port-only
+     observer would still have missed it;
+   - the answer is compared against a SIGNATURE of the four inputs, the
+     port width, the port height, the row's top inside the port and the
+     reserve below it, so an observer fire that changes nothing costs
+     one rect read;
+   - none of those four inputs moves when the fold moves, so the loop
+     cannot feed itself: changing the chip count changes the row's
+     height, and the row's height is not an input;
+   - an unmeasurable pane places the documented fallback of eight,
+     records NO signature, and schedules another ask on the next frame,
+     up to a bounded number of tries.
 */
 
 /* Kept from refract.js so the two panels fold identically. */
 const LEAD_FALLBACK = 8;
 const MIN_ROWS = 2;
 const TAIL_RESERVE = 32;
+
+/* How many frames to keep asking while the pane reports no geometry.
+   Measured: the pane became measurable on the first retry on every cold
+   load of 103836 and 32880, and the ceiling is only here so a tab that
+   is never shown stops asking. */
+const UNMEASURABLE_RETRIES = 40;
 
 /* Advanced Rating stores its criteria as tags with a marker prefix. They
    are its readouts, not this scene's subject matter, so they are lifted
@@ -83,30 +120,34 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
     const [expanded, setExpanded] = useState(false);
     const rowRef = useRef<HTMLDivElement | null>(null);
     const measuredFor = useRef<string>("");
+    /* The geometry the last answer was given for. Empty means no answer
+       has been recorded, which is what an unmeasurable pane leaves. */
+    const geometryFor = useRef<string>("");
+    const observerRef = useRef<ResizeObserver | null>(null);
+    const observedRef = useRef<Element[]>([]);
+    const retriesRef = useRef<number>(0);
+    const rafRef = useRef<number>(0);
 
     const signature = useMemo(() => sorted.map((t) => t.id).join(","), [sorted]);
 
-    /* A new tag set or a new reserve invalidates the answer. */
+    /* A new tag set invalidates the answer. */
     useEffect(() => {
         if (measuredFor.current !== signature) setLeadCount(null);
     }, [signature]);
 
-    /* And so does a resize of the surface the answer was measured in. */
-    useEffect(() => {
-        const row = rowRef.current;
-        if (!row || typeof ResizeObserver === "undefined") return undefined;
-        const port = scrollPortOf(row);
-        if (!port) return undefined;
-        let last = port.clientWidth + "x" + port.clientHeight;
-        const ro = new ResizeObserver(() => {
-            const now = port.clientWidth + "x" + port.clientHeight;
-            if (now === last) return;
-            last = now;
-            measuredFor.current = "";
-            setLeadCount(null);
-        });
-        ro.observe(port);
-        return () => ro.disconnect();
+    /* Nothing may outlive the component. */
+    useEffect(
+        () => () => {
+            if (observerRef.current) observerRef.current.disconnect();
+            if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+        },
+        []
+    );
+
+    const reask = useCallback(() => {
+        measuredFor.current = "";
+        geometryFor.current = "";
+        setLeadCount(null);
     }, []);
 
     useLayoutEffect(() => {
@@ -123,6 +164,16 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
         }
 
         const port = scrollPortOf(row);
+        /* Attached here rather than in a one-shot effect: at the moment
+           React flushes the first commit's passive effects there is no
+           scrollport to find, and an effect with an empty dependency
+           list never looks again. */
+        attachObservers(row, port, observerRef, observedRef, () => {
+            const now = geometrySignature(row, scrollPortOf(row));
+            if (!now || now === geometryFor.current) return;
+            reask();
+        });
+
         const rowTop = row.getBoundingClientRect().top;
         const portBottom = port ? port.getBoundingClientRect().bottom : 0;
         /* Everything the panel still has to draw below this row, measured
@@ -136,14 +187,24 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
 
         const first = chips[0].getBoundingClientRect();
         const chipHeight = first.height;
-        if (!port || !chipHeight || available <= 0) {
+        if (!port || !port.clientHeight || !chipHeight || available <= 0) {
             /* No geometry to work from: the tab has never been shown, or
                the panel is not laid out. Eight is the documented
-               fallback, and the answer is re-taken the moment the pane
-               reports a size. */
+               fallback, and NO signature is recorded, so this is a
+               placement rather than an answer. Ask again on the next
+               frame; the observers alone are not enough, because a pane
+               that is not yet a scrollport has nothing to observe. */
             setLeadCount(Math.min(LEAD_FALLBACK, chips.length));
+            if (retriesRef.current < UNMEASURABLE_RETRIES) {
+                retriesRef.current += 1;
+                rafRef.current = window.requestAnimationFrame(() => {
+                    rafRef.current = 0;
+                    reask();
+                });
+            }
             return;
         }
+        retriesRef.current = 0;
 
         /* Row gap, read rather than assumed: the sheet owns it and a
            constant here would go stale the first time it moved. */
@@ -176,8 +237,9 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
         }
 
         measuredFor.current = signature;
+        geometryFor.current = geometrySignature(row, port) || "";
         setLeadCount(Math.max(1, fit));
-    }, [leadCount, signature]);
+    }, [leadCount, signature, reask]);
 
     const toggle = useCallback(() => setExpanded((e) => !e), []);
 
@@ -256,6 +318,71 @@ function reservedBelow(row: HTMLElement): number {
         node = node.nextElementSibling as HTMLElement | null;
     }
     return total;
+}
+
+/*
+   The four numbers the answer depends on, as one string.
+
+   Port width and height, the row's top inside the port, and the reserve
+   below it. None of them moves when the fold moves, which is what makes
+   an observer that re-asks on a change loop-free: the fold changes the
+   ROW's height, and the row's height is not in here.
+*/
+function geometrySignature(row: HTMLElement, port: HTMLElement | null): string {
+    if (!port || !port.clientHeight) return "";
+    const rowTop = Math.round(
+        row.getBoundingClientRect().top - port.getBoundingClientRect().top
+    );
+    return (
+        port.clientWidth +
+        "x" +
+        port.clientHeight +
+        "@" +
+        rowTop +
+        "+" +
+        Math.round(reservedBelow(row))
+    );
+}
+
+/*
+   Observe everything the answer depends on.
+
+   The scrollport, because the star rating and a width change resize it;
+   and every sibling of the tag section in the column, because "Read
+   more" does not touch the scrollport at all, it grows the description
+   above the row. Re-attached from the measure path, so a scrollport that
+   only becomes one later is picked up, and idempotent: the same set of
+   elements re-observed is a no-op.
+*/
+function attachObservers(
+    row: HTMLElement,
+    port: HTMLElement | null,
+    observerRef: React.MutableRefObject<ResizeObserver | null>,
+    observedRef: React.MutableRefObject<Element[]>,
+    onChange: () => void
+): void {
+    if (typeof ResizeObserver === "undefined") return;
+    const section = row.parentElement;
+    const column = section && section.parentElement;
+    const want: Element[] = [];
+    if (port) want.push(port);
+    if (column) {
+        for (const child of Array.prototype.slice.call(
+            column.children
+        ) as Element[]) {
+            if (child !== section) want.push(child);
+        }
+    }
+    if (!want.length) return;
+    const same =
+        observedRef.current.length === want.length &&
+        want.every((el, i) => observedRef.current[i] === el);
+    if (same && observerRef.current) return;
+    if (observerRef.current) observerRef.current.disconnect();
+    const ro = new ResizeObserver(onChange);
+    for (const el of want) ro.observe(el);
+    observerRef.current = ro;
+    observedRef.current = want;
 }
 
 /* The nearest ancestor that actually scrolls. The panel's scrollport is

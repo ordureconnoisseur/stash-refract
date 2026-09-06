@@ -849,6 +849,7 @@
   const LEAD_FALLBACK = 8;
   const MIN_ROWS = 2;
   const TAIL_RESERVE = 32;
+  const UNMEASURABLE_RETRIES = 40;
   const CRITERION_RE = /^\s*(?:\[|\()?\s*(?:adv|rating|crit)[\s:_-]/i;
   const TagRow = ({ tags }) => {
     const TagLink = stashComponent("TagLink");
@@ -870,25 +871,26 @@
     const [expanded, setExpanded] = useState(false);
     const rowRef = useRef(null);
     const measuredFor = useRef("");
+    const geometryFor = useRef("");
+    const observerRef = useRef(null);
+    const observedRef = useRef([]);
+    const retriesRef = useRef(0);
+    const rafRef = useRef(0);
     const signature = useMemo(() => sorted.map((t) => t.id).join(","), [sorted]);
     useEffect(() => {
       if (measuredFor.current !== signature) setLeadCount(null);
     }, [signature]);
-    useEffect(() => {
-      const row = rowRef.current;
-      if (!row || typeof ResizeObserver === "undefined") return void 0;
-      const port = scrollPortOf(row);
-      if (!port) return void 0;
-      let last = port.clientWidth + "x" + port.clientHeight;
-      const ro = new ResizeObserver(() => {
-        const now = port.clientWidth + "x" + port.clientHeight;
-        if (now === last) return;
-        last = now;
-        measuredFor.current = "";
-        setLeadCount(null);
-      });
-      ro.observe(port);
-      return () => ro.disconnect();
+    useEffect(
+      () => () => {
+        if (observerRef.current) observerRef.current.disconnect();
+        if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+      },
+      []
+    );
+    const reask = useCallback(() => {
+      measuredFor.current = "";
+      geometryFor.current = "";
+      setLeadCount(null);
     }, []);
     useLayoutEffect(() => {
       if (leadCount !== null) return;
@@ -903,15 +905,28 @@
         return;
       }
       const port = scrollPortOf(row);
+      attachObservers(row, port, observerRef, observedRef, () => {
+        const now = geometrySignature(row, scrollPortOf(row));
+        if (!now || now === geometryFor.current) return;
+        reask();
+      });
       const rowTop = row.getBoundingClientRect().top;
       const portBottom = port ? port.getBoundingClientRect().bottom : 0;
       const available = portBottom - rowTop - reservedBelow(row) - TAIL_RESERVE;
       const first = chips[0].getBoundingClientRect();
       const chipHeight = first.height;
-      if (!port || !chipHeight || available <= 0) {
+      if (!port || !port.clientHeight || !chipHeight || available <= 0) {
         setLeadCount(Math.min(LEAD_FALLBACK, chips.length));
+        if (retriesRef.current < UNMEASURABLE_RETRIES) {
+          retriesRef.current += 1;
+          rafRef.current = window.requestAnimationFrame(() => {
+            rafRef.current = 0;
+            reask();
+          });
+        }
         return;
       }
+      retriesRef.current = 0;
       const styles = window.getComputedStyle(row);
       const gap = parseFloat(styles.rowGap || "0") || 0;
       const rows = Math.max(
@@ -935,8 +950,9 @@
         else break;
       }
       measuredFor.current = signature;
+      geometryFor.current = geometrySignature(row, port) || "";
       setLeadCount(Math.max(1, fit));
-    }, [leadCount, signature]);
+    }, [leadCount, signature, reask]);
     const toggle = useCallback(() => setExpanded((e) => !e), []);
     if (!sorted.length) return null;
     const lead = leadCount === null ? sorted : sorted.slice(0, leadCount);
@@ -964,6 +980,35 @@
       node = node.nextElementSibling;
     }
     return total;
+  }
+  function geometrySignature(row, port) {
+    if (!port || !port.clientHeight) return "";
+    const rowTop = Math.round(
+      row.getBoundingClientRect().top - port.getBoundingClientRect().top
+    );
+    return port.clientWidth + "x" + port.clientHeight + "@" + rowTop + "+" + Math.round(reservedBelow(row));
+  }
+  function attachObservers(row, port, observerRef, observedRef, onChange) {
+    if (typeof ResizeObserver === "undefined") return;
+    const section = row.parentElement;
+    const column = section && section.parentElement;
+    const want = [];
+    if (port) want.push(port);
+    if (column) {
+      for (const child of Array.prototype.slice.call(
+        column.children
+      )) {
+        if (child !== section) want.push(child);
+      }
+    }
+    if (!want.length) return;
+    const same = observedRef.current.length === want.length && want.every((el, i) => observedRef.current[i] === el);
+    if (same && observerRef.current) return;
+    if (observerRef.current) observerRef.current.disconnect();
+    const ro = new ResizeObserver(onChange);
+    for (const el of want) ro.observe(el);
+    observerRef.current = ro;
+    observedRef.current = want;
   }
   function scrollPortOf(el) {
     let node = el.parentElement;
