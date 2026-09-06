@@ -3819,7 +3819,27 @@
            the menu says Measurements because "Stats" inside a list of stats
            says nothing. */
         { key: "measure", label: "Stats",   menu: "Measurements", icon: "TAPE" },
-        { key: "weight",  label: "Weight",  icon: "WEIGHT" }
+        { key: "weight",  label: "Weight",  icon: "WEIGHT" },
+        /* The four counts Stash puts on its own performer card and
+           Refract's card had no room for. initPerformerCards hides the
+           whole `.card-popovers` row, because Refract redraws two of its
+           six buttons as pills; the other four - images, galleries,
+           groups and the tag count - had no pill to be redrawn as and no
+           switch, so they simply went. Found in the 2026-09-06 hidden
+           sweep: 817 of 1,262 performers in the test library carry tags,
+           126 carry images and 104 carry galleries, so this was most
+           cards, not an edge.
+
+           They ship OFF, like the Ascended score, and for the same
+           reason: eight pills on a 235px card is not a card. What the
+           rule asks for is that a thing Stash shows is reachable, and a
+           slot in the strip is where a performer-card stat is reachable
+           from (P8). Read off the hidden row on a grid card and out of
+           the record on the page card. */
+        { key: "images",    label: "Images",    icon: "IMAGES",    dom: true, pop: "image-count" },
+        { key: "galleries", label: "Galleries", icon: "GALLERIES", dom: true, pop: "gallery-count" },
+        { key: "groups",    label: "Groups",    icon: "GROUPS",    dom: true, pop: "group-count" },
+        { key: "tags",      label: "Tags",      icon: "TAGS",      dom: true, pop: "tag-count" }
     ];
     var FRONT_PILLS_DEFAULT = ["rating", "age", "o", "scenes"];
     function frontStatDef(key) {
@@ -3844,8 +3864,17 @@
     function frontPillClass(key) {
         return key === "o" ? "stash-perf-ocount" : ("stash-perf-" + key);
     }
+    /* The four count glyphs come from the dock's set rather than from
+       four new drawings, so the pill wears the same mark the navigation
+       and the card popovers already use for that noun (6.12: one family,
+       and the same object gets the same glyph wherever it appears). */
     function frontStatIcon(name) {
-        return name === "CAKE" ? CAKE_SVG : backStatIcon(name);
+        if (name === "CAKE") { return CAKE_SVG; }
+        if (name === "IMAGES") { return MOBILE_NAV_ICONS.images; }
+        if (name === "GALLERIES") { return MOBILE_NAV_ICONS.galleries; }
+        if (name === "GROUPS") { return MOBILE_NAV_ICONS.movies; }
+        if (name === "TAGS") { return MOBILE_NAV_ICONS.tags; }
+        return backStatIcon(name);
     }
     function backStatIcon(name) {
         return name === "STAR" ? STAR_SVG
@@ -9449,9 +9478,32 @@
        career, measurements, weight). The grid card batches one request
        for a whole screen of cards; this card is one performer, so they
        ride along with the rest of its record. */
-    var REFRACT_PH_CARD_QUERY =
-        "query($id: ID!) { findPerformer(id: $id) { rating100 o_counter scene_count" +
-        " birthdate gender country height_cm career_length measurements weight } }";
+    var REFRACT_PH_CARD_FIELDS =
+        "rating100 o_counter scene_count birthdate gender country" +
+        " height_cm career_length measurements weight" +
+        " image_count gallery_count tags { id }";
+    /* Performer.group_count is the 0.27 rename of movie_count, and a query
+       naming the wrong one is rejected WHOLE rather than partially, which
+       would leave this card blank on 0.26 instead of merely missing one
+       pill. Same two-answer pattern as the settings preview: ask with
+       group_count, and on a groups error ask again with movie_count and
+       remember which one this server speaks. */
+    function refractPhCardQuery(field) {
+        return "query($id: ID!) { findPerformer(id: $id) { " +
+            REFRACT_PH_CARD_FIELDS + " group_count: " + field + " } }";
+    }
+    var refractPhGroupField = "group_count";
+    function refractPhFetchCard(pid) {
+        return gqlWithVars(refractPhCardQuery(refractPhGroupField), { id: pid })
+            .then(function (r) {
+                if (r && r.errors && refractPhGroupField === "group_count" &&
+                        JSON.stringify(r.errors).indexOf("group_count") !== -1) {
+                    refractPhGroupField = "movie_count";
+                    return gqlWithVars(refractPhCardQuery(refractPhGroupField), { id: pid });
+                }
+                return r;
+            });
+    }
     /* No Ascension, no rank -- so Refract works one out from the rating
        instead, exactly rather than approximately: everyone rated higher,
        plus one, out of everyone rated at all. It is a different question
@@ -9643,7 +9695,14 @@
             height:  d.height_cm ? (d.height_cm + " cm") : null,
             career:  refractCareerLabel(d.career_length),
             measure: d.measurements || null,
-            weight:  d.weight ? (d.weight + " kg") : null
+            weight:  d.weight ? (d.weight + " kg") : null,
+            /* The four Stash draws on its own card and Refract's card had
+               no slot for. Same rule as the rest: a zero is an absence,
+               not a value. */
+            images:    d.image_count ? refractPhShort(d.image_count) : null,
+            galleries: d.gallery_count ? refractPhShort(d.gallery_count) : null,
+            groups:    d.group_count ? refractPhShort(d.group_count) : null,
+            tags:      (d.tags && d.tags.length) ? String(d.tags.length) : null
         };
         var sig = slots.join(",") + "|" + slots.map(function (k) {
             return vals[k] == null ? "" : vals[k];
@@ -9827,7 +9886,7 @@
         }
         if (cached) { return; }
         refractPhCardCache[pid] = { data: null, rank: null };
-        gqlWithVars(REFRACT_PH_CARD_QUERY, { id: pid }).then(function (res) {
+        refractPhFetchCard(pid).then(function (res) {
             var d = res && res.data && res.data.findPerformer;
             if (!d) { return; }
             refractPhCardCache[pid].data = d;
@@ -11926,6 +11985,41 @@
             var layoutCard = document.body.classList.contains("refract-perf-layout-card");
             var frontSlots = layoutCard ? frontPillsPref() : FRONT_PILLS_DEFAULT.slice();
             var built = { rating: rEl, age: ageSpan, o: oEl, scenes: scenesA };
+
+            /* The other four counts Stash draws in the same hidden row.
+               Built only when the slot list asks for one, because unlike
+               the four above they are not part of any default and a card
+               should not carry four more nodes to hide them again.
+
+               Each keeps Stash's own href where it has one, so the pill
+               is the same click-through the button was. The tag count is
+               a hover popover rather than a link in Stash, so its pill is
+               a plain readout: the popover is on the card's own tag
+               affordances and cannot be forwarded from a chip without
+               owning its state (P4). */
+            if (layoutCard && popovers) {
+                ["images", "galleries", "groups", "tags"].forEach(function (k) {
+                    if (frontSlots.indexOf(k) === -1) { return; }
+                    var def = frontStatDef(k);
+                    var src = popovers.querySelector("." + def.pop);
+                    var num = src ? src.querySelector("span") : null;
+                    var txt = num ? (num.textContent || "").trim() : "";
+                    var has = !!(txt && txt !== "0");
+                    var href = src ? src.getAttribute("href") : null;
+                    var el = document.createElement(href && has ? "a" : "span");
+                    el.className = frontPillClass(k) + (has ? "" : " stash-perf-empty");
+                    if (href && has) {
+                        el.href = href;
+                        el.addEventListener("click", stopProp);
+                    }
+                    el.innerHTML = frontStatIcon(def.icon) +
+                        '<span class="stash-perf-label">' + escapeHtml(def.label) + "</span>" +
+                        "<span>" + (has ? escapeHtml(txt) : "-") + "</span>";
+                    row.appendChild(el);
+                    built[k] = el;
+                    if (has) { anyStat = true; }
+                });
+            }
             var wantsQuery = [];
             if (layoutCard) {
                 Object.keys(built).forEach(function (k) {
