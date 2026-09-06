@@ -16128,7 +16128,13 @@
            wrong, even when every input still reads the same. */
         var wasSig = wrapper.__stFoldSig;
         var nowSig = stTagFoldSig(wrapper, leadRow, sorted) + "|" + stTagDataSig(sorted);
-        var scrolling = pane ? (pane.scrollHeight - pane.clientHeight > 1) : false;
+        /* An expanded list is SUPPOSED to overflow: the reader asked for
+           every tag and the pane scrolls to give them. Reading that as a
+           fold that is now too big would shrink the lead row under the
+           reader's hands, so the overflow trigger is ignored while the
+           disclosure is open. */
+        var scrolling = (pane && !wrapper.classList.contains("st-tags-expanded"))
+            ? (pane.scrollHeight - pane.clientHeight > 1) : false;
         if (wasSig && wasSig === nowSig && !scrolling) { return; }
 
         leadRow.textContent = "";
