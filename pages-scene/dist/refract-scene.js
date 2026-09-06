@@ -947,9 +947,9 @@
         setLeadCount(0);
         return;
       }
-      const port = scrollPortOf(row);
+      const port = scrollPortOf$1(row);
       attachObservers(row, port, observerRef, childrenRef, observedRef, () => {
-        const now = geometrySignature(row, scrollPortOf(row));
+        const now = geometrySignature(row, scrollPortOf$1(row));
         if (!now || now === geometryFor.current) return;
         reask();
       });
@@ -1058,7 +1058,7 @@
     observerRef.current = ro;
     observedRef.current = want;
   }
-  function scrollPortOf(el) {
+  function scrollPortOf$1(el) {
     let node = el.parentElement;
     while (node && node !== document.body) {
       const style = window.getComputedStyle(node);
@@ -1068,12 +1068,78 @@
     }
     return null;
   }
-  const DetailsPanel = ({ scene }) => {
+  const LOOSE_SLACK = 48;
+  const DetailsPanel = ({ scene, onEdit }) => {
     const CustomFields = stashComponent("CustomFields");
     const customFields = scene.custom_fields;
     const hasCustomFields = !!(customFields && Object.keys(customFields).length > 0);
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-sp-details" }, /* @__PURE__ */ R.createElement(Description, { details: scene.details }), /* @__PURE__ */ R.createElement(TagRow, { tags: scene.tags }), hasCustomFields && CustomFields ? /* @__PURE__ */ R.createElement("div", { className: "refract-sp-custom" }, /* @__PURE__ */ R.createElement(CustomFields, { values: customFields, fullWidth: true })) : null, /* @__PURE__ */ R.createElement(MetaStrip, { scene }), /* @__PURE__ */ R.createElement("div", { className: "refract-sp-credit-slot" }, /* @__PURE__ */ R.createElement(CreditRow, { performers: scene.performers, ageFromDate: scene.date })));
+    const columnRef = useRef(null);
+    const loose = usePinSlack(columnRef);
+    const bare = !scene.details && !scene.tags.length && !scene.performers.length && !hasCustomFields;
+    return /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "refract-sp-details" + (loose ? " is-loose" : ""),
+        ref: columnRef
+      },
+      bare ? /* @__PURE__ */ R.createElement("section", { className: "refract-sp-invite" }, /* @__PURE__ */ R.createElement("p", null, "This scene has no description, tags or performers yet."), /* @__PURE__ */ R.createElement("button", { type: "button", className: "refract-sp-more", onClick: onEdit }, "Edit")) : null,
+      /* @__PURE__ */ R.createElement(Description, { details: scene.details }),
+      /* @__PURE__ */ R.createElement(TagRow, { tags: scene.tags }),
+      hasCustomFields && CustomFields ? /* @__PURE__ */ R.createElement("div", { className: "refract-sp-custom" }, /* @__PURE__ */ R.createElement(CustomFields, { values: customFields, fullWidth: true })) : null,
+      /* @__PURE__ */ R.createElement(MetaStrip, { scene }),
+      /* @__PURE__ */ R.createElement("div", { className: "refract-sp-credit-slot" }, /* @__PURE__ */ R.createElement(CreditRow, { performers: scene.performers, ageFromDate: scene.date }))
+    );
   };
+  function usePinSlack(ref) {
+    const [loose, setLoose] = useState(false);
+    useLayoutEffect(() => {
+      const column = ref.current;
+      if (!column) return void 0;
+      const measure = () => {
+        const slot = column.querySelector(
+          ".refract-sp-credit-slot"
+        );
+        const port2 = scrollPortOf(column);
+        if (!slot || !port2 || !port2.clientHeight) return;
+        const gap = parseFloat(window.getComputedStyle(column).rowGap || "0") || 0;
+        const prev = slot.previousElementSibling;
+        const above = prev ? prev.getBoundingClientRect().bottom + gap : column.getBoundingClientRect().top;
+        const natural = above + slot.offsetHeight;
+        const slack = port2.getBoundingClientRect().bottom - natural;
+        setLoose(slack > LOOSE_SLACK);
+      };
+      measure();
+      if (typeof ResizeObserver === "undefined") return void 0;
+      const port = scrollPortOf(column);
+      const ro = new ResizeObserver(measure);
+      if (port) ro.observe(port);
+      ro.observe(column);
+      for (const child of Array.prototype.slice.call(
+        column.children
+      )) {
+        ro.observe(child);
+      }
+      let mo = null;
+      if (typeof MutationObserver !== "undefined") {
+        mo = new MutationObserver(measure);
+        mo.observe(column, { childList: true });
+      }
+      return () => {
+        ro.disconnect();
+        if (mo) mo.disconnect();
+      };
+    });
+    return loose;
+  }
+  function scrollPortOf(el) {
+    let node = el.parentElement;
+    while (node && node !== document.body) {
+      const oy = window.getComputedStyle(node).overflowY;
+      if ((oy === "auto" || oy === "scroll") && node.clientHeight > 0) return node;
+      node = node.parentElement;
+    }
+    return null;
+  }
   const Description = ({ details }) => {
     const [open, setOpen] = useState(false);
     const [clamped, setClamped] = useState(false);
@@ -1228,7 +1294,7 @@
       setActiveTabKey(k);
     };
     const tabs = /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(NavItem, null, /* @__PURE__ */ R.createElement(NavLink, { eventKey: TAB_DETAILS }, "Details")), hasQueue ? /* @__PURE__ */ R.createElement(NavItem, null, /* @__PURE__ */ R.createElement(NavLink, { eventKey: TAB_QUEUE }, "Queue")) : null, /* @__PURE__ */ R.createElement(NavItem, null, /* @__PURE__ */ R.createElement(NavLink, { eventKey: TAB_MARKERS }, "Markers")), hasGroups ? /* @__PURE__ */ R.createElement(NavItem, null, /* @__PURE__ */ R.createElement(NavLink, { eventKey: TAB_GROUP }, scene.groups.length === 1 ? "Group" : "Groups")) : null, hasGalleries ? /* @__PURE__ */ R.createElement(NavItem, null, /* @__PURE__ */ R.createElement(NavLink, { eventKey: TAB_GALLERIES }, scene.galleries.length === 1 ? "Gallery" : "Galleries")) : null, /* @__PURE__ */ R.createElement(NavItem, null, /* @__PURE__ */ R.createElement(NavLink, { eventKey: TAB_FILTER }, "Filters")), /* @__PURE__ */ R.createElement(NavItem, null, /* @__PURE__ */ R.createElement(NavLink, { eventKey: TAB_FILE_INFO }, "File Info", /* @__PURE__ */ R.createElement(CountBadge, { count: fileCount }))), /* @__PURE__ */ R.createElement(NavItem, null, /* @__PURE__ */ R.createElement(NavLink, { eventKey: TAB_HISTORY }, "History")), /* @__PURE__ */ R.createElement(NavItem, null, /* @__PURE__ */ R.createElement(NavLink, { eventKey: TAB_EDIT, onClick: onEdit }, "Edit")));
-    const panes = /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(TabPane, { eventKey: TAB_DETAILS }, /* @__PURE__ */ R.createElement(DetailsPanel, { scene })), hasQueue && QueueViewer ? /* @__PURE__ */ R.createElement(TabPane, { eventKey: TAB_QUEUE }, /* @__PURE__ */ R.createElement(
+    const panes = /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(TabPane, { eventKey: TAB_DETAILS }, /* @__PURE__ */ R.createElement(DetailsPanel, { scene, onEdit })), hasQueue && QueueViewer ? /* @__PURE__ */ R.createElement(TabPane, { eventKey: TAB_QUEUE }, /* @__PURE__ */ R.createElement(
       QueueViewer,
       {
         scenes: queueScenes,

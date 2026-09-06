@@ -233,7 +233,7 @@ export const SceneTabs: React.FC<SceneTabsProps> = (props) => {
     const panes = (
         <>
             <TabPane eventKey={TAB_DETAILS}>
-                <DetailsPanel scene={scene} />
+                <DetailsPanel scene={scene} onEdit={onEdit} />
             </TabPane>
             {hasQueue && QueueViewer ? (
                 <TabPane eventKey={TAB_QUEUE}>

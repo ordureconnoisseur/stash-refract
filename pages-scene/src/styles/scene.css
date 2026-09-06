@@ -168,6 +168,38 @@
     margin-top: auto;
 }
 
+/* The pin only holds while there is something to pin against. Measured
+   on 17783 it was opening 445px of empty panel between the record and
+   the credit row, and on a fully sparse scene 616px, with nothing to say
+   the lower island was a foot. Dropped, the content runs together and
+   the empty space is one contiguous run at the bottom, which reads as
+   "that is all there is" rather than as a layout fault (6.22 rule 1).
+   The condition is measured in the component, because no selector can
+   ask how much slack a flex column has. */
+.refract-sp .refract-sp-details.is-loose .refract-sp-credit-slot {
+    margin-top: 0;
+}
+
+/* The invitation, for a scene with no description, no tags, no
+   performers and no custom fields: 14,509 of them on this instance. One
+   line saying what would fill the tab and the action that does it, in
+   the panel's own quiet register rather than as a call to action (P3).
+   The action is named for the tab it opens, so the word the user reads
+   here is the word they land on (6.21). */
+.refract-sp .refract-sp-invite {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-sm);
+}
+
+.refract-sp .refract-sp-invite p {
+    color: rgba(var(--fg-rgb), 0.62);
+    font-size: var(--fs-md);
+    line-height: 1.55;
+    margin: 0;
+    max-width: 64ch;
+}
+
 /* Section labels. The count sits with the label rather than in the
    content, so a section says how much it holds before it is read. */
 .refract-sp .refract-sp-label {
