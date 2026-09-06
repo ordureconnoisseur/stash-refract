@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom";
-import { announceOnce, warnOnce } from "./plugin-api";
+import { announceOnce, stashComponent, warnOnce } from "./plugin-api";
 
 /*
    Where the owned studio page mounts, and why there are two answers.
@@ -141,8 +141,21 @@ export const PortalHost: React.FC<{
     const container = usePortalContainer(active);
     useBodyClass(bodyClass, active && !!container);
 
+    /* The one line for this door, said when the page is really through
+       it: the container is in the document, so the portal has somewhere
+       to render. It names the door rather than repeating the ownership
+       StudioRoute has already announced for the id, and it carries the
+       version fact, because that is the thing a reader wants next and it
+       used to arrive as a separate warning that contradicted this one. */
     useEffect(() => {
-        if (container) announceOnce("owns the studio page through StudioDetailsPanel");
+        if (!container) return;
+        announceOnce(
+            "mounted through StudioDetailsPanel" +
+                (stashComponent("StudioPage")
+                    ? ""
+                    : ", because StudioPage is not a patch point on this Stash " +
+                      "(needs newer than 0.31.1, stashapp/stash #6967)")
+        );
     }, [container]);
 
     if (!active || !container) return null;

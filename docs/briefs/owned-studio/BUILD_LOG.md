@@ -751,3 +751,61 @@ original; the disabled path is the one most likely to be forgotten.
   means two edit doors and two scope owners, and both differences are
   real rather than incidental: the one that owns the tabs owns the scope
   and needs a hand-over for edit; the one that does not owns neither.
+
+---
+
+## Polish, 2026-09-06: the console said two things and one was false (lane polish-1)
+
+On v0.31.1 with the switch on, the bundle printed both of these:
+
+```
+[refract-studio] StudioPage not patchable on this Stash (needs newer than
+  0.31.1, stashapp/stash #6967). The theme's patched studio page is in use.
+[refract-studio] owns the studio page through StudioDetailsPanel
+```
+
+The theme's patched studio page was not in use: the owned page had just
+mounted through the panel door. The warning was gated on `StudioPage`
+being absent, which on the running release is always, including every
+time the second door carried the page.
+
+There are two doors, so the warning belongs to the case where neither
+opened. It is now skipped when the development mount is on (that key is
+read from localStorage and is settled on the first render, so it cannot
+fire ahead of the capability poll and then be contradicted by it), and
+the door line names the door and carries the version fact that used to
+arrive as the contradicting warning.
+
+Measured on studio 464 at 1440, dark, the lane's own dev bundle, the
+write guard on and every preview key seeded explicitly.
+
+Switch on, panel door on, which is this Stash:
+
+```
+info  [refract-studio] owns /studios/464
+info  [refract-studio] mounted through StudioDetailsPanel, because
+      StudioPage is not a patch point on this Stash (needs newer than
+      0.31.1, stashapp/stash #6967)
+```
+
+`body.refract-owned-studio` present, no warning, no console error the
+page did not already have.
+
+Switch on, panel door off, which is neither door:
+
+```
+warn  [refract-studio] StudioPage is not a patch point on this Stash
+      (needs newer than 0.31.1, stashapp/stash #6967) and the
+      StudioDetailsPanel mount is off, so the theme's patched studio page
+      is in use.
+```
+
+`body.refract-owned-studio` absent, which is what that sentence claims.
+
+**A second warning appears in that run and is not from this build.** The
+lane's bundle is loaded beside the theme's deployed one, so with the
+panel door off the lane's host renders `next`, which is the theme's copy
+of this same host, which prints its old message. The old wording is not
+in this source or this dist any more (`grep "not patchable"` finds it
+only in the deployed theme), and one bundle ships, so the release prints
+one line.

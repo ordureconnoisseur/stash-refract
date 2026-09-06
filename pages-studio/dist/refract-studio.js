@@ -125,7 +125,10 @@
     const container = usePortalContainer(active);
     useBodyClass(bodyClass, active && !!container);
     useEffect(() => {
-      if (container) announceOnce("owns the studio page through StudioDetailsPanel");
+      if (!container) return;
+      announceOnce(
+        "mounted through StudioDetailsPanel" + (stashComponent("StudioPage") ? "" : ", because StudioPage is not a patch point on this Stash (needs newer than 0.31.1, stashapp/stash #6967)")
+      );
     }, [container]);
     if (!active || !container) return null;
     return D.createPortal(children, container);
@@ -972,11 +975,12 @@
     const openEdit = useCallback(openStashEdit, []);
     useEffect(() => {
       if (!ownStudioPageEnabled()) return;
+      if (dev) return;
       if (stashComponent("StudioPage")) return;
       warnOnce(
-        "StudioPage not patchable on this Stash (needs newer than 0.31.1, stashapp/stash #6967). The theme's patched studio page is in use."
+        "StudioPage is not a patch point on this Stash (needs newer than 0.31.1, stashapp/stash #6967) and the StudioDetailsPanel mount is off, so the theme's patched studio page is in use."
       );
-    }, []);
+    }, [dev]);
     const stash = /* @__PURE__ */ R.createElement(Next, { ...props });
     if (!dev || !owned) return stash;
     return /* @__PURE__ */ R.createElement(PortalHost, { active: true, bodyClass: OWNED_BODY_CLASS }, /* @__PURE__ */ R.createElement(
