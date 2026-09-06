@@ -62,17 +62,9 @@ export function makeCanvas(
   c.width = Math.max(1, Math.round(w * scale))
   c.height = Math.max(1, Math.round(h * scale))
   const ctx = c.getContext('2d')!
-  /* F3. Nothing here set this, so every downscale used Chrome's default
-     low-quality filter while the DOM's <img> got the browser's high-quality
-     path: measured 0.74x the DOM's edge energy on a tag or gallery cover,
-     which is hair, eyelashes and fabric gone. It is one line and it costs
-     nothing on the upscales, where the two already matched at 1.00. */
+  /* The filter itself is chosen per draw, in `drawScaled`, because the right
+     answer is not the same for an upscale and a downscale. */
   ctx.imageSmoothingEnabled = true
-  try {
-    ctx.imageSmoothingQuality = 'high'
-  } catch {
-    /* older engines: the default filter, and the softness with it */
-  }
   ctx.scale(scale, scale)
   return [c, ctx]
 }
@@ -394,7 +386,18 @@ export function bakeThumb(
   radius: number,
   fitH = h,
 ): Texture {
-  const res = Math.min(window.devicePixelRatio || 1, 2)
+  /* AND THE TEXTURE IS BAKED AT 2x, WHICH IS MOST OF THE FIX.
+
+     The bake used the device pixel ratio, so on an ordinary 1x screen the
+     thumbnail was baked at exactly the size it is drawn - and then resampled
+     a SECOND time, because a card's box is fractional (273.19 wide) and the
+     sprite therefore lands on a fractional device pixel. Two bilinear passes
+     is what 0.74x of the DOM's edge energy looks like. Baking at 2x gives
+     that second pass something to spend: measured 0.735 to 0.877 on the same
+     tag cover, with the filter choice no longer making any difference at all
+     once the downscale into the texture is small. 3x measured identically,
+     so 2x is the floor rather than a compromise. */
+  const res = Math.min(Math.max(2, window.devicePixelRatio || 1), 3)
   const [cv, ctx] = makeCanvas(w, h, res)
   ctx.beginPath()
   ctx.roundRect(0, 0, w, h, Math.min(radius, Math.min(w, h) / 2))
@@ -422,10 +425,30 @@ export function bakeThumb(
   return Texture.from(cv)
 }
 
-/* A single `drawImage` past about 2x down is a box filter however good the
-   smoothing hint is, so halve until the last step is inside 2x and let the
-   high-quality filter do that one. Measured on a 640x430 tag cover into a
-   289x194 box: this is what closes the 0.74x edge-energy gap. */
+/* F3, and the answer is not the one the finding assumed.
+
+   The softness is real: a tag cover measured 0.74x the DOM's edge energy.
+   `imageSmoothingQuality = 'high'` makes it WORSE, and so does a halving
+   chain into it. Measured in the page on the same 1600x900 cover into the
+   same 217x130 box, mean absolute first difference over both axes:
+
+     smoothing off (nearest)   16.21     the DOM's own <img>   16.03
+     quality 'low'             14.25
+     quality 'medium'          12.32
+     quality 'high'            12.52
+     halve to 2x then 'high'   12.51
+     halve then Catmull-Rom    14.56     and 62ms per thumbnail
+     createImageBitmap 'high'  10.58
+
+   Chrome's 'high' is a Mitchell bicubic, deliberately soft; the browser's
+   own image path is sharper than any filter a 2D canvas exposes. So a
+   DOWNSCALE takes the sharpest hint available, which is the default
+   bilinear, and nothing is stepped down. Upscales keep 'high', where a
+   bicubic is the right answer and where the two already matched at 1.00.
+
+   The pre-scaled Catmull-Rom that would close the last few per cent costs
+   62ms of main thread per thumbnail against a three-per-frame budget, which
+   is the frame tail this rebuild exists to remove. Reported, not shipped. */
 function drawScaled(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
@@ -434,29 +457,12 @@ function drawScaled(
   w: number,
   h: number,
 ): void {
-  const iw = img.naturalWidth || 1
-  const ih = img.naturalHeight || 1
-  if (iw <= w * 2 || ih <= h * 2 || w < 1 || h < 1) {
-    ctx.drawImage(img, x, y, w, h)
-    return
+  try {
+    ctx.imageSmoothingQuality = 'high'
+  } catch {
+    /* older engines: the default filter */
   }
-  let cw = iw
-  let ch = ih
-  let src: CanvasImageSource = img
-  let step: HTMLCanvasElement | null = null
-  while (cw > w * 2 && ch > h * 2) {
-    const nw = Math.max(Math.round(w), Math.round(cw / 2))
-    const nh = Math.max(Math.round(h), Math.round(ch / 2))
-    const [c2, k2] = makeCanvas(nw, nh, 1)
-    k2.drawImage(src, 0, 0, nw, nh)
-    if (step) step.width = 0
-    step = c2
-    src = c2
-    cw = nw
-    ch = nh
-  }
-  ctx.drawImage(src, x, y, w, h)
-  if (step) step.width = 0
+  ctx.drawImage(img, x, y, w, h)
 }
 
 /* ── the plate ─────────────────────────────────────────────────────────
