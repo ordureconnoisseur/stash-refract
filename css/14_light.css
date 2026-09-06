@@ -389,6 +389,33 @@ body.stash-liquid-glass.refract-light :is(.scene-tabs, .image-tabs) .st-tag-more
     color: var(--accent-ink) !important;
     text-decoration: underline !important;
 }
+/* The chosen tab's label, which is the same mistake once more and the
+   one a reviewer met first.
+
+   The house anatomy for an active tab and its segmented-control cousins
+   sets `color: var(--accent-bright)` (09_buttons.css, with 07's copy for
+   the strips outside that list). `--accent-bright` is a FILL shade, and
+   in light it is a fill shade on a near-white plate: measured from
+   rendered pixels on the studio page's chosen tab, with the modal colour
+   inside the tab's own box as the ground so the accent tint is included,
+   all eight presets fail the 4.5 reading floor and none of them reaches
+   3.5. Green 2.06, orange 2.50, yellow 2.61, pink 3.08, blue 3.25, red
+   3.27, purple 3.46. The label is the sole carrier of which tab you are
+   on, so it owes 4.5, not 3.
+
+   `--accent-ink` is this file's answer for accent as text and was
+   already carrying the panel's disclosures above for the same reason.
+   With it: 7.59 to 10.05 across the eight, worst case green. Dark is
+   untouched, which is 3.9 rule 4's shape for a failure in one mode.
+
+   Scoped to `.nav-tabs .nav-link.active`, so the settings sidebar's
+   `.nav-pills` and its own `#settings-container` strip keep their
+   treatment; those were not measured here and are not this rule's to
+   change. */
+body.stash-liquid-glass.refract-light .nav-tabs .nav-link.active {
+    color: var(--accent-ink) !important;
+}
+
 body.stash-liquid-glass.refract-light .scene-wall-item-text-container {
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(252, 252, 252, 0.92) 100%) !important;
     color: var(--text) !important;

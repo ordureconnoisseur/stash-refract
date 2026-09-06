@@ -273,3 +273,59 @@ off.
 to this tree's entity-pages lane. Both were edited on the instruction in
 this lane's brief, which named the two line numbers; the scene and
 performer strips are measured unchanged above for exactly that reason.
+
+---
+
+## F6. Light mode: the chosen tab's label
+
+The ink is `var(--accent-bright)`, from the house segmented anatomy in
+`09_buttons.css` and its copy in `07_scene_details.css` for the strips
+outside that list. `--accent-bright` is a fill shade, and in light it is
+a fill shade on a near-white plate. `14_light.css` already defines
+`--accent-ink` for exactly this and already carries the scene panel's two
+disclosures for exactly this reason; the tab label is the same mistake
+one surface along. One partner rule in light, dark untouched, which is
+3.9 rule 4's shape.
+
+**Measured from rendered pixels**, studio 464, 1600x1000, light pinned
+through the prescript so the mode is genuinely on and the accent pinned
+the same way. Ground: the modal colour inside the tab's OWN box, so the
+accent tint the glyphs sit on is included rather than the plate behind
+it; that is stricter than the review's parent-box ground and reads about
+0.3 lower. Ink: the element's computed colour composited over it.
+
+| Accent | before | after |
+|---|---|---|
+| green | 2.06 | 7.59 |
+| orange (default) | 2.50 | 7.94 |
+| yellow | 2.61 | 9.59 |
+| teal | 2.24 | 8.21 |
+| pink | 3.08 | 9.20 |
+| blue | 3.25 | 9.84 |
+| red | 3.27 | 9.47 |
+| purple | 3.46 | 10.05 |
+
+All eight failed the 4.5 reading floor before and none reached 3.5; all
+eight clear it after, worst case green at 7.59. The label is the sole
+carrier of which tab you are on, so 4.5 is its floor and not 3.
+
+Dark, same three presets, rule present and rule absent, identical to two
+decimal places: yellow 10.47, purple 6.64, green 9.47.
+
+**Verified in the theme's own sheet.** Stash serves every plugin
+stylesheet concatenated at one URL, so `14_light.css` is not addressable
+as a sheet; the rule was inserted at the end of the theme's sheet, which
+is after 14_light and before nothing that competes. The competitor scan
+run in the same expression lists every rule in that sheet setting `color`
+on a `.nav-link.active`: 07's, 09's, the settings sidebar's `.nav-pills`
+and the settings container's own strip. The first two lose to this one on
+specificity and order; the last two are out of this rule's scope by
+selector, which is deliberate and said in the comment.
+
+**Adjacent and NOT changed**, for the overseer rather than for this lane:
+the segmented controls that share 09's active anatomy
+(`.refract-list-sheet .refract-seg button.is-on`, `.refract-segmented-btn`,
+`.refract-cc-seg-btn`, `.refract-cc-kind-btn`) carry the same
+`--accent-bright` ink and so presumably the same light-mode failure. They
+were not measured here and changing an unmeasured surface is what 10.1
+forbids.
