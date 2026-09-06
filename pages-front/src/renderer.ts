@@ -151,6 +151,9 @@ export class RowRenderer {
   private destroyed = false
   /* Only a context we actually took is a context we give back. */
   private tookContext = false
+  /* And only a row that HELD one frees one when it goes; the budget's
+     retry needs to tell those two apart. */
+  private everTook = false
   thumbsDrawn = 0
 
   async init(
@@ -170,6 +173,17 @@ export class RowRenderer {
     readSceneRem()
     this.accent = readAccent()
     this.accentBright = readAccentBright()
+    /* THE COUNTER IS TAKEN BEFORE THE AWAIT, NOT AFTER IT. It used to be
+       incremented once `app.init` resolved, which is a whole event loop after
+       the row decided to draw, so every row on the page read an empty counter
+       and nine contexts were created on a cap of eight. The gate no longer
+       reads this at all (the budget is assigned in component.ts), so this is
+       a backstop rather than the mechanism, but a backstop that counts late
+       is not one. */
+    if (!contextsAvailable()) return false
+    liveContexts++
+    this.tookContext = true
+    this.everTook = true
     await this.app.init({
       width: Math.max(1, Math.round(viewW)),
       height: Math.max(1, Math.round(viewH)),
@@ -182,13 +196,17 @@ export class RowRenderer {
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
       preference: 'webgl',
+    }).catch((e: unknown) => {
+      liveContexts = Math.max(0, liveContexts - 1)
+      this.tookContext = false
+      throw e
     })
     if (this.destroyed) {
+      liveContexts = Math.max(0, liveContexts - 1)
+      this.tookContext = false
       this.app.destroy(true, { children: true, texture: true })
       return false
     }
-    liveContexts++
-    this.tookContext = true
     this.app.canvas.className = 'refract-front-canvas'
     parent.appendChild(this.app.canvas)
     this.app.stage.addChild(this.world)
@@ -270,6 +288,11 @@ export class RowRenderer {
   resizeView(w: number, h: number): void {
     if (this.destroyed) return
     this.app.renderer.resize(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)))
+  }
+
+  /** Whether this renderer ever held a WebGL context. */
+  heldContext(): boolean {
+    return this.everTook
   }
 
   setScrollX(x: number): void {

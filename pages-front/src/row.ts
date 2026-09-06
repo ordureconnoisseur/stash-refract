@@ -167,15 +167,23 @@ export class RowController {
     this.items = items
     this.measure()
     this.root.style.setProperty('--refract-front-h', this.stripHeight() + 'px')
-    const ok = await this.renderer.init(
-      this.list,
-      this.kind,
-      this.cardW,
-      this.cardH,
-      this.viewW,
-      this.stripHeight(),
-      this.cfg,
-    )
+    /* A rejected `app.init` is a row with no canvas, and a row with no canvas
+       has to say so rather than sit on the page as an empty strip; the caller
+       falls back on `false`. */
+    let ok = false
+    try {
+      ok = await this.renderer.init(
+        this.list,
+        this.kind,
+        this.cardW,
+        this.cardH,
+        this.viewW,
+        this.stripHeight(),
+        this.cfg,
+      )
+    } catch {
+      ok = false
+    }
     if (!ok || this.stopped) {
       if (!this.stopped) this.renderer.destroy()
       return false
@@ -290,6 +298,11 @@ export class RowController {
     this.renderer.rebake(this.cfg, this.cardW, this.cardH)
     this.lastDrawnOffset = Number.NaN
     return true
+  }
+
+  /** Whether this row ever held a WebGL context. */
+  heldContext(): boolean {
+    return this.renderer.heldContext()
   }
 
   observeVisibility(): void {

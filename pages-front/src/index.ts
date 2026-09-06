@@ -3,6 +3,8 @@ import type { FC, ReactElement } from 'react'
 import { componentReady, log, react, whenReady } from './pluginApi'
 import { frontPageEnabled, pageUnsupportedReason, readFrontConfig } from './settings'
 import {
+  budgetReport,
+  dropRow,
   loadContinueDefault,
   makeCarouselRow,
   makeOwnedFront,
@@ -130,12 +132,20 @@ export function register(): void {
     let nextGateId = 0
     ;(window as unknown as { __refractFrontGates?: () => unknown }).__refractFrontGates = () => ({
       config: readFrontConfig(),
+      /* The budget, per row, in DOCUMENT order: what each row wants, what it
+         was granted and whether its renderer failed. Without this the answer
+         to "why is there a Stash carousel at row 4" is a guess. */
+      budget: budgetReport(),
       rows: [...gates.entries()].map(([id, g]) => ({
         id,
+        url: g.props.url ?? null,
         /* what the last render decided, and what the gate says RIGHT NOW.
-           The two disagreeing is the tell that a re-render never happened. */
+           The two disagreeing is the tell that a re-render never happened.
+           Both are THIS row's own reason: the old read-out asked a global
+           "is there budget left" and so reported the same sentence for every
+           row on the page, including the ones that were drawing. */
         rendered: g.rendered,
-        live: rowGateReason(g.props),
+        live: rowGateReason(id, g.props),
       })),
     })
 
@@ -158,9 +168,9 @@ export function register(): void {
       propsRef.current = p.inner
       R.useEffect(() => {
         const mine = id.current
-        let seen = rowGateReason(propsRef.current)
+        let seen = rowGateReason(mine, propsRef.current)
         const t = window.setInterval(() => {
-          const now = rowGateReason(propsRef.current)
+          const now = rowGateReason(mine, propsRef.current)
           if (now !== seen) {
             seen = now
             log('row ' + mine + ': ' + (now ?? 'drawing on the canvas'))
@@ -170,12 +180,21 @@ export function register(): void {
         return () => {
           window.clearInterval(t)
           gates.delete(mine)
+          dropRow(mine)
         }
       }, [])
-      const reason = rowGateReason(p.inner)
+      /* A row whose renderer failed re-renders through this, so the failure
+         reaches the gate rather than leaving an empty strip on the page. */
+      const onFail = R.useRef<() => void>(() => {})
+      onFail.current = () => tick[1]((n) => n + 1)
+      const reason = rowGateReason(id.current, p.inner)
       gates.set(id.current, { props: p.inner, rendered: reason })
       if (reason) return R.createElement(NativeRow, p)
-      return R.createElement(CarouselRow, p.inner)
+      return R.createElement(CarouselRow, {
+        ...p.inner,
+        refractRowId: id.current,
+        refractOnFail: () => onFail.current(),
+      })
     }
 
     try {
