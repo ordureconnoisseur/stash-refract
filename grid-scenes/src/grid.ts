@@ -6,10 +6,9 @@ import {
   CHECK_SIZE,
   CHECK_X,
   CHECK_Y,
-  COUNT_PILL_H,
-  DUR_PILL_H,
   MAX_AVATARS,
   avatarSlotX,
+  oPillMetrics,
   plateGeometry,
   sceneTitle,
   stripExt,
@@ -376,16 +375,80 @@ export class GridController {
     hit.textContent = title
     host.appendChild(hit)
 
-    hit.addEventListener('pointerenter', () => {
-      handle.setHover(true)
+    /* A POINTER THAT IS OVER A CARD IS OVER THE CARD.
+
+       Hover used to be bound to the hit rect alone, and every control on this
+       card is a SIBLING of the hit rather than a child of it (a button inside
+       an anchor is invalid HTML and gives assistive technology two
+       interactive elements on one node), painted above it. So arriving on any
+       of them made it the topmost hit-test result, fired `pointerleave` on
+       the hit, and turned the whole card's hover off. Measured on the
+       deployed build: pointing at the 17.5px checkbox took its own drawn
+       circle back to the resting card to within a tenth of a grey level
+       (152.3 mean / 47.5 sd against 152.4 / 47.6 at rest), where Stash's own
+       control stays visible at 77.4 / 26.2 through the same move; and one
+       horizontal sweep across a card at the height of the circles and pills
+       broke the running preview twice, detaching the sprite, un-lifting the
+       card and restarting the whole 200ms delay each time. The user was
+       asked to click a target that vanishes on approach.
+
+       Binding enter and leave on the HOST is the union of the card's parts,
+       computed by the browser rather than kept in a Set: `pointerenter` fires
+       once when the pointer arrives anywhere in the host's subtree and
+       `pointerleave` only when it leaves that subtree entirely, so crossing
+       from the cover onto a performer circle fires neither. The host's own
+       `pointer-events: none` does not matter, because boundary events are
+       dispatched along the hit-test target's ANCESTOR chain. It also covers a
+       control a third-party plugin appended after the fact, which an explicit
+       Set of the parts we know about cannot: the Advanced Rating plugin's
+       favourite button is on all 45 cards of this page and is one of the
+       three controls the round-4 review measured this failing on.
+
+       The preview follows the POINTER only, which is why it is not in `sync`:
+       a keyboard-focused card lifts and shows its checkbox, as it did before,
+       and does not start playing. */
+    let pointerIn = false
+    let focusIn = false
+    /* THE TARGETS WALK THE SAME TRANSFORM THE PICTURE DOES. The canvas card
+       scales 1.04 about its centre on hover (HOVER_SCALE, plate.ts) and every
+       rect in this host was positioned once at mount, so without this the
+       drawn card overhangs its own hit rect by 5 to 6px on each side: the
+       pointer sits on visible card and outside the union, the card flickers
+       out of hover at its own edge, and a click near the rim lands on the
+       page. One class on the HOST scales the hit rect, the checkbox, the O
+       pill, every performer circle and any control a plugin appended, all
+       about the same origin, and it costs no layout because it is a
+       transform. `z-index` with it, because the DOM takes a hovered
+       `.scene-card` to 100 over its resting neighbours and a scaled card's
+       targets have to sit over theirs. A floating tier does not take the
+       scale, in the picture or here. */
+    const sync = (): void => {
+      const on = pointerIn || focusIn
+      handle.setHover(on)
+      host.classList.toggle('is-hovered', on && !handle.floats)
+    }
+    host.addEventListener('pointerenter', () => {
+      pointerIn = true
+      sync()
       this.preview.enter(i, s, handle, x, y, layout.cardW, layout.cardH)
     })
-    hit.addEventListener('pointerleave', () => {
-      handle.setHover(false)
+    host.addEventListener('pointerleave', () => {
+      pointerIn = false
+      sync()
       if (this.preview.index === i) this.preview.clear()
     })
-    hit.addEventListener('focus', () => handle.setHover(true))
-    hit.addEventListener('blur', () => handle.setHover(false))
+    /* `focusin` and `focusout` rather than the hit's own `focus` and `blur`,
+       for the same reason: tabbing to the checkbox or the O pill is the card
+       being focused. They bubble, so one pair on the host serves every
+       control, including one added later. */
+    host.addEventListener('focusin', () => {
+      focusIn = true
+      sync()
+    })
+    host.addEventListener('focusout', () => {
+      focusIn = false
+      sync()
+    })
     hit.addEventListener('click', (e) => {
       if (e.defaultPrevented) return
       /* Stash's own GridCard: while a selection is running, a click on the
@@ -474,9 +537,12 @@ export class GridController {
        technology two interactive elements claiming one node. */
     let o: HTMLButtonElement | null = null
     const count = this.oCount(s)
-    if (!this.cfg.hideOCount && count > 0) {
-      const g = plateGeometry(layout.cardW, layout.cardH, this.cfg)
-      const rect = this.oPillRect(s, g)
+    const rect = oPillMetrics(
+      { ...s, o_counter: count },
+      this.cfg,
+      plateGeometry(layout.cardW, layout.cardH, this.cfg),
+    )
+    if (rect) {
       o = document.createElement('button')
       o.type = 'button'
       o.className = 'refract-scenegrid-o'
@@ -499,6 +565,10 @@ export class GridController {
           this.repaint(i)
         })
       })
+      /* The pill's own hover state, which the theme gives `.stash-o-count`
+         and the canvas did not have: the card's hover is not the pill's. */
+      o.addEventListener('pointerenter', () => handle.setOHover(true))
+      o.addEventListener('pointerleave', () => handle.setOHover(false))
       host.appendChild(o)
     }
 
@@ -547,33 +617,6 @@ export class GridController {
     this.hits.insertBefore(host, ref)
   }
 
-  /* Where the O pill sits on the plate. Derived from the same numbers the
-     plate bake uses, so the hit target and the picture cannot drift. */
-  private oPillRect(
-    s: CardSubject,
-    g: ReturnType<typeof plateGeometry>,
-  ): { x: number; y: number; w: number; h: number } {
-    const cv = document.createElement('canvas')
-    const ctx = cv.getContext('2d')!
-    const rem = 0.72 * 14
-    ctx.font = '600 ' + rem + 'px "Albert Sans", system-ui, sans-serif'
-    const wOf = (text: string, icon: number): number =>
-      ctx.measureText(text).width + icon + 3.5 + 6.048 * 2 + 2
-    const oW = wOf(String(this.oCount(s)), 10.08 * 0.95)
-    const tags = s.tags?.length ?? 0
-    let after = 0
-    if (!this.cfg.hideTagCount && tags > 0) after += 7 + wOf(String(tags), 10.08 * 0.85)
-    const f = s.files && s.files.length ? s.files[0] : null
-    const dur = f?.duration ?? 0
-    if (!this.cfg.hideDuration && dur > 0) {
-      ctx.font = '600 ' + rem + 'px "Albert Sans", system-ui, sans-serif'
-      after += 7 + ctx.measureText(hhmmss(dur)).width + 5.544 * 2 + 2
-    }
-    const x = g.countsRight - after - oW
-    const y = g.countsBottom - DUR_PILL_H + (DUR_PILL_H - COUNT_PILL_H) / 2
-    return { x, y, w: oW, h: COUNT_PILL_H }
-  }
-
   /* One card's plate is stale (its O count changed). Drop that plate and let
      the pump bake a fresh one; nothing else on the card moves. */
   private repaint(index: number): void {
@@ -608,6 +651,35 @@ export class GridController {
       get canvasTop() { return self.canvasTop },
       get glowing() { return self.renderer.glowCount() },
       get coversDrawn() { return self.renderer.coversDrawn },
+      /* Which card the pointer is on, and whether its O pill has the pointer
+         within it. Both are unreadable from outside a canvas, and the round-4
+         review had to infer the first from pixels; a probe can now ask. */
+      get hoverIndex() {
+        for (const [i, lc] of self.live) if (lc.host.matches(':hover')) return i
+        return -1
+      },
+      get oHoverIndex() {
+        for (const [i, lc] of self.live) if (lc.o && lc.o.matches(':hover')) return i
+        return -1
+      },
+      /* What the RENDERER thinks, which is what decides the pixels. Kept
+         apart from the two above, which read the DOM's `:hover`, so a probe
+         can tell a hit-testing failure from a drawing one. */
+      get hoveredCards() {
+        const out: number[] = []
+        for (const [i, lc] of self.live) if (lc.handle.isHovered) out.push(i)
+        return out
+      },
+      get checksDrawn() {
+        const out: number[] = []
+        for (const [i, lc] of self.live) if (lc.handle.isCheckDrawn) out.push(i)
+        return out
+      },
+      get oPillsHovered() {
+        const out: number[] = []
+        for (const [i, lc] of self.live) if (lc.handle.isOPillHovered) out.push(i)
+        return out
+      },
       get preview() { return self.preview.state() },
     }
   }
@@ -629,16 +701,4 @@ export class GridController {
     this.canvasWrap.remove()
     this.hits.remove()
   }
-}
-
-function hhmmss(secondsInput: number): string {
-  let seconds = Math.trunc(Math.abs(secondsInput))
-  const s = seconds % 60
-  seconds = (seconds - s) / 60
-  const m = seconds % 60
-  seconds = (seconds - m) / 60
-  const h = seconds
-  const ss = String(s).padStart(2, '0')
-  if (h === 0) return String(m) + ':' + ss
-  return String(h) + ':' + String(m).padStart(2, '0') + ':' + ss
 }

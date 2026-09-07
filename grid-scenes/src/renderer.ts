@@ -8,12 +8,14 @@ import {
   CHECK_TEX_OFFSET,
   CHECK_X,
   CHECK_Y,
+  HOVER_SCALE,
   MAX_AVATARS,
   RADIUS,
   avatarSlotX,
   bakeAvatar,
   bakeBanner,
   bakeCheckbox,
+  bakeOPill,
   bakePlate,
   formatRating,
   bakeStudio,
@@ -21,8 +23,10 @@ import {
   bakeStudioText,
   isFavouriteSubject,
   meanLuminance,
+  oPillMetrics,
   plateGeometry,
   readRem,
+  O_PILL_PAD,
   type PlateSubject,
 } from './plate'
 import type { CardConfig } from './settings'
@@ -129,6 +133,9 @@ export class GridRenderer {
   private checkOn!: Texture
   private checkOff!: Texture
   private twinkleTex: Texture[] = []
+  /* The O pill's two faces, keyed on the count and which face. One texture
+     per distinct count rather than one per card. */
+  private oPillTexCache = new Map<string, Texture>()
   /* Whether a selection is running. 6.19: while one is, every card's
      checkbox is drawn, not only the hovered card's. */
 
@@ -468,6 +475,19 @@ export class GridRenderer {
     return this.sparkleTex
   }
 
+  /* The O pill's resting and hovered faces, baked on first use. Two per
+     distinct count, so a page whose scenes read 1 to 9 pays for eighteen
+     small textures and no more. */
+  oPillTex(text: string, hovered: boolean): Texture {
+    const key = text + (hovered ? '|h' : '|-')
+    let tex = this.oPillTexCache.get(key)
+    if (!tex) {
+      tex = bakeOPill(text, this.accent, hovered)
+      this.oPillTexCache.set(key, tex)
+    }
+    return tex
+  }
+
   /* Twelve rotations of the conic ring, baked on first use. Legendary and
      Perfect are the only tiers that carry one, so a library with none never
      pays for them. Rotating one sprite would be wrong: the CSS rotates the
@@ -559,6 +579,7 @@ export class GridRenderer {
       this.bannerTex,
       this.sheenSrc,
       this.tierFrame,
+      this.oPillTexCache,
     ]) {
       for (const t of m.values()) t.destroy(true)
       m.clear()
@@ -655,6 +676,11 @@ export class CardHandle {
   private banner: Sprite | null = null
   private ribbon: Sprite | null = null
   private check: Sprite
+  /* The O pill, its own sprite because it is the one piece of card furniture
+     with a hover state of its own. See oPillMetrics in plate.ts. */
+  private oPill: Sprite | null = null
+  private oPillText = ''
+  private oHovered = false
   private hearts: Container | null = null
   private heartParts: { sp: Sprite; size: number; peak: number; dur: number; delay: number }[] = []
   private acquired = new Set<string>()
@@ -755,6 +781,19 @@ export class CardHandle {
     this.plate = new Sprite()
     this.plate.visible = false
     this.container.addChild(this.plate)
+
+    /* The O pill, above the plate and below the studio logo, which is where
+       the plate itself drew it. Its texture carries its own glow, so the
+       sprite is the pill's box grown by O_PILL_PAD on every side. */
+    const om = oPillMetrics(p, r.cfg, plateGeometry(w, h, r.cfg))
+    if (om) {
+      const sp = new Sprite(r.oPillTex(om.text, false))
+      sp.position.set(om.x - O_PILL_PAD, om.y - O_PILL_PAD)
+      sp.setSize(om.w + O_PILL_PAD * 2, om.h + O_PILL_PAD * 2)
+      this.container.addChild(sp)
+      this.oPill = sp
+      this.oPillText = om.text
+    }
 
     /* The studio logo sits above the chin scrim, as it does in the DOM. In
        text mode the studio's NAME goes in front of the title instead, which
@@ -1093,9 +1132,51 @@ export class CardHandle {
       this.hoverRim.destroy()
       this.hoverRim = null
     }
-    if (!this.tier?.float) this.container.position.set(this.cx, this.cy + (on ? -2 : 0))
+    /* The DOM card SCALES on hover and does not move: see HOVER_SCALE in
+       plate.ts for the rule and the measurement. This used to be a two-pixel
+       lift, which no rule in the theme asks for. A floating tier keeps its
+       float, the way a running keyframe animation keeps its transform against
+       a plain `:hover` declaration.
+
+       The hovered card is also brought to the front of the world, because a
+       card scaled 1.04 overlaps its neighbours and the DOM raises the hovered
+       card to `z-index: 100` over them. */
+    if (!this.tier?.float) this.container.scale.set(on ? HOVER_SCALE : 1)
+    if (on) this.r.world.addChild(this.container)
     this.syncFurniture()
     this.refreshCheck()
+    this.r.markDirty()
+  }
+
+  /* What this card is actually drawing, for the harness. A canvas has
+     nothing to inspect, so "is the checkbox drawn" was a pixel question over
+     a cover that a running preview keeps changing; these answer it directly.
+     10.1: an unmeasurable claim is an unproven one. */
+  get isHovered(): boolean {
+    return this.hovered
+  }
+  /** Whether this card's tier animates a float, which overrides the hover
+      scale in the picture and so must override it on the targets too. */
+  get floats(): boolean {
+    return !!this.tier?.float
+  }
+  get isCheckDrawn(): boolean {
+    return this.check.visible
+  }
+  get isOPillHovered(): boolean {
+    return this.oHovered
+  }
+
+  /* The O pill's own hover, which the DOM gives it in 08_misc_mid.css: the
+     fill goes 0.12 to 0.22 and the glow 8px/0.2 to 14px/0.38. 6.5 asks an
+     interactive control to say it is one, and the canvas pill said nothing at
+     all: measured over the pill, the DOM's accent rose 7.0 units on hover and
+     the canvas's rose 0.0. It is a texture swap, not a rebake, because the
+     two faces are cached per count. */
+  setOHover(on: boolean): void {
+    if (this.dead || !this.oPill || this.oHovered === on) return
+    this.oHovered = on
+    this.oPill.texture = this.r.oPillTex(this.oPillText, on)
     this.r.markDirty()
   }
 
@@ -1168,7 +1249,7 @@ export class CardHandle {
     const k = 0.5 + 0.5 * Math.sin((TAU * tSec) / (tier.float === 'perfect' ? 9 : 7) + this.phase)
     const dy = tier.float === 'perfect' ? -6 - 6 * k : -4 - 4 * k
     const s = tier.float === 'perfect' ? 1.04 + 0.02 * k : 1.025 + 0.015 * k
-    this.container.position.set(this.cx, this.cy + dy + (this.hovered ? -2 : 0))
+    this.container.position.set(this.cx, this.cy + dy)
     this.container.scale.set(s)
   }
 

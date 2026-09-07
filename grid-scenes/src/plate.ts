@@ -119,6 +119,27 @@ const BANNER_PAD_T = 5.74
 
 const PROGRESS_H = 4
 
+/* THE HOVERED CARD SCALES 1.04 ABOUT ITS OWN CENTRE, and does not lift.
+
+   `03_cards.css:118` is `body.stash-liquid-glass .grid-card:hover { transform:
+   scale3d(1.04, 1.04, 1.04) }` and there is no translate anywhere in the
+   chain; Stash's `GridCard` puts `.grid-card` on the scene card, so that rule
+   reaches it. Measured on the live DOM card at 1440: the host reads
+   17.03, 147.11, 273.19 by 159.53 at rest and 11.03, 143.66, 285.16 by 165.83
+   hovered, whose centre has moved 0.30px in y (the JS tilt's perspective) and
+   whose box is 1.0438 wider. The canvas drew a two-pixel LIFT instead and
+   scaled nothing, and its hit rects did neither, so the drawn card overhung
+   its own targets and the pointer could sit on visible card and off the
+   union.
+
+   ONE constant, read by the drawing (the Pixi container's scale) and by the
+   targets (a class on the card host), so the picture and the click cannot
+   come apart. A floating tier is the exception at both ends, exactly as in
+   CSS: a running keyframe animation's transform beats a plain `:hover`
+   declaration, so a Legendary or Perfect card keeps its float and does not
+   take the hover scale. */
+export const HOVER_SCALE = 1.04
+
 /* The selection checkbox, measured on the live DOM card at 1440 (card 273.19
    by 159.53): 17.5px square at card-relative 15, 17.8, a circle with a 1px
    rgba(255,255,255,0.35) rim over rgba(0,0,0,0.3), filled accent with a white
@@ -459,6 +480,75 @@ function pillWidth(ctx: CanvasRenderingContext2D, pill: CountPill): number {
   return ctx.measureText(pill.text).width + icon + COUNT_ICON_GAP + COUNT_PAD_X * 2 + PILL_BORDER * 2
 }
 
+/* One context, kept for text measurement. `pillWidth` sets the font itself,
+   so nothing else about it matters; what matters is that the controller used
+   to build a fresh 300x150 canvas per card just to measure two numbers. */
+let measureCtxCache: CanvasRenderingContext2D | null = null
+function measureCtx(): CanvasRenderingContext2D {
+  if (!measureCtxCache) {
+    const cv = document.createElement('canvas')
+    cv.width = 1
+    cv.height = 1
+    measureCtxCache = cv.getContext('2d')!
+  }
+  return measureCtxCache
+}
+
+export interface PillRect {
+  x: number
+  y: number
+  w: number
+  h: number
+  text: string
+}
+
+/* WHERE THE O-COUNT PILL SITS, computed ONCE and read by all three owners.
+
+   The pill is drawn as its own sprite rather than baked into the plate,
+   because it is the one pill with a hover state of its own and the plate is a
+   content-keyed cache shared between cards: it cannot carry a per-pointer
+   state without a rebake per pointer move. So three separate places need the
+   same rectangle - the bake, which leaves the slot empty; the renderer, which
+   puts the sprite there; and the controller, which puts the hit target there
+   - and before this the maths was written out twice, in `bakePlate` and in
+   the controller, with the second copy building a throwaway canvas to do it.
+   Two copies of a layout is how a hit rect and a picture come apart. */
+export function oPillMetrics(
+  p: PlateSubject,
+  cfg: CardConfig,
+  g: PlateGeometry,
+): PillRect | null {
+  const pills = countPills(p, cfg)
+  if (!pills.length || pills[0].kind !== 'o') return null
+  const ctx = measureCtx()
+  const widths = pills.map((pl) => pillWidth(ctx, pl))
+  const total = widths.reduce((s, w) => s + w, 0) + COUNT_GAP * (pills.length - 1)
+  return {
+    x: g.countsRight - total,
+    /* `align-items: center` in a cluster whose height is the tallest pill */
+    y: g.countsBottom - DUR_PILL_H + (DUR_PILL_H - COUNT_PILL_H) / 2,
+    w: widths[0],
+    h: COUNT_PILL_H,
+    text: pills[0].text,
+  }
+}
+
+/* Room for the pill's own glow inside its texture. The hovered glow is
+   `0 0 14px`, whose measured reach on this engine is about 1.5 times the
+   radius, so 24 clears it with room and the sprite still costs one small
+   texture per distinct count. */
+export const O_PILL_PAD = 24
+
+/* The O pill's two faces. Keyed on the count and the accent by the caller, so
+   a page of 250 scenes bakes a handful rather than one each. */
+export function bakeOPill(text: string, accent: RGB, hovered: boolean): Texture {
+  const pill: CountPill = { kind: 'o', text }
+  const w = pillWidth(measureCtx(), pill)
+  const [cv, ctx] = makeCanvas(w + O_PILL_PAD * 2, COUNT_PILL_H + O_PILL_PAD * 2)
+  drawCountPill(ctx, pill, O_PILL_PAD, O_PILL_PAD, w, accent, hovered)
+  return Texture.from(cv)
+}
+
 function drawCountPill(
   ctx: CanvasRenderingContext2D,
   pill: CountPill,
@@ -466,16 +556,19 @@ function drawCountPill(
   y: number,
   w: number,
   accent: RGB,
+  hovered = false,
 ): void {
   const h = COUNT_PILL_H
   const r = h / 2
   ctx.save()
-  /* `0 0 8px rgba(accent, 0.2)`, read off the live `.stash-o-count`. Times
-     R2 because a canvas shadow is in DEVICE pixels: see A CANVAS SHADOW
-     DOES NOT FOLLOW THE TRANSFORM above. */
-  ctx.shadowColor = rgba(accent, 0.2)
-  ctx.shadowBlur = 8 * R2
-  ctx.fillStyle = rgba(accent, 0.12)
+  /* `0 0 8px rgba(accent, 0.2)` at rest and `0 0 14px rgba(accent, 0.38)`
+     hovered, read off the live `.stash-o-count` and its `:hover` rule in
+     08_misc_mid.css, which also takes the fill from 0.12 to 0.22. Times R2
+     because a canvas shadow is in DEVICE pixels: see A CANVAS SHADOW DOES NOT
+     FOLLOW THE TRANSFORM above. */
+  ctx.shadowColor = rgba(accent, hovered ? 0.38 : 0.2)
+  ctx.shadowBlur = (hovered ? 14 : 8) * R2
+  ctx.fillStyle = rgba(accent, hovered ? 0.22 : 0.12)
   rr(ctx, x, y, w, h, r)
   ctx.fill()
   ctx.shadowBlur = 0
@@ -770,7 +863,13 @@ export function bakePlate(
     let x = g.countsRight - total
     for (let i = 0; i < pills.length; i++) {
       const pl = pills[i]
-      if (pl.kind === 'duration') {
+      if (pl.kind === 'o') {
+        /* THE O PILL IS NOT ON THE PLATE. It has a hover state of its own and
+           the plate is a content-keyed texture shared between cards, so it
+           gets its own sprite and two textures, the way the checkbox does.
+           Its slot is still counted here, so the pills after it do not move.
+           `oPillMetrics` is the one place that says where it goes. */
+      } else if (pl.kind === 'duration') {
         drawDurationPill(ctx, pl.text, x, g.countsBottom - DUR_PILL_H, widths[i])
       } else {
         /* `align-items: center` inside a cluster whose height is the tallest
