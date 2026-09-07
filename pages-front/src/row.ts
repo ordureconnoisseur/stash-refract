@@ -554,6 +554,27 @@ export class RowController {
       handle = sc
       hit.addEventListener('pointerenter', () => sc.setHover(true))
       hit.addEventListener('pointerleave', () => sc.setHover(false))
+      /* THE CARD STAYS HOVERED WHILE THE POINTER IS ON A SUB-LINK. Every
+         sub-link is a SIBLING of the hit rect rather than a child of it (a
+         link inside a link is not a thing HTML has), so the pointer entering
+         one leaves the hit and the card's rim went cold at the exact moment
+         the pointer arrived at the thing it was being moved towards.
+         Measured: a real pointer on the studio logo changed ZERO of the
+         card's 61,440 pixels, where the theme's own card changes 2,677 of
+         them, 1,048 in the rim ring, because Stash's studio overlay sits
+         inside `.scene-card-link` and hovering it is hovering the card.
+         The two boundary events arrive in one batch, leave before enter, so
+         the rim never goes cold between them. */
+      const keepHover = (el: HTMLElement, sub: (on: boolean) => void): void => {
+        el.addEventListener('pointerenter', () => {
+          sc.setHover(true)
+          sub(true)
+        })
+        el.addEventListener('pointerleave', () => {
+          sc.setHover(false)
+          sub(false)
+        })
+      }
       /* The studio and the performers are their own links on the DOM card, so
          they are their own links here. P6: reachable beats visible, and
          losing a link is losing an affordance. */
@@ -573,6 +594,7 @@ export class RowController {
         a.title = item.studio.name
         a.setAttribute('aria-label', item.studio.name)
         a.addEventListener('click', (e) => this.onCardClick(e, to))
+        keepHover(a, (on) => sc.setStudioHover(on))
         extras.push(a)
       }
       if (!this.cfg.hideScenePerformers && item.performers?.length) {
@@ -588,6 +610,7 @@ export class RowController {
           a.title = p.name
           a.setAttribute('aria-label', p.name)
           a.addEventListener('click', (e) => this.onCardClick(e, to))
+          keepHover(a, (on) => sc.setFaceHover(i, on))
           extras.push(a)
         }
       }
@@ -609,8 +632,17 @@ export class RowController {
         on ? 'Remove ' + p.name + ' from favourites' : 'Add ' + p.name + ' to favourites'
       btn.setAttribute('aria-label', label(fav))
       btn.setAttribute('aria-pressed', fav ? 'true' : 'false')
-      btn.addEventListener('pointerenter', () => pc.setHeartHover(true))
-      btn.addEventListener('pointerleave', () => pc.setHeartHover(false))
+      /* The same rule as the scene card's sub-links above: the favourite
+         button is a sibling of the hit rect, so without this the card's rim
+         went cold whenever the pointer reached the heart. */
+      btn.addEventListener('pointerenter', () => {
+        pc.setHover(true)
+        pc.setHeartHover(true)
+      })
+      btn.addEventListener('pointerleave', () => {
+        pc.setHover(false)
+        pc.setHeartHover(false)
+      })
       btn.addEventListener('click', (e) => {
         e.preventDefault()
         e.stopPropagation()

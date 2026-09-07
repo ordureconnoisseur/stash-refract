@@ -11,7 +11,9 @@ import {
 } from '../../grid/src/plate'
 import { ALL_TIERS, readAccent, readAccentBright, tierOf, type RGB, type Tier } from '../../grid/src/tiers'
 import {
+  AVATAR_RING_PAD,
   bakeAvatar,
+  bakeAvatarRing,
   bakeBase,
   bakeHoverFrame,
   bakePlainFrame,
@@ -59,6 +61,10 @@ import type { PerformerSubject, SceneSubject } from './subject'
    dropped context is a blank row with no error. Rows past this cap render
    Stash's own carousel, which is the floor behaviour anyway. */
 export const MAX_CONTEXTS = 8
+
+/* `.studio-overlay { opacity: 0.75 }` is Stash's own, and the logo's hover
+   state is that going to full. */
+const STUDIO_ALPHA = 0.75
 
 const FETCH_MAX = 8
 const BAKES_PER_FRAME = 3
@@ -134,6 +140,10 @@ export class RowRenderer {
      a pointer touches the row costs nothing anybody can see, and the hover
      itself is then a texture swap with no per-frame work at all. */
   private hoverFrames = new Map<string, Texture>()
+  /* Baked on the FIRST hover of a sub-link, for the same reason: one 26px
+     bake the first time a pointer touches an avatar costs nothing anybody can
+     see, and every avatar in the row is the same size, so it is one texture. */
+  private avatarRing: Texture | null = null
 
   private covers = new Map<string, Entry>()
   private avatars = new Map<string, Entry>()
@@ -274,6 +284,8 @@ export class RowRenderer {
     this.tierFrames.clear()
     for (const t of this.hoverFrames.values()) t.destroy(true)
     this.hoverFrames.clear()
+    this.avatarRing?.destroy(true)
+    this.avatarRing = null
     this.shadow?.destroy(true)
     this.base?.destroy(true)
     this.plainFrame?.destroy(true)
@@ -348,6 +360,12 @@ export class RowRenderer {
 
   selectTex(): Texture {
     return this.selectFrame
+  }
+
+  /** The accent ring a hovered performer avatar wears, baked once per row. */
+  avatarRingTex(size: number): Texture {
+    if (!this.avatarRing) this.avatarRing = bakeAvatarRing(size, this.accent)
+    return this.avatarRing
   }
 
   /* ── the image pipeline ───────────────────────────────────────────── */
@@ -557,6 +575,8 @@ export class RowRenderer {
     this.tierFrames.clear()
     for (const t of this.hoverFrames.values()) t.destroy(true)
     this.hoverFrames.clear()
+    this.avatarRing?.destroy(true)
+    this.avatarRing = null
     this.shadow?.destroy(true)
     this.base?.destroy(true)
     this.plainFrame?.destroy(true)
@@ -682,6 +702,17 @@ export class SceneCardHandle extends CardHandle {
   private coverKey: string | null = null
   private plateKey: string
   private avatarKeys: string[] = []
+  /* THE SUB-LINKS' OWN HOVER STATES. The studio logo and the performer
+     avatars are links inside the card, and until now a pointer on either
+     changed nothing at all. Kept per card rather than per row because the
+     pointer is on one card's logo, not on the row's. */
+  private studio: Sprite | null = null
+  private studioRest = 1
+  /* Keyed by the AVATAR'S OWN INDEX, not by its place in `faces`: a performer
+     with no picture gets no sprite but still gets a rect and a link, so the
+     two arrays are not the same length the moment one is missing. */
+  private faceAt = new Map<number, { sp: Sprite; x: number; y: number; size: number }>()
+  private faceRing: Sprite | null = null
 
   constructor(r: RowRenderer, s: SceneSubject, x: number) {
     super(r, s.id, s.rating100, x)
@@ -707,9 +738,11 @@ export class SceneCardHandle extends CardHandle {
        because one studio across a row is one texture. */
     if (!r.cfg.hideSceneStudio && s.studio?.image_path) {
       const sp = new Sprite()
-      sp.alpha = 0.75
+      sp.alpha = STUDIO_ALPHA
       sp.visible = false
       this.container.addChild(sp)
+      this.studio = sp
+      this.studioRest = STUDIO_ALPHA
       r.requestLogo(s.studio.image_path, (t, ratio) => {
         if (this.dead) return
         const rect = studioRect(this.w, ratio)
@@ -734,6 +767,7 @@ export class SceneCardHandle extends CardHandle {
         sp.visible = false
         this.container.addChild(sp)
         this.faces.push(sp)
+        this.faceAt.set(i, { sp, x: rects[i].x, y: rects[i].y, size: rects[i].size })
         this.avatarKeys.push(r.avatarKey(url, rects[i].size))
         r.requestAvatar(url, rects[i].size, (t) => {
           if (this.dead) return
@@ -764,6 +798,35 @@ export class SceneCardHandle extends CardHandle {
 
   scene(): SceneSubject {
     return this.s
+  }
+
+  /* Stash draws the studio overlay at `opacity: 0.75`, so the logo's hover
+     state is the opacity going to full: the logo brightens. It is the whole
+     of the theme's vocabulary for this element, because the theme's own logo
+     has no hover state of its own and does not need one, being inside the
+     card link. */
+  setStudioHover(on: boolean): void {
+    if (this.dead || !this.studio) return
+    this.studio.alpha = on ? 1 : this.studioRest
+  }
+
+  /* The avatar warms its ring, which is what
+     `.stash-performer-link:hover .stash-performer-avatar` does on the theme's
+     own card. One sprite at a time: the pointer is on one avatar. */
+  setFaceHover(i: number, on: boolean): void {
+    if (this.dead) return
+    if (this.faceRing) {
+      this.faceRing.destroy()
+      this.faceRing = null
+    }
+    if (!on) return
+    const f = this.faceAt.get(i)
+    if (!f) return
+    const ring = new Sprite(this.r.avatarRingTex(f.size))
+    ring.position.set(f.x - AVATAR_RING_PAD, f.y - AVATAR_RING_PAD)
+    ring.setSize(f.size + AVATAR_RING_PAD * 2, f.size + AVATAR_RING_PAD * 2)
+    this.container.addChild(ring)
+    this.faceRing = ring
   }
 
   /* Scene cards carry no per-frame animation: the theme takes the tilt, the

@@ -323,3 +323,42 @@ export function bakeAvatar(img: HTMLImageElement | null, size: number): Texture 
   ctx.restore()
   return Texture.from(cv)
 }
+
+/* THE HOVER FACE OF A PERFORMER AVATAR on a scene card, and of the studio
+   logo beside it. Both are sub-links inside the card, and both had no hover
+   state at all: a pointer on either changed zero of the card's 61,440 pixels,
+   where the theme's own card changes 2,677 of them because its studio overlay
+   sits inside the card link. 6.5's rule is that a control looks like one.
+
+   The vocabulary is the theme's own, not a new one. `08_misc_mid.css` gives
+   `.stash-performer-link:hover .stash-performer-avatar` `border-color:
+   var(--accent)` and `box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.45)`, so
+   this is that ring and that halo. Baked once per row and drawn as a sprite
+   over the avatar, which is how everything else static in this renderer is
+   drawn: `shadowBlur` reproduces a CSS halo far better than concentric
+   strokes do, and the picture underneath is not touched.
+
+   The studio logo has no ring to warm. Stash draws it at `opacity: 0.75`
+   (`.studio-overlay`), so its hover state is the opacity, which is the
+   smallest true statement available: the logo brightens. */
+export const AVATAR_RING_PAD = 8
+
+export function bakeAvatarRing(size: number, accent: RGB): Texture {
+  const box = size + AVATAR_RING_PAD * 2
+  const [cv, ctx] = makeCanvas(box, box)
+  const c = box / 2
+  ctx.save()
+  ctx.strokeStyle = rgba(accent, 1)
+  ctx.lineWidth = 1.5
+  ctx.shadowColor = rgba(accent, 0.45)
+  ctx.shadowBlur = 16
+  ctx.beginPath()
+  ctx.arc(c, c, size / 2 - 0.75, 0, Math.PI * 2)
+  /* Twice, the way every other halo in this file is drawn: one pass lays the
+     shadow down and the second lays the line on top of it, so the ring itself
+     is not softened by its own glow. */
+  ctx.stroke()
+  ctx.stroke()
+  ctx.restore()
+  return Texture.from(cv)
+}
