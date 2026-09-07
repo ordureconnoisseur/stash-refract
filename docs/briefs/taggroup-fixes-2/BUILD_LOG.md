@@ -14,7 +14,7 @@ is the theme's, in `css/`.
 | Instances | the two development fixtures, tag on :9994 and group on :9995, both serving `stash-fork/ui/v2.5/build` |
 | Why not the real Stash | `TagPage` and `GroupPage` are not patch points on v0.31.1, so neither owned page can render there |
 | Build measured | this lane's COMMITTED tree copied into each fixture's own `config/plugins/refract/`, with a line appended to that directory's `DEPLOYED_FROM.txt` per deploy. Baseline fingerprint `2cf098742ada`, this lane's `eab9efc3a150`, both printed by the runner before every number below |
-| Dev plugins | none. Both fixtures hold one plugin, `refract`, and this lane deployed its own committed tree into it rather than layering a dev plugin over the theme's copy of the same bundles. The two-dev-plugin rig cannot show a REMOVED declaration going away (the template says so itself), and three of these fixes are removals: the second `padding-right` in 03_cards, the light-mode veil restatement, the zero-count `return null`. Nothing was added to or removed from `C:\Users\ethork\.stash\plugins\` at any point, so there is nothing of this lane's to clean up there |
+| Dev plugins | none on the fixtures. Both hold one plugin, `refract`, and this lane deployed its own committed tree into it rather than layering a dev plugin over the theme's copy of the same bundles. The two-dev-plugin rig cannot show a REMOVED declaration going away (the template says so itself), and three of these fixes are removals: the second `padding-right` in 03_cards, the light-mode veil restatement, the zero-count `return null`. One temporary dev plugin, `zz-refract-tgfix2-dev`, carried the two bundles on to the user's :9998 for the two stand-down runs and was deleted afterwards; see the last section |
 | Probe | private copy of `probe.js` and `stamped.sh` on port 9253, `PROBE_LANE=taggroup-fixes-2`, taken from the review lane's copy (CDP bridge for real pointer moves and real key events, `PROBE_MEDIA_FEATURES`). Two additions of this lane's own: `run.sh` points `REFRACT_DEPLOY` at the fixture the URL names, and the fingerprint now hashes the two bundles as well as `refract.js` and `css/` |
 | Guard | every run carried `pre-errs`, `pre-logs`, `pre-guard`, `pre-clear` and exactly one seed (`pre-ownTagPage-on/-off`, `pre-ownGroupPage-on/-off`) |
 | Afterwards | `{ configuration { ui } }` holds no `refract` key on :9994 or :9995, and on :9998 no `own*` key |
@@ -266,6 +266,13 @@ is where a support word's demotion belongs.
 | The list | 10.08/600, 11.2/400, 11.2/500, 12.25/400, 12.25/600, 14/400, 17.5/600, 28/600 | 10.08/600, 11.2/500, 12.25/400, 12.25/600, 14/400, 17.5/600, 28/600 |
 | Group band pairs | 7 | 7, unchanged |
 
+N7 nearly undid this by accident and the measurement is what caught it: an
+intermediate build zeroed the hierarchy divider's font to hide its
+character, which put an 0px/500 rung into the census and took the band back
+to eight. A pair that renders nothing is still a pair to whoever counts
+next, so the character is pushed out of a 1px box instead and inherits the
+chip's 11.2/500.
+
 ### N7. The hierarchy glyph gets a slot
 
 Stash builds the chip as `<a><div>Name<span class="icon-wrapper"><span
@@ -280,6 +287,24 @@ divider stops being a character and becomes the hairline it stood in for: a
 1px rule at `--glass-border-bright`, with the pipe pushed out of its own
 box rather than removed, because the character is Stash's markup. And the
 icon takes a square 12px slot, half the chip's 24px box.
+
+Measured on tag 3's lineage row, 1600 dark:
+
+| | Before | After |
+|---|---|---|
+| `.vertical-line` box | 3.33 x 14 | 1 x 12 |
+| what it draws | the character "|" at 0.22 alpha | a 1px rule at `--glass-border-bright` |
+| its margins | 3.36px each side | 0 |
+| `.tag-icon` declared box | 10.5 x 10.5 | 12 x 12 |
+| its rendered ink | 9.45 x 7.35 | 10.5 x 8.4 |
+| its ink colour | `--text-muted` under a second 0.55 opacity | `--text-muted` |
+| `.icon-wrapper` | 29.55 x 14, `display: inline` | 24.3 x 12, `display: inline-flex` |
+| the chip around it | 107.44 x 24 | 105.98 x 24 |
+
+Judged at four times render size in `shots/*-lineage-zoom.png`, which is
+3.2's own test for a small glyph and the reason this finding exists: the
+pair now reads as a divider and a tree rather than as two stray marks. The
+icon is still a small icon; what changed is that its strokes resolve.
 
 **Two cascade facts, both measured rather than assumed.** The first attempt
 pitched the three rules at `.refract-tr .tag-item ...`, which is (0,3,0),
@@ -307,6 +332,66 @@ foundations-lane file; the ledger carries the row.
 
 ## The sweep, before and after
 
+Six widths, dark and light, on `/tags/3` and `/groups/1` with the switch
+on, baseline 98012d9 against this lane's 3c539b2. Forty eight runs. Every
+one of them: zero horizontal overflow, zero console errors, the body class
+present, the band's left edge at x=27, and the two modes identical at every
+width on both pages.
+
+Band height:
+
+| Width | Tag before | Tag after | Group before | Group after |
+|---|---|---|---|---|
+| 1600 | 517.4 | 517.4 | 403.0 | 403.0 |
+| 1440 | 517.4 | 517.4 | 403.0 | 403.0 |
+| 968 | 573.0 | 573.0 | 550.0 | 537.4 |
+| 807 | 633.2 | 643.7 | 694.2 | 686.0 |
+| 600 | 678.8 | 712.9 | 1003.1 | 994.9 |
+| 390 | 703.9 | 782.1 | 1158.2 | 1137.4 |
+
+Above 820 nothing moves on the tag page and the group band loses 12.6px at
+968, which is N3 taking 5px of margin off each of its six chips. Below 820
+the tag band pays for the touch floor (10.5px at 807, where the Custom
+Fields disclosure is the only control under it; 78.2px at 390, where three
+reveals are under it as well) and the group band still ends up shorter than
+it started, because the chips give back more than the stars and the reveal
+take.
+
+Node counts at 1600 dark, and at 390 dark in brackets:
+
+| | Before | After |
+|---|---|---|
+| Tag, own `refract-tr-*` nodes | 40 (43) | 47 (50) |
+| Tag, nodes under `#tag-page` | 1,646 (1,649) | 1,658 (1,661) |
+| Tag, nodes in the document | 1,966 (1,969) | 1,978 (1,981) |
+| Tag, tab links visible / in the DOM | 2 / 2 | 2 / 7 |
+| Group, own `refract-gr-*` nodes | 53 (54) | 53 (54) |
+| Group, nodes under `#group-page` | 1,618 (1,619) | 1,618 (1,619) |
+| Group, tab links visible / in the DOM | 2 / 3 | 2 / 3 |
+
+The tag page's twelve extra nodes are the five destinations T6 restores,
+each a `.nav-link` with its title wrapper. The panes are unchanged:
+`mountOnEnter` and `unmountOnExit` mean only the open tab's list is
+mounted, so a rail of seven costs seven links and nothing else.
+
+**The theme's own pages, with the switch OFF, on the same build.** Three of
+these fixes are in theme files, so the surfaces they also reach were
+measured rather than reasoned about:
+
+| | Baseline | This lane |
+|---|---|---|
+| `/tags/3`, `.tag-item.badge` count | 36 | 36 |
+| its fill / padding / line-height / height | 0.08, 2.464px 7.84px, 15.68px, 26.58 | identical |
+| `CSS.supports('selector(.a:not(.b *, .c *))')` | true | true |
+| rules in the loaded sheets carrying the new exclusion | 0 | 5 |
+| `/groups/1` Scenes tab, titles clamped of 18 | 3 | 0 |
+| its `.TruncatedText` content box | 109.6 | 193.6 |
+
+So the two `:not()` exclusions changed nothing for the pills they do not
+name, the selector-list form parses in this Chrome, and the theme's own
+patched group page gets N1's fix along with the owned one, which is what
+the round-1 lane's own note said it should.
+
 ## What was NOT changed, and why
 
 - **The theme's own rule about zero-count tabs.** The review says the
@@ -332,4 +417,70 @@ foundations-lane file; the ledger carries the row.
   carried over from the round-1 lane's list for the same reason: they are
   `01_tokens.css`.
 
+## Contrast, from rendered pixels
+
+Sampled the review lane's way: the modal colour of a three-pixel band under
+each element's top edge across the middle 60 per cent of its width, with the
+element's own computed colour composited on to it. Every text element in
+each band, at 1600 dark and 1600 light.
+
+| Band | Elements | Dark before | Dark after | Light before | Light after |
+|---|---|---|---|---|---|
+| Tag 3 | 59 | 5.34 to 14.99 | 5.34 to 14.99 | 6.37 to 15.01 | 6.37 to 15.01 |
+| Group 1 | 30 | 6.00 to 16.00 | 6.00 to 16.00 | 6.47 to 16.47 | 6.26 to 16.37 |
+| Group 3 | 17 | 6.06 to 16.26 | 6.06 to 16.26 | 6.49 to 15.72 | 6.27 to 15.41 |
+
+The tag band does not move at all, and neither band moves in dark. The two
+group figures that do move are N8's, and they are the only visible part of
+that change: taking the veil's 46 and 100 per cent stops from 0.88 and 0.72
+to the family's 0.82 and 0.62 lets 6 to 10 per cent more of the cover
+through in light mode, which costs 0.21 at group 1's worst element and 0.22
+at group 3's. The worst element in the whole set is 6.26, which is 1.8
+above the floor, so the trade buys consistency with the theme's other three
+veils at no legibility cost. Both group covers on this fixture are flat
+gradients, which the review already recorded as a limit of the fixture:
+these numbers are not a claim about detailed artwork under either band.
+
+## Shots
+
+`shots/` holds eight, four pairs, each pair the same page on the same
+fixture at the same width in the same mode, baseline against 3c539b2:
+
+- `before-g1-1600.png` / `after-g1-1600.png`. N1 and N3 together. Three
+  card titles read "The Hall in...", "Company at..." and "The West..."
+  before and read whole after; the six band tag chips run to two rows at
+  the detail-pill size before and to one row at the house chip size after.
+- `before-t3-390.png` / `after-t3-390.png`. N2 on the tag band at phone
+  width: the three reveals and the Custom Fields disclosure at their
+  desktop heights, then at 44.
+- `before-g1-390.png` / `after-g1-390.png`. N2 on the group band: the
+  rating row 21px tall, then 44.
+- `before-lineage-zoom.png` / `after-lineage-zoom.png`. N7, the lineage
+  chip at four times render size. Before: a short thick pipe character
+  with air on both sides that reads as a stray mark, and a folder-tree in
+  fragments. After: a full-height hairline rule and a tree glyph that
+  resolves as a tree.
+
 ## Afterwards
+
+- Both fixtures hold this lane's committed tree (3565e4e, whose code is byte-identical to the 3c539b2 every number above was taken on; the two commits between them are docs) and a
+  `DEPLOYED_FROM.txt` line per deploy. Their databases are throwaway.
+- `{ configuration { ui } }` holds no `refract` key at all on :9994 or
+  :9995. On the user's :9998 the `refract` object holds 52 keys and none
+  of them is an `own*` or a `webgl*`. Nothing was removed and nothing was
+  written; every settings mutation went through the guard.
+- **The stand-down on a released Stash**, which is the one thing this lane
+  measured on the user's own instance. A temporary dev plugin
+  (`zz-refract-tgfix2-dev`, an id that sorts after `refract` so it loads
+  first and would win the override) carried this lane's two bundles on
+  to :9998 for two runs and was then deleted, with `reloadPlugins`
+  confirming it is gone from the plugin list. On `/tags/376`: 0 own nodes,
+  no body class, Stash's own 7-tab page intact, zero console errors, and
+  the stand-down line. On `/groups/1`: the same, with Stash's 3-tab page.
+  The line appears TWICE on each, which is the two-copies-loaded case the
+  lane template describes and not a defect: the theme ships these bundles
+  and the dev plugin adds a second copy, so two instances each find the
+  override point missing and each say so once.
+- Nothing else was added to or removed from
+  `C:\Users\ethork\.stash\plugins\`. The theme's own deploy directory was
+  never written to.
