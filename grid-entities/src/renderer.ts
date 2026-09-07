@@ -15,7 +15,7 @@ import {
   loadFaces,
   measureCard,
 } from './plate'
-import { bannerUnreadable, ratingText, type Described, type Kind } from './spec'
+import { ratingText, type Described, type Kind } from './spec'
 import type { RatingOptions } from './spec'
 import type { CardConfig } from './settings'
 import { ratingOptions } from './pluginApi'
@@ -78,9 +78,6 @@ export class GridRenderer {
   private checkOn: Texture | null = null
   private checkOff: Texture | null = null
   private banners = new Map<string, Texture | null>()
-
-  /** Subjects whose banner this build cannot draw, reported once each. */
-  bannerGaps = new Set<string>()
 
   private wantThumb = new Map<string, Set<CardHandle>>()
   private fetchQ: string[] = []
@@ -265,33 +262,6 @@ export class GridRenderer {
       leave a banner showing a number from the defaults. */
   ratingLabel(rating100: number): string {
     return ratingText(rating100, ratingOptions() as RatingOptions)
-  }
-
-  /* The two card types whose banner treatment could not be read off a live
-     card, because no rated instance of either exists on this library. The
-     card draws without it and says so, per subject, once: a silent omission
-     is the thing rule 8 is against, and a whole page handed back for one
-     rated subject was the thing that cost more. */
-  noteBannerGap(id: string): void {
-    if (!bannerUnreadable(this.kind) || this.bannerGaps.has(id)) return
-    this.bannerGaps.add(id)
-    try {
-      if (window.console && console.info) {
-        console.info(
-          '[refract-entitygrids] ' +
-            this.kind +
-            ' ' +
-            id +
-            ' is rated and its banner is not drawn: the treatment this card' +
-            ' type takes could not be read off any live card, because this' +
-            ' library holds no rated ' +
-            this.kind +
-            '. Everything else on the card is drawn.',
-        )
-      }
-    } catch {
-      /* a console that refuses is not a reason to drop the card */
-    }
   }
 
   /* ── budgeted pipeline ─────────────────────────────────────────────── */
@@ -579,10 +549,11 @@ export class CardHandle {
     this.plate.visible = false
     this.container.addChild(this.plate)
 
-    /* The rating banner, per card. A rated subject used to hand the whole
-       page back to Stash's DOM cards; now it costs this one card's banner and
-       only on the two types whose treatment could not be read off a live
-       card, because no rated instance of either exists here. */
+    /* The rating banner, per card, on all four types that carry a rating.
+       A rated subject used to hand the whole page back to Stash's DOM
+       cards; then gallery and group drew nothing and said so in the
+       console. Both are drawn now, measured on a fixture that has a rated
+       instance of each (see spec.ts). Tags carry no rating at all. */
     if (d.rating !== null) {
       const bs = bannerSprite(r.kind, m.headerLeft, m.headerTop)
       const tex = r.bannerTex(r.ratingLabel(d.rating), bs.size)
@@ -591,8 +562,6 @@ export class CardHandle {
         sp.position.set(bs.x, bs.y)
         sp.setSize(bs.size + bs.pad * 2, bs.size + bs.pad * 2)
         this.container.addChild(sp)
-      } else {
-        r.noteBannerGap(d.id)
       }
     }
 

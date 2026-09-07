@@ -4,7 +4,9 @@ import {
   react,
   setStudioFavorite,
   setTagFavorite,
+  type ConfigurationQuery,
   type IntlShape,
+  type MutateFn,
 } from './pluginApi'
 import { GridController } from './grid'
 import { NO_CTX, ROUTE, type DescribeCtx, type Kind, type Subject } from './spec'
@@ -28,11 +30,37 @@ export interface EntityGridProps {
   onSelectChange?: (id: string, selected: boolean, shiftKey: boolean) => void
 }
 
-async function setFavourite(kind: Kind, id: string, on: boolean): Promise<void> {
+/* N9. THE FAVOURITE GOES THROUGH STASH'S OWN MUTATION.
+
+   `StudioCard` calls `useStudioUpdate()` and sends
+   `{ variables: { input: { id, favorite } } }`; `TagCard` calls
+   `useTagUpdate()` with the same shape. Both are `useMutation` hooks over
+   Stash's own documents, so the write lands in Apollo's cache and every
+   other view of that studio follows. The bundle used to POST the same
+   fields to `/graphql` with `fetch`, which the server accepted and Apollo
+   never saw: Stash's cached list kept the old value until the page was
+   reloaded.
+
+   The bare fetch stays as the floor, for a host that does not publish
+   `StashService` (the hook is not in the plugin API's documented contract).
+   It is a named fallback rather than the path. */
+async function setFavourite(
+  kind: Kind,
+  mutate: MutateFn | null,
+  id: string,
+  on: boolean,
+): Promise<void> {
+  if (kind !== 'studio' && kind !== 'tag') {
+    /* group, gallery and image have no favourite field in Stash's schema,
+       so no heart is drawn and this is unreachable */
+    return
+  }
+  if (mutate) {
+    await mutate({ variables: { input: { id, favorite: on } } })
+    return
+  }
   if (kind === 'studio') return setStudioFavorite(id, on)
-  if (kind === 'tag') return setTagFavorite(id, on)
-  /* group, gallery and image have no favourite field in Stash's schema, so
-     no heart is drawn and this is unreachable */
+  return setTagFavorite(id, on)
 }
 
 export const EntityGrid: FC<EntityGridProps> = (props) => {
@@ -55,6 +83,17 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
   const ctxRef = R.useRef(ctx)
   ctxRef.current = ctx
 
+  /* Stash's own favourite mutation, and Stash's own toast for when it
+     fails. Both are hooks, so both are called here, unconditionally and in
+     a fixed order, and handed to the controller through the ref the other
+     callbacks already use (rule 2: this fiber's hook count never varies). */
+  const mutate = useFavouriteMutation(props.kind)
+  const mutateRef = R.useRef(mutate)
+  mutateRef.current = mutate
+  const toast = useHostToast()
+  const toastRef = R.useRef(toast)
+  toastRef.current = toast
+
   R.useEffect(() => {
     const root = rootRef.current
     if (!root) return
@@ -74,7 +113,11 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
           propsRef.current.onSelectChange?.(id, selected, shiftKey)
         },
         isSelecting: () => propsRef.current.selectedIds.size > 0,
-        setFavourite: (id, on) => setFavourite(kind, id, on),
+        setFavourite: (id, on) => setFavourite(kind, mutateRef.current, id, on),
+        reportFailure: (message) => {
+          const t = toastRef.current
+          if (t) t(message)
+        },
       },
       ctxRef.current,
     )
@@ -116,6 +159,14 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
   R.useEffect(() => {
     ctrlRef.current?.setItems(props.items)
   }, [props.items])
+
+  /* The interface configuration arrives from Apollo, which means it can
+     arrive AFTER the first paint. When it does, the SFW relabel and the
+     studio overlay change what a card says, so the controller re-describes
+     rather than holding the first answer for the life of the route. */
+  R.useEffect(() => {
+    ctrlRef.current?.setContext(ctx)
+  }, [ctx])
 
   R.useEffect(() => {
     ctrlRef.current?.setSelected(props.selectedIds)
@@ -162,11 +213,75 @@ function useRouterHistory(): { push: (p: string) => void } | null {
   return R.useRef<{ push: (p: string) => void } | null>(null).current
 }
 
-/* The count row's words and destinations, both the host's own.
+/* Stash's own favourite mutation for this grid's type, and its own toast.
 
    Cached the way `useRouterHistory` is and for the same reason: which branch
-   runs decides how many hooks this fiber calls, and React counts them. Both
-   branches call exactly one. */
+   runs decides how many hooks this fiber calls, and React counts them.
+   `PluginApi` is fixed for the life of the page, so the cache cannot go
+   stale, and every branch below calls exactly one hook. */
+let cachedStudioUpdate: (() => [MutateFn, unknown]) | null | undefined
+let cachedTagUpdate: (() => [MutateFn, unknown]) | null | undefined
+let cachedUseToast: (() => { error: (e: unknown) => void }) | null | undefined
+let cachedUseConfiguration: (() => { data?: ConfigurationQuery }) | null | undefined
+
+function useFavouriteMutation(kind: Kind): MutateFn | null {
+  const R = react()
+  const svc = pluginApi()?.utils?.StashService
+  if (cachedStudioUpdate === undefined) {
+    const fn = svc?.useStudioUpdate
+    cachedStudioUpdate = typeof fn === 'function' ? fn : null
+  }
+  if (cachedTagUpdate === undefined) {
+    const fn = svc?.useTagUpdate
+    cachedTagUpdate = typeof fn === 'function' ? fn : null
+  }
+  /* BOTH are called, on every render, whatever the kind: `kind` is a prop,
+     and a hook that runs only for some values of a prop is the "rendered
+     more hooks" crash waiting for the first grid that changes type. The one
+     this grid does not use is discarded. */
+  const studio = cachedStudioUpdate ? useCall(cachedStudioUpdate) : useNothing<[MutateFn, unknown]>()
+  const tag = cachedTagUpdate ? useCall(cachedTagUpdate) : useNothing<[MutateFn, unknown]>()
+  const pair = kind === 'studio' ? studio : kind === 'tag' ? tag : null
+  const fn = pair && typeof pair[0] === 'function' ? pair[0] : null
+  return R.useMemo(() => fn, [fn])
+}
+
+function useHostToast(): ((message: string) => void) | null {
+  const R = react()
+  if (cachedUseToast === undefined) {
+    const fn = pluginApi()?.hooks?.useToast
+    cachedUseToast = typeof fn === 'function' ? fn : null
+  }
+  const toast = cachedUseToast
+    ? useCall(cachedUseToast)
+    : useNothing<{ error: (e: unknown) => void }>()
+  return R.useMemo(() => {
+    if (!toast || typeof toast.error !== 'function') return null
+    return (message: string) => {
+      try {
+        toast.error(new Error(message))
+      } catch {
+        /* a toast that refuses is not a reason to lose the revert */
+      }
+    }
+  }, [toast])
+}
+
+/* One hook, called safely: a host hook that throws (no provider above us,
+   for instance) must not take the grid down with it. */
+function useCall<T>(fn: () => T): T | null {
+  try {
+    return fn()
+  } catch {
+    return null
+  }
+}
+function useNothing<T>(): T | null {
+  return react().useRef<T | null>(null).current
+}
+
+/* The count row's words and destinations, both the host's own, plus the two
+   interface settings the card's own vocabulary depends on. */
 let cachedUseIntl: (() => IntlShape) | null | undefined
 
 function useDescribeCtx(): DescribeCtx {
@@ -175,21 +290,35 @@ function useDescribeCtx(): DescribeCtx {
     const fn = pluginApi()?.libraries?.Intl?.useIntl
     cachedUseIntl = typeof fn === 'function' ? fn : null
   }
-  let intl: IntlShape | null = null
-  if (cachedUseIntl) {
-    try {
-      intl = cachedUseIntl()
-    } catch {
-      intl = null
-    }
-  } else {
-    intl = R.useRef<IntlShape | null>(null).current
+  const intl = cachedUseIntl ? useCall(cachedUseIntl) : useNothing<IntlShape>()
+
+  /* `interface.sfwContentMode` relabels the O counter "Likes" and swaps its
+     drops for a thumbs-up; `interface.showStudioAsText` decides whether a
+     gallery or image card's studio overlay is the name or the logo. Read
+     through Stash's own configuration query, so it is the same cached
+     result its own components read rather than a second fetch. */
+  if (cachedUseConfiguration === undefined) {
+    const fn = pluginApi()?.utils?.StashService?.useConfiguration
+    cachedUseConfiguration = typeof fn === 'function' ? fn : null
   }
-  return R.useMemo(() => buildCtx(intl), [intl])
+  const cfg = cachedUseConfiguration
+    ? useCall(cachedUseConfiguration)
+    : useNothing<{ data?: ConfigurationQuery }>()
+  const iface = cfg?.data?.configuration?.interface ?? null
+  const sfw = iface?.sfwContentMode === true
+  const asText = iface?.showStudioAsText === true
+
+  return R.useMemo(() => buildCtx(intl, sfw, asText), [intl, sfw, asText])
 }
 
 /* PopoverCountButton's own getTitle: the plural category from intl, the
-   countable's message id, and `${count} ${plural}`. */
+   countable's message id, and `${count} ${plural}`.
+
+   The O counter is NOT in this table, and putting it here was N1. It is not
+   a PopoverCountButton at all: `OCounterButton` formats `o_count` (or
+   `o_count_sfw`) on its own, with no count in front of it, and there has
+   never been an `o_counter` key in Stash's catalogue. `formatMessage` on a
+   missing id returns the id, so a shipped card read "1 o_counter". */
 const PLURALS: Record<string, [string, string]> = {
   scene: ['scene', 'scenes'],
   image: ['image', 'images'],
@@ -200,27 +329,35 @@ const PLURALS: Record<string, [string, string]> = {
   performer: ['performer', 'performers'],
   studio: ['studio', 'studios'],
   tag: ['tag', 'tags'],
-  o: ['o_counter', 'o_counter'],
 }
 
-function buildCtx(intl: IntlShape | null): DescribeCtx {
+function buildCtx(intl: IntlShape | null, sfw: boolean, studioAsText: boolean): DescribeCtx {
   const nav = pluginApi()?.utils?.NavUtils ?? null
-  if (!intl) return { ...NO_CTX, nav }
+  const base = { nav, sfw, studioAsText }
+  if (!intl) return { ...NO_CTX, ...base }
+  /* One message id, through Stash's own catalogue. A miss returns the
+     FALLBACK rather than the id: react-intl hands back the id it was given,
+     which is how a storage key reached a card. */
+  const msg = (id: string, fallback: string): string => {
+    try {
+      const v = intl.formatMessage({ id })
+      return v && v !== id ? v : fallback
+    } catch {
+      return fallback
+    }
+  }
   return {
-    nav,
+    ...base,
+    msg,
     label: (type, count) => {
-      const opts = PLURALS[type] ?? [type, type + 's']
-      let id = opts[1]
+      const forms = PLURALS[type] ?? [type, type + 's']
+      let id = forms[1]
       try {
-        id = opts[intl.formatPlural(count) === 'one' ? 0 : 1] || opts[1]
+        id = forms[intl.formatPlural(count) === 'one' ? 0 : 1] || forms[1]
       } catch {
         /* a locale without a plural rule: the plural form */
       }
-      try {
-        return String(count) + ' ' + intl.formatMessage({ id })
-      } catch {
-        return String(count) + ' ' + id
-      }
+      return String(count) + ' ' + msg(id, id)
     },
   }
 }
