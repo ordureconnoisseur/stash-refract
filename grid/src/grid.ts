@@ -530,7 +530,13 @@ export class GridController {
       }
       apply(next)
       /* Optimistic, and it puts itself back if the server refuses, saying
-         so where every other Stash failure says it. */
+         so where every other Stash failure says it.
+
+         6.21 asks an error for what happened AND what to do. The sentence
+         stopped at the first half, so it named the performer and left the
+         reader with nothing to act on. The second clause names the control
+         the reader is looking at, because the heart is back where it started
+         and pressing it again is the whole of the recovery. */
       void Promise.resolve()
         .then(() => this.cb.setFavourite(p.id, next))
         .catch(() => {
@@ -538,7 +544,8 @@ export class GridController {
           this.cb.reportFailure(
             (next ? 'Could not add ' : 'Could not remove ') +
               p.name +
-              (next ? ' to favourites.' : ' from favourites.'),
+              (next ? ' to favourites. ' : ' from favourites. ') +
+              'Press the heart again to retry.',
           )
         })
     })
