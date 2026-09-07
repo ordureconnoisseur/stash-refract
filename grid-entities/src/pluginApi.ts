@@ -30,6 +30,7 @@ export interface PluginApiShape {
   ReactDOM?: unknown
   patch?: PatchApi
   libraries?: {
+    Apollo?: Record<string, unknown>
     ReactRouterDOM?: {
       useHistory?: () => RouterHistory
       Link?: unknown
@@ -46,7 +47,33 @@ export interface PluginApiShape {
        rather than reimplement this scheme per type per count; it does not
        have to be reimplemented, because Stash publishes it. */
     NavUtils?: Record<string, (o: unknown) => string>
+    /* Stash's own generated hooks, 226 of them. Three matter here: the two
+       favourite mutations its own studio and tag cards call, and the
+       configuration query its own components read. Going through these is
+       what puts a favourite in Apollo's cache (N9); the bare
+       `fetch('/graphql')` below never did. */
+    StashService?: {
+      useStudioUpdate?: () => [MutateFn, unknown]
+      useTagUpdate?: () => [MutateFn, unknown]
+      useConfiguration?: () => { data?: ConfigurationQuery }
+    }
   }
+  hooks?: {
+    /* Stash's own toast, so a failed write says so where every other Stash
+       failure says it. */
+    useToast?: () => { error: (e: unknown) => void }
+  }
+}
+
+export type MutateFn = (opts: { variables: { input: Record<string, unknown> } }) => Promise<unknown>
+
+export interface ConfigurationQuery {
+  configuration?: {
+    interface?: {
+      sfwContentMode?: boolean | null
+      showStudioAsText?: boolean | null
+    } | null
+  } | null
 }
 
 export function pluginApi(): PluginApiShape | null {

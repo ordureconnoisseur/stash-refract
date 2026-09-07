@@ -3348,7 +3348,7 @@
                             rowId: "plugin-refract-webgl-entity-grids",
                             toggleId: "refract-webgl-entity-grids-toggle",
                             label: "Studio, tag, group, gallery and image lists",
-                            help: "Draw those five lists in one piece instead of a card at a time. Same cards, same toolbar, same filters. The hover lists behind a card's counts do not appear yet. Takes effect the next time one of those lists loads.",
+                            help: "Draw those five lists in one piece instead of a card at a time. Same cards, same toolbar, same filters. Three things are not drawn yet: the hover lists behind a card's counts, a studio's logo on gallery and image cards, and the moving preview on image cards. The list changes as soon as you flip this.",
                             checked: webglEntityOn,
                             onChange: toggleWebglEntityGrids
                         })

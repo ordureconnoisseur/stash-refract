@@ -56,6 +56,10 @@ export interface GridCallbacks {
   route: (path: string) => void
   isSelecting: () => boolean
   setFavourite: (id: string, on: boolean) => Promise<void>
+  /** Say so when a write fails, through Stash's own toast. A heart that
+      empties itself again with no message is indistinguishable from a
+      mis-click (6.21). */
+  reportFailure: (message: string) => void
 }
 
 interface LiveCard {
@@ -81,6 +85,9 @@ export class GridController {
   private cfg: CardConfig
   private sig: string
   private ctx: DescribeCtx
+  /** The page as Stash handed it over, kept so a context change can
+      re-describe it without waiting for Stash to re-render. */
+  private items: Subject[] = []
 
   private layout: GridLayout | null = null
   private live = new Map<number, LiveCard>()
@@ -143,7 +150,19 @@ export class GridController {
 
   /* ── React-driven updates ─────────────────────────────────────────── */
 
+  /* The describe context can change after the first paint: Stash's
+     interface configuration arrives through Apollo, and it decides the O
+     counter's label and whether a gallery or image card shows the studio's
+     name. Re-describe rather than keep the first answer. */
+  setContext(ctx: DescribeCtx): void {
+    if (ctx === this.ctx) return
+    this.ctx = ctx
+    if (!this.items.length) return
+    this.setItems(this.items)
+  }
+
   setItems(items: Subject[]): void {
+    this.items = items
     this.described = items.map((o) => describe(this.kind, o, this.ctx))
     for (const d of this.described) {
       if (d.favourite !== null && this.favOverride.get(d.id) === d.favourite) {
@@ -448,8 +467,18 @@ export class GridController {
           fav!.setAttribute('aria-label', label(on))
         }
         apply(next)
-        /* Optimistic, and it puts itself back if the server refuses. */
-        this.cb.setFavourite(d.id, next).catch(() => apply(!next))
+        /* Optimistic, and it puts itself back if the server refuses - and
+           now it SAYS so. Stash's own studio card is silent here, which the
+           review recorded; silence is still the 6.21 fault and this is the
+           one of the two halves that is ours to fix. */
+        this.cb.setFavourite(d.id, next).catch(() => {
+          apply(!next)
+          this.cb.reportFailure(
+            (next ? 'Could not add ' : 'Could not remove ') +
+              (d.name || 'this item') +
+              (next ? ' to favourites.' : ' from favourites.'),
+          )
+        })
       })
       this.hits.appendChild(fav)
     }
@@ -589,9 +618,6 @@ export class GridController {
       },
       get thumbsDrawn() {
         return self.renderer.thumbsDrawn
-      },
-      get bannerGaps() {
-        return Array.from(self.renderer.bannerGaps)
       },
     }
   }

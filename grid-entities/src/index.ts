@@ -144,16 +144,17 @@ export function register(): void {
         else {
           log(kind + ': drawing the WebGL grid')
           /* Say what is missing rather than letting the user find it. The
-             count row's links and labels are back and the rating banner is
-             drawn, so what remains is the popover LISTS, the two card types
-             whose banner treatment no rated instance exists here to read,
-             and the two elements the first build never reached. */
+             count row's links and labels are back, the rating banner is
+             drawn on all four types that carry one, and the studio overlay
+             is drawn where the studio shows as a NAME. What is left is the
+             popover lists, the studio overlay's logo form, and the animated
+             image preview. */
           log(
             kind +
               ": not drawn: the count row's hover popover lists (the chips" +
-              ' carry their label and their destination); the rating banner on' +
-              ' gallery and group cards; the studio overlay on gallery and image' +
-              ' cards; the animated image preview',
+              ' carry their label and their destination); a gallery or image' +
+              " card's studio overlay where the studio has its own logo (the" +
+              ' name is drawn); the animated image preview',
           )
         }
       }

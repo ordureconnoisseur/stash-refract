@@ -79,29 +79,65 @@ when closed, not struck through.
   studio-fixes-2 wrote PROBE_HOVER into a private copy again, which is
   the fourth time those twenty lines have been written; the action row's
   hover state could not be measured without it.
-- **Entity grid thumbnails are softer than the DOM's** (sharpness 0.85
+- **Entity grid thumbnails are softer than the DOM's** (sharpness 0.79
   to 0.94 of the DOM's on tag, gallery and image cards after baking at
   2x; the remainder is GPU minification). The only thing that closes it
   is a Catmull-Rom resample at about 62ms per thumbnail. Reported, not
-  shipped. Raised by the entitygrids-fixes lane.
+  shipped. Raised by the entitygrids-fixes lane; the floor re-measured
+  independently at 0.794 on the worst tag cover by the review2 lane.
 - **Hover popovers behind a card's counts** are absent on every canvas
   grid (performers, scenes, the five entity types). Listed in the
-  settings copy and the console; a build item for a later round.
-- **Gallery and group rating banners on the entity grid** draw without a
-  measured treatment because no rated instance of either exists on this
-  library; log the subject and read one from a fixture that has them.
+  settings copy and the console; a build item for a later round. The
+  chips do carry their label, but as a native `title` tooltip: the words
+  arrive after the platform's delay in an unstyled OS bubble where
+  Stash's arrive at once in the themed bootstrap popover 6.8 re-pegs.
+- **CLOSED (entitygrids-fixes-2): gallery and group rating banners.**
+  Measured on the clean fixture on mini with one rated gallery and one
+  rated group, and drawn: 3.60 and 6.59 mean absolute difference against
+  the DOM's own badge. What the fixture found first was a theme defect,
+  which is NOT closed and is the overseer's: `03_cards.css` pins the
+  banner to a card's top-left for performer, scene and studio cards and
+  `08_misc_mid.css` pins the image card's pill, so a rated GALLERY or
+  GROUP card keeps Stash's diagonal-ribbon geometry (`left: -48px`,
+  `rotate(-36deg)`) under Refract's 4rem star and the badge hangs outside
+  the card, clipped to a sliver. Two selectors added to the existing
+  position rule fix it; until they are, the canvas draws the badge where
+  the theme means it and the DOM card does not.
 - **The performer grid canvas is the viewport's height**, so tier halos
   are clipped above its first row the way the scene grid's were (fixed
   there with a 60px vertical bleed, scenegrid-fixes F4). Measured at a
   1440 by 1000 viewport with all three switches on: performer grid
   1494 by **1000**, no bleed at either end. Mirror the bleed. Raised by
   the scenegrid-fixes lane, split and re-measured by scenegrid-fixes-2.
-- **The entity grids carry 80px of vertical bleed where the scene grid
-  carries 120**, measured on the same viewport: entity grids 1526 by
-  **1080** (40px each end), scene grid 1494 by **1120** (60px each end).
-  Whether 40 is enough for the halo the entity cards draw is a
-  measurement nobody has taken; the scene grid's 60 came from reading the
-  32px and 50px rows above the first card. Raised by scenegrid-fixes-2.
+- **The entity grids' 40px bleed is enough for what those five cards
+  draw.** Measured independently by the review2 lane: the band above row
+  one matches the DOM to 0.19 grey levels, max 2, and the wrapper tracks
+  scroll rather than sitting at a fixed offset. No tier selector in
+  `03_cards.css` reaches a studio, tag, group, gallery or image card, so
+  there is no halo to clear. Raised by the entitygrids-fixes-2 lane.
+- **The entity grid's chip glyphs are the theme's own, not Stash's**, and
+  that is now deliberate: `refractifyCardPopoverIcons` in refract.js
+  rewrites eight of the ten count-row icons in place with the navbar
+  glyphs, so the canvas draws those eight and FontAwesome only for the
+  two the theme leaves alone. If that swap is ever removed, `icons.ts`
+  has to follow it. Raised by the entitygrids-fixes-2 lane.
+- **Canvas shadows are DEVICE pixels, not user units.** Chrome does not
+  apply the transform to `shadowBlur` or the shadow offsets, so every
+  shadow baked on a 2x context is half the size it asks for. Fixed in
+  `grid-entities/plate.ts`; `grid/` and `grid-scenes/` bake the same way
+  and have not been checked. Raised by the entitygrids-fixes-2 lane.
+- **A gallery or image card's studio overlay flips its ink with the
+  mode.** Measured on `/studios/1026/galleries`: `rgba(255,255,255,0.85)`
+  in dark and `rgba(0,0,0,0.85)` in light, both with a black `0 0 3px`
+  shadow, over a photograph. 3.1 rule 4 says text on ARTWORK keeps its
+  own light ink and a dark shadow and never joins the flipping token.
+  The canvas reproduces the DOM rather than diverging from it, so fixing
+  the rule fixes both. Raised by the entitygrids-fixes-2 lane.
+- **The entity grid's hover glow is one blur where the CSS is two
+  shadows with spread** (`0 0 40px 6px` and `0 0 90px 18px` on
+  `.grid-card:hover`). Measured just outside a hovered studio card's
+  right edge: the DOM lifts the gutter to 26 to 31 and the canvas reads
+  14. Raised by the entitygrids-fixes-2 lane.
 - **The scene grid's duration and count pills lack the DOM's backdrop
   blur.** DEFERRED, twice over: the fix needs the plate baked against the
   cover rather than beside it, which is a phase and not a fix. Corroborated

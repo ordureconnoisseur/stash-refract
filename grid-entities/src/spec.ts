@@ -257,6 +257,30 @@ export const POPS_GAP = () => rem(0.5)
 export const POPS_SIZE = () => rem(0.8)
 export const POPS_ICON = () => rem(0.8) * 0.999
 
+/* ── the studio overlay ────────────────────────────────────────────────
+   Stash's `StudioOverlay` over the top right of a gallery or image card's
+   picture, measured on /studios/1026/galleries and /studios/1026/images at
+   1440. Its containing block is the card's header wrapper (the picture plus
+   its 0.5rem top pad), which is why `height: 10%` resolved to 18.95 on a
+   gallery card and 19.69 on an image one and why the inset is card-relative
+   across and header-relative down to the same number.
+
+     .studio-overlay  position:absolute; top:.7rem; right:.7rem;
+                      max-width:40%; opacity:.75; font-weight:900
+     .studio-overlay a  text-align:right; letter-spacing:-.03rem;
+                        text-shadow: 0 0 3px #000
+
+   Measured box: 26.36 x 18.95 at (401.66, 382.78) on a gallery card at
+   (170.63, 372.98, 267.19) - 9.8 down from the card's top and 9.8 in from
+   its right edge. */
+export const OVERLAY_INSET = () => rem(0.7)
+export const OVERLAY_SIZE = () => rem(1)
+export const OVERLAY_LINE = () => rem(1) * 1.5
+export const OVERLAY_TRACK = () => -rem(0.03)
+export const OVERLAY_MAX_FRAC = 0.4
+export const OVERLAY_ALPHA = 0.75
+export const OVERLAY_LINES = 3
+
 export const FONT_STACK = '"Albert Sans", system-ui, -apple-system, sans-serif'
 
 /* ── what a card says ──────────────────────────────────────────────────
@@ -273,6 +297,7 @@ export type ChipIcon =
   | 'marker'
   | 'studio'
   | 'o'
+  | 'like'
   | 'organized'
 
 export interface Chip {
@@ -287,6 +312,12 @@ export interface Chip {
   /** The DOM chip's tooltip, e.g. "8 Scenes", from Stash's own intl so the
       words are the user's language and the plural rule is Stash's. */
   title: string
+  /** Stash draws the O counter as a `ButtonGroup.count-button`, not as a
+      bare glyph and number: an accent-tinted pill with a rim and a 9999px
+      radius. Measured on an image card at 1440: 41 x 24 for a one-digit
+      count against the plain chip's 21, and because the row is centred that
+      20px moves every other mark in it. */
+  pill?: boolean
 }
 
 export interface DetailRow {
@@ -312,10 +343,13 @@ export interface Described {
   chips: Chip[]
   /** null where the type has no favourite at all */
   favourite: boolean | null
-  /** rating100, or null. The banner is drawn per CARD where this lane could
-      read its shape off the live page, and skipped (with a log line) on the
-      two types no rated instance exists to measure. */
+  /** rating100, or null. The banner is drawn per CARD. */
   rating: number | null
+  /** The studio's name, drawn over the top right of a gallery or image
+      card's picture the way Stash's `StudioOverlay` draws it. Null where
+      the subject has no studio, and null where Stash would draw the
+      studio's LOGO instead of its name (see `studioOverlay`). */
+  studio: string | null
 }
 
 /* The props are Apollo cache objects and are FROZEN, so nothing below writes
@@ -398,11 +432,26 @@ export interface DescribeCtx {
   /** `${count} ${plural}`, the same string PopoverCountButton puts in its
       tooltip. `type` is Stash's PopoverLinkType, not our ChipIcon. */
   label: (type: string, count: number) => string
+  /** One message id through Stash's own catalogue. The fallback is only
+      reached when react-intl is not published at all; a MISSING id must
+      never fall through to the id itself, which is what shipped "1
+      o_counter" on the image card (N1). */
+  msg: (id: string, fallback: string) => string
+  /** Stash's `interface.sfwContentMode`. Its OCounterButton relabels the
+      chip "Likes" and swaps the drops for a thumbs-up when it is on, and
+      the canvas read neither. */
+  sfw: boolean
+  /** Stash's `interface.showStudioAsText`, which decides whether the studio
+      overlay on a gallery or image card is the studio's name or its logo. */
+  studioAsText: boolean
 }
 
 export const NO_CTX: DescribeCtx = {
   nav: null,
   label: (type, count) => String(count) + ' ' + type + (count === 1 ? '' : 's'),
+  msg: (_id, fallback) => fallback,
+  sfw: false,
+  studioAsText: false,
 }
 
 function nav(ctx: DescribeCtx, fn: string, o: Subject): string | null {
@@ -429,6 +478,30 @@ function push(
   if (value > 0) {
     chips.push({ icon, value: String(value), href, title: ctx.label(type, value) })
   }
+}
+
+/* The O counter is NOT a PopoverCountButton and does not take that shape.
+
+   Stash builds it from `OCounterButton`, whose title is the bare label
+   rather than `${count} ${label}`, whose message id is `o_count` (or
+   `o_count_sfw` in SFW content mode, where the drops become a thumbs-up),
+   and whose markup is a `ButtonGroup.count-button.increment-only`. The chip
+   carried `o_counter`, an id that is in no catalogue, so react-intl returned
+   the id and the image card's tooltip read "1 o_counter".
+
+   `pill` is set on gallery and image cards only. 08_misc_mid.css strips the
+   pill back to a bare accent counter on studio, group, movie, performer and
+   scene cards, and those five are the exact list in that rule. */
+function pushO(chips: Chip[], kind: Kind, value: number, ctx: DescribeCtx): void {
+  if (value <= 0) return
+  const sfw = ctx.sfw
+  chips.push({
+    icon: sfw ? 'like' : 'o',
+    value: String(value),
+    href: null,
+    title: sfw ? ctx.msg('o_count_sfw', 'Likes') : ctx.msg('o_count', 'O Count'),
+    pill: kind === 'gallery' || kind === 'image',
+  })
 }
 
 /* Stash's `galleryTitle` and `imageTitle`: the record's own title, else the
@@ -463,6 +536,25 @@ function imageTitle(i: Subject): string {
     if (b) return b
   }
   return ''
+}
+
+/* Stash's `StudioOverlay`, which the canvas drew nothing for (N3).
+
+   It shows the studio's NAME as text when `interface.showStudioAsText` is
+   on, or when the studio's image is Stash's own placeholder (the
+   `?default=true` query it serves for a studio with no logo); otherwise it
+   shows the logo. The name is the case this lane can measure - every studio
+   attached to a gallery or an image on this library has a default image -
+   and it is what `describe` returns. A real logo is a picture, needs its own
+   texture, and is left as a named gap rather than a guessed one. */
+function studioOverlay(o: Subject, ctx: DescribeCtx): string | null {
+  const st = o.studio as Subject | null | undefined
+  if (!st) return null
+  const name = s(st.name)
+  if (!name) return null
+  const img = s(st.image_path)
+  if (!ctx.studioAsText && img && img.indexOf('default=true') < 0) return null
+  return name
 }
 
 /* `showChildStudioContent` decides whether a studio's counts include its
@@ -504,9 +596,9 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
       /* The DOM's tag chip is a hover popover listing the tags, with no
          destination of its own, so it carries a label and no link. */
       push(chips, 'tag', len(o.tags), ctx, 'tag', null)
-      push(chips, 'o', n(o.o_counter), ctx, 'o', null)
+      pushO(chips, kind, n(o.o_counter), ctx)
       if (o.organized === true) {
-        chips.push({ icon: 'organized', value: '', href: null, title: 'Organized' })
+        chips.push({ icon: 'organized', value: '', href: null, title: ctx.msg('organized', 'Organised') })
       }
       return {
         id,
@@ -516,6 +608,8 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         chips,
         favourite: o.favorite === true,
         rating: ratingOf(o.rating100),
+        /* Stash draws no studio overlay on a studio card. */
+        studio: null,
       }
     }
     case 'tag': {
@@ -583,6 +677,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         favourite: o.favorite === true,
         /* tags carry no rating at all */
         rating: null,
+        studio: null,
       }
     }
     case 'group': {
@@ -602,7 +697,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         'sub_group',
         null,
       )
-      push(chips, 'o', n(o.o_counter), ctx, 'o', null)
+      pushO(chips, kind, n(o.o_counter), ctx)
       return {
         id,
         name: s(o.name) ?? '',
@@ -611,6 +706,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         chips,
         favourite: null,
         rating: ratingOf(o.rating100),
+        studio: null,
       }
     }
     case 'gallery': {
@@ -625,7 +721,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
       push(chips, 'performer', len(o.performers), ctx, 'performer', null)
       push(chips, 'scene', len(o.scenes), ctx, 'scene', null)
       if (o.organized === true) {
-        chips.push({ icon: 'organized', value: '', href: null, title: 'Organized' })
+        chips.push({ icon: 'organized', value: '', href: null, title: ctx.msg('organized', 'Organised') })
       }
       const paths = o.paths as Subject | null | undefined
       return {
@@ -636,6 +732,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         chips,
         favourite: null,
         rating: ratingOf(o.rating100),
+        studio: studioOverlay(o, ctx),
       }
     }
     case 'image': {
@@ -647,10 +744,10 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
       const chips: Chip[] = []
       push(chips, 'tag', len(o.tags), ctx, 'tag', null)
       push(chips, 'performer', len(o.performers), ctx, 'performer', null)
-      push(chips, 'o', n(o.o_counter), ctx, 'o', null)
+      pushO(chips, kind, n(o.o_counter), ctx)
       push(chips, 'gallery', len(o.galleries), ctx, 'gallery', null)
       if (o.organized === true) {
-        chips.push({ icon: 'organized', value: '', href: null, title: 'Organized' })
+        chips.push({ icon: 'organized', value: '', href: null, title: ctx.msg('organized', 'Organised') })
       }
       const paths = o.paths as Subject | null | undefined
       /* Stash's ImageCard prefers the animated preview and falls back to the
@@ -664,6 +761,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         chips,
         favourite: null,
         rating: ratingOf(o.rating100),
+        studio: studioOverlay(o, ctx),
       }
     }
   }
@@ -702,21 +800,31 @@ export function pageReason(_page: Described[]): string | null {
    --accent-bright at --fs-xs and no text shadow, pinned 0.85rem inside the
    PICTURE rather than the card.
 
-   GALLERY and GROUP: not drawn, and this is the honest gap. Neither has a
-   rated instance on this library (0 of 6,421 and 0 of 1), so the treatment
-   they would take could not be read off any live card, and 7.11 says read
-   the mechanism rather than guess it. Those two cards draw without the
-   banner and the grid logs which subject it happened on. */
+   GALLERY and GROUP: the same star, measured at last on a fixture that has
+   a rated instance of each (a clean Stash on mini, one gallery and one group
+   rated 4). What that measurement found first was a theme defect rather than
+   a treatment. 03_cards.css pins the banner to a card's top-left for
+   performer, scene and studio cards and 08_misc_mid.css pins the image
+   card's pill; gallery and group are in neither list, so a rated gallery
+   keeps Stash's own diagonal-ribbon geometry (`left: -48px`,
+   `rotate(-36deg)`) under Refract's 4rem star and the badge hangs OUTSIDE
+   the card, clipped to a two-pixel sliver at its left edge. Measured on the
+   fixture: banner box (536.19, 177.12) against a card at (583.41, 167.23).
+
+   So the canvas draws the theme's intent rather than that. With the two
+   missing selectors added in a probe prescript, the DOM's own badge lands at
+   the HEADER's top-left plus 0.45rem - gallery (6.3, 6.3) from the header,
+   group (6.3, 6.3) - at 4rem square, --fs-md, 700, `padding-top: 0.53rem`,
+   which is the studio treatment placed against the header the way the image
+   card's is. That is what `bannerPlacement` returns for both, and the
+   defect is written up for the overseer as a two-selector CSS fix that
+   makes the DOM card agree. Nothing is silently missing any more. */
 export type BannerStyle = 'star' | 'pill' | null
 
 export function bannerStyle(kind: Kind): BannerStyle {
-  if (kind === 'studio' || kind === 'group') return kind === 'studio' ? 'star' : null
   if (kind === 'image') return 'pill'
-  return null
-}
-
-export function bannerUnreadable(kind: Kind): boolean {
-  return kind === 'gallery' || kind === 'group'
+  if (kind === 'tag') return null
+  return 'star'
 }
 
 export interface RatingOptions {
@@ -783,6 +891,15 @@ export function bannerPlacement(
 ): { x: number; y: number; size: number } {
   if (kind === 'image') {
     return { x: headerLeft + rem(0.85), y: headerTop + rem(0.85), size: rem(4) }
+  }
+  /* Gallery and group put the badge against the PICTURE, not the card: both
+     card types give their header box `position: relative` (it carries the
+     studio overlay), so `top/left: 0.45rem` resolves there. Measured on the
+     fixture with the missing selectors injected: gallery 6.3 in from a
+     header at 11.89, group 6.3 in from a header at 8. Studio's header is not
+     positioned, so its own 0.45rem still resolves against the card. */
+  if (kind === 'gallery' || kind === 'group') {
+    return { x: headerLeft + rem(0.45), y: headerTop + rem(0.45), size: rem(4) }
   }
   const f = frameFor(kind)
   return { x: f.border + rem(0.45), y: f.border + rem(0.45), size: rem(4) }
