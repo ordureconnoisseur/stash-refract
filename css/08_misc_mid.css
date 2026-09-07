@@ -8418,7 +8418,10 @@ body.stash-liquid-glass #performer-page .refract-ph-cats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
     align-items: stretch;
-    gap: var(--gap-lg);
+    /* Rows keep --gap-lg; columns take --gap-xl, so the space between
+       two cells is always wider than the space inside one. See the note
+       on the head below. */
+    gap: var(--gap-lg) var(--gap-xl);
     min-width: 0;
 }
 body.stash-liquid-glass #performer-page .refract-ph-cats__cell {
@@ -8433,6 +8436,19 @@ body.stash-liquid-glass #performer-page .refract-ph-cats__cell {
 body.stash-liquid-glass #performer-page .refract-ph-cats__track {
     margin-top: auto;
 }
+/* The value sits next to the label it belongs to. It used to be pushed
+   to the far edge of its own cell by `margin-left: auto` on the value,
+   which made the distance between a label and its own figure a function
+   of how long the label happened to be: measured on August Ames's eight
+   criteria, label-to-its-own-value against value-to-the-next-label read
+   80 against 10.5, 51.1 against 10.5, 72.1 against 10.5, and so on for
+   six of the eight cells. Six figures were nearer the label they did not
+   belong to than the one they did, and the row read as "Ass", a gap,
+   then "5 of 5 Body Overall" as one unit. Proximity is the only thing
+   pairing them, so proximity has to say it: the inside of a cell is
+   --gap-sm and the space between cells is --gap-xl, a fixed 2.5 to 1
+   whatever a label's length. The bars still align across the row,
+   because the track is a separate child of the cell and spans it. */
 body.stash-liquid-glass #performer-page .refract-ph-cats__head {
     display: flex;
     align-items: baseline;
@@ -8459,7 +8475,6 @@ body.stash-liquid-glass #performer-page .refract-ph-cats__value {
     font-weight: 600;
     color: var(--text-muted);
     flex: none;
-    margin-left: auto;
 }
 body.stash-liquid-glass #performer-page .refract-ph-cats__cell.is-full .refract-ph-cats__value {
     color: var(--accent-ink);
