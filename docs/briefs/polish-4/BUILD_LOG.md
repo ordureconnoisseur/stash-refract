@@ -263,3 +263,157 @@ row), which is 156 blurred elements on one list. The settings preview was
 where the review could see it, because the customiser draws a real performer
 card eleven rows under the switch that promises to turn the frosted
 backgrounds off.
+
+---
+
+## 8. Ascension's rank pill on the owned performer band (review4-performer N1)
+
+Handed over by the overseer. `08_misc_mid.css` hides the pill on the theme's
+patched band and the owned band inherited none of it, so the owned page drew
+"Unranked" on exactly the performers whose Ranking cell it decided to omit.
+
+**Fix.** One selector, no new weight: the rule's arm for the owned band added
+beside the arm for the patched one, both at (1,4,1).
+
+**The shape of the two arms is not the same, and that is the whole finding.**
+The obvious edit, `#performer-page .refract-pr`, matches nothing: on the
+patched page `#performer-page` is an ancestor of `.refract-ph`, and on the
+owned page one element carries both, `div#performer-page.refract-pr`. The
+first attempt shipped the descendant form and measured no change at all,
+with the rule present in the CSSOM and `element.matches()` returning false
+while `closest()` returned an element for each of `#performer-page`,
+`.refract-pr` and `.quality-group`. The ancestor chain settles it:
+
+```
+body > div#root > div.main.container-fluid > div.refract-pr-host
+  > div.refract-pr-stage > div#performer-page.refract-pr
+  > div.refract-pr-band > div.refract-pr-head > div.quality-group
+  > div#hon-battle-rank-badge.hon-battle-rank-badge.refract-ascension-unranked
+```
+
+That is 10.3's "a correct rule that lost the cascade is indistinguishable
+from no rule" arriving as a selector that never matched rather than one that
+lost, and the only thing that caught it was measuring the computed style
+rather than reading the sheet.
+
+---
+
+## 9. Stash's own edit form in light (review4-studio's theme-wide ledger row)
+
+Handed over by the overseer. `studio-fixes-3` scoped its fix to the owned
+studio row and left the theme-wide block, which is shared by every entity's
+edit form, and the review's note about the Save button's ink beside it.
+
+**Measured first, on the deployed build**, `/performers/257` at 1600 with the
+owned performer page switched off, Edit opened by a real pointer click on the
+band's Edit button, and the hover reached by a real pointer move onto the
+"Set image..." button's own centre. Three accents, both modes, one run per
+cell, twelve runs, zero console errors and one swallowed write on every one
+(stash-tv's, the same one every load fires).
+
+| cell | secondary hover ink | its own ground | contrast |
+|---|---|---|---|
+| light, purple | `rgb(255, 255, 255)` | `rgb(255, 255, 255)` | **1.00:1** |
+| light, yellow | `rgb(255, 255, 255)` | `rgb(255, 255, 255)` | **1.00:1** |
+| light, blue | `rgb(255, 255, 255)` | `rgb(255, 255, 255)` | **1.00:1** |
+| dark, purple | `rgb(255, 255, 255)` | `rgb(43, 43, 48)` | 14.08:1 |
+| dark, yellow | `rgb(255, 255, 255)` | `rgb(43, 43, 48)` | 14.08:1 |
+| dark, blue | `rgb(255, 255, 255)` | `rgb(43, 43, 48)` | 14.08:1 |
+
+Ground is the modal pixel of the button's own rendered box, ink the computed
+colour composited over it. The failure does not move with the accent, which
+is what a hard-coded `#fff` predicts, and it is invisible rather than merely
+dim: on hover the label is gone.
+
+**The Save button needed the form to be dirty before it could be measured.**
+Stash disables Save until `formik.dirty`, so the resting reading is of a
+disabled control, which is exempt from the reading floor. The probe copy
+grew a `type` action (real characters into whatever is focused, mid-script,
+because `PROBE_KEYS` only runs after the whole action list) so a run could
+click into the first text field, type one character and then read an enabled
+Save. Nothing was ever submitted and the guard swallowed every write.
+
+**Fix.** Two rules in `14_light.css`, both scoped to the block that owns every
+entity's edit row rather than to one page.
+
+- `.details-edit .btn.btn-secondary:hover:not(:disabled)` takes `var(--text)`,
+  at (0,7,1) against `08_misc_mid.css:1363`'s (0,6,1). `--text` is 6.5's own
+  hover step and the value the resting arm already carries, which is the
+  ruling `studio-fixes-3` took for the one button it was scoped to.
+- `.details-edit .btn.btn-success:not(:disabled)` and its hover and focus take
+  `#22c55e` mixed 55 per cent into black, the recipe `--accent-ink` and
+  `--danger-ink` already use for accent and danger as text, baked as a literal
+  first because `color-mix` in a value is dropped before Chrome 111.
+
+The row's primary and danger buttons needed nothing: section 24 of the light
+sheet already names `.btn-primary` and `.btn-danger` without a surface, at
+(0,6,1) against the block's (0,5,1), so both already take `--accent-ink` and
+`--danger-ink` in light. The measured Cancel and Clear Image inks on the open
+form are `rgba(0, 0, 0, 0.65)`, which is that arm working.
+
+**Disabled Save is deliberately left where it is.** With the form clean it
+computes `rgba(0, 0, 0, 0.3)` in light and `rgba(255, 255, 255, 0.3)` in dark,
+which is a mode-aware pair already and an inactive control, exempt from the
+reading floor. Painting it the new ink would make a control that does nothing
+look live.
+
+**Measured after**, same rig, same cells, ground the modal pixel of the
+button's own rendered box and ink the computed colour composited over it:
+
+| cell | before | after |
+|---|---|---|
+| secondary hover, light, purple | **1.00:1** (`rgb(255,255,255)` on `rgb(255,255,255)`) | **16.48:1** (`rgb(31,31,31)` on `rgb(255,255,255)`) |
+| secondary hover, light, yellow | **1.00:1** | **16.48:1** |
+| secondary hover, light, blue | **1.00:1** | **16.48:1** |
+| secondary hover, dark, purple | 14.08:1 | **14.08:1**, unchanged |
+| secondary hover, dark, yellow | 14.08:1 | **14.08:1**, unchanged |
+| secondary hover, dark, blue | 14.08:1 | **14.08:1**, unchanged |
+
+The button's box is identical before and after in all six, and the computed
+hover ink goes `rgb(255, 255, 255)` to `rgba(0, 0, 0, 0.88)` in light while
+dark keeps `rgb(255, 255, 255)`. Zero console errors and one swallowed write
+per run, the same one every load fires.
+
+---
+
+## 10. The three grid switches name the tilt (round-4 grid reviews)
+
+Handed over by the overseer. None of the three switches said that the canvas
+grids do not draw the card's 3D tilt or the glare that sweeps with it, which
+this lane had already measured for N3 on the scene grid and is true of all
+three bundles.
+
+| row | before | after |
+|---|---|---|
+| Scene list | "Same toolbar, same filters." and no gaps | "Same cards, same toolbar, same filters. Two things are not drawn yet: the card's 3D tilt under the pointer and the glare that sweeps with it, and the hover lists behind a card's counts." |
+| Performer list | "Same cards, same toolbar, same filters." and no gaps | the same opening, then "Four things are not drawn yet: the card's 3D tilt under the pointer and the glare that sweeps with it, the back of the card, the Ascension rank, and the hover lists behind a card's counts." |
+| Studio, tag, group, gallery and image lists | "Three things are not drawn yet: the hover lists behind a card's counts, a studio's logo on gallery and image cards, and the moving preview on image cards." | "Four things are not drawn yet: the card's 3D tilt under the pointer and the glare that sweeps with it, the hover lists behind a card's counts, a studio's logo on gallery and image cards, and the moving preview on image cards." |
+
+Each row keeps its own opening clause and its own "Takes effect the next time
+... loads." close. Read back from the live panel after the change, all three,
+at 1440 in dark.
+
+---
+
+## What this lane did not do, and why
+
+- **The scene grid's `knownGaps()` still returns an empty list**, so the two
+  things the Scene list row now names are in the settings copy and not in the
+  console line the grid prints on every mount. The three copies agreed before
+  this change and they no longer do. That is `grid-scenes`' file and its
+  lane's call; the same is true of the performer grid, whose `knownGaps` names
+  only Ascension's badge. Handed to the overseer as a cross-lane row.
+- **The shared probe's `PROBE_AX_SEL` still prints role, name, description
+  and disabled only.** This lane's copy also prints `pressed`, `selected` and
+  `focusable`, which is what made N1 and N6 readable off the tree rather than
+  off the DOM. Two more additions live only in this copy: a `moveSel` action
+  (a `clickSel` with the click taken off, because hovering a control whose
+  coordinates are only known in the page would otherwise mean CLICKING it,
+  and on an edit form that means running Auto tag or saving a record), and a
+  `type` action (real characters mid-script, because `PROBE_KEYS` runs only
+  after the whole action list). All three belong in
+  `tools/measure/probe.js`; the shared file was left untouched.
+- **The disabled Save button's light ink.** Left where it is, with the reason
+  in section 9.
+- **A headed browser and a real touch device.** Everything here is headless
+  Chrome at DPR 1.
