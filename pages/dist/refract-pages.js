@@ -985,6 +985,26 @@
       };
     }, [active, done]);
   }
+  function useEscapeToReturn(active, done) {
+    useEffect(() => {
+      if (!active) return void 0;
+      const onKey = (e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        try {
+          if (document.querySelector(EDIT_SELECTOR)) return;
+          if (document.querySelector(".modal.show, .dropdown-menu.show")) return;
+          const t = e.target;
+          const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
+          if (tag === "input" || tag === "textarea" || tag === "select") return;
+          if (t && t.isContentEditable) return;
+        } catch (e2) {
+        }
+        done();
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }, [active, done]);
+  }
   const OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
   function readSetting(key) {
     try {
@@ -1094,6 +1114,7 @@
     useEffect(() => setMode("view"), [performer.id]);
     useEffect(() => setMode((m) => m === "stash" ? "view" : m), [tabKey]);
     useReturnFromEdit(mode === "edit", takeBack);
+    useEscapeToReturn(mode === "stash", takeBack);
     const [updatePerformer] = usePerformerUpdate();
     const toggleFavourite = useCallback(() => {
       if (!canUpdatePerformer) return;
