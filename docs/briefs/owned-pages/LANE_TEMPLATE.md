@@ -110,7 +110,8 @@ compose from those two doors and write down which you used.
   settle), `PROBE_HOVER="x,y;x2,y2"` (real pointer moves, the only thing
   that sets `:hover`), `PROBE_MEDIA="prefers-reduced-motion:reduce"` (media
   feature emulation), `PROBE_KEYS="r,3"` (real key presses),
-  `PROBE_KEYBOARD=1` (one Tab), `PROBE_AX_SEL="<selector>"` (accessible
+  `PROBE_KEYBOARD=1` (one Tab), `PROBE_DRAG="x,y,dx,dy[,steps]"` (a real
+  pointer press, move and release), `PROBE_AX_SEL="<selector>"` (accessible
   names from Chrome's accessibility tree). End every prescript with `;`,
   because two prescripts are concatenated and `})()` followed by `(` is a
   call. The write guard records swallowed bodies in `window.__swallowedOps`.
