@@ -1,6 +1,6 @@
 import { Texture } from 'pixi.js'
 import type { CardConfig } from './settings'
-import { rgba, type RGB, type Tier } from './tiers'
+import { rgba, type RGB } from './tiers'
 
 /* The scene card's furniture, baked into ONE card-sized texture per scene:
    the chin gradient and its title, the count pills, the duration pill, the
@@ -84,6 +84,13 @@ export const DUR_PILL_H = DUR_LINE + PILL_PAD_Y * 2 + PILL_BORDER * 2
    squircle pill in DECIMAL, auto-detected, no setting. */
 export const BANNER_SIZE = 58.09
 export const BANNER_INSET = 6.3
+/* The banner is baked into its OWN texture rather than into the plate,
+   because the DOM fades it out on card hover (Stash's own
+   `.grid-card:hover .rating-banner { opacity: 0 }`) and a value baked into
+   the plate cannot be faded without rebaking the whole card. The pad is the
+   room its glow needs: the outline's widest shadow is 40 blur units at the
+   star's own scale, which is 16.5 card pixels, and the number's is 32. */
+export const BANNER_PAD = 40
 const BANNER_FONT = 1 /* rem */
 const BANNER_TRACK = -0.01 /* em */
 const BANNER_PAD_T = 5.74
@@ -576,11 +583,22 @@ function drawStarBanner(
   ctx.restore()
 }
 
+/* The banner in a texture of its own, positioned by the caller at
+   (bannerX - BANNER_PAD, bannerY - BANNER_PAD). It depends only on the value
+   and the two colours, so one texture serves every card that shows the same
+   rating in the same tier colour: a library of 250 scenes needs a handful,
+   where a per-card bake would need one each. */
+export function bakeBanner(value: string, color: RGB, bright: RGB): Texture {
+  const S = BANNER_SIZE + BANNER_PAD * 2
+  const [cv, ctx] = makeCanvas(S, S)
+  drawStarBanner(ctx, value, BANNER_PAD, BANNER_PAD, color, bright)
+  return Texture.from(cv)
+}
+
 /* ── the plate ──────────────────────────────────────────────────────── */
 
 export function bakePlate(
   p: PlateSubject,
-  tier: Tier | null,
   cfg: CardConfig,
   accent: RGB,
   accentBright: RGB,
@@ -588,8 +606,6 @@ export function bakePlate(
   cardW: number,
   cardH: number,
 ): Texture {
-  const color: RGB = tier && cfg.tiers ? tier.color : accent
-  const bright: RGB = tier && cfg.tiers ? tier.bright : accentBright
   const g = plateGeometry(cardW, cardH, cfg)
   const [cv, ctx] = makeCanvas(cardW, cardH)
 
@@ -716,12 +732,9 @@ export function bakePlate(
 
   ctx.restore()
 
-  /* The banner is drawn OUTSIDE the clip because its glow reaches past the
-     card's rounded corner exactly as the DOM's drop-shadows do. */
-  const r100 = p.rating100 ?? 0
-  if (!cfg.hideRating && r100 > 0) {
-    drawStarBanner(ctx, formatRating(r100, cfg.ratingStars), g.bannerX, g.bannerY, color, bright)
-  }
+  /* The rating banner is NOT on the plate. It is its own sprite, because the
+     card fades it on hover and the plate is a baked picture that cannot be
+     faded in part. See `bakeBanner`. */
 
   return Texture.from(cv)
 }

@@ -61,7 +61,7 @@ listed per phase.
 
 ## N1. The hover preview ran once per page load
 
-Commit REPLACE_N1, `grid-scenes/src/preview.ts`.
+Commit `38475e6`, `grid-scenes/src/preview.ts`.
 
 ### Reproduced, with the cause instrumented rather than inferred
 
@@ -180,3 +180,101 @@ run. Zero uncaught errors and zero unhandled rejections in both runs, zero
 
 The two builds are named in their own runs: `'attached' in preview` is `false`
 for every before number and `true` for every after number.
+
+---
+
+## N2. On a rated card the drawn checkbox was painted under the rating star
+
+Commit REPLACE_N2, `grid-scenes/src/plate.ts`, `grid-scenes/src/renderer.ts`.
+
+### Which rules the DOM card actually obeys, measured rather than read
+
+The review named `03_cards.css` as the rule to port. It is half of it, and the
+half it names fires on a different trigger. Enumerated on the live DOM card by
+walking every stylesheet and asking which opacity rules the two elements match
+while the pointer is on the card's centre:
+
+| element | the rule that takes it to 0 | where it lives |
+|---|---|---|
+| `.rating-banner` | `.grid-card:hover .rating-banner` | **Stash's own** `assets/index-*.css` |
+| `.refract-pc-tier-label` | `body.stash-liquid-glass.refract-flourish-tiers .scene-card:hover .refract-pc-tier-label` | the theme, `16_playing_card.css` |
+
+`03_cards.css`'s own banner rule
+(`.scene-card.refract-check-hover > .rating-banner`) is a SECOND trigger, the
+pointer being on the checkbox itself, and its sibling
+`:has(.card-check:checked)` is a third. So the banner yields on card hover
+because Stash says so, and again on checkbox hover and when checked because
+the theme says so; the ribbon yields on card hover because the theme says so.
+
+Measured on the DOM card, card 0 of `/scenes?perPage=250`, scene 202, rated
+4.5, Diamond tier:
+
+| pointer | `.rating-banner` | `.refract-pc-tier-label` | `.card-check` | marker class |
+|---|---|---|---|---|
+| parked off the card | 1 | 1 | 0 | none |
+| on the card's centre | **0** | **0** | 1 | none |
+| on the checkbox | 0 | 0 | 1 | `refract-check-hover` |
+
+(An aside worth writing down because it cost half an hour: a stylesheet walk
+that treats "the rule has a `.cssRules`" as "the rule is a grouping rule"
+finds NOTHING in Chrome any more. Since CSS nesting shipped, every
+`CSSStyleRule` carries an empty `cssRules`, so the walk recurses into each
+style rule instead of reading it. Check `selectorText` first, or
+`cssRules.length`.)
+
+### Shipped
+
+The banner was baked INTO the plate, which is one card-sized picture; a baked
+picture cannot be faded in part. It is now its own texture and its own sprite,
+sitting above the tier ribbon and below the checkbox, which is the DOM's own
+order (banner z-index 6, tier label 7, card-check 10). The ribbon sprite,
+which was built and forgotten, is now held too. `syncFurniture()` takes both
+to alpha 0 when the card is hovered or checked, and is called from
+`setHover`, from `setSelected`, and once at build so a card mounted into a
+running selection starts yielded.
+
+The banner texture is keyed by value and tier colour rather than by card, so a
+250-scene page bakes a handful rather than one per rated card. With the banner
+gone from the plate, the plate no longer depends on the tier at all, so
+`bakePlate` loses that argument and `plateKey()` loses that term; the O count
+stays in the key, which is what F7 needed.
+
+**The canvas snaps where the DOM transitions.** Every other thing this card
+does on hover already snaps here: the two-pixel lift, the warmed rim, the
+checkbox appearing. An eased alpha would be the odd one out and one more thing
+lite mode would have to stop. Recorded in the ledger as a deliberate
+divergence.
+
+### Measured
+
+The 22px box around the checkbox (card-relative 13, 15.8), card 0, scene 202,
+rated 4.5, Diamond:
+
+| build | at rest | hovered |
+|---|---|---|
+| DOM card | 50.4 to 255.0, sd 46.8 | **43.8 to 140.5, sd 27.4** |
+| canvas before | 82.6 to 255.0, sd 48.4 | **55.7 to 255.0, sd 49.7** |
+| canvas after | 81.6 to 255.0, sd 49.2 | **39.1 to 155.5, sd 26.9** |
+
+Before, the hovered canvas box was as bright and as noisy as its own at-rest
+box, because the star was still there. After, it is a dark disc on a cover, at
+the DOM's numbers. Card 4 on the same row, which carries no rating, is the
+control and barely moves in any build: DOM 48.2 to 114.1 sd 15.3, canvas before
+58.6 to 160.8 sd 22.1, canvas after 46.3 to 133.1 sd 21.1.
+
+The banner box itself (card-relative 7.3, 7.3, 58 by 58):
+
+| build | at rest, mean | hovered, mean |
+|---|---|---|
+| DOM | 133.4 | 103.2 |
+| canvas before | 141.9 | **143.6** |
+| canvas after | 141.8 | **89.9** |
+
+At rest the canvas is unchanged to a tenth of a luminance unit, which is the
+regression check: moving the banner out of the plate did not move or dim it.
+Hovered, it goes away, as the DOM's does.
+
+`shots/n2-checkbox-ground.png` is the DOM card at rest, the DOM card hovered,
+the canvas card hovered before, and the canvas card hovered after.
+
+Zero errors in all three runs, one swallowed write in each.

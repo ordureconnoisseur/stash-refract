@@ -2,6 +2,8 @@ import { Application, Container, Graphics, Rectangle, Sprite, Texture } from 'pi
 import {
   AVATAR,
   AVATAR_PAD,
+  BANNER_PAD,
+  BANNER_SIZE,
   CHECK_SIZE,
   CHECK_TEX_OFFSET,
   CHECK_X,
@@ -10,8 +12,10 @@ import {
   RADIUS,
   avatarSlotX,
   bakeAvatar,
+  bakeBanner,
   bakeCheckbox,
   bakePlate,
+  formatRating,
   bakeStudio,
   bakeTwinkleHearts,
   bakeStudioText,
@@ -104,6 +108,9 @@ export class GridRenderer {
   private glowTex = new Map<string, Texture>()
   private baseTex = new Map<string, Texture>()
   private ribbonTex = new Map<string, Texture>()
+  /* One texture per rating value per colour, not per card: a 250-scene page
+     of star ratings needs a handful. */
+  private bannerTex = new Map<string, Texture>()
   private sheenSrc = new Map<string, Texture>()
   private ringPhases = new Map<string, Texture[]>()
   private sparkleTex!: Texture
@@ -434,6 +441,24 @@ export class GridRenderer {
     return this.sheenSrc.get(tier.name)
   }
 
+  /* The rating banner, baked on first use and shared by every card with the
+     same value in the same tier colour. Null when the card carries no rating
+     or the customiser has the rating off. */
+  bannerFor(rating100: number, tier: Tier | null): Texture | null {
+    if (this.cfg.hideRating || rating100 <= 0) return null
+    const t = this.cfg.tiers ? tier : null
+    const color: RGB = t ? t.color : this.accent
+    const bright: RGB = t ? t.bright : this.accentBright
+    const value = formatRating(rating100, this.cfg.ratingStars)
+    const key = value + '|' + (t ? t.name : '-')
+    let tex = this.bannerTex.get(key)
+    if (!tex) {
+      tex = bakeBanner(value, color, bright)
+      this.bannerTex.set(key, tex)
+    }
+    return tex
+  }
+
   sparkles(): Texture {
     return this.sparkleTex
   }
@@ -522,7 +547,14 @@ export class GridRenderer {
   }
 
   private dropStatics(): void {
-    for (const m of [this.glowTex, this.baseTex, this.ribbonTex, this.sheenSrc, this.tierFrame]) {
+    for (const m of [
+      this.glowTex,
+      this.baseTex,
+      this.ribbonTex,
+      this.bannerTex,
+      this.sheenSrc,
+      this.tierFrame,
+    ]) {
       for (const t of m.values()) t.destroy(true)
       m.clear()
     }
@@ -568,10 +600,9 @@ export class GridRenderer {
     }
   }
 
-  bakePlateFor(p: CardSubject, tier: Tier | null): Texture {
+  bakePlateFor(p: CardSubject): Texture {
     return bakePlate(
       p,
-      this.cfg.tiers ? tier : null,
       this.cfg,
       this.accent,
       this.accentBright,
@@ -614,6 +645,10 @@ export class CardHandle {
   private sparkle: Sprite | null = null
   private ring: Sprite | null = null
   private ringTex: Texture[] | null = null
+  /* The two pieces of card furniture that yield to a hover, each its own
+     sprite so that yielding is one alpha write. */
+  private banner: Sprite | null = null
+  private ribbon: Sprite | null = null
   private check: Sprite
   private hearts: Container | null = null
   private heartParts: { sp: Sprite; size: number; peak: number; dur: number; delay: number }[] = []
@@ -777,7 +812,23 @@ export class CardHandle {
         const sp = new Sprite(tex)
         sp.setSize(w, h)
         this.container.addChild(sp)
+        this.ribbon = sp
       }
+    }
+
+    /* The rating banner, above the ribbon and below the checkbox, which is
+       the DOM's own order (banner z-index 6, tier label 7, card-check 10).
+       It is a sprite rather than part of the plate so that a hover can fade
+       it: the checkbox is drawn at 15, 17.8 and the star's white body is
+       drawn through the same 22px box. */
+    const bannerTex = r.bannerFor(p.rating100 ?? 0, this.tier)
+    if (bannerTex) {
+      const g = plateGeometry(w, h, r.cfg)
+      const sp = new Sprite(bannerTex)
+      sp.position.set(g.bannerX - BANNER_PAD, g.bannerY - BANNER_PAD)
+      sp.setSize(BANNER_SIZE + BANNER_PAD * 2, BANNER_SIZE + BANNER_PAD * 2)
+      this.container.addChild(sp)
+      this.banner = sp
     }
 
     /* 6.19's checkbox, topmost, invisible until the card is hovered or a
@@ -791,6 +842,9 @@ export class CardHandle {
     this.check = check
 
     this.syncSelection()
+    /* A card mounted into a running selection starts with its furniture
+       already yielded, the way the DOM's `:checked` rule does. */
+    this.syncFurniture()
 
     const cover = p.paths?.screenshot
     if (cover) r.requestImage(cover, 'cover', isPortrait(p), this)
@@ -873,17 +927,20 @@ export class CardHandle {
 
   /* The plate is a function of the scene AND of everything that changes how
      it is drawn, so the key carries both or a settings change would serve a
-     stale texture out of the cache. */
+     stale texture out of the cache. Everything that varies with the CONFIG
+     drops the whole cache instead, on the signature. */
   plateKey(): string {
     /* The O COUNT is baked into the plate, so it belongs in the key. Without
        it a click on the O pill unmounted the card, remounted it with the new
        count, and was handed back the plate baked with the old one: the label
        said 10 and the drawn pill said 9, through a full virtualisation round
        trip. A readout that reports the wrong number is worse than one that is
-       not drawn (6.5). */
-    return (
-      this.p.id + '|' + (this.tier ? this.tier.name : '-') + '|' + String(this.p.o_counter ?? 0)
-    )
+       not drawn (6.5).
+
+       The TIER is no longer in the key, because the only tier-coloured thing
+       on the plate was the rating banner and the banner is its own sprite
+       now. */
+    return this.p.id + '|' + String(this.p.o_counter ?? 0)
   }
 
   isDead(): boolean {
@@ -892,7 +949,7 @@ export class CardHandle {
 
   bakeOwnPlate(): Texture {
     this.plateAcquired = true
-    return this.r.bakePlateFor(this.p, this.tier)
+    return this.r.bakePlateFor(this.p)
   }
 
   /* A sprite's "size" in Pixi is a SCALE against the texture it holds, so
@@ -951,8 +1008,28 @@ export class CardHandle {
     if (this.dead || this.selected === on) return
     this.selected = on
     this.syncSelection()
+    this.syncFurniture()
     this.refreshCheck()
     this.r.markDirty()
+  }
+
+  /* The rating banner and the tier ribbon yield to the checkbox, as they do
+     on the DOM card: Stash's own `.grid-card:hover .rating-banner` and the
+     theme's `.scene-card:has(.card-check:checked) > .rating-banner` and
+     `.scene-card:hover .refract-pc-tier-label` all take them to opacity 0.
+     Without this the checkbox the grid draws at 15, 17.8 lands on the star's
+     white body and cannot be read on any rated card, which is the whole of
+     6.19 undone on exactly the pages where a user selects in bulk.
+
+     The canvas SNAPS where the DOM transitions. Every other thing this card
+     does on hover already snaps here - the two-pixel lift, the warmed rim,
+     the checkbox appearing - so an eased fade would be the odd one out, and
+     an alpha eased per frame is one more thing for lite mode to have to
+     stop. */
+  private syncFurniture(): void {
+    const yield_ = this.hovered || this.selected
+    if (this.banner) this.banner.alpha = yield_ ? 0 : 1
+    if (this.ribbon) this.ribbon.alpha = yield_ ? 0 : 1
   }
 
   /* 6.19: the checkbox is invisible until the card is hovered or checked, and
@@ -997,6 +1074,7 @@ export class CardHandle {
       this.hoverRim = null
     }
     if (!this.tier?.float) this.container.position.set(this.cx, this.cy + (on ? -2 : 0))
+    this.syncFurniture()
     this.refreshCheck()
     this.r.markDirty()
   }
