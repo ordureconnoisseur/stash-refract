@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
+import { observeDeferred } from "../deferredResize";
 import { stashComponent } from "../plugin-api";
 import { ageFrom, countryName, plain } from "./format";
 import type { PerformerData, SlimTag, StashId } from "./types";
@@ -240,13 +241,11 @@ export const DetailsRow: React.FC<{ details?: string | null }> = ({ details }) =
                Less until this line. The group page's synopsis has the
                same shape and the same fault, one lane over. */
             if (open) return;
-            setClipped(el.scrollHeight - el.clientHeight > 1);
+            const next = el.scrollHeight - el.clientHeight > 1;
+            setClipped((prev) => (prev === next ? prev : next));
         };
         measure();
-        if (typeof ResizeObserver === "undefined") return undefined;
-        const ro = new ResizeObserver(measure);
-        ro.observe(el);
-        return () => ro.disconnect();
+        return observeDeferred(el, measure);
     }, [text, open]);
 
     if (!text) return null;

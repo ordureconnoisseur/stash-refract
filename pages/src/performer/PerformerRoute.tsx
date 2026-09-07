@@ -15,6 +15,7 @@ import { PerformerTabs } from "./PerformerTabs";
 import { QualityGroup, StandingRow } from "./StandingRow";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { usePageKeybinds } from "../keybinds";
+import { useReturnFromEdit } from "../useHandBack";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
 import { ownPerformerPageEnabled } from "../settings";
 import { canUpdatePerformer, usePerformerUpdate } from "../stash-service";
@@ -49,15 +50,24 @@ export const OWNED_BODY_CLASS = "refract-owned-performer";
    stash   Stash's page, as it is: the door to Merge, Submit draft and
            Set image, which live in Stash's own action row.
 
-   Edit is one-way until the next navigation, and that is the accepted
-   cost: `isEditing` is state inside Stash's own component, we cannot
-   observe it, and taking the page back mid-edit would throw away what
-   the user has typed. `stash` is not the same bargain. A user clicks
-   More actions to look at a menu, and the page they came from used to
-   stay gone until they left the route entirely: a tab click afterwards
-   stayed on Stash's page, and so did Edit then Cancel. So `stash` ends
-   on the next navigation of any kind, and while it is up the page
-   carries an explicit way back. `edit` still does not, deliberately.
+   Both doors hand the page over and both hand it back, by different
+   signals, because they end at different moments.
+
+   `edit` ends when Stash's form closes. That is not a guess: Stash adds
+   `edit` to `.detail-header`'s class list exactly while the form is
+   open and takes it off on Cancel and on Save, so the form closing is
+   one class removal away and needs no cooperation from Stash. The
+   earlier build latched `edit` for the life of the route on the
+   reasoning that the form holds unsaved input, which is sound WHILE the
+   form is up and says nothing about afterwards: measured, Edit then
+   Cancel left the user on Stash's restyled header with no return
+   control and no navigation that brought this page back. `useHandBack`
+   is the shared signal, copied unchanged from the owned tag page so the
+   three surfaces behave alike.
+
+   `stash` has no form whose closing says "done", so it ends on the next
+   navigation of any kind (a tab click, or a different performer) and
+   carries an explicit way back while it is up.
 */
 type Mode = "view" | "edit" | "stash";
 
@@ -159,10 +169,18 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
     useEffect(() => setMode("view"), [performer.id]);
 
     /* A tab click is the user leaving the view they were handed, so the
-       hand-over ends there. Only the hand-over: `edit` survives a tab
-       change, because Stash's form holds unsaved input and snapping back
-       to our page would discard it. */
+       hand-over ends there. Only the hand-over: `edit` does not end on a
+       tab change, because Stash's form holds unsaved input and snapping
+       back to our page would discard it. Edit ends on the signal below
+       instead, which is the form itself closing. */
     useEffect(() => setMode((m) => (m === "stash" ? "view" : m)), [tabKey]);
+
+    /* The way back from the edit door. Watches for Stash's own
+       `.detail-header.edit` to appear and then go: appearing proves the
+       hand-over worked, and only then does its going mean the form
+       closed rather than "it never opened". Cancel and Save both take
+       the class off, so both return here. */
+    useReturnFromEdit(mode === "edit", takeBack);
 
     const [updatePerformer] = usePerformerUpdate();
     const toggleFavourite = useCallback(() => {

@@ -176,6 +176,50 @@
         min-height: 44px;
         min-width: 44px;
     }
+
+    /* The other two controls this page draws, and the only two that were
+       outside the floor: the Stash ID pill (78.8 x 22 at every step) and
+       each tag chip (51.8 x 19.7). Both are links, so both are tapped.
+
+       They take the floor as a BAND rather than as a box. A chip is a
+       read-out first (6.7) and inflating one to 44px turns a dense run
+       into a column of lozenges; the band leaves the ink where it is and
+       gives the finger the room, which is the same answer the mobile
+       chrome already uses. The pseudo-element belongs to the link, so
+       the hit it takes is the link's.
+
+       The row gaps go up with them. A band is only a target while it is
+       the only thing under the finger, and at the sheet's own 4.2px and
+       5.6px two rows of bands overlap by about 9 and 12 pixels, which
+       hands part of every row to the row below it. The gaps below are
+       the smallest that keep a row pitch of 44. */
+    .refract-pr-sid-list {
+        row-gap: 22px;
+    }
+
+    .refract-pr-tag-list {
+        row-gap: 25px;
+    }
+
+    .refract-pr-sid-pill,
+    .refract-pr-tag-list a {
+        position: relative;
+    }
+
+    /* Centred on both axes so a chip narrower than the floor grows its
+       band evenly instead of overhanging one neighbour. None on this
+       instance is: the narrowest measured 51.8. */
+    .refract-pr-sid-pill::after,
+    .refract-pr-tag-list a::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 100%;
+        min-width: 44px;
+        height: 44px;
+        transform: translate(-50%, -50%);
+    }
 }
 
 /* Only now does a column beside the text stop fitting: the head is the
@@ -214,6 +258,7 @@
     .refract-pr-title {
         justify-content: center;
     }
+
 
     .refract-pr-alias {
         justify-content: center;
@@ -261,6 +306,20 @@
         transform: none;
         opacity: 0.35;
     }
+}
+
+/* Lite takes the same answer, because it is the same question asked by a
+   user instead of by the platform. Measured before this rule: with
+   `refract-lite` on, backdrop-filter expressions under the page dropped
+   from 146 to 6 and the band's blur still computed
+   `blur(52px) saturate(1.18)` on a 1899 x 1279 element, which is the
+   largest single raster on the page and the whole reason the setting
+   exists (P5, and 6.21: the switch is named for what the user wants).
+   The degraded value is not invented here; it is the one two rules up. */
+body.refract-lite .refract-pr-blur {
+    filter: none;
+    transform: none;
+    opacity: 0.35;
 }
 
 @media (prefers-reduced-motion: reduce) {

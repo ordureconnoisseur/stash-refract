@@ -195,10 +195,19 @@
     margin-top: calc(var(--gap-xl) * 1.5);
 }
 
+/* The row wraps, and that is what stops the identifier losing to the
+   decoration beside it. Measured at 390 before this: the name rendered
+   into 104px against a scrollWidth of 168, so August Ames read
+   "Augus...", while four secondary icon buttons each kept a full 44px on
+   the same line; the theme's own page gave the same name the full 301px
+   and did not truncate. The name is the subject of the page (P1) and it
+   takes the line; the favourite and the external links take the next
+   one when there is not room for both. */
 .refract-pr-title {
     grid-row: 1;
     grid-column: 1 / 3;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--gap-lg);
     margin: 0;
@@ -209,6 +218,23 @@
    voice. The card carries the name too, but as artwork: display face,
    neon, inside the object. These do different jobs, which is what stops
    two names on one screen reading as a mistake. */
+/* Three declarations decide who yields, and none of them is a width.
+
+   `flex: none` is the whole of it: the name stops shrinking, so when it
+   and the icons cannot share the line the icons take the next one
+   instead of taking the name's letters. It was `1 1 auto` against
+   `min-width: 0`, which is a flex item that shrinks to nothing before
+   its neighbours give up a pixel, and that is how 197px of the name's
+   room went to four secondary controls.
+
+   `max-width: 100%` is the floor under it: a name longer than the whole
+   row is capped at the row rather than pushing the band sideways, and
+   only then does the ellipsis fire, with the full name on `title`
+   (Band.tsx). `min-width: 0` has to stay, because a flex item's
+   automatic minimum is its own content and would beat that cap.
+
+   No breakpoint and no measured constant: the row wraps when the ink
+   does not fit, at any width, for any name. */
 .refract-pr-name {
     display: block;
     font-size: var(--fs-2xl);
@@ -216,7 +242,9 @@
     line-height: 1.05;
     letter-spacing: -0.02em;
     color: var(--text);
+    flex: none;
     min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -641,10 +669,23 @@
     padding: 0 8px;
     font-size: var(--fs-sm);
     font-weight: 500;
-    background: var(--fill-2);
+    background: var(--fill-3);
     border: 1px solid var(--glass-border);
     border-radius: var(--radius-pill);
     white-space: nowrap;
+    transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+/* It is a link dressed as a chip and it said nothing when the pointer
+   was on it: fill, ink, rim and underline measured byte-identical at
+   rest and on hover. This is 10_pills_badges' own chip hover, the same
+   pair the alias run and the tag chips take, so the one chip on this
+   band that opens something behaves like the chips beside it. The
+   resting fill moves with it, from --fill-2 to the recipe's --fill-3,
+   so the hover is the house step rather than a doubling. */
+.refract-pr-sid-pill:hover {
+    background: var(--fill-4);
+    border-color: var(--glass-border-bright);
 }
 
 /* ── Details ───────────────────────────────────────────────────── */
@@ -978,6 +1019,50 @@
         min-height: 44px;
         min-width: 44px;
     }
+
+    /* The other two controls this page draws, and the only two that were
+       outside the floor: the Stash ID pill (78.8 x 22 at every step) and
+       each tag chip (51.8 x 19.7). Both are links, so both are tapped.
+
+       They take the floor as a BAND rather than as a box. A chip is a
+       read-out first (6.7) and inflating one to 44px turns a dense run
+       into a column of lozenges; the band leaves the ink where it is and
+       gives the finger the room, which is the same answer the mobile
+       chrome already uses. The pseudo-element belongs to the link, so
+       the hit it takes is the link's.
+
+       The row gaps go up with them. A band is only a target while it is
+       the only thing under the finger, and at the sheet's own 4.2px and
+       5.6px two rows of bands overlap by about 9 and 12 pixels, which
+       hands part of every row to the row below it. The gaps below are
+       the smallest that keep a row pitch of 44. */
+    .refract-pr-sid-list {
+        row-gap: 22px;
+    }
+
+    .refract-pr-tag-list {
+        row-gap: 25px;
+    }
+
+    .refract-pr-sid-pill,
+    .refract-pr-tag-list a {
+        position: relative;
+    }
+
+    /* Centred on both axes so a chip narrower than the floor grows its
+       band evenly instead of overhanging one neighbour. None on this
+       instance is: the narrowest measured 51.8. */
+    .refract-pr-sid-pill::after,
+    .refract-pr-tag-list a::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 100%;
+        min-width: 44px;
+        height: 44px;
+        transform: translate(-50%, -50%);
+    }
 }
 
 /* Only now does a column beside the text stop fitting: the head is the
@@ -1016,6 +1101,7 @@
     .refract-pr-title {
         justify-content: center;
     }
+
 
     .refract-pr-alias {
         justify-content: center;
@@ -1063,6 +1149,20 @@
         transform: none;
         opacity: 0.35;
     }
+}
+
+/* Lite takes the same answer, because it is the same question asked by a
+   user instead of by the platform. Measured before this rule: with
+   `refract-lite` on, backdrop-filter expressions under the page dropped
+   from 146 to 6 and the band's blur still computed
+   `blur(52px) saturate(1.18)` on a 1899 x 1279 element, which is the
+   largest single raster on the page and the whole reason the setting
+   exists (P5, and 6.21: the switch is named for what the user wants).
+   The degraded value is not invented here; it is the one two rules up. */
+body.refract-lite .refract-pr-blur {
+    filter: none;
+    transform: none;
+    opacity: 0.35;
 }
 
 @media (prefers-reduced-motion: reduce) {
