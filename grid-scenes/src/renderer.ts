@@ -131,7 +131,6 @@ export class GridRenderer {
   private twinkleTex: Texture[] = []
   /* Whether a selection is running. 6.19: while one is, every card's
      checkbox is drawn, not only the hovered card's. */
-  selecting = false
 
   private images = new Map<string, ImageEntry>()
   private plates = new Map<string, ImageEntry>()
@@ -264,10 +263,6 @@ export class GridRenderer {
      outside lite, where Pixi's own ticker draws every frame anyway. */
   markDirty(): void {
     this.dirty = 2
-  }
-
-  setSelecting(on: boolean): void {
-    this.selecting = on
   }
 
   /* Outside lite the application ticker renders every frame, which is what
@@ -841,13 +836,22 @@ export class CardHandle {
       this.banner = sp
     }
 
-    /* 6.19's checkbox, topmost, invisible until the card is hovered or a
-       selection is running. Its hit target is a real button in the card's
-       host, at these same coordinates. */
+    /* 6.19's checkbox, topmost, invisible until the card is hovered or it is
+       checked. Its hit target is a real button in the card's host, at these
+       same coordinates.
+
+       A RUNNING SELECTION DOES NOT REVEAL IT. This layer used to show every
+       mounted card's checkbox the moment the selection was non-empty, which
+       is arguably the better affordance and is not what the DOM card does:
+       Stash's own control stays at `opacity: 0` unless the card is hovered or
+       checked, `03_cards.css` does not change that, and 6.19's first sentence
+       says the same. Two selection modes in one library, chosen by a switch,
+       is the thing that could not stand; the ruling is to follow the rule and
+       the DOM. */
     const check = new Sprite(selected ? r.plainTex('checkOn') : r.plainTex('checkOff'))
     check.position.set(CHECK_X - CHECK_TEX_OFFSET, CHECK_Y - CHECK_TEX_OFFSET)
     check.setSize(CHECK_SIZE + CHECK_TEX_OFFSET * 2, CHECK_SIZE + CHECK_TEX_OFFSET * 2)
-    check.visible = selected || r.selecting
+    check.visible = selected
     this.container.addChild(check)
     this.check = check
 
@@ -1051,15 +1055,15 @@ export class CardHandle {
   /* 6.19: the checkbox is invisible until the card is hovered or checked, and
      checked fills accent. On the canvas that is a rim plus a mark, because
      the control itself is the DOM hit rect. */
-  /* Re-read the checkbox's two questions: is this card checked, and is a
-     selection running at all. Called on both. */
+  /* Re-read the checkbox's two questions: is this card checked, and is the
+     pointer on it. Called on both. */
   refreshCheck(): void {
     if (this.dead) return
     this.check.texture = this.selected
       ? this.r.plainTex('checkOn')
       : this.r.plainTex('checkOff')
     this.check.setSize(CHECK_SIZE + CHECK_TEX_OFFSET * 2, CHECK_SIZE + CHECK_TEX_OFFSET * 2)
-    this.check.visible = this.selected || this.hovered || this.r.selecting
+    this.check.visible = this.selected || this.hovered
     this.r.markDirty()
   }
 

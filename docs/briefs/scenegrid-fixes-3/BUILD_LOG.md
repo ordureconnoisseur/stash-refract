@@ -54,7 +54,7 @@ numbers. Both runs of every before-and-after pair below report it, and it reads
 
 ## N1. Hovering a card blanked its cover to black for up to 0.75 s
 
-Commit `PENDING-N1`, `grid-scenes/src/preview.ts`, `grid-scenes/src/plate.ts`,
+Commit `829b206`, `grid-scenes/src/preview.ts`, `grid-scenes/src/plate.ts`,
 `grid-scenes/src/renderer.ts`.
 
 ### Reproduced at 60 ms, then explained from the files rather than guessed
@@ -206,3 +206,66 @@ on, and it is drawn.
 Zero uncaught errors and zero unhandled rejections in all four runs, zero
 `<video>` elements in the document throughout, one swallowed write in each
 (stash-tv's `ConfigurePlugin`).
+
+---
+
+## N2. The canvas revealed every card's checkbox while a selection was running
+
+Commit `PENDING-N2`, `grid-scenes/src/renderer.ts`, `grid-scenes/src/grid.ts`.
+
+### The ruling
+
+The overseer's ruling is to follow the DOM card and 6.19 as written: while a
+selection is running, only the HOVERED card's checkbox is revealed, and checked
+cards keep theirs drawn. So the canvas drops the behaviour rather than the rule
+gaining a selection-mode clause.
+
+### Shipped
+
+`renderer.setSelecting` and the `selecting` field are gone, both reads of them
+(`check.visible` at mount and in `refreshCheck`) now ask only "is this card
+checked or is the pointer on it", and `grid.setSelected` no longer toggles
+`is-selecting` on the hit layer. That class had no rule anywhere in the repo,
+so it was a marker for a behaviour that is now spelled out in the two places
+that matter. The comment at the mount site records what was removed and why,
+so the next reader does not reinstate it as an improvement.
+
+### Measured
+
+`/scenes?perPage=250` at 1440, dark. Card 0's checkbox clicked with a real
+press and release at the control's own centre, resolved in the page so the
+browser's hit testing decides what was hit; the pointer then parked on the
+gutter at (295, 500). The box is the review's: card-relative 10,12 to 38,40.
+The three builds are the theme's shipped copy, this lane's copy, and both
+switches off, in three runs of the same actions.
+
+| build | card 4, no selection | card 4, card 0 selected | card 0, selected |
+|---|---|---|---|
+| canvas before | mean 104.1, **sd 5.9** | mean 99.5, **sd 18.4**, a drawn circle | mean 108.4, sd 32.0 |
+| canvas after | mean 104.1, **sd 5.9** | mean 104.1, **sd 5.9**, nothing drawn | mean 108.1, sd 31.8 |
+| DOM | mean 103.8, **sd 6.5** | mean 103.8, **sd 6.5**, nothing drawn | mean 109.1, sd 29.6 |
+
+Card 4 with a selection running is now identical to card 4 with no selection,
+to the tenth of a grey level, which is what the DOM does. The review's own
+before numbers were mean 99.9 and sd 18.4 against the DOM's 6.5, and this run
+reproduces them at 99.5 and 18.4. The checked card's own checkbox is unchanged
+and still matches the DOM (32.0 before, 31.8 after, DOM 29.6): the round-2 fix
+that put it on a cleared ground is untouched.
+
+`shots/n2-check-compare.png` is those nine crops.
+
+**The hover reveal still works**, which is the thing the change could have
+broken. Card 0 selected, then a real pointer move to card 4's centre, same box:
+
+| build | card 4 hovered, card 0 selected |
+|---|---|
+| canvas after | mean 68.5, **sd 16.9** |
+| DOM | mean 74.9, **sd 14.2** |
+
+Against sd 5.9 and 6.5 for the same box unhovered, so both builds draw the
+control on hover, and they agree with each other within 2.7 on the spread and
+6.4 on the mean. One card is selected in every run of all three builds, read
+back from `aria-checked` on the canvas control and `:checked` on the DOM's, so
+the selection really ran.
+
+Zero uncaught errors in all five runs, one swallowed write each (stash-tv).
