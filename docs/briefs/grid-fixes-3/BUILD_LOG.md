@@ -758,3 +758,96 @@ lane's fix is in `makeCanvas` rather than at each call site, and it carries
 the second half the entity lane did not need: a `filter: drop-shadow` is
 twice as wide as a `box-shadow` at the same number, so only the drop-shadow
 ports take the factor.
+
+---
+
+## What this cost, and what it did not change
+
+| | review's baseline | after |
+|---|---|---|
+| document nodes, 1440, 40 cards | 634 | **626** |
+| canvases / roots | 1 / 1 | 1 / 1 |
+| card width / columns at 1440 | 273.19 / 5 | 273.19 / 5 |
+| `document.scrollWidth` at 1440, 968, 807, 600, 390 | equals `innerWidth` | equals `innerWidth` |
+| canvas surface at 1440 | 1464 x 1000 | **1686 x 1000** |
+| `canvasTop` at rest | -24 | **-120** |
+| live cards at 1440 after 10 bottom-then-top cycles | **0** | **20** |
+| uncaught errors on the same gesture | **4** | **0** |
+| config signature | `t--s-----\|t\|rating,age,o,scenes` | `t--s-----\|t\|rating,age,o,scenes\|-` |
+
+Eight fewer nodes, because the hit layer is unchanged in kind and the card
+count is the same; the strip's own anchors are the same anchors. The canvas
+is 15 percent wider in fill and exactly as tall, which is the whole price of
+N3 (the vertical bleed is a clamp on a transform, not more pixels).
+
+The signature gained one field, the reduced-transparency flag, APPENDED after
+a separator rather than inserted, so the nine leading positions and the two
+fields after them that four build logs and two reviews quote still read the
+same.
+
+## Where the two builds still differ
+
+Everything below was measured this round and left, with the number.
+
+- **The O count mark is a fifth short of the DOM's ink**, 53 percent of its
+  box against 77 on the grid and 69 against 84 on the home page, on the same
+  path in the same box. What is left is glow spread, not shape.
+- **The name's keyline on Abbie Sykes** reads 46.7 against the DOM's 37.3,
+  the only one of four cards where the canvas's keyline is lighter rather
+  than darker.
+- **The untiered card's own background** reads 34.33 against the DOM's 29.59
+  in a strip with no picture on it, because the plate's opaque stand-in for
+  the page ground is what makes the composite match; over the whole card the
+  two are 61.53 and 60.09.
+- **The tilt** is not ported. Pixi 8 has no 3D transform, so a perspective
+  tilt would mean every card became a mesh with per-frame vertex writes and
+  a full-card render target, which is not free. Item 2 has the reasoning.
+- **F15 is unchanged by design**: Ascension's rank badge and Ascended score
+  are still not drawn, and the card back's flip button is still not a
+  tabstop.
+
+## For the overseer
+
+1. **`stash-perf-empty` has no CSS rule.** refract.js adds the class and its
+   own comment says "CSS dims it"; no stylesheet in the theme carries a rule
+   for it, and the DOM card draws an empty pill at full strength. The canvas
+   now matches what the DOM renders. Either refract.js is missing a rule it
+   believes it has, or the class is vestigial. Item 9.
+2. **A canvas shadow is in device pixels and a drop-shadow is twice a
+   box-shadow.** Both facts are engine properties, both are now measured
+   twice (this lane and the entity grids lane found the first one
+   independently), and both apply to every bundle that bakes a card:
+   `grid-scenes`, `grid-entities` and `pages-front`'s own scene plate. This
+   lane fixed `grid/src` and rebuilt `pages-front/dist`, which bakes through
+   it; the other two have their own copies and were only type-checked.
+3. **`grid/src/settings.ts` still reads Ascension from a
+   `.hon-battle-rank-badge` the WebGL grid does not draw**, which the
+   front-fixes lane already raised. Untouched this round.
+4. **The two ledger rows this round closes**: the tier halo clipped above the
+   first row (N3) is fixed, with the bleed now tied to `GLOW_PAD` so the two
+   cannot drift; reduced transparency now has a stated behaviour and a
+   signature field (N7). The reduced-motion favourite row is unchanged and
+   still wants its ruling.
+5. **The hover lift** is now the theme's `scale3d(1.04)` on the grid, against
+   the front-fixes lane's decision to stay flat on the CAROUSEL, which is
+   correct for that surface and stays. If the ruling is that both should be
+   flat, item 2's `HOVER_SCALE` is the one line.
+
+## Isolation, at the end
+
+Four dev plugins were installed and all four are removed:
+`refract-gridfix3-dev`, `aa-gridfix3-css-dev`, `refract-gridfix3f-dev` and
+`aa-gridfix3f-css-dev`. `C:\Users\ethork\.stash\plugins\refract\` was never
+written to: its `grid/dist/refract-grid.js` is still md5
+`531b3a9aa9ffd47759b5cff64a98645f` and its `pages-front/dist/refract-front.js`
+still `211a0cff20c2295c933c34706024627c`, the values they had before this lane
+started. With the dev plugins gone the page loads the theme's own DOM grid
+again, 3,575 nodes, 0 errors.
+
+**No writes escaped.** After the last run `{ configuration { ui } }` holds no
+`own*Page`, no `webgl*` and no `gridfix3*` key under `refract`, and the user's
+own values are intact: `refract.pcPills` is still `rating,age,o,scenes`,
+`refract.pcCountryMode` still `name`, `refract.accent` still `purple`,
+`refract.liteMode` and `refract.lightMode` still `0`, `refract.flourish` still
+`extravagant`. No heart was clicked this round; performers 1691 and 1310, the
+two earlier lanes clicked, both still read `favorite: false`.
