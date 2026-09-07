@@ -71,6 +71,17 @@ const PILL_GAP = 0.4 /* rem, scaled */
 const LABEL_SIZE = 0.6 /* rem, scaled */
 const LABEL_TRACK = 0.08 /* em */
 const VALUE_SIZE = 1.1 /* rem, scaled */
+/* THE MARK'S OWN BOX AND THE GAP BESIDE IT.
+
+   `.stash-perf-stats > * > svg` is `width: calc(1.1rem * var(--pc-badge-scale))`
+   and the pill is a two-column grid with `column-gap: calc(0.3rem * scale)`,
+   so an icon costs 1.1rem PLUS 0.3rem of the pill's width. The fit ladder
+   counted 0.85 of 1.1rem and no gap at all, which under-measured every
+   pill that has a mark by 6.51px at scale 1: measured on card 1 of
+   `/performers`, the canvas kept scale 1 and drew a 65.25 x 42.59 Scenes
+   pill where the DOM had already stepped to 0.85 and drew 61.80 x 36.22. */
+const ICON_SIZE = 1.1 /* rem, scaled: the svg's own box */
+const ICON_GAP = 0.3 /* rem, scaled: the pill grid's column-gap */
 const LABEL_MID = 12.14 /* from the pill's top edge, scaled */
 const VALUE_MID = 26.26
 const COUNTRY_SIZE = 0.72 /* rem */
@@ -803,9 +814,10 @@ function drawPills(
       const lw = ctx.measureText(p.label.toUpperCase()).width
       ctx.font = '900 ' + rem(VALUE_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
       track(ctx, 0)
-      const iw = p.icon ? rem(VALUE_SIZE) * scale * 0.85 : 0
+      const iw = p.icon ? (rem(ICON_SIZE) + rem(ICON_GAP)) * scale : 0
       const vw = ctx.measureText(p.value).width + iw
-      return Math.max(lw, vw) + (PILL_PAD_X + PILL_BORDER) * 2 * scale
+      /* the padding scales with the badge, the 2px border does not */
+      return Math.max(lw, vw) + PILL_PAD_X * 2 * scale + PILL_BORDER * 2
     })
 
   let scale = 1
@@ -910,20 +922,26 @@ function drawPill(
   ctx.shadowOffsetY = 0
   /* the tube-light chain at the measured radii 14 / 32 / 64, in the order
      the box-shadow list paints them */
+  /* Cast off the FILLED pill, not off a 2px stroke of its outline: a
+     box-shadow is the box blurred, and a blurred thin line carries a small
+     fraction of the ink at the same radius (the same error `bakeGlow` had
+     for the tier halo). The fill itself is clipped away by the even-odd
+     clip above, so only the shadow survives. Painted widest first, because
+     CSS stacks a box-shadow list with the FIRST entry on top and these are
+     translucent. */
   const halo = (blur: number, alpha: number): void => {
     ctx.save()
     ctx.globalAlpha = alpha
-    ctx.strokeStyle = rgba(color, 1)
-    ctx.lineWidth = PILL_BORDER * scale
+    ctx.fillStyle = rgba(color, 1)
     ctx.shadowColor = rgba(color, 1)
     ctx.shadowBlur = blur
     path()
-    ctx.stroke()
+    ctx.fill()
     ctx.restore()
   }
-  halo(14, 1)
-  halo(32, 0.6)
   halo(64, 0.28)
+  halo(32, 0.6)
+  halo(14, 1)
   ctx.restore()
 
   /* the glass fill: 135deg is the box diagonal, top left to bottom right */
@@ -985,8 +1003,7 @@ function drawPill(
   ctx.textBaseline = 'middle'
   ctx.font = '900 ' + rem(VALUE_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
   track(ctx, 0)
-  const vSize = rem(VALUE_SIZE) * scale
-  const iconW = pill.icon ? vSize * 0.85 : 0
+  const iconW = pill.icon ? (rem(ICON_SIZE) + rem(ICON_GAP)) * scale : 0
   const vw = ctx.measureText(pill.value).width + iconW
   const vx = cx - vw / 2
   const vy = y + VALUE_MID * scale
@@ -994,10 +1011,45 @@ function drawPill(
   vg.addColorStop(0, 'rgba(255,255,255,1)')
   vg.addColorStop(0.45, rgba(bright, 1))
   vg.addColorStop(1, rgba(color, 1))
-  const dim = pill.empty ? 0.55 : 1
-  ctx.globalAlpha = dim
+  /* NO DIM. `pillsFor` marks a pill with no value `empty` and this drew it
+     at 0.55, on the strength of a comment in refract.js that says the
+     `stash-perf-empty` class it adds is dimmed by CSS. Measured: no
+     stylesheet in the theme carries a rule for that class, and the DOM card
+     draws an empty pill's dash and mark at full strength. On card 1 of
+     `/performers`, whose rating and age are both empty, the DOM's star
+     peaks at luminance 244, the same as its scenes triangle; this build
+     peaked at 176 and its star did not clear 170 anywhere. An old claim is
+     measurable (10.1), and this one is out of date. */
+  ctx.globalAlpha = 1
   if (pill.icon) {
-    drawIcon(ctx, pill.icon, vx + iconW * 0.42, vy, vSize * 0.62, vg)
+    /* `.stash-perf-stats > * > svg` carries its own two-layer filter,
+       `drop-shadow(0 0 2px white/.95) drop-shadow(0 0 8px badge/.95)`, and
+       the mark was drawn with no glow at all. Same chain treatment as the
+       name, on a band the size of the mark's own box plus its widest
+       shadow. */
+    const isz = rem(ICON_SIZE) * scale
+    const icx = vx + isz * 0.5
+    const pad = 8 * DROP + 4
+    dropShadowChain(
+      ctx,
+      icx - isz / 2 - pad,
+      vy - isz / 2 - pad,
+      isz + pad * 2,
+      isz + pad * 2,
+      [
+        ['rgba(255,255,255,0.95)', 2 * DROP, 0],
+        [rgba(color, 0.95), 8 * DROP, 0],
+      ],
+      (c) => {
+        /* `.stash-perf-stats > * > svg` is `fill: rgba(--badge-color-bright, 1)`,
+           a flat bright, not the metallic gradient the VALUE beside it is
+           clipped from. Filling the mark with the value's gradient made it
+           read a third dimmer than the theme's: on card 1's O count, 39
+           percent of the mark's box cleared luminance 170 against the DOM's
+           77 percent. */
+        drawIcon(c, pill.icon!, icx, vy, isz, rgba(bright, 1))
+      },
+    )
   }
   ctx.shadowColor = 'rgba(0,0,0,0.85)'
   ctx.shadowBlur = 2
@@ -1014,90 +1066,189 @@ function drawPill(
 /* Small vector marks rather than glyphs. A glyph would be the heart mistake
    again: the platform substitutes a colour emoji for several of these and a
    colour emoji ignores fillStyle. */
+/* THE MARKS ARE refract.js'S OWN, NOT APPROXIMATIONS OF THEM.
+
+   Every one of these was hand-drawn here from a description: a ten-point
+   polygon for the star, one teardrop for the O count, a slab with a candle
+   for the cake. Measured against the DOM card, the star came out a thin
+   9.5px polygon where the theme's is a solid FontAwesome star at 13.1px,
+   and the O count a single drop where the theme's is the three-droplet
+   cluster its own SVG draws. They are now the paths refract.js ships, taken
+   from its own constants, in their own viewBoxes.
+
+   Four of the twelve are STROKE glyphs rather than solids, because that is
+   what the theme draws: `frontStatIcon` sends images, galleries, groups and
+   tags to `MOBILE_NAV_ICONS`, the navbar's own set, which is why a card's
+   count marks match the nav. The other eight are solid fills.
+
+   The path is transformed into the card's coordinates through the matrix
+   rather than by transforming the context, so the metallic gradient the
+   caller built in card space still lands where the caller meant it to. */
+interface IconOp {
+  /** a filled subpath */
+  f?: string
+  /** a stroked subpath */
+  s?: string
+  /** a circle: cx, cy, r; filled when `fill` is set */
+  c?: [number, number, number]
+  /** a rounded rect: x, y, w, h, r */
+  r?: [number, number, number, number, number]
+  fill?: boolean
+  alpha?: number
+}
+
+interface IconSpec {
+  /** the viewBox, which is not always square */
+  vw: number
+  vh: number
+  ops: IconOp[]
+  /** stroke width in viewBox units, for the nav glyphs */
+  sw?: number
+  evenOdd?: boolean
+}
+
+const FA_STAR =
+  'M316.9 18C311.6 7 300.4 0 288.1 0s-23.4 7-28.8 18L195 150.3 51.4 171.5' +
+  'c-12 1.8-22 10.2-25.7 21.7s-.7 24.2 7.9 32.7L137.8 329 113.2 474.7c-2 12 3 24.2' +
+  ' 12.9 31.3s23 8 33.8 2.3l128.3-68.5 128.3 68.5c10.8 5.7 23.9 4.9 33.8-2.3' +
+  's14.9-19.3 12.9-31.3L438.6 329 542.7 225.9c8.6-8.5 11.7-21.2 7.9-32.7' +
+  's-13.7-19.9-25.7-21.7L381.2 150.3 316.9 18z'
+const FA_CAKE =
+  'M86.4 5.5L61.8 47.6c-3.9 6.7-5.8 14.4-5.8 22.2C56 94.2 75.6 112 99.2 112' +
+  ' s43.2-17.8 43.2-42.2c0-7.8-1.9-15.5-5.8-22.2L112 5.5C110.3 2 106.9 0 103.2 0H97.2' +
+  ' c-3.7 0-7.1 2-8.8 5.5zm96 0L157.8 47.6c-3.9 6.7-5.8 14.4-5.8 22.2c0 24.4 19.6 42.2' +
+  ' 43.2 42.2s43.2-17.8 43.2-42.2c0-7.8-1.9-15.5-5.8-22.2L208 5.5C206.3 2 202.9 0 199.2 0' +
+  ' h-5.9c-3.7 0-7.1 2-8.8 5.5zm96 0L253.8 47.6c-3.9 6.7-5.8 14.4-5.8 22.2C248 94.2' +
+  ' 267.6 112 291.2 112s43.2-17.8 43.2-42.2c0-7.8-1.9-15.5-5.8-22.2L304 5.5C302.3 2' +
+  ' 298.9 0 295.2 0h-5.9c-3.7 0-7.1 2-8.8 5.5zM32 192c-17.7 0-32 14.3-32 32V416H384V224' +
+  ' c0-17.7-14.3-32-32-32H32zm0 256c-17.7 0-32 14.3-32 32s14.3 32 32 32H352c17.7 0 32-14.3' +
+  ' 32-32s-14.3-32-32-32H32z'
+const FA_PLAY =
+  'M188.3 147.1c-7.6 4.2-12.3 12.3-12.3 20.9l0 176c0 8.7 4.7 16.7 12.3 20.9' +
+  's16.8 4.1 24.3-.5l144-88c7.1-4.4 11.5-12.1 11.5-20.5s-4.4-16.1-11.5-20.5l-144-88' +
+  'c-7.4-4.5-16.7-4.7-24.3-.5z'
+const O_CLUSTER =
+  'M22.855.758L7.875 7.024l12.537 9.733c2.633 2.224 6.377 2.937 9.77 1.518c4.826-2.018 ' +
+  '7.096-7.576 5.072-12.413C33.232 1.024 27.68-1.261 22.855.758zm-9.962 17.924L2.05 10.284' +
+  'L.137 23.529a7.993 7.993 0 0 0 2.958 7.803a8.001 8.001 0 0 0 9.798-12.65zm15.339 7.015' +
+  'l-8.156-4.69l-.033 9.223c-.088 2 .904 3.98 2.75 5.041a5.462 5.462 0 0 0 7.479-2.051' +
+  'c1.499-2.644.589-6.013-2.04-7.523z'
+
+const ICONS: Record<Exclude<IconKind, null>, IconSpec> = {
+  star: { vw: 576, vh: 512, ops: [{ f: FA_STAR }] },
+  cake: { vw: 448, vh: 512, ops: [{ f: FA_CAKE }] },
+  play: { vw: 512, vh: 512, ops: [{ f: FA_PLAY }] },
+  drop: { vw: 36, vh: 36, ops: [{ f: O_CLUSTER }] },
+  height: {
+    vw: 24,
+    vh: 24,
+    ops: [{ f: 'M12 1.5l4.2 5.2h-3v10.6h3L12 22.5 7.8 17.3h3V6.7h-3L12 1.5z' }],
+  },
+  hourglass: {
+    vw: 24,
+    vh: 24,
+    ops: [
+      {
+        f:
+          'M5 2h14v2.2h-1.1c0 3-1.9 5.6-4.6 6.8v1.9c2.7 1.3 4.6 3.9 4.6 6.9H19V22H5v-2.2h1.1' +
+          'c0-3 1.9-5.6 4.6-6.9v-1.9C8 9.8 6.1 7.2 6.1 4.2H5V2z',
+      },
+    ],
+  },
+  tape: {
+    vw: 24,
+    vh: 24,
+    ops: [{ f: 'M3 4.5h18v3.4H3V4.5zm3.4 5.8h11.2v3.4H6.4v-3.4zM3 16.1h18v3.4H3v-3.4z' }],
+  },
+  weight: {
+    vw: 24,
+    vh: 24,
+    evenOdd: true,
+    ops: [{ f: 'M8.6 3h6.8l3.9 18H4.7L8.6 3zm3.4 3.1a2.1 2.1 0 100 4.2 2.1 2.1 0 000-4.2z' }],
+  },
+  /* the navbar's own four, stroke-drawn at the nav's 2-unit weight */
+  images: {
+    vw: 24,
+    vh: 24,
+    sw: 2,
+    ops: [
+      { r: [3, 3, 18, 18, 2] },
+      { c: [9, 9, 1.6], fill: true },
+      { s: 'M21 16l-5-5-9 9' },
+    ],
+  },
+  galleries: {
+    vw: 24,
+    vh: 24,
+    sw: 2,
+    ops: [{ r: [3, 7, 14, 14, 2] }, { r: [7, 3, 14, 14, 2], alpha: 0.55 }],
+  },
+  groups: {
+    vw: 24,
+    vh: 24,
+    sw: 2,
+    ops: [{ c: [8.5, 9, 5] }, { c: [15.5, 9, 5] }, { c: [12, 15.5, 5] }],
+  },
+  tags: {
+    vw: 24,
+    vh: 24,
+    sw: 2,
+    ops: [
+      { s: 'M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z' },
+      { c: [7.5, 7.5, 1.5], fill: true },
+    ],
+  },
+}
+
 function drawIcon(
   ctx: CanvasRenderingContext2D,
   kind: Exclude<IconKind, null>,
   cx: number,
   cy: number,
   size: number,
-  fill: CanvasGradient,
+  fill: string | CanvasGradient,
 ): void {
+  const spec = ICONS[kind]
+  /* `preserveAspectRatio` defaults to meet, so the viewBox fits inside the
+     square the CSS gives the svg and is centred in it. */
+  const k = size / Math.max(spec.vw, spec.vh)
+  const m = new DOMMatrix()
+    .translate(cx - (spec.vw * k) / 2, cy - (spec.vh * k) / 2)
+    .scale(k)
+  const at = (d: string): Path2D => {
+    const out = new Path2D()
+    out.addPath(new Path2D(d), m)
+    return out
+  }
   ctx.save()
   ctx.fillStyle = fill
-  ctx.beginPath()
-  const r = size / 2
-  if (kind === 'star') {
-    for (let i = 0; i < 10; i++) {
-      const rad = i % 2 === 0 ? r : r * 0.42
-      const a = -Math.PI / 2 + (i * Math.PI) / 5
-      const px = cx + Math.cos(a) * rad
-      const py = cy + Math.sin(a) * rad
-      if (i === 0) ctx.moveTo(px, py)
-      else ctx.lineTo(px, py)
+  ctx.strokeStyle = fill
+  ctx.lineWidth = (spec.sw ?? 0) * k
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  const base = ctx.globalAlpha
+  for (const op of spec.ops) {
+    ctx.globalAlpha = base * (op.alpha ?? 1)
+    if (op.f) {
+      ctx.fill(at(op.f), spec.evenOdd ? 'evenodd' : 'nonzero')
+    } else if (op.s) {
+      ctx.stroke(at(op.s))
+    } else if (op.c) {
+      const p = new Path2D()
+      p.arc(op.c[0], op.c[1], op.c[2], 0, Math.PI * 2)
+      const t = new Path2D()
+      t.addPath(p, m)
+      if (op.fill) ctx.fill(t)
+      else ctx.stroke(t)
+    } else if (op.r) {
+      const p = new Path2D()
+      p.roundRect(op.r[0], op.r[1], op.r[2], op.r[3], op.r[4])
+      const t = new Path2D()
+      t.addPath(p, m)
+      if (op.fill) ctx.fill(t)
+      else ctx.stroke(t)
     }
-    ctx.closePath()
-  } else if (kind === 'play') {
-    ctx.moveTo(cx - r * 0.7, cy - r)
-    ctx.lineTo(cx + r * 0.85, cy)
-    ctx.lineTo(cx - r * 0.7, cy + r)
-    ctx.closePath()
-  } else if (kind === 'drop') {
-    ctx.moveTo(cx, cy - r)
-    ctx.bezierCurveTo(cx + r, cy - r * 0.1, cx + r * 0.8, cy + r, cx, cy + r)
-    ctx.bezierCurveTo(cx - r * 0.8, cy + r, cx - r, cy - r * 0.1, cx, cy - r)
-    ctx.closePath()
-  } else if (kind === 'height') {
-    /* a rule between two end bars, the mark the dock already uses */
-    ctx.rect(cx - r * 0.75, cy - r, r * 1.5, r * 0.22)
-    ctx.rect(cx - r * 0.75, cy + r * 0.78, r * 1.5, r * 0.22)
-    ctx.rect(cx - r * 0.11, cy - r * 0.78, r * 0.22, r * 1.56)
-  } else if (kind === 'hourglass') {
-    ctx.moveTo(cx - r * 0.72, cy - r)
-    ctx.lineTo(cx + r * 0.72, cy - r)
-    ctx.lineTo(cx + r * 0.08, cy)
-    ctx.lineTo(cx + r * 0.72, cy + r)
-    ctx.lineTo(cx - r * 0.72, cy + r)
-    ctx.lineTo(cx - r * 0.08, cy)
-    ctx.closePath()
-  } else if (kind === 'tape') {
-    /* a measuring tape: a band with three graduations */
-    ctx.rect(cx - r, cy - r * 0.55, r * 2, r * 1.1)
-    ctx.rect(cx - r * 0.55, cy - r * 0.55, r * 0.16, r * 0.5)
-    ctx.rect(cx - r * 0.08, cy - r * 0.55, r * 0.16, r * 0.72)
-    ctx.rect(cx + r * 0.39, cy - r * 0.55, r * 0.16, r * 0.5)
-  } else if (kind === 'weight') {
-    /* a kettlebell: a handle over a body */
-    ctx.moveTo(cx - r * 0.85, cy + r)
-    ctx.lineTo(cx - r * 0.55, cy - r * 0.15)
-    ctx.lineTo(cx + r * 0.55, cy - r * 0.15)
-    ctx.lineTo(cx + r * 0.85, cy + r)
-    ctx.closePath()
-    ctx.moveTo(cx - r * 0.34, cy - r * 0.3)
-    ctx.arc(cx, cy - r * 0.3, r * 0.34, Math.PI, 0)
-    ctx.closePath()
-  } else if (kind === 'images') {
-    ctx.rect(cx - r, cy - r * 0.8, r * 1.7, r * 1.6)
-    ctx.rect(cx - r * 0.55, cy - r * 1.05, r * 1.7, r * 0.22)
-  } else if (kind === 'galleries') {
-    /* two frames, the second offset: a set of pictures rather than one */
-    ctx.rect(cx - r, cy - r * 0.55, r * 1.5, r * 1.35)
-    ctx.rect(cx - r * 0.45, cy - r, r * 1.5, r * 0.32)
-  } else if (kind === 'groups') {
-    ctx.rect(cx - r, cy - r * 0.9, r * 0.42, r * 1.8)
-    ctx.rect(cx - r * 0.36, cy - r * 0.9, r * 1.36, r * 1.8)
-  } else if (kind === 'tags') {
-    ctx.moveTo(cx - r, cy - r * 0.85)
-    ctx.lineTo(cx + r * 0.1, cy - r * 0.85)
-    ctx.lineTo(cx + r, cy + r * 0.05)
-    ctx.lineTo(cx - r * 0.1, cy + r * 0.95)
-    ctx.lineTo(cx - r, cy + r * 0.95)
-    ctx.closePath()
-  } else {
-    /* cake: a slab with a candle */
-    ctx.rect(cx - r, cy - r * 0.1, r * 2, r * 1.1)
-    ctx.rect(cx - r * 0.12, cy - r * 0.95, r * 0.24, r * 0.8)
   }
-  ctx.fill()
   ctx.restore()
 }
 

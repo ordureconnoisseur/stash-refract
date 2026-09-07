@@ -578,3 +578,183 @@ The signature under each mode, read off the live grid:
 | reduce,transparency | `t-ms-----|t|rating,age,o,scenes|r` |
 
 20 live cards and 0 errors in all four.
+
+---
+
+The three items below came from `docs/briefs/review2-front/REVIEW.md`, relayed
+by the overseer because they live in `grid/src/plate.ts`, which this lane owns
+this round. Both surfaces bake through that file, so each is measured on the
+WebGL performer grid and on the home page's performer row. The home page's
+"before" column is the committed `pages-front/dist` at `entity-pages`
+cd322d3, deployed into this lane's own front dev plugin and captured, then
+replaced by this lane's build.
+
+## 7. Front N2: the stat strip was drawn at scale 1 where the card uses 0.85
+
+`grid/src/plate.ts`, `drawPills` and `drawPill`.
+
+The strip has had the ladder since it was written and it was stepping too
+late, because its width model was wrong for any pill that has a mark.
+`.stash-perf-stats > * > svg` is `width: calc(1.1rem * var(--pc-badge-scale))`
+and the pill is a two-column grid with `column-gap: calc(0.3rem * scale)`, so
+a mark costs 1.1rem PLUS 0.3rem of the pill's width. The ladder counted 0.85
+of 1.1rem and no gap, which under-measured every marked pill by 6.51px at
+scale 1, four of them per strip. The 2px border was also being scaled, where
+the CSS's is a flat 2px.
+
+### Measured, the grid, /performers?sortby=name&perPage=40 at 1440
+
+Card 1's Scenes pill, which is the one both builds expose a rect for:
+
+| | rect | badge scale |
+|---|---|---|
+| canvas before | 216.25, 498.94, **65.25 x 42.59** | 1 |
+| **canvas after** | **219.91, 505.33, 61.59 x 36.20** | **0.85** |
+| DOM | 219.73, 505.31, 61.80 x 36.22 | 0.85 |
+
+0.21px of width, 0.02 of height, 0.18 of x. Card 3 (Aaliyah Hadid) was
+already stepping to 0.85 on both builds and still is.
+
+### Measured, the home page's performer row at 1440
+
+Card 1 (Calista Melissa), the DOM's own four pill rects:
+
+| | pill interiors, median of four | strip band mean |
+|---|---|---|
+| canvas before | 150.2 | 156.88 |
+| **canvas after** | **158.0** | **157.26** |
+| DOM | 153.4 | 158.75 |
+
+`shots/cmp-home-strip.png` is the home strip before, after and DOM.
+
+## 8. Front N3: the name's keyline was overpainted, not composed
+
+This is the same defect as item 4's chain and is closed by it; the numbers
+belong here.
+
+`.refract-pc-name-text`'s four `drop-shadow()` filters are a chain, and the
+bake drew the same text four times with four shadows. The first pass is the
+keyline, `drop-shadow(0 1px 2px rgba(0,0,0,0.95))`, and drawing the three
+brighter passes off the bare glyphs afterwards painted over it instead of
+around it.
+
+### Measured, the darkest pixel in the name's own box
+
+The grid at 1440, the DOM's own `.refract-pc-name-text` rect on three cards:
+
+| card | canvas before | **canvas after** | DOM |
+|---|---|---|---|
+| Aaliyah Hadid | 19.3 | **64.7** | 64.0 |
+| Aaliyah Yasin | 28.7 | **64.0** | 67.0 |
+| Abbie Sykes (light picture) | 46.0 | **46.7** | 37.3 |
+
+The home page, card 1 (Calista Melissa), whose thumbnail is light:
+
+| | darkest pixel in the name box | box mean |
+|---|---|---|
+| canvas before | **26.33** | 189.20 |
+| **canvas after** | **48.67** | 188.31 |
+| DOM | 48.33 | 190.29 |
+
+0.34 of a level apart on the home card where it was 22 out. Abbie Sykes on
+the grid is the one still short, 46.7 against the DOM's 37.3, and it is the
+only one of the four where the canvas's keyline is lighter rather than
+darker.
+
+## 9. Front N4: the pill marks were approximations of refract.js's glyphs
+
+`grid/src/plate.ts`, `drawIcon` and the new `ICONS` table.
+
+All twelve marks were hand-drawn from a description: a ten-point polygon for
+the star, one teardrop for the O count, a slab with a candle for the cake.
+They are now the paths refract.js ships, taken from its own constants, in
+their own viewBoxes: `STAR_SVG` (576 x 512), `CAKE_SVG` (448 x 512),
+`PLAY_SVG` (512 x 512), `O_ICON_SVG` (36 x 36), the four 24-unit solids
+(`HEIGHT_SVG`, `HOURGLASS_SVG`, `TAPE_SVG`, `WEIGHT_SVG`), and for images,
+galleries, groups and tags the navbar's own stroke glyphs out of
+`MOBILE_NAV_ICONS`, which is what `frontStatIcon` sends those four to and why
+a card's count marks match the nav. The path is transformed into card
+coordinates through a `DOMMatrix` on the `Path2D` rather than by transforming
+the context, so the metallic gradient the caller built in card space still
+lands where the caller meant it.
+
+Two things came out of measuring them, both from the CSS:
+
+- **The mark is filled `rgba(--badge-color-bright, 1)`**, a flat bright, not
+  the metallic gradient the VALUE beside it is clipped from. Filling it with
+  the value's gradient made it read a third dimmer than the theme's.
+- **The mark carries its own two-layer filter**,
+  `drop-shadow(0 0 2px white/.95) drop-shadow(0 0 8px badge/.95)`, and the
+  bake drew it with no glow at all. It goes through the same chain the name
+  does, on a band the size of the mark's box plus its widest shadow.
+
+And one that came out of measuring the DOM: **an empty pill is not dimmed.**
+The bake drew a pill with no value at `globalAlpha` 0.55, on the strength of
+a comment in refract.js that says the `stash-perf-empty` class it adds is
+dimmed by CSS. No stylesheet in the theme carries a rule for that class, and
+the DOM card draws an empty pill's dash and mark at full strength: on card 1,
+whose rating and age are both empty, the DOM's star peaks at luminance 244,
+the same as its scenes triangle. An old claim is measurable (10.1) and this
+one is out of date. The dim is gone. **For the overseer:** either refract.js
+is missing a rule it believes it has, or the class should go; this lane
+matched what the DOM renders.
+
+### Measured, the grid, ink over luminance 170 in the DOM's own 13.08px mark box
+
+Card 1 of `/performers`, whose strip sits on the flat card background rather
+than on a photograph:
+
+| mark | canvas before | **canvas after** | DOM |
+|---|---|---|---|
+| O count | 6x13, 39% | **9x13, 53%** | 13x13, 77% |
+| Scenes | 10x13, 43% | **5x5, 11%** | 5x5, 12% |
+| Rating (empty) | 8x8, 20% | **11x11, 51%** | 12x11, 50% |
+| Age (empty) | 12x13, 53% | **12x13, 72%** | 11x13, 70% |
+
+### Measured, the home page's performer row
+
+| mark | canvas before | **canvas after** | DOM |
+|---|---|---|---|
+| Rating | 13x13, 43% | **13x13, 86%** | 13x13, 89% |
+| Age | 10x8, 31% | **12x13, 78%** | 11x13, 77% |
+| O count | 7x8, 26% | **11x13, 69%** | 13x12, 84% |
+| Scenes | 12x8, 22% | **7x8, 27%** | 7x7, 25% |
+
+The O count is the one still short on both surfaces, by about a fifth of the
+box; it is the same cluster path in the same box, so what is left is glow
+spread rather than shape. `shots/cmp-marks.png` is the four marks on a rated
+card, before, after and DOM; `shots/cmp-strip3.png` is the whole strip.
+
+### And the pill's own halo, which had the same fault as the tier glow
+
+While measuring the strip band it became clear the three-layer tube-light
+glow was cast off a 2px STROKE of the pill's outline rather than off the
+pill, the same error `bakeGlow` had. It is now cast off the filled pill
+inside the clip that already excluded it, painted widest first because CSS
+stacks a box-shadow list with the first entry on top:
+
+| | pill interiors, median of four | strip band mean | gap between two pills |
+|---|---|---|---|
+| canvas before | 107.1 | 114.41 | 72.20 |
+| **canvas after** | **111.2** | **126.81** | **103.91** |
+| DOM | 113.5 | 127.40 | 100.88 |
+
+### Regression after all three
+
+Ten bottom-then-top cycles at 250 per page: live 20, 32 sub-links, 0
+uncaught errors. Width sweep at 1440, 968, 807, 600 and 390: `scrollWidth`
+equals `innerWidth` at every stop, 626 / 606 / 589 / 570 / 580 document
+nodes, 0 errors. The home page loads with 0 console errors on both builds.
+
+## The device-pixel shadow fact, independently
+
+The entity grids lane found the same thing in `grid-entities/plate.ts`
+(`docs/briefs/entitygrids-fixes-2/BUILD_LOG.md`) and reported it through the
+overseer while this lane was measuring it: Chrome does not apply the canvas
+transform to `shadowBlur` or the shadow offsets. Two lanes measured it
+independently on two bakes and got the same answer, which is worth recording
+because it is a property of the ENGINE rather than of either bundle. This
+lane's fix is in `makeCanvas` rather than at each call site, and it carries
+the second half the entity lane did not need: a `filter: drop-shadow` is
+twice as wide as a `box-shadow` at the same number, so only the drop-shadow
+ports take the factor.
