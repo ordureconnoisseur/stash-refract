@@ -2938,6 +2938,16 @@
                 refineBrandHomeOrb();
             }
 
+            /* The accent row is hand-built rather than made by
+               refractSettingRow, so the two things that helper spends the
+               label and the help on had to be spent here by hand. Each
+               swatch is a toggle button: aria-pressed says which one is on,
+               where before a screen reader heard eight identically shaped
+               colour buttons and no indication of the current accent; and
+               aria-describedby names the row's own help, which the helper
+               mints for every other row from the row id. The visible marker
+               stays the .is-active ring. */
+            var accentHelpId = "plugin-refract-accent-help";
             var swatches = REFRACT_PRESETS_ALL.map(function (preset) {
                 var label = preset.charAt(0).toUpperCase() + preset.slice(1);
                 return R.createElement("button", {
@@ -2947,6 +2957,8 @@
                     style: { backgroundColor: REFRACT_SWATCH_COLORS[preset] },
                     title: label,
                     "aria-label": label,
+                    "aria-pressed": preset === accent,
+                    "aria-describedby": accentHelpId,
                     onClick: function () { pick(preset); }
                 });
             });
@@ -2969,8 +2981,15 @@
                 R.createElement("div", { className: "setting", id: "plugin-refract-accent" },
                     R.createElement("div", null,
                         R.createElement("h3", null, "Accent colour"),
-                        R.createElement("div", { className: "sub-heading" },
-                            "Click a swatch to apply instantly. Saved per browser.")
+                        /* "Saved per browser" was the panel's only claim
+                           about where a setting lives, and it was the wrong
+                           way round: refract.accent is in REFRACT_SYNC_KEYS,
+                           so it goes to the server's UI config with the rest
+                           and comes back on every browser. The three keys
+                           that really are per-browser are the drawer states,
+                           which say nothing. */
+                        R.createElement("div", { className: "sub-heading", id: accentHelpId },
+                            "Click a swatch to apply instantly. Saved with your Stash settings, so every browser you open Stash in gets the same accent.")
                     ),
                     R.createElement("div", { className: "refract-accent-swatches" }, swatches)
                 ),
@@ -2978,7 +2997,7 @@
                     rowId: "plugin-refract-lite-mode",
                     toggleId: "refract-lite-mode-toggle",
                     label: "Lite mode",
-                    help: "Strip backdrop-blur + hover glow halos + card tilt (the GPU-heavy bits). Animations, shadows, and the performer carousel stay. Recommended if the home page feels janky on Chrome / Edge / Brave.",
+                    help: "Turn off the frosted backgrounds, the glow behind a card under the pointer, and the card tilt. Animations, shadows and the performer carousel stay. Worth trying if the home page scrolls roughly in Chrome, Edge or Brave.",
                     checked: liteOn,
                     onChange: toggleLite
                 }),
@@ -3231,10 +3250,7 @@
                         refractSettingRow(R, {
                             rowId: "plugin-refract-custom-logo",
                             label: "Custom logo",
-                            help: R.createElement(R.Fragment, null,
-                                "Image URL displayed in the navbar home button. Leave empty for the default Refract orb. Hosted URLs and ",
-                                R.createElement("code", null, "data:image/..."),
-                                " URIs are both supported."),
+                            help: "Image shown in the navbar home button. Leave it empty for the default Refract orb. A link to an image works, and so does an image written straight into the box as text.",
                             control: R.createElement("input", {
                                 type: "text",
                                 className: "form-control refract-logo-input",
@@ -3269,7 +3285,7 @@
                     R.createElement("summary", { className: "refract-suggestion-summary" },
                         R.createElement("h3", null, "Previews"),
                         R.createElement("div", { className: "sub-heading" },
-                            "Parts of Refract being rebuilt. Each one is off until you turn it on, and falls back to what you have now when it meets something it cannot draw. None of them changes your settings or your library on its own; the pages keep the same rating, favourite and delete controls Stash has. Editing always uses Stash's own forms, and so do the keyboard shortcuts.")
+                            "Parts of Refract being rebuilt. Each one is off until you turn it on, and falls back to what you have now when it meets something it cannot draw. None of them changes your settings or your library on its own; the pages keep the same rating, favourite and delete controls Stash has. Editing always uses Stash's own forms. The rating and edit keys work on these pages too.")
                     ),
                     R.createElement("div", { className: "refract-suggestion-body" },
                         R.createElement("div", { className: "refract-preview-band" },
@@ -3348,7 +3364,7 @@
                             rowId: "plugin-refract-webgl-entity-grids",
                             toggleId: "refract-webgl-entity-grids-toggle",
                             label: "Studio, tag, group, gallery and image lists",
-                            help: "Draw those five lists in one piece instead of a card at a time. Same cards, same toolbar, same filters. Three things are not drawn yet: the hover lists behind a card's counts, a studio's logo on gallery and image cards, and the moving preview on image cards. The list changes as soon as you flip this.",
+                            help: "Draw those five lists in one piece instead of a card at a time. Same cards, same toolbar, same filters. Three things are not drawn yet: the hover lists behind a card's counts, a studio's logo on gallery and image cards, and the moving preview on image cards. Takes effect the next time one of those lists loads.",
                             checked: webglEntityOn,
                             onChange: toggleWebglEntityGrids
                         })
