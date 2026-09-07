@@ -293,9 +293,19 @@ body.stash-liquid-glass.refract-light {
    unchanged. `#group-page` takes it to (1,2,0) and it wins without an
    `!important`, which is the same arithmetic the tag band's reduced-motion
    rule needed one release earlier. */
+/* ONE DECLARATION, because the second one was a no-op. The rule used to
+   set `border-color: var(--accent-glow)` as well, and `--accent-glow`
+   IS the resting rim this control takes from the chip-control recipe in
+   10_pills_badges: measured with a real pointer move, rgba(249,115,22,
+   0.28) at rest and rgba(249,115,22,0.28) hovered. A declaration that
+   computes to the value it is replacing reads as an intended second
+   signal and is not one (10.3), so it is gone rather than retuned. What
+   moves is the glaze, which is 6.5's own pattern for a control on a
+   ground: `--accent-tint` at 0.12 filling to 0.22 on hover, the same
+   two numbers the action row's buttons use on this page. It was 0.2,
+   which was the pattern rounded off. */
 #group-page .refract-gr-sleeve-flip:hover {
-    background: rgba(var(--accent-rgb), 0.2);
-    border-color: var(--accent-glow);
+    background: rgba(var(--accent-rgb), 0.22);
 }
 
 .refract-gr-sleeve-flip svg {
@@ -741,13 +751,18 @@ body.stash-liquid-glass.refract-light {
 
 /* The way past the budget. A text control, not a button dressed as a
    peer of Edit and Delete: it reveals, it does not act (6.5). */
+/* WEIGHT 500, the tag band's ruling in the same pass and for the same
+   measured reason: this control is only drawn when its content is
+   clipped, which is at 600 and below, and at 600 it put an 11.2 / 600
+   rung into the band's type census beside the chips at 11.2 / 500. It
+   is the weight the studio page's own reveal already takes. */
 .refract-gr-more {
     display: inline-flex;
     align-items: center;
     margin-top: var(--gap-2xs);
     padding: 0.15rem 6px;
     font-size: var(--fs-sm);
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.45;
     color: var(--accent-ink);
     background: none;
@@ -854,6 +869,34 @@ body.stash-liquid-glass.refract-light {
    rule here wins its tie by source order rather than by specificity.
 */
 
+/* -- The sleeve mount's height budget, all four rungs ---------------
+
+   THE WHOLE LADDER IS HERE ON PURPOSE. Three of these four rungs used
+   to be here and the fourth, the unconditional one, sat in cascade.css,
+   which the bundle concatenates after this file at the same specificity
+   and the same importance. The unconditional rung therefore won at every
+   width and all three steps below were dead: at 390 the mount computed
+   `min-height: 260px` and `flex: 1 1 0px`. The consequence was the flip,
+   which was laid out 33px inside the cover: 10 of its 43 rows took a
+   click at 390 and at 600, and the label was not visible at all. The
+   round-3 review's R1.
+
+   Nothing else in the document declares `flex` or `min-height` on this
+   mount, so none of the four needs `!important` and none of them carries
+   one now; the ladder is decided by the order it is written in.
+
+   The budget itself is unchanged and group.css's sleeve block still has
+   the argument for it: basis 0 so the cover's natural height is not what
+   the band is sized from, a floor so a sparse record cannot shrink the
+   artwork to a stamp, growth so a full record hands the cover everything
+   it has, and the floor is the sleeve track's own width at each step, so
+   the cover is never taller than its column is wide. Below 600 there is
+   no column, so there is no budget. */
+#group-page .refract-gr-sleeve > .btn {
+    flex: 1 1 0;
+    min-height: 260px;
+}
+
 /* The name, the aliases and the actions each take a row of their own, in
    reading order, placed by `order` rather than by number: a numbered row
    reserves its slot whether or not anything occupies it, and the alias
@@ -931,7 +974,7 @@ body.stash-liquid-glass.refract-light {
        than the column is wide at any step. See group.css's sleeve
        block. */
     #group-page .refract-gr-sleeve > .btn {
-        min-height: 200px !important;
+        min-height: 200px;
     }
 
     /* The pair stops being one: below this the synopsis measure and a
@@ -948,7 +991,7 @@ body.stash-liquid-glass.refract-light {
     }
 
     #group-page .refract-gr-sleeve > .btn {
-        min-height: 168px !important;
+        min-height: 168px;
     }
 
     /* The rating leaves the billing row for one of its own. The pairing
@@ -1038,8 +1081,8 @@ body.stash-liquid-glass.refract-light {
     }
 
     #group-page .refract-gr-sleeve > .btn {
-        flex: none !important;
-        min-height: 0 !important;
+        flex: none;
+        min-height: 0;
     }
 
     .refract-gr-sleeve-plate {
@@ -1207,16 +1250,24 @@ body.refract-lite .refract-gr-fill {
             backdrop-filter: none !important;
     line-height: 0 !important;
     cursor: zoom-in;
-    /* The sleeve's height budget is set on this wrapper because this
-       wrapper, not the plate, is the sleeve's flex item: Stash's
-       LightboxLink puts a Button between them. Basis 0 so the cover's
-       natural height is not what the band is sized from, a floor so a
-       sparse record cannot shrink the artwork to a stamp, and growth so
-       a full record hands the cover everything it has. The floor is the
-       sleeve track's own width; responsive.css carries the other two
-       steps. group.css's sleeve block has the whole argument. */
-    flex: 1 1 0 !important;
-    min-height: 260px !important;
+    /* THE HEIGHT BUDGET IS NOT HERE ANY MORE, and that is the fix for
+       the round-3 review's R1. It used to be, as `flex: 1 1 0` and
+       `min-height: 260px`, both `!important`, and responsive.css
+       restated the same mount three times at the same weight and the
+       same importance. This file is concatenated AFTER responsive.css,
+       so the unconditional rung won every tie and all three width steps
+       were dead: measured at 390 the mount computed `min-height: 260px`
+       and `flex: 1 1 0`, which is the desktop declaration. The visible
+       cost was the flip: 10 of its 43 rows took a click and its label
+       was behind the cover.
+
+       A ladder whose rungs live in two files, the later of which is
+       unconditional, has no order. All four rungs are in responsive.css
+       now, in one place, in width order, so source order decides the way
+       that file's own header says it does. What stays here is what this
+       file is for: the declarations that exist to beat the theme's
+       `.btn` recipe. The height budget never beat anything but itself,
+       which is why it also no longer needs `!important`. */
 }
 
 #group-page .refract-gr-sleeve .btn:focus-visible {

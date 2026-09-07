@@ -41,16 +41,24 @@
             backdrop-filter: none !important;
     line-height: 0 !important;
     cursor: zoom-in;
-    /* The sleeve's height budget is set on this wrapper because this
-       wrapper, not the plate, is the sleeve's flex item: Stash's
-       LightboxLink puts a Button between them. Basis 0 so the cover's
-       natural height is not what the band is sized from, a floor so a
-       sparse record cannot shrink the artwork to a stamp, and growth so
-       a full record hands the cover everything it has. The floor is the
-       sleeve track's own width; responsive.css carries the other two
-       steps. group.css's sleeve block has the whole argument. */
-    flex: 1 1 0 !important;
-    min-height: 260px !important;
+    /* THE HEIGHT BUDGET IS NOT HERE ANY MORE, and that is the fix for
+       the round-3 review's R1. It used to be, as `flex: 1 1 0` and
+       `min-height: 260px`, both `!important`, and responsive.css
+       restated the same mount three times at the same weight and the
+       same importance. This file is concatenated AFTER responsive.css,
+       so the unconditional rung won every tie and all three width steps
+       were dead: measured at 390 the mount computed `min-height: 260px`
+       and `flex: 1 1 0`, which is the desktop declaration. The visible
+       cost was the flip: 10 of its 43 rows took a click and its label
+       was behind the cover.
+
+       A ladder whose rungs live in two files, the later of which is
+       unconditional, has no order. All four rungs are in responsive.css
+       now, in one place, in width order, so source order decides the way
+       that file's own header says it does. What stays here is what this
+       file is for: the declarations that exist to beat the theme's
+       `.btn` recipe. The height budget never beat anything but itself,
+       which is why it also no longer needs `!important`. */
 }
 
 #group-page .refract-gr-sleeve .btn:focus-visible {

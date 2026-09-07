@@ -223,12 +223,15 @@
     "svg",
     {
       className: "refract-tr-lineage-step",
-      viewBox: "0 0 320 512",
-      fill: "currentColor",
+      viewBox: "0 0 12 12",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "1",
+      strokeLinecap: "square",
       "aria-hidden": "true",
       focusable: "false"
     },
-    /* @__PURE__ */ R.createElement("path", { d: "M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z" })
+    /* @__PURE__ */ R.createElement("path", { d: "M9.5 1.5 V 8.5 H 2.5" })
   );
   const claimed = {};
   let original;
@@ -488,11 +491,10 @@
           className: "refract-tr-sid-pill",
           href: base + "/tags/" + s.stash_id,
           target: "_blank",
-          rel: "noopener noreferrer",
-          title: s.stash_id
+          rel: "noopener noreferrer"
         },
         host2
-      ));
+      ), /* @__PURE__ */ R.createElement("span", { className: "refract-tr-sid-value" }, s.stash_id));
     })));
   };
   const ExtensionSlot = ({

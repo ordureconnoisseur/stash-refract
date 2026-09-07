@@ -37,6 +37,17 @@ when closed, not struck through.
   mode ground, 3.1 rule 4, so it cannot be retinted), and one token in
   `01_tokens.css` would say it once. Foundations lane's file. Raised by
   the taggroup-fixes-2 lane.
+- **The owned studio band answers reduced transparency at 0.12** where
+  every other band answers 0.35. The round-3 review found the tag band
+  at 0.2 and the group band at 0.35 and asked for one value;
+  taggroup-fixes-3 took the tag band to 0.35, which is what the theme's
+  own performer band (`08_misc_mid.css`), the owned performer page
+  (`pages/src/styles/responsive.css`) and the group band already use.
+  `pages-studio/src/styles/responsive.css` is still at 0.12 and is its
+  lane's. The theme's banded entity head answers the same query by
+  removing the layer entirely (`18_entity_pages.css`), which is a
+  different shape of answer and may be the one that wants settling
+  first. Raised by the taggroup-fixes-3 lane.
 - **The owned pages disagree about how a hand-over ends.** Three
   surfaces in one release, three contracts. The tag and group pages
   return from edit on `.detail-header.edit` leaving
@@ -83,22 +94,36 @@ when closed, not struck through.
   counterpart to `--scrim-rgb`, which bible 3.2 describes but does not
   define (the group page's scene number writes the literal with the
   reason beside it). Raised by the taggroup-fixes lane. **The studio
-  page's Delete adds more of the same literal**: review2-studio counted
-  two `rgba(var(--danger-rgb), 0.14)` glazes in
-  `pages-studio/src/styles/cascade.css`, and studio-fixes-2 added the
-  light hover arm that recipe was missing, so the file now writes four
-  glaze literals (0.14 dark, 0.14 light, 0.24 dark hover, 0.24 light
-  hover) plus a 0.4 rim. A `--danger-tint` and a hover step would take
-  all four. Nothing was invented to avoid the token; the numbers are the
-  ones already in the file.
-- **The owned pages disagree on the weight of a text disclosure.** The
-  studio page's More/Less and network disclosure are `--fs-sm` at 500
+  page's Delete adds more of the same literal**, and the count is
+  THIRTEEN rather than four. Corrected by the review3-tag-group reviewer
+  and re-counted in the source by taggroup-fixes-3: `rgba(var(--danger-rgb),
+  ...)` appears five times in `pages-studio/src/styles/cascade.css`,
+  four times in `pages-tag/src/styles/cascade.css` and four times in
+  `pages-group/src/styles/cascade.css`. review2-studio's two, plus the
+  light hover arm studio-fixes-2 added, are the studio half of it; the
+  tag and group action rows carry the same recipe. A `--danger-tint`
+  and a hover step would take all thirteen. Nothing was invented to
+  avoid the token; the numbers are the ones already in the files.
+- **The owned pages disagree on the weight of a text disclosure, and it
+  is THREE answers rather than two.** Corrected by the review3-tag-group
+  reviewer and re-counted in the source by taggroup-fixes-3: `pages/`'s
+  `.refract-pr-more` is `--fs-base` at 600, `pages-studio/`'s
+  `.refract-sr-more` and `.refract-sr-kin-more` are `--fs-sm` at 500
   (studio-fixes-2, because `--fs-sm` at 500 is also the house chip and
-  two weights at one size was the review's finding); the group page's
-  `.refract-gr-more` is `--fs-sm` at 600. One of the two is wrong and it
-  is the same question as the alias chip's weight, which review2-studio
-  asked be settled once across the owned pages rather than per band.
-  Neither is a defect on its own surface.
+  two weights at one size was that review's finding), and the tag page's
+  `.refract-tr-reveal` and the group page's `.refract-gr-more` are
+  `--fs-sm` at 600, which taggroup-fixes-3 took to **500** in the same
+  pass: recounting the tag band's type census at every width, rather than
+  at the design width only, found that the reveal is drawn only when its
+  content is clipped, which is at 600 and below, and that there it put an
+  11.2 / 600 rung beside the band's 46 chips at 11.2 / 500. Folding it is
+  what took that band to seven pairs at 390 as well as at 1600. So three
+  of the four owned pages now say `--fs-sm` at 500, on the studio page's
+  own reasoning, and the row is down to **two answers**: `pages/` at
+  `--fs-base` / 600 against the other three. That last one is its lane's.
+  It is the same question as the alias chip's weight, which
+  review2-studio asked be settled once across the owned pages rather
+  than per band.
 - **Performer page card shows one dash per empty stat** beside the ones
   that have values. Measured on 513, whose strip reads
   `RATING - AGE - O COUNT - SCENES 124`: three dashes and one real
@@ -411,6 +436,23 @@ it rather than being written into someone else's file.
   studio-fixes-3 scoped a fix to the owned page). Theme-wide; fix the
   block once for every surface in a point release. Raised by the
   studio-fixes-3 lane.
+- **Stash's tag chips announce the hierarchy divider** (2026-09-07). The
+  `<span class="vertical-line">` Stash puts inside a chip holds a literal
+  `|`. N7 pushed the character out of a 1px box so it is no longer drawn
+  and a hairline rule is drawn in its place, but the character is still in
+  the accessible name: Chrome's tree reports "Usage axis |" and
+  "Tattooed |" on the owned tag page and "Usage axis|" on the theme's, so
+  a screen reader announces a divider as part of the tag's name.
+  `aria-hidden="true"` on that span would settle it and it is Stash's
+  markup either way, on the theme's page as well as the owned one. Raised
+  by the review3-tag-group reviewer. Rule 6.12.
+- **Stash's `.collapse-button` carries no `aria-expanded`** (2026-09-07).
+  The Custom Fields disclosure toggles correctly on both the owned tag
+  page and the theme's (its values render when open and the control
+  round-trips), and its accessible name and role are right ("Custom
+  Fields", button), but its state is never announced. Identical on both
+  pages, so it is Stash's control rather than the owned page's. Raised by
+  the review3-tag-group reviewer.
 
 ## Environment notes (not Refract's, so a reviewer does not re-find them)
 

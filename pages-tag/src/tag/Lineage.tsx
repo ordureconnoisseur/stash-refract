@@ -15,7 +15,7 @@ import type { SlimTag } from "./types";
 
    Stash's own TagLink draws each one, so the hover popover, the
    hierarchy glyph and the link are Stash's, unchanged, and a third
-   party's patch on TagLink still fires. The chevron between them is
+   party's patch on TagLink still fires. The mark that closes the run is
    ours: it says the run is a direction rather than a set, which is the
    difference between this row and the sub-tag row below.
 

@@ -155,10 +155,21 @@ export const AliasChips: React.FC<{ aliases: string[] }> = ({ aliases }) => {
 };
 
 /*
-   Stash IDs, as endpoint pills that link out to the tag on the box that
-   knows it. Stash draws the same thing with a component that is not
-   exported, so this is the one small piece of Stash's markup the page
-   redraws rather than reuses.
+   Stash IDs, as an endpoint pill that links out to the tag on the box
+   that knows it, with the identifier printed beside it. Stash draws the
+   same thing with a component that is not exported, so this is the one
+   small piece of Stash's markup the page redraws rather than reuses.
+
+   THE VALUE IS PRINTED, and that is the round-3 review's R4. The pill
+   shortened `https://stashdb.org/graphql` to `stashdb.org`, which is
+   the right call, and then put the identifier itself in the anchor's
+   `title` and nowhere else. A Stash ID is a string people copy into a
+   scraper or a bug report; a native tooltip cannot be selected, is
+   unstyled, and arrives after the platform's delay, and the theme's own
+   tag page prints the value as text. P6: moving a value behind a
+   disclosure is legitimate, losing the ability to read it is not. The
+   `title` goes with it, because a tooltip that repeats visible text is
+   noise.
 */
 export const StashIds: React.FC<{ ids: StashId[] }> = ({ ids }) => {
     const live = ids.filter((s) => s && s.stash_id);
@@ -182,10 +193,10 @@ export const StashIds: React.FC<{ ids: StashId[] }> = ({ ids }) => {
                                 href={base + "/tags/" + s.stash_id}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                title={s.stash_id}
                             >
                                 {host}
                             </a>
+                            <span className="refract-tr-sid-value">{s.stash_id}</span>
                         </li>
                     );
                 })}
