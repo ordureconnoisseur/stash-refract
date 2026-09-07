@@ -1077,6 +1077,41 @@ body.stash-liquid-glass.refract-light {
     .refract-gr-more {
         min-height: 44px;
     }
+
+    /* THE THREE WAYS OUT OF THIS RECORD: the studio, the director and
+       the release this one belongs to. They are the only navigation the
+       band has and they were the smallest targets in it, 17px tall,
+       because they are inline text inside a read-out tile rather than
+       controls with a box of their own.
+
+       A box would cost the whole page. `min-height` on an inline does
+       nothing, and turning them into inline-blocks 44px tall pushes each
+       tile 27px taller: the band at 390 is 1177px already, and three
+       tiles growing moves every drawn pixel below them. So the floor is
+       a HIT BAND rather than a box, an empty pseudo that paints nothing,
+       anchored to the link's own bottom edge and reaching up over the
+       tile's own label.
+
+       Up rather than down, and it is not a coin toss: the tiles are 50px
+       apart, so a band anchored at the bottom leaves 6px between one
+       link's band and the next link's, while a centred one would reach
+       3px into the following tile. The ground it takes is this link's
+       own label, which is an eyebrow with nothing to click.
+
+       `min(0px, ...)` so a link that is already 44px or taller keeps its
+       own box rather than having a shorter one cut out of it. */
+    .refract-gr-link {
+        position: relative;
+    }
+
+    .refract-gr-link::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        top: min(0px, calc(100% - 44px));
+    }
 }
 
 /* Only now does a column beside the text stop fitting. */

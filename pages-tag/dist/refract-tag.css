@@ -939,6 +939,36 @@ body.stash-liquid-glass.refract-light {
     .refract-tr-reveal {
         min-height: 44px;
     }
+
+    /* THE STASH ID PILL, and the one control on this band that cannot
+       take the floor as a box. `min-height` works on everything above
+       because those controls own their row; this pill shares its line
+       with the identifier it stands for, and at 390 the identifier wraps
+       to the line directly under it, 4.2px away. A 44px box here pushes
+       that line down and every drawn pixel below it with it, on a band
+       that is already 800px tall at 390.
+
+       So the floor is a hit band rather than a box: an empty pseudo
+       anchored to the pill's own bottom edge, reaching UP over the
+       "Stash IDs" label. Upward is the one direction with nothing in it
+       that a finger wants. Down is the identifier, which R4 made
+       selectable text and which a hit band over it would make
+       unselectable; sideways is the pill's own width.
+
+       `min(0px, ...)` so a pill that is already 44px or taller keeps the
+       box it has instead of having a shorter one cut out of it. */
+    .refract-tr-sid-pill {
+        position: relative;
+    }
+
+    .refract-tr-sid-pill::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        top: min(0px, calc(100% - 44px));
+    }
 }
 
 /* Only now does a column beside the text stop fitting. The identity
