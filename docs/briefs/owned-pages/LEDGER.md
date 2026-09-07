@@ -155,6 +155,18 @@ it rather than being written into someone else's file.
   two of those surfaces. Raised by review2-settings, filed by
   settings-fixes-2. Rule 3.2.
 
+- **The theme's own home carousel navigates on a mouse drag** (refract.js,
+  the slick rows): a press-and-drag on a card opens the scene instead of
+  scrolling the row. Worse than the owned page's fault front-fixes-2 fixed
+  (a native link drag). Theme bug, not an owned-page one; a 1.25.x fix.
+- **Reduced-motion favourite mark on canvas cards**: both canvas surfaces
+  (performer grid, home rows) show the heart at rest for a favourite under
+  reduced motion; the DOM card keeps a static vignette. Ruling: the heart
+  at rest is the house answer for canvas; the DOM card is unchanged.
+- **`__refractFrontGates().config.ascension` reads false** while the mount
+  log correctly names Ascension (front-fixes fixed the log, not the
+  read-out). Raised by the front-fixes-2 lane.
+
 ## Environment notes (not Refract's, so a reviewer does not re-find them)
 
 - **A 0 x 0 focus stop inside Stash's `GridCard`.** On the owned
