@@ -6,6 +6,30 @@ Worktree `Projects\stash-refract-studiofix3`, branch `studio-fixes-3`,
 off `entity-pages` at b6abfc9. Three findings to fix (R1 to R3); R4 is
 inherited from Stash and goes to the ledger.
 
+## Commits
+
+| Finding | Commit | Files |
+|---|---|---|
+| R1 | `4bc5c0b` | `pages-studio/src/studio/ActionBar.tsx`, `pages-studio/src/plugin-api.ts`, dist |
+| R2 | `88a1a18` | `pages-studio/src/styles/cascade.css`, dist |
+| R3 | `1f9b1b9` | `pages-studio/src/styles/studio.css`, `pages/src/styles/pages.css`, both dists |
+| R4 and the ledger | `681910c` | `docs/briefs/owned-pages/LEDGER.md`, this log, shots |
+
+`node --check refract.js` and `bash tools/lint/run.sh refract.js` both
+exited 0 before every one of them, and brace balance was checked on every
+CSS file touched. `refract.js` is untouched by this lane and still
+matches the deployed copy with `\r` stripped from both sides, as do
+`css/04_filters.css`, `css/08_misc_mid.css`, `css/10_pills_badges.css`,
+`css/14_light.css`, `css/18_entity_pages.css` and
+`pages/dist/refract-pages.js`.
+
+**The two dev plugins are gone.** `refract-studiofix3-dev` and
+`aaa-refract-studiofix3-dev-css` were removed from
+`C:\Users\ethork\.stash\plugins\` and from the develop fixture's own
+plugins path, both servers reloaded, and neither lists either id. The
+theme's own deploy directory was never written from this lane;
+`DEPLOYED_FROM.txt` still ends at the overseer's `8596f2a` line.
+
 ## Rig
 
 | Fact | Value |
