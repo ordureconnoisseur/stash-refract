@@ -540,7 +540,7 @@ tiered, and taken without the motion flag, so most of it is
 
 ## The switch names two gaps and the console named none
 
-Commit `PLACEHOLDER_GAPS`, `grid-scenes/src/settings.ts`.
+Commit `68cbd36`, `grid-scenes/src/settings.ts`.
 
 Relayed from the overseer after polish-4 rewrote the Scene list switch's help
 text. The switch says "Two things are not drawn yet: the card's 3D tilt under
@@ -565,3 +565,185 @@ is not)
 
 Printed exactly once per mount, after `drawing the WebGL grid`, with 45 hits on
 the page and zero errors.
+
+---
+
+## Re-verified on the final build, after all five changes
+
+Every number below is one build: `grid-scenes/dist` at the last commit in this
+lane, `laneMark` true on every run that could carry it.
+
+### The black lead-in proof still passes
+
+The review's own steps, the pointer parked on the gutter at (295, 500) then
+moved to the card's centre, 26 clipped screenshots of the cover interior
+(card-relative 10,10, 253 by 110) over the first 1.6 seconds:
+
+| card | scene | at rest | hovered cover | lowest of 26 | against the hovered cover |
+|---|---|---|---|---|---|
+| 0 | 202 | 122.9 | 103.0 | **103.0** | **-0.0** |
+| 1 | 419 | 105.1 | 102.4 | **102.4** | **+0.0** |
+| 13 | 3086 | 136.0 | 139.3 | **139.3** | **+0.0** |
+| 14 | 3087 | 126.9 | 131.2 | **131.2** | **+0.0** |
+
+Not one sample on any of the four cards drops below the hovered cover, which is
+round 3's result on a build five commits later. The hovered-cover figures for
+cards 13 and 14 are 4.8 and 2.8 higher than round 3's (134.5 and 128.4) for a
+reason this lane introduced: the card now scales 1.04 on hover, so a
+card-relative clip taken at the resting geometry sees a slightly larger card.
+The comparison that matters is each card's own hovered cover against its own
+samples, and it is exact.
+
+`preview.state()` after each: `drawn`, `loaded`, `attached` true, `offset: 0.8`,
+`failed: false`, `src` the hovered card's own scene.
+
+### The ten-hover proof still passes
+
+Ten consecutive hovers on ten different cards, a real move to the gutter
+between each, three clipped screenshots 500ms apart:
+
+| card | scene | rest | the three samples | MAD from its own rest cover | largest consecutive-frame MAD |
+|---|---|---|---|---|---|
+| 0 | 202 | 122.9 | 110.1 111.1 118.1 | 65.48 | 57.56 |
+| 1 | 419 | 104.8 | 104.8 105.2 105.3 | 18.82 | 9.65 |
+| 2 | 885 | 129.4 | 130.7 131.5 130.4 | 37.71 | 17.27 |
+| 3 | 2466 | 121.1 | 150.1 143.7 130.7 | 35.32 | 22.69 |
+| 4 | 2472 | 133.5 | 91.2 119.8 99.1 | 47.30 | 37.40 |
+| 5 | 2475 | 139.8 | 133.7 134.0 138.7 | 30.87 | 19.32 |
+| 6 | 2477 | 147.9 | 123.3 121.3 121.6 | 45.83 | 15.25 |
+| 7 | 2479 | 97.7 | 83.2 83.1 85.2 | 41.19 | 29.29 |
+| 8 | 2481 | 80.5 | 106.4 80.5 80.5 | 34.43 | 32.40 |
+| 9 | 2484 | 121.4 | 121.7 121.7 121.8 | 8.30 | 6.46 |
+
+All ten draw a moving picture, every `src` is the hovered card's own scene,
+`held` is 1 or 2 per hover (the t = 0 frame the floor catches before the seek
+lands), `failed` false on all ten, and 0 `<video>` elements in the document
+throughout. Card 4 is still the control that the floor does not refuse real
+content: scene 2472 is drawn 42 grey levels below its own cover.
+
+### PROBE_RESIZE, in both orders
+
+| order | ends at | cols | card | canvas CSS | backing store | hits = checkboxes | overflow | errors |
+|---|---|---|---|---|---|---|---|---|
+| `390x844,1600x1000` | 1600 | 5 | 305.20 | 1654 x 1120 | 1654 x 1120 | 40 | 0 | 0 |
+| `1600x1000,390x844` | 390 | 2 | 171.10 | 414 x 964 | 414 x 964 | 26 | 0 | 0 |
+
+and the full sweep, 1440, 968, 807, 600, 390, 1600, 390, 1440 in one session:
+
+| width | cols | card | canvas | hits = checkboxes | nodes | overflow | errors |
+|---|---|---|---|---|---|---|---|
+| 1440 | 5 | 273.20 | 1494 x 1120 | 45 | 1014 | 0 | 0 |
+| 968 | 3 | 304.67 | 1022 x 1120 | 24 | 803 | 0 | 0 |
+| 807 | 3 | 251.00 | 861 x 1120 | 30 | 863 | 0 | 0 |
+| 600 | 2 | 276.10 | 624 x 1120 | 18 | 743 | 0 | 0 |
+| 390 | 2 | 171.10 | 414 x 964 | 26 | 823 | 0 | 0 |
+| 1600 | 5 | 305.20 | 1654 x 1120 | 40 | 964 | 0 | 0 |
+
+Every row is the round-4 review's own table, and the return trip to 390 and to
+1440 lands on the same numbers it left.
+
+### Tab cycles with all three grid switches on
+
+Two full cycles per page, real selector-resolved clicks on each visible tab,
+with `refract.webglPerformerGrid` and `refract.webglEntityGrids` seeded on
+beside this lane's scene grid.
+
+| page | tab | route | scene-grid hits | which canvas | nodes | cycle 2 | errors |
+|---|---|---|---|---|---|---|---|
+| performer 5 | Scenes | `/performers/5/scenes` | **40** | scene grid | 1402 | identical | 0 |
+| | Galleries | `/performers/5/galleries` | 0 | entity grid | 937 | identical | 0 |
+| | Images | `/performers/5/images` | 0 | entity grid | 994 | identical | 0 |
+| | Groups | `/performers/5/groups` | 0 | none | 887 | identical | 0 |
+| | Appears With | `/performers/5/appearswith` | 0 | performer grid | 1040 | identical | 0 |
+| studio 505 | Scenes | `/studios/505/scenes` | **4** | scene grid | 734 | identical | 0 |
+| | Performers | `/studios/505/performers` | 0 | performer grid | 676 | identical | 0 |
+| | Subsidiary Studios | `/studios/505/childstudios` | 0 | entity grid | 760 | identical | 0 |
+
+Exactly one canvas is mounted on every tab and never two, `#root` keeps the
+same four children throughout, and returning to the Scenes tab restores 40 hits
+and 1,402 nodes on the performer page and 4 and 734 on the studio page. The
+studio strip's nth indices are 0, 3 and 5, as the review recorded, because
+Galleries, Images and Groups are present at zero size.
+
+### The five conditions
+
+| | signature | glow textures | hits | DOM cards | errors |
+|---|---|---|---|---|---|
+| dark | `t---s-----r------` | 6 | 45 | 0 | 0 |
+| reduced motion | `t-m-s-----r------` | 6 | 45 | 0 | 0 |
+| reduced transparency | `t-mrs-----r------` | 6 | 45 | 0 | 0 |
+| lite | `tl--s-----r------` | **0** | 45 | 0 | 0 |
+| light | falls back | | 0 | **250** | 0 |
+
+Light logs `falling back to the DOM grid: light mode` and hands the page to
+Stash, as it did.
+
+### What did not change, and was checked
+
+| | this lane's build | the theme's shipped copy | the DOM grid |
+|---|---|---|---|
+| cards mounted, 1440 | 45 | 45 | |
+| document nodes | **1014** | **1014** | **18337** |
+| `<video>` elements | **0** | **0** | **250** |
+| `.scene-card` elements | 45 | 45 | 250 |
+| glow textures | 6 | 6 | |
+| style recalculation, median of five passes of 30 | 242 to 374 ms | 239 to 290 ms | **2126 ms** |
+| horizontal overflow | 0 | 0 | 0 |
+| uncaught errors | 0 | 0 | 0 |
+
+The style-recalculation figure is given as a range on purpose. Three pairs of
+runs read 242.4 / 238.5, 351.2 / 290.3 and 374.0 / 246.6, so the machine's own
+noise is larger than any difference between the two builds and a single median
+would be a claim the instrument cannot support. Both are between 5.7 and 8.8
+times cheaper than the DOM grid they replace, which is the band the last four
+rounds read.
+
+### Nothing reached the database
+
+After the last run the server's `{ configuration { ui } }` holds 52 `refract`
+keys and none of `webglSceneGrid`, `webglPerformerGrid`, `webglEntityGrids`,
+`sgfix4Scene` or any `own*` key. Scene 202 still reads `o_counter: 9`,
+`rating100: 90`; scene 419 still reads `o_counter: 0`, `rating100: null`. Every
+run's swallowed count is 1, stash-tv's `ConfigurePlugin`; no run in this lane
+clicked an O pill.
+
+## What this lane did not do
+
+- **F12**, the DURATION pill's backdrop blur, still deferred by ruling and now
+  correctly scoped to that one pill. Its interior is 87.36 against the DOM's
+  94.04 and the fix needs the plate baked against the cover rather than beside
+  it, which is a phase and not a fix.
+- **The five remaining device-pixel shadow sites** in
+  `grid-scenes/src/plate.ts`, and the alpha half of the same trap everywhere in
+  `grid/`, `grid-entities/` and `pages-front/`. Both are ledger rows with the
+  bench that measures them.
+- **`grid-entities/`'s hover shape.** `grid/` binds an explicit Set and
+  `grid-scenes/` now binds the host; whether the entity grids have the
+  hit-rect-only shape this lane fixed was not measured here.
+- **`prefers-reduced-transparency` in `pages-front/` and `grid-entities/`.**
+- **The 3D tilt and the glare**, which are a ruling and are now named in the
+  console as well as in the switch.
+- **`grid-scenes/src/layout.ts`**, shared with `grid` and `grid-entities`, read
+  and not touched.
+- **A headed browser.** Everything here is headless Chrome on the machine's
+  real GPU at DPR 1. N1 and N2 are DOM-event behaviour and reproduce on two
+  approach paths and on three separate instruments (the renderer's own state,
+  the preview's index, and pixels), so they are not headless artefacts.
+
+## For the next lane
+
+- **The tier halo is an instrument problem, not just a rendering one.**
+  `refractCardBreathe` moves a resting tiered card by about 10 mean channel
+  levels between any two screenshots on the canvas AND on the DOM. Two numbers
+  in the round-4 review carry it: N2's "the canvas residual is the tier halo
+  breathing" was right about the canvas and did not apply the same reading to
+  the DOM column, and N4's 2.308 is mostly it. Take every before-and-after of a
+  tiered card under `PROBE_MEDIA="prefers-reduced-motion:reduce"`.
+- **A hover preview is the other one.** Any measurement of card furniture over
+  the cover has to block the preview or it is measuring a video frame;
+  `pre-nopreview.js` is in this session's scratchpad and hooks both `src`
+  doors.
+- **At 390 on the DOM build, the theme's tag popup portal covers the middle of
+  card 0.** A pointer there hovers the portal and not the card, and the run
+  reports a card that does not respond to hover, which looks exactly like a
+  finding.
