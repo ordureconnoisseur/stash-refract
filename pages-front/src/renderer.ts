@@ -904,7 +904,21 @@ export class PerformerCardHandle extends CardHandle {
      favourited and an unfavourited card), so the grid and this page agree. */
   private syncHeart(): void {
     this.heart.texture = this.fav ? this.r.heartOn : this.r.heartOff
-    this.heart.visible = this.hovered
+    /* UNDER REDUCED MOTION THE HEART IS THE FAVOURITE INDICATOR.
+
+       The twinkling vignette is what says "favourite" in this layout and the
+       icon is hidden at rest, which is 16_playing_card.css's own intent.
+       `ensureParticles` drops the vignette under prefers-reduced-motion, and
+       with the icon hidden too a favourited card then says nothing at all:
+       measured on the fav row, zero heart particles and no heart on any card,
+       so a reduced-motion user cannot tell a favourite from anything else.
+       P5 lets an EFFECT disappear; this is information, and 6.22 rule 2 wants
+       the states to stay distinguishable. So with motion reduced the
+       favourite's heart shows at rest, static, and the unfavourited card is
+       unchanged. The performer grid has done this since grid-fixes-2 finding
+       8 (grid/src/renderer.ts syncHeart); this is the same rule on the same
+       card. */
+    this.heart.visible = this.hovered || (this.fav && this.r.cfg.reducedMotion)
   }
 
   setFav(on: boolean): void {

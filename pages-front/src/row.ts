@@ -529,9 +529,19 @@ export class RowController {
     /* A real anchor, so the browser gives us the whole of its behaviour:
        middle-click, ctrl-click, copy link address, the status bar and a tab
        stop in reading order. The click handler turns a plain left click into
-       a router push so the SPA does not reload. */
+       a router push so the SPA does not reload.
+
+       BUT NOT ITS NATIVE DRAG. An anchor is draggable by default, so a mouse
+       drag on the row raised `dragstart`, the browser took the pointer stream
+       for a link drag, and the row's own drag-to-scroll received four
+       `pointermove`s and no `pointerup`: it set `.refract-front-dragging` and
+       then never moved. The row advertises drag-to-scroll, so it keeps the
+       gesture; `draggable = false` on every anchor it draws is the whole fix,
+       and dragging a card out of a carousel is not something this row
+       offers. */
     const hit = document.createElement('a')
     hit.className = 'refract-front-hit'
+    hit.draggable = false
     hit.href = item.href
     hit.textContent = isScene(item) ? sceneTitle(item) : (item as PerformerSubject).name
     hit.addEventListener('click', (e) => this.onCardClick(e, item.href))
@@ -548,24 +558,36 @@ export class RowController {
          they are their own links here. P6: reachable beats visible, and
          losing a link is losing an affordance. */
       if (!this.cfg.hideSceneStudio && item.studio) {
+        /* THE PATH, NOT THE ELEMENT'S `href`. `a.href` is the IDL property and
+           returns the RESOLVED ABSOLUTE url, so the router was pushed a
+           string with the whole origin on the front of it and landed on
+           `/<origin>/studios/182`: a document with no text on it, no cards,
+           and no way forward but the Back button. The card hit beside it
+           worked all along because it passes `item.href`, a plain path. Keep
+           the path in a local and hand the same string to both. */
+        const to = '/studios/' + item.studio.id
         const a = document.createElement('a')
         a.className = 'refract-front-sub refract-front-studio'
-        a.href = '/studios/' + item.studio.id
+        a.draggable = false
+        a.href = to
         a.title = item.studio.name
         a.setAttribute('aria-label', item.studio.name)
-        a.addEventListener('click', (e) => this.onCardClick(e, a.href))
+        a.addEventListener('click', (e) => this.onCardClick(e, to))
         extras.push(a)
       }
       if (!this.cfg.hideScenePerformers && item.performers?.length) {
         const rects = avatarRects(this.cardW, this.cardH, item.performers.length)
         for (let i = 0; i < rects.length; i++) {
           const p = item.performers[i]
+          /* The path, not `a.href`; see the studio link above. */
+          const to = '/performers/' + p.id
           const a = document.createElement('a')
           a.className = 'refract-front-sub refract-front-face'
-          a.href = '/performers/' + p.id
+          a.draggable = false
+          a.href = to
           a.title = p.name
           a.setAttribute('aria-label', p.name)
-          a.addEventListener('click', (e) => this.onCardClick(e, a.href))
+          a.addEventListener('click', (e) => this.onCardClick(e, to))
           extras.push(a)
         }
       }
