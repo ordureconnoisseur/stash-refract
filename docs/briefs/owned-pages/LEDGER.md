@@ -170,6 +170,11 @@ when closed, not struck through.
   chips do carry their label, but as a native `title` tooltip: the words
   arrive after the platform's delay in an unstyled OS bubble where
   Stash's arrive at once in the themed bootstrap popover 6.8 re-pegs.
+  **The `title` fallback is the entity grids' and not the performer
+  grid's**: on `grid/` the hit-layer elements carry no `title` at all,
+  only `aria-label`, and the two sub links are real links with real
+  names, so nothing there is unreachable and nothing there says the words
+  on hover. Measured by review4-grid section 6.
   **The keyboard half of this is CLOSED on the entity grids**
   (entitygrids-fixes-3, R5): a chip with no destination was a `<span>`
   outside the tab order and is a `<button>` with `tabIndex` 0 in it,
@@ -315,7 +320,13 @@ when closed, not struck through.
 - **Performer grid drops the favourite vignette under reduced motion**
   where `03_cards.css` keeps it static (grid-fixes-2 shows the heart at
   rest instead; the two now say the same thing differently). Decide one
-  answer. Raised by the scenegrid-fixes lane.
+  answer. And where both builds do scatter the static hearts across the
+  card, the canvas puts fewer of them in the picture's middle band: **264
+  against the DOM's 1199** under reduced motion and 692 against 1548 at
+  default motion, while the whole-card counts stay close (2760 against
+  3122 at default). So this half is where the hearts land rather than
+  whether they are drawn. Raised by the scenegrid-fixes lane, the second
+  clause by review4-grid section 6.
 
 ## Inherited from Stash
 
@@ -405,16 +416,6 @@ it rather than being written into someone else's file.
   now says only what does carry over ("The rating and edit keys work on
   these pages too") and the two divergences live here rather than in the
   panel. Raised by review3-settings R5, filed by polish-3.
-- **The canvas grids still freeze the tier halo at alpha 0.86 under
-  reduced motion**, where the DOM card now hands every tier the resting
-  rim every other card has and no halo at all (03_cards.css, the
-  reduced-motion block). Measured on the DOM side: every tier's
-  border-color equals the unrated card's, dark `rgba(255, 255, 255, 0.12)`
-  and light `rgba(147, 51, 234, 0.18)`, and no card's rect moves over
-  1.8s. `renderer.ts` returns before the float and keeps the static halo,
-  so the two surfaces now disagree in the other direction. The canvas
-  should follow the fixed theme; grid-fixes-4 measures it. Raised by
-  review3-grid R2, half-closed by polish-3.
 - **"Reorders glide rather than snap" still describes an animation** in
   the Group plugins by enabled state help, the third of review3-settings
   R8's three bullets. The round-3 ruling to this lane named the other two
