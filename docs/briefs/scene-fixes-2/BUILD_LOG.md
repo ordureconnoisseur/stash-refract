@@ -40,7 +40,7 @@ lane three dead runs before the harness went in.
 
 ## N1. The tag fold freezes once the viewport crosses the stacking breakpoint
 
-`PLACEHOLDER_N1`
+`ef98ba6`
 
 ### The reproduction
 
@@ -161,3 +161,61 @@ console errors, cold, after a 390-to-1600 crossing, and after a same-mode
 document overflow in every one of those runs.
 
 Shots: `shots/n1-32880-cross-before.png`, `shots/n1-32880-cross-after.png`.
+
+---
+
+## N2. The active tab's label is centred in the plate it is given
+
+`PLACEHOLDER_N2`
+
+The bundle asked for `display: flex; align-items: center` inside its
+`@media (max-width: 820px)` block and `07_scene_details.css` pins the
+same element to `display: block !important`, so the centring never
+happened and the whole of the 15px the touch floor added landed under
+the word. Computed `display` measured `block` at every width, which is
+10.3's cascade clause: the rule shipped and did nothing.
+
+**The centring is stated as padding, in the rule that owns the padding.**
+07's own comment explains that its `6px 2px 4px` is optical cap-centring
+for a 28.8px tab, which is right there and precisely wrong once the box
+is 44px. So a narrow-width rule beside it restates the two vertical
+values for the taller box: `13.6px` over `11.6px`, which with the 16.8px
+line box and the 1px rims sums to exactly 44, keeping the same 1px
+optical bias the 28.8px box uses. Nothing is fighting anything: no
+declaration was escalated, and the three flex declarations in the bundle
+that never applied are gone, with a note saying they never did.
+
+Measured on 103836, the active tab, from `getBoundingClientRect` and
+from the rendered pixels of its own accent-tinted plate. The DOM figure
+is the text range's centre against the box centre; the pixel figure is
+the ink band's centre against the plate centre, scanned row by row with
+the rim and the glow inset out.
+
+| width | box | text | DOM delta before | DOM delta after | ink before | ink after |
+|---|---|---|---|---|---|---|
+| 1600 (control) | 56.6 x 28.8 | 35.5 x 14 | +0.60 | +0.60 | n/a | n/a |
+| 390 | 41.5 x 44 | 35.5 x 14 | **-7.00** | **+0.59** | rows 401-408, **-6.70** | rows 408-415, **+0.30** |
+| 600 | 41.5 x 44 | 35.5 x 14 | **-7.00** | **+0.59** | rows 699-706, **-6.50** | rows 706-713, **+0.50** |
+| 807 | 41.5 x 44 | 35.5 x 14 | **-7.00** | **+0.59** | rows 852-859, **-7.00** | rows 860-867, **+1.00** |
+
++0.59 is the panel's house value: the desktop tab measures +0.60 and
+6.7 names +0.50 as what every correctly-set chip in this panel lands on.
+The pixel figures spread over +0.30 to +1.00 because the box origin
+lands on a different subpixel at each width (389.7, 687.5, 841.0) and
+Chrome rounds the ink to whole rows; the DOM figure is the constant one.
+
+Light mode measures identically at all three widths, DOM and pixels,
+which is what the rule's lack of a mode scope predicts.
+
+Nothing else in the strip moved. All six tabs read +0.59 at 390, every
+box keeps its width and its 44px height, and the strip stays 51.6px:
+
+    Details 41.5x44   Markers 47.7x44   Filters 38.3x44
+    File Info 47.2x44   History 43.4x44   Edit 26.7x44
+
+**807 has to be measured in a 1200px-tall window.** At 807x900 the
+bottom dock covers the tab strip outright and the pixel scan finds no
+ink at all: `max` luminance 56 across the whole plate where ink reads
+150. That is the review's pre-existing "no bottom inset at 600 and 807"
+finding seen from the other side, and it is not this lane's to fix, but
+it does mean a pixel measurement at 807 needs the taller window.

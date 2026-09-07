@@ -715,10 +715,16 @@ body.stash-liquid-glass:not(.refract-light) .refract-sp .refract-sp-more:hover {
         padding-top: 2px;
     }
 
+    /* The floor only. The three flex declarations that used to sit here
+       never applied: `07_scene_details.css` pins this element to
+       `display: block !important`, so `align-items` had nothing to
+       centre and the whole of the extra height landed under the word.
+       Measured before they came out: computed `display` was `block` at
+       every width, and the label's ink sat 7.00px above the plate
+       centre at 390, 600 and 807. The centring is now stated as padding
+       in the rule that owns the padding, which is 07's, and the floor
+       here agrees with it rather than fighting it. */
     .refract-sp .nav-tabs .nav-link {
-        align-items: center;
-        display: flex;
-        justify-content: center;
         min-height: 44px;
     }
 
