@@ -1010,6 +1010,28 @@ body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-p
     height: 15px;
 }
 
+/* The drawn tab is 27x40 and stays 27x40: it is a tab tucked into the card's
+   right edge, and widening it would put it over the image. The TARGET is a
+   separate thing, and at 29x42 it was 15px under the 44px floor on one axis
+   and 2px under on the other at every width. The band hangs off the tab's
+   own right edge and reaches inward, because the tab is already flush right,
+   and it is centred on the tab's mid-height, which is the one clear zone on
+   the card: the tier ribbon and the favourite heart own the top corner and
+   the stats strip owns the bottom. Measured against both at 390 and 1440,
+   the band touches neither. */
+body.stash-liquid-glass .refract-card-flip-btn {
+    position: relative;
+}
+body.stash-liquid-glass .refract-card-flip-btn::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    transform: translateY(-50%);
+}
+
 /* Back face - a static full-cover overlay. It is hidden until the card's
    two-phase rotation reaches its invisible edge (handled in JS); the WHOLE
    card does the turning, so the back never needs its own 3D transform. */
