@@ -366,14 +366,22 @@ export function budgetReport(): {
    holding the page for it, and if the row speaks afterwards its line goes out
    at once, out of turn and honest about it.
 
-   FIVE SECONDS, from the measured spread rather than from taste: on the
-   nine-row page the six handed-back rows answer at about 2.7s and the last
-   drawn row at about 5.7s, so a hold shorter than three seconds releases the
-   handed-back rows before the drawn ones and the page prints out of order
-   with the indices still right. A machine slow enough to take five seconds
-   over one row's context loses the ordering for that row and keeps the
-   index, which is what this log guaranteed before it guaranteed order. */
-const HOLD_MS = 5000
+   THE CAP IS NOT A TUNING KNOB, it is the bound on a page that is broken,
+   and the ordinary page never reaches it: completeness releases the lines the
+   moment the last row speaks. It has to be well clear of the spread between
+   the two kinds of answer, which is wide and is not a constant. A row that
+   hands back answers on its first render; a row that draws answers after
+   Pixi has a context. Measured on this box: about three seconds apart on an
+   eleven-row page, and about eight with two other WebGL contexts already on
+   the document, which is a page carrying the performer grid as well. Every
+   value short of that printed the handed-back rows first, in the right
+   indices and the wrong order.
+
+   Twelve seconds is therefore the answer to "this row is never coming", not
+   to "this row is slow". A page slower than that loses the ordering for the
+   row it is slow about and keeps every index, which is what this log
+   guaranteed before it guaranteed order. */
+const HOLD_MS = 12000
 const TICK_MS = 250
 const pending = new Map<number, { at: number; lines: string[] }>()
 const spoken = new Set<number>()
