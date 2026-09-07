@@ -462,3 +462,30 @@ inside the preview cards is a tab stop anywhere.
 
 One swallowed write per load, the stash-tv `ConfigurePlugin` every load fires.
 Nothing this lane did reached the server.
+
+### Item 9: which surface the Save button's number was on
+
+The review's "Save button 1.29:1 at rest" is not the performer page. Measured
+across three surfaces, with the form made dirty so Save is enabled:
+
+| surface | the row | Save's class | its ink in light | its ink in dark |
+|---|---|---|---|---|
+| `/performers/257`, Edit open, switch off | `.details-edit` inside the theme's band | `btn btn-success` | `--accent-ink` (purple `srgb 0.317 0.11 0.505`, yellow and blue their own) | `--accent-bright` |
+| `/scenes/202`, Edit tab | **`.edit-buttons`**, no `.details-edit` at all | `edit-button btn btn-primary` | `--accent-ink` | `--accent-bright` |
+| `/studios/464`, Edit open, switch off | `.details-edit`, no band rule over it | `save btn btn-success` | **`rgb(74, 222, 128)`**, the dark fill shade, on `rgba(34, 197, 94, 0.12)` over a near-white panel | `rgb(74, 222, 128)` on the dark panel |
+
+So the performer band overrides the block's success ink with the accent at
+(1,4,1) and never showed the failure; the scene Edit tab is a different block
+the `.details-edit` rules do not reach at all, and its Save is a
+`.btn-primary` that section 24 of the light sheet already takes to
+`--accent-ink`. The studio, tag and group edit forms are the surfaces where
+the block's own green ink lands unmodified, and that is where the review's
+number came from.
+
+**The owned studio action row is unchanged**, which is what the hand-over
+asked to confirm. `/studios/464` at 1600 in light with the owned studio page
+on, a real pointer on Auto tag: ground `rgb(231, 210, 250)`, ink
+`rgba(0, 0, 0, 0.88)`, **12.42:1**, the same number and the same ground
+`studio-fixes-3` measured. The row carries no `.details-edit` inside it, so
+this lane's rules cannot reach it, and both rules would have set the same
+value anyway.
