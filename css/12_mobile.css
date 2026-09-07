@@ -164,6 +164,11 @@ body.stash-liquid-glass .refract-mobile-drawer {
         flex-wrap: wrap !important;
         justify-content: flex-start !important;
         max-width: 100% !important;
+        /* Stacked, the row starts on the left and wraps, so no band hangs
+           off its right edge and the desktop inset would only push the
+           border box past the column it is capped to. */
+        padding-right: 0 !important;
+        margin-right: 0 !important;
     }
     /* Breathing room between a row's text and its control: the accent
        swatches and the dock grid aren't .refract-setting-control wrappers,

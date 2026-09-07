@@ -917,6 +917,16 @@ body.stash-liquid-glass .refract-accent-swatches {
     align-items: center !important;
     flex-wrap: wrap !important;
     justify-content: flex-end !important;
+    /* The row ends on the last disc's own edge, and each disc's 44px hit
+       band is 7px wider than the 30px drawing on each side, so the last
+       band hung 7px past the row: scrollWidth 389 against clientWidth 382.
+       Nothing showed, because the band is transparent and the row's
+       overflow is visible, but the row was reporting an overflow it did
+       not have. End the row 7px wider so the band is inside it, and pull
+       the extra back with an equal negative margin so every disc stays
+       exactly where it was. */
+    padding-right: 7px !important;
+    margin-right: -7px !important;
 }
 body.stash-liquid-glass .refract-accent-swatch {
     flex: 0 0 30px !important;
