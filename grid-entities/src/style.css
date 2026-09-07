@@ -145,3 +145,18 @@ a.refract-eg-count {
   outline-offset: 2px;
   border-radius: 6px;
 }
+
+/* The hovered card's targets, while they carry the hover transform. The
+   drawn card is on top of its neighbours (the renderer raises its container,
+   and the DOM grid's own hovered `.grid-card` takes `z-index: 1000`), so the
+   grown targets have to outrank a resting neighbour's chips at 2. Within the
+   card the order is unchanged: the hit rect stays under the controls. */
+.refract-eg-hit.refract-eg-hovering {
+  z-index: 3;
+}
+
+.refract-eg-check.refract-eg-hovering,
+.refract-eg-count.refract-eg-hovering,
+.refract-eg-fav.refract-eg-hovering {
+  z-index: 4;
+}

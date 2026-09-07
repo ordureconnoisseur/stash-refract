@@ -2,6 +2,7 @@ import { CardHandle, GridRenderer, type CardBox } from './renderer'
 import { cellRect, computeLayout, rowAt, type GridLayout } from './layout'
 import { chipHits, heartPlacement, measureCard } from './plate'
 import {
+  HOVER_SCALE,
   ZOOM_WIDTHS,
   checkPlacement,
   describe,
@@ -349,6 +350,22 @@ export class GridController {
     const isFav = this.favourite(d)
     const handle = this.renderer.createCard(d, box, cell.x, cell.y, isSel, isFav)
 
+    /* THE HIT LAYER FOLLOWS THE HOVER. The canvas scales a hovered card
+       1.04 about its own centre; every target over it has to walk the same
+       transform or the drawn mark and the thing a click lands on separate.
+       Measured before this: the drawn card overhung its own hit rect by
+       5.4px left, 7.2px top, 6.2px right and 5.0px bottom, and the right
+       2.9px of the drawn O chip fell outside the chip's target and through
+       to the card. The rects are grown rather than moved, by a CSS transform
+       about the card's centre expressed in each element's own coordinates,
+       so one number drives the picture and the targets and there is no
+       second layout pass per frame. */
+    const targets: HTMLElement[] = []
+    const hover = (on: boolean): void => {
+      handle.setHover(on)
+      this.hoverTargets(targets, cell.x + box.cardW / 2, cell.y + box.cardH / 2, on)
+    }
+
     /* A real anchor, so the browser gives us the whole of its behaviour:
        middle-click, ctrl-click, copy link address, the status bar, and a tab
        stop in grid order. The click handler turns a plain left click into a
@@ -365,8 +382,8 @@ export class GridController {
     hit.setAttribute('aria-selected', isSel ? 'true' : 'false')
     hit.textContent = d.name
 
-    hit.addEventListener('pointerenter', () => handle.setHover(true))
-    hit.addEventListener('pointerleave', () => handle.setHover(false))
+    hit.addEventListener('pointerenter', () => hover(true))
+    hit.addEventListener('pointerleave', () => hover(false))
     hit.addEventListener('click', (e) => {
       if (e.defaultPrevented) return
       /* Stash's own GridCard: while a selection is running, a click on the
@@ -390,6 +407,7 @@ export class GridController {
       }
     })
     this.hits.appendChild(hit)
+    targets.push(hit)
 
     /* THE SELECTION CONTROL. Stash's `.card-check` is a real input sitting
        at the card's top-left with `pointer-events: auto` at all times: it is
@@ -417,14 +435,15 @@ export class GridController {
     check.style.height = TOUCH_MIN + 'px'
     check.style.left = cell.x + cp.x + cp.size / 2 - TOUCH_MIN / 2 + 'px'
     check.style.top = cell.y + cp.y + cp.size / 2 - TOUCH_MIN / 2 + 'px'
-    check.addEventListener('pointerenter', () => handle.setHover(true))
-    check.addEventListener('pointerleave', () => handle.setHover(false))
+    check.addEventListener('pointerenter', () => hover(true))
+    check.addEventListener('pointerleave', () => hover(false))
     check.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
       this.cb.select(d.id, !this.selected.has(d.id), e.shiftKey)
     })
     this.hits.appendChild(check)
+    targets.push(check)
 
     /* The count row. Two things were lost with it and they are two fixes:
        the DOM's chips are real anchors to a filtered list, and every one of
@@ -432,7 +451,8 @@ export class GridController {
        on a hit layer over the drawn chips, so the canvas keeps the pixels
        and the DOM keeps the affordance. A chip with no destination (the
        hover-popover ones) is a labelled span, not a dead link. */
-    const chips = this.mountChips(d, cell.x, cell.y, box, handle)
+    const chips = this.mountChips(d, cell.x, cell.y, box, hover)
+    for (const c of chips) targets.push(c)
 
     let fav: HTMLButtonElement | null = null
     const hp = heartPlacement(this.kind, box.cardW)
@@ -455,7 +475,7 @@ export class GridController {
       fav.style.height = zone + 'px'
       fav.style.left = cell.x + hp.cx - zone / 2 + 'px'
       fav.style.top = cell.y + hp.cy - zone / 2 + 'px'
-      fav.addEventListener('pointerenter', () => handle.setHover(true))
+      fav.addEventListener('pointerenter', () => hover(true))
       fav.addEventListener('click', (e) => {
         e.preventDefault()
         e.stopPropagation()
@@ -481,9 +501,45 @@ export class GridController {
         })
       })
       this.hits.appendChild(fav)
+      targets.push(fav)
     }
 
     return { handle, hit, fav, check, chips, index: i }
+  }
+
+  /* Grow this card's targets with the drawn card.
+
+     A CSS transform rather than four rewritten `left`/`top`/`width`/`height`
+     pairs: the origin is the card's centre expressed in each element's own
+     box, so `scale(1.04)` on the target and `scale.set(1.04)` on the
+     container describe the same motion about the same point, and a rest
+     position is never recomputed and so can never drift from the one the
+     baker used. `transform` also costs no layout, which the width and
+     position properties would, once per pointer move across a row.
+
+     LITE is the one condition where nothing moves: `15_lite.css` replaces
+     the card's transform with `transform: none`, so the drawn card stays put
+     and the targets have nothing to follow. Reduced motion is NOT that
+     condition; see `setHover`.
+
+     The z-index bump is what the DOM does too: a hovered `.grid-card` gets
+     `z-index: 1000` and covers its neighbours, so a hovered card's own
+     targets have to outrank a resting neighbour's chips, which sit at 2. */
+  private hoverTargets(els: HTMLElement[], cx: number, cy: number, on: boolean): void {
+    const lift = on && !this.cfg.lite
+    for (const el of els) {
+      if (!lift) {
+        el.style.transform = ''
+        el.style.transformOrigin = ''
+        el.classList.remove('refract-eg-hovering')
+        continue
+      }
+      const ex = parseFloat(el.style.left) || 0
+      const ey = parseFloat(el.style.top) || 0
+      el.style.transformOrigin = cx - ex + 'px ' + (cy - ey) + 'px'
+      el.style.transform = 'scale(' + HOVER_SCALE + ')'
+      el.classList.add('refract-eg-hovering')
+    }
   }
 
   /* One hit rect per drawn chip, positioned from the same maths the plate
@@ -494,7 +550,7 @@ export class GridController {
     cardX: number,
     cardY: number,
     box: CardBox,
-    handle: CardHandle,
+    hover: (on: boolean) => void,
   ): HTMLElement[] {
     const hits = chipHits(this.kind, d, box.cardW, box.cardH, box.headerH)
     const out: HTMLElement[] = []
@@ -542,7 +598,7 @@ export class GridController {
         })
         el.setAttribute('aria-label', chip.title)
       }
-      el.addEventListener('pointerenter', () => handle.setHover(true))
+      el.addEventListener('pointerenter', () => hover(true))
       el.style.left = cardX + h.x + 'px'
       el.style.top = cardY + h.y + 'px'
       el.style.width = h.w + 'px'

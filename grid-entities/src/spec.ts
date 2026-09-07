@@ -283,6 +283,19 @@ export const OVERLAY_LINES = 3
 
 export const FONT_STACK = '"Albert Sans", system-ui, -apple-system, sans-serif'
 
+/* ── hover ─────────────────────────────────────────────────────────────
+   `03_cards.css:118` is the whole of what the theme does to a hovered
+   `.grid-card`'s geometry: `transform: scale3d(1.04, 1.04, 1.04)`, about
+   the card's own centre. There is no translate in it, and `15_lite.css:69`
+   replaces it with `transform: none`. Nothing strips it under
+   `prefers-reduced-motion`, so the hovered card scales there too.
+
+   One constant, because the canvas draws the scale and the hit layer has to
+   walk the same one: a target that does not move with the picture it sits
+   over is a click that lands on the wrong thing, and that was measurably
+   true of the count chips before this. */
+export const HOVER_SCALE = 1.04
+
 /* ── what a card says ──────────────────────────────────────────────────
    One shape for all five types, so the plate baker never asks what kind it
    is drawing. */
