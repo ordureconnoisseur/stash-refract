@@ -7,8 +7,17 @@ import type { TagData } from "./types";
    The action row.
 
    Full parity with Stash's own row, in place. Stash draws Edit, Auto
-   tag…, Merge... and Delete on this page and every one of them is here,
-   so nothing on it needs the page handed over to reach.
+   tag, Merge and Delete on this page and every one of them is here, so
+   nothing on it needs the page handed over to reach.
+
+   THE TWO THAT OPEN A DIALOG SAY SO, with one character and the same
+   character: `&#8230;`, U+2026, one glyph rather than three full stops.
+   Auto tag was written that way and Merge was written "Merge..." three
+   ASCII dots, so one row drew two ellipses; at 390 the two buttons sit
+   side by side, which is where the difference is easiest to see. The
+   entity is written out for the same reason `&#8217;` is eleven lines
+   down: a typographic character that a source file can lose to an
+   encoding pass is safer as an entity.
 
    Edit is a door to Stash's own form (the hand-over is in TagRoute, and
    so is the way back from it). Auto tag and Delete are Stash's own
@@ -170,7 +179,7 @@ export const ActionBar: React.FC<{
                     className="btn btn-secondary"
                     onClick={() => setMerging(true)}
                 >
-                    Merge...
+                    Merge&#8230;
                 </button>
             ) : (
                 /* No merge dialog in this Stash's registry, so the only
