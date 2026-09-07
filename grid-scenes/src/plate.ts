@@ -254,8 +254,16 @@ function clipChars(ctx: CanvasRenderingContext2D, text: string, maxW: number): s
    the DOM reads "Episode #404 - Piss and Puke...", and "Excuse my old rusty
    to..." where the DOM reads "Excuse my old rusty...".
 
-   So: the most whole words that fit, then the ellipsis, drawn inside a clip
-   the width of the DOM's own box. */
+   So: the most whole words that fit, then the ellipsis. And then the
+   ellipsis has to be MEASURED, because Chrome's line box is not what Chrome
+   paints. `-webkit-line-clamp` lays the first line out at word boundaries,
+   and `text-overflow: ellipsis` then trims characters off the END of that
+   line to make room for the ellipsis: on "Excuse my old rusty toilet but pls
+   admire ..." the line box holds "admire" but the paint reads
+   "...pls admi" and an ellipsis. Appending the ellipsis to the whole-word
+   line and trusting `overflow: hidden` to tidy up sends the ellipsis outside
+   the clip, so a clamped title stops saying it is clamped, which is the one
+   thing the ellipsis is for. */
 function ellipsise(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
   if (ctx.measureText(text).width <= maxW) return text
   const ell = '…'
@@ -272,14 +280,12 @@ function ellipsise(ctx: CanvasRenderingContext2D, text: string, maxW: number): s
     line = candidate
   }
   if (!line) return clipChars(ctx, text, maxW)
-  /* The ellipsis is appended to the whole-word line even when it does not
-     fit, and the CALLER clips. Measured against Chrome's own line box on five
-     overflowing titles: on "Excuse my old rusty toilet but pls admire
-     ..." the engine keeps "admire" and paints the ellipsis into what is left
-     of the box rather than dropping back a word or trimming characters. With
-     that one line the rule matches Chrome on all five; trimming to fit
-     matched four. */
-  return line + ell
+  if (ctx.measureText(line + ell).width <= maxW) return line + ell
+  /* The whole-word line plus an ellipsis does not fit, so characters come off
+     the end of that line until it does. Only off the LINE: the words that
+     Chrome wrapped away are gone either way, and re-measuring against the
+     whole title would let a later word creep back in. */
+  return clipChars(ctx, line, maxW)
 }
 
 /* ── the pieces, each returning what the next one needs ─────────────── */
@@ -669,8 +675,10 @@ export function bakePlate(
     ctx.font = '700 ' + titleSize + 'px "Albert Sans", system-ui, sans-serif'
     track(ctx, titleSize * TITLE_TRACK)
     const title = ellipsise(ctx, stripExt(sceneTitle(p)), room)
-    /* The heading is `overflow: hidden`, so an ellipsis that does not quite
-       fit is clipped at the box edge rather than pushed past it. */
+    /* The heading is `overflow: hidden`. The clip is the safety net, not the
+       truncation: `ellipsise` fits the ellipsis inside `room` itself, because
+       a clip can only take the ellipsis away, never shorten the word in front
+       of it. */
     ctx.save()
     ctx.beginPath()
     ctx.rect(x, boxTop - 2, room, lineH + 4)

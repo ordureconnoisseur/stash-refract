@@ -185,7 +185,7 @@ for every before number and `true` for every after number.
 
 ## N2. On a rated card the drawn checkbox was painted under the rating star
 
-Commit REPLACE_N2, `grid-scenes/src/plate.ts`, `grid-scenes/src/renderer.ts`.
+Commit `2ee866c`, `grid-scenes/src/plate.ts`, `grid-scenes/src/renderer.ts`.
 
 ### Which rules the DOM card actually obeys, measured rather than read
 
@@ -278,3 +278,72 @@ Hovered, it goes away, as the DOM's does.
 the canvas card hovered before, and the canvas card hovered after.
 
 Zero errors in all three runs, one swallowed write in each.
+
+---
+
+## N3, and the other half of F11. A clamped title could lose its ellipsis
+
+Commit REPLACE_N3, `grid-scenes/src/plate.ts`.
+
+F11's fix established that the DOM heading WRAPS at word boundaries rather
+than clipping characters, and that half is right and stays. What it got wrong
+is what happens next: it appended the ellipsis to the whole-word line whether
+or not the ellipsis fitted, and left `overflow: hidden` to tidy up. A clip can
+only take the ellipsis AWAY; it cannot shorten the word in front of it. So on
+a title whose first line box fills the box, the ellipsis was clipped off
+entirely and the line read as a complete phrase.
+
+The previous rule was checked against Chrome's own first LINE BOX, found with
+a `Range` walk. Chrome's line box is not what Chrome paints:
+`-webkit-line-clamp` lays the first line out at word boundaries, and
+`text-overflow: ellipsis` then trims characters off the end of that line to
+make room for the ellipsis. The line box holds "admire"; the paint reads
+"...pls admi" and an ellipsis.
+
+**Shipped.** The whole-word line is kept, then measured with the ellipsis on
+it. If it does not fit, characters come off the end of that line until it
+does, which is `clipChars` applied to the LINE rather than to the whole title
+(re-measuring against the whole title would let a later word creep back in).
+
+### Measured, on the six overflowing titles this library has on two pages
+
+Both rules run against the live page's own font (700 12.88px Albert Sans at
+0.15456px tracking) and its own 251.59px box, so the widths are the ones
+Chrome uses:
+
+| card | the old rule's tail | width | the new rule's tail | width |
+|---|---|---|---|---|
+| p1 #1 LoveRachelle2 | `e2 - I Loves Hit And Scat…` | 236.3 | unchanged | 236.3 |
+| p1 #2 EllaGilbert | `la's & Josslyn's Bakery -…` | 249.1 | unchanged | 249.1 |
+| p1 #5 "pls admire" | `sty toilet but pls admire…` | **259.3** | `rusty toilet but pls admi…` | **247.3** |
+| p2 #9 daintywilder 05-05 | `lder-2020-05-05-37020170-…` | 245.0 | unchanged | 245.0 |
+| p2 #19 daintywilder 05-15 | `er-2020-05-15-39708138-My…` | **259.6** | `lder-2020-05-15-39708138-…` | **241.3** |
+| p2 #22 daintywilder 05-25 | `er-2020-05-25-42277691-So…` | **258.7** | `der-2020-05-25-42277691-S…` | **251.3** |
+
+| | old | new |
+|---|---|---|
+| titles whose ellipsis lands inside the 251.59px box | **3 of 6** | **6 of 6** |
+| titles whose drawn text is a prefix of the real title | 6 of 6 | 6 of 6 |
+
+And against what Chrome actually paints, in pixels. `shots/n3-titles.png` is
+the title strip of all six, DOM against canvas-before against canvas-after, at
+2x:
+
+| card | Chrome paints | canvas before | canvas after |
+|---|---|---|---|
+| p1 #1 | `...And Scat` + ellipsis | same | same |
+| p1 #2 | `...Bakery -` + ellipsis | same | same |
+| p1 #5 | `...pls admi` + ellipsis | `...pls admire`, **no ellipsis** | `...pls admi` + ellipsis |
+| p2 #9 | `...37020170-` + ellipsis | same | same |
+| p2 #19 | `...39708138-` + ellipsis | `...39708138-My`, **no ellipsis** | `...39708138-` + ellipsis |
+| p2 #22 | `...42277691-S` + ellipsis | `...42277691-So`, **no ellipsis** | `...42277691-S` + ellipsis |
+
+The three titles that were already right did not move at all: the mean
+absolute luminance difference between the before and after title strips is
+**0.00** on cards p1 #1, p1 #2 and p2 #9, and 0.76, 0.81 and 0.19 on the three
+that changed. Against the DOM strip over the last 60 columns, where the
+divergence lives, the three that changed go 19.90 to 17.97, 20.81 to 18.33 and
+7.17 to 6.84, and the three that did not are identical to two decimal places.
+On the "pls admire" card the last inked cluster's topmost ink row moves from
+8.0 (a letter, filling the x-height) to 10.0, against the DOM's 11.0 (three
+dots on the baseline).
