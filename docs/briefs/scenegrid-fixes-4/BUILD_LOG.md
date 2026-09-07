@@ -464,7 +464,7 @@ there.
 
 ## N4. `prefers-reduced-transparency` had no defined behaviour, and now it has the performer grid's
 
-Commit `PLACEHOLDER_N4`, `grid-scenes/src/settings.ts`,
+Commit `22e87ae`, `grid-scenes/src/settings.ts`,
 `grid-scenes/src/renderer.ts`.
 
 P5 asks for a defined behaviour in five conditions and this was the one nobody
@@ -535,3 +535,33 @@ canvas. Measured here on card 0's own box with the halo pinned, the DOM moves
 feature and not the cards. The review's larger card figure is card 0, which is
 tiered, and taken without the motion flag, so most of it is
 `refractCardBreathe`. The finding was right; its magnitude was the animation.
+
+---
+
+## The switch names two gaps and the console named none
+
+Commit `PLACEHOLDER_GAPS`, `grid-scenes/src/settings.ts`.
+
+Relayed from the overseer after polish-4 rewrote the Scene list switch's help
+text. The switch says "Two things are not drawn yet: the card's 3D tilt under
+the pointer and the glare that sweeps with it, and the hover lists behind a
+card's counts"; `knownGaps()` returned an empty list, so `index.ts` printed no
+`not drawn:` line at all, and a user who reads one and then the other was told
+two different things. The list is the switch's own two now, in the switch's own
+words, with a parenthesis on each saying what IS drawn, which is the shape the
+entity grid's line already uses.
+
+Read back off a live mount rather than off the source, because the shared
+`pre-logs.js` caps an entry at 160 characters and the line is 240
+(`pre-logsfull.js`, which does not cap, is beside it in this session's
+scratchpad):
+
+```
+[refract-scenegrid] not drawn: the 3D tilt under the pointer and the glare that
+sweeps with it (the card still scales and warms its rim on hover); the hover
+lists behind a card's counts (the count pills are drawn, the popover they open
+is not)
+```
+
+Printed exactly once per mount, after `drawing the WebGL grid`, with 45 hits on
+the page and zero errors.

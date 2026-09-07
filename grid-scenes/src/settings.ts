@@ -136,14 +136,32 @@ export function unsupportedReason(cfg: CardConfig): string | null {
    fallback reasons because these are gaps in ONE card rather than a look the
    canvas would get wrong, and the caller reports them rather than refusing.
 
-   THERE ARE NONE TODAY. The list held one entry, the Advanced Rating plugin's
-   favourite button, and that stopped being true when each card got a real
-   host element carrying `scene-card`: the plugin now finds the canvas cards
-   the same way it finds Stash's own and mounts its button on all of them, 45
-   of 45 live cards on a 250-scene page. The function stays because the next
-   gap should be announced the same way rather than found by a reviewer. */
+   THEY ARE THE SWITCH'S OWN TWO, IN THE SWITCH'S OWN WORDS. The Scene list
+   switch in refract.js says "Two things are not drawn yet: the card's 3D tilt
+   under the pointer and the glare that sweeps with it, and the hover lists
+   behind a card's counts", and this list was empty, so the console said
+   nothing where the settings row named two. A user who reads one and then the
+   other has to be told the same thing twice, not two different things.
+
+   The list held one entry once, the Advanced Rating plugin's favourite button,
+   and that stopped being true when each card got a real host element carrying
+   `scene-card`: the plugin now finds the canvas cards the same way it finds
+   Stash's own and mounts its button on all of them, 45 of 45 live cards on a
+   250-scene page.
+
+   THE TILT IS FIRST because it is the one a user meets without a screenshot
+   pair. `initCardTilts` binds every `.grid-card`, which is what Stash's
+   `GridCard` puts on a scene card: it rotates the card in 3D under the pointer
+   and sweeps a white glare across it, and the canvas draws neither in 1.25.0,
+   by the same ruling the performer and entity grids took. The card does still
+   scale 1.04 and warm its rim, which is the rest of that hover. */
 export function knownGaps(_cfg: CardConfig): string[] {
-  return []
+  return [
+    'the 3D tilt under the pointer and the glare that sweeps with it (the card' +
+      ' still scales and warms its rim on hover)',
+    "the hover lists behind a card's counts (the count pills are drawn, the" +
+      ' popover they open is not)',
+  ]
 }
 
 /* A signature of everything the baked textures depend on. When it changes,
