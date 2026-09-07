@@ -60,12 +60,16 @@ when closed, not struck through.
   the card, clipped to a sliver. Two selectors added to the existing
   position rule fix it; until they are, the canvas draws the badge where
   the theme means it and the DOM card does not.
-- **Performer grid canvas is the viewport's height**, so tier halos are
-  clipped above the first row the way the scene grid's were (fixed there
-  with a 60px vertical bleed, scenegrid-fixes F4). Mirror the bleed.
-  Raised by the scenegrid-fixes lane. **CLOSED for the entity grids**: the
-  wrapper is viewport plus 40 on every side and tracks scroll, and the
-  band above row one matches the DOM to 0.19 grey levels.
+- **Performer and entity grid canvases are the viewport's height**, so
+  tier halos are clipped above the first row the way the scene grid's
+  were (fixed there with a 60px vertical bleed, scenegrid-fixes F4).
+  Mirror the bleed. Raised by the scenegrid-fixes lane.
+- **The entity grids' 40px bleed is enough for what those five cards
+  draw.** Measured independently by the review2 lane: the band above row
+  one matches the DOM to 0.19 grey levels, max 2, and the wrapper tracks
+  scroll rather than sitting at a fixed offset. No tier selector in
+  `03_cards.css` reaches a studio, tag, group, gallery or image card, so
+  there is no halo to clear. Raised by the entitygrids-fixes-2 lane.
 - **The entity grid's chip glyphs are the theme's own, not Stash's**, and
   that is now deliberate: `refractifyCardPopoverIcons` in refract.js
   rewrites eight of the ten count-row icons in place with the navbar
