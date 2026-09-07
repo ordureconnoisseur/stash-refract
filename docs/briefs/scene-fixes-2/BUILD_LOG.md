@@ -166,7 +166,7 @@ Shots: `shots/n1-32880-cross-before.png`, `shots/n1-32880-cross-after.png`.
 
 ## N2. The active tab's label is centred in the plate it is given
 
-`PLACEHOLDER_N2`
+`dcbe5b2`
 
 The bundle asked for `display: flex; align-items: center` inside its
 `@media (max-width: 820px)` block and `07_scene_details.css` pins the
@@ -219,3 +219,150 @@ ink at all: `max` luminance 56 across the whole plate where ink reads
 150. That is the review's pre-existing "no bottom inset at 600 and 807"
 finding seen from the other side, and it is not this lane's to fix, but
 it does mean a pixel measurement at 807 needs the taller window.
+
+---
+
+## N3. The touch floor on the horizontal axis
+
+`PLACEHOLDER_N3`
+
+Round 1's floor was measured up and down only. Asked left and right with
+the same quarter-pixel `elementFromPoint` scan, 18 of the same 47
+controls on 103836 at 390 were under 43.5px, down to a 21px band on the
+two counter numbers.
+
+**Everything here obeys the law the vertical work already used: the
+painted control keeps its size, and the room around it grows by the
+difference.** Every control in the tables below is identical in width
+and height before and after, at every width. What changed is spacing,
+and one line break.
+
+Three things had to be measured rather than reasoned about.
+
+- **The overlays have to tile, not just be 44 wide.** An absolutely
+  positioned pseudo-element on a later sibling paints above an earlier
+  one, so a 44px overlay centred on a 22px button at a 28px pitch does
+  not merely fail to help: it covers 16px of its neighbour's glyph.
+  Every rule is therefore a pair, the room and an overlay that fits
+  inside the room it was given.
+- **The two halves of a counter share one 74.7px pill**, whose fill, rim
+  and radius are the panel's look. Two centred 44px overlays inside that
+  would overlap by 15.6px and the number's would take 7.6px of the
+  icon's glyph. So they are anchored rather than centred: the icon's
+  grows leftwards from its own right edge, the number's rightwards from
+  its own left edge, and they meet at the 4.2px gutter between them. The
+  room the pill needs is therefore asymmetric, 5px left and 13px right,
+  and the pill is not redrawn.
+- **The overlay inset is 12px and not 11px on a 22px button.** The
+  button carries a 1px transparent rim with `box-sizing: border-box`, so
+  the pseudo-element's containing block is a 20px padding box, and -11
+  on each side measured 42.5. Read from the measurement, not from the 22
+  in the source.
+
+### The strip takes a second line, because the arithmetic leaves nothing else
+
+Eight targets sit in that strip once the counters are counted as the two
+buttons they are, and eight 44px targets need 352px. The tier chip is
+75px wide. The row is 368px at a 390 viewport. There is no single-line
+answer: either a control stays under the floor, or a control goes behind
+a scroll, or the strip takes a second line, and only the third loses
+nothing. At this width the page scrolls anyway.
+
+The break is the theme's own idiom, brought back for one width band: a
+zero-height flex item with a 100% basis, ordered between the tier chip
+and the button cluster. `07:2689` cancels that pseudo-element with a
+comment saying the two-row layout went with the controls that needed it;
+below 820 it is needed again. No node is injected. The rating leads the
+strip, the eight controls share the second line with 7.6px to spare, and
+07's `margin-left: auto` spacer on the favourite is handed back, because
+an auto margin on a wrapping row eats the free space of whichever line
+the item lands on and would right-align one line against the other.
+
+`10_pills_badges.css` gives every control chip `margin: 0` as part of the
+control-material recipe, and a shorthand resets the side the recipe never
+meant to talk about: the favourite ended up 11px from the tier chip and
+0px from the organised button, band 32.75. Both of its margins are stated
+in `cascade.css` for that reason.
+
+### Before and after
+
+103836, quarter-pixel hit bands on both axes, all 47 focusable controls
+inside the panel.
+
+| | vertical pass | horizontal pass |
+|---|---|---|
+| 390 dark, before | 47 / 47 | **29 / 47** |
+| 390 dark, after | 47 / 47 | **45 / 47** |
+| 390 light, before | 47 / 47 | **29 / 47** |
+| 390 light, after | 47 / 47 | **45 / 47** |
+| 600 dark, before | 47 / 47 | **29 / 47** |
+| 600 dark, after | 47 / 47 | **44 / 47** |
+| 600 light, before | 47 / 47 | **29 / 47** |
+| 600 light, after | 47 / 47 | **44 / 47** |
+| 32880 at 390 dark, before | 162 / 162 | **138 / 162** |
+| 32880 at 390 dark, after | 162 / 162 | **159 / 162** |
+
+Per control, 103836 at 390 dark, horizontal band:
+
+| control | box | before | after |
+|---|---|---|---|
+| favourite | 22 x 22 | 22.5 | **44.5** |
+| organised | 22 x 22 | 22.5 | **44.5** |
+| operations kebab | 22 x 22 | 22.5 | **44.5** |
+| multiview | 22 x 22 | 22.5 | **44.5** |
+| Play Count icon | 28 x 26 | 28.5 | **44.5** |
+| Play Count value | 20.5 x 26 | 21 | **44.5** |
+| O Count icon | 31.5 x 26 | 32 | **44.5** |
+| O Count value | 20.5 x 26 | 21 | **44.5** |
+| tab, Details | 41.5 x 44 | 41.75 | **44.5** |
+| tab, Filters | 38.3 x 44 | 38.75 | **44.5** |
+| tab, Edit | 26.7 x 44 | 27.5 | **44.5** |
+| the three disclosures | 38.8 x 44 | 39.5 | **44.5** |
+| the shortest tag, "69" | 29.2 x 20.7 | 30 | **44.25** |
+| studio eyebrow | 37.9 x 44.7 | 38.5 | **44.5** |
+
+**The two faces stay short and that is correct**, which is the round-2
+review's own reading: they measure 30.75 and 40.5 against a 40px box
+because the avatars deliberately overlap by 9px, and the hit follows what
+is painted on top. They are not in this fix.
+
+**One control is capped by something outside this panel.** At 600 and 807
+the bottom dock covers the foot of the pane, which the review records as
+pre-existing on both panels, and the credit disclosure is the last
+control there: its horizontal band reads 41.25 at 600 with the dock over
+it. That is also why the disclosures take an overlay rather than
+`min-width`. Measured with `min-width`, the box grew from 38.8 to 44 and
+its CENTRE moved from x 25.4 to x 28, past the dock's own inset at x 26:
+the floor would have been bought by pushing the control's middle under
+the dock. The overlay leaves the box and the centre where they were.
+
+### Nothing visible moved except the strip
+
+Every painted control, measured at every width, before and after:
+
+    tier chip 75.3 x 24    round buttons 22 x 22    counter pill 74.7 x 26
+    counter icon 28 x 26   counter value 20.5 x 26  active tab 41.5 x 44
+    Edit tab 26.7 x 44     tag chip 34.7 tall       face 40 x 40
+    credit disclosure 38.8 x 44
+
+The studio eyebrow goes 37.9 x 44.7 to 44.1 x 44.7, taking its 6.2px the
+way it took its vertical growth, padding out and margin back, so the ink
+does not move.
+
+The strip itself goes from 38px to 86px at 820 and below, and the panel
+at 390 from 1119.6 to 1167.2. Above 820 nothing changed at all:
+
+| width | panel | strip | tab strip |
+|---|---|---|---|
+| 390 | 0, 229.9, 390, **1167.2** | 2, 333.9, 386, **86** | 2, 433.9, 386, 51.6 |
+| 600 | 0, 527.8, 600, **930.1** | 2, 631.8, 596, **86** | 2, 731.8, 596, 51.6 |
+| 807 | 20, 676.7, 767, **919.6** | 28.5, 785.2, 750, **86** | 28.5, 885.2, 620, 51.6 |
+| 968 | 20, 767.3, 928, 666.4 | 28.5, 875.8, 911, 38 | 28.5, 927.8, 620, 36.4 |
+| 1440 | 20, 89.8, 385, 890 | 28.5, 198.3, 358, 38 | 28.5, 250.3, 358, 36.4 |
+| 1600 | 20, 89.8, 385, 890 | 28.5, 198.3, 358, 38 | 28.5, 250.3, 358, 36.4 |
+
+Zero document overflow and zero pane overflow at every width in both
+modes, and the same two pre-existing uncaught errors and no console error
+at every one.
+
+Shot: `shots/n3-strip-390-after.png`.

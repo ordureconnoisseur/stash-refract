@@ -229,7 +229,163 @@
        their size and the ROW gains the difference, 9.3px, which is the
        spacing WCAG's own target-size rule allows in place of size. */
     .refract-sp .refract-sp-tag-row {
+        column-gap: 15px;
         row-gap: 9.3px;
+    }
+
+    /* ---- 4. The same floor on the horizontal axis ----
+
+       The vertical floor above was measured on one axis and passed 47
+       of 47 controls; the horizontal axis was never asked, and 18 of
+       the same 47 were under it, down to a 21px band on the two counter
+       numbers. Everything here follows the same law as the vertical
+       work: the painted control keeps its size, and the ROOM around it
+       grows by the difference, which is the spacing the target-size
+       rule allows in place of size.
+
+       The one thing this axis needs that the vertical one did not is
+       that the overlays must TILE. A 44px overlay centred on a 22px
+       button at a 28px pitch reaches 16px into its neighbour, and an
+       absolutely positioned pseudo-element on a later sibling paints
+       above an earlier one, so a centred overlay does not just fail to
+       help, it takes the neighbour's own glyph away. Every rule below
+       is therefore a pair: the room, and an overlay that fits inside
+       the room it was given. */
+
+    /* The round buttons: 22px painted, 44px of room, and an overlay that
+       spans exactly that margin box, so one overlay ends where the next
+       begins and neither can take the other's glyph. The strip's own
+       column gap goes to zero at these widths (cascade.css) because the
+       margins now carry the spacing, and 22px between painted pills is
+       what 44px of room looks like. */
+    .refract-sp .scene-toolbar :is(
+        .organized-button,
+        .dropdown > .dropdown-toggle,
+        .adv-favourite-btn,
+        .mv-scene-page-btn
+    ) {
+        margin-inline: 11px;
+    }
+
+    .refract-sp .scene-toolbar :is(
+        .organized-button,
+        .dropdown > .dropdown-toggle,
+        .adv-favourite-btn,
+        .mv-scene-page-btn
+    )::after {
+        /* 12 and not 11: the button carries a 1px transparent rim and
+           `box-sizing: border-box`, so the pseudo-element's containing
+           block is a 20px padding box, and an overlay inset -11 on each
+           side measured 42.5 rather than 44. Read from the measurement,
+           not from the 22 in the source. */
+        left: -12px;
+        right: -12px;
+        width: auto;
+    }
+
+    /* The counters are the hard case and the reason the overlays are
+       anchored rather than centred. Both halves of a counter live in
+       ONE 74.7px pill: the icon 28px wide, the number 20.5, with 4.2px
+       between them, and the pill's fill, rim and radius are the panel's
+       look. Two centred 44px overlays inside that would overlap by
+       15.6px and the number's would cover 7.6px of the icon's own
+       glyph. So the icon's overlay is anchored to the icon's RIGHT edge
+       and grows leftwards out of the pill, the number's is anchored to
+       its LEFT edge and grows rightwards, they meet at the 4.2px gutter
+       between the two, and the pill takes 13px of clear room on each
+       side so neither reaches a neighbour. The pill is not redrawn: it
+       is still 74.7 x 26 with the same fill and rim. */
+    .refract-sp .scene-toolbar .count-button {
+        margin-left: 5px;
+        margin-right: 13px;
+    }
+
+    .refract-sp .scene-toolbar .count-button > .btn:first-child::after {
+        left: auto;
+        right: 0;
+        width: 44px;
+    }
+
+    .refract-sp .scene-toolbar .count-button > .btn:last-child::after {
+        left: 0;
+        right: auto;
+        width: 44px;
+    }
+
+    /* The tab links. The room goes on `.nav-item`, which paints nothing,
+       and the link keeps its content width and centres inside it, so
+       every plate is the width it was: the narrowest, Edit, stays 26.7
+       and gains an overlay, rather than being stretched to 44 and
+       reading as a different tab from the one beside it. Measured, six
+       items at 44 plus the gaps and the strip's padding come to 303.9
+       in a 386px strip, and a seven-tab queue strip to 347.9, so
+       nothing is pushed behind the strip's scroll. */
+    .refract-sp .nav-tabs .nav-link {
+        margin-inline: auto;
+        width: max-content;
+    }
+
+    .refract-sp .nav-tabs .nav-link::after {
+        content: "";
+        display: block;
+        height: 100%;
+        left: 50%;
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
+        width: 44px;
+    }
+
+    .refract-sp .nav-tabs .nav-link {
+        position: relative;
+    }
+
+    /* The tag chips take the room in the row's column gap, the same
+       trade the row gap already made on the vertical axis. The
+       narrowest chip in the library, "69", is a 29.2px anchor, so 15px
+       of gap and an overlay 7.5px proud on each side make its band
+       44.2; every wider chip gets more. Adjacent overlays stay 5.5px
+       apart, so no chip can take its neighbour's tag. */
+    .refract-sp .refract-sp-tag a::before {
+        left: -7.5px;
+        right: -7.5px;
+        width: auto;
+    }
+
+    /* The disclosures. "More" is a 38.8px box and "3 more" a 48.6px
+       one, so only the wordless pair is short, and it takes the last
+       5.2px as an overlay rather than as `min-width`.
+
+       That is not fussiness. At 600 and 807 the bottom dock covers the
+       foot of the panel, which the round-2 review recorded as
+       pre-existing on both panels, and the credit disclosure is the
+       last control in the pane. Measured with `min-width`, the box grew
+       from 38.8 to 44 and its CENTRE moved from x 25.4 to x 28, which
+       is past the dock's own inset at x 26: the floor would have been
+       bought by pushing the control's middle under the dock. The
+       overlay leaves the box and its centre exactly where they were. */
+    .refract-sp .refract-sp-more {
+        position: relative;
+    }
+
+    .refract-sp .refract-sp-more::after {
+        content: "";
+        display: block;
+        height: 100%;
+        left: 50%;
+        min-width: 44px;
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
+        width: 100%;
+    }
+
+    /* The studio eyebrow, 37.9px wide, takes its 6.1px the way it took
+       its vertical growth: padding out, margin back, so the ink does
+       not move. */
+    .refract-sp .refract-sp-studio {
+        margin-inline: -3.1px;
+        padding-inline: 3.1px;
     }
 }
 
