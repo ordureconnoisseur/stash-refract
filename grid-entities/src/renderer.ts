@@ -18,7 +18,7 @@ import {
   loadFaces,
   measureCard,
 } from './plate'
-import { ratingText, type Described, type Kind } from './spec'
+import { HOVER_SCALE, ratingText, type Described, type Kind } from './spec'
 import type { RatingOptions } from './spec'
 import type { CardConfig } from './settings'
 import { ratingOptions } from './pluginApi'
@@ -640,7 +640,7 @@ export class CardHandle {
     this.r.thumbsDrawn++
     this.thumb.texture = tex
     this.thumb.visible = true
-    this.zoomPicture(this.hovered && !this.r.cfg.reducedMotion)
+    this.zoomPicture(this.hovered)
   }
 
   receivePlate(tex: Texture): void {
@@ -685,15 +685,43 @@ export class CardHandle {
     }
   }
 
-  /* Refract's hover does three things and only three (6.1): lift 2px, warm
-     the rim, scale. The DOM card scales 1.04; the canvas does the same, from
-     the card's own centre, so nothing chases anything. */
+  /* What the theme actually does to a hovered card, measured rather than
+     quoted. `03_cards.css:118` scales it 1.04 about its own centre and warms
+     the rim; that is all of the geometry. It does NOT lift it: the DOM
+     card's centre stays put through a hover (resting centre 153.60, 285.09;
+     hovered 153.56, 285.39, the third of a pixel being the tilt's
+     perspective). This drew a 2px lift for three review rounds on the
+     strength of 6.1's prose, which describes the card family and not this
+     rule, and the card sat 2.4px high against the DOM's.
+
+     Two conditions, both measured on the live page rather than reasoned
+     from the sheets:
+
+     - LITE replaces the transform with `transform: none` (`15_lite.css:69`),
+       so the card neither scales nor moves. The DOM card measured
+       [17.03, 142.14, 273.19, 285.89] hovered under `refract-lite`, which is
+       its resting rect exactly.
+     - REDUCED MOTION strips neither. No rule anywhere takes the transform
+       off `.grid-card:hover`, so a hovered card still scales 1.04 for a user
+       who asked for less motion, and the canvas now says the same thing. The
+       disagreement is real and it is the theme's to settle; drawing
+       something the CSS does not is not this file's way to raise it.
+
+     The PICTURE's own zoom follows the same rule for the same reason: the
+     DOM's `.studio-card:hover .studio-card-image` reports `matrix(1.04)`
+     under lite and under reduced motion alike, so it is not gated here
+     either.
+
+     The 3D tilt and the glare sweep that `initCardTilts` writes on the same
+     hover are NOT drawn on canvas, in 1.25.0, by the same ruling the
+     performer grid took: tilt on canvas is a later phase. The console's
+     not-drawn line names them. */
   setHover(on: boolean): void {
     if (this.dead || this.hovered === on) return
     this.hovered = on
     if (this.heart) this.heart.visible = this.fav || on
     if (this.check) this.check.visible = this.selected || on
-    this.zoomPicture(on && !this.r.cfg.reducedMotion)
+    this.zoomPicture(on)
     if (on) {
       const tex = this.r.hoverTex(this.box)
       if (tex && !this.hover) {
@@ -707,16 +735,12 @@ export class CardHandle {
         this.container.addChildAt(sp, this.container.children.length)
         this.hover = sp
       }
-      if (!this.r.cfg.reducedMotion) {
-        this.container.scale.set(1.04)
-        this.container.position.set(this.cx, this.cy - 2)
-      }
+      if (!this.r.cfg.lite) this.container.scale.set(HOVER_SCALE)
       this.container.zIndex = 1
     } else {
       this.hover?.destroy()
       this.hover = null
       this.container.scale.set(1)
-      this.container.position.set(this.cx, this.cy)
       this.container.zIndex = 0
     }
   }
@@ -731,7 +755,7 @@ export class CardHandle {
   private zoomPicture(on: boolean): void {
     const h = this.headerRect
     if (on) {
-      const s = 1.04
+      const s = HOVER_SCALE
       this.thumb.setSize(h.w * s, h.h * s)
       this.thumb.position.set(h.x - (h.w * (s - 1)) / 2, h.y - (h.h * (s - 1)) / 2)
       if (!this.thumbMask) {

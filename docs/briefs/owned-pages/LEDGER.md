@@ -225,6 +225,40 @@ when closed, not struck through.
   `pages-front/src/frame.ts`, which writes a raw 24 and a raw 12. Raised by
   the entitygrids-fixes-2 lane, halved by grid-fixes-3, re-scoped by
   grid-fixes-4.
+- **The canvas hover does not draw the theme's 3D tilt or its glare, on any
+  of the three grids.** `initCardTilts` in refract.js binds
+  `.grid-card, .scene-card, .performer-card, .wall-item`, and `.grid-card`
+  is the class Stash's `GridCard` puts on all five entity types, so the
+  tilt reaches every card on every one of the eight canvas lists. On hover
+  it writes `perspective(800px) rotateX(...) rotateY(...)` from the
+  pointer's position, `TILT_MAX = 12` degrees, plus a `.stash-tilt-glare`
+  overlay whose white gradient is rotated to face the pointer and faded to
+  `((x + y) / 2) * 0.18`. No canvas grid draws either. Measured by
+  review4-entitygrids: at two pointer positions on `/studios?perPage=250`
+  the DOM card's top-edge centroid moves 134.59 to 141.13 and its left edge
+  10.26 to 15.15 while the canvas's drawn card is byte-identical, mean
+  absolute difference 0.000 against the DOM's own 5.914. **RULED for
+  1.25.0: not drawn, and named.** Tilt on canvas is a later phase, the same
+  ruling the performer grid took. entitygrids-fixes-4 put it first in the
+  entity grids' console not-drawn line; the scene-grid lane recorded it in
+  its build log; the performer grid and the scene grid still do not name it
+  in a console line, and the settings help text for all three switches
+  still does not name it. Rule 6.21.
+- **The hit layer follows the hover transform on the entity grids only.**
+  A canvas grid draws its cards on one surface and lays real DOM targets
+  over them, and a hovered card is drawn 1.04 larger than its resting box,
+  so a target that stays at the resting coordinates drifts off the mark it
+  covers. On `grid-entities` that cost up to 6.8px of overhang and put the
+  right 2.9px of a drawn O chip outside its own target, where a click fell
+  through to the card. **CLOSED for `grid-entities/`
+  (entitygrids-fixes-4)**: `GridController.hoverTargets` scales the hit,
+  the checkbox, the favourite and every count chip about the card's centre
+  with the same `HOVER_SCALE` the renderer draws with, and raises them over
+  a resting neighbour's chips the way the DOM's `z-index: 1000` does. Worst
+  overhang 0.71px after, and the hovered chips land within 0.59px of the
+  DOM's. **`grid/` and `grid-scenes/` build their hit layers the same way
+  and have not been checked**: both position every rect once at mount and
+  neither has a hover path that touches them. Raised by review4-entitygrids.
 - **The canvas grids ship as PREVIEWS in 1.25.0, with three things a user
   can do on the DOM card that a canvas card does not draw**: the card's
   back, Ascension's rank badge and score, and the hover popovers behind a
