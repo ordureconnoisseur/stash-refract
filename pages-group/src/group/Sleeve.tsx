@@ -129,7 +129,16 @@ export const Sleeve: React.FC<{ group: GroupData }> = ({ group }) => {
                     className="refract-gr-sleeve-flip"
                     onClick={flip}
                     aria-pressed={face === "back"}
-                    title={face === "back" ? "Show the front cover" : "Show the back cover"}
+                    /* The word in the button is "Back", which under the
+                       picture is enough and away from it is not: on its
+                       own, beside a circular arrow, it reads as "go
+                       back". The name says what it turns over, and it
+                       still contains the visible word, which is what
+                       lets someone say "back" to a voice control and hit
+                       this button (WCAG 2.5.3). The tooltip says the
+                       same thing rather than a second wording of it. */
+                    aria-label={face === "back" ? "Show front cover" : "Show back cover"}
+                    title={face === "back" ? "Show front cover" : "Show back cover"}
                 >
                     <RefreshIcon />
                     <span>{face === "back" ? "Front" : "Back"}</span>

@@ -32,10 +32,35 @@
    artwork to a stamp, growth so a full record hands the cover everything
    it has, and the floor is the sleeve track's own width at each step, so
    the cover is never taller than its column is wide. Below 600 there is
-   no column, so there is no budget. */
+   no column, so there is no budget.
+
+   A CEILING JOINS THE FLOOR, and it is what puts the flip back under the
+   picture. `flex: 1 1 0` hands the mount the whole column, and the flip
+   is the sleeve's last child, so from 601 to 1200 the control sat 176 to
+   495px below the cover it turns over: at 807 its top edge was level
+   with the tags row of the record beside it. The picture did not follow,
+   because it is width-capped (`max-width: 100%` at `width: auto`) and
+   stops at the track's own width times its ratio. What was between them
+   was the mount's own empty box.
+
+   `max-content` is that number written down: the height the picture
+   takes at this track width. The mount is now the shorter of what the
+   band offers and what the picture needs, so the free height goes BELOW
+   the pair rather than between them, and the flip rides with the cover.
+
+   The picture does not pay for it. Where the band is the shorter (1600
+   and 1440 on the fixture: 337 against a natural 390) the ceiling is
+   above the mount and nothing moves; where the picture is the shorter
+   (1200 down to 601) the mount closes on to it and the picture is the
+   size it already was. Measured at ten widths, the picture box is
+   identical before and after at every one and the band's height does not
+   move either, because `flex-basis: 0` still keeps the cover out of the
+   row's max-content contribution, which is the G4 rule this ladder
+   exists for. */
 #group-page .refract-gr-sleeve > .btn {
     flex: 1 1 0;
     min-height: 260px;
+    max-height: max-content;
 }
 
 /* The name, the aliases and the actions each take a row of their own, in

@@ -426,7 +426,8 @@
         className: "refract-gr-sleeve-flip",
         onClick: flip,
         "aria-pressed": face === "back",
-        title: face === "back" ? "Show the front cover" : "Show the back cover"
+        "aria-label": face === "back" ? "Show front cover" : "Show back cover",
+        title: face === "back" ? "Show front cover" : "Show back cover"
       },
       /* @__PURE__ */ R.createElement(RefreshIcon, null),
       /* @__PURE__ */ R.createElement("span", null, face === "back" ? "Front" : "Back")
