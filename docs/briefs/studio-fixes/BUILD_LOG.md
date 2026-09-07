@@ -484,3 +484,32 @@ Two things are recorded and deliberately NOT changed:
    residual transitions under reduced motion, "Stash IDs" plural over one
    pill) were not in this lane's brief. F9 is already settled in
    DESIGN_SYSTEM section 8 for every owned page.
+
+---
+
+## Reconciled with entity-pages
+
+`entity-pages` moved on while this lane ran: the shared keybinds module,
+the tag and group review fixes, the settings regroup and every review
+branch. Merged in here rather than left for the overseer, because the
+merge touches `pages-studio/dist` and a text merge of two builds is a
+file that compiles from nothing. The dist beside this note is a real
+`vite build` of the merged source.
+
+The only overlapping source file was `StudioRoute.tsx`: entity-pages
+replaced its Mousetrap block with `usePageKeybinds`, this lane changed
+the imports and the scope control's props, and the two do not touch. The
+merge took with no conflicts and `tsc --noEmit` is clean on the result.
+
+**Re-measured on the merged build**, all of it holding:
+
+| Page | switch | owned | `.refract-sr` | scope | plate | kin | nodes | errors |
+|---|---|---|---|---|---|---|---|---|
+| 464 | on | yes | 1 | 1 | 1 (1 tile) | 12 | 1190 | 0 |
+| 464 | off | no | 0 | 0 | 0 | 0 | 1144 | 0 |
+| 458 | on | yes | 1 | 0 | 1 | 12 | 192 | 0 |
+| 50 | on | yes | 1 | 0 | 0 | 0 | 2642 | 0 |
+
+Two info lines and no warning on each owned page. At 390: pill hit 45.5,
+disclosure 44, each star 44.6, nothing stealing a neighbour's click,
+seven size and weight pairs.
