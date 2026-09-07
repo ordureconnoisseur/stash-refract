@@ -293,9 +293,19 @@ body.stash-liquid-glass.refract-light {
    unchanged. `#group-page` takes it to (1,2,0) and it wins without an
    `!important`, which is the same arithmetic the tag band's reduced-motion
    rule needed one release earlier. */
+/* ONE DECLARATION, because the second one was a no-op. The rule used to
+   set `border-color: var(--accent-glow)` as well, and `--accent-glow`
+   IS the resting rim this control takes from the chip-control recipe in
+   10_pills_badges: measured with a real pointer move, rgba(249,115,22,
+   0.28) at rest and rgba(249,115,22,0.28) hovered. A declaration that
+   computes to the value it is replacing reads as an intended second
+   signal and is not one (10.3), so it is gone rather than retuned. What
+   moves is the glaze, which is 6.5's own pattern for a control on a
+   ground: `--accent-tint` at 0.12 filling to 0.22 on hover, the same
+   two numbers the action row's buttons use on this page. It was 0.2,
+   which was the pattern rounded off. */
 #group-page .refract-gr-sleeve-flip:hover {
-    background: rgba(var(--accent-rgb), 0.2);
-    border-color: var(--accent-glow);
+    background: rgba(var(--accent-rgb), 0.22);
 }
 
 .refract-gr-sleeve-flip svg {
