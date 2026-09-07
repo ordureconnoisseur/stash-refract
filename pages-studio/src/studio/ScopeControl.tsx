@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { num } from "./format";
+import { abbreviate } from "./format";
 
 /*
    The scope control: the one question a studio page hangs on.
@@ -41,6 +41,22 @@ import { num } from "./format";
    own content, so Stash opens them on that tab and the control was dead
    on first paint.
 
+   **With one exception, and it is the case that made the rule hurt.**
+   On a network with no own content at all - TeamSkeet here, 73 sites,
+   1,139 scenes, nothing of its own - Stash opens the subsidiaries tab
+   and the theme hides every tab with a zero count, so with the control
+   gone as well there was no statement of the wider numbers anywhere on
+   the page and no way to reach them. Standing down is right when the
+   question has another answer on the page; it is a P6 loss when it is
+   the only answer. So when every narrow count is zero and any wide
+   count is not, the control is drawn on that tab too: it states the
+   wide numbers, which is the thing the page was not saying, and its
+   wide segment goes to the tab that can answer rather than pretending
+   to filter the list in place (StudioRoute owns that navigation, and
+   `useScope.requestWide` carries the forward across it). The theme's
+   own patched page is unchanged; this is the owned page paying its own
+   way.
+
    The state is ours, because on this page there is no Stash control left
    to forward a click to: the theme's proxy exists to avoid owning state
    Stash owns (P4), and here the whole page including the tab panels is
@@ -60,10 +76,17 @@ export const ScopeControl: React.FC<{
     wide: boolean;
     onChange: (wide: boolean) => void;
     /* False on a tab whose list cannot answer the question. The caller
-       owns this because it is the one that knows which tab is open. */
+       owns this because it is the one that knows which tab is open, and
+       it is the one that knows whether the page says the wide numbers
+       anywhere else. */
     actionable: boolean;
-}> = ({ counts, wide, onChange, actionable }) => {
+    /* Stash's own counter vocabulary, so the scope line and the tab
+       strip 90px below it say one number one way. Without it the scope
+       read "1,655 scenes" while the tab beside it read "Scenes1.7K". */
+    abbreviateCounter: boolean;
+}> = ({ counts, wide, onChange, actionable, abbreviateCounter }) => {
     const drawn = actionable && !!counts.children && !!counts.all;
+    const fmt = (n: number) => abbreviate(n, abbreviateCounter);
 
     /* Stash's own switch stands down only while this control is actually
        up, so any failure here leaves that control on screen rather than
@@ -93,7 +116,7 @@ export const ScopeControl: React.FC<{
     const sites =
         counts.children === 1
             ? "With its 1 site"
-            : "With all " + num(counts.children) + " sites";
+            : "With all " + fmt(counts.children) + " sites";
 
     const segments: Array<{ seg: "own" | "all"; label: string; value: number }> = [
         { seg: "own", label: "This studio", value: counts.own },
@@ -114,7 +137,7 @@ export const ScopeControl: React.FC<{
                         onClick={() => onChange(s.seg === "all")}
                     >
                         <span className="refract-sr-scope-label">{s.label}</span>
-                        <span className="refract-sr-scope-value">{num(s.value)} scenes</span>
+                        <span className="refract-sr-scope-value">{fmt(s.value)} scenes</span>
                     </button>
                 );
             })}
