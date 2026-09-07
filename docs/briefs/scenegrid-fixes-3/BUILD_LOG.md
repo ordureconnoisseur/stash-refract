@@ -274,7 +274,7 @@ Zero uncaught errors in all five runs, one swallowed write each (stash-tv).
 
 ## The two device-pixel shadows on the pills
 
-Commit `PENDING-SH`, `grid-scenes/src/plate.ts`.
+Commit `bbd3d7a`, `grid-scenes/src/plate.ts`.
 
 The ledger row from the entity-grid lane, `Canvas shadows are DEVICE pixels,
 not user units`, says `grid/` and `grid-scenes/` bake the same way and had not
@@ -350,3 +350,117 @@ the bench predicts, and the residual is not the blur radius: the bench says the
 radius now matches to 0.12. The likeliest remainder is F12, the pills' missing
 backdrop blur, which is still open and deferred by ruling and is a property of
 these two elements specifically.
+
+---
+
+## Re-verified on the final build, after all three changes
+
+N1's proof was measured on the N1-only build, so both of its runs were repeated
+on the build that carries all three commits. Same actions, same rig.
+
+The 60 ms strip, lowest of 26 samples over the first 1.5 s of hover against the
+hovered cover: card 0 103.2 against 103.2, card 1 102.7 against 102.7, card 13
+134.5 against 134.5, card 14 128.4 against 128.4. Zero below, again. Against
+the resting cover the residuals are 12.5, 0.1, 1.5 and -1.4, which is the
+banner fade to within a tenth of the N1-only run.
+
+The ten-hover proof: `drawn`, `loaded` and `attached` true on all ten, every
+`src` the hovered card's own scene, mean absolute difference from each card's
+own rest cover 9.79 to 68.39, largest consecutive-frame difference within the
+second 6.48 to 57.35. Zero errors, zero `<video>` elements.
+
+## What did not change, and was checked
+
+Cold loads of `/scenes?perPage=250` at three widths on the final build,
+against the theme's shipped copy and against the DOM grid:
+
+| | lane build, 1440 | theme's copy, 1440 | DOM grid, 1440 | lane, 390 | lane, 1600 |
+|---|---|---|---|---|---|
+| cards mounted | 45 | 45 | | 26 | 40 |
+| columns, card width | 5, 273.2 | 5, 273.2 | | 2, 171.1 | 5, 305.2 |
+| covers drawn | 45 | 45 | | 26 | 40 |
+| document nodes | 1016 | 1016 | **18339** | 825 | 966 |
+| `<video>` elements | 0 | 0 | **250** | 0 | 0 |
+| style recalculation, 30 passes | **348.7 ms** | **350.8 ms** | **1932.8 ms** | 249.5 ms | 348.3 ms |
+| horizontal overflow | 0 | 0 | 0 | 0 | 0 |
+| uncaught errors | 0 | 0 | 0 | 0 | 0 |
+
+So the layout, the mount count and the cost are identical to the build this
+lane started from, and the grid is still 5.5 times cheaper to restyle than the
+DOM grid it replaces.
+
+**Nothing reached the database.** After the last run the server's
+`{ configuration { ui } }` holds 52 `refract` keys and none of
+`webglSceneGrid`, `webglPerformerGrid`, `webglEntityGrids`, `sgfix3Scene`,
+`liteMode`, `lightMode` or any `own*` key. Scene 202 still reads
+`o_counter: 9`, `rating100: 90`; scene 419 still reads `o_counter: 0`,
+`rating100: null`. Every run's swallowed count is 1, stash-tv's
+`ConfigurePlugin`; no run in this lane clicked an O pill.
+
+## For the ledger
+
+- **The remaining device-pixel shadows in `grid-scenes/src/plate.ts`.** Six
+  further sites (the banner's neon chain and its number's text shadow, the
+  avatar halo at `0 0 10px`, the studio logo's and studio text's `0 0 3px` ink,
+  the tier ribbon's and the sparkle's) are still written as raw CSS numbers on
+  a 2x context and so still draw at half. They are NOT a straight multiply,
+  because each was tuned against the DOM with the halving in force and measured
+  as matching. What they need is one lane that ports each from its CSS number,
+  multiplies, and re-measures the element it belongs to. The bench in this file
+  is the instrument: seven bars, one screenshot, 0.00 error at scale 1.
+- **N2 is settled** by the ruling recorded above, and 6.19 needs no change: the
+  canvas now says what the rule already said.
+
+## What this lane did not do
+
+- **F12**, the duration and count pills' backdrop blur, still deferred by
+  ruling. It is the most likely cause of the residual 3.51 accent units in the
+  in-situ pill measurement, which is a reason to keep the row rather than a
+  reason to reopen it here.
+- **The other shadow sites**, above.
+- **`grid-scenes/src/layout.ts`**, shared with `grid` and `grid-entities`, read
+  and not touched.
+- **Light and lite mode, reduced motion, the resize sweep, the tab cycles and
+  the scene round trip.** Review3 measured all of them on the build this lane
+  started from and nothing here touches the code paths they exercise; the three
+  widths above are the check that the layout did not move.
+- **A headed browser.** Everything here is headless Chrome on the machine's
+  real GPU at DPR 1, with no autoplay flag: the preview element is muted, so
+  Chrome's muted-autoplay allowance covers it, which review3 established and
+  this lane confirms across four hover runs.
+
+## The PROBE_ACTIONS step, for `tools/measure/probe.js`
+
+This is the sixth lane to write it privately, so here is the source and the
+spec rather than another mention.
+
+`PROBE_ACTIONS=<file.json>` names a JSON array of steps run after the settle
+and before the expression. Each step is an object with ONE action key and an
+optional `"sleep": ms` that runs after it:
+
+| key | value | what it does |
+|---|---|---|
+| `move` | `[x, y]` | `Input.dispatchMouseEvent` `mouseMoved`. The only thing that sets `:hover`, and the only thing that fires `pointerenter` and `pointerleave`. |
+| `click` | `[x, y]` | a real press and release at those viewport coordinates |
+| `clickSel` | `"selector"`, with optional `nth` | the element's centre is resolved in the page and the press and release go through `Input`, so the browser's own hit testing decides what was hit. `el.click()` cannot see an occluder. |
+| `resize` | `[w, h]` | `Emulation.setDeviceMetricsOverride` at the run's DPR |
+| `scroll` | `[x, y, dy]` | a real wheel event |
+| `shot` | `"path"`, with optional `clip: [x, y, w, h]` | `Page.captureScreenshot`. The clip is what makes a 60 ms sampling rate affordable: the strips in this file are 100 screenshots of a 253 by 110 box. |
+| `eval` | `"expression"`, with optional `as` | evaluated and recorded under that key |
+| `mark` | `"text"` | a marker, for grouping a series |
+
+Every step records into `window.__acts` as `{k, v, t}` where `t` is
+milliseconds since the first step, read with `performance.now()` in the page.
+A `shot` takes its timestamp BEFORE the capture round trip, so it names the
+moment the frame was asked for. The probe also prints the whole array as one
+`ACTS [...]` line, so a run's timing is readable without the expression having
+to return it.
+
+The one design note worth carrying over: `window.__t0` and `window.__acts` are
+set at the start of the sequence rather than at page load, so the times are
+relative to the first action rather than to a navigation whose settle varies
+between runs.
+
+The instrumentation prescripts this lane wrote belong beside `pre-guard.js` in
+the shared scratchpad set: `pre-shadowrig.js`, the seven-bar shadow bench, and
+the preview scan expression that reads a Stash preview's own opening frames.
