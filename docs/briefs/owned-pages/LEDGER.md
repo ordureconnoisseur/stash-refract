@@ -58,3 +58,17 @@ when closed, not struck through.
 - **`docs/briefs/owned-scenegrid/BUILD_LOG.md` says Advanced Rating is
   not installed here**; it is, and renders on every DOM card. Correct the
   log's environment section.
+
+## Environment notes (not Refract's, so a reviewer does not re-find them)
+
+- **`stashUserscriptLibrary7dJx1qPFork` throws twice on every scene route**
+  (`data.data.findScene.performers is not iterable`, its line 898): its
+  fetch hook iterates performers on any response carrying `findScene`, and
+  a plugin on this Stash queries a scene without them. Present with the
+  owned scene switch off and on. Refract's own transport is XHR and is not
+  the sender (refract-cards and stashScribe both query `findScene` over
+  fetch and are the candidates).
+- **`stash-tv` writes `ConfigurePlugin` app-state on every page load**; the
+  write guard swallows it, which is the "swallowed: 1" every smoke run
+  reports.
+
