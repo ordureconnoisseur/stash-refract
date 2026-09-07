@@ -385,12 +385,17 @@ rows are drafted for DESIGN_SYSTEM section 9, which is the drift ledger
 proper; that file belongs to the foundations lane, so the row waits here for
 it rather than being written into someone else's file.
 
-- **The settings switch's touch target is 42 to 43 by 25 to 26** (2026-09-07).
+- **The settings switch's touch target is 41 to 43 by 25 to 26** (2026-09-07).
   Hit-tested with `elementFromPoint` at every pixel around the control, on a
   live row and an inert one, at 1440 and at 390, before and after
   settings-fixes-2's alignment change: 43 x 25, 43 x 26, 42 x 26 and 42 x 25
   across the twelve readings, the 1px spread being subpixel rounding of a
-  2.95rem by 1.72rem track. The 44px floor is missed on the short axis at
+  2.95rem by 1.72rem track. Round 3 read 41 on the short side and asked for
+  the range to start there; round 4 re-hit-tested three rows at three widths
+  and read **41 x 25** on Studio and Tag at 1440 and Studio at 968, 43 x 25
+  and 43 x 26 on Lite mode, and 42 x 25 on all three at 390, with the drawn
+  `::before` 41.30 by 24.08px at every width. Corrected by polish-4 to the
+  range both rounds measured. The 44px floor is missed on the short axis at
   every one of them. This is Bootstrap's `custom-switch` as Stash ships it, shared with
   every Stash setting on the page, and the `::before` that paints the track
   is what receives the click (the input is `position: absolute; opacity: 0;
@@ -555,3 +560,40 @@ it rather than being written into someone else's file.
   browser here would send it. The overseer should remove the dev plugins at
   release. Found by settings-fixes-2, 2026-09-07.
 
+
+- **Lite mode does not strip `backdrop-filter` from the playing card's four
+  performer stat badges** (2026-09-07). **CLOSED by polish-4.**
+  `16_playing_card.css:536` set the blur `!important` at (0,4,1) against
+  `15_lite.css:24`'s universal `!important` at (0,2,1), so between two
+  `!important` declarations specificity decided and the card rule won
+  whatever the load order was. Measured with the class held at boot rather
+  than toggled: 4 blurred elements left in the settings section and 156
+  across 40 performer cards on `/performers`, all of them
+  `.stash-perf-rating`, `.stash-perf-age`, `.stash-perf-ocount` and
+  `.stash-perf-scenes` at `blur(6px)` over a transparent background. The
+  lite sheet now names those badges with `.refract-lite` in the same chain,
+  (0,5,1): 0 and 0. It was theme-wide, not a settings bug; the customiser's
+  preview is only where the review could see it. Raised by review4-settings
+  N2. Rule P5 and 10.3.
+- **The card customiser's preview cards keep their own links in the tab
+  order** (2026-09-07). **CLOSED by polish-4.** Six focus stops inside the
+  preview on a drawer that opens by default, five of them links out of
+  Settings and one the Advanced Rating plugin's favourite button on a real
+  scene, measured with real Tab presses; as many as forty-five when the
+  rolled card carried a tag row. Every focusable inside
+  `.refract-preview-cards` now takes `tabindex="-1"`, kept current by a
+  `MutationObserver` because the cards, the injected performer circles and
+  the plugin's button arrive over several ticks. No `aria-hidden`: the scene
+  title and the performer name are how a reader knows what the preview is
+  showing. Raised by review4-settings N5. Rule 10.3 and P6.
+- **The customiser's kind tabs were a tablist with no `aria-controls`, no
+  `tabpanel` and no arrow keys** (2026-09-07). **CLOSED by polish-4.** The
+  stage is the tabpanel, both tabs name it, only the selected tab is a tab
+  stop, and ArrowLeft and ArrowRight move selection and focus together with
+  a wrap at each end, verified with real key presses. Raised by
+  review4-settings N6. Rule 6.23, 6.6 and 10.3.
+- **The accent row's ninth button, the light/dark toggle, was outside round
+  3's fix** (2026-09-07). **CLOSED by polish-4.** It carries `aria-pressed`
+  and the row's help, and Chrome's tree reports `pressed` false in dark and
+  true in light, tracking `.is-active` in both directions. Raised by
+  review4-settings N1. Rule 6.6 and 10.3.

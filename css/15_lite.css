@@ -27,6 +27,21 @@ body.stash-liquid-glass.refract-lite *::after {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
 }
+/* The universal rule above is (0,2,1). The playing card's four performer
+   stat badges are painted by a rule at (0,4,1) that is also !important, so
+   between two !important declarations specificity decides and the card won:
+   with lite mode genuinely on, four transparent badges on every performer
+   card in playing-card mode kept blur(6px), including the one inside the
+   settings panel's own preview, eleven rows under the switch that promises
+   to turn the frosted backgrounds off.
+   Naming those badges here, with .refract-lite added to the same chain the
+   card rule uses, is (0,5,1) and settles it in this sheet. Do not answer a
+   future loss by adding weight to the universal rule: name the rule that
+   beat it, the way this one does. */
+body.stash-liquid-glass.refract-lite.refract-perf-layout-card :is(.performer-card, .refract-ph-card) .stash-perf-stats > * {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
 
 /* ── 2. Hide card tilt-glare overlay (JS gate also skips binding) ─ */
 body.stash-liquid-glass.refract-lite .stash-tilt-glare,
