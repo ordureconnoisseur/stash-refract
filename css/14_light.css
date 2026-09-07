@@ -571,6 +571,17 @@ body.stash-liquid-glass.refract-light .alert,
 body.stash-liquid-glass.refract-light :is(.scene-tabs, .image-tabs) .tab-content {
     border-color: rgba(var(--accent-rgb), 0.18) !important;
 }
+/* Under reduced motion a tier card loses the breathing halo that draws its
+   edge, so 03_cards.css hands it back the rim every other card has. In dark
+   that rim is --glass-border; here it is the accent tint above, so the same
+   rule has to say the light value or the rated card is the only card in the
+   row with a different edge. Measured: unrated rgba(147, 51, 234, 0.18)
+   against a tier's rgba(0, 0, 0, 0.1) before this rule. */
+@media (prefers-reduced-motion: reduce) {
+    html body.stash-liquid-glass.refract-light.refract-flourish-tiers :is(.performer-card, .refract-ph-card, .scene-card)[class*="refract-card-tier-"] {
+        border-color: rgba(var(--accent-rgb), 0.18) !important;
+    }
+}
 
 
 /* ═══════ 17. Navbar icons - soft accent at rest ═══════════════════

@@ -910,7 +910,10 @@ body.stash-liquid-glass #plugin-refract-accent > div:last-child {
 }
 body.stash-liquid-glass .refract-accent-swatches {
     display: flex !important;
-    gap: 10px !important;
+    /* 14px, not 10, so the 44px hit bands below meet at the midpoint
+       between two discs instead of overlapping by 4px. The discs stay
+       30px; only the space between them changes. */
+    gap: 14px !important;
     align-items: center !important;
     flex-wrap: wrap !important;
     justify-content: flex-end !important;
@@ -927,6 +930,22 @@ body.stash-liquid-glass .refract-accent-swatch {
     cursor: pointer !important;
     transition: transform var(--dur-fast) ease, border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease !important;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4) !important;
+    position: relative !important;
+}
+/* The 30px disc is the drawing; this is the target. Nine colour discs at
+   30x30 were 14px under the 44px floor on both axes, and they are
+   Refract's own element at Refract's own size rather than something
+   Bootstrap hands us. The band is centred on the disc, so the disc does
+   not move and the row's rhythm is unchanged; with the 14px gap above,
+   two neighbouring bands meet and never overlap. */
+body.stash-liquid-glass .refract-accent-swatch::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
 }
 body.stash-liquid-glass .refract-accent-swatch:hover {
     transform: scale(1.12) !important;
@@ -1226,6 +1245,14 @@ body.stash-liquid-glass #refract-settings-section .setting > .refract-setting-co
     flex-direction: column;
     align-items: flex-end !important;
     gap: 0.1rem;
+    /* A stated gutter between the two columns. Every other row gets one
+       for free: the switch cell is 100px wide with a 43px switch pinned to
+       its right, so ~57px of empty cell separates the help from the
+       control. The note fills its cell, so it had no such margin and the
+       two columns shared an edge exactly: 1.0px between the help's last
+       line and the note at 1440, 0.7px at 968, and the two sentences read
+       as one. */
+    padding-left: 1.5rem;
 }
 body.stash-liquid-glass #refract-settings-section .refract-setting-why {
     font-size: var(--fs-xs);
@@ -1318,17 +1345,6 @@ body.stash-liquid-glass .refract-preview-shuffle svg {
     height: 1.25rem;
 }
 
-/* Element chips in the customiser (Scene / Performer card elements
-   rows): reuse the segmented-btn look; a LIT chip (is-active) means
-   the element is shown on the card. */
-body.stash-liquid-glass .refract-card-elems {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--gap-sm);
-    justify-content: flex-end;
-    max-width: 24rem;
-}
-
 /* Pointer note left in the old plugin-settings panel after the move to
    Settings -> Interface -> Refract. */
 body.stash-liquid-glass .refract-settings-moved-note {
@@ -1410,7 +1426,10 @@ body.stash-liquid-glass .refract-su-code {
    effect live. The .setting row is stacked (not the usual label/control
    split) so the cards get the full width; pointer-events:none keeps
    links, hovers, and popovers dead - it's a picture, not a card. */
-body.stash-liquid-glass .refract-card-preview-setting,
+/* .refract-card-preview-setting stood beside the dock row here and was a
+   fifth stale selector: refract.js mints .refract-card-preview and
+   .refract-card-preview-real, never the -setting one. The dock row is
+   real and keeps the rule. */
 body.stash-liquid-glass .refract-dock-config-setting {
     display: block !important;
 }
@@ -1626,15 +1645,10 @@ body.stash-liquid-glass .modal-dialog.manual .markdown table a {
     color: var(--accent-bright) !important;
 }
 
-/* ─────────────────────────────────────────────────────────────────────
-   Card elements block (v1.22)
-   Replaces the two chip rows. Full width inside its .setting so the two
-   columns line up with the two cards in the Card preview above it: scene
-   on the left, performer on the right.
-   ───────────────────────────────────────────────────────────────────── */
-body.stash-liquid-glass .refract-card-elems-setting {
-    display: block !important;
-}
+/* The segmented pill the customiser builds for its own choices:
+   refract.js mints .refract-seg with role="group". The card-elements
+   chip rows that used to head this block went with their class in
+   1.22; four selectors naming them outlived them by three releases. */
 body.stash-liquid-glass .refract-seg {
     display: inline-flex;
     gap: 3px;
@@ -1646,9 +1660,6 @@ body.stash-liquid-glass .refract-seg {
 body.stash-liquid-glass .refract-seg .refract-segmented-btn {
     padding: 0.16rem 0.5rem;
 }
-@media (max-width: 800px) {
-    }
-
 /* Restore the card's own heart colours at the same specificity. */
 body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .refract-card-preview-real .favorite-button {
     color: rgba(255, 255, 255, 0.85) !important;

@@ -199,6 +199,10 @@ it rather than being written into someone else's file.
   round 1 review, re-measured by review2-settings (N6), filed by
   settings-fixes-2. Revisit when the switch recipe in `08_misc_mid.css` is
   next opened. Rule 6.11.
+  Round 3 separated the two: `.refract-accent-swatch` is Refract's own
+  element at Refract's own size, so polish-3 gave it a 44 x 44 band
+  (measured 44 to 45 on both axes for all nine, 30 x 30 before) and this
+  row is now Bootstrap's switch only.
 - **The Previews drawer's 2 per cent white fill is inert in light mode**
   (2026-09-07). `.refract-suggestion-box { background: rgba(255,255,255,0.02) }`
   measures the same value in both modes, so in light the drawer is delineated
@@ -251,6 +255,30 @@ it rather than being written into someone else's file.
   Stash's component. Present on every studio with an external link, which
   is most of them. Raised by the review3-studio review (R4), filed by
   studio-fixes-3. Rule 6.11.
+- **Two keyboard divergences on the owned pages, accepted as unstated in
+  the UI.** From `docs/briefs/rating-keybinds/BUILD_LOG.md`: on an owned
+  page `e` means edit this entity, so a tab list's own "edit selected" `e`
+  is dead there; and no key fires while a modal is open, where Stash
+  leaves `e`, `d d` and the rating sequence live under a Bootstrap modal.
+  Round 3's R5 ruled the Previews intro must not claim flat parity, so it
+  now says only what does carry over ("The rating and edit keys work on
+  these pages too") and the two divergences live here rather than in the
+  panel. Raised by review3-settings R5, filed by polish-3.
+- **The canvas grids still freeze the tier halo at alpha 0.86 under
+  reduced motion**, where the DOM card now hands every tier the resting
+  rim every other card has and no halo at all (03_cards.css, the
+  reduced-motion block). Measured on the DOM side: every tier's
+  border-color equals the unrated card's, dark `rgba(255, 255, 255, 0.12)`
+  and light `rgba(147, 51, 234, 0.18)`, and no card's rect moves over
+  1.8s. `renderer.ts` returns before the float and keeps the static halo,
+  so the two surfaces now disagree in the other direction. The canvas
+  should follow the fixed theme; grid-fixes-4 measures it. Raised by
+  review3-grid R2, half-closed by polish-3.
+- **"Reorders glide rather than snap" still describes an animation** in
+  the Group plugins by enabled state help, the third of review3-settings
+  R8's three bullets. The round-3 ruling to this lane named the other two
+  strings only, so it was left as written rather than re-worded outside
+  the ruling. Raised by review3-settings R8, deferred by polish-3.
 
 - **`stash-perf-empty` has no CSS rule.** refract.js adds the class to an
   empty stat pill and its comment says CSS dims it; nothing in `css/`

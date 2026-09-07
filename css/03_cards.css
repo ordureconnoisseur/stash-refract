@@ -1610,6 +1610,27 @@ body.stash-liquid-glass.refract-flourish-tiers:not(.refract-rating-system-stars)
     body.stash-liquid-glass.refract-flourish-tiers .refract-card-tier-perfect .rating-banner {
         animation: none !important;
     }
+    /* Legendary and Perfect declare their breathe-plus-float pair with
+       !important, so the JS hover-tilt's `animation: none` cannot freeze a
+       card permanently. Those selectors are (0,4,1); the block above is
+       (0,3,1), so it lost, and both tiers kept breathing AND floating for a
+       user who had asked for neither: measured, the Legendary card's
+       animation-name was still the pair and its rect read 280.03 against a
+       computed width of 273.188px, mid-float. Leading with html and naming
+       the three card classes takes this to (0,4,2). It wins on specificity,
+       not on source order and not on a louder !important. */
+    html body.stash-liquid-glass.refract-flourish-tiers :is(.performer-card, .refract-ph-card, .scene-card)[class*="refract-card-tier-"] {
+        animation: none !important;
+        /* The whole tier halo and the white keyline live inside the breathe
+           keyframes, and the shared tier base paints the card's own border
+           transparent so the shadow stack can draw the edge. Stop the
+           animation and a rated card is left with no edge at all, reading
+           flatter than the unrated card beside it: Bronze computed
+           rgba(0, 0, 0, 0) where its untiered neighbour had
+           rgba(255, 255, 255, 0.12). Emphasis is a function of data, so the
+           tier gets back at least the rim every other card has. */
+        border-color: var(--glass-border) !important;
+    }
 }
 body.refract-lite.stash-liquid-glass.refract-flourish-tiers [class*="refract-card-tier-"],
 body.refract-lite.stash-liquid-glass.refract-flourish-tiers [class*="refract-card-tier-"]::before,
