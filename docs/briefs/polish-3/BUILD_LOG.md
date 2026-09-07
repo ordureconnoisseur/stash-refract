@@ -68,7 +68,8 @@ is Blue's right-hand neighbour. Use one or the other.
 | `824f17c` | R2, R4, R6, R7 (target): the settings panel's CSS |
 | `07d9b17` | review3-grid R2: reduced motion on tiered cards |
 | `a101f13` | item 10: the card flip tab's 44px target |
-| this one | the build log and the ledger rows |
+| `a84657e` | the build log and the three ledger rows |
+| `32c7472` | the cost numbers for the repeated pseudo-elements |
 
 ---
 
