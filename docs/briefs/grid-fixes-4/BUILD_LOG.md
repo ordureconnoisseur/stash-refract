@@ -38,8 +38,9 @@ based on `entity-pages` at 41171fc.
 - **One dev plugin, `refract-gridfix4-dev`**, whose id sorts after `refract`
   so Stash loads it first and its registration is the one kept. It carries
   `refract-grid.js` and, from the point the front-page findings arrived,
-  `refract-front.js`. No CSS dev plugin: this lane changed no stylesheet, so
-  the theme's deployed `refract-grid.css` is already this lane's.
+  `refract-front.js`. This lane changed no stylesheet of its own, so the
+  theme's deployed `refract-grid.css` is already this lane's; the CSS dev
+  plugin above carries somebody else's rules, not this lane's.
 - **The hand-over is proved, not assumed**, on the grid. Every grid run
   carried `pre-first-wins.js`, which wraps `PluginApi.patch.instead`, keeps
   the FIRST registration of a patch point and drops every later one, and
