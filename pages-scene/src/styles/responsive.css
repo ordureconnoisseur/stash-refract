@@ -50,7 +50,7 @@
     }
 }
 
-/* ── Touch, 820 and below ────────────────────────────────────────── */
+/* ── Touch, the whole stacked range ────────────────────────────────── */
 
 /*
    A touch target is a physical size and does not scale with the type
@@ -91,13 +91,30 @@
    recorded rather than hidden. `.nav-tabs` is `overflow-y: hidden` so
    its horizontal scroller has no vertical bar, and overflow clipping
    clips hit testing too: a 44px tab inside a 36.8px strip would measure
-   44 and be clipped to 36.8, which is worse than not doing it. So below
-   820 the strip itself takes the floor and grows from 36.8px to 50px.
-   That is 6.11's ruling applied one level down: at phone size this theme
-   imitates the platform's own chrome rather than its desktop self, and a
-   36.8px tab row is not platform chrome.
+   44 and be clipped to 36.8, which is worse than not doing it. So inside
+   this query the strip itself takes the floor and grows from 36.8px to
+   50px. That is 6.11's ruling applied one level down: at touch size this
+   theme imitates the platform's own chrome rather than its desktop self,
+   and a 36.8px tab row is not platform chrome.
+
+   WHY THE QUERY ENDS AT 1199.98 AND NOT AT 820. The floor shipped at
+   820; the layout it was written for runs to 1199.98. Below 1200 the
+   panel leaves the sidebar column, goes full page width under the
+   player, wraps its tag chips seven across and draws its faces at 34px,
+   and 6.4's own rule for this panel is that it must work at 700 to 1200
+   wide. Measured on 103836 at 968x900, that band had no floor at all:
+   0 of 47 controls cleared the 43.5px vertical test and 32 of 47 the
+   horizontal one, with the three disclosures at 21.75, the tag chips at
+   21.75 and the studio eyebrow at 15.75. A 1024x768 tablet in landscape,
+   a 960px Surface and a half-screen desktop window all land in that band
+   and every one of them is laid out for touch. 820 was never a
+   considered edge; 1199.98 is the edge the layout already has.
+
+   The strip's second line is the one part that keeps 820, because it is
+   bought by the strip being narrow rather than by the layout being
+   stacked. See cascade.css.
 */
-@media (max-width: 820px) {
+@media (max-width: 1199.98px) {
     /* ---- 1. Grow the box, give the growth back ---- */
 
     /* 14.7 measured. The growth is weighted upward, because what is
@@ -322,34 +339,6 @@
         width: 44px;
     }
 
-    /* The tab links. The room goes on `.nav-item`, which paints nothing,
-       and the link keeps its content width and centres inside it, so
-       every plate is the width it was: the narrowest, Edit, stays 26.7
-       and gains an overlay, rather than being stretched to 44 and
-       reading as a different tab from the one beside it. Measured, six
-       items at 44 plus the gaps and the strip's padding come to 303.9
-       in a 386px strip, and a seven-tab queue strip to 347.9, so
-       nothing is pushed behind the strip's scroll. */
-    .refract-sp .nav-tabs .nav-link {
-        margin-inline: auto;
-        width: max-content;
-    }
-
-    .refract-sp .nav-tabs .nav-link::after {
-        content: "";
-        display: block;
-        height: 100%;
-        left: 50%;
-        position: absolute;
-        top: 0;
-        transform: translateX(-50%);
-        width: 44px;
-    }
-
-    .refract-sp .nav-tabs .nav-link {
-        position: relative;
-    }
-
     /* The tag chips take the room in the row's column gap, the same
        trade the row gap already made on the vertical axis. The
        narrowest chip in the library, "69", is a 29.2px anchor, so 15px
@@ -396,6 +385,46 @@
     .refract-sp .refract-sp-studio {
         margin-inline: -3.1px;
         padding-inline: 3.1px;
+    }
+}
+
+/* The tab links, and this is the one part of the floor that STAYS at
+   820, because above it the tabs already clear the horizontal band and
+   the treatment would only shrink them.
+
+   In a narrow strip the six items are squeezed to their content, so the
+   room goes on `.nav-item`, which paints nothing (cascade.css), and the
+   link keeps its content width and centres inside it: the narrowest,
+   Edit, stays 26.7 and gains an overlay rather than being stretched to
+   44 and reading as a different tab from the one beside it. Measured,
+   six items at 44 plus the gaps and the strip's padding come to 303.9
+   in a 386px strip, and a seven-tab queue strip to 347.9, so nothing is
+   pushed behind the strip's scroll.
+
+   In the 821 to 1199 band the strip is 620px wide and the items are
+   already 85 to 107 wide, measured, with horizontal bands of 86.25 to
+   107.00. `width: max-content` there buys nothing and costs the look:
+   it took the active plate from 100.3px to about 44 and left the tab
+   row reading as six words with a small pill under one of them. What
+   those widths need is the VERTICAL band, and that is the `min-height`
+   above plus 07's padding restatement, both of which run the whole
+   stacked range. */
+@media (max-width: 820px) {
+    .refract-sp .nav-tabs .nav-link {
+        margin-inline: auto;
+        position: relative;
+        width: max-content;
+    }
+
+    .refract-sp .nav-tabs .nav-link::after {
+        content: "";
+        display: block;
+        height: 100%;
+        left: 50%;
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
+        width: 44px;
     }
 }
 

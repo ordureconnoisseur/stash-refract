@@ -1,7 +1,7 @@
 (function() {
   "use strict";
-  const host = window;
-  const React = host.PluginApi && host.PluginApi.React;
+  const host$1 = window;
+  const React = host$1.PluginApi && host$1.PluginApi.React;
   if (!React) {
     throw new Error("refract-scene: PluginApi.React is not available");
   }
@@ -23,6 +23,14 @@
   R.useReducer;
   R.isValidElement;
   R.Children;
+  const host = window;
+  const ReactDOM = host.PluginApi && host.PluginApi.ReactDOM;
+  if (!ReactDOM) {
+    throw new Error("refract-scene: PluginApi.ReactDOM is not available");
+  }
+  const D = ReactDOM;
+  const createPortal = D.createPortal;
+  D.flushSync;
   function pluginApi() {
     return window.PluginApi;
   }
@@ -1053,7 +1061,7 @@
         onClick: toggle
       },
       expanded ? LESS_LABEL : rest.length + " " + MORE_LABEL.toLowerCase(),
-      /* @__PURE__ */ R.createElement("span", { className: "refract-sp-hook" }, expanded ? " of the tag list" : " tags")
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sp-hook" }, expanded ? " of the tag list" : rest.length === 1 ? " tag" : " tags")
     ), expanded ? /* @__PURE__ */ R.createElement("p", { className: "refract-sp-tag-run" }, rest.map((tag, i) => /* @__PURE__ */ R.createElement(R.Fragment, { key: tag.id }, i > 0 ? ", " : null, TagLink ? /* @__PURE__ */ R.createElement(TagLink, { tag, linkType: "scene" }) : tag.name))) : null) : null);
   };
   function reservedBelow(row) {
@@ -1677,14 +1685,55 @@
     }, [capable]);
     return capable;
   }
+  const STAGE_STANDBY_CLASS = "refract-sp-stage";
+  function useStandbyStage(attached, mounted, className) {
+    const host2 = useRef(null);
+    const stage = useRef(null);
+    if (!stage.current && typeof document !== "undefined") {
+      stage.current = document.createElement("div");
+      stage.current.className = STAGE_STANDBY_CLASS;
+      stage.current.style.display = "none";
+    }
+    useLayoutEffect(() => {
+      const el = stage.current;
+      if (!el) return void 0;
+      if (attached && mounted) {
+        const anchor = host2.current;
+        const parent = anchor && anchor.parentNode;
+        if (parent && el.parentNode !== parent) parent.insertBefore(el, anchor);
+      } else if (el.parentNode) {
+        el.parentNode.removeChild(el);
+      }
+      return () => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      };
+    }, [attached, mounted]);
+    useLayoutEffect(() => {
+      const el = stage.current;
+      if (!el) return;
+      if (attached) {
+        el.className = className;
+        el.style.removeProperty("display");
+      } else {
+        el.className = STAGE_STANDBY_CLASS;
+        el.style.display = "none";
+      }
+    }, [attached, className]);
+    return [stage.current, host2];
+  }
+  const HOST_STYLE = { display: "contents" };
   const SceneRoute = (props) => {
     const { next: Next, scene, ...rest } = props;
+    const { collapsed, setCollapsed } = rest;
     const [mode, setMode] = useState("view");
     const [intent, setIntent] = useState(void 0);
     const [handedBack, setHandedBack] = useState(false);
     const enabled = ownScenePageEnabled();
     const capable = useCapability();
-    const owning = enabled && capable && !handedBack && mode === "view";
+    const mounted = enabled && capable && !handedBack;
+    const owning = mounted && mode === "view";
+    const stageClass = "scene-tabs refract-sp order-xl-first order-last" + (collapsed ? " collapsed" : "");
+    const [stage, host2] = useStandbyStage(owning, mounted, stageClass);
     useEffect(() => {
       setMode("view");
     }, [scene.id]);
@@ -1756,16 +1805,36 @@
     useReturnFromEdit(handedOver, handBack);
     useEscapeToReturn(handedOver, handBack);
     const fallback = /* @__PURE__ */ R.createElement(Next, { scene, ...rest });
-    if (!owning) return fallback;
-    return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(
-      SceneView,
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, owning ? null : fallback, mounted ? /* @__PURE__ */ R.createElement("div", { className: "refract-sp-host", style: HOST_STYLE, ref: host2 }, stage ? createPortal(
+      /* @__PURE__ */ R.createElement(
+        RefractErrorBoundary,
+        {
+          fallback: owning ? fallback : null,
+          onTrip: () => setHandedBack(true)
+        },
+        /* @__PURE__ */ R.createElement(
+          SceneView,
+          {
+            scene,
+            ...rest,
+            owned: owning,
+            onEdit: startEdit,
+            onHandOver: handOver
+          }
+        )
+      ),
+      stage
+    ) : null) : null, owning ? /* @__PURE__ */ R.createElement("div", { className: "scene-divider d-none d-xl-block" }, /* @__PURE__ */ R.createElement(
+      "button",
       {
-        scene,
-        ...rest,
-        onEdit: startEdit,
-        onHandOver: handOver
-      }
-    ));
+        type: "button",
+        className: "btn btn-primary",
+        title: collapsed ? "Show the panel" : "Hide the panel",
+        "aria-expanded": !collapsed,
+        onClick: () => setCollapsed(!collapsed)
+      },
+      /* @__PURE__ */ R.createElement(Chevron, { pointsRight: collapsed })
+    )) : null);
   };
   const SceneView = (props) => {
     const {
@@ -1776,6 +1845,7 @@
       onQueueNext,
       onQueuePrevious,
       onQueueRandom,
+      owned,
       onEdit,
       onHandOver
     } = props;
@@ -1783,12 +1853,13 @@
     const ops = useSceneOperations(props);
     const title = useMemo(() => sceneTitle(scene), [scene]);
     useEffect(() => {
+      if (!owned) return void 0;
       const was = document.title;
       if (title) document.title = title;
       return () => {
         document.title = was;
       };
-    }, [title]);
+    }, [title, owned]);
     const onClickMarker = useCallback(
       (marker) => {
         const plugin = getAbLoopPlugin();
@@ -1817,51 +1888,40 @@
       },
       [setTimestamp]
     );
-    usePageKeybinds({
-      a: () => setActiveTabKey(TAB_DETAILS),
-      q: () => setActiveTabKey(TAB_QUEUE),
-      e: onEdit,
-      k: () => setActiveTabKey(TAB_MARKERS),
-      i: () => setActiveTabKey(TAB_FILE_INFO),
-      h: () => setActiveTabKey(TAB_HISTORY),
-      o: () => ops.incrementO(),
-      "p n": () => onQueueNext(),
-      "p p": () => onQueuePrevious(),
-      "p r": () => onQueueRandom(),
-      ",": () => setCollapsed(!collapsed),
-      "d d": () => ops.openDelete(),
-      "c c": () => ops.generateScreenshot(getPlayerPosition()),
-      "c d": () => ops.generateScreenshot()
-    });
-    useRatingKeybinds(ops.setRating);
-    return /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(SceneDialogs, { ops, scene, title }), /* @__PURE__ */ R.createElement(
-      "div",
+    usePageKeybinds(
       {
-        className: "scene-tabs refract-sp order-xl-first order-last" + (collapsed ? " collapsed" : "")
+        a: () => setActiveTabKey(TAB_DETAILS),
+        q: () => setActiveTabKey(TAB_QUEUE),
+        e: onEdit,
+        k: () => setActiveTabKey(TAB_MARKERS),
+        i: () => setActiveTabKey(TAB_FILE_INFO),
+        h: () => setActiveTabKey(TAB_HISTORY),
+        o: () => ops.incrementO(),
+        "p n": () => onQueueNext(),
+        "p p": () => onQueuePrevious(),
+        "p r": () => onQueueRandom(),
+        ",": () => setCollapsed(!collapsed),
+        "d d": () => ops.openDelete(),
+        "c c": () => ops.generateScreenshot(getPlayerPosition()),
+        "c d": () => ops.generateScreenshot()
       },
-      /* @__PURE__ */ R.createElement("div", { className: "refract-sp-marquee" }, /* @__PURE__ */ R.createElement(Marquee, { scene, title }), /* @__PURE__ */ R.createElement(ControlStrip, { scene, ops, onHandOver })),
-      /* @__PURE__ */ R.createElement(
-        SceneTabs,
-        {
-          ...props,
-          activeTabKey,
-          setActiveTabKey,
-          onEdit,
-          onClickMarker,
-          onLoopMarker
-        }
-      )
-    ), /* @__PURE__ */ R.createElement("div", { className: "scene-divider d-none d-xl-block" }, /* @__PURE__ */ R.createElement(
-      "button",
+      /* A keybind is global. On standby Stash's own panel is binding
+         these same keys for itself a moment later, so the claim is
+         released on the way over and taken again on the way back. */
+      owned
+    );
+    useRatingKeybinds(ops.setRating, owned);
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(SceneDialogs, { ops, scene, title }), /* @__PURE__ */ R.createElement("div", { className: "refract-sp-marquee" }, /* @__PURE__ */ R.createElement(Marquee, { scene, title }), /* @__PURE__ */ R.createElement(ControlStrip, { scene, ops, onHandOver })), owned ? /* @__PURE__ */ R.createElement(
+      SceneTabs,
       {
-        type: "button",
-        className: "btn btn-primary",
-        title: collapsed ? "Show the panel" : "Hide the panel",
-        "aria-expanded": !collapsed,
-        onClick: () => setCollapsed(!collapsed)
-      },
-      /* @__PURE__ */ R.createElement(Chevron, { pointsRight: collapsed })
-    )));
+        ...props,
+        activeTabKey,
+        setActiveTabKey,
+        onEdit,
+        onClickMarker,
+        onLoopMarker
+      }
+    ) : null);
   };
   const Chevron = ({ pointsRight }) => /* @__PURE__ */ R.createElement(
     "svg",

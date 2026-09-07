@@ -120,10 +120,11 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
 /* Two of the strip's buttons have their `::after` cancelled outright
    (07:2910, `content: none !important`, "no labels: the glyph is the
    button"), and Bootstrap's own caret rule owns the third. That is the
-   pseudo-element the touch overlay needs at 820 and below, because
-   `::before` on all of them is the masked glyph. Content only: the
-   overlay's geometry is in responsive.css with the rest of the floor. */
-@media (max-width: 820px) {
+   pseudo-element the touch overlay needs across the stacked range,
+   because `::before` on all of them is the masked glyph. Content only:
+   the overlay's geometry is in responsive.css with the rest of the
+   floor, and so is the note on why the query ends at 1199.98. */
+@media (max-width: 1199.98px) {
     body.stash-liquid-glass .refract-sp .scene-toolbar :is(
         .organized-button,
         .adv-favourite-btn,
@@ -136,13 +137,13 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
 
 /* The counter pair's group is `overflow: hidden !important` (07:771), so
    it can clip its two buttons' fills to its own pill radius. Overflow
-   clipping clips HIT TESTING as well, so below 820 the two buttons could
-   not reach past 26px however they were sized, and the 44px floor was
-   unreachable on the two controls a phone user is most likely to press.
-   The clip is lifted at touch widths only; the pill's own fill, rim,
-   radius and height are untouched, and the buttons inside it draw no
-   fill of their own at rest. */
-@media (max-width: 820px) {
+   clipping clips HIT TESTING as well, so inside the stacked range the
+   two buttons could not reach past 26px however they were sized, and the
+   44px floor was unreachable on the two controls a touch user is most
+   likely to press. The clip is lifted at touch widths only; the pill's
+   own fill, rim, radius and height are untouched, and the buttons inside
+   it draw no fill of their own at rest. */
+@media (max-width: 1199.98px) {
     body.stash-liquid-glass .refract-sp .scene-toolbar .count-button {
         overflow: visible !important;
     }
@@ -154,21 +155,67 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
    without saying `!important` back, which is the note the round-2
    review asked for in the ledger. The floor is on the WRAPPER, which
    paints nothing; the link inside keeps its own content width, so no
-   tab plate changes size. */
+   tab plate changes size.
+
+   820 and not 1199.98, because its partner in responsive.css is: above
+   820 the tabs are 85 to 107px wide already and neither rule has
+   anything to buy. An inert rule is indistinguishable from no rule
+   (10.3), so it is not left switched on where it does nothing. */
 @media (max-width: 820px) {
     body.stash-liquid-glass .refract-sp .nav-tabs .nav-item {
         min-width: 44px !important;
     }
 }
 
+/* The column gap belongs to the floor and not to the second line, so it
+   runs the whole stacked range.
+
+   `07:2616` pins the strip to a 6px column gap. The round buttons take
+   `margin-inline: 11px` (responsive.css) and an overlay that spans
+   exactly that margin box, so with the gap at zero one overlay ends
+   where the next begins and 22px between painted pills is what 44px of
+   room looks like. Add the 6px back and the pitch stops matching the
+   overlay: measured at 968 with the gap still at 6, the favourite's
+   horizontal band read 39.00 while every other button in the strip read
+   44.50, because the organised button is a later sibling and its
+   absolutely positioned overlay paints over the favourite's right
+   edge. At zero it reads 44.50 like the rest. */
+@media (max-width: 1199.98px) {
+    body.stash-liquid-glass .refract-sp .scene-toolbar {
+        column-gap: 0 !important;
+    }
+
+    /* And the favourite's right margin, for the reason the block below
+       states about its left one: `10_pills_badges.css` gives every
+       control chip `margin: 0` as part of the control-material recipe,
+       and a shorthand resets the side the recipe never meant to talk
+       about. Above 820 the strip does not wrap and 07's
+       `margin-left: auto` is the desktop layout, so only the right side
+       is restated here. Measured at 968 without it, the favourite's
+       margin-right computed 0, the organised button sat 11px away
+       instead of 22, and its later-sibling overlay took the favourite's
+       band down to 33.00 while every other button read 44.50. */
+    body.stash-liquid-glass .refract-sp .scene-toolbar .adv-favourite-btn {
+        margin-right: 11px !important;
+    }
+}
+
 /* The strip takes a second line below 820, and every declaration that
    makes it do so is `!important` in 07, so all of them are here.
 
-   The arithmetic first, because it is what forces the decision. Eight
-   targets sit in that strip once the counters are counted as the two
-   buttons they are, and eight 44px targets need 352px. The tier chip is
-   75px wide. The row is 368px. There is no single-line answer: either a
-   control stays under the floor, or a control goes behind a scroll, or
+   THIS BLOCK IS THE ONE PART OF THE FLOOR THAT KEEPS THE 820 EDGE, and
+   the arithmetic below is why: the second line is bought by the strip
+   being narrow, not by the layout being stacked. At 968 the panel is the
+   full page width and the strip is 911px, where eight 44px targets and
+   the tier chip need about 480, so forcing a break there would spend
+   46px of height on a row that already fits. Everything else in the
+   floor now runs to 1199.98 with the stacked layout it was written for.
+
+   The arithmetic, because it is what forces the decision at phone width.
+   Eight targets sit in that strip once the counters are counted as the
+   two buttons they are, and eight 44px targets need 352px. The tier chip
+   is 75px wide. The row is 368px. There is no single-line answer: either
+   a control stays under the floor, or a control goes behind a scroll, or
    the strip takes a second line, and only the third loses nothing. At
    this width the page scrolls anyway, so the 46px it costs is the
    cheapest thing in the panel.
@@ -182,11 +229,13 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
    button cluster, so the rating leads and the eight controls share the
    second line with 7.6px to spare. No node is injected.
 
-   The column gap goes to zero because the buttons' own margins now
-   carry the spacing (responsive.css), and 07's `margin-left: auto` on
-   the favourite (07:2917) is handed back: an auto margin on a wrapping
-   row eats the free space of whichever line the item lands on, which
-   would right-align one line and left-align the other. Its margin-right
+   07's `margin-left: auto` on the favourite (07:2917) is handed back:
+   an auto margin on a wrapping row eats the free space of whichever
+   line the item lands on, which would right-align one line and
+   left-align the other. Above 820 the strip does not wrap, so the auto
+   margin is harmless and is left alone; the column gap that used to be
+   stated here has moved up to the block above, because it is part of
+   the floor's arithmetic rather than part of the wrap. Its margin-right
    has to be said here too, for a different reason: `10_pills_badges.css`
    gives every control chip `margin: 0` as part of the control-material
    recipe, and a shorthand resets the side the recipe never meant to
@@ -201,7 +250,6 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
    centres were 41 apart and the tier chip's own band fell to 40.75. */
 @media (max-width: 820px) {
     body.stash-liquid-glass .refract-sp .scene-toolbar {
-        column-gap: 0 !important;
         flex-wrap: wrap !important;
         row-gap: 12px !important;
     }
