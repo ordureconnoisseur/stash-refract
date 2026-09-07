@@ -483,10 +483,20 @@ export function bakePlate(
      alone, against 58.89px with a strip. Removing the element and hiding it
      land in the same place, because the chin is a flex column and both take
      the strip out of flow. */
+  /* TAB ORDER IS DRAWN ORDER, AND THE COUNTRY IS DRAWN ABOVE THE STRIP.
+
+     The controller lays one anchor over each reported hit, in the order they
+     are reported, so a card's keyboard walk went hit, favourite, check,
+     Scenes, then Country: one step out of step with the card on every card
+     that has a country, because the caption sits ABOVE the pills. The strip
+     has to be measured first, because the caption's baseline is derived from
+     the strip's top edge, so the pill hits are collected here and appended
+     after the country's rather than reported as they are drawn. */
+  const pillHits: PlateHit[] = []
   let stripTop = h - STRIP_BOTTOM
   const pills = cfg.hideStats ? [] : pillsFor(p, cfg)
   if (pills.some((q) => !q.empty)) {
-    stripTop = drawPills(ctx, pills, color, bright, w, h, hitsOut)
+    stripTop = drawPills(ctx, pills, color, bright, w, h, hitsOut ? pillHits : undefined)
   }
 
   if (!cfg.hideCountry && p.country) {
@@ -604,6 +614,9 @@ export function bakePlate(
       }
     }
   }
+
+  /* and now the strip's own, below the caption in the reading order */
+  if (hitsOut) for (const q of pillHits) hitsOut.push(q)
 
   return Texture.from(cv)
 }

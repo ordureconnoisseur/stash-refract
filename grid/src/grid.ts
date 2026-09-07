@@ -4,17 +4,18 @@ import {
   CardHandle,
   GridRenderer,
   CHECK_BOX,
-  CHECK_INSET,
+  CHECK_LEFT,
   CHECK_SIZE,
+  CHECK_TOP,
   GLOW_PAD,
   type CardSubject,
 } from './renderer'
 import {
   bannerText,
   pillsFor,
-  HEART_RIGHT,
-  HEART_SIZE,
-  HEART_TOP,
+  FAV_BUTTON_RIGHT,
+  FAV_BUTTON_SIZE,
+  FAV_BUTTON_TOP,
   type PlateHit,
 } from './plate'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
@@ -460,7 +461,14 @@ export class GridController {
        invalid HTML and gives assistive technology two interactive elements
        claiming the same node. It is positioned in the same coordinate space
        and painted over the anchor by source order. */
-    const zone = HEART_SIZE
+    /* THE BUTTON IS NOT THE GLYPH. `plate.ts` records the measurement in so
+       many words and `pages-front` already places its hit rect from it: the
+       drawn heart is the 48.39px svg centred 35.99 from the card's right
+       edge and 36.70 down, but the thing you aim at is
+       `button.favorite-button`, 50.39 square with its right edge 16.39 in
+       and its top 11.50 down. This sized the target to the GLYPH, which put
+       it 6.6px right of the DOM's and 2px small. */
+    const zone = FAV_BUTTON_SIZE
     const fav = document.createElement('button')
     fav.type = 'button'
     fav.className = 'refract-grid-fav'
@@ -470,8 +478,8 @@ export class GridController {
     fav.setAttribute('aria-pressed', isFav ? 'true' : 'false')
     fav.style.width = zone + 'px'
     fav.style.height = zone + 'px'
-    fav.style.left = x + layout.cardW - HEART_RIGHT - zone / 2 + 'px'
-    fav.style.top = y + HEART_TOP - zone / 2 + 'px'
+    fav.style.left = x + layout.cardW - FAV_BUTTON_RIGHT - zone + 'px'
+    fav.style.top = y + FAV_BUTTON_TOP + 'px'
     lc.fav = fav
     hoverPart(fav, 'fav')
     fav.addEventListener('pointerenter', () => lc.handle?.setHeartHover(true))
@@ -507,8 +515,8 @@ export class GridController {
     check.setAttribute('aria-label', 'Select ' + p.name)
     check.style.width = CHECK_BOX + 'px'
     check.style.height = CHECK_BOX + 'px'
-    check.style.left = x + CHECK_INSET + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
-    check.style.top = y + CHECK_INSET + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
+    check.style.left = x + CHECK_LEFT + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
+    check.style.top = y + CHECK_TOP + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
     lc.check = check
     hoverPart(check, 'check')
     check.addEventListener('click', (e) => {

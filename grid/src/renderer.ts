@@ -788,7 +788,7 @@ export class CardHandle {
     const check = new Sprite(r.plainTex('check'))
     check.anchor.set(0.5)
     check.setSize(CHECK_BOX, CHECK_BOX)
-    check.position.set(CHECK_INSET + CHECK_SIZE / 2, CHECK_INSET + CHECK_SIZE / 2)
+    check.position.set(CHECK_LEFT + CHECK_SIZE / 2, CHECK_TOP + CHECK_SIZE / 2)
     check.visible = false
     this.container.addChild(check)
     this.check = check
@@ -1352,7 +1352,25 @@ function bakeSelectFrame(w: number, h: number, accent: RGB, bright: RGB): Textur
    fills the accent with a white tick and an accent-bright rim. The glow is
    drawn into a padded box so it is not clipped square. */
 export const CHECK_SIZE = 17.5 /* 1.25rem */
-export const CHECK_INSET = 7 /* 0.5rem */
+
+/* WHERE THE DISC ACTUALLY SITS, WHICH IS NOT THE CARD'S CORNER.
+
+   03_cards.css puts `.card-check` at `top: 0.5rem; left: 0.5rem`, which is 7
+   and 7, and this drew it there. But those 7s are measured from
+   `.card-controls`, Stash's own zero-size absolutely positioned wrapper, not
+   from the card: read off the live card, `.card-controls` sits at the card's
+   x + 8.00 and y + 10.80, so the DOM's 17.5px disc is at (15.00, 17.80) and
+   its centre at (23.75, 26.55). The canvas drew its centre at (15.75,
+   15.75), which is 8.0px left and 10.8px above the DOM's, more than half a
+   disc diameter, on the one control whose whole job is to be exactly where
+   the user expects it.
+
+   The target is centred on the disc, so moving the disc also moves the
+   focus ring off the card's corner: at the old position the ring's 2px
+   outline at `outline-offset: 2px` reached 4px OUTSIDE the card's left and
+   top edges, cutting the corner of a 16px-radius card. */
+export const CHECK_LEFT = 15
+export const CHECK_TOP = 17.8
 const CHECK_PAD = 7
 export const CHECK_BOX = CHECK_SIZE + CHECK_PAD * 2
 

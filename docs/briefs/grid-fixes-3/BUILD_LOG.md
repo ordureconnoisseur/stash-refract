@@ -432,3 +432,91 @@ cycle, 0 uncaught errors, no horizontal overflow, 628 document nodes.
 `pages-front/dist` is rebuilt with it, because the home page bakes its
 performer cards through the same `plate.ts`; the home page loads with 0
 console errors and its rows and hit layers intact.
+
+---
+
+## 5. N5, N6 and F4's remaining half: three things in the wrong place
+
+### N5. The selection disc sat 8.0px left and 10.8px above the DOM's
+
+`grid/src/renderer.ts` (`CHECK_LEFT`, `CHECK_TOP`), `grid/src/grid.ts`.
+
+03_cards.css puts `.card-check` at `top: 0.5rem; left: 0.5rem`, which is 7
+and 7, and the bake drew it there. Those 7s are measured from
+`.card-controls`, Stash's own zero-size absolutely positioned wrapper, not
+from the card. Read off the live card:
+
+| | x | y |
+|---|---|---|
+| card | 583.41 | 167.23 |
+| `.card-controls` | 591.41 | 178.03 |
+| `.card-check`, computed `top`/`left` | 7px | 7px |
+| `.card-check` rect | 598.41 | 185.03 |
+
+So the DOM's disc is at the card's (15.00, 17.80) and its centre at (23.75,
+26.55); the canvas drew its centre at (15.75, 15.75). The build log the review
+quoted recorded "target offset from the card's own corner dx 0.00, dy 0.00,
+same as DOM", which was true of the target and not of the thing the user
+sees.
+
+The target is centred on the disc, so moving the disc moved the ring with it:
+
+| | canvas before | **canvas after** | DOM |
+|---|---|---|---|
+| drawn disc centre, card-relative | (15.75, 15.75) | **(23.75, 26.55)** | (23.75, 26.55) |
+| check target rect at 1440 | (17.00, 142.14) 31.5 | **(25.00, 152.94) 31.5** | n/a |
+| target centre | (32.75, 157.89) | **(40.75, 168.69)** | 40.78, 168.69 |
+| focus ring's outer edge, x / y | 13.0 / 138.1 | **23.0 / 150.9** | n/a |
+| card's own left / top edge | 17.0 / 142.14 | 17.0 / 142.14 | 17.03 / 142.14 |
+
+The ring reached 4px outside the card's left and top edges and cut the corner
+of a 16px-radius card; it is now 6px and 8.8px INSIDE them. A real click at
+the new centre (40.75, 168.69) makes Stash's own toolbar read **1**, with
+`aria-checked` and `aria-selected` both true.
+`shots/cmp-check.png` is the corner before, after and DOM, at 3x.
+
+### N6. Within a card, Tab reached Scenes before Country
+
+`grid/src/plate.ts`, `bakePlate`.
+
+The controller lays one anchor over each reported hit in the order they are
+reported, and `bakePlate` reported the strip's hits before the country's,
+because the strip's top edge is what the caption's baseline is derived from
+and so it has to be measured first. The caption is DRAWN above the strip. The
+pill hits are now collected into a local list and appended after the
+country's, so the report order is the drawn order.
+
+58 real Tab presses, 1440 dark, `/performers?sortby=name&perPage=40`. Aaliyah
+Hadid is the first card with a country:
+
+| Tab | before | **after** |
+|---|---|---|
+| card 3 | hit | hit |
+| | favourite | favourite |
+| | check | check |
+| | `Scenes with Aaliyah Hadid` | **`Performers from US`** (y 484.75) |
+| | `Performers from US` | **`Scenes with Aaliyah Hadid`** (y 505.33) |
+
+Every one of the fourteen grid tabstops walked reports `2px rgb(192, 132,
+252) off 2px`, the accent, unchanged.
+
+### F4's remaining half: the favourite hit rect was the glyph's box
+
+`grid/src/grid.ts`, `mount`.
+
+`plate.ts` already records the measurement and `pages-front/src/row.ts`
+already places its hit rect from it: the drawn heart is the 48.39px svg
+centred 35.99 from the card's right edge and 36.70 down, but the thing you
+aim at is `button.favorite-button`, 50.39 square with its right edge 16.39 in
+and its top 11.50 down. The grid sized its target to the GLYPH.
+
+| | rect at 1440, card 1 |
+|---|---|
+| canvas before | 223.44 x 154.60, 48.39 x 48.39 |
+| **canvas after** | **223.41, 153.64, 50.38 x 50.38** |
+| DOM `button.favorite-button` | 223.44, 153.64, 50.39 x 50.39 |
+
+Within 0.03px on every edge, where it was 1.0px low and 2px small.
+
+Ten bottom-then-top cycles after all three: live 20, 32 sub-links, 0 uncaught
+errors.
