@@ -190,10 +190,10 @@ body.stash-liquid-glass.refract-light {
    that off the fourth row of a table below the name is reading it too
    late.
 
-   It is set as a run of links with a chevron pointing DOWN the tree at
-   the name, so the row reads as a direction rather than as a set. That
-   is the whole difference between this row and the sub-tag row below,
-   which is a set and is drawn as one. */
+   It is set as a run of links closed by a hairline elbow that turns
+   down the tree at the name, so the row reads as a direction rather
+   than as a set. That is the whole difference between this row and the
+   sub-tag row below, which is a set and is drawn as one. */
 .refract-tr-lineage {
     display: flex;
     flex-wrap: wrap;
@@ -203,8 +203,8 @@ body.stash-liquid-glass.refract-light {
     min-width: 0;
 }
 
-/* Between two parents: a dot, because they are peers. The chevron at the
-   end of the run is the only directional mark, and it points at the
+/* Between two parents: a dot, because they are peers. The elbow at the
+   end of the run is the only directional mark, and it turns towards the
    name. */
 .refract-tr-lineage-sep {
     width: 3px;
@@ -213,11 +213,16 @@ body.stash-liquid-glass.refract-light {
     background: var(--text-muted);
 }
 
+/* Bigger than the 0.6em the chevron had, because a stroked mark carries
+   far less ink than a filled one and matches optically while measuring
+   larger; and no rotation, because the path is drawn the way it reads.
+   The colour is the hairline's, not the text's: this is a rule, and it
+   belongs to the same vocabulary as the divider inside the chips beside
+   it rather than to the words. */
 .refract-tr-lineage-step {
-    width: 0.6em;
-    height: 0.6em;
-    color: var(--text-muted);
-    transform: rotate(90deg);
+    width: 12px;
+    height: 12px;
+    color: var(--glass-border-bright);
 }
 
 /* `flex-start`, not `center`: with a name that can take two lines,
@@ -706,6 +711,31 @@ body.stash-liquid-glass.refract-light {
     list-style: none;
 }
 
+/* Each entry is the pill and the value it stands for, on one line while
+   there is room and on two when there is not. */
+.refract-tr-sid-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-xs);
+    min-width: 0;
+}
+
+/* The identifier itself, selectable. `--fs-sm` at 500 is the rung the
+   band's chips already sit on, so printing the value adds no size and
+   weight pair to the census; tabular figures because it is a machine
+   string, and `break-all` because a 36-character identifier with no
+   spaces in it will otherwise push a 390px band sideways. */
+.refract-tr-sid-value {
+    min-width: 0;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    word-break: break-all;
+}
+
 .refract-tr-sid-pill {
     display: inline-flex;
     align-items: center;
@@ -721,8 +751,17 @@ body.stash-liquid-glass.refract-light {
 
 /* ── The extension slot ────────────────────────────────────────────
    Stash's CustomFields, unmodified, so every plugin selector written
-   against it keeps matching. Nothing here styles its insides: that is
-   13_plugins' job and it already does it. */
+   against it keeps matching. Nothing HERE styles its insides: that is
+   13_plugins' job and it already does it.
+
+   Two declarations in this bundle's cascade.css do now reach inside it,
+   and both are there because the component sits in a band that is not a
+   `.detail-header` and so misses the theme rules its own siblings get:
+   the disclosure's ink, which the theme's `.btn-primary` rule was
+   painting accent, and the field name's weight, which
+   `body.stash-liquid-glass .detail-header .detail-item-title` already
+   sets to 600 everywhere else. Neither changes a size, a box or a class
+   a plugin could be matching on. */
 .refract-tr-extension {
     grid-column: 1 / -1;
     min-width: 0;

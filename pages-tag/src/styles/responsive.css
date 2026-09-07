@@ -184,11 +184,19 @@
    does not disappear; it stops being a blur and becomes a quiet wash,
    which is a legible answer rather than an absent one. The floor
    underneath is what makes that survivable. */
+/* 0.35, WHICH IS THE FAMILY'S NUMBER. This band answered the query at
+   0.2 and the group band at 0.35, and both are legible, which is what
+   made it a drift rather than a bug: one tier of one contract answered
+   twice on two pages shipping in one release. 0.35 is what the theme's
+   own performer band (08_misc_mid) and the owned performer page both
+   take, so it is three surfaces against one rather than a coin toss.
+   The owned studio page still answers 0.12 and that is its lane's; the
+   ledger carries the row. */
 @media (prefers-reduced-transparency: reduce) {
     .refract-tr-blur {
         filter: none;
         transform: none;
-        opacity: 0.2;
+        opacity: 0.35;
     }
 }
 

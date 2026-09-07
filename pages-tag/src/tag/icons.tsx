@@ -19,14 +19,30 @@ export const HeartIcon: React.FC = () => (
    slash because the lineage is a direction, not a path separator, and
    because a slash at this size is one pixel of ink that reads as a
    speck. */
+/*
+   The mark that closes the lineage row and says the next line is this
+   tag. It was a filled chevron turned to point down, and at 8.4px
+   beside a row of chips that is a dropdown's silhouette: the round-3
+   review's R8. It has `cursor: auto` and no accessible name, so it read
+   as a control that did nothing.
+
+   It is a hairline elbow now, drawn rather than filled, in the same
+   vocabulary the divider inside Stash's own tag chips took one round
+   earlier: 1px, `--glass-border-bright`, no arrowhead. It descends and
+   turns back towards the name, which is where the run continues. A
+   rule cannot be mistaken for a button.
+*/
 export const LineageStep: React.FC = () => (
     <svg
         className="refract-tr-lineage-step"
-        viewBox="0 0 320 512"
-        fill="currentColor"
+        viewBox="0 0 12 12"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1"
+        strokeLinecap="square"
         aria-hidden="true"
         focusable="false"
     >
-        <path d="M310.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256 73.4 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z" />
+        <path d="M9.5 1.5 V 8.5 H 2.5" />
     </svg>
 );
