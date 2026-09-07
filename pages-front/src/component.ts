@@ -7,6 +7,7 @@ import {
   configSignature,
   knownGaps,
   readFrontConfig,
+  REASON_KIND_UNKNOWN,
   rowUnsupportedReason,
   type RowKind,
 } from './settings'
@@ -497,10 +498,27 @@ function readRowKind(props: RowProps): RowKind | null {
    answer different questions and the old read-out conflated them: with
    eleven rows it reported "no WebGL context budget left on this page" as the
    live reason for every row, including the nine that were drawing. */
+export const REASON_NOT_MOUNTED = 'the owned front page is not mounted'
+export const REASON_LOADING = 'still loading'
+export const REASON_NO_ORDER = 'the row order has not arrived yet'
+
+/* WHICH REASONS ARE NOT OUTCOMES. The page not mounted yet, a query still in
+   flight, a row whose children have not arrived, the row order still being
+   fetched: those are the page resolving, and 6.22 rule 2 wants resolving told
+   apart from absent and failed. The log's half of that rule is to report the
+   two that are answers and stay quiet about the third, because a reader
+   looking for the line that says what happened should not have to filter four
+   lines of "not yet" per row first. */
+const RESOLVING = [REASON_NOT_MOUNTED, REASON_LOADING, REASON_NO_ORDER, REASON_KIND_UNKNOWN]
+
+export function rowResolving(reason: string | null): boolean {
+  return reason !== null && RESOLVING.indexOf(reason) >= 0
+}
+
 export function rowBlockReason(props: RowProps): string | null {
-  if (!page.mounted) return 'the owned front page is not mounted'
+  if (!page.mounted) return REASON_NOT_MOUNTED
   if (hasUnsupportedCriteria(props)) return 'the filter carries an unsupported criterion'
-  if (props.loading) return 'still loading'
+  if (props.loading) return REASON_LOADING
   return rowUnsupportedReason(readFrontConfig(), readRowKind(props))
 }
 
@@ -514,7 +532,7 @@ export function rowGateReason(id: number, props: RowProps): string | null {
   }
   slot.wants = true
   if (slot.failed) return 'this row could not take a WebGL context'
-  if (!contentAnswered) return 'the row order has not arrived yet'
+  if (!contentAnswered) return REASON_NO_ORDER
   if (granted(id, slot)) return null
   return 'past the page limit of ' + budget + ' canvas rows'
 }
@@ -573,11 +591,15 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
       const fell = (): void => {
         /* ONCE. A lost context is reported twice by the browser on this
            build, and a row that says the same thing twice is a row a reader
-           has to work out the count of. */
+           has to work out the count of.
+
+           AND IT DOES NOT WRITE THE LINE ITSELF. The gate poll logs every
+           reason a row falls back for, so a line here as well printed the
+           failure twice, which is half of why the log was not readable. The
+           poll is the one reader of "what did this row decide". */
         if (fallen || gone) return
         fallen = true
         markRowFailed(failIdRef.current)
-        log('row ' + failIdRef.current + ': this row could not take a WebGL context')
         onFailRef.current?.()
       }
       void ctrl.start(itemsRef.current).then((ok) => {
@@ -588,6 +610,14 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
         if (gone) return
         if (ok) {
           ctrl.observeVisibility()
+          /* SAID HERE, WHERE IT IS TRUE. The gate poll used to announce
+             `drawing on the canvas` the moment the gate stopped refusing,
+             which is not the same event: the render that follows can still
+             decide otherwise, and on the eleven-row page it did, so the
+             console said a row was drawing while the screen showed Stash's
+             carousel with 75 cards in it. This runs after the renderer has a
+             context and a canvas in the document. */
+          log('row ' + rowOrder(failIdRef.current) + ': drawing on the canvas')
           /* AND A CONTEXT CAN GO AFTER IT WAS GRANTED. The browser drops the
              oldest live context when something else on the page takes one too
              many, and it does it silently: the canvas simply stops painting,

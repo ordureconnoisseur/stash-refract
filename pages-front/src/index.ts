@@ -11,6 +11,8 @@ import {
   makeCarouselRow,
   makeOwnedFront,
   rowGateReason,
+  rowOrder,
+  rowResolving,
   setPageFacts,
   type RowProps,
 } from './component'
@@ -182,7 +184,18 @@ export function register(): void {
           const now = rowGateReason(mine, propsRef.current)
           if (now !== seen) {
             seen = now
-            log('row ' + mine + ': ' + (now ?? 'drawing on the canvas'))
+            /* THE ROW INDEX IS THE DOCUMENT'S, NOT THIS GATE'S. The id is the
+               order rows first rendered, which on an eleven-row page reads
+               0 to 10 in the order 1, 3, 5, 7, 9, 0, 2, 4, 6, 10: a reader
+               matching `row 7` in the log to the eighth row on screen was
+               matching the wrong row. `rowOrder` is the index in
+               `ui.frontPageContent`, which is what the page looks like.
+
+               AND ONLY OUTCOMES ARE LOGGED. A row that has fallen back says
+               why; a row that draws says so from the renderer, once it has a
+               canvas; the states in between say nothing, because they are the
+               page resolving rather than an answer (6.22 rule 2). */
+            if (now !== null && !rowResolving(now)) log('row ' + rowOrder(mine) + ': ' + now)
             tick[1]((n) => n + 1)
           }
         }, 400)
