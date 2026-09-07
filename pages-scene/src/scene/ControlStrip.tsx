@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { stashComponent } from "../plugin-api";
 import { useLoadablePanel } from "../loadable";
 import { useStashConfiguration } from "../stash-service";
@@ -303,6 +303,36 @@ const OperationsMenu: React.FC<{
        in a silent change of panel. Neither answer reimplements the
        dialog (P4). */
     const canMerge = !!stashComponent("SceneMergeModal");
+
+    /*
+       Escape closes the menu's STATE as well as its paint.
+
+       `refract.js` replaces this dropdown with its own centred overlay
+       and binds Escape to removing that overlay, so pressing Escape took
+       the menu off the screen and left this component still holding
+       `open`. Measured on 103836 at 1600 with a real key press:
+       `.dropdown-menu.show` stayed at 1 (a `0, 0, 0, 0` box, because the
+       theme hides the native menu) and `#operation-menu` still reported
+       `aria-expanded="true"`, so assistive technology was told the menu
+       was expanded when nothing was on screen, and the next click on the
+       toggle was spent closing a menu that was already gone rather than
+       opening one. On Stash's own panel the same key leaves 0 and
+       "false", because React-Bootstrap's Dropdown owns the key there.
+       This bundle draws the dropdown itself, so the key is this
+       component's to answer.
+
+       The key is not consumed: nothing is prevented and nothing is
+       stopped, so Escape still reaches whatever else wants it, and the
+       listener exists only while the menu is open.
+    */
+    useEffect(() => {
+        if (!open) return undefined;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") setOpen(false);
+        };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [open]);
 
     const items = useMemo(() => {
         const list: Array<{ key: string; label: string; run: () => void }> = [];

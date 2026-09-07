@@ -594,6 +594,14 @@
     const Icon = stashComponent("Icon");
     const [open, setOpen] = useState(false);
     const canMerge = !!stashComponent("SceneMergeModal");
+    useEffect(() => {
+      if (!open) return void 0;
+      const onKey = (e) => {
+        if (e.key === "Escape") setOpen(false);
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }, [open]);
     const items = useMemo(() => {
       const list = [];
       if (ops.hasFiles) {

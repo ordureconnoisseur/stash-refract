@@ -250,3 +250,65 @@ mounted, which starts on its own default tab, so adopting it would throw the
 user's tab away. Measured: from History, kebab then Merge then Cancel reads
 History, 30 nodes at rest, Details with 399 on Stash's panel while the dialog
 is up, and **History, 30** at 1.5s and at 3s after Cancel.
+
+---
+
+## N3. Escape closes the operations menu's state as well as its paint
+
+### The reproduction, with a real key
+
+103836 at 1600, dark. One real click on `#operation-menu` through
+`PROBE_ACTIONS`, then one real `Escape` through `PROBE_KEYS`. Two runs per
+switch state, identical both times.
+
+| after a real Escape | switch on, before | switch on, after | switch off |
+|---|---|---|---|
+| `.st-op-menu-overlay` | 0 | 0 | 0 |
+| painted `.st-op-menu-item` | 0 | 0 | 0 |
+| `.dropdown-menu.show` | **1** | **0** | 0 |
+| `#operation-menu` `aria-expanded` | **"true"** | **"false"** | "false" |
+| the kebab activated again | opens the menu | opens the menu (`ov 1`, 7 items, `ddShow 1`, `aria true`) | opens the menu |
+
+The menu is open before the key in every one of those runs (`ov 1`, 7
+painted items, `ddShow 1`, `aria "true"`), so the key had something to
+close.
+
+The follow-up activation is `element.click()` on the toggle, not a real
+pointer press, and it is labelled that way because `probe.js` fires
+`PROBE_KEYS` after `PROBE_ACTIONS` and there is no step order that puts a
+real click after a real key in one run. It runs the same handlers: the
+theme's operations-menu overlay is built from a body-level click delegate
+and this component's toggle is a React `onClick`, both of which a bubbling
+click reaches. The same call on the switch-off column gives the same result,
+so the two columns are compared like with like.
+
+**A dispatched `keydown` is not a substitute for the key here**, and the run
+that shows it is worth recording: with the switch OFF, a
+`new KeyboardEvent("keydown", {key: "Escape"})` on `document` and on
+`document.body` leaves `.dropdown-menu.show` at 1, where the real key closes
+it. React-Bootstrap's Dropdown does not answer the synthetic one. So every
+number in the table above is a real `Input.dispatchKeyEvent`.
+
+### The mechanism
+
+This bundle draws its own dropdown, so the key is its own to answer.
+`refract.js` binds Escape to removing `.st-op-menu-overlay`, which is why
+the paint went; nothing told the component, so `open` stayed true, the
+native menu kept `.show` (a `0, 0, 0, 0` box, since the theme hides it) and
+the toggle kept `aria-expanded="true"`. The visible cost is a click: the
+next press on the toggle is spent on `setOpen(false)` rather than on opening
+the menu. The invisible one is that assistive technology is told a menu is
+expanded when nothing is on screen.
+
+Round 3 filed this as pre-existing and identical with the flag off. On this
+build it is not, and this lane reproduces the review's reading: with the flag
+off, a real Escape closes the menu cleanly, twice out of twice, in the same
+window and the same session.
+
+### What was built
+
+One effect in `OperationsMenu` (`pages-scene/src/scene/ControlStrip.tsx`): a
+`keydown` listener on `document`, bound only while the menu is open, that
+sets `open` to false on Escape. The key is not consumed, so anything else
+that wants Escape still gets it, and there is no listener at all when the
+menu is closed.
