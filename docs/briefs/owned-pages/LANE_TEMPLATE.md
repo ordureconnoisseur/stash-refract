@@ -124,7 +124,12 @@ compose from those two doors and write down which you used.
   keys Space and Enter carry their text so a focused control activates.
   `tools/` is a junction that does not follow a worktree: link it (or run
   the lint from the main tree's path) before your first commit, or the gate
-  fails in a fresh tree. End every prescript with `;`,
+  fails in a fresh tree. The probe deletes its own Chrome profile on exit
+  and sweeps dead ones on start (4,788 leftovers once filled the system
+  drive); if you stop a lane's background probe task, the Chrome it
+  launched survives and the next run hangs on your port, so kill it by
+  its `--remote-debugging-port=<yours>` command line. End every prescript
+  with `;`,
   because two prescripts are concatenated and `})()` followed by `(` is a
   call. The write guard records swallowed bodies in `window.__swallowedOps`.
 - Your own probe port named in your prompt: copy `tools/measure/probe.js`
