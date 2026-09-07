@@ -288,3 +288,71 @@ Shots: `shots/r1-strip-1600-before-handback.png` (the heart gone),
 `shots/r1-strip-1600-after-handback.png` (the heart back),
 `shots/r1-strip-1600-after-rest.png` (the same frame at rest, byte for
 byte the same file size, which is the point).
+
+---
+
+## R2. The specification line takes the light ink its old class names had
+
+### What was wrong
+
+`.refract-sp-date`, `-fps` and `-res` are renames of Stash's `.date`,
+`.frame-rate` and `.resolution`, and `14_light.css:1073` pins those three
+to `color: var(--text)` inside `.scene-subheader`. The rename walked out
+from under that rule, and nothing said so: the dark value survives
+because the bundle's own `rgba(var(--fg-rgb), 0.45)` happens to equal
+what `07` gives the theme's spans in dark, so only light diverges.
+
+Measured from rendered pixels on 103836 at 1600, the clip being the
+element's own box, the ground its modal pixel and the ink the extreme
+luminance occurring at least twice:
+
+| | declared | ground | ink | ratio |
+|---|---|---|---|---|
+| owned `.refract-sp-date`, dark | `rgba(255,255,255,0.45)` | 45 | 139 | **4.04** |
+| owned `.refract-sp-date`, light | `rgba(0,0,0,0.45)` | 253 | 139 | **3.35** |
+| theme's `.date`, dark | `rgba(255,255,255,0.45)` | 45 | 139 | 4.04 |
+| theme's `.date`, light | `rgba(0,0,0,0.88)` | 243 | 30 | **15.02** |
+
+### The rule, and why 4.5 and not 3
+
+The comment on `.refract-sp-specs` called this line secondary support
+text at the 3:1 floor, and 3.35 does clear 3:1. But on the Details tab
+this line is the only place the date, the frame rate and the resolution
+appear, which is 3.9's "sole carrier of its information" clause, and
+15.02 is the reading the theme's own light rule already took. Two Refract
+surfaces in one release showing the same three facts at 3.35 and 15.02 is
+the part that cannot be right either way.
+
+3.9's own remedy applies exactly: an element that fails its floor in one
+mode is fixed with a partner rule in the other mode's scope. So one
+rule, light-scoped, on the three spans and not on the whole line, because
+the separators between them are punctuation and keep their own alpha,
+which is what the theme's panel does too.
+
+### After
+
+| | computed colour | ground | ink | ratio before | ratio after |
+|---|---|---|---|---|---|
+| `.refract-sp-date`, dark | `rgba(255,255,255,0.45)` | 45 | 139 | 4.04 | **4.04** |
+| `.refract-sp-date`, light | `rgba(0,0,0,0.88)` | 253 | 31 | 3.35 | **16.20** |
+| `.refract-sp-fps`, dark | `rgba(255,255,255,0.45)` | 45 | 139 | 4.04 | **4.04** |
+| `.refract-sp-fps`, light | `rgba(0,0,0,0.88)` | 253 | 31 | 3.35 | **16.20** |
+| `.refract-sp-res`, dark | `rgba(255,255,255,0.45)` | 45 | 138 | 3.99 | **3.99** |
+| `.refract-sp-res`, light | `rgba(0,0,0,0.88)` | 253 | 34 | 3.31 | **15.64** |
+
+Dark is unchanged to the pixel in all three. Light lands a little above
+the theme's own 15.02 because the two panels stand on different grounds,
+253 against 243, not because the ink differs: both compute
+`rgba(0, 0, 0, 0.88)`, which is `var(--text)` in light.
+
+The theme's own panel is unmoved, measured with the flag off in the same
+session: ground 243, ink 30, **15.02**.
+
+Nothing else moved. 103836 at 1600, both modes: panel `20, 89.8, 385,
+890`, strip `28.5, 198.3, 358, 38`, tab strip `28.5, 250.3, 358, 36.4`,
+21 chips, credit-row bottom 946.5, zero document and pane overflow, two
+uncaught, 473 nodes. The three spans keep their boxes:
+`38.5, 169.6, 66.2, 16.8` for the date in both modes.
+
+Shots: `shots/r2-specs-light-before.png`,
+`shots/r2-specs-light-after.png`.
