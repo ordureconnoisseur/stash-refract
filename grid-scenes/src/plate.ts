@@ -37,8 +37,9 @@ const R2 = 2
    is user 30 to 49, an offset of 40 DEVICE pixels; at scale 1 the same probe
    gives the spec-shaped 50 to 69.
 
-   The two pill shadows below are ported straight from the DOM's own
-   `box-shadow`, so they take the factor. The rest of the shadows in this file
+   The two pill shadows below and the duration pill's own text shadow are
+   ported straight from the DOM, so they take the factor. The rest of the
+   shadows in this file
    are NOT multiplied, deliberately: the banner's neon chain, the tier ribbon,
    the favourite heart, the avatar halo and the studio logo's ink were each
    tuned against the DOM with the halving already in force and measured as
@@ -118,6 +119,27 @@ const BANNER_TRACK = -0.01 /* em */
 const BANNER_PAD_T = 5.74
 
 const PROGRESS_H = 4
+
+/* THE HOVERED CARD SCALES 1.04 ABOUT ITS OWN CENTRE, and does not lift.
+
+   `03_cards.css:118` is `body.stash-liquid-glass .grid-card:hover { transform:
+   scale3d(1.04, 1.04, 1.04) }` and there is no translate anywhere in the
+   chain; Stash's `GridCard` puts `.grid-card` on the scene card, so that rule
+   reaches it. Measured on the live DOM card at 1440: the host reads
+   17.03, 147.11, 273.19 by 159.53 at rest and 11.03, 143.66, 285.16 by 165.83
+   hovered, whose centre has moved 0.30px in y (the JS tilt's perspective) and
+   whose box is 1.0438 wider. The canvas drew a two-pixel LIFT instead and
+   scaled nothing, and its hit rects did neither, so the drawn card overhung
+   its own targets and the pointer could sit on visible card and off the
+   union.
+
+   ONE constant, read by the drawing (the Pixi container's scale) and by the
+   targets (a class on the card host), so the picture and the click cannot
+   come apart. A floating tier is the exception at both ends, exactly as in
+   CSS: a running keyframe animation's transform beats a plain `:hover`
+   declaration, so a Legendary or Perfect card keeps its float and does not
+   take the hover scale. */
+export const HOVER_SCALE = 1.04
 
 /* The selection checkbox, measured on the live DOM card at 1440 (card 273.19
    by 159.53): 17.5px square at card-relative 15, 17.8, a circle with a 1px
@@ -459,6 +481,125 @@ function pillWidth(ctx: CanvasRenderingContext2D, pill: CountPill): number {
   return ctx.measureText(pill.text).width + icon + COUNT_ICON_GAP + COUNT_PAD_X * 2 + PILL_BORDER * 2
 }
 
+/* One context, kept for text measurement. `pillWidth` sets the font itself,
+   so nothing else about it matters; what matters is that the controller used
+   to build a fresh 300x150 canvas per card just to measure two numbers. */
+let measureCtxCache: CanvasRenderingContext2D | null = null
+function measureCtx(): CanvasRenderingContext2D {
+  if (!measureCtxCache) {
+    const cv = document.createElement('canvas')
+    cv.width = 1
+    cv.height = 1
+    measureCtxCache = cv.getContext('2d')!
+  }
+  return measureCtxCache
+}
+
+export interface PillRect {
+  x: number
+  y: number
+  w: number
+  h: number
+  text: string
+}
+
+/* WHERE THE O-COUNT PILL SITS, computed ONCE and read by all three owners.
+
+   The pill is drawn as its own sprite rather than baked into the plate,
+   because it is the one pill with a hover state of its own and the plate is a
+   content-keyed cache shared between cards: it cannot carry a per-pointer
+   state without a rebake per pointer move. So three separate places need the
+   same rectangle - the bake, which leaves the slot empty; the renderer, which
+   puts the sprite there; and the controller, which puts the hit target there
+   - and before this the maths was written out twice, in `bakePlate` and in
+   the controller, with the second copy building a throwaway canvas to do it.
+   Two copies of a layout is how a hit rect and a picture come apart. */
+export function oPillMetrics(
+  p: PlateSubject,
+  cfg: CardConfig,
+  g: PlateGeometry,
+): PillRect | null {
+  const pills = countPills(p, cfg)
+  if (!pills.length || pills[0].kind !== 'o') return null
+  const ctx = measureCtx()
+  const widths = pills.map((pl) => pillWidth(ctx, pl))
+  const total = widths.reduce((s, w) => s + w, 0) + COUNT_GAP * (pills.length - 1)
+  return {
+    x: g.countsRight - total,
+    /* `align-items: center` in a cluster whose height is the tallest pill */
+    y: g.countsBottom - DUR_PILL_H + (DUR_PILL_H - COUNT_PILL_H) / 2,
+    w: widths[0],
+    h: COUNT_PILL_H,
+    text: pills[0].text,
+  }
+}
+
+/* Room for the pill's own glow inside its texture. The hovered glow is
+   `0 0 14px`, whose measured reach on this engine is about 1.5 times the
+   radius, so 24 clears it with room and the sprite still costs one small
+   texture per distinct count. */
+export const O_PILL_PAD = 24
+
+/* The O pill's two faces. Keyed on the count and the accent by the caller, so
+   a page of 250 scenes bakes a handful rather than one each. */
+export function bakeOPill(text: string, accent: RGB, hovered: boolean): Texture {
+  const pill: CountPill = { kind: 'o', text }
+  const w = pillWidth(measureCtx(), pill)
+  const [cv, ctx] = makeCanvas(w + O_PILL_PAD * 2, COUNT_PILL_H + O_PILL_PAD * 2)
+  drawCountPill(ctx, pill, O_PILL_PAD, O_PILL_PAD, w, accent, hovered)
+  return Texture.from(cv)
+}
+
+/* A CANVAS SHADOW INHERITS THE SOURCE'S ALPHA. A CSS `box-shadow` DOES NOT.
+
+   The second half of the same trap, and the larger half. Chrome multiplies a
+   canvas shadow by the alpha of the shape casting it, so a `0 0 8px
+   rgba(accent, 0.2)` cast off a fill of `rgba(accent, 0.12)` is painted at
+   twelve per cent of the strength CSS gives it, and a `0 2px 8px
+   rgba(0,0,0,0.35)` cast off `rgba(20,20,24,0.4)` at forty. Measured with the
+   fill's alpha as the only variable, profiled outward from the shape's edge:
+   the DOM's falloff at alpha 1.00 is `103.4 81.6 61.0 44.1 30.2 ...` and is
+   IDENTICAL at alpha 0.12, because CSS paints the shadow off the border box
+   and not off the ink; the canvas at alpha 0.12 reads
+   `12.4 9.6 7.1 4.8 3.4 ...`, an eighth of it, and its interior comes out too
+   BRIGHT as well (56.0 against the DOM's 31.0) because the weak shadow is
+   painted UNDER the translucent fill rather than behind an opaque one.
+
+   The cure is the performer grid's (grid-fixes-2 finding 11): cast the shadow
+   off an OPAQUE shape drawn inside an even-odd clip that excludes the pill
+   itself, so the source is clipped away and only its glow survives, then paint
+   the translucent fill on top with no shadow at all. That is what CSS does,
+   and it measures as that.
+
+   Every canvas shadow cast off a translucent fill in this family has the same
+   defect. These two pills are the ones this lane measured. */
+function shadowOff(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  color: string,
+  blur: number,
+  offsetY: number,
+): void {
+  ctx.save()
+  /* everything EXCEPT the pill, so the opaque source is clipped away and only
+     the shadow it casts is painted */
+  ctx.beginPath()
+  ctx.rect(-10000, -10000, 20000, 20000)
+  ctx.roundRect(x, y, w, h, r)
+  ctx.clip('evenodd')
+  ctx.shadowColor = color
+  ctx.shadowBlur = blur
+  ctx.shadowOffsetY = offsetY
+  ctx.fillStyle = '#000000'
+  rr(ctx, x, y, w, h, r)
+  ctx.fill()
+  ctx.restore()
+}
+
 function drawCountPill(
   ctx: CanvasRenderingContext2D,
   pill: CountPill,
@@ -466,19 +607,32 @@ function drawCountPill(
   y: number,
   w: number,
   accent: RGB,
+  hovered = false,
 ): void {
   const h = COUNT_PILL_H
   const r = h / 2
   ctx.save()
-  /* `0 0 8px rgba(accent, 0.2)`, read off the live `.stash-o-count`. Times
-     R2 because a canvas shadow is in DEVICE pixels: see A CANVAS SHADOW
-     DOES NOT FOLLOW THE TRANSFORM above. */
-  ctx.shadowColor = rgba(accent, 0.2)
-  ctx.shadowBlur = 8 * R2
-  ctx.fillStyle = rgba(accent, 0.12)
+  /* `0 0 8px rgba(accent, 0.2)` at rest and `0 0 14px rgba(accent, 0.38)`
+     hovered, read off the live `.stash-o-count` and its `:hover` rule in
+     08_misc_mid.css, which also takes the fill from 0.12 to 0.22. Times R2
+     because a canvas shadow is in DEVICE pixels (see A CANVAS SHADOW DOES NOT
+     FOLLOW THE TRANSFORM above), and cast off an opaque shape because a canvas
+     shadow also inherits the source's alpha (see the note above this
+     function). */
+  shadowOff(
+    ctx,
+    x,
+    y,
+    w,
+    h,
+    r,
+    rgba(accent, hovered ? 0.38 : 0.2),
+    (hovered ? 14 : 8) * R2,
+    0,
+  )
+  ctx.fillStyle = rgba(accent, hovered ? 0.22 : 0.12)
   rr(ctx, x, y, w, h, r)
   ctx.fill()
-  ctx.shadowBlur = 0
   ctx.strokeStyle = rgba(accent, 0.28)
   ctx.lineWidth = PILL_BORDER
   rr(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r)
@@ -511,10 +665,10 @@ function drawDurationPill(
   const r = h / 2
   ctx.save()
   /* `0 2px 8px rgba(0,0,0,0.35)`, read off the live `.stash-duration-pill`.
-     The offset is in device pixels too, so it takes the same factor. */
-  ctx.shadowColor = 'rgba(0,0,0,0.35)'
-  ctx.shadowBlur = 8 * R2
-  ctx.shadowOffsetY = 2 * R2
+     The offset is in device pixels too, so it takes the same factor, and the
+     shadow is cast off an opaque shape because the fill is `0.4` and a canvas
+     shadow would otherwise be painted at forty per cent. */
+  shadowOff(ctx, x, y, w, h, r, 'rgba(0,0,0,0.35)', 8 * R2, 2 * R2)
   ctx.fillStyle = 'rgba(20,20,24,0.4)'
   rr(ctx, x, y, w, h, r)
   ctx.fill()
@@ -538,9 +692,17 @@ function drawDurationPill(
   track(ctx, rem(PILL_FONT) * DUR_TRACK)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
+  /* `text-shadow: rgba(0,0,0,0.6) 0 1px 2px`, read off the live
+     `.stash-duration-pill`. THIS IS THE SAME DEVICE-PIXEL TRAP as the two
+     box-shadows above and it was missed when they were corrected in round 3:
+     it is on the same R2-scaled context, so it drew at half the radius and
+     half the offset. Its source is the opaque white text, so it needs no
+     opaque pass. Sub-pixel and under white ink on a dark plate, which is why
+     nothing looked wrong; corrected here rather than left as a seventh entry
+     in the follow-up list. */
   ctx.shadowColor = 'rgba(0,0,0,0.6)'
-  ctx.shadowBlur = 2
-  ctx.shadowOffsetY = 1
+  ctx.shadowBlur = 2 * R2
+  ctx.shadowOffsetY = 1 * R2
   ctx.fillStyle = 'rgba(255,255,255,0.92)'
   ctx.fillText(text, x + w / 2, y + h / 2 + 0.5)
   ctx.restore()
@@ -770,7 +932,13 @@ export function bakePlate(
     let x = g.countsRight - total
     for (let i = 0; i < pills.length; i++) {
       const pl = pills[i]
-      if (pl.kind === 'duration') {
+      if (pl.kind === 'o') {
+        /* THE O PILL IS NOT ON THE PLATE. It has a hover state of its own and
+           the plate is a content-keyed texture shared between cards, so it
+           gets its own sprite and two textures, the way the checkbox does.
+           Its slot is still counted here, so the pills after it do not move.
+           `oPillMetrics` is the one place that says where it goes. */
+      } else if (pl.kind === 'duration') {
         drawDurationPill(ctx, pl.text, x, g.countsBottom - DUR_PILL_H, widths[i])
       } else {
         /* `align-items: center` inside a cluster whose height is the tallest
