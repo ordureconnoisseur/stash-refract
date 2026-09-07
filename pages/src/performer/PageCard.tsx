@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { observeDeferred } from "../deferredResize";
 import { stashComponent } from "../plugin-api";
 import type { PerformerData } from "./types";
 
@@ -36,10 +37,7 @@ export const PageCard: React.FC<{ performer: PerformerData }> = ({ performer }) 
             if (w > 0) setWidth((prev) => (prev === w ? prev : w));
         };
         measure();
-        if (typeof ResizeObserver === "undefined") return undefined;
-        const ro = new ResizeObserver(measure);
-        ro.observe(el);
-        return () => ro.disconnect();
+        return observeDeferred(el, measure);
     }, []);
 
     const Card = stashComponent<{ performer: PerformerData; cardWidth?: number }>(

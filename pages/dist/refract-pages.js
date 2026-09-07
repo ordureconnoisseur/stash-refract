@@ -164,6 +164,25 @@
       }
     ) : null);
   };
+  function observeDeferred(el, measure) {
+    if (typeof ResizeObserver === "undefined") return () => void 0;
+    let raf = 0;
+    let alive = true;
+    const ro = new ResizeObserver(() => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        if (!alive) return;
+        measure();
+      });
+    });
+    ro.observe(el);
+    return () => {
+      alive = false;
+      if (raf) window.cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }
   const AliasChips = ({ aliases }) => {
     const [open, setOpen] = useState(false);
     const [clipped, setClipped] = useState(false);
@@ -172,13 +191,11 @@
       const el = listRef.current;
       if (!el) return void 0;
       const measure = () => {
-        setClipped(el.scrollHeight - el.clientHeight > 1);
+        const next = el.scrollHeight - el.clientHeight > 1;
+        setClipped((prev) => prev === next ? prev : next);
       };
       measure();
-      if (typeof ResizeObserver === "undefined") return void 0;
-      const ro = new ResizeObserver(measure);
-      ro.observe(el);
-      return () => ro.disconnect();
+      return observeDeferred(el, measure);
     }, [aliases, open]);
     if (!aliases.length) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-alias" + (open ? " is-open" : "") }, /* @__PURE__ */ R.createElement("div", { className: "refract-pr-alias-list", ref: listRef }, aliases.map((a) => /* @__PURE__ */ R.createElement("span", { className: "refract-pr-alias-chip", key: a }, a))), (clipped || open) && /* @__PURE__ */ R.createElement(
@@ -225,10 +242,7 @@
         if (w > 0) setWidth((prev) => prev === w ? prev : w);
       };
       measure();
-      if (typeof ResizeObserver === "undefined") return void 0;
-      const ro = new ResizeObserver(measure);
-      ro.observe(el);
-      return () => ro.disconnect();
+      return observeDeferred(el, measure);
     }, []);
     const Card = stashComponent(
       "PerformerCard"
@@ -280,10 +294,28 @@
     if (/[?&]default=true(&|$)/i.test(p)) return null;
     return p;
   }
+  function useTruncationTitle(ref, name) {
+    useEffect(() => {
+      const el = ref.current;
+      if (!el) return void 0;
+      const sync = () => {
+        if (el.scrollWidth > el.clientWidth + 1) {
+          el.setAttribute("title", name);
+        } else {
+          el.removeAttribute("title");
+        }
+      };
+      sync();
+      window.addEventListener("resize", sync);
+      return () => window.removeEventListener("resize", sync);
+    }, [ref, name]);
+  }
   const Band = ({ performer, actions, standing, quality, sparse, children }) => {
     const ExternalLinkButtons = stashComponent("ExternalLinkButtons");
     const shot = portraitPath(performer.image_path);
     const aliases = (performer.alias_list || []).filter(Boolean);
+    const nameRef = useRef(null);
+    useTruncationTitle(nameRef, performer.name);
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-band" + (sparse ? " is-sparse" : "") }, /* @__PURE__ */ R.createElement(
       "div",
       {
@@ -296,7 +328,7 @@
       },
       /* @__PURE__ */ R.createElement("div", { className: "refract-pr-blur" }),
       /* @__PURE__ */ R.createElement("div", { className: "refract-pr-veil" })
-    ), /* @__PURE__ */ R.createElement(PageCard, { performer }), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name" }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
+    ), /* @__PURE__ */ R.createElement(PageCard, { performer }), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name", ref: nameRef }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
       FavouriteButton,
       {
         id: performer.id,
@@ -442,13 +474,11 @@
       if (!el) return void 0;
       const measure = () => {
         if (open) return;
-        setClipped(el.scrollHeight - el.clientHeight > 1);
+        const next = el.scrollHeight - el.clientHeight > 1;
+        setClipped((prev) => prev === next ? prev : next);
       };
       measure();
-      if (typeof ResizeObserver === "undefined") return void 0;
-      const ro = new ResizeObserver(measure);
-      ro.observe(el);
-      return () => ro.disconnect();
+      return observeDeferred(el, measure);
     }, [text, open]);
     if (!text) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-details" + (open ? " is-open" : "") }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, "Details"), /* @__PURE__ */ R.createElement("p", { className: "refract-pr-details-body", ref: bodyRef }, text), clipped || open ? /* @__PURE__ */ R.createElement(
@@ -894,6 +924,44 @@
       return this.props.children;
     }
   }
+  const EDIT_SELECTOR = ".detail-header.edit";
+  function inEditMode() {
+    try {
+      return !!document.querySelector(EDIT_SELECTOR);
+    } catch (e) {
+      return false;
+    }
+  }
+  function useReturnFromEdit(active, done) {
+    useEffect(() => {
+      if (!active) return void 0;
+      if (typeof MutationObserver === "undefined") return void 0;
+      let seen = inEditMode();
+      let finished = false;
+      const check = () => {
+        if (finished) return;
+        if (inEditMode()) {
+          seen = true;
+          return;
+        }
+        if (!seen) return;
+        finished = true;
+        observer.disconnect();
+        done();
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["class"]
+      });
+      return () => {
+        finished = true;
+        observer.disconnect();
+      };
+    }, [active, done]);
+  }
   const OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
   function readSetting(key) {
     try {
@@ -977,6 +1045,7 @@
     const takeBack = useCallback(() => setMode("view"), []);
     useEffect(() => setMode("view"), [performer.id]);
     useEffect(() => setMode((m) => m === "stash" ? "view" : m), [tabKey]);
+    useReturnFromEdit(mode === "edit", takeBack);
     const [updatePerformer] = usePerformerUpdate();
     const toggleFavourite = useCallback(() => {
       if (!canUpdatePerformer) return;

@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
+import { observeDeferred } from "../deferredResize";
 
 /*
    Aliases as chips with a budget.
@@ -25,16 +26,22 @@ export const AliasChips: React.FC<{ aliases: string[] }> = ({ aliases }) => {
     useLayoutEffect(() => {
         const el = listRef.current;
         if (!el) return undefined;
+        /* scrollHeight against clientHeight is the honest question: is
+           there a second row inside the one-row window. The functional
+           form is deliberate: React bails out of the re-render when the
+           answer has not changed, so a delivery that says nothing new
+           costs nothing. */
         const measure = () => {
-            /* scrollHeight against clientHeight is the honest question:
-               is there a second row inside the one-row window. */
-            setClipped(el.scrollHeight - el.clientHeight > 1);
+            const next = el.scrollHeight - el.clientHeight > 1;
+            setClipped((prev) => (prev === next ? prev : next));
         };
         measure();
-        if (typeof ResizeObserver === "undefined") return undefined;
-        const ro = new ResizeObserver(measure);
-        ro.observe(el);
-        return () => ro.disconnect();
+        /* The observed box is the box the answer changes, so measuring
+           inside the delivery is what produced the uncaught
+           "ResizeObserver loop completed with undelivered
+           notifications" on every load of a performer whose alias row
+           clips. See deferredResize.ts. */
+        return observeDeferred(el, measure);
     }, [aliases, open]);
 
     if (!aliases.length) return null;

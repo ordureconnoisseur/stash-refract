@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { AliasChips } from "./AliasChips";
 import { FavouriteButton } from "./FavouriteButton";
 import { PageCard } from "./PageCard";
@@ -20,6 +20,42 @@ import type { PerformerData } from "./types";
    without any of them wrapping under each other.
 */
 
+/*
+   The name's last-resort backstop.
+
+   The title row wraps now (pages.css), so the icons leave the line
+   before the name is squeezed and the name only truncates when it is
+   longer than the whole row. That case still exists, and a truncated
+   identifier with no way to read it is the thing the finding was
+   about, so the full name goes on `title` exactly when it is clipped
+   and comes off again when it is not.
+
+   An attribute write, not state: writing an attribute changes no
+   geometry, so the measure cannot feed itself the way the alias row's
+   did. A window resize is the only thing that changes the answer, and
+   that is a plain listener rather than a ResizeObserver for the same
+   reason.
+*/
+function useTruncationTitle(
+    ref: React.MutableRefObject<HTMLSpanElement | null>,
+    name: string
+): void {
+    useEffect(() => {
+        const el = ref.current;
+        if (!el) return undefined;
+        const sync = () => {
+            if (el.scrollWidth > el.clientWidth + 1) {
+                el.setAttribute("title", name);
+            } else {
+                el.removeAttribute("title");
+            }
+        };
+        sync();
+        window.addEventListener("resize", sync);
+        return () => window.removeEventListener("resize", sync);
+    }, [ref, name]);
+}
+
 export const Band: React.FC<{
     performer: PerformerData;
     actions?: React.ReactNode;
@@ -34,6 +70,8 @@ export const Band: React.FC<{
     const ExternalLinkButtons = stashComponent<{ urls?: string[] }>("ExternalLinkButtons");
     const shot = portraitPath(performer.image_path);
     const aliases = (performer.alias_list || []).filter(Boolean);
+    const nameRef = useRef<HTMLSpanElement | null>(null);
+    useTruncationTitle(nameRef, performer.name);
 
     return (
         <div className={"refract-pr-band" + (sparse ? " is-sparse" : "")}>
@@ -57,7 +95,9 @@ export const Band: React.FC<{
 
             <div className="refract-pr-head">
                 <h2 className="refract-pr-title">
-                    <span className="refract-pr-name">{performer.name}</span>
+                    <span className="refract-pr-name" ref={nameRef}>
+                        {performer.name}
+                    </span>
                     {performer.disambiguation ? (
                         <span className="refract-pr-disambiguation">
                             {performer.disambiguation}
