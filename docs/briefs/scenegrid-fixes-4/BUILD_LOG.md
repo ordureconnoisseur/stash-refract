@@ -741,6 +741,19 @@ clicked an O pill.
   approach paths and on three separate instruments (the renderer's own state,
   the preview's index, and pixels), so they are not headless artefacts.
 
+## Cleanup
+
+`refract-zz-sg4-dev` is removed. The theme's deploy directory is byte-identical
+to what this lane started with, with `\r` stripped from both sides:
+`refract.js` `ca92f4134aac`, `grid-scenes/dist/refract-scenegrid.js`
+`d842e3532298`, `grid-scenes/dist/refract-scenegrid.css` `652244776a27`, which
+are the round-4 review's own three fingerprints. Nothing in
+`C:\Users\ethork\.stash\plugins\refract\` was written by this lane, and
+`entity-pages` and `main` were not touched.
+
+`grid-scenes/dist` is reproducible: a fresh `tsc --noEmit` and `vite build` on
+the committed source leave the working tree clean.
+
 ## For the next lane
 
 - **The tier halo is an instrument problem, not just a rendering one.**
