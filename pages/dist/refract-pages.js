@@ -268,6 +268,11 @@
     if (m < 0 || m === 0 && end.getDate() < parseInt(b[2], 10)) age -= 1;
     return age > 0 && age < 130 ? age : null;
   }
+  function weightImperial(kg) {
+    if (!kg) return null;
+    const lbs = Math.round(kg * 2.20462262185);
+    return lbs > 0 ? lbs + " lb" : null;
+  }
   let regionNames;
   function countryName(code) {
     if (!code) return null;
@@ -424,7 +429,14 @@
     push("hair", "Hair colour", plain(performer.hair_color));
     push("eyes", "Eye colour", plain(performer.eye_color));
     if (performer.height_cm) push("height", "Height", performer.height_cm + " cm");
-    if (performer.weight) push("weight", "Weight", performer.weight + " kg");
+    if (performer.weight) {
+      const lbs = weightImperial(performer.weight);
+      push(
+        "weight",
+        "Weight",
+        /* @__PURE__ */ R.createElement(R.Fragment, null, performer.weight + " kg", lbs ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-tail" }, " (" + lbs + ")") : null)
+      );
+    }
     push("measurements", "Measurements", plain(performer.measurements));
     push("fake_tits", "Breast type", plain(performer.fake_tits));
     if ((performer.gender || "").toUpperCase() === "MALE") {
