@@ -610,3 +610,237 @@ that reported 0 would have measured the theme's build.
 
 Shots: `shots/r5-count-light-before.png`,
 `shots/r5-count-light-after.png`.
+
+---
+
+## R6. The confirmation focus fix, and why it is not wired on this panel
+
+Handed to this lane after R1 to R5, from the round-4 studio and performer
+reviews: in an `AlertModal` confirmation the first tab stop is Confirm,
+so Tab then Enter runs the destructive action, and the answer on
+`entity-pages` at `deb2191` is `pages/src/confirmFocus.ts`
+(`useCancelFocus`, which focuses the footer's last button, Cancel, when a
+confirmation opens and retries until it sticks).
+
+The file was copied into `pages-scene/src`, wired to all four of the
+panel's confirmations, and measured. **The measurement says the defect
+does not exist on this surface and that wiring the hook creates it.** So
+the copy is not in the tree, and this section is the evidence.
+
+### The owned scene panel opens no AlertModal
+
+Its four dialogs are Generate, Merge, Submit to Stash-Box and Delete, and
+every one of them is Stash's `ModalComponent`. Read live off the open
+dialog on 103836 at 1600, not from the source: each carries
+`class="fade ModalComponent modal"`, and each footer reads
+
+| dialog | footer, in DOM order |
+|---|---|
+| Generate | help button, `Cancel` (btn-secondary), **`Generate`** (btn-primary) |
+| Submit to Stash-Box | `Cancel` (btn-secondary), **`Submit update`** (btn-primary) |
+| Merge | `Cancel` (btn-secondary), **`Next`** (btn-primary) |
+| Delete | `Cancel` (btn-secondary), **`Delete`** (btn-danger) |
+
+That is `Modal.tsx`'s own order, `leftFooterButtons, footerButtons,
+cancel, accept`, and it is the opposite of `Alert.tsx`'s, which is
+`confirm, cancel`. **The last footer button here is the destructive one**,
+so `useCancelFocus` copied verbatim focuses Delete rather than Cancel. A
+one-line adaptation fixes that (`ModalComponent` is a class Stash puts on
+the modal element, so it is the discriminator), and the adapted hook was
+what the measurements below used.
+
+### The base build, measured with real keys
+
+103836 at 1600, dark, the Delete dialog opened with three real clicks,
+then `PROBE_KEYS` with focus emulation on, reading `window.__swallowedOps`
+after.
+
+| keys | dialogs open after | focus after | mutations |
+|---|---|---|---|
+| none | 1 | the modal `div` (`tabindex="-1"`) | none |
+| `Tab` | 1 | `INPUT.form-check-input` in the body | none |
+| **`Tab`, `Enter`** | **1** | `INPUT.form-check-input` | **none** |
+| `Enter` | 1 | the modal `div` | none |
+| `Escape` | 1 | the modal `div` | none |
+
+**Byte for byte the same with the switch off**, all five rows, including
+the footer order: this is Stash's own component behaving as Stash's own
+page makes it behave. Tab then Enter already does nothing, because the
+first tab stop is a checkbox in the dialog body and the destructive
+button is nowhere near the Enter path.
+
+Two of the review's other expectations do not hold here either, and they
+are Stash's: `Escape` does not close, because `ModalComponent` passes
+`keyboard={false}`, and `Enter` alone does nothing, because focus is on a
+`div`. Changing either would be Refract taking over the behaviour of
+Stash's own dialog, which P4 forbids and which would make the owned panel
+behave differently from Stash's page on the same dialog.
+
+### With the hook wired, measured the same way
+
+| keys | dialogs open after | focus after | route after |
+|---|---|---|---|
+| none | 1 | **`BUTTON.btn-secondary "Cancel"`** | `/scenes/103836` |
+| `Tab` | 1 | **`BUTTON.btn-danger "Delete"`** | `/scenes/103836` |
+| **`Tab`, `Enter`** | **0** | none | **`/`** |
+| `Enter` | **0** | none | `/scenes/103836` |
+| `Escape` | 1 | `BUTTON.btn-secondary "Cancel"` | `/scenes/103836` |
+
+Focus on open is Cancel and Enter alone dismisses, which are the two
+results the brief asked for. The third is the problem: **Tab moves onto
+Delete and Enter activates it**, the dialog closes and the route leaves
+the scene for the home page. On the performer page that does not happen
+because `AlertModal` puts Cancel LAST, so Tab from it leaves the modal and
+Bootstrap's focus trap pulls it back to the dialog `div`. Here Cancel is
+second-to-last, so the same focus move puts the destructive button one
+Tab away instead of taking it off the path.
+
+Nothing was deleted in any of those runs. `findScene(id: 103836)` still
+reads `title "Anal Sharing"` with its file path intact and the library
+still holds 136,275 scenes, checked immediately after; an operation log
+on every `fetch` and every XHR recorded no destroy, merge or update on
+the wire, and the write guard was up throughout. What the keypress
+demonstrably did was activate the dialog's accept and navigate the user
+off the scene.
+
+### The ruling this lane took
+
+The brief's goal is that two reflexive keys cannot run a destructive
+action. On this surface Stash's own dialog order already achieves that,
+and the hook would undo it. So `pages-scene` does not carry a copy: an
+inert module is the 10.3 case, and a wired one is a regression measured
+at the keyboard.
+
+**What the overseer should decide.** The two shapes want one rule, and it
+is not "focus the last footer button". The rule that holds for both is
+*put the keyboard on Cancel only where doing so also takes the accept off
+the Enter path*, which is true when Cancel is the last focusable in the
+dialog and false when it is not. If `confirmFocus.ts` becomes the shared
+module the ledger already asks for, that is the shape it wants, and this
+panel would then take it and be a no-op today rather than carrying a
+per-lane decision. The one-line `ModalComponent` discriminator measured
+here is in this log for whoever writes it.
+
+---
+
+## After all five
+
+Everything below was measured on the final build, with all five fixes in
+and R6's experiment reverted, so nothing here is carried forward from the
+phase that made it. `pages-scene/dist/refract-scene.js` `8416d38c0d2a`,
+`pages-scene/dist/refract-scene.css` `f9981251fa98`. Every run reports
+`patchDropped: 1`.
+
+### R1 still holds with R2 to R5 in
+
+Five Edit round trips on 103836 at 1600, dark, real clicks:
+
+| | trip 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| rating group children | 3 | 3 | 3 | 3 | 3 | 3 |
+| favourite heart | 1 | 1 | 1 | 1 | 1 | 1 |
+| visible strip controls | 9 | 9 | 9 | 9 | 9 | 9 |
+| panels / marquees / hosts | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 | 1/1/1 |
+| chips | 21 | 21 | 21 | 21 | 21 | 21 |
+| nodes under `.scene-tabs` | 473 | 471 | 471 | 471 | 471 | 471 |
+| `document.body` children | 13 | 13 | 13 | 13 | 13 | 13 |
+| uncaught | 2 | 2 | 2 | 2 | 2 | 2 |
+
+And the Merge round trip: at rest 3 children and the heart present,
+during the hand-over **0 nodes in our subtree, 0 painted, 0 of 2,560
+pointer-grid hits** with `.modal.show` 1 and `refract-owned-scene` absent,
+and 3 and present again at 1.5s and 4.5s after Cancel.
+
+### Widths and modes
+
+103836, dark, cold loads:
+
+| width | panel | strip | tab strip | chips | credit bottom | doc overflow | pane overflow | uncaught |
+|---|---|---|---|---|---|---|---|---|
+| 390 | 0, 229.9, 390, 1167.2 | 2, 333.9, 386, 86 | 2, 433.9, 386, 51.6 | 24 | 1369.0 | 0 | 0 | 2 |
+| 600 | 0, 527.8, 600, 930.1 | 2, 631.8, 596, 86 | 2, 731.8, 596, 51.6 | 24 | 1429.8 | 0 | 0 | 2 |
+| 807 | 20, 676.7, 767, 919.6 | 28.5, 785.2, 750, 86 | 28.5, 885.2, 620, 51.6 | 24 | 1549.8 | 0 | 0 | 2 |
+| 968 | 20, 767.3, 928, **827.6** | 28.5, 875.8, 911, 38 | 28.5, 927.8, 620, **51.6** | 24 | 1548.3 | 0 | 0 | 2 |
+| 1440 | 20, 89.8, 385, 890 | 28.5, 198.3, 358, 38 | 28.5, 250.3, 358, 36.4 | 21 | 946.5 | 0 | 0 | 2 |
+| 1600 | 20, 89.8, 385, 890 | 28.5, 198.3, 358, 38 | 28.5, 250.3, 358, 36.4 | 21 | 946.5 | 0 | 0 | 2 |
+
+Light at 390, 968 and 1600 is identical to dark to the tenth. 968 is the
+only row that moved in this round, and R3 is why.
+
+### Hit bands on the final build
+
+| | vertical | horizontal |
+|---|---|---|
+| 968 dark | **47 of 47** | 45 of 47 |
+| 968 light | **47 of 47** | 45 of 47 |
+| 390 dark | 47 of 47 | 45 of 47 |
+| 390 light | 47 of 47 | 45 of 47 |
+
+The two horizontal misses at every one of those are the deliberately
+overlapping avatars.
+
+### The sparse cases
+
+103836 is the only scene this round changed the geometry of. The five
+sparse fixtures read exactly what the round-2 log recorded, at 1600 dark:
+
+| scene | invitation | chips | faces | record | credit slot | pane overflow |
+|---|---|---|---|---|---|---|
+| 17189 (nothing) | **shown** | 0 | 0 | 38.5, 358.1 | absent | 0 |
+| 2149 (a performer only) | absent | 0 | 1 | 38.5, 276.1 | 38.5, 305.2 | 0 |
+| 10050 (a description only) | absent | 0 | 0 | 38.5, 368.9 | absent | 0 |
+| 17783 (1 tag, 1 performer) | absent | 1 | 1 | 38.5, 369.1 | 38.5, 398.2 | 0 |
+| 63572 (4 markers) | absent | 3 | 1 | 38.5, 369.1 | 38.5, 398.2 | 0 |
+
+One panel, one marquee, zero document overflow and two uncaught on all
+five.
+
+### Nothing was written
+
+After the whole matrix, `{ configuration { ui } }` on :9998 holds **52**
+`refract` keys and not one of them is an `own*`, a `webgl*` or a
+`hideSceneMeta`; `refract.lightMode` and `refract.liteMode` both read
+`"0"`, which is what they held before. 103836 reads `title "Anal
+Sharing", rating100 null, o_counter 0, play_count 0, organized false` with
+its file path intact; 17783 reads `rating100 100, o_counter 3,
+play_count 2`; 32880 and 186179 are untouched; the library still holds
+136,275 scenes. The only entity mutation any run fired was R1's guarded
+Save, swallowed with its body recorded, and the only other swallowed
+operations on any run are stash-tv's `ConfigurePlugin` and the theme's own
+`configureUISetting`, both of which the ledger already records.
+
+Both dev plugins were removed at the end of the lane.
+
+## What the overseer should know
+
+1. **`css/07_scene_details.css` is touched by this lane**, once, by R3:
+   the `@media` query around the tab's padding restatement goes from
+   `max-width: 820px` to `max-width: 1199.98px`. It has to deploy with
+   this bundle, or at 968 the active tab's label sits 7px above a 44px
+   plate. It is a widening of an existing block, so deploying it early is
+   harmless.
+2. **A CSS dev plugin must ship the whole tail of the theme's CSS list**,
+   not just the sheet the lane changes. See the note at the top of this
+   log: a lone copy of 07 also beats `12_mobile.css` and the panel
+   measures 0 x 0 at 390. This belongs in the lane template.
+3. **`pre-stale-count.js`** is the pattern for measuring a REMOVED
+   declaration: strip the property from the theme's own rule in
+   `document.styleSheets` rather than adding a competing one, and have
+   the run report how many it stripped. R5 could not have been measured
+   without it.
+4. **The standby stage is now in two shapes and wants one module.** The
+   performer page's stage is a `display: contents` wrapper; this one is
+   the panel's own root, inserted beside a marker, because
+   `.row:has(> .scene-tabs)` selects it by position. When the module is
+   unified, the stage element and how it is inserted are the parameters.
+   The ledger row is updated.
+5. **The confirmation focus fix is not wired here and R6 says why**, with
+   the keyboard measurements on both builds. The rule the two shapes
+   share is not "focus the last footer button"; it is "focus Cancel only
+   where that also takes the accept off the Enter path". That is a ruling
+   for whoever writes the shared module.
+6. **The bottom dock still has no bottom inset at 600 and 807**, which is
+   the review's own pre-existing finding. At 600 it covers the credit
+   disclosure outright: the control reads a 0.00 band on both axes, and
+   it reads 0.00 on the branch base in the same window, so it is not this
+   round's. It is what keeps 600 at 46 of 47 vertical.
