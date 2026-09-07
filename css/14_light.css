@@ -1544,3 +1544,39 @@ body.stash-liquid-glass.refract-light.refract-light
 body.stash-liquid-glass.refract-light.refract-light :is(a, button, .btn).btn-primary[class*="filled"] {
     color: inherit !important;
 }
+
+/* ═══════ 25. Stash's own edit form, in light ═══════════════════════
+   Two inks in `08_misc_mid.css`'s `.details-edit` block never had a light
+   arm, and the block is shared by every entity's edit form: the performer
+   page, the studio, tag and group pages, and a scene's Edit tab. Section
+   24 above already carries the row's primary and danger buttons, because
+   it names them without a surface; the two below are the ones it does not
+   reach.
+
+   Secondary on hover. `08_misc_mid.css:1363` sets `color: #fff` at
+   (0,6,1), which on a near-white panel is white on white: measured from
+   rendered pixels on 257's open edit form at 1600 in light, the "Set
+   image..." button's own box has a modal pixel of rgb(255,255,255) and the
+   ink composites to rgb(255,255,255), 1.00:1. `--text` is 6.5's hover step
+   and the value the resting arm already carries, and it is what
+   studio-fixes-3 gave the one button it was allowed to scope. This is the
+   same fix at the block that owns every other one.
+
+   Success at rest. Save is `.btn-success`, which section 24 does not name
+   and 14_light did not carry at all, so the dark ink #4ade80 (a fill shade)
+   went straight into light on a green tint over white. The value below is
+   #22c55e mixed 55 per cent into black, which is the recipe --accent-ink
+   and --danger-ink already use for accent and danger AS TEXT; it is baked
+   as a literal first because `color-mix` in a value is dropped before
+   Chrome 111, exactly as the light danger rule for the performer band does
+   it. Only the enabled button: a disabled control is exempt from the
+   reading floor and painting it this ink would make it look live. */
+body.stash-liquid-glass.refract-light .details-edit .btn.btn-secondary:hover:not(:disabled) {
+    color: var(--text) !important;
+}
+body.stash-liquid-glass.refract-light .details-edit .btn.btn-success:not(:disabled),
+body.stash-liquid-glass.refract-light .details-edit .btn.btn-success:not(:disabled):hover,
+body.stash-liquid-glass.refract-light .details-edit .btn.btn-success:not(:disabled):focus {
+    color: #136c34 !important;
+    color: color-mix(in srgb, #22c55e 55%, #000) !important;
+}

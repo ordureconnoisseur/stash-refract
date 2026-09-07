@@ -8028,7 +8028,26 @@ body.stash-liquid-glass #performer-page .refract-ph .quality-group .star-rating-
    their own. Same anatomy as its peers, and no pretending to fit a line
    it cannot fit. */
 
-body.stash-liquid-glass #performer-page .refract-ph .quality-group .hon-battle-rank-badge {
+/* Ascension's rank pill sits inside the rating row and reads "Unranked" on
+   a performer with no rank. Both of Refract's performer bands state the
+   rank once, in words, in the record above, and both stay deliberately
+   silent about an unranked performer, so a pill announcing it eight pixels
+   from the stars is the same fact drawn twice on the ranked and a
+   contradiction on the rest. .refract-ph is the patched band and
+   .refract-pr is the owned one; the rule was written for the first and the
+   second inherited none of it.
+
+   The two arms are not the same shape and the difference is load bearing.
+   On the patched page `#performer-page` is an ancestor of `.refract-ph`; on
+   the owned page the SAME element carries both, `div#performer-page`
+   `.refract-pr`, so a descendant combinator between them matches nothing.
+   Measured, not read: with the descendant form the badge still computed
+   `display: flex` while the rule was present in the CSSOM, and
+   `element.matches()` on that selector returned false with `closest()`
+   returning an element for each of `#performer-page`, `.refract-pr` and
+   `.quality-group`. Both arms are (1,4,1), so this adds no weight. */
+body.stash-liquid-glass #performer-page .refract-ph .quality-group .hon-battle-rank-badge,
+body.stash-liquid-glass #performer-page.refract-pr .quality-group .hon-battle-rank-badge {
     display: none !important;
 }
 
