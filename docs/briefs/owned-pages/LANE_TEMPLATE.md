@@ -105,7 +105,13 @@ compose from those two doors and write down which you used.
   stood-down copy's numbers. And the CSS dev plugin can only win a
   tie; it cannot show a REMOVED declaration going away, so a fix that
   deletes a rule must be measured with the theme's copy of that rule
-  neutralised (or after the overseer deploys). Remove both dev plugins
+  neutralised (or after the overseer deploys): strip the property from the
+  theme's own rule in `document.styleSheets`, never add a competing rule.
+  The CSS dev plugin must ship the WHOLE tail of the theme's stylesheet
+  list from your sheet onward (a lone `07_scene_details.css` also beats
+  `12_mobile.css` and the panel measures 0 x 0 at 390), and its id must
+  sort before every other lane's CSS dev plugin or theirs loads last and
+  puts the theme's value back. Remove both dev plugins
   when you finish. The performer-fixes and scene-fixes build logs have
   the recipe. A newly created dev plugin folder is invisible until
   `mutation { reloadPlugins }` runs; a first run that reads as a stand-down
