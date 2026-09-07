@@ -101,6 +101,30 @@
     .refract-tr-scope-seg {
         min-height: 44px;
     }
+
+    /* The two controls this list missed, both of them under the floor
+       for the same reason: the theme's own floor is keyed to
+       `.detail-header:has(.tag-head) .btn`, and an owned band is neither
+       a `.detail-header` nor carries `.tag-head`, so every control this
+       sheet does not name by hand is left at its desktop size. Measured
+       at 390 with the switch off and on: Custom Fields 44 tall against
+       33.5, and the reveals, which have no counterpart on the theme's
+       page at all, at 20.4.
+
+       A reveal is a control by 6.7's own test, because it changes what is
+       on screen. The three on this band ("More" / "Less", "Show all 6
+       aliases", "Show all 34 sub-tags") are the only text-only controls
+       here and were the smallest targets in it. They are text with no
+       plate, so the box grows and the ink stays centred in it;
+       `display: inline-flex` in tag.css is what centres it. */
+    #tag-page .refract-tr-extension .custom-fields .btn {
+        min-height: 44px;
+        min-width: 44px;
+    }
+
+    .refract-tr-reveal {
+        min-height: 44px;
+    }
 }
 
 /* Only now does a column beside the text stop fitting. The identity

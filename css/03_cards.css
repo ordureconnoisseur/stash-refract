@@ -2441,13 +2441,21 @@ body.stash-liquid-glass #group-page .scene-card .card-section {
 
    The reserve on the title is the pill's own width plus a gap, measured
    against "Scene #128", the longest string this library's biggest group
-   can produce. */
+   can produce. ONE reserve, on the h5, and the reason it is stated this
+   loudly is that it shipped as two: the rule below used to name
+   `.card-section-title` and `.card-section-title .TruncatedText`
+   together, and `.TruncatedText` is the h5's only child, so the 84px
+   came off the h5's content box and then off the box inside it.
+   Measured on all 18 cards of the fixture's group 1: the h5 is 277.6
+   wide, the inner box 193.6 and its own content width 109.6, against a
+   number pill that needs 59.7 to 63. Three of the 18 titles clamped to
+   two lines that did not need to. The inner element inherits the box
+   the h5 gives it and must not take a second bite out of it. */
 body.stash-liquid-glass.refract-minimal-cards #group-page .scene-card .card-section {
     padding-bottom: 0.5rem !important;
 }
 
-body.stash-liquid-glass.refract-minimal-cards #group-page .scene-card .card-section-title,
-body.stash-liquid-glass.refract-minimal-cards #group-page .scene-card .card-section-title .TruncatedText {
+body.stash-liquid-glass.refract-minimal-cards #group-page .scene-card .card-section-title {
     padding-right: 6rem !important;
 }
 

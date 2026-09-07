@@ -1216,24 +1216,26 @@ body.stash-liquid-glass .filter-tags .tag-item .btn:hover {
    Detail-page tag / entity pills  (.tag-item.badge.badge-secondary)
    ─────────────────────────────────────────────────────────────────── */
 
-/* `:not(.refract-tr *)` keeps the owned tag page's band out of this
-   block, and `:not(.refract-sr-band *)` the owned studio page's. Every
+/* The `:not()` keeps BOTH owned bands out of this block. Every
    declaration here is !important, so nothing downstream could reach
-   those chips: they measured 0.22em/0.7em padding and a 1.4
-   line-height against the chip recipe's 0 10px and 1, with the fill
-   coming from 08's blanket badge rule on top. They join the recipe in
+   those chips: on the tag band they measured 0.22em/0.7em padding and a
+   1.4 line-height against the chip recipe's 0 10px and 1, with the fill
+   coming from 08's blanket badge rule on top, and the group band read
+   the same way one release later. They join the recipe in
    10_pills_badges instead, which is where a chip's box belongs.
 
-   The studio band was in exactly the position the tag band had been,
-   and it took a develop fixture to see, because no studio in the
-   author's own library carries a tag. Measured on that fixture: the
-   band's own alias chips 24px on `rgba(255,255,255,0.05)` with 0 10px
-   padding, and its tag chips 26.6px on `rgba(255,255,255,0.08)` with
-   2.464px 7.84px, 293px apart in one band, two attempts at the same
-   object (6.7). The owned GROUP band is still in that position and is
-   still on the ledger. */
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):not(.refract-sr-band *),
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):not(.refract-sr-band *) {
+   The two selectors live in ONE `:not()` rather than in two chained
+   ones, and that is arithmetic rather than taste. A second `:not()`
+   contributes its own argument's weight, which would have taken this
+   block from (0,4,0) to (0,5,0) and put it above 08's blanket badge fill
+   inside the !important layer, changing the ground of every
+   detail-page tag pill on every page as a side effect of excluding one
+   band. A selector list inside one `:not()` takes the weight of its most
+   specific argument and nothing more. The owned studio band joined the
+   list the same release (its tag chips measured 26.6px on 0.08 beside
+   its own 24px alias chips on a develop fixture). */
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *),
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *) {
     display: inline-flex !important;
     align-items: center !important;
     background: var(--glass-bg) !important;
@@ -1247,19 +1249,19 @@ body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):not(.refrac
     text-decoration: none !important;
     transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):not(.refract-sr-band *) a,
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):not(.refract-sr-band *) a {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *) a,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *) a {
     color: inherit !important;
     text-decoration: none !important;
 }
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):not(.refract-sr-band *):hover,
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):not(.refract-sr-band *):hover {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *):hover,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *):hover {
     background: var(--glass-bg-strong) !important;
     border-color: var(--accent-glow) !important;
     color: var(--accent-bright) !important;
 }
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):not(.refract-sr-band *):hover a,
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):not(.refract-sr-band *):hover a {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *):hover a,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *):hover a {
     color: var(--accent-bright) !important;
 }
 

@@ -16,6 +16,23 @@
    group with both covers, eighteen scenes and a full record.
 */
 
+/* -- One local surface ------------------------------------------- */
+
+/* The veil, per mode. `--bg-0` has no rgb form to build a film from, and
+   the veil is a deliberate film over a photograph rather than a mode
+   ground (3.1 rule 4), so it is restated per mode rather than retinted.
+   Same shape and the same two values as `--refract-tr-veil-rgb` in
+   pages-tag, `--refract-sr-veil-rgb` in pages-studio and
+   `--refract-eh-veil` in 18_entity_pages, so all four bands are one
+   band. See `.refract-gr-veil` below for what this replaced. */
+body.stash-liquid-glass {
+    --refract-gr-veil-rgb: 10, 10, 10;
+}
+
+body.stash-liquid-glass.refract-light {
+    --refract-gr-veil-rgb: 255, 255, 255;
+}
+
 /* -- The page ---------------------------------------------------- */
 
 /* The route's content edge is 27px from the viewport: the page gutter's
@@ -118,14 +135,27 @@
    cover, and a pale sleeve puts them under the floor without it. Same
    stops as the performer band and the entity band, so the three read as
    one surface. */
+/* THE VEIL IS A TOKEN NOW, and that is a drift fix rather than a
+   visual change. A film over a picture is not a mode ground (3.1 rule
+   4), so it cannot be retinted and has to be stated per mode; four
+   surfaces in this theme state exactly the same three stops and three of
+   them do it through one per-mode rgb variable (`--refract-eh-veil` in
+   18_entity_pages, `--refract-sr-veil-rgb` in pages-studio,
+   `--refract-tr-veil-rgb` in pages-tag). This band was the fourth and
+   wrote its two lower stops as literals and then restated the whole
+   gradient again in a light-mode block in responsive.css: the same
+   decision written twice in two forms, which is what a ledger row is
+   for. Same shape as its three siblings now, and the light block is
+   gone. Values unchanged: 10,10,10 dark and 255,255,255 light are what
+   `--bg-0` already resolved to at the 1% stop in each mode. */
 .refract-gr-veil {
     position: absolute;
     inset: 0;
     background: linear-gradient(
         0deg,
-        var(--bg-0) 1%,
-        rgba(10, 10, 10, 0.82) 46%,
-        rgba(10, 10, 10, 0.62) 100%
+        rgba(var(--refract-gr-veil-rgb), 1) 1%,
+        rgba(var(--refract-gr-veil-rgb), 0.82) 46%,
+        rgba(var(--refract-gr-veil-rgb), 0.62) 100%
     );
 }
 
@@ -253,7 +283,17 @@
     cursor: pointer;
 }
 
-.refract-gr-sleeve-flip:hover {
+/* THE PAGE ID IS THE POINT OF THIS SELECTOR. Joining the chip-control
+   recipe gave the flip its resting material from
+   `body.stash-liquid-glass :is(..., .refract-gr-sleeve-flip)`, which is
+   (0,2,1); a bare `.refract-gr-sleeve-flip:hover` is (0,2,0) and loses
+   on weight whatever the source order, so this rule shipped correct and
+   did nothing. Measured with a real pointer move: the control matched
+   `:hover` and its background, border, colour and shadow were all
+   unchanged. `#group-page` takes it to (1,2,0) and it wins without an
+   `!important`, which is the same arithmetic the tag band's reduced-motion
+   rule needed one release earlier. */
+#group-page .refract-gr-sleeve-flip:hover {
     background: rgba(var(--accent-rgb), 0.2);
     border-color: var(--accent-glow);
 }
@@ -385,12 +425,25 @@
 }
 
 /* The house focus ring (DESIGN_SYSTEM 6.6), on everything this page
-   draws that takes focus. */
+   draws that takes focus.
+
+   The flip is named again below at the page id for the reason its hover
+   rule is: the chip-control recipe sets `box-shadow: none` and its own
+   `border-color` at (0,2,1), so both halves of the ring lost here and
+   the focused flip showed only the theme's global outline where Edit and
+   Delete beside it showed the outline, the 2px shadow ring and a
+   brightened rim. */
 .refract-gr-sleeve-flip:focus-visible,
 .refract-gr-more:focus-visible,
 .refract-gr-action-row .btn:focus-visible,
 .refract-gr-name-icons .btn:focus-visible,
 .refract-gr-link:focus-visible {
+    outline: none;
+    border-color: var(--accent-glow);
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+
+#group-page .refract-gr-sleeve-flip:focus-visible {
     outline: none;
     border-color: var(--accent-glow);
     box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
@@ -689,6 +742,8 @@
 /* The way past the budget. A text control, not a button dressed as a
    peer of Edit and Delete: it reveals, it does not act (6.5). */
 .refract-gr-more {
+    display: inline-flex;
+    align-items: center;
     margin-top: var(--gap-2xs);
     padding: 0.15rem 6px;
     font-size: var(--fs-sm);
@@ -701,8 +756,14 @@
     cursor: pointer;
 }
 
+/* The tag page's `.refract-tr-reveal` carries the whole argument. In
+   short: `--accent-bright` and `--accent-ink` are the same colour in
+   dark mode, so this hover changed nothing but the underline, and in
+   light mode it took a readable control under the contrast floor. The
+   ink stays `--accent-ink` and the house glaze arrives underneath. */
 .refract-gr-more:hover {
-    color: var(--accent-bright);
+    background: var(--accent-tint);
+    color: var(--accent-ink);
     text-decoration: underline;
 }
 
