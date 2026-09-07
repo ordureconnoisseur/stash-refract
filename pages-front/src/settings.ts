@@ -85,10 +85,17 @@ export function pageUnsupportedReason(cfg: FrontConfig): string | null {
   return null
 }
 
+/* A row whose children have not arrived yet has no kind, so this is the page
+   still resolving rather than an answer about the row. Exported because the
+   log has to tell the two apart and the string is produced here: one reader
+   owns one question (6.1), and a log that matched on the words would go quiet
+   the day the words changed. */
+export const REASON_KIND_UNKNOWN = 'row type not drawn yet'
+
 export function rowUnsupportedReason(cfg: FrontConfig, kind: RowKind | null): string | null {
   const page = pageUnsupportedReason(cfg)
   if (page) return page
-  if (kind === null) return 'row type not drawn yet'
+  if (kind === null) return REASON_KIND_UNKNOWN
   if (kind === 'performer' && !cfg.playingCard) return 'classic performer card layout'
   if (kind === 'scene' && !cfg.refractSceneCard) return 'classic scene card style'
   return null
