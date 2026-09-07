@@ -537,7 +537,7 @@ with.
 
 ## N6. Each disclosure is named for what it opens
 
-`PLACEHOLDER_N6`
+`8f8a978`
 
 Round 1 asked for one vocabulary and one vocabulary is right, but the
 words it replaced ("Read more", "Show cards") were doing a second job as
@@ -582,3 +582,37 @@ and 38.8 x 44 at 390 exactly as before, the panel is `20, 89.8, 385, 890`
 at 1600 and the fold still holds 21 chips and "3 more", with zero
 document overflow, zero pane overflow and the same two pre-existing
 uncaught errors.
+
+---
+
+## N7. The studio eyebrow's ink lands on the house value
+
+`PLACEHOLDER_N7`
+
+Below 820 the eyebrow grows from a 14.7px box to a 44.7px one for the
+touch floor, with a negative margin cancelling each padding so the ink
+does not move. The ink therefore sits at `(padding-top - padding-bottom)
+/ 2` from the box centre, plus the -0.85 this element measures at desktop
+where it has no padding at all. 18 over 12 put it at +2.15 against the
++0.50 that 6.7 names as this panel's house value.
+
+16.35 over 13.65 is the same 30px of growth, split to land the ink on
++0.50 instead, so the box, the touch floor and the upward weighting are
+all unchanged and only the ink moves.
+
+103836, the eyebrow reading "Tushy":
+
+| width | box | text range | delta before | delta after |
+|---|---|---|---|---|
+| 390 | 44.1 x 44.7 | 37.9 x 13 | **+2.15** | **+0.50** |
+| 600 | 44.1 x 44.7 | 37.9 x 13 | **+2.15** | **+0.50** |
+| 1600 (control) | 37.9 x 14.7 | 37.9 x 13 | -0.85 | -0.85 |
+
+From the rendered pixels at 390, scanning the ink rows against the box
+rather than against a plate, since this element paints none: the ink
+stays on rows 246 to 253 and the box moves down 1.6px under it, so the
+ink centre against the box centre goes from **+1.75 to +0.15**.
+
+The touch floor is untouched: 47 of 47 controls still clear the vertical
+band at 390 and 600, and the eyebrow's own horizontal band is unchanged
+at 44.5.

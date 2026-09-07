@@ -700,16 +700,26 @@ body.stash-liquid-glass:not(.refract-light) .refract-sp .refract-sp-more:hover {
 @media (max-width: 820px) {
     /* ---- 1. Grow the box, give the growth back ---- */
 
-    /* 14.7 measured. The growth is weighted upward, 18 above and 12
-       below, because what is above the eyebrow is the panel's own top
-       inset and what is below it is the title, which is a later sibling
-       and therefore wins the overlap: symmetric 15s measured 43.5,
-       because the lower 1.2px belonged to the title. */
+    /* 14.7 measured. The growth is weighted upward, because what is
+       above the eyebrow is the panel's own top inset and what is below
+       it is the title, which is a later sibling and therefore wins the
+       overlap: symmetric 15s measured a 43.5 band, the lower 1.2px
+       belonging to the title.
+
+       How FAR upward is set by the ink, not by the box. With a
+       negative margin cancelling each padding the ink does not move, so
+       the ink sits at `(padding-top - padding-bottom) / 2` from the box
+       centre, plus the -0.85 this element measures at desktop where it
+       has no padding at all. 18 over 12 put it at +2.15 against the
+       +0.50 that 6.7 names as this panel's house value and that every
+       correctly-set chip in it lands on. 16.35 over 13.65 is the same
+       30px of growth split to land the ink on +0.50 instead, so the box
+       and the touch floor are unchanged and only the ink moves. */
     .refract-sp .refract-sp-studio {
-        margin-bottom: -12px;
-        margin-top: -18px;
-        padding-bottom: 12px;
-        padding-top: 18px;
+        margin-bottom: -13.65px;
+        margin-top: -16.35px;
+        padding-bottom: 13.65px;
+        padding-top: 16.35px;
     }
 
     /* ---- 2. Keep the box, overlay the target ---- */
