@@ -285,8 +285,12 @@ export function walk(
     v.rule?.(y)
     y += RULE_H
     y += f.hrMarginY
+    /* The row wraps, so its height is a function of the box it is in and
+       not a constant. Measured against the DOM at 390, where a studio card
+       carrying an O counter puts it on a second line and grows by 31. */
+    const lines = chipLines(ctx, d.chips, Math.max(1, cardW - inner * 2)).length
     v.chips?.(y)
-    y += POPS_H
+    y += chipsHeight(lines)
     y += f.popsMarginBottom
   }
 
@@ -834,6 +838,50 @@ export function chipsWidth(ctx: CanvasRenderingContext2D, chips: Chip[]): number
   return total + POPS_GAP() * (chips.length - 1)
 }
 
+/* THE COUNT ROW IS A WRAPPING FLEX LINE, and at 390 it wraps.
+
+   `.card-popovers` is `display: flex; flex-wrap: wrap; justify-content:
+   center; gap: 0.5rem`, and a phone card is 171.11 wide with a 129.11 inner
+   box. A studio card carrying a scene count, a performer count and an O
+   counter needs 144.55 of it, so Stash puts the two plain chips on one line
+   and the O counter on a second, and the card grows by a line and a gap.
+   This bundle laid every chip on one line whatever the box, which was
+   invisible while the O counter was drawn 65px too narrow (79.29 fits) and
+   is a row running 15px past the card's right edge once it is drawn at its
+   real 88.55.
+
+   Greedy, and nothing shrinks: measured on the live card at both widths, the
+   stripped chip is 88.55 at 1440 and 88.55 at 390, so Chrome is not
+   shrinking these items and neither does this. */
+export function chipLines(
+  ctx: CanvasRenderingContext2D,
+  chips: Chip[],
+  boxW: number,
+): Chip[][] {
+  if (chips.length === 0) return []
+  const gap = POPS_GAP()
+  const out: Chip[][] = []
+  let line: Chip[] = []
+  let used = 0
+  for (const chip of chips) {
+    const w = chipWidth(ctx, chip)
+    if (line.length > 0 && used + gap + w > boxW) {
+      out.push(line)
+      line = []
+      used = 0
+    }
+    used += (line.length > 0 ? gap : 0) + w
+    line.push(chip)
+  }
+  if (line.length > 0) out.push(line)
+  return out
+}
+
+/** The height a wrapped count row takes, gaps included. */
+export function chipsHeight(lines: number): number {
+  return lines < 1 ? 0 : lines * POPS_H + (lines - 1) * POPS_GAP()
+}
+
 /* Where each drawn chip lands inside the card, for the DOM hit layer that
    gives the row back its links and its labels. Computed from the SAME walk
    and the SAME widths the baker draws with (6.1: one reader owns the
@@ -872,13 +920,15 @@ export function chipHits(
     cardSlack(kind, d, cardW, cardH, headerH),
   )
   if (top < 0) return []
-  const total = chipsWidth(ctx, d.chips)
-  let x = inner + Math.max(0, (boxW - total) / 2)
   const out: ChipHit[] = []
-  for (const chip of d.chips) {
-    const w = chipWidth(ctx, chip)
-    out.push({ chip, x, y: top, w, h: POPS_H })
-    x += w + POPS_GAP()
+  for (const [row, line] of chipLines(ctx, d.chips, boxW).entries()) {
+    const y = top + row * (POPS_H + POPS_GAP())
+    let x = inner + Math.max(0, (boxW - chipsWidth(ctx, line)) / 2)
+    for (const chip of line) {
+      const w = chipWidth(ctx, chip)
+      out.push({ chip, x, y, w, h: POPS_H })
+      x += w + POPS_GAP()
+    }
   }
   return out
 }
@@ -892,6 +942,19 @@ function drawChips(
   theme: Theme,
 ): void {
   if (chips.length === 0) return
+  for (const [row, line] of chipLines(ctx, chips, boxW).entries()) {
+    drawChipLine(ctx, line, left, top + row * (POPS_H + POPS_GAP()), boxW, theme)
+  }
+}
+
+function drawChipLine(
+  ctx: CanvasRenderingContext2D,
+  chips: Chip[],
+  left: number,
+  top: number,
+  boxW: number,
+  theme: Theme,
+): void {
   const total = chipsWidth(ctx, chips)
   let x = left + Math.max(0, (boxW - total) / 2)
   const midY = top + POPS_H / 2
