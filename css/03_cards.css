@@ -2184,9 +2184,6 @@ body.stash-liquid-glass .stash-perf-ocount:hover {
 body.stash-liquid-glass.refract-sc-hide-rating.refract-sc-hide-rating .scene-card .rating-banner {
     display: none !important;
 }
-body.stash-liquid-glass.refract-pc-hide-rating.refract-pc-hide-rating .performer-card .rating-banner {
-    display: none !important;
-}
 /* Both forms of the studio, because "hide studio" is about the STUDIO, not
    about the logo. Gating the logo alone left the text form showing on looks
    that hide the studio (Poster), which also meant the customiser offered no

@@ -1002,15 +1002,19 @@ body.stash-liquid-glass nav.top-nav .navbar-buttons > .st-light-toggle-nav:hover
     color: var(--accent-bright) !important;
 }
 
-/* Right-align Refract's per-setting controls within their .setting
-   rows - matches the accent-swatches alignment so each control sits
-   next to its heading instead of dropping to a new line. */
-body.stash-liquid-glass .setting#plugin-refract-view-minimiser > .refract-setting-control,
-body.stash-liquid-glass .setting#plugin-refract-custom-logo > .refract-setting-control,
-body.stash-liquid-glass .setting#plugin-refract-studio-banner > .refract-setting-control,
-body.stash-liquid-glass .setting#plugin-refract-perf-card-hover > .refract-setting-control,
-body.stash-liquid-glass .setting#plugin-refract-perf-card-style > .refract-setting-control,
-body.stash-liquid-glass .setting#plugin-refract-flourish > .refract-setting-control {
+/* Right-align Refract's per-setting controls within their .setting rows -
+   matches the accent-swatches alignment so each control sits next to its
+   heading instead of dropping to a new line.
+
+   This was a list of six ids. Three of them (perf-card-hover,
+   perf-card-style, flourish) stopped being .setting rows when they moved
+   into the customiser, and thirteen rows that DO exist, including all nine
+   previews, were never in it - so fourteen of the sixteen switches were
+   right-aligned by the inherited text-align on the cell rather than by any
+   rule here, and nothing said so. One rule for every control cell the row
+   helper builds: the helper is what mints them, so the class is the honest
+   selector and no id has to be added to a list again. */
+body.stash-liquid-glass #refract-settings-section .setting > .refract-setting-control {
     display: flex !important;
     justify-content: flex-end !important;
     align-items: center !important;
@@ -1191,9 +1195,16 @@ body.stash-liquid-glass .refract-previews-box .refract-preview-band:first-child 
 /* A row whose switch cannot act on this server. Quietened rather than
    hidden: the feature exists and will arrive, and 6.22.2 says absent is
    permanent and says so, which this is not. The switch itself keeps the
-   theme's own recipe and takes Bootstrap's disabled cursor. */
-body.stash-liquid-glass #refract-settings-section .setting.refract-setting-inert > div:first-child h3,
-body.stash-liquid-glass #refract-settings-section .setting.refract-setting-inert > div:first-child .sub-heading {
+   theme's own recipe and takes Bootstrap's disabled cursor.
+
+   The heading and the switch carry the quietening; the help does NOT. This
+   0.62 used to reach the sub-heading as well, where it multiplied into ink
+   already at 0.55 (dark) and 0.65 (light) alpha and took the help to 3.10:1
+   and 2.87:1, under 3.9's 4.5:1 reading floor. The row that is quietened is
+   still the row that has to explain itself, and on these two rows the help
+   is the whole explanation of why the control will not move. The heading
+   survives the multiplier because it starts at 0.92 and 0.88. */
+body.stash-liquid-glass #refract-settings-section .setting.refract-setting-inert > div:first-child h3 {
     opacity: 0.62;
 }
 body.stash-liquid-glass #refract-settings-section .setting.refract-setting-inert .custom-control-label {
@@ -1208,12 +1219,12 @@ body.stash-liquid-glass #refract-settings-section .setting.refract-setting-inert
    character paragraph, which is where the one thing a user needs before
    touching the control should never be. Stacked under the switch so it
    reads as that switch's own note, and right-aligned with it. */
-body.stash-liquid-glass #refract-settings-section .refract-setting-control-why {
-    display: flex;
+/* align-items carries !important because the cell rule above does: the two
+   selectors are the same weight, and a plain declaration cannot answer one
+   that is not. */
+body.stash-liquid-glass #refract-settings-section .setting > .refract-setting-control-why {
     flex-direction: column;
-    align-items: flex-end;
-    flex-shrink: 0;
-    margin-left: auto;
+    align-items: flex-end !important;
     gap: 0.1rem;
 }
 body.stash-liquid-glass #refract-settings-section .refract-setting-why {

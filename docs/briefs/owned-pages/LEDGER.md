@@ -57,8 +57,6 @@ when closed, not struck through.
   is the same question as the alias chip's weight, which review2-studio
   asked be settled once across the owned pages rather than per band.
   Neither is a defect on its own surface.
-- **Retired `refract.pcHideRating` key** still read in refract.js; remove
-  in 1.25.1 with its settings row.
 - **Performer page card shows four dashes** when every stat is empty;
   should show nothing or a single line.
 - **Rig additions from the reviewers** (PROBE_HOVER, PROBE_MEDIA,
@@ -90,6 +88,39 @@ when closed, not struck through.
   not installed here**; it is, and renders on every DOM card. Correct the
   log's environment section.
 
+## Inherited from Stash
+
+Drift Refract did not introduce and does not currently own, kept here because
+a reviewer finds it on a Refract surface and needs to know it was seen. These
+rows are drafted for DESIGN_SYSTEM section 9, which is the drift ledger
+proper; that file belongs to the foundations lane, so the row waits here for
+it rather than being written into someone else's file.
+
+- **The settings switch's touch target is 42 to 43 by 25 to 26** (2026-09-07).
+  Hit-tested with `elementFromPoint` at every pixel around the control, on a
+  live row and an inert one, at 1440 and at 390, before and after
+  settings-fixes-2's alignment change: 43 x 25, 43 x 26, 42 x 26 and 42 x 25
+  across the twelve readings, the 1px spread being subpixel rounding of a
+  2.95rem by 1.72rem track. The 44px floor is missed on the short axis at
+  every one of them. This is Bootstrap's `custom-switch` as Stash ships it, shared with
+  every Stash setting on the page, and the `::before` that paints the track
+  is what receives the click (the input is `position: absolute; opacity: 0;
+  z-index: -1` and is never hit). Growing it is a change to every switch in
+  Stash's own settings, not to Refract's rows, which is why round 1 ruled it
+  a ledger row rather than a lane's backlog. Raised by the review-settings
+  round 1 review, re-measured by review2-settings (N6), filed by
+  settings-fixes-2. Revisit when the switch recipe in `08_misc_mid.css` is
+  next opened. Rule 6.11.
+- **The Previews drawer's 2 per cent white fill is inert in light mode**
+  (2026-09-07). `.refract-suggestion-box { background: rgba(255,255,255,0.02) }`
+  measures the same value in both modes, so in light the drawer is delineated
+  by its border alone (the border is `var(--glass-border)` and does flip, so
+  the drawer is still legible as a drawer). This is one instance of section
+  9's "Light fill overrides" row, which says the 26 hand-rolled light fills
+  retire surface by surface in measured windows; the two new drawers are now
+  two of those surfaces. Raised by review2-settings, filed by
+  settings-fixes-2. Rule 3.2.
+
 ## Environment notes (not Refract's, so a reviewer does not re-find them)
 
 - **`stashUserscriptLibrary7dJx1qPFork` throws twice on every scene route**
@@ -102,4 +133,17 @@ when closed, not struck through.
 - **`stash-tv` writes `ConfigurePlugin` app-state on every page load**; the
   write guard swallows it, which is the "swallowed: 1" every smoke run
   reports.
+- **Six lanes' dev plugins are live on this Stash** and load beside the theme
+  on every probe run: `refract-studio-dev`, `aaa-refract-studio-dev-css`,
+  `refract-scenefix2-dev`, `refract-zz-ff2-dev`, `refract-perffix2-dev`,
+  `refract-gridfix3-dev`. None of their stylesheets matches
+  `#refract-settings-section`, checked by grep, so the settings panel is
+  measurable with them present. One of them is NOT inert:
+  `refract-studio-dev/dev-seed.js` sets `refract.ownStudioPage = "1"` when the
+  key is unset, so every browser that loads this Stash has the owned studio
+  page on and every settings write carries that key. Nothing reached the
+  server (53 `refract.*` keys, no `own*` or `webgl*` key, read before and
+  after this lane's runs) because the guard swallows the write, but a real
+  browser here would send it. The overseer should remove the dev plugins at
+  release. Found by settings-fixes-2, 2026-09-07.
 
