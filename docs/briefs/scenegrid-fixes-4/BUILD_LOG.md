@@ -74,6 +74,11 @@ Commit `6714de1`, `grid-scenes/src/grid.ts`,
 `grid-scenes/src/renderer.ts`, `grid-scenes/src/plate.ts`,
 `grid-scenes/src/style.css`.
 
+`shots/cb-hover-grid.png` is the whole of N1 in nine crops at 4x, the 28px
+checkbox box at rest, with the card body hovered and with the pointer on the
+control itself: canvas before (star, checkbox, star), canvas after (star,
+checkbox, checkbox), DOM (star, checkbox, checkbox).
+
 ### Reproduced first, from the review's own steps
 
 `/scenes?perPage=250` at 1440, dark. The pointer parked on the gutter at
@@ -376,6 +381,12 @@ byte-identical to the opaque-fill canvas cell while putting the interior back
 on the DOM's own 31.0, which the translucent-source version had at 55.1. The
 residual 1.81 is the canvas's own falloff shape, which the opaque cell carries
 too, and it is round 3's result (the radius is right) restated in this window.
+
+`shots/alphabench.png` is those five cells. Left to right: the DOM at alpha
+1.00, the DOM at 0.12 with the identical glow and a dark interior, the canvas
+at 1.00, the canvas at 0.12 with no glow at all and an interior lighter than
+the DOM's, and the remedy with the glow back and the interior right.
+`shots/textbench.png` is the three text cells at 2x.
 
 ### Shipped
 
