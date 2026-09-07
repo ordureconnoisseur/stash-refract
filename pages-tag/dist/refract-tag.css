@@ -1213,17 +1213,28 @@ body.refract-lite .refract-tr-fill {
 
 /* The field names Stash draws inside the component are the other half
    of the same finding. The round-3 census counted seven pairs in this
-   band by excluding this component, and on screen the band draws nine:
-   the disclosure at 14 / 600 and the field names at 14 / 700, beside
-   the band's own 14 / 400. Three weights at one size is not a
-   hierarchy (3.5 rule 3). The names take the weight the band's own
-   labels take at that size, which folds both extra pairs back into
-   rungs the band already has and takes the measured census to seven
-   with the component counted in.
+   band by excluding this component; measured with the component counted
+   in, the band drew eight with the fields collapsed and nine with them
+   open, because the disclosure is 14 / 600 and the field names are
+   14 / 700 beside the band's own 14 / 400. Three weights at one size is
+   not a hierarchy (3.5 rule 3).
 
-   The name is Stash's `.detail-item-title` inside its own `DetailItem`,
-   and the weight it arrives with comes from a theme rule that carries
-   `!important`, so this one does too. */
+   The names take 600, which is the weight
+   `body.stash-liquid-glass .detail-header .detail-item-title` already
+   gives them on every other entity head; the owned band is not a
+   `.detail-header`, which is the whole reason they missed it. That
+   folds the 14 / 700 rung away, so the open and the collapsed states
+   now draw the same eight, and the values at 14 / 400 were already one
+   of the band's own.
+
+   The EIGHTH is Stash's control at Stash's own size and weight, and it
+   stays: R3's ruling is that the disclosure matches the theme's page
+   rather than being restyled into the band's eyebrow. The band's own
+   seven are unchanged and are now seven at every width, not only at the
+   design width (see the reveal's weight in tag.css).
+
+   `!important` because the weight arrives from a rule that carries
+   one. */
 #tag-page .refract-tr-extension .custom-fields .detail-item-title {
     font-weight: 600 !important;
 }
