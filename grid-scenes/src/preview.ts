@@ -1,5 +1,5 @@
 import { Container, Sprite, Texture } from 'pixi.js'
-import { RADIUS } from './plate'
+import { RADIUS, meanLuminance } from './plate'
 import type { CardHandle, CardSubject, GridRenderer } from './renderer'
 
 /* The hover preview.
@@ -44,8 +44,10 @@ import type { CardHandle, CardSubject, GridRenderer } from './renderer'
    - The cover fit is ours, drawn with the same rounded clip the card's cover
      bake uses, so there is no Pixi mask and no sprite-scale arithmetic to get
      wrong.
-   - Nothing is drawn until a real frame has landed, so a hover can no longer
-     replace the picture with an empty rectangle.
+   - Nothing is drawn until a real frame has landed. That is necessary and
+     it is not sufficient: a Stash preview's first segment often opens on a
+     fade from black, and a black frame is a real, decodable frame, so the
+     guard passed and the picture went away anyway. See THE LEAD-IN below.
 
    WHAT IS REUSED BETWEEN HOVERS AND WHAT IS NOT. One video element, one 2D
    canvas and one texture serve the whole grid: they are card-sized, not
@@ -57,9 +59,56 @@ import type { CardHandle, CardSubject, GridRenderer } from './renderer'
    texture" where it meant "is a sprite attached to the card under the
    pointer", so from the second hover on it decoded frames, drew them and
    uploaded them to a texture no card was showing. Both questions are asked
-   separately now, and `state()` reports both. */
+   separately now, and `state()` reports both.
+
+   THE LEAD-IN, AND WHY A HOVER STARTS AT 0.8 SECONDS.
+
+   Stash builds a preview by concatenating N short segments taken across the
+   scene (12 of 0.75s by default), so the FIRST segment is the opening of the
+   scene, which is very often a fade from black. Measured on the first twenty
+   scenes of this library, each preview loaded off screen and seeked:
+
+     nine of the twenty open on a fully black frame (mean luminance 0.0 to
+     0.5); at 0.2s they read 0 to 30, at 0.4s 0 to 50, at 0.6s 0 to 80; and
+     ALL TWENTY are lit by 0.8s, where the darkest reads 70.5 and the median
+     123. The files run 9.02 to 9.21 seconds, which is twelve 0.75-second
+     segments, so 0.8s is inside the second segment of every one of them.
+
+   Stash's own card never shows this, not because it handles it but because
+   it never starts a video at hover: it mounts a <video> per card at
+   `top: -9999px` and an IntersectionObserver plays it as soon as the card is
+   on screen, so by the time a pointer arrives the element is seconds past the
+   lead-in. The whole point of this layer is that a grid at rest decodes
+   nothing, and the price of that is that a hover would otherwise start at
+   t = 0 where the black lives. So the element is seeked past the first
+   segment before anything is drawn, and the loop restarts there rather than
+   at 0.
+
+   AND A FLOOR UNDER IT, because a seek is a cure and not a guarantee. The
+   segment length is a server setting this code cannot read, a seek can be
+   refused, and a scene can simply be dark. So a frame is measured before it
+   is uploaded, and a frame darker than a floor derived from the card's OWN
+   COVER is not drawn at all: the cover stays, which is the honest answer to
+   "the preview has nothing to show yet" and is what 6.22 asks of a resolving
+   state. The floor is relative because no absolute number can be right for
+   both a bright card and a genuinely dark scene, and it is a quarter because
+   the fade-in frames it exists to refuse read 15 to 25 per cent of their own
+   cover while the darkest real content in the twenty reads 53 per cent. */
 
 const HOVER_DELAY = 200
+
+/* Seconds of preview skipped before the first frame is drawn, capped at a
+   quarter of the file so a short preview is never seeked past its own middle.
+   0.8 is measured: see THE LEAD-IN above. */
+const LEAD_IN = 0.8
+const LEAD_IN_MAX_FRACTION = 0.25
+
+/* A frame this dark carries no picture at all. The black lead-in frames read
+   0.0 to 0.5 on this library and the darkest lit frame reads 64, so the
+   absolute floor only has to separate black from ink; the cover-relative one
+   does the real work. */
+const EMPTY_FLOOR = 3
+const EMPTY_FRACTION = 0.25
 
 /* `requestVideoFrameCallback` is not in every lib.dom this may be built
    against, so it is reached through a narrow cast rather than assumed. */
@@ -101,6 +150,13 @@ export class PreviewLayer {
   /* bumped on every begin(), so a rejection or a frame belonging to an
      abandoned hover is ignored */
   private gen = 0
+  /* Where this hover's playback starts, in seconds: past the preview's
+     first segment. 0 until a duration is known. */
+  private offset = 0
+  /* The mean luminance of the last frame measured, and how many frames were
+     refused for being empty. Both are read by the harness. */
+  private frameLum = -1
+  private held = 0
   /* The generation whose OWN preview the element has finished loading. The
      element is reused, so between assigning a new `src` and that resource
      being selected it still holds the previous hover's decoded frame; drawing
@@ -138,7 +194,10 @@ export class PreviewLayer {
     if (!this.video) {
       const v = document.createElement('video')
       v.muted = true
-      v.loop = true
+      /* NOT `loop`, which would take a long hover back to t = 0 and play the
+         black lead-in again every nine seconds. The restart is done by hand,
+         at the same offset the hover started from. */
+      v.loop = false
       v.playsInline = true
       v.preload = 'none'
       v.disableRemotePlayback = true
@@ -148,6 +207,20 @@ export class PreviewLayer {
          run until it has fired for the current generation. */
       v.addEventListener('loadeddata', () => {
         this.loadedGen = this.gen
+        /* The duration is known from here, and not before it, so this is
+           where the lead-in skip can be computed. */
+        this.seekPastLeadIn()
+      })
+      v.addEventListener('ended', () => {
+        if (!this.playing) return
+        try {
+          v.currentTime = this.offset
+          const again = v.play()
+          if (again && typeof again.catch === 'function') again.catch(() => {})
+        } catch {
+          /* a preview that will not restart just stops, which is a still
+             picture of the scene and not a blank card */
+        }
       })
       /* Never in the document. The element exists only as a decode source, so
          it costs no layout, no style and no paint. */
@@ -171,6 +244,7 @@ export class PreviewLayer {
          `loadeddata` is coming and the frames already decoded are this
          card's. */
       this.loadedGen = v.readyState >= 2 ? gen : -1
+      if (this.loadedGen === gen) this.seekPastLeadIn()
     }
     this.playing = true
     const started = v.play()
@@ -190,6 +264,33 @@ export class PreviewLayer {
       })
     }
     this.schedule(gen)
+  }
+
+  /* Move the element past the preview's first segment, once its duration is
+     known. A refused or unsupported seek is not an error: the floor in
+     `draw()` is what actually guarantees the cover is never replaced by an
+     empty frame, and this only makes the wait short. */
+  private seekPastLeadIn(): void {
+    const v = this.video
+    if (!v) return
+    const d = v.duration
+    const off = Number.isFinite(d) && d > 0 ? Math.min(LEAD_IN, d * LEAD_IN_MAX_FRACTION) : 0
+    this.offset = off
+    if (off > 0 && v.currentTime < off) {
+      try {
+        v.currentTime = off
+      } catch {
+        /* an element that will not seek keeps its own time */
+      }
+    }
+  }
+
+  /* How dark a frame has to be before it counts as no picture at all. A
+     quarter of the card's own cover, never less than the absolute floor, and
+     the absolute floor alone while no cover has landed. */
+  private emptyFloor(coverLum: number): number {
+    if (!(coverLum >= 0)) return EMPTY_FLOOR
+    return Math.max(EMPTY_FLOOR, coverLum * EMPTY_FRACTION)
   }
 
   /* One draw per decoded frame where the browser will tell us (every engine
@@ -235,6 +336,19 @@ export class PreviewLayer {
     const iw = v.videoWidth
     const ih = v.videoHeight
     if (!iw || !ih) return
+    /* IS THIS FRAME A PICTURE? Measured off the video element itself, before
+       the card-sized draw, so an empty frame costs 144 pixel reads and
+       nothing else. Under the floor the frame is not drawn, not uploaded and
+       not attached, so what stays on screen is the cover. `meanLuminance`
+       returns -1 when it cannot read the frame at all, and an unknown frame
+       is allowed through: refusing what cannot be measured would disable the
+       preview on an engine that merely reports differently. */
+    const lum = meanLuminance(v)
+    this.frameLum = lum
+    if (lum >= 0 && lum < this.emptyFloor(p.handle.coverLum)) {
+      this.held++
+      return
+    }
     const bw = p.w - 2
     const bh = p.h - 2
     const res = Math.min(window.devicePixelRatio || 1, 2)
@@ -367,6 +481,14 @@ export class PreviewLayer {
     loaded: boolean
     /** whether a sprite is attached to the card under the pointer */
     attached: boolean
+    /** where this hover started, in seconds past the preview's lead-in */
+    offset: number
+    /** mean luminance of the last frame measured, 0 to 255, or -1 */
+    frameLum: number
+    /** the cover's own mean luminance for the card under the pointer */
+    coverLum: number
+    /** how many frames have been refused as empty since the layer was made */
+    held: number
   } {
     const v = this.video
     return {
@@ -381,6 +503,10 @@ export class PreviewLayer {
       drawn: this.drew,
       loaded: this.loadedGen === this.gen,
       attached: !!this.layer && !this.layer.destroyed,
+      offset: this.offset,
+      frameLum: this.frameLum,
+      coverLum: this.pending ? this.pending.handle.coverLum : -1,
+      held: this.held,
     }
   }
 

@@ -206,6 +206,46 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [c, ctx]
 }
 
+/* MEAN LUMINANCE OF A PICTURE, 0 to 255, on one shared 16 by 9 canvas.
+
+   The hover preview needs two of these: how bright the cover is, and how
+   bright the video frame it is about to paint over the cover is. Both
+   questions are answered by scaling the picture down to 144 pixels and
+   averaging them with the Rec. 709 weights, which is 144 reads rather than
+   the 43,000 a full card-sized `getImageData` would cost, and is stable to
+   about a tenth of a unit against the full read on the covers measured here.
+
+   A transparent pixel counts as black on purpose: the card's ground under a
+   letterboxed portrait cover IS dark, so that is what the screen shows. */
+const LUM_W = 16
+const LUM_H = 9
+let lumCanvas: HTMLCanvasElement | null = null
+let lumCtx: CanvasRenderingContext2D | null = null
+export function meanLuminance(src: CanvasImageSource): number {
+  try {
+    if (!lumCanvas) {
+      lumCanvas = document.createElement('canvas')
+      lumCanvas.width = LUM_W
+      lumCanvas.height = LUM_H
+      lumCtx = lumCanvas.getContext('2d', { willReadFrequently: true })
+    }
+    const ctx = lumCtx
+    if (!ctx) return -1
+    ctx.clearRect(0, 0, LUM_W, LUM_H)
+    ctx.drawImage(src, 0, 0, LUM_W, LUM_H)
+    const d = ctx.getImageData(0, 0, LUM_W, LUM_H).data
+    let sum = 0
+    for (let i = 0; i < d.length; i += 4) {
+      sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]
+    }
+    return sum / (d.length / 4)
+  } catch {
+    /* A frame that cannot be read is not a frame that can be judged; -1
+       means "unknown" everywhere this is used, and the caller lets it pass. */
+    return -1
+  }
+}
+
 function track(ctx: CanvasRenderingContext2D, px: number): void {
   try {
     ctx.letterSpacing = px + 'px'

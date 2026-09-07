@@ -20,6 +20,7 @@ import {
   bakeTwinkleHearts,
   bakeStudioText,
   isFavouriteSubject,
+  meanLuminance,
   plateGeometry,
   readRem,
   type PlateSubject,
@@ -91,6 +92,12 @@ export interface CardSubject extends PlateSubject {
 interface ImageEntry {
   tex: Texture
   refs: number
+  /* Mean luminance of the baked picture, 0 to 255, or -1 for the kinds that
+     do not measure one. Only covers do, and only because the hover preview
+     has to know how bright the picture it is about to replace was: an empty
+     opening frame is refused against a floor derived from this. See
+     `meanLuminance` below and the floor in `preview.ts`. */
+  lum: number
 }
 
 type ImageKind = 'cover' | 'avatar' | 'studio'
@@ -296,7 +303,7 @@ export class GridRenderer {
       hit.refs++
       this.images.delete(key)
       this.images.set(key, hit) /* LRU touch */
-      handle.receiveImage(key, hit.tex)
+      handle.receiveImage(key, hit.tex, hit.lum)
       return
     }
     let w = this.want.get(key)
@@ -380,14 +387,17 @@ export class GridRenderer {
       this.want.delete(src)
       if (!w || w.handles.size === 0) continue
       n++
-      const tex =
-        w.kind === 'cover'
-          ? this.bakeCover(img, w.portrait)
-          : w.kind === 'avatar'
-            ? bakeAvatar(img, this.accent)
-            : bakeStudio(img, this.studioBoxW(), this.studioBoxH())
-      this.images.set(src, { tex, refs: w.handles.size })
-      for (const h of w.handles) h.receiveImage(src, tex)
+      let lum = -1
+      let tex: Texture
+      if (w.kind === 'cover') {
+        ;[tex, lum] = this.bakeCover(img, w.portrait)
+      } else if (w.kind === 'avatar') {
+        tex = bakeAvatar(img, this.accent)
+      } else {
+        tex = bakeStudio(img, this.studioBoxW(), this.studioBoxH())
+      }
+      this.images.set(src, { tex, refs: w.handles.size, lum })
+      for (const h of w.handles) h.receiveImage(src, tex, lum)
       this.evict(this.images)
     }
 
@@ -404,7 +414,7 @@ export class GridRenderer {
         continue
       }
       const tex = handle.bakeOwnPlate()
-      this.plates.set(key, { tex, refs: 1 })
+      this.plates.set(key, { tex, refs: 1, lum: -1 })
       handle.receivePlate(tex)
       this.evict(this.plates)
     }
@@ -492,7 +502,7 @@ export class GridRenderer {
   /* Cover-fit (contain for a portrait scene, which is what the theme does),
      rounded, into ONE inner-box-sized render texture; the caller frees the
      full-resolution source right after. */
-  private bakeCover(img: HTMLImageElement, portrait: boolean): Texture {
+  private bakeCover(img: HTMLImageElement, portrait: boolean): [Texture, number] {
     const w = this.cardW - 2
     const h = this.cardH - 2
     const res = Math.min(window.devicePixelRatio || 1, 2)
@@ -509,7 +519,7 @@ export class GridRenderer {
     const s = portrait ? Math.min(w / iw, h / ih) : Math.max(w / iw, h / ih)
     ctx.drawImage(img, (w - iw * s) / 2, (h - ih * s) / 2, iw * s, ih * s)
     this.coversDrawn++
-    return Texture.from(cv)
+    return [Texture.from(cv), meanLuminance(cv)]
   }
 
   /* ── static bakes ─────────────────────────────────────────────────── */
@@ -917,6 +927,11 @@ export class CardHandle {
   /* The hover preview goes directly above the cover and below the plate,
      which is where Stash's own <video> sits: under the chin, the pills and
      the banner. The layer belongs to PreviewLayer, which removes it. */
+  /* How bright this card's cover is, 0 to 255, or -1 while no cover has
+     landed. The hover preview reads it to decide whether the frame it holds
+     is a picture or an empty lead-in. */
+  coverLum = -1
+
   insertPreview(layer: Container): void {
     if (this.dead) {
       layer.destroy({ children: true })
@@ -957,7 +972,7 @@ export class CardHandle {
      picture multiplies the two: the avatars and the studio logo were sized
      before their textures landed and drew at nothing, or at hundreds of
      pixels. Every sprite here is sized AFTER its texture arrives. */
-  receiveImage(key: string, tex: Texture): void {
+  receiveImage(key: string, tex: Texture, lum = -1): void {
     if (this.dead) {
       this.r.releaseImage(key)
       return
@@ -968,6 +983,7 @@ export class CardHandle {
       this.cover.texture = tex
       this.cover.setSize(this.w - 2, this.h - 2)
       this.cover.visible = true
+      this.coverLum = lum
       return
     }
     if (key.startsWith('studio|')) {
