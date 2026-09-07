@@ -13,7 +13,7 @@ down (N2, N3, N4 and the rig row for `PROBE_CLICKS`).
 |---|---|---|
 | N1, the confirmation's first stop | `e0a32d6` | `pages-studio/src/confirmFocus.ts` (new), `pages-studio/src/studio/ActionBar.tsx`, dist js |
 | Reduced transparency at 0.35 | `8b9470d` | `pages-studio/src/styles/responsive.css`, dist css |
-| The ledger and this log | see the end of the file | `docs/briefs/owned-pages/LEDGER.md`, this log, shots |
+| The ledger and this log | `04e09fd` | `docs/briefs/owned-pages/LEDGER.md`, this log, shots |
 
 `node --check refract.js` and `bash tools/lint/run.sh refract.js` both
 exited 0 before every commit, `tsc --noEmit` was clean in
