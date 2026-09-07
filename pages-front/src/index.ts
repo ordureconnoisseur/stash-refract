@@ -12,6 +12,7 @@ import {
   makeCarouselRow,
   makeOwnedFront,
   rowGateReason,
+  rowLogLine,
   rowOrder,
   rowResolving,
   setPageFacts,
@@ -202,8 +203,7 @@ export function register(): void {
                from it: `past the page limit of 8 canvas rows` is the cause,
                and `Stash's carousel` is the outcome the user is looking at.
                `announceRow` holds it until the rows above it have spoken. */
-            if (now !== null && !rowResolving(now))
-              announceRow(rowOrder(mine), "Stash's carousel, " + now)
+            if (now !== null && !rowResolving(now)) announceRow(rowOrder(mine), rowLogLine(now))
             tick[1]((n) => n + 1)
           }
         }, 400)

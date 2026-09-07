@@ -425,6 +425,17 @@ function tick(): void {
   }
 }
 
+/* THE LINE'S OWN SHAPE. Every fallback puts the user in front of Stash's own
+   carousel and the line says so before it says why, because the reason alone
+   left the reader to work out what had happened from it. A row that matched
+   nothing is NOT a fallback: Stash draws no row there at all, so a line
+   saying "Stash's carousel" about it contradicts itself. Met for real, when
+   the disk under this Stash filled mid-sweep and the first row's query came
+   back with nothing. */
+export function rowLogLine(reason: string): string {
+  return reason === REASON_EMPTY ? reason : "Stash's carousel, " + reason
+}
+
 /** One row's line, held until the rows above it have had their turn. */
 export function announceRow(order: number, message: string): void {
   if (order < 0 || order < emitCursor) {
