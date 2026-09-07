@@ -94,15 +94,13 @@ when closed, not struck through.
 - **CLOSED (entitygrids-fixes-2): gallery and group rating banners.**
   Measured on the clean fixture on mini with one rated gallery and one
   rated group, and drawn: 3.60 and 6.59 mean absolute difference against
-  the DOM's own badge. What the fixture found first was a theme defect,
-  which is NOT closed and is the overseer's: `03_cards.css` pins the
-  banner to a card's top-left for performer, scene and studio cards and
-  `08_misc_mid.css` pins the image card's pill, so a rated GALLERY or
-  GROUP card keeps Stash's diagonal-ribbon geometry (`left: -48px`,
-  `rotate(-36deg)`) under Refract's 4rem star and the badge hangs outside
-  the card, clipped to a sliver. Two selectors added to the existing
-  position rule fix it; until they are, the canvas draws the badge where
-  the theme means it and the DOM card does not.
+  the DOM's own badge. **The theme defect it found is also CLOSED
+  (theme-polish-2)**: six selectors added to the position rule in
+  `03_cards.css` take the gallery and group badge from `left: -48px`,
+  `rotate(-36deg)` and 0.396 / 0.347 of it on screen to `6.3px / 6.3px`,
+  no rotation, 56 x 56, fully visible, which is the rated studio card's
+  reading exactly. Measured on the fixture at 1440 and 390 in both
+  modes; scene and studio cards unchanged in the same runs.
 - **The performer grid canvas is the viewport's height**, so tier halos
   are clipped above its first row the way the scene grid's were (fixed
   there with a 60px vertical bleed, scenegrid-fixes F4). Measured at a
@@ -126,13 +124,21 @@ when closed, not struck through.
   shadow baked on a 2x context is half the size it asks for. Fixed in
   `grid-entities/plate.ts`; `grid/` and `grid-scenes/` bake the same way
   and have not been checked. Raised by the entitygrids-fixes-2 lane.
-- **A gallery or image card's studio overlay flips its ink with the
-  mode.** Measured on `/studios/1026/galleries`: `rgba(255,255,255,0.85)`
-  in dark and `rgba(0,0,0,0.85)` in light, both with a black `0 0 3px`
-  shadow, over a photograph. 3.1 rule 4 says text on ARTWORK keeps its
-  own light ink and a dark shadow and never joins the flipping token.
-  The canvas reproduces the DOM rather than diverging from it, so fixing
-  the rule fixes both. Raised by the entitygrids-fixes-2 lane.
+- **CLOSED (theme-polish-2): a gallery or image card's studio overlay
+  flipped its ink with the mode.** The 3.1 rule 4 carve-out in
+  `04_filters.css` named `.scene-card`, and Stash renders one
+  `StudioOverlay` from three call sites, all through `GridCard`; it is
+  now scoped to `.grid-card`, which names all three. Pinning the ink
+  alone was a regression, so the rule also takes an opaque ink and a
+  four-layer halo: over 22 covers on `/studios/1026/galleries` and
+  `/studios/1026/images` in both modes, the glyph box's 95th-to-5th
+  luminance spread had a floor of 1.60 (a black ink dies on a dark
+  cover, a white one on a pale cover, so half the library was
+  unreadable in each mode and a different half in each), white ink with
+  Stash's `0 0 3px` shadow took it to 2.53, and the shipped recipe takes
+  it to 4.70 with dark and light reading alike to within 0.2. This
+  changes the SCENE card's overlay too, which shared the rule and the
+  same floor. Raised by the entitygrids-fixes-2 lane.
 - **The entity grid's hover glow is one blur where the CSS is two
   shadows with spread** (`0 0 40px 6px` and `0 0 90px 18px` on
   `.grid-card:hover`). Measured just outside a hovered studio card's
@@ -191,10 +197,21 @@ it rather than being written into someone else's file.
   two of those surfaces. Raised by review2-settings, filed by
   settings-fixes-2. Rule 3.2.
 
-- **The theme's own home carousel navigates on a mouse drag** (refract.js,
-  the slick rows): a press-and-drag on a card opens the scene instead of
-  scrolling the row. Worse than the owned page's fault front-fixes-2 fixed
-  (a native link drag). Theme bug, not an owned-page one; a 1.25.x fix.
+- **CLOSED (theme-polish-2): the theme's own home carousel navigated on
+  a mouse drag.** Two causes, and the second is the one the symptom
+  hides. Nothing prevented the native HTML5 link drag, so the gesture
+  was a link drag and the release was an ordinary click; and slick's own
+  swipe is page-quantised, so with Stash's `slidesToScroll: 3` at 1440 a
+  360px drag reached `swipeEnd` past `minSwipe` and still called
+  `slideHandler(0)`, because `checkNavigable` snaps a one-slide swipe
+  back to 0. The row rubber-banded and the release opened a card, and
+  not the one that was pressed (`/scenes/199138` pressed,
+  `/scenes/199123` opened). `initSlickDragToScroll` in refract.js now
+  keeps the moves from reaching slick, swallows the click a drag ends
+  with, and advances one page through the same arrow the wheel handler
+  uses. The fault is width-dependent: at 390 Stash sets
+  `slidesToScroll: 1` and the drag already worked, which is why it
+  survived so long.
 - **Reduced-motion favourite mark on canvas cards**: both canvas surfaces
   (performer grid, home rows) show the heart at rest for a favourite under
   reduced motion; the DOM card keeps a static vignette. Ruling: the heart

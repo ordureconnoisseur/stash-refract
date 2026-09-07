@@ -223,4 +223,121 @@ ones the change is for.
 
 ## Item 3. The home carousel navigates on a mouse drag
 
-See below.
+`refract.js`, `initSlickDragToScroll`. Ledger row filed under "Inherited
+from Stash", raised as a 1.25.x theme fix.
+
+**Reproduced** with a real CDP pointer sequence on `:9998` at 1440, dark,
+owned front page seeded OFF: press at 700,253 (a scene card in the first
+row), thirty `mouseMoved` events of 12px left with the button held,
+release at 340,253. Result: `pushState` to `/scenes/199123` from a press
+on `/scenes/199138`, and the row's track transform unchanged at -8250.
+It opens a scene, and not even the one under the finger.
+
+**Two causes, and only the first is the one the symptom suggests.**
+
+1. Nothing prevented the native HTML5 link drag. The event log shows
+   `dragstart` on `A.scene-card-link` after the first move, so the
+   gesture was a link drag; the release then produced an ordinary click
+   wherever the pointer had reached.
+
+2. Slick's own swipe is page-quantised and declines a short drag, which
+   is why preventing the link drag alone fixed nothing. Measured by
+   wrapping the slider instance's own methods rather than reading the
+   library: a 360px drag reached `swipeEnd` with
+
+   ```
+   swipeLength 360   swipeLeft -8610   dragging true   scrolling false
+   currentSlide 0    listWidth 1416    touchThreshold 5
+   ```
+
+   which is well past `minSwipe = listWidth / touchThreshold = 283`, and
+   it still called `slideHandler(0)`. `checkNavigable` is why: Stash
+   computes `slidesToScroll: 3` at this width, so the navigable indexes
+   are -3, 0, 3, 6, and a one-slide swipe snaps back to 0. The row
+   rubber-bands, which reads as "the drag did nothing", and then the
+   release opens a card.
+
+   The fault is therefore width-dependent, which the before matrix
+   below shows: at 390 Stash sets `slidesToScroll: 1`, slick accepts a
+   one-slide swipe, and the drag already worked.
+
+Four candidates were run. Preventing `dragstart` alone still navigated
+and still did not move the row. Adding a click swallow stopped the
+navigation but left the row rubber-banding. Blocking the moves from
+reaching slick and advancing a page on release worked at 1440 and
+measured 0 swallowed and 0 advanced at 390, because a drag there ends on
+an arrow, outside `.slick-list`, so a row-scoped `mouseup` never fires
+and the click targets their common ancestor. Tracking the press on the
+document fixed that.
+
+**Fix.** While the left button is held after a press inside a row:
+prevent the native link drag; stop the moves in the capture phase on the
+row, which is upstream of React's root listener, so slick's swipe
+declines with `swipeLength 0` (a clean reset, not a rubber-band); on
+release past 24px swallow the click, again in the capture phase upstream
+of React, and advance one page through the same `.slick-next` /
+`.slick-prev` button the wheel handler already uses. One page per
+gesture, matching the wheel. Under 24px nothing is touched.
+
+No React node is moved and no text node is rewritten. The advance is a
+click on Stash's own control, so Stash keeps its state (P4). Touch is
+untouched: only mouse events are bound.
+
+**Measured**, `:9998`, owned front page OFF, dark. Before is the
+deployed build; after is the block committed to `refract.js`, lifted
+verbatim and run as a page script so the shipped text is what the matrix
+reads (the run asserts `data-refract-drag` on all three rows, so the
+copy that attached is known).
+
+| Case | width | before | after |
+|---|---|---|---|
+| press, 30 x 12px left, release | 1440 | opens `/scenes/199123` | stays on `/`, row 0 -> 3, track -8250 to -9240 |
+| press, 30 x 12px right, release | 1440 | opens `/scenes/199126` | stays on `/`, row 0 -> 22, track -16170 |
+| press, 30 x 12px left, release | 968 | opens `/scenes/199126` | stays on `/`, row 0 -> 2, track -8910 |
+| press, 30 x 5px left, release | 390 | stays on `/`, row 0 -> 1 | stays on `/`, row 0 -> 1 |
+| plain click, 0 moves | 1440 | opens `/scenes/199123` | opens `/scenes/199123` |
+| plain click, 0 moves | 390 | opens `/scenes/199138` | opens `/scenes/199138` |
+| press, 3 x 2px, release (6px) | 1440 | opens `/scenes/199123` | opens `/scenes/199123` |
+| press, 30 x 8px DOWN, release | 1440 | stays on `/`, row unmoved | stays on `/`, row unmoved |
+
+**On the deployed build**, clean fixture on mini with this lane's
+`refract.js` and `css/` in its plugin dir, 1440, dark:
+
+| Case | before (this branch's parent) | after |
+|---|---|---|
+| 30 x 12px left | opens `/scenes/3` | stays on `/`, row 0 -> 3, track -4950 to -5940 |
+| 30 x 12px right | opens `/scenes/2` | stays on `/`, row 0 -> 12, track -8910 |
+| plain click | opens `/scenes/3` | opens `/scenes/3` |
+| 6px jiggle | opens `/scenes/3` | opens `/scenes/3` |
+
+Same run, after the drag: **0 console errors**, no horizontal overflow,
+2013 nodes, 4 of 4 `.slick-list` guarded. Under
+`prefers-reduced-motion: reduce` the drag still advances the row (0 -> 3),
+which is the same path the wheel handler already took.
+
+**Regression, owned front page ON** (`refract.ownFrontPage` seeded to 1,
+`body.refract-owned-front` present, 3 sliders): a drag did not navigate
+before the change and does not after it, the guard attaches to all three
+rows, and a plain click still opens `/scenes/199123`. front-fixes-2 had
+already stopped the native link drag on that surface; this change sits on
+top of it without fighting it.
+
+---
+
+## What the overseer should know
+
+- `PROBE_DRAG` and `tp2/glyph.js` are the two rig additions this lane
+  wrote in a private copy. `PROBE_DRAG` in particular belongs in
+  `tools/measure/probe.js`: no drag fault is reproducible without it,
+  and this is the second lane to meet a drag fault. The ledger's
+  standing "rig additions from the reviewers" row now has a third
+  entry.
+- Item 2 changes the studio overlay on SCENE cards too, because all
+  three cards share one rule and the scene card had the same 1.83 floor
+  in dark. That is a visible change to the most-seen surface in the
+  theme; the numbers are above and the crops are in `shots/`.
+- Item 3's advance is one page per gesture rather than proportional to
+  the drag. That is a deliberate match to the wheel handler rather than
+  a limitation: slick cannot land between navigable indexes, so a
+  proportional drag would have to own the track, and owning the track
+  means owning slick's state.

@@ -13963,9 +13963,130 @@
         });
     }
 
+    /* ── Slick carousel: drag scrolls the row, never opens the card ───
+       A press-and-drag on a home-page card used to OPEN a scene, and a
+       different one from the card that was pressed. Reproduced with a
+       real CDP pointer sequence (press at 700,253, thirty 12px moves
+       left, release at 340,253): the browser fired `dragstart` on the
+       card's <a>, the release produced a click wherever the pointer had
+       got to, and react-router pushed /scenes/199123 from a press on
+       /scenes/199138. The row itself never moved.
+
+       Two separate things were wrong, and only the second one is
+       obvious from the symptom.
+
+       1. Nothing prevented the native HTML5 link drag, so the gesture
+          was a link drag rather than a swipe.
+       2. Slick's own swipe is page-quantised and Stash's settings make
+          the page three cards wide, so a drag of one or two cards is
+          always declined. Measured by wrapping the slider instance's
+          own methods: a 360px drag reached `swipeEnd` with
+          swipeLength 360 against a minSwipe of listWidth/touchThreshold
+          = 1416/5 = 283, well past it, and still called
+          `slideHandler(0)`. The reason is `checkNavigable`: with
+          `slidesToScroll: 3` the navigable indexes are -3, 0, 3, 6, so
+          a one-slide swipe snaps back to 0. The row rubber-bands, which
+          reads as "the drag did nothing", and then the release opens a
+          card.
+
+       So the theme takes the gesture: the moves are kept from reaching
+       slick (its swipe then declines with swipeLength 0, which is a
+       clean reset rather than a rubber-band), the click a drag ends
+       with is swallowed in the capture phase upstream of React's root
+       listener, and past a small threshold the row advances one page
+       through the SAME `.slick-next` / `.slick-prev` button the wheel
+       handler below uses. One page per gesture, matching the wheel.
+       Under the threshold nothing is touched at all and the click opens
+       the card the way it always did.
+
+       The press is tracked on the DOCUMENT rather than on the row,
+       because a drag that ends on an arrow or on the slider's padding
+       releases outside `.slick-list` and the click then targets their
+       common ancestor. At 390 that is where a drag ends every time, and
+       a row-scoped mouseup measured 0 swallowed and 0 advanced there
+       while the same drag worked at 1440.
+
+       Touch is untouched: only mouse events are bound, so a phone keeps
+       slick's own swipe, which is not page-quantised the same way
+       because `slidesToScroll` is 1 on touch. */
+
+    var SLICK_DRAG_MIN = 24;
+    var slickDrag = null;
+    var slickDragUpX = 0, slickDragUpY = 0, slickDragUpAt = 0;
+    var slickDragAdvancing = false;
+    var slickDragBound = false;
+
+    function slickDragMouseUp(e) {
+        var st = slickDrag;
+        slickDrag = null;
+        if (!st || !st.dragged) { return; }
+        slickDragUpX = e.clientX;
+        slickDragUpY = e.clientY;
+        slickDragUpAt = Date.now();
+        var dx = e.clientX - st.x;
+        if (Math.abs(dx) <= SLICK_DRAG_MIN) { return; }
+        var btn = st.slider.querySelector(dx < 0 ? ".slick-next" : ".slick-prev");
+        if (!btn) { return; }
+        /* The arrow's own click passes back through the swallow handler
+           below one tick later; the flag is what tells the two apart. */
+        slickDragAdvancing = true;
+        try { btn.click(); } finally { slickDragAdvancing = false; }
+    }
+
+    function slickDragClick(e) {
+        if (slickDragAdvancing || !slickDragUpAt) { return; }
+        if (Date.now() - slickDragUpAt > 400) { slickDragUpAt = 0; return; }
+        /* A click always lands at its mouseup's coordinates, so this
+           pins the swallow to the release we just saw and cannot eat a
+           genuine click that happens to follow one quickly. */
+        if (e.clientX !== slickDragUpX || e.clientY !== slickDragUpY) { return; }
+        slickDragUpAt = 0;
+        e.stopPropagation();
+        e.preventDefault();
+    }
+
+    function initSlickDragToScroll() {
+        if (!slickDragBound) {
+            slickDragBound = true;
+            document.addEventListener("mouseup", slickDragMouseUp, true);
+            document.addEventListener("click", slickDragClick, true);
+        }
+        /* Keyed on the LIST, not the slider, so a slick remount that
+           replaces the list inside a slider we already marked gets its
+           handlers back. */
+        var lists = document.querySelectorAll(".slick-list:not([data-refract-drag])");
+        lists.forEach(function (list) {
+            var slider = list.closest && list.closest(".slick-slider");
+            if (!slider) { return; }
+            list.setAttribute("data-refract-drag", "1");
+
+            list.addEventListener("dragstart", function (e) {
+                if (slickDrag) { e.preventDefault(); }
+            });
+            list.addEventListener("mousedown", function (e) {
+                if (e.button !== 0) { return; }
+                slickDrag = { list: list, slider: slider, x: e.clientX, y: e.clientY, dragged: false };
+            }, true);
+            list.addEventListener("mousemove", function (e) {
+                if (!slickDrag || slickDrag.list !== list) { return; }
+                if ((e.buttons & 1) === 0) { slickDrag = null; return; }
+                if (Math.abs(e.clientX - slickDrag.x) > SLICK_DRAG_MIN
+                    || Math.abs(e.clientY - slickDrag.y) > SLICK_DRAG_MIN) {
+                    slickDrag.dragged = true;
+                }
+                /* Capture phase on the row is upstream of React's root
+                   listener, so slick's onMouseMove never runs and its
+                   touchObject stays at swipeLength 0. */
+                e.stopPropagation();
+            }, true);
+        });
+    }
+
     /* ── Slick carousel: orange progress bar + trackpad scroll ──────── */
 
     function initSlickCarousels() {
+        initSlickDragToScroll();
+
         var sliders = document.querySelectorAll(".slick-slider:not([data-stash-slick])");
         sliders.forEach(function (slider) {
             slider.setAttribute("data-stash-slick", "1");
