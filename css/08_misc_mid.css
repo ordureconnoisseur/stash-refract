@@ -8436,23 +8436,38 @@ body.stash-liquid-glass #performer-page .refract-ph-cats__cell {
 body.stash-liquid-glass #performer-page .refract-ph-cats__track {
     margin-top: auto;
 }
-/* The value sits next to the label it belongs to. It used to be pushed
-   to the far edge of its own cell by `margin-left: auto` on the value,
-   which made the distance between a label and its own figure a function
-   of how long the label happened to be: measured on August Ames's eight
-   criteria, label-to-its-own-value against value-to-the-next-label read
-   80 against 10.5, 51.1 against 10.5, 72.1 against 10.5, and so on for
-   six of the eight cells. Six figures were nearer the label they did not
-   belong to than the one they did, and the row read as "Ass", a gap,
-   then "5 of 5 Body Overall" as one unit. Proximity is the only thing
-   pairing them, so proximity has to say it: the inside of a cell is
-   --gap-sm and the space between cells is --gap-xl, a fixed 2.5 to 1
-   whatever a label's length. The bars still align across the row,
-   because the track is a separate child of the cell and spans it. */
+/* The value sits next to the label it belongs to, in the same text flow.
+
+   It used to be a flex item pushed to the far edge of its own cell by
+   `margin-left: auto`, which made the distance between a label and its
+   own figure a function of how long the label happened to be: measured
+   on August Ames's eight criteria, label-to-its-own-value against
+   value-to-the-next-label read 80 against 10.5, 51.1 against 10.5, 72.1
+   against 10.5, and so on for six of the eight cells. Six figures were
+   nearer the label they did not belong to, and the row read as "Ass", a
+   gap, then "5 of 5 Body Overall" as one unit.
+
+   The head is a block and the two spans are inline, so the figure
+   follows the label's last WORD rather than the label's box. That
+   distinction is the whole of the second half of this fix: with the
+   label as a flex item, a name that wraps still fills its box, so
+   "ENERGY & PRESENCE 5 of 5" left 37px of empty box between the ink and
+   the figure while the next cell's label was 14 away, which is the
+   original fault at a smaller scale. In one text flow there is no box to
+   leave empty.
+
+   Cells are then separated by --gap-xl against --gap-sm inside, so the
+   space between two cells is always the wider one. The bars still align
+   across the row, because the track is a separate child of the cell and
+   spans it. */
 body.stash-liquid-glass #performer-page .refract-ph-cats__head {
-    display: flex;
-    align-items: baseline;
-    gap: var(--gap-sm);
+    display: block;
+    /* The block's own strut sets the height of EVERY line box in it, and
+       it inherited the band's 14px. Measured: each line of a wrapped
+       label became 21 tall against the 15.12 the label itself asks for,
+       which put 10.8px on the strip at 1600 and 23.4 at 390 for nothing.
+       At the label's own step the strut is the label's own line. */
+    font-size: var(--fs-xs);
     min-width: 0;
 }
 /* It wraps rather than truncating. ENERGY & PR... and BODY OVERA... were
@@ -8474,7 +8489,7 @@ body.stash-liquid-glass #performer-page .refract-ph-cats__value {
     font-size: var(--fs-sm);
     font-weight: 600;
     color: var(--text-muted);
-    flex: none;
+    margin-left: var(--gap-sm);
 }
 body.stash-liquid-glass #performer-page .refract-ph-cats__cell.is-full .refract-ph-cats__value {
     color: var(--accent-ink);
