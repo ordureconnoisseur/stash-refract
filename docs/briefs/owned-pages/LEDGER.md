@@ -325,12 +325,17 @@ rows are drafted for DESIGN_SYSTEM section 9, which is the drift ledger
 proper; that file belongs to the foundations lane, so the row waits here for
 it rather than being written into someone else's file.
 
-- **The settings switch's touch target is 42 to 43 by 25 to 26** (2026-09-07).
+- **The settings switch's touch target is 41 to 43 by 25 to 26** (2026-09-07).
   Hit-tested with `elementFromPoint` at every pixel around the control, on a
   live row and an inert one, at 1440 and at 390, before and after
   settings-fixes-2's alignment change: 43 x 25, 43 x 26, 42 x 26 and 42 x 25
   across the twelve readings, the 1px spread being subpixel rounding of a
-  2.95rem by 1.72rem track. The 44px floor is missed on the short axis at
+  2.95rem by 1.72rem track. Round 3 read 41 on the short side and asked for
+  the range to start there; round 4 re-hit-tested three rows at three widths
+  and read **41 x 25** on Studio and Tag at 1440 and Studio at 968, 43 x 25
+  and 43 x 26 on Lite mode, and 42 x 25 on all three at 390, with the drawn
+  `::before` 41.30 by 24.08px at every width. Corrected by polish-4 to the
+  range both rounds measured. The 44px floor is missed on the short axis at
   every one of them. This is Bootstrap's `custom-switch` as Stash ships it, shared with
   every Stash setting on the page, and the `::before` that paints the track
   is what receives the click (the input is `position: absolute; opacity: 0;
