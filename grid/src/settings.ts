@@ -133,6 +133,14 @@ export interface CardConfig {
   light: boolean
   lite: boolean
   reducedMotion: boolean
+  /* `prefers-reduced-transparency`. P5 asks for a DEFINED behaviour in this
+     condition, and the review found the config signature could not carry the
+     mode at all, so the canvas could not answer it even in principle. What
+     the DOM card does is in 01_tokens.css: `--glass-bg` goes from
+     `rgba(255,255,255,0.06)` to `rgba(28,28,30,0.95)` and `.grid-card` loses
+     its `backdrop-filter`. The canvas has no backdrop to filter, so the
+     ruling is the first half of that: the plate goes opaque. */
+  reducedTransparency: boolean
   ratingStars: boolean
   /** Stash's star precision, which decides how a rating is quantised */
   starPrecision: StarPrecision
@@ -149,8 +157,10 @@ export interface CardConfig {
 
 export function readCardConfig(): CardConfig {
   let reduced = false
+  let opaque = false
   try {
     reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    opaque = window.matchMedia('(prefers-reduced-transparency: reduce)').matches
   } catch {
     /* older engines: treat as no preference */
   }
@@ -160,6 +170,7 @@ export function readCardConfig(): CardConfig {
     light: bodyHas('refract-light'),
     lite: bodyHas('refract-lite'),
     reducedMotion: reduced,
+    reducedTransparency: opaque,
     ratingStars: bodyHas('refract-rating-system-stars'),
     starPrecision: starPrecision,
     countryFlag: bodyHas('refract-pc-country-flag'),
@@ -212,5 +223,12 @@ export function configSignature(cfg: CardConfig): string {
     /* Appended, never inserted: the nine leading positions are quoted in
        three build logs and a review, so a reader comparing signatures
        across those documents still can. */
-    .concat('|', cfg.starPrecision[0], '|', cfg.pills.join(','))
+    .concat(
+      '|',
+      cfg.starPrecision[0],
+      '|',
+      cfg.pills.join(','),
+      '|',
+      cfg.reducedTransparency ? 'r' : '-',
+    )
 }

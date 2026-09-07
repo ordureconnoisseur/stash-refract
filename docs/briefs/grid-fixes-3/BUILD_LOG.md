@@ -520,3 +520,61 @@ Within 0.03px on every edge, where it was 1.0px low and 2px small.
 
 Ten bottom-then-top cycles after all three: live 20, 32 sub-links, 0 uncaught
 errors.
+
+---
+
+## 6. N7: reduced transparency now has a behaviour, and it is the DOM card's
+
+`grid/src/settings.ts` (`reducedTransparency`, the signature),
+`grid/src/renderer.ts` (`bakePlainBase`).
+
+The review found the config signature could not carry the mode at all, so the
+canvas could not answer it even in principle: the measured difference between
+transparency on and off was 0.06 on the canvas card against 2.43 on the DOM's.
+
+The ruling taken from the brief is that the canvas matches the DOM card's own
+reduced-transparency rendering rather than doing nothing. What the DOM card
+does is in 01_tokens.css: `--glass-bg` swaps from `rgba(255,255,255,0.06)` to
+`rgba(28,28,30,0.95)`, and `.card` and `.grid-card` lose their
+`backdrop-filter`. The canvas has no backdrop to filter, so the second half
+has nothing to draw and the first half is the whole answer: the untiered
+plate stops being a 6 percent white wash over the page and becomes a
+near-opaque plate.
+
+`reducedTransparency` is read from `matchMedia` beside `reducedMotion` and
+APPENDED to the config signature after a separator, never inserted, so the
+nine leading positions three build logs and two reviews quote still read the
+same. The 250ms config poll rebakes on a change, the way it does for every
+other look.
+
+### Measured
+
+`/performers?q=1cunningkitten`, one card, 1440 dark, `PROBE_MEDIA=transparency`.
+The card's own background, the 30 x 120 strip at (820, 290) that carries no
+picture:
+
+| | transparency default | **reduced transparency** |
+|---|---|---|
+| canvas | 34.33 | **28.33** (28, 28, 29) |
+| DOM | 29.59 | **28.33** (28, 28, 29) |
+
+Identical to the channel under the mode, which is the comparison the ruling
+asks for. Over the whole card the mean absolute difference between the two
+modes is 4.62 on the canvas and 1.61 on the DOM, and the canvas's is larger
+only because its default-mode plate reads 4.7 levels brighter than the DOM's
+in that strip; over the whole card the two builds' defaults are 61.53 and
+60.09, so the composite matches and only the isolated background does not.
+That 4.7 is left alone deliberately: the plate's opaque stand-in for the page
+ground is what makes the composite match, and lowering it would take the
+whole-card mean from 61.53 to about 57 against the DOM's 60.09.
+
+The signature under each mode, read off the live grid:
+
+| media | signature |
+|---|---|
+| none | `t--s-----|t|rating,age,o,scenes|-` |
+| transparency | `t--s-----|t|rating,age,o,scenes|r` |
+| reduce | `t-ms-----|t|rating,age,o,scenes|-` |
+| reduce,transparency | `t-ms-----|t|rating,age,o,scenes|r` |
+
+20 live cards and 0 errors in all four.
