@@ -241,6 +241,29 @@
 
        `min(0px, ...)` so a link that is already 44px or taller keeps its
        own box rather than having a shorter one cut out of it. */
+
+    /* AND THE CELL HAS TO LET THE BAND OUT. `.refract-gr-tile-value`
+       clips with `overflow: hidden` so a long studio name ellipsises
+       inside its cell instead of widening the row, and a clip box 17px
+       tall cuts a 44px hit band down to 17: measured, the studio and
+       director links took 18 rows with the pseudo in place and the
+       containing-group link, whose cell is the one that already sets
+       `overflow: visible`, took 45. That is the whole difference.
+
+       Below 820 the cell is half the band or all of it rather than a
+       240px column, so the ellipsis has little left to do and wrapping
+       is the better answer to a long name anyway: it shows the name.
+       This is the rule the containing-groups cell already carries one
+       file over, for the same reason, applied at the widths where every
+       cell is wide. Nothing on the fixture wraps at 390, 600 or 807, so
+       no drawn pixel moves; a name long enough to have been cut now
+       takes a second line instead of an ellipsis. */
+    .refract-gr-tile-value {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+    }
+
     .refract-gr-link {
         position: relative;
     }
