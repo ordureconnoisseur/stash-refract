@@ -505,7 +505,27 @@ body.stash-liquid-glass .grid-card.scene-card > .rating-banner {
 /* Pin to top-left of performer / scene card / hero with equal inset.
    Scene cards: rating-banner is injected by refract.js (Stash doesn't
    render one natively on scene cards - only inside the hidden
-   .card-popovers). Performer cards: native. */
+   .card-popovers). Performer cards: native.
+
+   Gallery and group cards were missing from this list until 1.25, which
+   is the whole reason they need naming here. Stash's own .rating-banner
+   is a diagonal ribbon (`left: -48px`, `top: 14px`,
+   `transform: rotate(-36deg)`) designed to run off the corner of the
+   card, and every card type above overrides that geometry. The two that
+   did not kept the ribbon offsets under Refract's square badge, so the
+   badge sat 47 to 51px OUTSIDE the card's left edge and only 35 to 40
+   per cent of it was ever on screen. Measured on the clean fixture at
+   1440 dark: gallery 0.396 visible, group 0.347. The image card is
+   pinned separately in 08_misc_mid (it takes a pill, not a badge), and
+   .movie-card is the pre-rename alias of .group-card, which the theme
+   pairs everywhere else.
+
+   The containing block differs by card and that is correct rather than a
+   near miss: on a studio card the banner is a child of
+   .studio-card__details so it resolves against the CARD, and on a
+   gallery or group card it is a child of the header link so it resolves
+   against the ARTWORK box, which is where a performer and a scene card
+   put theirs too. Same 0.45rem, measured from the picture's corner. */
 body.stash-liquid-glass .performer-card .rating-banner,
 body.stash-liquid-glass .grid-card.performer-card .rating-banner,
 body.stash-liquid-glass .card.performer-card .rating-banner,
@@ -513,6 +533,12 @@ body.stash-liquid-glass .scene-card > .rating-banner,
 body.stash-liquid-glass .grid-card.scene-card > .rating-banner,
 body.stash-liquid-glass .studio-card .rating-banner,
 body.stash-liquid-glass .grid-card.studio-card .rating-banner,
+body.stash-liquid-glass .gallery-card .rating-banner,
+body.stash-liquid-glass .grid-card.gallery-card .rating-banner,
+body.stash-liquid-glass .group-card .rating-banner,
+body.stash-liquid-glass .grid-card.group-card .rating-banner,
+body.stash-liquid-glass .movie-card .rating-banner,
+body.stash-liquid-glass .grid-card.movie-card .rating-banner,
 body.stash-liquid-glass #performer-page .image-container .rating-banner {
     position: absolute !important;
     top: 0.45rem !important;

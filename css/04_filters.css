@@ -1546,7 +1546,7 @@ body.stash-liquid-glass a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page
     color: rgba(var(--fg-rgb), 0.85);
     text-decoration: none;
 }
-/* Artwork is not a mode ground (3.1 rule 4). This link sits on a scene
+/* Artwork is not a mode ground (3.1 rule 4). This link sits on a card
    thumbnail, which does not change with the colour scheme, so its ink
    stays light in both modes and keeps the shadow that makes it legible
    over a picture. Deliberately NOT on --fg-rgb.
@@ -1556,9 +1556,48 @@ body.stash-liquid-glass a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page
    so the rule above is FIVE classes; the readable short form of this
    carve-out is three and loses to it. Measured: the first attempt left
    the overlay black on a light thumbnail at 1.17:1, and it looked like
-   a correct exception in the source. */
-body.stash-liquid-glass .scene-card .studio-overlay a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link) {
-    color: rgba(255, 255, 255, 0.85);
+   a correct exception in the source.
+
+   Scoped to .grid-card rather than .scene-card, because the overlay was
+   never a scene-card element: Stash renders one StudioOverlay component
+   from exactly three call sites in v0.31.1 (SceneCard, GalleryCard,
+   ImageCard) and every one of them goes through GridCard's `overlays`
+   slot, so .grid-card names all three and nothing else. Naming only the
+   scene card left the other two on the flipping token: measured on
+   /studios/1026/galleries and /studios/1026/images at 1440,
+   rgba(255,255,255,0.85) in dark and rgba(0,0,0,0.85) in light, both
+   over the same photograph, both carrying the black shadow that only
+   the light ink has any use for. .grid-card keeps the (0,6,2) the base
+   rule's five classes need to be beaten.
+
+   The shadow and the ink alpha are the rest of the fix, and pinning the
+   ink alone would have been a regression rather than a fix. Measured
+   over 22 covers on /studios/1026/galleries and /studios/1026/images at
+   1440, as the 95th-to-5th luminance spread inside the glyph box (the
+   number a reader sees, since shadowed text on a photograph stands on
+   its own halo and not on the picture): with Stash's single
+   `0 0 3px #000` the FLIPPING ink was legible on about half of them in
+   each mode and unreadable on the other half, floor 1.60 in light and
+   1.83 in dark, because a black ink dies on a dark cover and a white one
+   dies on a pale cover. Pinning white with that shadow unchanged moved
+   the light floor to 2.53. Four layers and an opaque ink take the floor
+   to 4.70, with dark and light reading the same picture the same way to
+   within 0.2 (JPEG decode noise between runs).
+
+   Two things about the recipe are not obvious and were measured, not
+   reasoned. A WIDER halo is worse, not better: .studio-overlay's own
+   `opacity: 0.75` means the ink composites at 0.75 over its own shadow,
+   so a 12px spread darkens the glyph as much as the ground and the
+   floor fell back to 2.49. And the ink is opaque here rather than the
+   0.85 the flipping rule used, because 0.75 effective is already the
+   recede the alpha was for; keeping both took the floor to 4.17. */
+body.stash-liquid-glass .grid-card .studio-overlay a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link) {
+    color: rgb(255, 255, 255);
+    text-shadow:
+        0 0 2px rgba(0, 0, 0, 0.98),
+        0 0 4px rgba(0, 0, 0, 0.95),
+        0 1px 3px rgba(0, 0, 0, 0.9),
+        0 0 10px rgba(0, 0, 0, 0.7);
 }
 body.stash-liquid-glass a:not(.btn):not(.nav-link):not(.dropdown-item):hover {
     color: var(--accent);
