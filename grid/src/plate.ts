@@ -748,6 +748,45 @@ function drawName(
   const bandH = lineH + NAME_BAND_PAD * 2
 
   if (glyph) {
+    /* THE GLYPH FILLS THE SLOT, IT IS NOT A FONT SIZE THAT LOOKS ABOUT RIGHT.
+
+       `.gender-icon` is an SVG box of exactly `1.35rem`, and an SVG fills
+       the box it is given: its ink is the whole 18.89px square. A TEXT glyph
+       at a font size of 18.89px is nothing like that, because a font size is
+       an em box and the Venus symbol's ink is about two thirds of it. This
+       set the font to `GENDER_SLOT * 0.9` and drew a mark 0.65 of the
+       theme's on each axis and about 0.43 of its area: measured at 1440 on
+       the two gendered cards of `/performers?sortby=name&perPage=40`, 66 and
+       65 ink pixels in the DOM's own 18.89px box against the DOM's 121 and
+       122, ink boxes 9 x 13 against 13 x 19. The colour was already right,
+       which is what made the size the whole finding (6.2 calls this "the
+       gender glyph sitting to its left like a type symbol", and a type
+       symbol at two thirds scale is a different symbol).
+
+       So the font size is SOLVED for, from the glyph's own ink box at a
+       probe size, and the glyph is then centred in the slot on both axes by
+       its ink rather than by its advance width, which is what put it about
+       3px left of the DOM's. A font that reports no ink box (no
+       `actualBoundingBox*`) falls back to the old ratio. */
+    const slot = rem(GENDER_SLOT)
+    const face = '"Segoe UI Symbol", system-ui, sans-serif'
+    const probe = 100
+    ctx.save()
+    ctx.font = '700 ' + probe + 'px ' + face
+    track(ctx, 0)
+    const gm = ctx.measureText(glyph)
+    const inkH = (gm.actualBoundingBoxAscent || 0) + (gm.actualBoundingBoxDescent || 0)
+    const inkW = (gm.actualBoundingBoxLeft || 0) + (gm.actualBoundingBoxRight || 0)
+    ctx.restore()
+    const gsize = inkH > 0 ? (probe * slot) / inkH : slot * 0.9
+    /* where the ink sits relative to the draw origin, at the real size */
+    const k = gsize / probe
+    const up = (gm.actualBoundingBoxAscent || 0) * k
+    const left = (gm.actualBoundingBoxLeft || 0) * k
+    const drawnW = inkW * k
+    const gx = glyphX + (slot - drawnW) / 2 + left
+    const gy = boxTop + lineH / 2 - slot / 2 + up
+
     /* The gender icon's own chain: black drop, white core, colour gas. */
     const passes: [string, number, number][] = [
       ['rgba(0,0,0,0.95)', 2 * DROP, 1],
@@ -755,12 +794,12 @@ function drawName(
       [rgba(glyphColor, 0.95), 8 * DROP, 0],
     ]
     dropShadowChain(ctx, 0, bandTop, w, bandH, passes, (c) => {
-      c.font = '700 ' + rem(GENDER_SLOT) * 0.9 + 'px "Segoe UI Symbol", system-ui, sans-serif'
+      c.font = '700 ' + gsize + 'px ' + face
       track(c, 0)
-      c.textBaseline = 'middle'
+      c.textBaseline = 'alphabetic'
       c.textAlign = 'left'
       c.fillStyle = rgba(glyphColor, 1)
-      c.fillText(glyph, glyphX, boxTop + lineH / 2)
+      c.fillText(glyph, gx, gy)
     })
   }
 
@@ -961,19 +1000,62 @@ function drawPill(
   ctx.stroke()
   ctx.restore()
 
-  /* the two inset whites, clipped so they read as interior luminosity */
+  /* THE TWO INSET WHITES, CAST THE WAY AN INSET box-shadow IS CAST.
+
+     `0 0 0 1px rgba(255,255,255,.35) inset` is a hard 1px ring and a stroke
+     is the right tool for it. `0 0 10px rgba(255,255,255,.18) inset` is not
+     a ring at all: it is the whole outside of the pill, blurred 10px,
+     painted INSIDE it, so it lights the interior from every edge and fades
+     over ten pixels. Approximating it with a 4px stroke carrying a 0.5-alpha
+     shadow reproduced almost none of that, for the reason this file already
+     records twice: a blurred thin line carries a small fraction of the ink
+     that a blurred solid does at the same radius.
+
+     What it cost is R4 of review3-grid. Measured at 1440 on the four pills
+     of an untiered card, median luminance inside the DOM's own pill rects
+     inset 3px, split into the 3-to-7px band and the core: the DOM reads
+     BRIGHTER at the rim than at the core on all four pills (101.65 / 90.54,
+     109.59 / 103.28, 107.20 / 100.18, 99.94 / 88.22) and this bake read
+     DARKER at the rim on all four (73.36 / 75.86, 84.30 / 99.00, 80.12 /
+     84.72, 73.51 / 74.86). An interior lit from its edge against one that is
+     not, which is one missing light, not a fill that is too dark.
+
+     The idiom is the standard one: clip to the pill, then fill the OUTSIDE
+     of it with a zero-offset shadow. Nothing of the fill lands inside the
+     clip; its shadow does, and that shadow is the inset shadow.
+
+     Both are drawn against the PADDING box, not the border box: an inset
+     shadow is painted inside the border, and the border paints over it. Two
+     pixels of difference, and they are the two brightest pixels the shadow
+     has, so casting from the border box put about four luminance levels too
+     much into the interior. */
+  const pbx = x + PILL_BORDER
+  const pby = y + PILL_BORDER
+  const pbw = Math.max(0, pw - PILL_BORDER * 2)
+  const pbh = Math.max(0, ph - PILL_BORDER * 2)
+  const pbr = Math.max(0, r - PILL_BORDER)
+  const padBox = (): void => {
+    ctx.beginPath()
+    ctx.roundRect(pbx, pby, pbw, pbh, pbr)
+  }
+
   ctx.save()
-  path()
+  padBox()
   ctx.clip()
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)'
-  ctx.lineWidth = 2 * scale
-  path()
-  ctx.stroke()
-  ctx.strokeStyle = 'rgba(255,255,255,0.18)'
-  ctx.lineWidth = 4 * scale
-  ctx.shadowColor = 'rgba(255,255,255,0.5)'
+
+  ctx.beginPath()
+  ctx.rect(x - 1000, y - 1000, pw + 2000, ph + 2000)
+  ctx.roundRect(pbx, pby, pbw, pbh, pbr)
+  ctx.shadowColor = 'rgba(255,255,255,0.18)'
   ctx.shadowBlur = 10
-  path()
+  ctx.fillStyle = '#000000'
+  ctx.fill('evenodd')
+  ctx.shadowColor = 'transparent'
+  ctx.shadowBlur = 0
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'
+  ctx.lineWidth = 2
+  padBox()
   ctx.stroke()
   ctx.restore()
 
@@ -1003,9 +1085,38 @@ function drawPill(
   ctx.textBaseline = 'middle'
   ctx.font = '900 ' + rem(VALUE_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
   track(ctx, 0)
-  const iconW = pill.icon ? (rem(ICON_SIZE) + rem(ICON_GAP)) * scale : 0
-  const vw = ctx.measureText(pill.value).width + iconW
-  const vx = cx - vw / 2
+  /* THE PILL IS A TWO-COLUMN CSS GRID, NOT A CENTRED [MARK][GAP][VALUE] RUN.
+
+     `.stash-perf-stats > *` is `display: grid` with two auto columns and
+     `justify-items: center`; the label spans both of them on the row above.
+     So when the label is the widest thing in the pill, which it usually is,
+     the slack goes into the two COLUMNS equally and each of the mark and the
+     number is centred in its own column. Read off the live DOM card at 1440,
+     the O count pill: content box 37.27 wide from the pill's left edge +
+     10.33, tracks `21.02px 12.69px` with a 3.57px gap, mark 13.08 centred in
+     the first (left edge 14.30) and the value 4.75 centred in the second
+     (left edge 38.88). Both fall straight out of 13.08 + 3.57 + 4.75 = 21.40
+     with the label's remaining 15.87 split in half.
+
+     Drawing the pair as one centred run instead put the mark about 3px right
+     of the DOM's and the number about 3px left of it, which is what
+     review3-front's finding 6 measured as a mark "a fifth lighter": the ink
+     was outside the box the measurement used. On card 1's O count, 43.2 per
+     cent of the DOM's own 13.08px mark box cleared luminance 170 against the
+     DOM's 61.5, and the canvas ink box read 9 x 13 against 13 x 13, because
+     three of its columns were past the box's right edge. The mark itself is
+     the same width and the same shape; it was in the wrong place. */
+  const isz = pill.icon ? rem(ICON_SIZE) * scale : 0
+  const colGap = pill.icon ? rem(ICON_GAP) * scale : 0
+  const inset = PILL_BORDER + PILL_PAD_X * scale
+  const contentX = x + inset
+  const contentW = Math.max(0, pw - inset * 2)
+  const valueW = ctx.measureText(pill.value).width
+  const spare = Math.max(0, contentW - (isz + colGap + valueW)) / 2
+  const col1 = isz + spare
+  const col2 = valueW + spare
+  const icx = contentX + col1 / 2
+  const vx = contentX + col1 + colGap + (col2 - valueW) / 2
   const vy = y + VALUE_MID * scale
   const vg = ctx.createLinearGradient(x, y + ph * 0.3, x + pw, y + ph)
   vg.addColorStop(0, 'rgba(255,255,255,1)')
@@ -1027,8 +1138,6 @@ function drawPill(
        the mark was drawn with no glow at all. Same chain treatment as the
        name, on a band the size of the mark's own box plus its widest
        shadow. */
-    const isz = rem(ICON_SIZE) * scale
-    const icx = vx + isz * 0.5
     const pad = 8 * DROP + 4
     dropShadowChain(
       ctx,
@@ -1055,11 +1164,11 @@ function drawPill(
   ctx.shadowBlur = 2
   ctx.shadowOffsetY = 1
   ctx.fillStyle = vg
-  ctx.fillText(pill.value, vx + iconW, vy)
+  ctx.fillText(pill.value, vx, vy)
   ctx.shadowColor = rgba(color, 0.8)
   ctx.shadowBlur = 5
   ctx.shadowOffsetY = 0
-  ctx.fillText(pill.value, vx + iconW, vy)
+  ctx.fillText(pill.value, vx, vy)
   ctx.restore()
 }
 
@@ -1221,6 +1330,12 @@ function drawIcon(
     return out
   }
   ctx.save()
+  /* An inline `<svg>` is `overflow: hidden`, so ink outside the viewBox is
+     CLIPPED on the DOM card and was not here. The O count's own path runs to
+     y = -1.26, above its 36-unit box, and that sliver was being drawn. */
+  ctx.beginPath()
+  ctx.rect(cx - (spec.vw * k) / 2, cy - (spec.vh * k) / 2, spec.vw * k, spec.vh * k)
+  ctx.clip()
   ctx.fillStyle = fill
   ctx.strokeStyle = fill
   ctx.lineWidth = (spec.sw ?? 0) * k

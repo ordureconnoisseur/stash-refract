@@ -510,11 +510,15 @@ export class GridRenderer {
     this.heartOff = bakeHeart(false)
     this.twinkleTex = bakeTwinkleHearts()
     if (this.cfg.tiers) {
+      /* No halo under reduced motion: the tier halo is the breathe
+         animation, and the theme's fixed block stops it. Lite drops it for
+         its own reason (section 5). */
+      const still = this.cfg.reducedMotion
       for (const t of ALL_TIERS) {
-        if (!this.cfg.lite) this.glowTex.set(t.name, bakeGlow(t, w, h))
+        if (!this.cfg.lite && !still) this.glowTex.set(t.name, bakeGlow(t, w, h))
         this.baseTex.set(t.name, bakeBase(t, w, h))
         if (this.cfg.hideTier) {
-          this.overlayTex.set(t.name, bakeTierFrame(t, w, h))
+          this.overlayTex.set(t.name, bakeTierFrame(t, w, h, still))
           continue
         }
         /* Perfect's letters move, so with motion allowed they come off the
@@ -522,7 +526,7 @@ export class GridRenderer {
            overlay keeps them, static, in the rainbow it already carries: P5
            lets the movement go, not the colour. */
         const cycles = !!t.rainbow && !this.cfg.reducedMotion
-        this.overlayTex.set(t.name, bakeOverlay(t, w, h, !cycles))
+        this.overlayTex.set(t.name, bakeOverlay(t, w, h, !cycles, still))
         if (cycles) this.labelTex.set(t.name, bakeRibbonLabel(t))
       }
       for (const t of ALL_TIERS) {
@@ -694,8 +698,12 @@ export class CardHandle {
     this.container.position.set(this.cx, this.cy)
 
     /* `.grid-card:hover`'s accent halo, on an untiered card. Added before
-       anything else so it sits UNDER the card, where the tier halo sits. */
-    if (!this.tier) {
+       anything else so it sits UNDER the card, where the tier halo sits.
+
+       A TIERED card gets it too under reduced motion, because there its own
+       halo is gone: `.grid-card:hover`'s box-shadow is not an animation, so
+       it is the only thing the DOM card has left to answer a pointer with. */
+    if (!this.tier || r.cfg.reducedMotion) {
       const hg = r.plainHoverGlowTex()
       if (hg) {
         const sp = new Sprite(hg)
@@ -999,6 +1007,9 @@ export class CardHandle {
          frame itself, and replacing it would take the tier away while the
          pointer was on the card. */
       if (this.hoverRim) this.hoverRim.visible = on
+      /* Under reduced motion the tier halo does not exist, so the hover
+         halo is the whole of the card's answer, exactly as on the DOM. */
+      if (this.hoverGlow) this.hoverGlow.visible = on
     } else {
       this.overlay.texture = on ? this.r.plainHoverTex() : this.r.plainTex('frame')
       if (this.hoverGlow) this.hoverGlow.visible = on
@@ -1425,11 +1436,12 @@ function bakeCheck(on: boolean, accent: RGB, bright: RGB): Texture {
 
 /* The inner rim only, for the case where the tier ribbon is switched off in
    the customiser but the tier itself is still on. */
-function bakeTierFrame(tier: Tier, w: number, h: number): Texture {
+function bakeTierFrame(tier: Tier, w: number, h: number, still: boolean): Texture {
   const [cv, ctx] = makeCanvas(w, h)
   rr(ctx, 0, 0, w, h, RADIUS)
   ctx.clip()
-  innerBleed(ctx, tier, w, h)
+  if (still) restingRim(ctx, w, h)
+  else innerBleed(ctx, tier, w, h)
   return Texture.from(cv)
 }
 
@@ -1452,6 +1464,27 @@ function bleedSpec(tier: Tier): { color: RGB; alpha: number; blur: number; sprea
   if (tier.rainbow) return { color: [255, 255, 255], alpha: 0.675, blur: 24, spread: 3.5 }
   if (tier.color2) return { color: tier.color, alpha: 0.535, blur: 21, spread: 2.5 }
   return { color: tier.bright, alpha: 0.455, blur: 15.5, spread: 1.6 }
+}
+
+/* UNDER REDUCED MOTION A TIER CARD IS AN UNRATED CARD'S EDGE.
+
+   The whole tier halo and the white keyline live inside the breathe
+   keyframes, so `animation: none` takes both away, and `03_cards.css` then
+   hands the card back the rim every other card has (`--glass-border`,
+   rgba(255,255,255,0.12) in dark; the light sheet says
+   rgba(var(--accent-rgb),0.18), which this bake never has to draw because
+   light mode falls back to the DOM grid). The theme's own reduced-motion
+   block was broken until polish-3 and this canvas was matching the broken
+   one: it froze the halo at alpha 0.86 and kept the tier keyline, so the two
+   surfaces disagreed with each other in one direction before and the other
+   direction after. This is the fixed theme's answer, drawn. */
+function restingRim(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.save()
+  rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'
+  ctx.lineWidth = 1
+  ctx.stroke()
+  ctx.restore()
 }
 
 function innerBleed(ctx: CanvasRenderingContext2D, tier: Tier, w: number, h: number): void {
@@ -1480,12 +1513,21 @@ function innerBleed(ctx: CanvasRenderingContext2D, tier: Tier, w: number, h: num
    centre, clipped by the card's rounded rect into the cut-corner sash. The
    label is painted on ::after with gradient text-clip, so the whole thing
    bakes into one texture per tier. */
-function bakeOverlay(tier: Tier, w: number, h: number, drawLabel: boolean): Texture {
+function bakeOverlay(
+  tier: Tier,
+  w: number,
+  h: number,
+  drawLabel: boolean,
+  still: boolean,
+): Texture {
   const [cv, ctx] = makeCanvas(w, h)
   rr(ctx, 0, 0, w, h, RADIUS)
   ctx.clip()
 
-  innerBleed(ctx, tier, w, h)
+  /* The sash stays under the mode: it is a `.rating-banner`, not an
+     animation, and the theme's own block only takes its animation away. */
+  if (still) restingRim(ctx, w, h)
+  else innerBleed(ctx, tier, w, h)
 
   const REM = 14
   const barW = 11 * REM

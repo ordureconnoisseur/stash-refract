@@ -1,4 +1,4 @@
-import { navUtils, setFavorite } from './pluginApi'
+import { navUtils } from './pluginApi'
 import { cellRect, computeLayout, type GridLayout } from './layout'
 import {
   CardHandle,
@@ -59,11 +59,45 @@ const BUFFER = 500
 const CANVAS_BLEED = GLOW_PAD
 const CANVAS_BLEED_Y = GLOW_PAD
 
+/* THE TOUCH FLOOR, ON THE ONE GRID WHERE IT IS FREE.
+
+   6.11 is width-driven and not touch-gated, and `12_mobile.css` turns the
+   card row into a two-column grid at 768 and below. That is the same
+   question, so it is read from the same place: `layout.mode` is `grid`
+   exactly when the theme's own mobile rule is in force, so nothing here
+   writes a second copy of the breakpoint.
+
+   Measured at 390 on the deployed candidate, the four canvas targets were
+   the card 171.09 x 255.70, the favourite 50.38 square, the selection check
+   31.50 square, the Scenes pill 41.27 x 23.42 and the country caption
+   43.94 x 13.09. Only the first two clear 44. The check target had already
+   been grown once, from the 17.50 disc Stash draws to 31.50, on exactly
+   this reasoning; a 13.09px-tall country link is the only route to the
+   country filter on a phone.
+
+   This layer is the reason the floor costs nothing here. It is generated
+   HTML over a picture: its rects are ours, they are tied to no element
+   Stash renders, and growing one moves no drawn pixel. The rule below is
+   therefore about the TARGETS only, and above 768 nothing changes at all.
+
+   Two bands may not overlap, because the second one would silently take the
+   first one's taps. A pill band and a caption band on the same card are
+   resolved by splitting the gap between the two DRAWN boxes, and neither
+   band is ever clipped inside its own drawn box: a target smaller than 44
+   is a smaller target, a target that no longer covers its own glyph is a
+   bug. */
+const TOUCH_MIN = 44
+
 export interface GridCallbacks {
   /** router push; a path, because the card links to more than one place */
   navigate: (path: string) => void
   select: (id: string, selected: boolean, shiftKey: boolean) => void
   isSelecting: () => boolean
+  /** Stash's own performer mutation, supplied by the React half. */
+  setFavourite: (id: string, on: boolean) => Promise<unknown>
+  /** Say so when a write fails, through Stash's own toast. A heart that
+      silently puts itself back is a heart the user will press again. */
+  reportFailure: (message: string) => void
 }
 
 interface LiveCard {
@@ -495,8 +529,18 @@ export class GridController {
         fav.setAttribute('aria-label', favLabel(on))
       }
       apply(next)
-      /* Optimistic, and it puts itself back if the server refuses. */
-      setFavorite(p.id, next).catch(() => apply(!next))
+      /* Optimistic, and it puts itself back if the server refuses, saying
+         so where every other Stash failure says it. */
+      void Promise.resolve()
+        .then(() => this.cb.setFavourite(p.id, next))
+        .catch(() => {
+          apply(!next)
+          this.cb.reportFailure(
+            (next ? 'Could not add ' : 'Could not remove ') +
+              p.name +
+              (next ? ' to favourites.' : ' from favourites.'),
+          )
+        })
     })
 
     /* 6.19's checkbox, which this grid had no drawing of and no target for.
@@ -513,10 +557,11 @@ export class GridController {
     check.setAttribute('role', 'checkbox')
     check.setAttribute('aria-checked', isSel ? 'true' : 'false')
     check.setAttribute('aria-label', 'Select ' + p.name)
-    check.style.width = CHECK_BOX + 'px'
-    check.style.height = CHECK_BOX + 'px'
-    check.style.left = x + CHECK_LEFT + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
-    check.style.top = y + CHECK_TOP + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
+    const checkBox = this.touchFloor() ? Math.max(CHECK_BOX, TOUCH_MIN) : CHECK_BOX
+    check.style.width = checkBox + 'px'
+    check.style.height = checkBox + 'px'
+    check.style.left = x + CHECK_LEFT + CHECK_SIZE / 2 - checkBox / 2 + 'px'
+    check.style.top = y + CHECK_TOP + CHECK_SIZE / 2 - checkBox / 2 + 'px'
     lc.check = check
     hoverPart(check, 'check')
     check.addEventListener('click', (e) => {
@@ -564,16 +609,23 @@ export class GridController {
     const p = this.performers[lc.index]
     if (!p) return
 
-    for (const h of hits) {
+    const linked = hits.filter((h) => {
       const href = this.hrefFor(h.key, p)
-      if (!href || href === '#') continue
+      return !!href && href !== '#'
+    })
+    const bands = this.touchBands(linked, this.layout!.cardH)
+
+    for (let i = 0; i < linked.length; i++) {
+      const h = linked[i]
+      const band = bands[i]
+      const href = this.hrefFor(h.key, p) as string
       const a = document.createElement('a')
       a.className = 'refract-grid-sub'
       a.href = href
-      a.style.left = x + h.x + 'px'
-      a.style.top = y + h.y + 'px'
-      a.style.width = h.w + 'px'
-      a.style.height = h.h + 'px'
+      a.style.left = x + band.x + 'px'
+      a.style.top = y + band.y + 'px'
+      a.style.width = band.w + 'px'
+      a.style.height = band.h + 'px'
       const text = subLabel(h.key, p)
       a.setAttribute('aria-label', text)
       a.textContent = text
@@ -607,6 +659,70 @@ export class GridController {
       this.hits.insertBefore(a, at.nextSibling)
       lc.extra.push(a)
     }
+  }
+
+  /* The theme's own mobile rule, read from the layout that already answered
+     it, rather than a second copy of 768 written here (6.1: two readers of
+     one question). */
+  private touchFloor(): boolean {
+    return this.layout?.mode === 'grid'
+  }
+
+  /* Grow each linked plate rect into a band at least TOUCH_MIN tall, about
+     its own centre so no drawn thing moves inside its target, clamped to the
+     card so a band never reaches into the row below, then split any two
+     bands that would overlap. Widths are left alone: the Scenes pill's
+     neighbours in the strip are drawn pills that are NOT links, and a wider
+     band would quietly turn a tap on the O count into a scenes filter. */
+  private touchBands(
+    hits: PlateHit[],
+    cardH: number,
+  ): { x: number; y: number; w: number; h: number }[] {
+    const bands = hits.map((h) => ({ x: h.x, y: h.y, w: h.w, h: h.h }))
+    if (!this.touchFloor()) return bands
+
+    for (let i = 0; i < hits.length; i++) {
+      const h = hits[i]
+      if (h.h >= TOUCH_MIN) continue
+      const grown = Math.min(TOUCH_MIN, cardH)
+      let top = h.y + h.h / 2 - grown / 2
+      if (top < 0) top = 0
+      if (top + grown > cardH) top = cardH - grown
+      /* never clipped inside its own glyph */
+      if (top > h.y) top = h.y
+      const bottom = Math.max(top + grown, h.y + h.h)
+      bands[i].y = top
+      bands[i].h = bottom - top
+    }
+
+    for (let i = 0; i < bands.length; i++) {
+      for (let j = i + 1; j < bands.length; j++) {
+        const a = bands[i]
+        const b = bands[j]
+        if (a.x + a.w <= b.x || b.x + b.w <= a.x) continue
+        if (a.y + a.h <= b.y || b.y + b.h <= a.y) continue
+        const ha = hits[i]
+        const hb = hits[j]
+        const aFirst = ha.y + ha.h / 2 <= hb.y + hb.h / 2
+        const up = aFirst ? a : b
+        const dn = aFirst ? b : a
+        const hu = aFirst ? ha : hb
+        const hd = aFirst ? hb : ha
+        /* the midpoint of the clear gap between the two DRAWN boxes, or of
+           their centres when the boxes themselves overlap and there is no
+           gap to split */
+        const cut =
+          hu.y + hu.h <= hd.y
+            ? (hu.y + hu.h + hd.y) / 2
+            : (hu.y + hu.h / 2 + hd.y + hd.h / 2) / 2
+        const upBottom = Math.max(Math.min(up.y + up.h, cut), hu.y + hu.h)
+        up.h = upBottom - up.y
+        const dnTop = Math.min(Math.max(dn.y, cut), hd.y)
+        dn.h = dn.y + dn.h - dnTop
+        dn.y = dnTop
+      }
+    }
+    return bands
   }
 
   /* Which drawn things are links, and where they go. The tag count is

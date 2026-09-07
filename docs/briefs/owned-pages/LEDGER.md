@@ -141,12 +141,6 @@ when closed, not struck through.
   no rotation, 56 x 56, fully visible, which is the rated studio card's
   reading exactly. Measured on the fixture at 1440 and 390 in both
   modes; scene and studio cards unchanged in the same runs.
-- **The performer grid canvas is the viewport's height**, so tier halos
-  are clipped above its first row the way the scene grid's were (fixed
-  there with a 60px vertical bleed, scenegrid-fixes F4). Measured at a
-  1440 by 1000 viewport with all three switches on: performer grid
-  1494 by **1000**, no bleed at either end. Mirror the bleed. Raised by
-  the scenegrid-fixes lane, split and re-measured by scenegrid-fixes-2.
 - **The entity grids' 40px bleed is enough for what those five cards
   draw.** Measured independently by the review2 lane: the band above row
   one matches the DOM to 0.19 grey levels, max 2, and the wrapper tracks
@@ -162,8 +156,23 @@ when closed, not struck through.
 - **Canvas shadows are DEVICE pixels, not user units.** Chrome does not
   apply the transform to `shadowBlur` or the shadow offsets, so every
   shadow baked on a 2x context is half the size it asks for. Fixed in
-  `grid-entities/plate.ts`; `grid/` and `grid-scenes/` bake the same way
-  and have not been checked. Raised by the entitygrids-fixes-2 lane.
+  `grid-entities/plate.ts`. **Closed for `grid/` too**: `grid/src/plate.ts`
+  and `grid/src/renderer.ts` redefine the three shadow properties in
+  `makeCanvas` and carry the `DROP` factor, and review3-grid's numbers are
+  the proof. **Still open in `grid-scenes/src/plate.ts`**, which writes a raw
+  `ctx.shadowBlur = 8` at two call sites with no compensation, and in
+  `pages-front/src/frame.ts`, which writes a raw 24 and a raw 12. Raised by
+  the entitygrids-fixes-2 lane, halved by grid-fixes-3, re-scoped by
+  grid-fixes-4.
+- **The canvas grids ship as PREVIEWS in 1.25.0, with three things a user
+  can do on the DOM card that a canvas card does not draw**: the card's
+  back, Ascension's rank badge and score, and the hover popovers behind a
+  card's counts. Every switch is opt-in and defaults off, and the gap is
+  the reason it stays that way rather than becoming the default. Round 3
+  re-raised it as review3-grid R1 and the ruling was that the preview
+  answer stands for this release: the flip, the rank and the popovers are
+  not built this round. Raised by review-grid, re-raised and ruled on by
+  review3-grid.
 - **CLOSED (theme-polish-2): a gallery or image card's studio overlay
   flipped its ink with the mode.** The 3.1 rule 4 carve-out in
   `04_filters.css` named `.scene-card`, and Stash renders one
