@@ -237,3 +237,64 @@ one render texture first so there is a single quad to distort. That is a
 per-frame vertex upload and an extra full-card render target on the hovered
 card, which is not "costs nothing per frame", so it is not done. The lift and
 the rim are.
+
+---
+
+## 3. N3: the tier halo above the first row was cut square at 24px
+
+`grid/src/grid.ts`, `CANVAS_BLEED` and the new `CANVAS_BLEED_Y`.
+
+Every tier halo is baked into a texture padded by `GLOW_PAD`, which is 120,
+so 120px is exactly how far past a card any of them can reach and there is
+nothing beyond it to show. The surface was 24px bigger than the grid box, so
+the outer two thirds of that were cut off by the canvas's own edge, square,
+on the first row of every page.
+
+Both bleeds are now `GLOW_PAD`. They are two constants because they cost
+differently:
+
+- **X grows the canvas.** The surface is `boxW + 2X` wide and every pixel of
+  it is drawn every frame. At 1440 that is 1464 to 1686, 15 percent more
+  fill.
+- **Y costs nothing.** The canvas is the viewport's height either way; Y only
+  widens the clamp on the transform that positions it, so at rest the surface
+  sits 120px above the grid's top instead of 24 and at the end of the list it
+  may run 120px past the last row. Its bottom cannot fall short of the
+  viewport, because that clamp only engages while the grid's top is more than
+  Y below the viewport's top, and then the surface still reaches
+  `gridTop - Y + viewportHeight`.
+
+### Measured
+
+`/studios/315/performers` at 1440 dark. Abella Danger is Legendary and is the
+first card, top edge at y 482.89. Mean luminance of the 267px strip directly
+above her card, which is her card's own width and excludes the columns beside
+it.
+
+| y (px above the card) | canvas before | **canvas after** | DOM |
+|---|---|---|---|
+| 402 (81) | 15.04 | 15.14 | 21.99 |
+| 418 (65) | 15.44 | 15.86 | 27.49 |
+| 434 (49) | 13.94 | **15.24** | 34.91 |
+| 442 (41) | 13.86 | **15.98** | 41.86 |
+| 450 (33) | 19.82 | **18.35** | 52.15 |
+| 458 (25) | **57.86** | **24.15** | 69.18 |
+| 466 (17) | 155.78 | 123.38 | 124.63 |
+
+The 57.86 at 25px above the card, against 18 and 20 in the two rows above it,
+IS the clipping: the canvas's top edge cut the halo mid-gradient and left a
+bright band with page background immediately above it. That band is gone and
+the ground now rises smoothly from 41px up, which is what the DOM's does.
+`shots/cmp-topbleed.png` is before, after, DOM.
+
+The canvas ground is still lower than the DOM's at every height, 15.98
+against 41.86 at 41px. That is not the clip: it is the amplitude of the baked
+halo itself, and it is N4, measured and fixed in item 4 below.
+
+Checked at every width with the wider canvas: `documentElement.scrollWidth`
+equals `innerWidth` at 1440, 968, 807, 600 and 390, so nothing overflows
+horizontally. The wrap reads 1686 wide at 1440 and 606 at 390, the canvas top
+clamp reads -120 where the page has room above the grid and the page's own
+offset where it does not (-79.59 at 390, where the grid starts 79.59px down
+the document). Ten bottom-then-top cycles at 250 per page: live 20 every
+cycle, 0 uncaught errors. Document nodes 634 at 1440 with 40 cards.

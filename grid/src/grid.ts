@@ -6,6 +6,7 @@ import {
   CHECK_BOX,
   CHECK_INSET,
   CHECK_SIZE,
+  GLOW_PAD,
   type CardSubject,
 } from './renderer'
 import {
@@ -37,10 +38,25 @@ import { configSignature, readCardConfig, type CardConfig } from './settings'
    height. */
 
 const BUFFER = 500
-/* The glow reaches 120px past the card, and the row above the viewport is
-   still drawing its halo into it, so the canvas is grown rather than
-   clipped at the viewport edge. */
-const CANVAS_BLEED = 24
+/* THE BLEED IS THE GLOW'S OWN REACH, on both axes.
+
+   Every tier halo is baked into a texture padded by `GLOW_PAD`, so 120px is
+   exactly how far past a card any of them can reach and there is nothing
+   beyond it to show. At 24 the surface cut Legendary's halo square: measured
+   on `/studios/315/performers` at 1440, the canvas ground above the first
+   card was flat page background from 43px up, where the DOM's was still
+   6.7 units above it at 83px and 1.1 at 143px.
+
+   The two axes cost differently, which is why they are two constants rather
+   than one. X grows the canvas: the surface is `boxW + 2X` wide, so every
+   pixel of it is drawn every frame. Y costs NOTHING, because the canvas is
+   the viewport's height either way and Y only widens the clamp on the
+   transform that positions it: at rest the surface sits Y above the grid's
+   top instead of 24, and at the end of the list it may run Y past the last
+   row. Its bottom cannot fall short of the viewport, because the clamp only
+   engages while the grid's top is more than Y below the viewport's. */
+const CANVAS_BLEED = GLOW_PAD
+const CANVAS_BLEED_Y = GLOW_PAD
 
 export interface GridCallbacks {
   /** router push; a path, because the card links to more than one place */
@@ -305,8 +321,8 @@ export class GridController {
 
     const maxTop = Math.max(0, layout.totalH - this.viewH)
     const want = Math.min(
-      maxTop + CANVAS_BLEED,
-      Math.max(-CANVAS_BLEED, window.scrollY - this.anchorTop),
+      maxTop + CANVAS_BLEED_Y,
+      Math.max(-CANVAS_BLEED_Y, window.scrollY - this.anchorTop),
     )
     if (want !== this.canvasTop) {
       this.canvasTop = want
