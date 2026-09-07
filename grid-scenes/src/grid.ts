@@ -168,10 +168,6 @@ export class GridController {
 
   setSelected(selected: Set<string>): void {
     this.selected = selected
-    /* 6.19: while a selection is running every card's checkbox is drawn, not
-       only the hovered one's. */
-    this.hits.classList.toggle('is-selecting', selected.size > 0)
-    this.renderer.setSelecting(selected.size > 0)
     for (const lc of this.live.values()) {
       const s = this.scenes[lc.index]
       if (!s) continue

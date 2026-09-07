@@ -25,6 +25,28 @@ import { rgba, type RGB } from './tiers'
 
 const R2 = 2
 
+/* A CANVAS SHADOW DOES NOT FOLLOW THE TRANSFORM.
+
+   Chrome applies the current transform to everything a bake draws EXCEPT
+   `shadowBlur`, `shadowOffsetX` and `shadowOffsetY`, which are device pixels.
+   Every plate here is baked on a context scaled by R2, so a shadow written as
+   the CSS number it was ported from came out at half the radius and half the
+   offset in the units the rest of this file is measured in. The entity grid
+   lane measured it directly: a 20x20 rect at (10, 10) on a ctx scaled by 2
+   with `shadowOffsetX = 40` puts its shadow at device columns 60 to 99, which
+   is user 30 to 49, an offset of 40 DEVICE pixels; at scale 1 the same probe
+   gives the spec-shaped 50 to 69.
+
+   The two pill shadows below are ported straight from the DOM's own
+   `box-shadow`, so they take the factor. The rest of the shadows in this file
+   are NOT multiplied, deliberately: the banner's neon chain, the tier ribbon,
+   the favourite heart, the avatar halo and the studio logo's ink were each
+   tuned against the DOM with the halving already in force and measured as
+   matching it (review3 F4, F5 and the round-2 checkbox work), so scaling them
+   here would move numbers that are already correct on screen. They are a
+   ledger row, not this lane's guess: what they need is the same
+   port-the-CSS-number-and-multiply treatment with a measurement each. */
+
 /* rem, read once. Refract's root font is 14px and the CSS authors most of
    these in rem, so a user who changes the browser's base font gets the same
    card the DOM would draw. */
@@ -204,6 +226,46 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   const ctx = c.getContext('2d')!
   ctx.scale(R2, R2)
   return [c, ctx]
+}
+
+/* MEAN LUMINANCE OF A PICTURE, 0 to 255, on one shared 16 by 9 canvas.
+
+   The hover preview needs two of these: how bright the cover is, and how
+   bright the video frame it is about to paint over the cover is. Both
+   questions are answered by scaling the picture down to 144 pixels and
+   averaging them with the Rec. 709 weights, which is 144 reads rather than
+   the 43,000 a full card-sized `getImageData` would cost, and is stable to
+   about a tenth of a unit against the full read on the covers measured here.
+
+   A transparent pixel counts as black on purpose: the card's ground under a
+   letterboxed portrait cover IS dark, so that is what the screen shows. */
+const LUM_W = 16
+const LUM_H = 9
+let lumCanvas: HTMLCanvasElement | null = null
+let lumCtx: CanvasRenderingContext2D | null = null
+export function meanLuminance(src: CanvasImageSource): number {
+  try {
+    if (!lumCanvas) {
+      lumCanvas = document.createElement('canvas')
+      lumCanvas.width = LUM_W
+      lumCanvas.height = LUM_H
+      lumCtx = lumCanvas.getContext('2d', { willReadFrequently: true })
+    }
+    const ctx = lumCtx
+    if (!ctx) return -1
+    ctx.clearRect(0, 0, LUM_W, LUM_H)
+    ctx.drawImage(src, 0, 0, LUM_W, LUM_H)
+    const d = ctx.getImageData(0, 0, LUM_W, LUM_H).data
+    let sum = 0
+    for (let i = 0; i < d.length; i += 4) {
+      sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]
+    }
+    return sum / (d.length / 4)
+  } catch {
+    /* A frame that cannot be read is not a frame that can be judged; -1
+       means "unknown" everywhere this is used, and the caller lets it pass. */
+    return -1
+  }
 }
 
 function track(ctx: CanvasRenderingContext2D, px: number): void {
@@ -408,8 +470,11 @@ function drawCountPill(
   const h = COUNT_PILL_H
   const r = h / 2
   ctx.save()
+  /* `0 0 8px rgba(accent, 0.2)`, read off the live `.stash-o-count`. Times
+     R2 because a canvas shadow is in DEVICE pixels: see A CANVAS SHADOW
+     DOES NOT FOLLOW THE TRANSFORM above. */
   ctx.shadowColor = rgba(accent, 0.2)
-  ctx.shadowBlur = 8
+  ctx.shadowBlur = 8 * R2
   ctx.fillStyle = rgba(accent, 0.12)
   rr(ctx, x, y, w, h, r)
   ctx.fill()
@@ -445,9 +510,11 @@ function drawDurationPill(
   const h = DUR_PILL_H
   const r = h / 2
   ctx.save()
+  /* `0 2px 8px rgba(0,0,0,0.35)`, read off the live `.stash-duration-pill`.
+     The offset is in device pixels too, so it takes the same factor. */
   ctx.shadowColor = 'rgba(0,0,0,0.35)'
-  ctx.shadowBlur = 8
-  ctx.shadowOffsetY = 2
+  ctx.shadowBlur = 8 * R2
+  ctx.shadowOffsetY = 2 * R2
   ctx.fillStyle = 'rgba(20,20,24,0.4)'
   rr(ctx, x, y, w, h, r)
   ctx.fill()
