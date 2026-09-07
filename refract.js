@@ -3245,7 +3245,7 @@
                             rowId: "plugin-refract-own-performer-page",
                             toggleId: "refract-own-performer-page-toggle",
                             label: "Performer page",
-                            help: "Refract draws the performer page instead of restyling Stash's. Stash's own details collapse and blurred background image stop applying here. Takes effect the next time you open a performer.",
+                            help: "Refract draws the performer page instead of restyling Stash's. Stash's own details collapse and blurred background image stop applying here. Edit hands the page over to Stash's own form and takes it back when the form closes. Takes effect the next time you open a performer.",
                             checked: ownPerfPageOn,
                             onChange: toggleOwnPerformerPage
                         }),
