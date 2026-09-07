@@ -437,9 +437,12 @@ body.stash-liquid-glass.refract-light {
    of Edit and Delete: it reveals, it does not act (6.5). */
 .refract-tr-reveal {
     align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
     margin-top: var(--gap-xs);
-    padding: 0.15rem 0;
+    padding: 0.15rem 6px;
     border: 0;
+    border-radius: var(--radius-sm);
     background: none;
     font-size: var(--fs-sm);
     font-weight: 600;
@@ -448,8 +451,29 @@ body.stash-liquid-glass.refract-light {
     cursor: pointer;
 }
 
+/* THE HOVER USED TO BE A NO-OP AND IT SAID SO NOWHERE. It read
+   `color: var(--accent-bright)`, and in dark mode `--accent-ink` IS
+   `--accent-bright`, so the ink at rest and the ink on hover were the
+   same rgb(251,146,60): measured with a real pointer move, the only
+   thing that changed on the whole control was the underline. In light
+   mode it was worse than a no-op, because there `--accent-ink` is
+   `--accent` and `--accent-bright` lands at 1.39 to 2.51:1 on a pale
+   plate (14_light's own numbers), so hovering took a readable control
+   under the floor.
+
+   The ink therefore stays `--accent-ink` in both modes and the change is
+   the house glaze underneath it: `--accent-tint` is 6.5's own 0.12 fill,
+   the same one every button on this page wears at rest, and on a control
+   whose resting state is bare text it is the plainest thing that can
+   say "this one". The underline stays, because it is the half that
+   already worked and it survives forced-colors.
+
+   The same two lines are in `pages-studio` and `pages/` on their own
+   reveals; those are their lanes' to correct, and the ledger carries
+   the row. */
 .refract-tr-reveal:hover {
-    color: var(--accent-bright);
+    background: var(--accent-tint);
+    color: var(--accent-ink);
     text-decoration: underline;
 }
 
@@ -478,16 +502,52 @@ body.stash-liquid-glass.refract-light {
    What is left below is deviations, each one a fact about THIS markup. */
 
 /* The hierarchy glyph Stash hangs inside a chip when the tag has
-   relations of its own. It is a second piece of information inside a
-   24px box, so it sits at the muted step and takes the rule the chip's
-   own divider needs. */
+   relations of its own: `<span class="icon-wrapper"><span
+   class="vertical-line">|</span><svg class="tag-icon">`.
+
+   MEASURED AT RENDER SIZE, which is 3.2's own test for a small glyph and
+   the reason this block exists: inside the band's 11.2px chip the
+   divider drew as a 3.33 by 14 box holding a literal pipe at 0.22 alpha,
+   and the folder-tree drew 9.45 by 7.35 against a declared 10.5 square,
+   so its five strokes landed on about seven rows of pixels. The pair
+   read as a rendering fault rather than as "this tag has children of its
+   own", which is what it is there to say.
+
+   Three changes, and none of them is a size increase for its own sake.
+   The wrapper becomes a real slot, so the two pieces centre on the
+   chip's centre line instead of on a text baseline. The divider stops
+   being a character and becomes the hairline it was standing in for: a
+   1px rule at the token every other hairline in the band uses, with the
+   pipe itself zeroed rather than removed, because the character is
+   Stash's markup and not ours to delete. And the icon takes a square
+   12px slot, which is half the chip's 24px box and leaves the same band
+   above and below it that the pill's padding leaves its text.
+
+   `!important` on the box answers 04_filters' own `!important` on
+   `.tag-item .tag-icon`, which is the theme's sizing for the pills on
+   Stash's pages and stays theirs. */
+.refract-tr .tag-item .icon-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.34em;
+    margin-left: 0.34em;
+}
+
 .refract-tr .tag-item .vertical-line {
-    margin: 0 0.35em;
-    color: var(--glass-border-bright);
+    width: 1px;
+    height: 12px;
+    margin: 0 !important;
+    font-size: 0;
+    background: var(--glass-border-bright);
 }
 
 .refract-tr .tag-item .tag-icon {
+    display: block;
+    flex: none;
+    width: 12px !important;
+    height: 12px !important;
     color: var(--text-muted);
+    opacity: 1;
 }
 
 /* ── The scope control ─────────────────────────────────────────────
@@ -541,10 +601,18 @@ body.stash-liquid-glass.refract-light {
 
 /* The noun is what stops the segment being a bare integer, and it is
    support work, so it sits a step down rather than competing with the
-   figure it qualifies. */
+   figure it qualifies.
+
+   The step down is COLOUR, not weight. This was the band's eighth
+   size/weight pair against 3.5 rule 2's six or seven, and the odd rung
+   was not a size at all: every size here is a scale token and 11.2/400
+   existed for these two words alone, one weight below the 44 chips at
+   exactly the same size. At 500 the pair count is seven, the chips and
+   the noun read as one rung, and `--text-muted` still says which of the
+   two is support. */
 .refract-tr-scope-noun {
     font-size: var(--fs-sm);
-    font-weight: 400;
+    font-weight: 500;
     color: var(--text-muted);
 }
 
@@ -775,6 +843,30 @@ body.stash-liquid-glass.refract-light {
     }
 
     .refract-tr-scope-seg {
+        min-height: 44px;
+    }
+
+    /* The two controls this list missed, both of them under the floor
+       for the same reason: the theme's own floor is keyed to
+       `.detail-header:has(.tag-head) .btn`, and an owned band is neither
+       a `.detail-header` nor carries `.tag-head`, so every control this
+       sheet does not name by hand is left at its desktop size. Measured
+       at 390 with the switch off and on: Custom Fields 44 tall against
+       33.5, and the reveals, which have no counterpart on the theme's
+       page at all, at 20.4.
+
+       A reveal is a control by 6.7's own test, because it changes what is
+       on screen. The three on this band ("More" / "Less", "Show all 6
+       aliases", "Show all 34 sub-tags") are the only text-only controls
+       here and were the smallest targets in it. They are text with no
+       plate, so the box grows and the ink stays centred in it;
+       `display: inline-flex` in tag.css is what centres it. */
+    #tag-page .refract-tr-extension .custom-fields .btn {
+        min-height: 44px;
+        min-width: 44px;
+    }
+
+    .refract-tr-reveal {
         min-height: 44px;
     }
 }

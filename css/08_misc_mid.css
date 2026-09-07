@@ -2274,9 +2274,12 @@ body.stash-liquid-glass .spinner-grow {
    chips are Stash's `.tag-item` badge, so this blanket painted them
    --fill-4 while the alias chips beside them, at --fill-3 from the
    recipe, sat 40px away: two vocabularies in one band, which is the
-   review's T8. `.refract-tr *` excludes the band and nothing else. */
-body.stash-liquid-glass .badge:not(.nav-link .badge):not(.refract-tr *),
-body.stash-liquid-glass .bg-secondary.badge:not(.nav-link .badge):not(.refract-tr *) {
+   review's T8. It came again for the owned group band's tag chips, which
+   were the same defect one page over and were measured at the same 0.08
+   fill. Both bands are named, in one `:not()` so the exclusion costs no
+   weight, and nothing else is. */
+body.stash-liquid-glass .badge:not(.nav-link .badge):not(.refract-tr *, .refract-gr *),
+body.stash-liquid-glass .bg-secondary.badge:not(.nav-link .badge):not(.refract-tr *, .refract-gr *) {
     background: var(--fill-4) !important;
     color: var(--text) !important;
     border: 1px solid var(--glass-border) !important;

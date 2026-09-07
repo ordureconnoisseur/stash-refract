@@ -52,6 +52,41 @@ export const ChipRun: React.FC<{
         return () => ro.disconnect();
     }, [count, open]);
 
+    /*
+       Tab into the part the budget hides, and the run opens.
+
+       Every chip stays in the tab order while the list is clipped with
+       `overflow: hidden`, and Chrome scrolls a hidden overflow container
+       to reveal a focused descendant. Measured on tag 44 (140 sub-tags,
+       four rows drawn): the 56th Tab left the list at scrollTop 0 and the
+       57th took it to 74, which moved the first chip from y 232.3 to
+       159.3, above the clip edge. There is no scrollbar, no wheel target
+       and no way back to rows one and two except more Tab presses, and
+       the control underneath still read "Show all 140 sub-tags" while the
+       run was already showing a different four rows.
+
+       Opening is the friendlier of the two answers the review named, and
+       it is what the reveal is for: taking the chips out of the tab order
+       instead would keep the run tidy by making 84 links unreachable by
+       keyboard, which is P6 pointing the other way.
+
+       `scrollTop` IS the test, rather than the focused element's
+       geometry. By the time a focus handler runs, Chrome has already
+       scrolled and the element measures inside the clip, so its rect
+       cannot tell a chip in row four from a chip in row nine; a non-zero
+       scrollTop on a container the user cannot scroll can only mean focus
+       went past the budget. Resetting it to 0 after opening puts the run
+       back at its first row, so nothing has moved under the eye except
+       the run growing. */
+    const onListFocus = (e: React.FocusEvent<HTMLDivElement>) => {
+        const el = listRef.current;
+        if (!el || open || !el.contains(e.target as Node)) return;
+        if (el.scrollTop > 0) {
+            setOpen(true);
+            el.scrollTop = 0;
+        }
+    };
+
     if (!count) return null;
 
     return (
@@ -61,6 +96,7 @@ export const ChipRun: React.FC<{
                 className="refract-tr-run-list"
                 data-budget={budget}
                 ref={listRef}
+                onFocus={onListFocus}
             >
                 {children}
             </div>

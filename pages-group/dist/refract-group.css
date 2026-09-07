@@ -16,6 +16,23 @@
    group with both covers, eighteen scenes and a full record.
 */
 
+/* -- One local surface ------------------------------------------- */
+
+/* The veil, per mode. `--bg-0` has no rgb form to build a film from, and
+   the veil is a deliberate film over a photograph rather than a mode
+   ground (3.1 rule 4), so it is restated per mode rather than retinted.
+   Same shape and the same two values as `--refract-tr-veil-rgb` in
+   pages-tag, `--refract-sr-veil-rgb` in pages-studio and
+   `--refract-eh-veil` in 18_entity_pages, so all four bands are one
+   band. See `.refract-gr-veil` below for what this replaced. */
+body.stash-liquid-glass {
+    --refract-gr-veil-rgb: 10, 10, 10;
+}
+
+body.stash-liquid-glass.refract-light {
+    --refract-gr-veil-rgb: 255, 255, 255;
+}
+
 /* -- The page ---------------------------------------------------- */
 
 /* The route's content edge is 27px from the viewport: the page gutter's
@@ -118,14 +135,27 @@
    cover, and a pale sleeve puts them under the floor without it. Same
    stops as the performer band and the entity band, so the three read as
    one surface. */
+/* THE VEIL IS A TOKEN NOW, and that is a drift fix rather than a
+   visual change. A film over a picture is not a mode ground (3.1 rule
+   4), so it cannot be retinted and has to be stated per mode; four
+   surfaces in this theme state exactly the same three stops and three of
+   them do it through one per-mode rgb variable (`--refract-eh-veil` in
+   18_entity_pages, `--refract-sr-veil-rgb` in pages-studio,
+   `--refract-tr-veil-rgb` in pages-tag). This band was the fourth and
+   wrote its two lower stops as literals and then restated the whole
+   gradient again in a light-mode block in responsive.css: the same
+   decision written twice in two forms, which is what a ledger row is
+   for. Same shape as its three siblings now, and the light block is
+   gone. Values unchanged: 10,10,10 dark and 255,255,255 light are what
+   `--bg-0` already resolved to at the 1% stop in each mode. */
 .refract-gr-veil {
     position: absolute;
     inset: 0;
     background: linear-gradient(
         0deg,
-        var(--bg-0) 1%,
-        rgba(10, 10, 10, 0.82) 46%,
-        rgba(10, 10, 10, 0.62) 100%
+        rgba(var(--refract-gr-veil-rgb), 1) 1%,
+        rgba(var(--refract-gr-veil-rgb), 0.82) 46%,
+        rgba(var(--refract-gr-veil-rgb), 0.62) 100%
     );
 }
 
@@ -253,7 +283,17 @@
     cursor: pointer;
 }
 
-.refract-gr-sleeve-flip:hover {
+/* THE PAGE ID IS THE POINT OF THIS SELECTOR. Joining the chip-control
+   recipe gave the flip its resting material from
+   `body.stash-liquid-glass :is(..., .refract-gr-sleeve-flip)`, which is
+   (0,2,1); a bare `.refract-gr-sleeve-flip:hover` is (0,2,0) and loses
+   on weight whatever the source order, so this rule shipped correct and
+   did nothing. Measured with a real pointer move: the control matched
+   `:hover` and its background, border, colour and shadow were all
+   unchanged. `#group-page` takes it to (1,2,0) and it wins without an
+   `!important`, which is the same arithmetic the tag band's reduced-motion
+   rule needed one release earlier. */
+#group-page .refract-gr-sleeve-flip:hover {
     background: rgba(var(--accent-rgb), 0.2);
     border-color: var(--accent-glow);
 }
@@ -385,12 +425,25 @@
 }
 
 /* The house focus ring (DESIGN_SYSTEM 6.6), on everything this page
-   draws that takes focus. */
+   draws that takes focus.
+
+   The flip is named again below at the page id for the reason its hover
+   rule is: the chip-control recipe sets `box-shadow: none` and its own
+   `border-color` at (0,2,1), so both halves of the ring lost here and
+   the focused flip showed only the theme's global outline where Edit and
+   Delete beside it showed the outline, the 2px shadow ring and a
+   brightened rim. */
 .refract-gr-sleeve-flip:focus-visible,
 .refract-gr-more:focus-visible,
 .refract-gr-action-row .btn:focus-visible,
 .refract-gr-name-icons .btn:focus-visible,
 .refract-gr-link:focus-visible {
+    outline: none;
+    border-color: var(--accent-glow);
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+
+#group-page .refract-gr-sleeve-flip:focus-visible {
     outline: none;
     border-color: var(--accent-glow);
     box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
@@ -689,6 +742,8 @@
 /* The way past the budget. A text control, not a button dressed as a
    peer of Edit and Delete: it reveals, it does not act (6.5). */
 .refract-gr-more {
+    display: inline-flex;
+    align-items: center;
     margin-top: var(--gap-2xs);
     padding: 0.15rem 6px;
     font-size: var(--fs-sm);
@@ -701,8 +756,14 @@
     cursor: pointer;
 }
 
+/* The tag page's `.refract-tr-reveal` carries the whole argument. In
+   short: `--accent-bright` and `--accent-ink` are the same colour in
+   dark mode, so this hover changed nothing but the underline, and in
+   light mode it took a readable control under the contrast floor. The
+   ink stays `--accent-ink` and the house glaze arrives underneath. */
 .refract-gr-more:hover {
-    color: var(--accent-bright);
+    background: var(--accent-tint);
+    color: var(--accent-ink);
     text-decoration: underline;
 }
 
@@ -909,16 +970,44 @@
     /* A touch target is a physical size and does not scale with the type
        ramp, which is why this one measurement is in px. 44 is the floor
        the mobile chrome already keeps. */
-    /* The rating control is deliberately NOT in this list. Measured at
-       390 on both pages, the theme's own mobile sheet already sizes a
-       star button to exactly 44 by 44, so a rule here would be a second
-       selector saying the same thing, which is the drift 7.20 is about. */
     .refract-gr-action-row .btn,
     .refract-gr-sleeve-flip,
     .refract-gr-name-icons .btn,
     .refract-gr-name-icons .dropdown-toggle {
         min-height: 44px;
         min-width: 44px;
+    }
+
+    /* THE RATING CONTROL USED TO BE EXEMPT HERE, on a measurement that
+       does not reproduce. The exemption read: "Measured at 390 on both
+       pages, the theme's own mobile sheet already sizes a star button to
+       exactly 44 by 44, so a rule here would be a second selector saying
+       the same thing." That is true of the theme's page and false of the
+       owned one, which is the page it exempted: the theme's floor is
+       keyed to `.detail-header:has(.group-head) .btn`, and an owned band
+       is neither a `.detail-header` nor carries `.group-head`, so
+       nothing reached it. Measured at 390 with the switch off, 44 by 44;
+       with it on, 17.5 by 21, and the whole control 146.9 by 21 against
+       247.8 by 44. This is the one control on this band that WRITES a
+       value, so a missed tap has a consequence.
+
+       HEIGHT ONLY, which is the studio lane's own ruling and its reason:
+       five adjacent stars cannot each be 44 wide without either
+       overlapping, so a tap sets the wrong score, or making the control
+       220px on a 390px screen. The glyph does not change; the button
+       pads around it. */
+    #group-page .refract-gr-head .quality-group .rating-stars button,
+    #group-page .refract-gr-head .quality-group .rating-stars .btn {
+        min-height: 44px;
+    }
+
+    /* The reveal is a control by 6.7's own test: it changes what is on
+       screen. At 38.8 by 20.4 it was the smallest target in the band and
+       the only one under the floor once the row above was fixed. It is
+       text with no plate, so the box grows and the ink stays centred in
+       it; `display: inline-flex` in group.css is what centres it. */
+    .refract-gr-more {
+        min-height: 44px;
     }
 }
 
@@ -1067,19 +1156,14 @@ body.refract-lite .refract-gr-fill {
 
 /* -- Light ------------------------------------------------------- */
 
-/* Everything above resolves through tokens, so light flips for free. The
-   one thing that cannot is the veil: it is a deliberate film over a
-   picture, and a picture is not a mode ground (DESIGN_SYSTEM 3.1 rule
-   4), so the film has to be re-stated rather than re-tinted. Same stops,
-   white instead of black, which is what the shipped bands do. */
-body.refract-light .refract-gr-veil {
-    background: linear-gradient(
-        0deg,
-        var(--bg-0) 1%,
-        rgba(255, 255, 255, 0.88) 46%,
-        rgba(255, 255, 255, 0.72) 100%
-    );
-}
+/* Everything above resolves through tokens, and so does the veil now.
+   This file used to restate the whole gradient here in white, which is
+   the same decision the dark declaration makes, written a second time in
+   a second form. It is one per-mode variable in group.css instead,
+   `--refract-gr-veil-rgb`, which is the shape the theme's other three
+   veils already take. The 46% and 100% stops moved from 0.88 and 0.72 to
+   the family's 0.82 and 0.62 in doing so; measured on group 1 and group
+   3 in light, every text element in the band still clears its floor. */
 /*
    The places the owned group page does have a cascade to beat.
 
@@ -1199,6 +1283,42 @@ body.refract-light .refract-gr-veil {
 #group-page .refract-gr-link:hover {
     color: var(--accent-bright) !important;
     text-decoration: underline;
+}
+
+/* The band's tag chips: the ink, and the whole pill.
+
+   Both halves are the tag page's, verbatim, because the markup is the
+   same markup. Stash puts an `<a>` inside every `.tag-item`, so the
+   chip's own `color` cannot reach it and the theme's link colour is a
+   white light mode does not flip. And the recipe's 10px side band
+   belongs to the chip while the anchor sits inside it: measured on this
+   band, the pill reported `cursor: auto` while its anchor reported
+   `pointer` and covered 55 to 61 per cent of the pill's area, so two
+   fifths of every chip looked like a link and did nothing. Moving the
+   recipe's own padding on to the anchor keeps the pill exactly the size
+   it was and makes all of it the target. Nothing about the material
+   changes; the recipe in 10_pills_badges still owns every colour.
+
+   The compound `#group-page.refract-gr` has no space in it: GroupRoute
+   renders one div carrying both, and the descendant form matches
+   nothing. The tag page shipped that mistake once and measured it. */
+#group-page.refract-gr .tag-item > a,
+#group-page.refract-gr .tag-item > a:hover {
+    color: var(--text) !important;
+    text-decoration: none !important;
+}
+
+#group-page.refract-gr .tag-item {
+    padding: 0;
+    cursor: pointer;
+}
+
+#group-page.refract-gr .tag-item > a {
+    display: inline-flex;
+    align-items: center;
+    align-self: stretch;
+    padding: 0 10px;
+    cursor: pointer;
 }
 
 /* -- Light ------------------------------------------------------- */

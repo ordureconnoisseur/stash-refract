@@ -368,13 +368,22 @@
       ro.observe(el);
       return () => ro.disconnect();
     }, [count, open]);
+    const onListFocus = (e) => {
+      const el = listRef.current;
+      if (!el || open || !el.contains(e.target)) return;
+      if (el.scrollTop > 0) {
+        setOpen(true);
+        el.scrollTop = 0;
+      }
+    };
     if (!count) return null;
     return /* @__PURE__ */ R.createElement("div", { className: className + " refract-tr-run" + (open ? " is-open" : "") }, label ? /* @__PURE__ */ R.createElement("span", { className: "refract-tr-label" }, label) : null, /* @__PURE__ */ R.createElement(
       "div",
       {
         className: "refract-tr-run-list",
         "data-budget": budget,
-        ref: listRef
+        ref: listRef,
+        onFocus: onListFocus
       },
       children
     ), clipped || open ? /* @__PURE__ */ R.createElement(
@@ -729,21 +738,28 @@
       },
       TAB_SPECS.map((spec) => {
         const count = countFor(tag, spec, wide);
-        if (!count && spec.key !== tabKey) return null;
+        const otherCount = countFor(tag, spec, !wide);
         const List = stashComponent(spec.component);
         return /* @__PURE__ */ R.createElement(
           Tab,
           {
             key: spec.key,
             eventKey: spec.key,
-            title: TabTitleCounter ? /* @__PURE__ */ R.createElement(
-              TabTitleCounter,
+            title: /* @__PURE__ */ R.createElement(
+              "span",
               {
-                messageID: spec.messageID,
-                count,
-                abbreviateCounter
-              }
-            ) : spec.messageID
+                className: "refract-tr-tab-title",
+                "data-refract-other-scope": otherCount ? "1" : void 0
+              },
+              TabTitleCounter ? /* @__PURE__ */ R.createElement(
+                TabTitleCounter,
+                {
+                  messageID: spec.messageID,
+                  count,
+                  abbreviateCounter
+                }
+              ) : spec.messageID
+            )
           },
           List ? /* @__PURE__ */ R.createElement(
             List,

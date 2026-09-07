@@ -192,15 +192,29 @@ export const TagTabs: React.FC<{
                     >
                         {TAB_SPECS.map((spec) => {
                             const count = countFor(tag, spec, wide);
-                            /* A tab that leads nowhere does not draw. The
-                               theme already hides these and the regression
-                               sweep classified it cosmetic: the destination
-                               returns the moment the count is not zero,
-                               including when the scope control widens it.
-                               The open tab is the exception, because a URL
-                               pointing at an empty tab must still show that
-                               tab's empty list rather than a blank page. */
-                            if (!count && spec.key !== tabKey) return null;
+                            /* EVERY destination draws. Stash's own page
+                               renders seven tab links on every tag whatever
+                               the counts, measured on the fixture and on the
+                               user's v0.31.1, and this page used to render
+                               only the ones with a count, so no stylesheet
+                               could ever give it the "nothing is badged, so
+                               keep them all" branch the theme's own rule
+                               has: tag 41 drew one tab where the theme drew
+                               seven. The hiding is `18_entity_pages`' job
+                               and its alone, which is also how the sibling
+                               group page has always worked.
+
+                               `data-refract-other-scope` is the second half
+                               of that ruling. A destination that is empty at
+                               this scope and not at the other one is never
+                               hidden: on `/tags/3/performers` at "This tag",
+                               Scenes holds 20 scenes one scope-click away
+                               and the rail was collapsing to the single tab
+                               the user was standing on. The stylesheet reads
+                               the attribute; the count itself stays the
+                               scope's own, because a badge showing the other
+                               scope's figure would be a lie. */
+                            const otherCount = countFor(tag, spec, !wide);
                             const List = stashComponent<{
                                 filterHook: unknown;
                                 alterQuery?: boolean;
@@ -211,15 +225,22 @@ export const TagTabs: React.FC<{
                                     key={spec.key}
                                     eventKey={spec.key}
                                     title={
-                                        TabTitleCounter ? (
-                                            <TabTitleCounter
-                                                messageID={spec.messageID}
-                                                count={count}
-                                                abbreviateCounter={abbreviateCounter}
-                                            />
-                                        ) : (
-                                            spec.messageID
-                                        )
+                                        <span
+                                            className="refract-tr-tab-title"
+                                            data-refract-other-scope={
+                                                otherCount ? "1" : undefined
+                                            }
+                                        >
+                                            {TabTitleCounter ? (
+                                                <TabTitleCounter
+                                                    messageID={spec.messageID}
+                                                    count={count}
+                                                    abbreviateCounter={abbreviateCounter}
+                                                />
+                                            ) : (
+                                                spec.messageID
+                                            )}
+                                        </span>
                                     }
                                 >
                                     {List ? (

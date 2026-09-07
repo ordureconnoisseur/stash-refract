@@ -119,6 +119,42 @@
     text-decoration: underline;
 }
 
+/* The band's tag chips: the ink, and the whole pill.
+
+   Both halves are the tag page's, verbatim, because the markup is the
+   same markup. Stash puts an `<a>` inside every `.tag-item`, so the
+   chip's own `color` cannot reach it and the theme's link colour is a
+   white light mode does not flip. And the recipe's 10px side band
+   belongs to the chip while the anchor sits inside it: measured on this
+   band, the pill reported `cursor: auto` while its anchor reported
+   `pointer` and covered 55 to 61 per cent of the pill's area, so two
+   fifths of every chip looked like a link and did nothing. Moving the
+   recipe's own padding on to the anchor keeps the pill exactly the size
+   it was and makes all of it the target. Nothing about the material
+   changes; the recipe in 10_pills_badges still owns every colour.
+
+   The compound `#group-page.refract-gr` has no space in it: GroupRoute
+   renders one div carrying both, and the descendant form matches
+   nothing. The tag page shipped that mistake once and measured it. */
+#group-page.refract-gr .tag-item > a,
+#group-page.refract-gr .tag-item > a:hover {
+    color: var(--text) !important;
+    text-decoration: none !important;
+}
+
+#group-page.refract-gr .tag-item {
+    padding: 0;
+    cursor: pointer;
+}
+
+#group-page.refract-gr .tag-item > a {
+    display: inline-flex;
+    align-items: center;
+    align-self: stretch;
+    padding: 0 10px;
+    cursor: pointer;
+}
+
 /* -- Light ------------------------------------------------------- */
 
 /* The half-black base is the right argument with the wrong sign in light

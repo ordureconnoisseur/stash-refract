@@ -109,6 +109,22 @@ body.stash-liquid-glass :is(
        read-out plate's own fill at a muted ink (G5). */
     .refract-gr-sleeve-flip,
 
+    /* owned group page -- read-out: the band's tag chips, Stash's own
+       TagLink badge, the sibling of the tag page's entry below. They
+       were T8 one page over and were left out of that pass on purpose;
+       measured against the tag band in the same build they came out at a
+       0.08 fill, 2.464px by 7.84px of padding, a 15.68px line-height,
+       26.58 tall and `cursor: auto`, with the anchor covering 55 to 61
+       per cent of the pill and a real-pointer hover changing nothing. So
+       two fifths of every chip looked like a link and did nothing, and a
+       link that navigates to a filtered group list gave no feedback. The
+       exclusions in 04_filters and 08_misc_mid now name this band as
+       well as the tag one; the anchor pays the padding in
+       pages-group/src/styles/cascade.css, the way the tag page's does.
+       The compound has no space in it: the id and the class are on one
+       element. */
+    :where(#group-page.refract-gr) .tag-item,
+
     /* owned tag page -- read-out: the sub-tag run and the lineage run,
        both of them Stash's own TagLink badge. They were the review's T8:
        aliases in this same band took `.refract-chip` and these took a
@@ -157,7 +173,8 @@ body.stash-liquid-glass :is(
     .refract-chip,
     :where(#performer-page) .refract-ph-alias__n,
     :where(#performer-page .refract-ph-tags) .tag-item,
-    :where(#tag-page.refract-tr) .tag-item
+    :where(#tag-page.refract-tr) .tag-item,
+    :where(#group-page.refract-gr) .tag-item
 ):hover {
     border-color: var(--glass-border-bright);
     background: var(--fill-4);

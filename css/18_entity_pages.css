@@ -111,9 +111,22 @@ body.stash-liquid-glass .detail-header:has(.group-head) .name-icons {
    20 and Performers 6, the active Galleries tab computed `display:
    none`, and `anyActiveVisible` came back false, so two tabs sat over a
    Galleries pane with nothing marked open. The rule shipped correctly
-   and matched the wrong thing, which is 10.3's own case. */
+   and matched the wrong thing, which is 10.3's own case.
+
+   AND A TAB WITH CONTENT AT THE OTHER SCOPE IS NEVER HIDDEN. The
+   paragraph above says such a tab "returns on its own", and it does, but
+   only for someone who already knows to reach for the scope control:
+   measured on the owned tag page at `/tags/3/performers` with the scope
+   on "This tag", the rail collapsed to the one tab the user was standing
+   on, and Scenes, holding 20 scenes one scope-click away, was not
+   reachable by click at all. The owned tag page marks those links with
+   `data-refract-other-scope`, because it holds both counts; Stash's own
+   markup carries only the current one, so the attribute never appears on
+   the patched page and the branch is a no-op there. Only the tag strip
+   takes the exception, because the tag page is the only one of the three
+   with a scope control. */
 body.stash-liquid-glass .studio-tabs > .nav-tabs:has(.badge) > .nav-link:not(.active):not(:has(.badge)),
-body.stash-liquid-glass .tag-tabs > .nav-tabs:has(.badge) > .nav-link:not(.active):not(:has(.badge)),
+body.stash-liquid-glass .tag-tabs > .nav-tabs:has(.badge) > .nav-link:not(.active):not(:has(.badge)):not(:has([data-refract-other-scope])),
 body.stash-liquid-glass .group-tabs > .nav-tabs:has(.badge) > .nav-link:not(.active):not(:has(.badge)) {
     display: none !important;
 }
