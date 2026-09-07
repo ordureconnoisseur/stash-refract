@@ -394,6 +394,9 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
                         onClick={toggle}
                     >
                         {expanded ? LESS_LABEL : rest.length + " " + MORE_LABEL.toLowerCase()}
+                        <span className="refract-sp-hook">
+                            {expanded ? " of the tag list" : " tags"}
+                        </span>
                     </button>
                     {expanded ? (
                         <p className="refract-sp-tag-run">

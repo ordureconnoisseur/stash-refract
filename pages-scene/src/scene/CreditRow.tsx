@@ -110,6 +110,9 @@ export const CreditRow: React.FC<{
                         onClick={() => setOpen((o) => !o)}
                     >
                         {open ? LESS_LABEL : MORE_LABEL}
+                        <span className="refract-sp-hook">
+                            {" of the performers"}
+                        </span>
                     </button>
                 ) : null}
             </div>

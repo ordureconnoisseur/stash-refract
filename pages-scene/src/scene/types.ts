@@ -12,6 +12,33 @@ export const MORE_LABEL = "More";
 export const LESS_LABEL = "Less";
 
 /*
+   ...and the half of that decision it left out.
+
+   One vocabulary is right, and the words it replaced ("Read more",
+   "Show cards") were doing a second job as a side effect: they said
+   what the button opened. Nothing replaced that, so the pane offered
+   three buttons whose whole accessible name was "More", and position
+   was the only thing left telling them apart, which sighted users have
+   and a screen reader does not.
+
+   The subject is appended out of sight rather than written into an
+   `aria-label`, and the difference matters twice. A label REPLACES the
+   name, so the visible word would stop being part of it, and 2.5.3 asks
+   for the opposite; and a name composed from what is rendered cannot
+   drift from what is on screen the way a parallel string can. So the
+   button reads "More" and is named "More of the description".
+
+   The subject changes with the state where English needs it to: the tag
+   row reads "3 more tags" collapsed, and "Less tags" is not a sentence,
+   so expanded it reads "Less of the tag list".
+
+   The span is `.refract-sp-hook`, the same 1x1 clipped box the marker
+   injector's heading uses. Clipped is deliberate rather than
+   `display: none`: a removed box is removed from the accessibility tree
+   too, and the whole point is to be in it.
+*/
+
+/*
    SceneDataFragment, as much of it as the owned page reads.
 
    Hand-declared rather than generated: the bundle has no access to

@@ -836,7 +836,8 @@
         "aria-expanded": open,
         onClick: () => setOpen((o) => !o)
       },
-      open ? LESS_LABEL : MORE_LABEL
+      open ? LESS_LABEL : MORE_LABEL,
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sp-hook" }, " of the performers")
     ) : null));
   };
   const GENDER_ORDER = [
@@ -1051,7 +1052,8 @@
         "aria-expanded": expanded,
         onClick: toggle
       },
-      expanded ? LESS_LABEL : rest.length + " " + MORE_LABEL.toLowerCase()
+      expanded ? LESS_LABEL : rest.length + " " + MORE_LABEL.toLowerCase(),
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sp-hook" }, expanded ? " of the tag list" : " tags")
     ), expanded ? /* @__PURE__ */ R.createElement("p", { className: "refract-sp-tag-run" }, rest.map((tag, i) => /* @__PURE__ */ R.createElement(R.Fragment, { key: tag.id }, i > 0 ? ", " : null, TagLink ? /* @__PURE__ */ R.createElement(TagLink, { tag, linkType: "scene" }) : tag.name))) : null) : null);
   };
   function reservedBelow(row) {
@@ -1256,7 +1258,8 @@
         "aria-expanded": open,
         onClick: toggle
       },
-      open ? LESS_LABEL : MORE_LABEL
+      open ? LESS_LABEL : MORE_LABEL,
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sp-hook" }, " of the description")
     ) : null);
   };
   const MetaStrip = ({ scene }) => {

@@ -464,7 +464,7 @@ Shots: `shots/n4-cards-1600-after.png`,
 
 ## N5. Cancelling Merge returns the owned panel
 
-`PLACEHOLDER_N5`
+`2bd76b4`
 
 `pages-tag/src/tag/useHandBack.ts` is copied into
 `pages-scene/src/scene/useHandBack.ts` and both of its hooks are used,
@@ -532,3 +532,53 @@ tab is the equivalent gesture and why it is measured here in its place.
 F9 still holds: one click on Merge still opens the dialog, and the panel
 comes back to one panel, one marquee and the same 13 inputs it started
 with.
+
+---
+
+## N6. Each disclosure is named for what it opens
+
+`PLACEHOLDER_N6`
+
+Round 1 asked for one vocabulary and one vocabulary is right, but the
+words it replaced ("Read more", "Show cards") were doing a second job as
+a side effect: they said what the button opened. Nothing replaced that,
+so the pane offered three buttons whose whole accessible name was "More",
+and position was the only thing left telling them apart.
+
+**The subject is appended out of sight rather than written into an
+`aria-label`, and the difference matters twice.** A label REPLACES the
+name, so the visible word would stop being part of it, and 2.5.3 asks
+for the opposite; and a name composed from what is rendered cannot drift
+from what is on screen the way a parallel string can. The span is
+`.refract-sp-hook`, the same 1x1 clipped box the marker injector's
+heading already uses, and clipped rather than `display: none` on purpose,
+because a removed box is removed from the accessibility tree too and
+being in it is the whole point.
+
+The subject changes with the state where English needs it to: "3 more
+tags" is right collapsed, and "Less tags" is not a sentence.
+
+### Read from the accessibility tree
+
+Not from the DOM. `probe.js` gained `PROBE_AX`, which resolves a selector
+through `DOM.querySelectorAll` and reads `Accessibility.getPartialAXTree`
+for each match, so the name is the one Chrome's own name algorithm
+computes rather than one this lane reimplemented. 103836 at 1600, dark:
+
+| button | role | name before | name after |
+|---|---|---|---|
+| description, collapsed | button | **"More"** | **"More of the description"** |
+| tags, collapsed | button | **"3 more"** | **"3 more tags"** |
+| performers, collapsed | button | **"More"** | **"More of the performers"** |
+| description, expanded | button | "Less" | **"Less of the description"** |
+| tags, expanded | button | "Less" | **"Less of the tag list"** |
+| performers, expanded | button | "Less" | **"Less of the performers"** |
+
+`expanded` reads correctly in the tree in every state, and every button
+is `focusable`, both before and after.
+
+Nothing on screen moved: the disclosure box measures 38.8 x 20.8 at 1600
+and 38.8 x 44 at 390 exactly as before, the panel is `20, 89.8, 385, 890`
+at 1600 and the fold still holds 21 chips and "3 more", with zero
+document overflow, zero pane overflow and the same two pre-existing
+uncaught errors.
