@@ -70,7 +70,7 @@ from.
 
 ## N1 and N2. The card's hover is the union of its parts, and the targets walk the transform the picture does
 
-Commit `PLACEHOLDER_N12`, `grid-scenes/src/grid.ts`,
+Commit `6714de1`, `grid-scenes/src/grid.ts`,
 `grid-scenes/src/renderer.ts`, `grid-scenes/src/plate.ts`,
 `grid-scenes/src/style.css`.
 
@@ -345,3 +345,117 @@ one of the 23 steps.
 
 Zero uncaught errors and zero unhandled rejections in every run above, one
 swallowed write in each (stash-tv's `ConfigurePlugin`).
+
+---
+
+## N3 and N5. The pill shadows were drawn at 12 and 40 per cent, and a third one was still in device pixels
+
+Commit `PLACEHOLDER_N35`, `grid-scenes/src/plate.ts`.
+
+Two findings in one commit because they are one file, one trap in two halves,
+and one comment at the top of that file that has to say both.
+
+### The bench, because a shadow over a photograph is not a measurement
+
+Five 40 by 20 white bars on one black panel, injected before the page's first
+script, all at the same rows, profiled outward from each bar's right edge, one
+screenshot. `pre-alphabench.js` in this session's scratchpad.
+
+| cell | interior | the profile 0 to 11px out | MAE vs the DOM |
+|---|---|---|---|
+| DOM, fill alpha 1.00 | 255.0 | 103.4 81.6 61.0 44.1 30.2 19.4 12.1 7.2 3.6 2.0 1.0 1.0 | reference |
+| DOM, fill alpha 0.12 | **31.0** | 103.4 81.6 61.0 44.1 30.2 19.4 12.1 7.2 3.6 2.0 1.0 1.0 | **0.00** |
+| canvas scale 2, blur 16, fill alpha 1.00 | 255.0 | 99.8 77.9 58.1 41.1 28.0 17.9 10.9 5.8 3.1 1.6 0.9 0.0 | 1.81 |
+| canvas scale 2, blur 16, fill alpha 0.12 (what shipped) | **55.1** | **11.8 9.1 6.8 4.5 2.9 1.9 1.0 0.8 0 0 0 0** | **27.34** |
+| canvas, shadow cast off an opaque shape inside an even-odd clip | **31.0** | 99.8 77.9 58.1 41.1 28.0 17.9 10.9 5.8 3.1 1.6 0.9 0.0 | **1.81** |
+
+Three things are settled by those five rows. A CSS `box-shadow` is painted off
+the border BOX and is byte-identical at alpha 1.00 and at 0.12; a canvas shadow
+is painted off the INK and at 0.12 is an eighth of it; and the remedy is
+byte-identical to the opaque-fill canvas cell while putting the interior back
+on the DOM's own 31.0, which the translucent-source version had at 55.1. The
+residual 1.81 is the canvas's own falloff shape, which the opaque cell carries
+too, and it is round 3's result (the radius is right) restated in this window.
+
+### Shipped
+
+One helper, `shadowOff`, used by both pills: an even-odd clip of everything
+except the pill, an opaque fill of the pill inside it so only the shadow
+survives, then the translucent fill painted on top with no shadow at all. This
+is the performer grid's technique from grid-fixes-2 finding 11, which reached
+the same sentence from the other end of the card.
+
+**N5 rides in the same commit.** `drawDurationPill` also wrote
+`shadowBlur = 2` and `shadowOffsetY = 1` for the pill's own TEXT, on the same
+R2-scaled context as the two box-shadows twenty lines above, so it drew at half
+the radius and half the offset. It takes the factor now, and the note at the
+top of the file names it, so a reader does not come away believing the duration
+pill is finished. Its source is the opaque white text, so it needs no opaque
+pass.
+
+The text shadow on its own bench, three cells, the DOM's
+`text-shadow: rgba(0,0,0,0.6) 0 1px 2px` against the canvas at both values, on
+white so the dark halo reads, each profile aligned on its own glyph's darkest
+row (the first attempt assumed the DOM div's baseline and read the shipped
+value as the closer of the two, which was the instrument and not the shadow):
+
+| cell | total darkness | rows of shadow below the glyph | the profile |
+|---|---|---|---|
+| DOM `0 1px 2px` | **7576** | **2** | 22.1 19.9 17.1 10.8 47.1 18.9 4.3 0.0 |
+| canvas blur 2, offset 1 (what shipped) | 4620 | **1** | 12.3 14.6 10.2 10.9 31.1 1.3 0.0 |
+| canvas blur 4, offset 2 (times R2) | **6621** | **2** | 17.1 20.0 20.2 10.9 30.5 18.1 5.2 0.2 |
+
+The correction restores the DOM's reach and takes the shadow from 61 per cent
+of the DOM's total darkness to 87. The review's own judgement stands: it is
+sub-pixel under white ink on a dark plate and nothing was visibly wrong.
+
+### In situ, on card 0, under reduced motion so the tier halo holds still
+
+The O pill's glow, accent units `(R + B) / 2 - G` over the eight rows
+immediately above the pill's own top edge, each build read against its own
+measured pill rect:
+
+| | DOM | canvas before | canvas after |
+|---|---|---|---|
+| at rest | 31.24 30.30 28.43 27.52 26.24 24.78 23.76 23.98 | 23.85 24.04 24.87 24.46 23.91 23.37 22.89 22.91 | **31.02 29.26 28.39 26.61 25.89 24.56 23.33 23.85** |
+| mean absolute difference from the DOM | reference | **3.24** | **0.42** |
+| hovered | 52.55 38.16 36.26 34.22 32.40 30.98 29.81 27.98 | unchanged from its own rest row | **43.24 36.88 35.22 33.67 32.12 30.72 29.59 27.91** |
+| mean absolute difference from the DOM | reference | **11.51** | **1.63** |
+
+The O pill's interior, same units, same rects:
+
+| | DOM | before | after |
+|---|---|---|---|
+| at rest | 25.31 | 26.94 | **25.52** |
+| hovered | 32.48 | 26.94 | **32.41** |
+
+which is the review's own prediction met from both sides: the fifth bench cell
+said the interior would come back to the DOM's value, and it did. On the build
+that carried N1 and N2 but not N3 the same two cells read 26.71 and 35.34, so
+the shadow being painted under the fill was worth about 1.2 accent units at
+rest and 2.9 hovered.
+
+**Round 3's own in-situ box**, the clear columns between the o-count and
+tag-count pills, which that lane left at a residual of 3.51 accent units and
+attributed to F12:
+
+| build | the columns | mean absolute difference from the DOM |
+|---|---|---|
+| DOM | 27.95 26.90 25.80 25.85 25.90 | reference |
+| canvas before | 22.30 21.40 21.10 21.30 21.30 | **5.00** |
+| canvas after | 27.80 26.35 25.30 25.15 25.40 | **0.48** |
+
+**The duration pill**, luminance rather than accent because its shadow is
+black:
+
+| build | interior | the drop shadow 1 to 8px below the pill | MAD |
+|---|---|---|---|
+| DOM | 94.04 | 71.58 75.12 77.94 80.88 82.03 83.69 86.28 87.78 | reference |
+| canvas before | 85.32 | 79.27 81.53 83.42 84.16 84.55 86.60 88.25 90.21 | **4.09** |
+| canvas after | 87.36 | **71.13 75.06 78.11 80.15 81.97 84.97 87.39 89.67** | **0.72** |
+
+The shadow is closed. The INTERIOR is not, and that is F12 and correctly so:
+`.stash-duration-pill` is the one pill in the row that computes a real
+`backdrop-filter: blur(10px) saturate(1.4)`, which a texture drawn over the
+cover cannot reproduce, and the canvas is still 6.68 levels below the DOM
+there.

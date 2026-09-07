@@ -37,8 +37,9 @@ const R2 = 2
    is user 30 to 49, an offset of 40 DEVICE pixels; at scale 1 the same probe
    gives the spec-shaped 50 to 69.
 
-   The two pill shadows below are ported straight from the DOM's own
-   `box-shadow`, so they take the factor. The rest of the shadows in this file
+   The two pill shadows below and the duration pill's own text shadow are
+   ported straight from the DOM, so they take the factor. The rest of the
+   shadows in this file
    are NOT multiplied, deliberately: the banner's neon chain, the tier ribbon,
    the favourite heart, the avatar halo and the studio logo's ink were each
    tuned against the DOM with the halving already in force and measured as
@@ -549,6 +550,56 @@ export function bakeOPill(text: string, accent: RGB, hovered: boolean): Texture 
   return Texture.from(cv)
 }
 
+/* A CANVAS SHADOW INHERITS THE SOURCE'S ALPHA. A CSS `box-shadow` DOES NOT.
+
+   The second half of the same trap, and the larger half. Chrome multiplies a
+   canvas shadow by the alpha of the shape casting it, so a `0 0 8px
+   rgba(accent, 0.2)` cast off a fill of `rgba(accent, 0.12)` is painted at
+   twelve per cent of the strength CSS gives it, and a `0 2px 8px
+   rgba(0,0,0,0.35)` cast off `rgba(20,20,24,0.4)` at forty. Measured with the
+   fill's alpha as the only variable, profiled outward from the shape's edge:
+   the DOM's falloff at alpha 1.00 is `103.4 81.6 61.0 44.1 30.2 ...` and is
+   IDENTICAL at alpha 0.12, because CSS paints the shadow off the border box
+   and not off the ink; the canvas at alpha 0.12 reads
+   `12.4 9.6 7.1 4.8 3.4 ...`, an eighth of it, and its interior comes out too
+   BRIGHT as well (56.0 against the DOM's 31.0) because the weak shadow is
+   painted UNDER the translucent fill rather than behind an opaque one.
+
+   The cure is the performer grid's (grid-fixes-2 finding 11): cast the shadow
+   off an OPAQUE shape drawn inside an even-odd clip that excludes the pill
+   itself, so the source is clipped away and only its glow survives, then paint
+   the translucent fill on top with no shadow at all. That is what CSS does,
+   and it measures as that.
+
+   Every canvas shadow cast off a translucent fill in this family has the same
+   defect. These two pills are the ones this lane measured. */
+function shadowOff(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  color: string,
+  blur: number,
+  offsetY: number,
+): void {
+  ctx.save()
+  /* everything EXCEPT the pill, so the opaque source is clipped away and only
+     the shadow it casts is painted */
+  ctx.beginPath()
+  ctx.rect(-10000, -10000, 20000, 20000)
+  ctx.roundRect(x, y, w, h, r)
+  ctx.clip('evenodd')
+  ctx.shadowColor = color
+  ctx.shadowBlur = blur
+  ctx.shadowOffsetY = offsetY
+  ctx.fillStyle = '#000000'
+  rr(ctx, x, y, w, h, r)
+  ctx.fill()
+  ctx.restore()
+}
+
 function drawCountPill(
   ctx: CanvasRenderingContext2D,
   pill: CountPill,
@@ -564,14 +615,24 @@ function drawCountPill(
   /* `0 0 8px rgba(accent, 0.2)` at rest and `0 0 14px rgba(accent, 0.38)`
      hovered, read off the live `.stash-o-count` and its `:hover` rule in
      08_misc_mid.css, which also takes the fill from 0.12 to 0.22. Times R2
-     because a canvas shadow is in DEVICE pixels: see A CANVAS SHADOW DOES NOT
-     FOLLOW THE TRANSFORM above. */
-  ctx.shadowColor = rgba(accent, hovered ? 0.38 : 0.2)
-  ctx.shadowBlur = (hovered ? 14 : 8) * R2
+     because a canvas shadow is in DEVICE pixels (see A CANVAS SHADOW DOES NOT
+     FOLLOW THE TRANSFORM above), and cast off an opaque shape because a canvas
+     shadow also inherits the source's alpha (see the note above this
+     function). */
+  shadowOff(
+    ctx,
+    x,
+    y,
+    w,
+    h,
+    r,
+    rgba(accent, hovered ? 0.38 : 0.2),
+    (hovered ? 14 : 8) * R2,
+    0,
+  )
   ctx.fillStyle = rgba(accent, hovered ? 0.22 : 0.12)
   rr(ctx, x, y, w, h, r)
   ctx.fill()
-  ctx.shadowBlur = 0
   ctx.strokeStyle = rgba(accent, 0.28)
   ctx.lineWidth = PILL_BORDER
   rr(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r)
@@ -604,10 +665,10 @@ function drawDurationPill(
   const r = h / 2
   ctx.save()
   /* `0 2px 8px rgba(0,0,0,0.35)`, read off the live `.stash-duration-pill`.
-     The offset is in device pixels too, so it takes the same factor. */
-  ctx.shadowColor = 'rgba(0,0,0,0.35)'
-  ctx.shadowBlur = 8 * R2
-  ctx.shadowOffsetY = 2 * R2
+     The offset is in device pixels too, so it takes the same factor, and the
+     shadow is cast off an opaque shape because the fill is `0.4` and a canvas
+     shadow would otherwise be painted at forty per cent. */
+  shadowOff(ctx, x, y, w, h, r, 'rgba(0,0,0,0.35)', 8 * R2, 2 * R2)
   ctx.fillStyle = 'rgba(20,20,24,0.4)'
   rr(ctx, x, y, w, h, r)
   ctx.fill()
@@ -631,9 +692,17 @@ function drawDurationPill(
   track(ctx, rem(PILL_FONT) * DUR_TRACK)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
+  /* `text-shadow: rgba(0,0,0,0.6) 0 1px 2px`, read off the live
+     `.stash-duration-pill`. THIS IS THE SAME DEVICE-PIXEL TRAP as the two
+     box-shadows above and it was missed when they were corrected in round 3:
+     it is on the same R2-scaled context, so it drew at half the radius and
+     half the offset. Its source is the opaque white text, so it needs no
+     opaque pass. Sub-pixel and under white ink on a dark plate, which is why
+     nothing looked wrong; corrected here rather than left as a seventh entry
+     in the follow-up list. */
   ctx.shadowColor = 'rgba(0,0,0,0.6)'
-  ctx.shadowBlur = 2
-  ctx.shadowOffsetY = 1
+  ctx.shadowBlur = 2 * R2
+  ctx.shadowOffsetY = 1 * R2
   ctx.fillStyle = 'rgba(255,255,255,0.92)'
   ctx.fillText(text, x + w / 2, y + h / 2 + 0.5)
   ctx.restore()
