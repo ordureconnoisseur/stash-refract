@@ -6,9 +6,9 @@ what closes it. Rows move to Closed rather than being struck through.
 
 Current as of review round 4 and the round-4 fix lanes (studio-fixes-4,
 performer-fixes-4, grid-fixes-5, entitygrids-fixes-4, front-fixes-4,
-taggroup-fixes-4, scenegrid-fixes-4, scene-fixes-3, polish-4). Where two lanes
-measured the same thing and disagree, the row carries the later lane's number
-and says so.
+taggroup-fixes-4, scenegrid-fixes-4, scene-fixes-3, scene-fixes-4, polish-4).
+Where two lanes measured the same thing and disagree, the row carries the
+later lane's number and says so.
 
 ## Rulings needed
 
@@ -115,12 +115,25 @@ Nobody may take these unilaterally. Each names the file the answer lands in.
 
 ### Scene panel
 
-Nothing open that belongs to this surface alone after scene-fixes-3. Its two
-remaining items are the shared standby module and the shared confirmation
-module below. Its bottom dock having no bottom inset at 600 and 807, and the
-two horizontal touch misses at 968 and 390 on the deliberately overlapping
-avatars, were both accepted rather than filed
+Nothing open that belongs to this surface alone after scene-fixes-4. Round 4
+raised three that did (N1 the tab clicked on the way out of Edit was
+discarded, N2 cancelling Merge put the theme's operations-menu overlay back
+over the panel, N3 Escape closed the menu's paint and not its state), and all
+three are built and measured in
+`docs/briefs/scene-fixes-4/BUILD_LOG.md`. Its remaining items are the shared
+standby module and the shared confirmation module below, plus the
+transient-chrome sweep the scene panel now has and no other owned page does.
+Its bottom dock having no bottom inset at 600 and 807, and the two horizontal
+touch misses at 968 and 390 on the deliberately overlapping avatars, were
+both accepted rather than filed
 (`docs/briefs/scene-fixes-3/BUILD_LOG.md`).
+
+The scene-fixes-3 log's closing fingerprint for
+`pages-scene/dist/refract-scene.css` is wrong: it reads `f9981251fa98` and
+the file hashes to `f609bab866da` with `\r` stripped, at that lane's own
+commit `e06ed38`, at the deployed `3179d2b` and in the tree today. Corrected
+in the scene-fixes-4 log rather than by editing the older one. Raised by
+`docs/briefs/review4-scene/REVIEW.md`.
 
 ### Studio page
 
@@ -661,6 +674,25 @@ than being written into someone else's file.
 ## Environment notes
 
 This Stash's plugins and the rig, so a reviewer does not re-find them.
+
+- **The shared `pre-guard.js` now covers `sceneMerge` and `scenesDestroy`.**
+  Three lanes in a row wrote their own widening beside it because its regex
+  had `sceneDestroy`, which is not a substring of `scenesDestroy`, and no
+  merge arm at all. Both are in the shared file now, verified by
+  scene-fixes-4, which needed no widening of its own. The widening must stay
+  to MUTATION names: the review that raised it recorded a first draft with a
+  bare `SavedFilter` in it, which would have stubbed the front page's
+  `FindSavedFilter` QUERY and read as a write to anyone looking at the swallow
+  count alone.
+- **A dispatched `keydown` is not a substitute for a real key press.**
+  React-Bootstrap's Dropdown ignores `new KeyboardEvent("keydown", {key:
+  "Escape"})` on `document` and on `document.body`, so a run that uses one
+  reads Stash's own operations menu as failing to close when the real key
+  closes it. Measured on the scene panel with the owned switch off
+  (scene-fixes-4 N3). Use `PROBE_KEYS`; where a sequence needs a click AFTER a
+  key, `probe.js` fires `PROBE_KEYS` after `PROBE_ACTIONS`, so the follow-up
+  has to be an `element.click()` inside the expression and has to be labelled
+  as one.
 
 - **`stashUserscriptLibrary7dJx1qPFork` throws twice on every scene route**
   (`data.data.findScene.performers is not iterable`, its line 898). Its fetch
