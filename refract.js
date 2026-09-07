@@ -3436,7 +3436,7 @@
                             rowId: "plugin-refract-webgl-scenegrid",
                             toggleId: "refract-webgl-scenegrid-toggle",
                             label: "Scene list",
-                            help: "Draw the scene list in one piece instead of a card at a time, with one hover preview at a time instead of a video for every card on screen. Same cards, same toolbar, same filters. Two things are not drawn yet: the hover lists behind a card's counts, and the card tilt. Falls back to the list you have now on the Classic scene card and in light mode. Takes effect the next time a scene list loads.",
+                            help: "Draw the scene list in one piece instead of a card at a time, with one hover preview at a time instead of a video for every card on screen. Same cards, same toolbar, same filters. Two things are not drawn yet: the card's 3D tilt under the pointer and the glare that sweeps with it, and the hover lists behind a card's counts. Falls back to the list you have now on the Classic scene card and in light mode. Takes effect the next time a scene list loads.",
                             checked: webglSceneGridOn,
                             onChange: toggleWebglSceneGrid
                         }),
@@ -3444,7 +3444,7 @@
                             rowId: "plugin-refract-webgl-grid",
                             toggleId: "refract-webgl-grid-toggle",
                             label: "Performer list",
-                            help: "Draw the performer list in one piece instead of a card at a time. Same cards, same toolbar, same filters. Falls back to the list you have now on a card look it cannot draw yet. Takes effect the next time a performer list loads.",
+                            help: "Draw the performer list in one piece instead of a card at a time. Same cards, same toolbar, same filters. Four things are not drawn yet: the card's 3D tilt under the pointer and the glare that sweeps with it, the back of the card, the Ascension rank, and the hover lists behind a card's counts. Falls back to the list you have now on a card look it cannot draw yet. Takes effect the next time a performer list loads.",
                             checked: webglGridOn,
                             onChange: toggleWebglGrid
                         }),
@@ -3452,7 +3452,7 @@
                             rowId: "plugin-refract-webgl-entity-grids",
                             toggleId: "refract-webgl-entity-grids-toggle",
                             label: "Studio, tag, group, gallery and image lists",
-                            help: "Draw those five lists in one piece instead of a card at a time. Same cards, same toolbar, same filters. Three things are not drawn yet: the hover lists behind a card's counts, a studio's logo on gallery and image cards, and the moving preview on image cards. Takes effect the next time one of those lists loads.",
+                            help: "Draw those five lists in one piece instead of a card at a time. Same cards, same toolbar, same filters. Four things are not drawn yet: the card's 3D tilt under the pointer and the glare that sweeps with it, the hover lists behind a card's counts, a studio's logo on gallery and image cards, and the moving preview on image cards. Takes effect the next time one of those lists loads.",
                             checked: webglEntityOn,
                             onChange: toggleWebglEntityGrids
                         })
