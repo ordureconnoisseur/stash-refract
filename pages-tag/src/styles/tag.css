@@ -526,22 +526,29 @@ body.stash-liquid-glass.refract-light {
    `!important` on the box answers 04_filters' own `!important` on
    `.tag-item .tag-icon`, which is the theme's sizing for the pills on
    Stash's pages and stays theirs. */
-.refract-tr .tag-item .icon-wrapper {
+#tag-page.refract-tr .tag-item .icon-wrapper {
     display: inline-flex;
     align-items: center;
     gap: 0.34em;
     margin-left: 0.34em;
 }
 
-.refract-tr .tag-item .vertical-line {
+/* The pipe is pushed out of its own 1px box rather than zeroed. `font-size:
+   0` did the same job and put an 0px/500 rung into the band's type census,
+   which is a pair that renders nothing and would be re-found by the next
+   person who counts them (3.5 rule 2 is a count). The character stays at
+   the chip's own size, inherited, and never paints. */
+#tag-page.refract-tr .tag-item .vertical-line {
     width: 1px;
     height: 12px;
     margin: 0 !important;
-    font-size: 0;
+    overflow: hidden;
+    text-indent: 100%;
+    white-space: nowrap;
     background: var(--glass-border-bright);
 }
 
-.refract-tr .tag-item .tag-icon {
+#tag-page.refract-tr .tag-item .tag-icon {
     display: block;
     flex: none;
     width: 12px !important;
