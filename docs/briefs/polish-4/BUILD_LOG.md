@@ -61,6 +61,13 @@ prints a new hash while the browser still runs the old bytes.
 |---|---|
 | `bed996e` | N1, N3, N4, N5, N6: `refract.js`, the accent row's ninth button, the preview's tab stops, the kind tablist and two strings |
 | `2f2820d` | N2, N7: the lite sheet names the playing card's stat badges, and the accent row ends wide enough for its own hit bands |
+| `ed9cb17` | the build log so far, and the ledger's switch-target range corrected to 41 to 43 |
+| `e994bcd` | item 10: the three grid switches name the card tilt and its glare |
+| `b6509fc` | items 8 and 9: the Ascension pill follows the owned band, and the edit form's action row gets a light arm |
+| `bf19e33` | items 8, 9 and 10 in the build log, and four closed ledger rows |
+| `d283bf7` | the ten-cell gate |
+| `42a829a` | item 9's three surfaces and the owned studio row confirmation |
+| `315d105` | the Save button numbers, the server read, and the probe-profile disk note |
 
 ---
 
