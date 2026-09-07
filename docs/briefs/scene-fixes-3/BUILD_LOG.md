@@ -356,3 +356,144 @@ uncaught, 473 nodes. The three spans keep their boxes:
 
 Shots: `shots/r2-specs-light-before.png`,
 `shots/r2-specs-light-after.png`.
+
+---
+
+## R3. The touch floor covers the whole stacked range
+
+### What was wrong
+
+The floor lived inside `@media (max-width: 820px)` and the layout it was
+written for runs to 1199.98. Below 1200 the panel leaves the sidebar
+column, goes full page width under the player, wraps its tag chips seven
+across and draws its faces at 34px, which is 6.4's own rule for this
+panel: it must work at 700 to 1200 wide. So the whole of the floor
+switched off at 821 while the touch layout continued for another 380px.
+
+Quarter-pixel `elementFromPoint` scan on both axes over every focusable
+control in the panel, each scrolled to the viewport centre first,
+103836, dark, the branch base:
+
+| width | vertical | horizontal |
+|---|---|---|
+| **968** | **0 of 47** | **32 of 47** |
+| 807 | 46 of 47 | 45 of 47 |
+| 390 | 47 of 47 | 45 of 47 |
+
+Per control at 968, the whole of the panel's vocabulary under the floor:
+
+| control | box | vertical band | horizontal band |
+|---|---|---|---|
+| the three disclosures | 38.8 x 20.8 | **21.75** | 39.00 |
+| the two faces | 34 x 34 | **34.50** | 25.00 / 34.50 |
+| tag chip "69" | 29.2 x 20.7 | **21.75** | 30.25 |
+| studio eyebrow | 37.9 x 14.7 | **15.75** | 38.75 |
+| favourite, organised, kebab, multiview | 22 x 22 | **22.75** | 22.50 |
+| counter icon / value | 28 x 26 / 20.5 x 26 | **24.75** | 28.50 / 21.00 |
+| tier chip | 75.3 x 24 | **24.75** | 75.75 |
+| tab, Details | 100.3 x 28.8 | **29.00** | 101.25 |
+
+Byte for byte the review's own table.
+
+### The rule, and the three parts that did not move with it
+
+The query becomes `max-width: 1199.98px` in `responsive.css`, in the two
+`cascade.css` blocks that give the strip's buttons a pseudo-element to
+overlay and lift the counter pill's overflow clip, and in the
+`07_scene_details.css` block that restates the tab's padding for a 44px
+plate. 1199.98 is not a new number: it is the edge the layout already
+has, and the one 07 and `12_mobile.css` both use.
+
+Three things deliberately keep the 820 edge, and each was measured
+rather than assumed.
+
+- **The strip's second line.** It is bought by the strip being narrow,
+  not by the layout being stacked. At 968 the strip is 911px and eight
+  44px targets plus the tier chip need about 480, so forcing a break
+  would spend 46px of height on a row that already fits. Measured, the
+  strip stays 38px tall at 968 and 1199 and 86px at 807 and below.
+- **The tab plate's width treatment.** `width: max-content` plus the
+  centred overlay plus `.nav-item { min-width: 44px }` exist because a
+  386px strip squeezes six tabs to their content. At 968 the items are
+  already 85.4 to 106.5 wide with horizontal bands of 86.25 to 107.00,
+  so the treatment buys nothing and costs the look: applied there it
+  took the active plate from 100.3px to about 44 and the tab row read as
+  six words with a small pill under one of them. What those widths need
+  is the vertical band, which is the `min-height` and 07's padding, and
+  both of those do run the whole range. An inert rule is
+  indistinguishable from no rule (10.3), so it is not left switched on
+  where it does nothing.
+- Everything else in the floor does run to 1199.98, including the tag
+  row's gaps and the chip's padding, because those ARE what buys the
+  band at those widths.
+
+Two things had to be found by measuring rather than by reading.
+
+- **The strip's column gap belongs to the floor, not to the wrap.** It
+  was stated inside the second-line block. Left at 6px above 820, the
+  favourite's horizontal band read **39.00** while every other button
+  read 44.50: the round buttons take `margin-inline: 11px` and an
+  overlay that spans exactly that margin box, so 6px of extra gap stops
+  the pitch matching the overlay and the organised button, a later
+  sibling, paints its overlay over the favourite's right edge.
+- **And the favourite's right margin with it.** With the gap at zero the
+  band went to 33.00, not 44. Measured, the favourite's computed
+  `margin-right` was `0px`: `10_pills_badges.css` gives every control
+  chip `margin: 0` as part of the control-material recipe, and a
+  shorthand resets the side the recipe never meant to talk about, which
+  is the same trap the second-line block already records for its left
+  margin. Above 820 the strip does not wrap and 07's `margin-left: auto`
+  is the desktop layout, so only the right side is restated.
+
+### After
+
+| width | vertical before | vertical after | horizontal before | horizontal after |
+|---|---|---|---|---|
+| **968 dark** | **0 of 47** | **47 of 47** | **32 of 47** | **45 of 47** |
+| **968 light** | 0 of 47 | **47 of 47** | 32 of 47 | **45 of 47** |
+| 807 | 46 of 47 | 46 of 47 | 45 of 47 | 45 of 47 |
+| 600 | 46 of 47 | 46 of 47 | 44 of 47 | 44 of 47 |
+| 390 | 47 of 47 | 47 of 47 | 45 of 47 | 45 of 47 |
+
+807, 600 and 390 are unchanged, control for control.
+
+**The misses that remain are the ones the round-2 review already ruled
+on.** At 968 they are exactly the two deliberately overlapping avatars,
+31.00 and 40.25, and the hit follows what is painted on top. At 807 and
+600 they are those two plus the credit disclosure, which the bottom dock
+covers: at 600 it reads 0.00 on both axes, and it reads **0.00 on both
+axes on the branch base too**, in the same window. That is the review's
+own "the bottom dock has no bottom inset at 600 and 807", pre-existing on
+both panels and not this lane's.
+
+### What it costs, measured
+
+| width | panel before | panel after | strip | tab strip before | tab strip after | chips | doc overflow | pane overflow |
+|---|---|---|---|---|---|---|---|---|
+| 968 | 20, 767.3, 928, **666.4** | 20, 767.3, 928, **827.6** | 38 both | 36.4 | **51.6** | 24 both | 0 | 0 |
+| 1199 | (not previously measured) | 20, 897.2, 1159, 783.6 | 38 | | 51.6 | 24 | 0 | 0 |
+| **1200** | 20, 89.8, 385, 890 | **20, 89.8, 385, 890** | 38 | 36.4 | **36.4** | 21 | 0 | 0 |
+| 1440 | 20, 89.8, 385, 890 | **identical** | 38 | 36.4 | 36.4 | 21 | 0 | 0 |
+| 1600 | 20, 89.8, 385, 890 | **identical** | 38 | 36.4 | 36.4 | 21 | 0 | 0 |
+| 807 | 20, 676.7, 767, 919.6 | **identical** | 86 | 51.6 | 51.6 | 24 | 0 | 0 |
+| 390 | 0, 229.9, 390, 1167.2 | **identical** | 86 | 51.6 | 51.6 | 24 | 0 | 0 |
+
+1200 and up is untouched to the tenth of a pixel, which is the whole of
+the desktop layout. Light at 968 is identical to dark to the tenth. Two
+uncaught and zero console errors at every width in both modes.
+
+The tab plates keep the widths they had at 968 and gain the height:
+
+    Details 100.3 x 44   Markers 106.5 x 44   Filters 97.1 x 44
+    File Info 106 x 44   History 102.2 x 44   Edit 85.4 x 44
+
+with `padding: 13.6px ... 11.6px`, `min-height: 44px` and the label's ink
+at **+0.59** from the box centre on every one, which is the panel's house
+value and the figure the round-2 lane landed on at 390, 600 and 807. At
+1600 the same six read 28.8 tall with `6px / 4px` and +0.60, unchanged.
+
+The theme's own panel at 968 with the flag off: strip `28.5, 875.7, 911,
+38`, tab strip `28.5, 927.7, 620, 36.4`, zero document overflow, two
+uncaught. Nothing in this lane reaches it.
+
+Shots: `shots/r3-968-before.png`, `shots/r3-968-after.png`.

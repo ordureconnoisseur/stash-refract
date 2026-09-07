@@ -3228,8 +3228,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .nav-tabs .nav-link {
 }
 /* The same padding, restated for a tab that is 44px tall.
 
-   Below 820 the owned scene panel takes the 44px touch floor on this
-   element, and the rule above pins it to `display: block`, so the whole
+   Inside the stacked range the owned scene panel takes the 44px touch
+   floor on this element, and the rule above pins it to `display: block`, so the whole
    of the extra 15px landed BELOW the line box: measured on 103836 at
    390, 600 and 807, the active tab's box is 41.5x44, its text range
    35.5x14, and the text centre sits 7.00px above the box centre, with
@@ -3244,8 +3244,14 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .nav-tabs .nav-link {
    than the cause. The 1px asymmetry is the same optical cap-centring
    the 28.8px box above uses and for the same reason: the line box
    reserves descender space that every tab label but History leaves
-   empty, so centring the line box would read a pixel high. */
-@media (max-width: 820px) {
+   empty, so centring the line box would read a pixel high.
+
+   The query ends at 1199.98 because the floor it restates does: the
+   panel is the stacked, full-width one from there down, and the tab it
+   centres is 44px tall at every width in that range. Measured at 968
+   before this moved, the label sat 7.00px above its plate exactly as it
+   did at 390. */
+@media (max-width: 1199.98px) {
     body.stash-liquid-glass .scene-tabs.refract-sp .nav-tabs .nav-link {
         padding-bottom: 11.6px !important;
         padding-top: 13.6px !important;
