@@ -4,11 +4,16 @@ import { RowController } from './row'
 import { MAX_CONTEXTS } from './renderer'
 import { setRatingPrecision } from '../../grid/src/settings'
 import {
+  classDrawn,
   configSignature,
   knownGaps,
+  modeClass,
   readFrontConfig,
-  REASON_KIND_UNKNOWN,
+  REASON_EMPTY,
+  rowKindReason,
   rowUnsupportedReason,
+  urlClass,
+  type RowClass,
   type RowKind,
 } from './settings'
 import { readPerformer, readScene, type Subject } from './subject'
@@ -133,6 +138,23 @@ interface RowSlot {
 
 const slots = new Map<number, RowSlot>()
 let contentKeys: string[] = []
+/* A ROW OF A KIND THIS PAGE DOES NOT DRAW COSTS NO CANVAS. The budget used to
+   be spent by document index alone, so a Studios row at index 3 of eleven
+   held slot 3 and the page drew seven canvases instead of eight, on a
+   configuration Stash offers from its own customiser. Nothing about that row
+   ever wanted a context: its kind is in `ui.frontPageContent` before any row
+   has rendered, so skipping it costs the guarantee nothing. `contentSlot[i]`
+   is the budget index of content entry `i`, or -1 for an entry whose kind has
+   no cards here.
+
+   A `SavedFilter` entry still spends a slot, because its configuration entry
+   carries an id and not a mode: the kind is knowable only once the row has
+   rendered, and a budget that changed when a row's kind became known is the
+   fault front-fixes-3 removed. A saved filter over studios therefore costs a
+   slot and says so on its own line, which is the same trade front-fixes-3
+   made for a row handed back for a look reason. */
+let contentSlot: number[] = []
+let contentSlots = 0
 /* Whether the content list has been answered for, either way. Until it has,
    no row is granted anything: see the header. */
 let contentAnswered = false
@@ -150,11 +172,32 @@ export function resetBudget(): void {
   budget = Math.max(0, MAX_CANVAS_ROWS - foreignAtMount)
 }
 
-/** The content list, as one class string per row. */
-export function setContentKeys(keys: string[]): void {
-  contentKeys = keys
+/** The content list: one order key per row, and whether that row's kind can
+    take a canvas. */
+export function setContentKeys(entries: { key: string; canDraw: boolean }[]): void {
+  contentKeys = entries.map((e) => e.key)
+  contentSlot = []
+  contentSlots = 0
+  for (const e of entries) {
+    if (e.canDraw) {
+      contentSlot.push(contentSlots)
+      contentSlots++
+    } else {
+      contentSlot.push(-1)
+    }
+  }
   contentAnswered = true
+  setRowLogExpected(contentKeys.length)
   reorder()
+}
+
+/* The budget index of a row at this place in the document: how many rows
+   above it could take a canvas. A row past the end of the list, or any row at
+   all when the list never arrived, falls back to ask order, which is what
+   this did everywhere before the list existed. */
+function budgetIndex(order: number): number {
+  if (order >= 0 && order < contentSlot.length) return contentSlot[order]
+  return contentSlots + (order - contentKeys.length)
 }
 
 /** The content list is not coming: an old server, or a query that failed. */
@@ -168,6 +211,7 @@ export function budgetLimits(): {
   share: number
   foreign: number
   contentRows: number
+  drawableRows: number
   contentAnswered: boolean
 } {
   return {
@@ -175,16 +219,26 @@ export function budgetLimits(): {
     share: MAX_CANVAS_ROWS,
     foreign: foreignAtMount,
     contentRows: contentKeys.length,
+    /* How many of those rows are of a kind that can take one, which is the
+       difference between "eleven rows and eight canvases" and "eleven rows,
+       one of them a Studios row, and still eight canvases". */
+    drawableRows: contentSlots,
     contentAnswered,
   }
 }
 
-/** A row's class, from the url Stash built for it. */
+/* WHICH ENTRY OF THE CONTENT LIST THIS ROW IS, which is not the same
+   question as what kind of row it is. A saved filter's entry carries an id
+   and no mode, so a saved-filter row can only ever be matched to a `saved`
+   entry however plainly its url says `studios`; the `?c=` test is Stash's own
+   tell, because `makeQueryParameters` writes a `c=` for every criterion and
+   only a saved filter has criteria on this page. Everything else matches on
+   the canonical class, so that `/scenes/markers` finds a `SCENE_MARKERS`
+   entry and `/groups` finds a `MOVIES` one. */
 function rowKey(props: RowProps): string {
   const u = typeof props.url === 'string' ? props.url : ''
   if (u.indexOf('?c=') >= 0) return 'saved'
-  const path = u.split('?')[0].replace(/^[/]/, '')
-  return 'm:' + path.toLowerCase()
+  return 'm:' + urlClass(u)
 }
 
 /** Every row's order, recomputed from the content list whenever the set of
@@ -255,13 +309,15 @@ export function markRowFailed(id: number): void {
 function granted(_id: number, me: RowSlot): boolean {
   if (!me.wants || me.failed) return false
   if (!contentAnswered) return false
-  return me.order < budget
+  const slot = budgetIndex(me.order)
+  return slot >= 0 && slot < budget
 }
 
 /** What the budget looks like, for the harness. */
 export function budgetReport(): {
   id: number
   order: number
+  slot: number
   wants: boolean
   failed: boolean
   granted: boolean
@@ -270,11 +326,117 @@ export function budgetReport(): {
     .map(([id, s]) => ({
       id,
       order: s.order,
+      slot: budgetIndex(s.order),
       wants: s.wants,
       failed: s.failed,
       granted: granted(id, s),
     }))
     .sort((a, b) => a.order - b.order)
+}
+
+/* ── the log, in document order ────────────────────────────────────────
+   ONE LINE PER ROW, AND THE LINES IN THE ORDER THE ROWS SIT ON THE PAGE.
+   Rows do not answer in document order and never will: a row that draws
+   answers from an async renderer once it has a context, and a row that falls
+   back answers from a 400ms poll. Measured, the three-row page printed its
+   three lines 1, 2, 0 and the eleven-row page printed 1, 5, 7, 9, 0, 4, 6, 2,
+   8, 10, so a reader checking the log against the screen had to sort it
+   first. The indices were right; the sequence was not.
+
+   A line therefore waits for the rows above it, and ages out if they do not
+   come: a line printed a little late is a small thing, a line never printed
+   at all is the fault this log was rewritten to remove. The wait is bounded
+   per line rather than by a page-wide quiet, so one slow row delays one turn
+   and not the whole page.
+
+   A row that speaks again after its turn (a context lost long after it was
+   drawing) says so at once. That is a second EVENT, not a second answer, and
+   holding it back would put it before rows that had already reported. */
+/* WHEN A LINE IS RELEASED. The page knows how many rows its configuration
+   has, so the ordinary release is completeness: once every row has spoken,
+   the whole page prints in one ordered run. Measured, the two answers arrive
+   more than a second apart, because a row that hands back answers on its
+   first render and a row that draws answers after Pixi has a context: with a
+   fixed short hold the six handed-back rows of a nine-row page printed before
+   the three drawn ones, in the right indices and the wrong order.
+
+   The age is the fallback, for the row that never speaks at all: a saved
+   filter whose own query fails renders nothing, so its `FilteredRecommendationRow`
+   never exists and its line never comes. It skips that row's turn rather than
+   holding the page for it, and if the row speaks afterwards its line goes out
+   at once, out of turn and honest about it.
+
+   FIVE SECONDS, from the measured spread rather than from taste: on the
+   nine-row page the six handed-back rows answer at about 2.7s and the last
+   drawn row at about 5.7s, so a hold shorter than three seconds releases the
+   handed-back rows before the drawn ones and the page prints out of order
+   with the indices still right. A machine slow enough to take five seconds
+   over one row's context loses the ordering for that row and keeps the
+   index, which is what this log guaranteed before it guaranteed order. */
+const HOLD_MS = 5000
+const TICK_MS = 250
+const pending = new Map<number, { at: number; lines: string[] }>()
+const spoken = new Set<number>()
+let expectedRows = 0
+let emitCursor = 0
+let logTimer = 0
+
+/** How many rows the configuration has, so the log knows when it is done. */
+export function setRowLogExpected(n: number): void {
+  expectedRows = n
+}
+
+/** Reset with the page, so a route round trip starts at row 0 again. */
+export function resetRowLog(): void {
+  pending.clear()
+  spoken.clear()
+  emitCursor = 0
+  if (logTimer) window.clearInterval(logTimer)
+  logTimer = 0
+}
+
+function flushReady(): void {
+  for (;;) {
+    const e = pending.get(emitCursor)
+    if (!e) break
+    for (const m of e.lines) log('row ' + emitCursor + ': ' + m)
+    pending.delete(emitCursor)
+    emitCursor++
+  }
+}
+
+function tick(): void {
+  flushReady()
+  const complete = expectedRows > 0 && spoken.size >= expectedRows
+  const now = Date.now()
+  const waiting = [...pending.entries()].sort((a, b) => a[0] - b[0])
+  for (const [order, e] of waiting) {
+    if (order < emitCursor) continue
+    /* Still young, and the page is not done: the rows above it may yet
+       speak, and they get their turn first. Every entry ages, so nothing
+       waits here forever. */
+    if (!complete && now - e.at < HOLD_MS) break
+    emitCursor = order
+    flushReady()
+  }
+  if (!pending.size && logTimer) {
+    window.clearInterval(logTimer)
+    logTimer = 0
+  }
+}
+
+/** One row's line, held until the rows above it have had their turn. */
+export function announceRow(order: number, message: string): void {
+  if (order < 0 || order < emitCursor) {
+    log('row ' + order + ': ' + message)
+    return
+  }
+  spoken.add(order)
+  const at = pending.get(order)
+  if (at) at.lines.push(message)
+  else pending.set(order, { at: Date.now(), lines: [message] })
+  tick()
+  if (pending.size && !logTimer) logTimer = window.setInterval(tick, TICK_MS)
 }
 
 /* `continuePlaylistDefault` decides whether a scene link carries
@@ -344,11 +506,11 @@ export async function loadContinueDefault(): Promise<void> {
     const content = d.configuration?.ui?.frontPageContent
     if (Array.isArray(content)) {
       setContentKeys(
-        content.map((e) =>
-          e && e.__typename === 'SavedFilter'
-            ? 'saved'
-            : 'm:' + String(e?.mode ?? '').toLowerCase(),
-        ),
+        content.map((e) => {
+          if (e && e.__typename === 'SavedFilter') return { key: 'saved', canDraw: true }
+          const cls = modeClass(e?.mode)
+          return { key: 'm:' + cls, canDraw: classDrawn(cls) }
+        }),
       )
     } else {
       noContentKeys()
@@ -387,6 +549,7 @@ export function makeOwnedFront(): FC<{ next: FC<unknown>; inner: unknown }> {
         /* ignore */
       }
       resetBudget()
+      resetRowLog()
       const cfg = readFrontConfig()
       log('owned front page mounted; card signature ' + configSignature(cfg))
       /* After the facts, not before them: a gap list printed while the plugin
@@ -398,6 +561,7 @@ export function makeOwnedFront(): FC<{ next: FC<unknown>; inner: unknown }> {
       return () => {
         page.mounted = false
         resetBudget()
+        resetRowLog()
         try {
           document.body.classList.remove(BODY_CLASS)
         } catch {
@@ -493,6 +657,11 @@ function readRowKind(props: RowProps): RowKind | null {
   return null
 }
 
+/** What kind of row this is, from the url Stash built for it. */
+function rowClassOf(props: RowProps): RowClass {
+  return urlClass(props.url)
+}
+
 /* Everything except the budget: a look this row would be drawn WRONG in, or
    a row that is not ours to draw. Separate from the budget because the two
    answer different questions and the old read-out conflated them: with
@@ -503,13 +672,12 @@ export const REASON_LOADING = 'still loading'
 export const REASON_NO_ORDER = 'the row order has not arrived yet'
 
 /* WHICH REASONS ARE NOT OUTCOMES. The page not mounted yet, a query still in
-   flight, a row whose children have not arrived, the row order still being
-   fetched: those are the page resolving, and 6.22 rule 2 wants resolving told
-   apart from absent and failed. The log's half of that rule is to report the
-   two that are answers and stay quiet about the third, because a reader
-   looking for the line that says what happened should not have to filter four
-   lines of "not yet" per row first. */
-const RESOLVING = [REASON_NOT_MOUNTED, REASON_LOADING, REASON_NO_ORDER, REASON_KIND_UNKNOWN]
+   flight, the row order still being fetched: those are the page resolving,
+   and 6.22 rule 2 wants resolving told apart from absent and failed. The
+   log's half of that rule is to report the answers and stay quiet about the
+   rest, because a reader looking for the line that says what happened should
+   not have to filter four lines of "not yet" per row first. */
+const RESOLVING = [REASON_NOT_MOUNTED, REASON_LOADING, REASON_NO_ORDER]
 
 export function rowResolving(reason: string | null): boolean {
   return reason !== null && RESOLVING.indexOf(reason) >= 0
@@ -518,8 +686,27 @@ export function rowResolving(reason: string | null): boolean {
 export function rowBlockReason(props: RowProps): string | null {
   if (!page.mounted) return REASON_NOT_MOUNTED
   if (hasUnsupportedCriteria(props)) return 'the filter carries an unsupported criterion'
+  /* WHAT KIND OF ROW THIS IS COMES BEFORE WHETHER IT HAS LOADED. Six of the
+     eight kinds Stash allows have no cards on this canvas, and the url says
+     which kind a row is on its very first render, so such a row answers at
+     once and answers the same way on every load. Read from the children
+     instead, it could not answer until its own query had landed, and while it
+     could not answer it said nothing at all: a Studios row on a nine-row page
+     produced no line in the log, and on an eleven-row page it took a canvas
+     slot with it. */
+  const cls = rowClassOf(props)
+  if (cls !== 'unknown' && !classDrawn(cls)) return rowKindReason(cls)
   if (props.loading) return REASON_LOADING
-  return rowUnsupportedReason(readFrontConfig(), readRowKind(props))
+  /* Stash renders NO ROW AT ALL for a filter that matched nothing, so the
+     page is one row shorter than the configuration and this line is the only
+     place that says which entry went. */
+  if (props.count === 0) return REASON_EMPTY
+  const kind = readRowKind(props)
+  /* A row of a kind we do draw whose cards we cannot read: a card shape this
+     build does not know, or a query that answered with a count and no rows.
+     An answer rather than a wait, because the children are in by here. */
+  if (kind === null) return rowKindReason('unknown')
+  return rowUnsupportedReason(readFrontConfig(), kind)
 }
 
 /** This row's own reason, which is never another row's. */
@@ -617,7 +804,7 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
              console said a row was drawing while the screen showed Stash's
              carousel with 75 cards in it. This runs after the renderer has a
              context and a canvas in the document. */
-          log('row ' + rowOrder(failIdRef.current) + ': drawing on the canvas')
+          announceRow(rowOrder(failIdRef.current), 'drawing on the canvas')
           /* AND A CONTEXT CAN GO AFTER IT WAS GRANTED. The browser drops the
              oldest live context when something else on the page takes one too
              many, and it does it silently: the canvas simply stops painting,

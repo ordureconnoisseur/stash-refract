@@ -70,6 +70,109 @@ export function readFrontConfig(): FrontConfig {
 
 export type RowKind = 'scene' | 'performer'
 
+/* ── the eight kinds of row Stash's front page can hold ─────────────────
+   `Control` switches on the row's `FilterMode` and renders one of eight
+   recommendation rows: scenes, studios, groups (`MOVIES` and `GROUPS` both
+   land on the group row), performers, galleries, images, tags and scene
+   markers. All eight go through `FilteredRecommendationRow`, so all eight
+   reach this bundle's gate. This page draws two of them.
+
+   THE CLASS HAS TO BE READABLE FROM BOTH ENDS, because the two ends answer
+   different halves of the question. `ui.frontPageContent` names the mode
+   before any row has rendered, which is what the canvas budget needs: a fact
+   that does not change while the page loads. A row's own `url` is what Stash
+   built for it and is the only reading available for a saved filter, whose
+   configuration entry carries an id and no mode at all.
+
+   The two vocabularies do not agree on their own. The marker row's url is
+   `/scenes/markers` against the mode `SCENE_MARKERS`, and the group row's url
+   is `/groups` against a mode that is `MOVIES` on any configuration written
+   before Stash renamed them. Both were mismatches in the budget's order
+   claim: a markers row matched no entry in the content list and was sorted
+   past the end of the page. So both are normalised here, in one place, and a
+   string that matches neither table is `unknown` rather than a guess. */
+export type RowClass =
+  | 'scenes'
+  | 'performers'
+  | 'studios'
+  | 'tags'
+  | 'galleries'
+  | 'images'
+  | 'groups'
+  | 'markers'
+  | 'unknown'
+
+const MODE_CLASS: Record<string, RowClass> = {
+  scenes: 'scenes',
+  performers: 'performers',
+  studios: 'studios',
+  tags: 'tags',
+  galleries: 'galleries',
+  images: 'images',
+  groups: 'groups',
+  movies: 'groups',
+  scene_markers: 'markers',
+}
+
+const PATH_CLASS: Record<string, RowClass> = {
+  scenes: 'scenes',
+  performers: 'performers',
+  studios: 'studios',
+  tags: 'tags',
+  galleries: 'galleries',
+  images: 'images',
+  groups: 'groups',
+  movies: 'groups',
+  'scenes/markers': 'markers',
+}
+
+/** The class of a `ui.frontPageContent` entry's `mode`. */
+export function modeClass(mode: unknown): RowClass {
+  return MODE_CLASS[String(mode ?? '').toLowerCase()] ?? 'unknown'
+}
+
+/** The class of a row, from the url Stash built for it. */
+export function urlClass(url: unknown): RowClass {
+  const u = typeof url === 'string' ? url : ''
+  const path = u.split('?')[0].replace(/^[/]/, '').replace(/[/]$/, '')
+  return PATH_CLASS[path.toLowerCase()] ?? 'unknown'
+}
+
+/** The two classes this page draws on the canvas. */
+export function classDrawn(cls: RowClass): boolean {
+  return cls === 'scenes' || cls === 'performers'
+}
+
+/* The word a line of the log uses for a row of this class. Singular, because
+   the sentence is about the kind and not about the page's rows. */
+const CLASS_NOUN: Record<RowClass, string> = {
+  scenes: 'scene',
+  performers: 'performer',
+  studios: 'studio',
+  tags: 'tag',
+  galleries: 'gallery',
+  images: 'image',
+  groups: 'group',
+  markers: 'scene marker',
+  unknown: 'this',
+}
+
+/* A row of a kind the canvas has no cards for. It is an ANSWER, not the page
+   resolving: the kind comes from the url Stash built, which is there on the
+   row's first render and never changes, so the row can say so before its own
+   query has even been asked. */
+export function rowKindReason(cls: RowClass): string {
+  if (cls === 'unknown') return "this row's cards are not drawn on the canvas"
+  return CLASS_NOUN[cls] + ' rows are not drawn on the canvas'
+}
+
+/* A row whose filter matched nothing. Stash renders no row at all for it
+   (`FilteredRecommendationRow` returns null on a count of zero), so the page
+   has one fewer row than the configuration has entries, and the log is the
+   only place that says which entry went missing. Absent and permanent, in the
+   sense 6.22 rule 2 means. */
+export const REASON_EMPTY = 'nothing matched, so Stash draws no row here'
+
 /* Every reason the page hands a row back to Stash's own carousel. Each one is
    a look the canvas would draw WRONG rather than merely differently, so the
    honest answer is the DOM row.
@@ -85,17 +188,12 @@ export function pageUnsupportedReason(cfg: FrontConfig): string | null {
   return null
 }
 
-/* A row whose children have not arrived yet has no kind, so this is the page
-   still resolving rather than an answer about the row. Exported because the
-   log has to tell the two apart and the string is produced here: one reader
-   owns one question (6.1), and a log that matched on the words would go quiet
-   the day the words changed. */
-export const REASON_KIND_UNKNOWN = 'row type not drawn yet'
-
-export function rowUnsupportedReason(cfg: FrontConfig, kind: RowKind | null): string | null {
+/* The kind is now read off the url Stash built for the row, which is there on
+   the row's first render, so `kind` is never a "not yet" here: a row whose
+   cards cannot be read at all is answered by `rowKindReason` instead. */
+export function rowUnsupportedReason(cfg: FrontConfig, kind: RowKind): string | null {
   const page = pageUnsupportedReason(cfg)
   if (page) return page
-  if (kind === null) return REASON_KIND_UNKNOWN
   if (kind === 'performer' && !cfg.playingCard) return 'classic performer card layout'
   if (kind === 'scene' && !cfg.refractSceneCard) return 'classic scene card style'
   return null

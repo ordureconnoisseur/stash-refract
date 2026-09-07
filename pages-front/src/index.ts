@@ -3,6 +3,7 @@ import type { FC, ReactElement } from 'react'
 import { componentReady, log, react, whenReady } from './pluginApi'
 import { frontPageEnabled, pageUnsupportedReason, readFrontConfig } from './settings'
 import {
+  announceRow,
   budgetLimits,
   budgetReport,
   dropRow,
@@ -194,8 +195,15 @@ export function register(): void {
                AND ONLY OUTCOMES ARE LOGGED. A row that has fallen back says
                why; a row that draws says so from the renderer, once it has a
                canvas; the states in between say nothing, because they are the
-               page resolving rather than an answer (6.22 rule 2). */
-            if (now !== null && !rowResolving(now)) log('row ' + rowOrder(mine) + ': ' + now)
+               page resolving rather than an answer (6.22 rule 2).
+
+               THE LINE SAYS WHAT THE ROW DID AND THEN WHY. A reason on its
+               own left the reader to work out what had happened to the row
+               from it: `past the page limit of 8 canvas rows` is the cause,
+               and `Stash's carousel` is the outcome the user is looking at.
+               `announceRow` holds it until the rows above it have spoken. */
+            if (now !== null && !rowResolving(now))
+              announceRow(rowOrder(mine), "Stash's carousel, " + now)
             tick[1]((n) => n + 1)
           }
         }, 400)
