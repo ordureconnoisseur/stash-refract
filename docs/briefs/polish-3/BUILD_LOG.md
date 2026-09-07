@@ -392,6 +392,31 @@ the control `pointer-events: none` until the card is hovered or flipped
 would close both the old and the new case in one line, but it changes the
 control's reach rather than its size and was outside this hand-over.
 
+## 11. Cost, because this build adds pseudo-elements to repeated cards
+
+The flip tab's band is a pseudo-element on a control the home page draws 195
+times, so it was measured rather than assumed. Same server, same session,
+this build against the deployed one, three idle passes of thirty forced
+style recalculations plus layout each:
+
+| page | deployed, x30 | this build, x30 |
+|---|---|---|
+| `/` (270 cards, 195 flip tabs) | 11022.5 / 11527.2 / 10788.9 ms | 12218.1 / 10586.2 / 11140.1 ms |
+| `/performers?perPage=40` | 1426.6 / 1408.0 / 1205.6 ms | 1402.0 / 1145.1 / 1107.3 ms |
+
+The two ranges overlap on the home page and this build is the faster of the
+two on the performer list. Nothing here is a signal either way.
+
+Node counts, which pseudo-elements do not change: `/performers` is 3,582 on
+both builds exactly. The home page reads 27,744 to 28,047 across three
+deployed loads and 27,864 to 28,032 across three of this build, with 270
+cards and 195 flip tabs on every one; the spread is the page's own, not the
+change's. The only node this build removes anywhere is the `code` element in
+the Custom logo help.
+
+Zero console errors and zero horizontal document overflow on `/`,
+`/performers`, `/scenes`, `/studios` and `/settings?tab=interface`.
+
 ## What was measured, and what it cost
 
 Every number here comes from the live instance through the swap proxy, with
