@@ -447,10 +447,85 @@ body.stash-liquid-glass:not(.refract-light) .refract-sp .refract-sp-more:hover {
     margin: 0;
 }
 
+/*
+   One row that scrolls sideways, not a grid that grows downwards.
+
+   The expanded credit row was the only part of this pane whose height
+   was a function of the data with nothing over it. As a two-up grid,
+   seven performers made four rows of 238.3px: measured on 186179 the
+   cards came to 328 x 1024.5, the tag fold went all the way to its
+   documented floor of eight chips trying to pay for it, and the pane
+   still overflowed by 763px with the credit row 742px below the panel's
+   own bottom edge. Three performers already overflowed by 180.
+
+   6.4's rule is that free user input does not set a panel's height and
+   the budget comes from the layout. An unbounded list of cards is that
+   rule's case as much as unbounded text is, and the theme's own panel
+   already answers it the same way: it expands the same seven performers
+   into ONE horizontal row that scrolls, 320px of pane overflow at any
+   performer count.
+
+   So the row is one card tall whatever the cast, and the cast is
+   reached sideways. The track is half the visible width less the gap,
+   which is exactly the width the two-up grid gave a card before, so no
+   card is redrawn and two are visible at rest at every width: the
+   second one cut by the row's edge is the affordance that says there
+   are more. `overflow-y: hidden` is deliberate and not decoration, it
+   is what makes the height a budget rather than a suggestion.
+*/
 .refract-sp .refract-sp-cards {
-    display: grid;
+    display: flex;
     gap: var(--gap-lg);
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+}
+
+/* Two visible at rest, the rest one swipe away. */
+.refract-sp .refract-sp-cards > .performer-card {
+    flex: 0 0 calc((100% - var(--gap-lg)) / 2);
+    scroll-snap-align: start;
+}
+
+/* The row's own affordance, on the house recipe (6.10, and the
+   `.tab-content` bar 07 already draws): 8px, an accent thumb, a
+   transparent track, and the gutter reserved so the bar appearing never
+   reflows the card under it. Without this the row drew the 15px browser
+   default, which is the one thing on this surface that would not be
+   themed and the only place a card could be clipped by its own
+   scrollbar. */
+.refract-sp .refract-sp-cards::-webkit-scrollbar {
+    height: 8px;
+}
+
+.refract-sp .refract-sp-cards::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.refract-sp .refract-sp-cards::-webkit-scrollbar-thumb {
+    background: rgba(var(--accent-rgb), 0.35);
+    border-radius: var(--radius-pill);
+}
+
+.refract-sp .refract-sp-cards::-webkit-scrollbar-thumb:hover {
+    background: rgba(var(--accent-rgb), 0.6);
+}
+
+/* A cast that already fits must not invent a scroll.
+
+   The percentage above is resolved against the row before the pane's
+   own vertical scrollbar is taken out of it, and on a two-performer
+   scene that put the pair at 338.7px inside a 328px row: 20px of
+   sideways scroll and a second card cut by the row's edge, both saying
+   there is more when there is not. A pair shares the row instead, which
+   lands each card on the 158.75px the two-up grid gave it and leaves
+   nothing to scroll. A lone card keeps the basis above, so it stays one
+   card wide rather than growing to fill the row; three or more keep
+   `flex-shrink: 0` and scroll, which is the point. */
+.refract-sp .refract-sp-cards > .performer-card:first-child:nth-last-child(2),
+.refract-sp .refract-sp-cards > .performer-card:first-child:nth-last-child(2) ~ .performer-card {
+    flex: 1 1 0;
 }
 
 /* A card in a grid takes its track (6.1). Stash sizes `.performer-card`
@@ -463,6 +538,14 @@ body.stash-liquid-glass:not(.refract-light) .refract-sp .refract-sp-more:hover {
    grid; ours had no such rule and Stash's width was the only one on the
    element. Same three declarations, unscoped from the count. */
 .refract-sp .refract-sp-cards > .performer-card {
+    /* Stash gives the card a 5px margin all round for its own grids.
+       In the row it is a second source of spacing beside the gap, and
+       it is the one that made the two-up case ambiguous: with the
+       margins in, a pair sharing the row landed at 148.75 and the row's
+       own arithmetic no longer matched the track the grid used to give.
+       The gap owns the spacing here; the card's painted box is
+       untouched either way, since a margin is outside it. */
+    margin: 0;
     max-width: none;
     min-width: 0;
     width: 100%;
@@ -1034,6 +1117,24 @@ body.stash-liquid-glass .refract-sp .refract-sp-desc.is-open,
 body.stash-liquid-glass .refract-sp .refract-sp-tag-run {
     scrollbar-color: auto;
     scrollbar-width: auto;
+}
+
+/* The credit row's card scroller wants the same treatment for the same
+   reason, but it draws its own bar rather than handing the property
+   back: it is a content pane in its own right (6.10), so it takes the
+   thin accent bar the tab content already uses, and a stable gutter so
+   thin accent bar the tab content already uses.
+
+   Deliberately WITHOUT `scrollbar-gutter: stable`, which the tab
+   content does take. Measured with real scrollbars on: the gutter is
+   reserved on the inline axis, so on a row that only ever scrolls
+   sideways it cost 10px of WIDTH and took the card from the 158.75 the
+   grid used to give it down to 153.75, to avoid an 8px change of height
+   that the tag fold re-budgets for anyway. The card's width is the
+   thing worth keeping still. */
+body.stash-liquid-glass .refract-sp .refract-sp-cards {
+    scrollbar-color: rgba(var(--accent-rgb), 0.35) transparent;
+    scrollbar-width: thin;
 }
 
 /* Focus must be visible on every control (6.6, 10.3). The theme's own

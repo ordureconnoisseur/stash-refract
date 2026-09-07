@@ -224,7 +224,7 @@ it does mean a pixel measurement at 807 needs the taller window.
 
 ## N3. The touch floor on the horizontal axis
 
-`PLACEHOLDER_N3`
+`7aa4da6`
 
 Round 1's floor was measured up and down only. Asked left and right with
 the same quarter-pixel `elementFromPoint` scan, 18 of the same 47
@@ -366,3 +366,96 @@ modes, and the same two pre-existing uncaught errors and no console error
 at every one.
 
 Shot: `shots/n3-strip-390-after.png`.
+
+---
+
+## N4. "Show cards" is one row that scrolls, with a height budget
+
+`PLACEHOLDER_N4`
+
+The expanded credit row was the only part of the pane whose height was a
+function of the data with nothing over it. As a two-up grid, seven
+performers made four rows of 238.3px, and the tag fold went all the way
+to its documented floor of eight chips trying to pay for it and still
+could not.
+
+6.4's rule is that free user input does not set a panel's height and the
+budget comes from the layout. An unbounded list of cards is that rule's
+case as much as unbounded text is, and the theme's own panel already
+answers it the same way: it expands the same cast into ONE horizontal row
+that scrolls, 320px of pane overflow at any performer count.
+
+So the row is one card tall whatever the cast, and the cast is reached
+sideways. The track is half the visible width less the gap, which is
+exactly the width the two-up grid gave a card, so no card is redrawn and
+two are visible at rest.
+
+Measured at 1600 in dark, Details tab, clicking "More" in the credit row.
+The panel's bottom edge is 979.8 throughout.
+
+| scene | performers | chips after | pane overflow before | pane overflow after | credit-row bottom before | credit-row bottom after |
+|---|---|---|---|---|---|---|
+| 17783 | 1 | 1 | 0 | 0 | 715.7 | 705.7 |
+| 103836 | 2 | 6 | 0 | 0 | 933.3 | 933.3 |
+| 32880 | 3 | 13 | **180** | **0** | **1138.8** | **935.9** |
+| 186179 | 7 | 9 | **763** | **0** | **1722.3** | **936.0** |
+| 193907 | 12 | 3 | not measured | **0** | not measured | **823.5** |
+
+Zero pane overflow at every cast size, and the credit row is inside the
+panel at all of them, where before seven performers put it 742px below
+the panel's own bottom edge. The tag fold no longer has to spend itself
+either: it holds 9 chips on 186179 where it used to be pinned at its
+floor of 8.
+
+The row itself, measured with real scrollbars on:
+
+| scene | row | card | scroll width / visible |
+|---|---|---|---|
+| 17783 (1) | 328 x 238.3 | 158.8 x 238.3 | 328 / 328 |
+| 103836 (2) | 328 x 238.3 | 158.8 x 246.4 | 328 / 328 |
+| 32880 (3) | 328 x 248.3 | 158.8 x 238.3 | 497 / 328 |
+| 186179 (7) | 328 x 248.3 | 158.8 x 238.3 | 1174 / 328 |
+
+158.75 is the track the two-up grid computed, so the card is the size it
+was. The 10px of extra row height on a scrolling row is the scrollbar,
+and the tag fold re-budgets for it like anything else.
+
+Every width, 186179, dark unless noted:
+
+| width | row | card | scroll width / visible | pane overflow | credit-row bottom |
+|---|---|---|---|---|---|
+| 390 | 366 x 202 | 177.8 x 202 | 1307 / 366 | 0 | 1598.1 (panel 1626.1) |
+| 600 | 576 x 202 | 282.8 x 202 | 2042 / 576 | 0 | 1586.4 (panel 1614.4) |
+| 807 | 730 x 202 | 359.8 x 202 | 2581 / 730 | 0 | 1662.4 (panel 1708.9) |
+| 1440 | 328 x 238.3 | 158.8 x 238.3 | 1174 / 328 | 0 | 936.0 (panel 979.8) |
+| 1600 light | 328 x 238.3 | 158.8 x 238.3 | 1174 / 328 | 0 | 936.0 (panel 979.8) |
+
+Zero document overflow at every one, and closing the disclosure returns
+every number to what it was before opening it.
+
+Three things came out of the measurements rather than the design.
+
+- **The row draws the house scrollbar and it is the affordance.** Two
+  cards fit the row exactly, so nothing is cut at the edge to say there
+  is more; the 8px accent bar under the row is what says it, on the same
+  recipe `07` already gives `.tab-content` (6.10). Without a rule the
+  row drew the 15px browser default, which would have been the one
+  unthemed thing on the surface and the only place a card could be
+  clipped by its own scrollbar.
+- **Deliberately no `scrollbar-gutter: stable`**, which the tab content
+  does take. Measured with real scrollbars: the gutter is reserved on
+  the inline axis, so on a row that only scrolls sideways it cost 10px
+  of WIDTH and took the card from 158.75 down to 153.75, to avoid an 8px
+  change of height that the fold re-budgets for anyway.
+- **A cast that already fits must not invent a scroll.** The flex basis
+  is resolved against the row before the pane's own scrollbar comes out
+  of it, so a pair came to 338.7px inside a 328px row: 20px of sideways
+  scroll and a second card cut by the row's edge, both saying there is
+  more when there is not. A pair shares the row instead. Stash's own
+  5px card margin had to go with it, because it was a second source of
+  spacing beside the gap and it was what made the two-up arithmetic
+  disagree with the track; the card's painted box is untouched, a margin
+  being outside it.
+
+Shots: `shots/n4-cards-1600-after.png`,
+`shots/n4-cards-1600-scrollbar.png`.
