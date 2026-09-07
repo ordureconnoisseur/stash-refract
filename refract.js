@@ -78,6 +78,14 @@
         }
     }
 
+    /* The two cards the card customiser edits, in the order its tablist
+       draws them. Named once so the tabs, their roving tabindex and the
+       arrow keys that move between them all read the same list. */
+    var REFRACT_CC_KINDS = [
+        { key: "scene", label: "Scene card" },
+        { key: "performer", label: "Performer card" }
+    ];
+
     var REFRACT_PRESETS = ["blue", "pink", "red", "yellow", "purple", "green", "teal"];
     var REFRACT_PRESETS_ALL = ["orange", "blue", "pink", "red", "yellow", "purple", "green", "teal"];
     var ACCENT_STORAGE_KEY = "refract.accent";
@@ -349,6 +357,25 @@
         var refractPreviewReload = null;
         var refractPreviewRefresh = null;
         var refractPreviewHeldSize = null;
+        /* The preview is a picture of the settings, not a way out of them.
+           Its cards are Stash's own components carrying Stash's own links,
+           and a click on one is already swallowed in the capture phase, so a
+           Tab stop on one offers a destination that cannot be reached. There
+           were six of them on a drawer that opens by default, and as many as
+           forty-five when the rolled card carried a tag row, which made the
+           preview the longest stretch of the whole panel. Every focusable
+           inside the cards leaves the tab order and stays focusable, so
+           nothing becomes unreachable to script. The cards keep their text in
+           the accessibility tree: the scene title and the performer name are
+           how a reader knows what the preview is showing, so this is not a
+           decorative card and does not take aria-hidden. */
+        function refractDefusePreviewFocus(root) {
+            if (!root) { return; }
+            var els = root.querySelectorAll("a[href], button, input, select, textarea, [tabindex]");
+            for (var i = 0; i < els.length; i++) {
+                if (els[i].getAttribute("tabindex") !== "-1") { els[i].setAttribute("tabindex", "-1"); }
+            }
+        }
         function RefractCardPreview() {
             var st = R.useState({ loading: true, scene: null, performer: null, failed: false });
             var pv = st[0], setPv = st[1];
@@ -400,6 +427,24 @@
             refractPreviewReload = function () { load(true); };
             refractPreviewRefresh = function () { load(false); };
             R.useEffect(function () { load(false); }, []);
+
+            /* Stash's cards mount their own subtrees, refract.js injects the
+               performer circles into them afterwards, and a third-party
+               plugin appends its own button, so the focusables arrive over
+               several ticks and a one-shot pass would miss most of them. The
+               observer watches only the stage and only childList, so setting
+               tabindex cannot feed it. */
+            R.useEffect(function () {
+                var stage = document.getElementById("plugin-refract-card-preview");
+                if (!stage || typeof MutationObserver !== "function") { return undefined; }
+                var run = function () {
+                    refractDefusePreviewFocus(stage.querySelector(".refract-preview-cards"));
+                };
+                run();
+                var mo = new MutationObserver(run);
+                mo.observe(stage, { childList: true, subtree: true });
+                return function () { mo.disconnect(); };
+            }, []);
 
             /* `components` is a plain object on every Stash we know of, but
                reading a property off it happens INSIDE render: if a build
@@ -2966,13 +3011,21 @@
                glyph sitting alongside the accent swatches. Sun-gradient
                active state in 11_misc_tail.css makes the current mode
                obvious at a glance. View Transitions crossfade the flip
-               on supporting browsers; instant on older ones. */
+               on supporting browsers; instant on older ones.
+
+               It is the ninth button in this row and it carries the same two
+               attributes as the eight beside it. The pair went on the colour
+               swatches and stopped there, which left the one control in the
+               section with a painted on-state (.is-active, the sun gradient)
+               and no state a screen reader could hear. */
             swatches.push(R.createElement("button", {
                 key: "__light",
                 type: "button",
                 className: "refract-accent-swatch refract-light-toggle" + (lightOn ? " is-active" : ""),
                 title: lightOn ? "Switch to dark mode" : "Switch to light mode",
                 "aria-label": "Toggle light/dark mode",
+                "aria-pressed": lightOn,
+                "aria-describedby": accentHelpId,
                 onClick: toggleLight,
                 dangerouslySetInnerHTML: { __html: lightOn ? SUN_ICON_SVG : MOON_ICON_SVG }
             }));
@@ -3063,16 +3116,45 @@
                                    BACK is not a third card -- it is the same
                                    card turned over, reached by the flip on the
                                    card itself. */
-                                [
-                                    { key: "scene", label: "Scene card" },
-                                    { key: "performer", label: "Performer card" }
-                                ].map(function (o) {
+                                /* The whole tab pattern, not half of it. Two
+                                   roles and an aria-selected announce a
+                                   relationship a screen reader is then told
+                                   to walk with the arrow keys, so the tabs
+                                   carry aria-controls pointing at the stage,
+                                   the stage is the tabpanel, and only the
+                                   selected tab is in the tab order: one Tab
+                                   reaches the group, the arrows move inside
+                                   it. Before this, both tabs were tab stops
+                                   and neither arrow key did anything. */
+                                REFRACT_CC_KINDS.map(function (o, i) {
                                     return R.createElement("button", {
                                         key: o.key,
+                                        id: "plugin-refract-cc-kind-" + o.key,
                                         type: "button",
                                         role: "tab",
                                         "aria-selected": previewKind === o.key ? "true" : "false",
+                                        "aria-controls": "plugin-refract-card-preview",
+                                        tabIndex: previewKind === o.key ? 0 : -1,
                                         className: "refract-cc-kind-btn" + (previewKind === o.key ? " is-active" : ""),
+                                        onKeyDown: function (e) {
+                                            var step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+                                            if (!step) { return; }
+                                            e.preventDefault();
+                                            var n = REFRACT_CC_KINDS.length;
+                                            var next = REFRACT_CC_KINDS[(i + step + n) % n];
+                                            setZone(null);
+                                            setPreviewSideState("front");
+                                            setPreviewKind(next.key);
+                                            /* The button node survives the
+                                               re-render, so moving focus after
+                                               it lands keeps the roving
+                                               tabindex and the focus ring on
+                                               the same element. */
+                                            setTimeout(function () {
+                                                var el = document.getElementById("plugin-refract-cc-kind-" + next.key);
+                                                if (el) { el.focus(); }
+                                            }, 0);
+                                        },
                                         onClick: function () {
                                             setZone(null);
                                             setPreviewSideState("front");
@@ -3150,7 +3232,13 @@
                                 + (editingBack ? "back" : previewKind)
                                 + (canFlipPreview ? " refract-cc-can-flip" : "")
                                 + (editingBack ? " is-back" : ""),
-                            id: "plugin-refract-card-preview"
+                            id: "plugin-refract-card-preview",
+                            /* The panel the two kind tabs control. One panel
+                               for both tabs, because the stage IS the card
+                               either tab selects; the tab that owns it right
+                               now names it. */
+                            role: "tabpanel",
+                            "aria-labelledby": "plugin-refract-cc-kind-" + previewKind
                         },
                             R.createElement("div", { className: "refract-cc-cardslot" },
                                 /* The corner layer hangs off a box that shrink-wraps
@@ -3227,7 +3315,7 @@
                             rowId: "plugin-refract-view-minimiser",
                             toggleId: "refract-view-minimiser-toggle",
                             label: "View-mode minimiser",
-                            help: "Collapse the row of view-mode buttons into a single icon + expand chevron. Disable to use Stash's original button group.",
+                            help: "Collapse the row of view-mode buttons into one icon with a chevron that opens the rest. Off is Stash's own row of buttons.",
                             checked: minimiserOn,
                             onChange: toggleMinimiser
                         }),
@@ -3348,7 +3436,7 @@
                             rowId: "plugin-refract-webgl-scenegrid",
                             toggleId: "refract-webgl-scenegrid-toggle",
                             label: "Scene list",
-                            help: "Draw the scene list in one piece instead of a card at a time, with one hover preview at a time instead of a video for every card on screen. Same toolbar, same filters. Falls back to the list you have now on the Classic scene card and in light mode. Takes effect the next time a scene list loads.",
+                            help: "Draw the scene list in one piece instead of a card at a time, with one hover preview at a time instead of a video for every card on screen. Same cards, same toolbar, same filters. Two things are not drawn yet: the hover lists behind a card's counts, and the card tilt. Falls back to the list you have now on the Classic scene card and in light mode. Takes effect the next time a scene list loads.",
                             checked: webglSceneGridOn,
                             onChange: toggleWebglSceneGrid
                         }),
