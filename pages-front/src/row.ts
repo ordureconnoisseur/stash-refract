@@ -51,7 +51,15 @@ function slickPreferred(windowWidth: number): number {
 
 const SLIDE_MS = 300
 const WHEEL_THRESHOLD = 40
-const DRAG_SLOP = 6
+/* THE SAME 24px refract.js USES (`SLICK_DRAG_MIN`), and it is one number
+   doing two jobs on purpose, because it does both on the theme's rows too.
+   Below it the gesture is a click: nothing moves and the card opens, which is
+   what Stash does and what the theme's carousel does. At or above it the row
+   moves and the click that follows the release is swallowed. The old 6px slop
+   made a slightly shaky click on this page do nothing at all while the same
+   shake on the theme's page opened the scene, which is two builds disagreeing
+   about where a click stops being a click. */
+const DRAG_MIN = 24
 /* `.studio-overlay { max-width: 40%; right: 0.7rem; top: 0.7rem }` on the
    scene card, with its picture pinned to 50px tall. */
 const STUDIO_HIT_W = 0.4
@@ -358,18 +366,32 @@ export class RowController {
   private wheelAccum = 0
   private wheelTimer = 0
 
-  /* Drag to scrub, which is slick's `swipeToSlide`. It runs on the list
-     rather than on the hit rects so a drag that starts on a card still
-     scrubs; a drag that passes the slop cancels the click that would
-     otherwise follow it. */
+  /* Drag to scrub. It runs on the list rather than on the hit rects so a drag
+     that starts on a card still scrubs, and it settles ONE PAGE from where
+     the drag began, which is the distance the theme's own carousel moves and
+     the distance the wheel moves. It used to settle on the nearest card
+     boundary instead, and the two together read as a row that moved a
+     different amount every time: on the theme's page refract.js's own handler
+     was also attached to this list (it selects `.slick-list`, and this IS
+     one), so one gesture moved the row a page AND a card, four cards at 1440
+     where the theme moves three, three at 968 where the theme moves two, two
+     at 390 where the theme moves one. The theme's handler now skips this
+     list; this is the other half, so that what it does alone is what the two
+     of them did minus the double count.
+
+     VERTICAL COUNTS AS A DRAG, as it does in refract.js: a gesture that went
+     24px in either axis is not a click any more, so the click is swallowed
+     even though a vertical drag moves the row nowhere. */
   private onPointerDown = (e: PointerEvent): void => {
     if (e.button !== 0) return
     const startX = e.clientX
+    const startY = e.clientY
     const startOffset = this.offset
     let dragging = false
     const move = (ev: PointerEvent): void => {
       const dx = ev.clientX - startX
-      if (!dragging && Math.abs(dx) < DRAG_SLOP) return
+      const dy = ev.clientY - startY
+      if (!dragging && Math.abs(dx) < DRAG_MIN && Math.abs(dy) < DRAG_MIN) return
       if (!dragging) {
         dragging = true
         this.animating = false
@@ -396,9 +418,15 @@ export class RowController {
       } catch {
         /* ignore */
       }
-      /* Settle on a card boundary, which is what swipeToSlide does. */
-      const snapped = Math.round(this.offset / this.pitch) * this.pitch
-      this.animateTo(this.infinite ? snapped : Math.max(0, Math.min(this.maxOffset(), snapped)))
+      const dx = ev.clientX - startX
+      /* One page from where the finger went down, in the direction it went,
+         or back to where it started if the release landed inside the click
+         window after all. `this.step` is slick's own `slidesToScroll` for
+         this width, which is what the arrows and the wheel use. */
+      let want = startOffset
+      if (Math.abs(dx) > DRAG_MIN) want = startOffset + (dx < 0 ? 1 : -1) * this.step * this.pitch
+      if (!this.infinite) want = Math.max(0, Math.min(this.maxOffset(), want))
+      this.animateTo(want)
       this.suppressClickUntil = performance.now() + 250
     }
     window.addEventListener('pointermove', move)

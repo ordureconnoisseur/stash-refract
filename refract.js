@@ -14054,7 +14054,24 @@
         /* Keyed on the LIST, not the slider, so a slick remount that
            replaces the list inside a slider we already marked gets its
            handlers back. */
-        var lists = document.querySelectorAll(".slick-list:not([data-refract-drag])");
+        /* NOT THE OWNED HOME PAGE'S ROWS. `.refract-front-list` IS a
+           `.slick-list`: the owned front page wears Stash's own carousel
+           class names on purpose, so the arrows, the hidden dots and the
+           progress bar are the theme's own rules rather than copies of
+           them. That also means every handler written against
+           `.slick-list` lands on it, and this one did: the row carried two
+           drag handlers on one gesture and advanced one page further than
+           the theme's own row, four cards at 1440 where the theme moves
+           three. The owned bundle brings its own drag, so this one stands
+           down on its lists.
+
+           The gate is the LIST and not `body.refract-owned-front`. A front
+           page of nine rows or more draws its first rows on a canvas and
+           hands the rest back to Stash, and those fallback rows are Stash's
+           own carousels in the same document: a body-class early return
+           would take this drag off them as well. */
+        var lists = document.querySelectorAll(
+            ".slick-list:not([data-refract-drag]):not(.refract-front-list)");
         lists.forEach(function (list) {
             var slider = list.closest && list.closest(".slick-slider");
             if (!slider) { return; }
