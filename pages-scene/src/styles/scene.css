@@ -240,10 +240,29 @@ body.stash-liquid-glass.refract-light
     text-transform: uppercase;
 }
 
+/* The count takes the label's own ink rather than a second dimming of
+   it, and the arithmetic is why.
+
+   `opacity: 0.75` on the label's `rgba(var(--fg-rgb), 0.42)` composites
+   to an effective 0.315, and measured from rendered pixels on 103836 at
+   1600 that is exactly what lands: 107 grey on 39 in dark, which is
+   2.80:1, and 174 on 254 in light, which is 2.20:1. Both are under
+   3.9's 3:1 floor for secondary text, and the round-2 reading that the
+   anti-aliased core never reaches the declared value is not what the
+   pixels say: 39 + 0.315 x 216 is 107 and 254 - 0.315 x 254 is 174, to
+   the grey level. The nominal figure was computed against the panel's
+   nominal surface rather than against the ground the count actually
+   stands on.
+
+   Solving the floor for the ground gives an effective alpha of at least
+   0.417, and 0.42 is the label's own. So the second dimming goes: the
+   count is quieter than its label because it is 600 against 700 and
+   sentence figures against tracked uppercase, which is the type doing
+   the work rather than the alpha. Measured after, 129 on 39 is 3.83:1
+   and 147 on 254 is 3.05:1, the same as the label beside it. */
 .refract-sp .refract-sp-count {
     font-feature-settings: "tnum" 1;
     font-weight: 600;
-    opacity: 0.75;
 }
 
 /* The one control this panel repeats: a quiet disclosure. It is a text

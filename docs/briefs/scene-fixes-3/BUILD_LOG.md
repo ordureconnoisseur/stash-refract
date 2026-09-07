@@ -536,3 +536,77 @@ same runs with each disclosure opened in turn by a real click:
 Nothing on screen moved. The visible text is `1 more`, the hook is a
 1 x 1 clipped box reading ` tag`, and the button measures
 `32.5, 797.1, 45.6, 20.8`, with two uncaught and no console error.
+
+---
+
+## R5. The section count meets the 3:1 floor in both modes
+
+### What was wrong, and what the pixels actually said
+
+`.refract-sp-count`, the number beside "TAGS" and beside "PERFORMERS",
+carried `opacity: 0.75` over the label's own
+`rgba(var(--fg-rgb), 0.42)`. From rendered pixels on 103836 at 1600:
+
+| | ground | ink | ratio |
+|---|---|---|---|
+| count, dark | 39 | 107 | **2.80** |
+| count, light | 254 | 174 | **2.20** |
+| the label beside it, dark | 39 | 129 | 3.83 |
+| the label beside it, light | 254 | 147 | 3.05 |
+
+Both modes are under 3.9's 3:1 floor for secondary text, and the count is
+the owned panel's own class with no counterpart on the theme's panel,
+which is why two rounds of review left it where it was.
+
+**Round 2's reading of the cause was wrong and it is worth correcting,
+because it is the reason the fix is arithmetic rather than a guess.** It
+recorded that at 10.08px and weight 600 the anti-aliased core never
+reaches the declared value. The pixels say it reaches it exactly:
+`0.42 x 0.75` is an effective 0.315, `39 + 0.315 x 216` is 107 and
+`254 - 0.315 x 254` is 174, to the grey level, and the label at 0.42
+lands on 129 and 147 the same way. What was nominal in the round-2 figure
+was the GROUND: 3.87 was computed against the panel's nominal surface
+rather than against the surface the count actually stands on.
+
+### The value
+
+Solving the floor against the real ground gives the alpha the count
+needs: at least 0.4028 in dark and at least 0.4165 in light. 0.42 is the
+label's own, so the answer is not a new number, it is the second dimming
+going away. The count stays quieter than its label because it is 600
+against 700 and sentence figures against tracked uppercase, which is the
+type carrying the hierarchy rather than the alpha, and 3.5's own
+discipline for a surface with six or seven size and weight pairs.
+
+### After
+
+| | ground | ink | ratio before | ratio after |
+|---|---|---|---|---|
+| count, dark | 39 | 129 | 2.80 | **3.83** |
+| count, light | 254 | 147 | 2.20 | **3.05** |
+| label, dark | 39 | 129 | 3.83 | 3.83 |
+| label, light | 254 | 147 | 3.05 | 3.05 |
+
+Computed `opacity` reads `1` and the colour `rgba(255,255,255,0.42)` in
+dark, `rgba(0,0,0,0.42)` in light. The box is `72.7, 411.2, 14.2, 12.1`
+before and after, and the panel is `20, 89.8, 385, 890` with 21 chips, a
+credit-row bottom of 946.5, zero document and pane overflow and two
+uncaught, unchanged.
+
+### This one needed the theme's own declaration neutralised to measure
+
+The lane template's warning applied exactly: **a CSS dev plugin can only
+win a tie, and it cannot show a REMOVED declaration going away.** This
+lane's sheet stops declaring `opacity` on that selector and the theme's
+deployed copy still declares it, so the first run after the fix rendered
+107 and 174 again and looked like a rule that had not landed.
+
+The measurement therefore carries `pre-stale-count.js`, which walks
+`document.styleSheets`, finds the rule on `.refract-sp-count` in the
+theme's own sheet and removes the one property from it. It ADDS nothing;
+it does to the live document what the overseer's deploy will do by
+replacing the file. Every run above reports `__staleCount: 1`, and a run
+that reported 0 would have measured the theme's build.
+
+Shots: `shots/r5-count-light-before.png`,
+`shots/r5-count-light-after.png`.
