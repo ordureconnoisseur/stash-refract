@@ -10,6 +10,34 @@
    rule here wins its tie by source order rather than by specificity.
 */
 
+/* -- The sleeve mount's height budget, all four rungs ---------------
+
+   THE WHOLE LADDER IS HERE ON PURPOSE. Three of these four rungs used
+   to be here and the fourth, the unconditional one, sat in cascade.css,
+   which the bundle concatenates after this file at the same specificity
+   and the same importance. The unconditional rung therefore won at every
+   width and all three steps below were dead: at 390 the mount computed
+   `min-height: 260px` and `flex: 1 1 0px`. The consequence was the flip,
+   which was laid out 33px inside the cover: 10 of its 43 rows took a
+   click at 390 and at 600, and the label was not visible at all. The
+   round-3 review's R1.
+
+   Nothing else in the document declares `flex` or `min-height` on this
+   mount, so none of the four needs `!important` and none of them carries
+   one now; the ladder is decided by the order it is written in.
+
+   The budget itself is unchanged and group.css's sleeve block still has
+   the argument for it: basis 0 so the cover's natural height is not what
+   the band is sized from, a floor so a sparse record cannot shrink the
+   artwork to a stamp, growth so a full record hands the cover everything
+   it has, and the floor is the sleeve track's own width at each step, so
+   the cover is never taller than its column is wide. Below 600 there is
+   no column, so there is no budget. */
+#group-page .refract-gr-sleeve > .btn {
+    flex: 1 1 0;
+    min-height: 260px;
+}
+
 /* The name, the aliases and the actions each take a row of their own, in
    reading order, placed by `order` rather than by number: a numbered row
    reserves its slot whether or not anything occupies it, and the alias
@@ -87,7 +115,7 @@
        than the column is wide at any step. See group.css's sleeve
        block. */
     #group-page .refract-gr-sleeve > .btn {
-        min-height: 200px !important;
+        min-height: 200px;
     }
 
     /* The pair stops being one: below this the synopsis measure and a
@@ -104,7 +132,7 @@
     }
 
     #group-page .refract-gr-sleeve > .btn {
-        min-height: 168px !important;
+        min-height: 168px;
     }
 
     /* The rating leaves the billing row for one of its own. The pairing
@@ -194,8 +222,8 @@
     }
 
     #group-page .refract-gr-sleeve > .btn {
-        flex: none !important;
-        min-height: 0 !important;
+        flex: none;
+        min-height: 0;
     }
 
     .refract-gr-sleeve-plate {
