@@ -216,12 +216,25 @@
        keyboard space can reach the key. `why` is the reason, stated at the
        switch rather than at the end of the help text. */
     function refractSettingRow(R, o) {
-        var control = o.control || R.createElement("div", { className: "custom-control custom-switch" },
+        /* The help is spent twice the way the label is: shown as the
+           sub-heading, and named by the input's aria-describedby, so a screen
+           reader hears WHY a switch cannot act instead of only "dimmed". The
+           ids derive from the row id, which every row has, so nothing has to
+           be minted or kept in step by hand. A row with a reason note at the
+           switch names both, the note first, because on those rows the note is
+           the sentence a user needs before touching the control. */
+        var helpId = o.rowId + "-help";
+        var whyId = o.rowId + "-why";
+        var describedBy = o.why ? whyId + " " + helpId : helpId;
+        var control = o.control
+            ? R.cloneElement(o.control, { "aria-describedby": describedBy })
+            : R.createElement("div", { className: "custom-control custom-switch" },
             R.createElement("input", {
                 type: "checkbox",
                 className: "custom-control-input",
                 id: o.toggleId,
                 "aria-label": o.label,
+                "aria-describedby": describedBy,
                 checked: !!o.checked,
                 disabled: !!o.disabled,
                 onChange: o.disabled
@@ -239,14 +252,14 @@
         },
             R.createElement("div", null,
                 R.createElement("h3", null, o.label),
-                R.createElement("div", { className: "sub-heading" }, o.help)
+                R.createElement("div", { className: "sub-heading", id: helpId }, o.help)
             ),
             R.createElement("div", {
                 className: "refract-setting-control"
                     + (o.why ? " refract-setting-control-why" : "")
             },
                 control,
-                o.why ? R.createElement("span", { className: "refract-setting-why" }, o.why) : null
+                o.why ? R.createElement("span", { className: "refract-setting-why", id: whyId }, o.why) : null
             )
         );
     }
@@ -531,6 +544,26 @@
                 if (open === customiserOpen) { return; }
                 try { localStorage.setItem(CUSTOMISER_OPEN_KEY, open ? "1" : "0"); } catch (e) { /* ignore */ }
                 setCustomiserOpen(open);
+            }
+
+            var suggestOpenState = R.useState(isDrawerOpen(SUGGESTIONS_OPEN_KEY));
+            var suggestOpen = suggestOpenState[0];
+            var setSuggestOpen = suggestOpenState[1];
+            var previewsOpenState = R.useState(isDrawerOpen(PREVIEWS_OPEN_KEY));
+            var previewsOpen = previewsOpenState[0];
+            var setPreviewsOpen = previewsOpenState[1];
+            /* One handler shape for both, and `open` CONTROLLED for both, for the
+               reason the customiser states: this panel re-renders on every
+               setting change, and an uncontrolled <details> would snap back to
+               its initial value each time, which is exactly what a drawer full
+               of switches must not do. */
+            function rememberDrawer(key, current, set) {
+                return function (e) {
+                    var open = e.currentTarget.open;
+                    if (open === current) { return; }
+                    try { localStorage.setItem(key, open ? "1" : "0"); } catch (err) { /* ignore */ }
+                    set(open);
+                };
             }
 
             /* Which card the customiser is currently pointed at. Drives the
@@ -3144,7 +3177,11 @@
                    "things I'd never pick myself, enable at your own aesthetic
                    risk" is true of a studio banner and wrong about a rebuilt
                    page, and it was the first thing anyone read about them. */
-                R.createElement("details", { className: "refract-suggestion-box" },
+                R.createElement("details", {
+                    className: "refract-suggestion-box",
+                    open: suggestOpen,
+                    onToggle: rememberDrawer(SUGGESTIONS_OPEN_KEY, suggestOpen, setSuggestOpen)
+                },
                     R.createElement("summary", { className: "refract-suggestion-summary" },
                         R.createElement("h3", null, "The Suggestion Box"),
                         R.createElement("div", { className: "sub-heading" },
@@ -3224,11 +3261,15 @@
                    first, which is what "Owned home page" hid: it is a row
                    treatment, and unlike the five pages it stops none of
                    Stash's own settings applying. */
-                R.createElement("details", { className: "refract-suggestion-box refract-previews-box" },
+                R.createElement("details", {
+                    className: "refract-suggestion-box refract-previews-box",
+                    open: previewsOpen,
+                    onToggle: rememberDrawer(PREVIEWS_OPEN_KEY, previewsOpen, setPreviewsOpen)
+                },
                     R.createElement("summary", { className: "refract-suggestion-summary" },
                         R.createElement("h3", null, "Previews"),
                         R.createElement("div", { className: "sub-heading" },
-                            "Parts of Refract being rebuilt. Each one is off until you turn it on, and falls back to what you have now when it meets something it cannot draw. None of them changes anything in your library, and editing always uses Stash's own forms.")
+                            "Parts of Refract being rebuilt. Each one is off until you turn it on, and falls back to what you have now when it meets something it cannot draw. None of them changes your settings or your library on its own; the pages keep the same rating, favourite and delete controls Stash has. Editing always uses Stash's own forms, and so do the keyboard shortcuts.")
                     ),
                     R.createElement("div", { className: "refract-suggestion-body" },
                         R.createElement("div", { className: "refract-preview-band" },
@@ -3261,21 +3302,21 @@
                             rowId: "plugin-refract-own-tag-page",
                             toggleId: "refract-own-tag-page-toggle",
                             label: "Tag page",
-                            help: "Refract draws the tag page instead of restyling Stash's: parent tags move above the name, and the two counts follow whichever tab is open. No Stash release can hand the tag page over yet, so there is nothing for this switch to change until one can.",
+                            help: "Refract draws the tag page instead of restyling Stash's: parent tags move above the name, and the two counts follow whichever tab is open. Your Stash cannot hand the tag page over yet, so there is nothing for this switch to change until a later Stash release adds it.",
                             checked: ownTagPageOn,
                             onChange: toggleOwnTagPage,
                             disabled: !tagPointReady,
-                            why: tagPointReady ? null : "No Stash release supports this yet"
+                            why: tagPointReady ? null : "Your Stash cannot hand this page over yet"
                         }),
                         refractSettingRow(R, {
                             rowId: "plugin-refract-own-group-page",
                             toggleId: "refract-own-group-page-toggle",
                             label: "Group page",
-                            help: "Refract draws the group page instead of restyling Stash's: the covers become one sleeve you can turn over, and the running time, release date and scene count are stated once at the top. Stash's own details collapse, its compact variant and its blurred background image stop applying here. Your Stash cannot hand the group page over yet, so there is nothing for this switch to change until it can.",
+                            help: "Refract draws the group page instead of restyling Stash's: the covers become one sleeve you can turn over, and the running time, release date and scene count are stated once at the top. Stash's own details collapse, its compact variant and its blurred background image stop applying here. Your Stash cannot hand the group page over yet, so there is nothing for this switch to change until a later Stash release adds it.",
                             checked: ownGroupPageOn,
                             onChange: toggleOwnGroupPage,
                             disabled: !groupPointReady,
-                            why: groupPointReady ? null : "Needs a Stash newer than 0.31.1"
+                            why: groupPointReady ? null : "Your Stash cannot hand this page over yet"
                         }),
                         R.createElement("div", { className: "refract-preview-band" },
                             "Lists drawn in one piece"),
@@ -3307,7 +3348,7 @@
                             rowId: "plugin-refract-webgl-entity-grids",
                             toggleId: "refract-webgl-entity-grids-toggle",
                             label: "Studio, tag, group, gallery and image lists",
-                            help: "Draws these five lists in one piece so they scroll smoothly on a big library. Everything works as before except the hover lists behind a card's counts, which do not appear yet. Takes effect the next time one of those lists loads.",
+                            help: "Draw those five lists in one piece instead of a card at a time. Same cards, same toolbar, same filters. The hover lists behind a card's counts do not appear yet. Takes effect the next time one of those lists loads.",
                             checked: webglEntityOn,
                             onChange: toggleWebglEntityGrids
                         })
@@ -3521,6 +3562,8 @@
     var RATING_STYLE_STORAGE_KEY = "refract.ratingStyle";   /* retired; read once by migrateRatingStyle */
     var PERF_CARD_STYLE_KEY = "refract.perfCardStyle";      /* "refract" | "classic" */
     var CUSTOMISER_OPEN_KEY = "refract.customiserOpen";     /* drawer state, local only */
+    var SUGGESTIONS_OPEN_KEY = "refract.suggestionsOpen";   /* drawer state, local only */
+    var PREVIEWS_OPEN_KEY = "refract.previewsOpen";         /* drawer state, local only */
     /* Pending band switch, held outside the component because there is exactly
        one customiser and it must survive a re-render. */
     var refractZoneTimer = null;
@@ -3959,12 +4002,15 @@
            poster -- same legitimate wall as hiding the performer's name. */
         { key: "refract.scHideTitle",      cls: "refract-sc-hide-title",      group: "scene",     label: "Title",
           sel: ".card-section-title" },
-        /* NO-OP. Its rule hides `.performer-card .rating-banner`, and a
-           performer card never renders one: checked live across four
-           performers under BOTH card styles, always ABSENT. The performer's
-           rating is one of the stat pills along the bottom, so "Stat pills"
-           already covers it. Offering this was a control that did nothing. */
-        { key: "refract.pcHideRating",     cls: "refract-pc-hide-rating",     group: "performer", label: "Rating banner", noop: true },
+        /* refract.pcHideRating stood here as a no-op entry: its rule hid
+           `.performer-card .rating-banner`, and a performer card never renders
+           one (checked live across four performers under BOTH card styles,
+           always absent), so the row was filtered out of the chip UI in three
+           places. Filtered out of the UI is not gone: the key stayed in
+           CARD_ELEMS, so it stayed in REFRACT_SYNC_KEYS, and every settings
+           write sent it to the server inside the whole-object snapshot.
+           Retired outright 2026-09-07, with its rule and its zone; the stale
+           value is purged at boot beside the other retired keys. */
         { key: "refract.pcHideTier",       cls: "refract-pc-hide-tier",       group: "performer", label: "Tier ribbon", tier: true,
           sel: ".refract-pc-tier-label:not(.refract-mb-sash)" },
         /* The one element that was never toggleable, and the reason the
@@ -4060,7 +4106,6 @@
         "refract.pcHideCountry":    "bottom",
         "refract.pcHideStats":      "bottom",
         "refract.pcHideName":       "tl",
-        "refract.pcHideRating":     "tl",
         "refract.pcHideTier":       "tr",
         /* The back's stats live in ONE strip across the bottom, so they share
            one zone. Splitting them across bl and br would ring half a row. */
@@ -4658,7 +4703,7 @@
     (function migrateCardElemKeys() {
         try {
             [
-                ["refract.hideCardRatings", ["refract.scHideRating", "refract.pcHideRating"]],
+                ["refract.hideCardRatings", ["refract.scHideRating"]],
                 ["refract.hideScenePerformers", ["refract.scHidePerformers"]],
                 ["refract.hidePerfStats", ["refract.pcHideStats"]]
             ].forEach(function (m) {
@@ -4672,6 +4717,7 @@
             });
             localStorage.removeItem("refract.hidePerfOCount");
             localStorage.removeItem("refract.showSceneRes");
+            localStorage.removeItem("refract.pcHideRating");
         } catch (e) { /* ignore */ }
     })();
     refractInit(function () { applyCardElemClasses(); });
@@ -5452,6 +5498,18 @@
     function isCustomiserOpen() {
         try { return localStorage.getItem(CUSTOMISER_OPEN_KEY) !== "0"; }
         catch (e) { return true; }
+    }
+    /* The Suggestion Box and Previews drawers: the same contract as the
+       customiser, and the opposite default, because those two stay shut until
+       they are asked for. They used to forget every time you left the page,
+       and every one of the nine preview rows ends "takes effect the next time
+       you open a scene", so following the instruction closed the drawer you
+       were working in. Local only, outside REFRACT_SYNC_KEYS for the reason
+       the customiser's own key states: whether a panel is expanded is
+       per-device convenience, not part of how the theme looks. */
+    function isDrawerOpen(key) {
+        try { return localStorage.getItem(key) === "1"; }
+        catch (e) { return false; }
     }
     /* Defaults are REFRACT and EXTRAVAGANT. They were Classic and Minimal,
        which on a fresh install hid the entire back/flip story -- the customiser
