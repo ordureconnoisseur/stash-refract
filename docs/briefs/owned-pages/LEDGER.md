@@ -675,6 +675,11 @@ than being written into someone else's file.
 
 This Stash's plugins and the rig, so a reviewer does not re-find them.
 
+- **The probe's first Chrome launches after a profile sweep can report one
+  unhandled `NotReadableError: Data lost due to missing file` rejection**
+  (an IndexedDB message from Chrome itself: no plugin and nothing in
+  refract.js uses IndexedDB). Seen on the first three shots of two smoke
+  runs and gone on re-run. Rig noise, not a finding.
 - **The shared `pre-guard.js` now covers `sceneMerge` and `scenesDestroy`.**
   Three lanes in a row wrote their own widening beside it because its regex
   had `sceneDestroy`, which is not a substring of `scenesDestroy`, and no
