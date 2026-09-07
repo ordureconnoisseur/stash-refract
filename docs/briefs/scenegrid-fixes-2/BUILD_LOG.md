@@ -352,7 +352,7 @@ dots on the baseline).
 
 ## N4. The source still listed Advanced Rating's button as not drawn
 
-Commit REPLACE_N4, `grid-scenes/src/settings.ts`,
+Commit `c9ee666`, `grid-scenes/src/settings.ts`,
 `docs/briefs/owned-scenegrid/BUILD_LOG.md`.
 
 `knownGaps()` returned "the Advanced Rating plugin's favourite button"
