@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { stashComponent } from "../plugin-api";
 import { endpointBase, endpointHost, num, plain } from "./format";
 import { RouteLink } from "./RouteLink";
@@ -184,14 +184,64 @@ export const AliasChips: React.FC<{ aliases?: string[] | null }> = ({ aliases })
    column of single words. This is also HIDDEN_INVENTORY G4: the theme
    used to hide this field entirely and nothing else on the page carried
    it.
+
+   The way out was missing until now, and it is the half of 6.4 that
+   matters: the clamp shipped and the disclosure did not, so anything
+   past six lines was gone with no scroll, no title and no control, on
+   the one page of the five owned ones that had no way past its own
+   budget. This is `pages-group/src/group/Record.tsx`'s Synopsis
+   disclosure with the class prefix changed, so the two pages answer a
+   long paragraph the same way.
 */
 export const DetailsRow: React.FC<{ details?: string | null }> = ({ details }) => {
     const text = plain(details);
+    const [open, setOpen] = useState(false);
+    const [clipped, setClipped] = useState(false);
+    const bodyRef = useRef<HTMLParagraphElement | null>(null);
+
+    useLayoutEffect(() => {
+        const el = bodyRef.current;
+        if (!el) return undefined;
+        const measure = () => {
+            /* scrollHeight against clientHeight is the honest question:
+               is there a seventh line inside the six-line window.
+               Counting characters would be a guess, and the answer
+               changes with the width - measured on the develop fixture,
+               589 characters fit exactly at 1600, 968 and 807 and lose
+               four lines at 600 and ten at 390, where the clamp is 4.
+               Not asked while the text is open: an open body never
+               overflows, so the answer would be "not clipped", the
+               control would unmount for one render on Less, and a
+               keyboard user pressing it would land on nothing. The
+               clamped answer stands until the text is closed again. */
+            if (open) return;
+            setClipped(el.scrollHeight - el.clientHeight > 1);
+        };
+        measure();
+        if (typeof ResizeObserver === "undefined") return undefined;
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [text, open]);
+
     if (!text) return null;
+
     return (
-        <div className="refract-sr-details">
+        <div className={"refract-sr-details" + (open ? " is-open" : "")}>
             <span className="refract-sr-tile-label">Description</span>
-            <p className="refract-sr-details-body">{text}</p>
+            <p className="refract-sr-details-body" ref={bodyRef}>
+                {text}
+            </p>
+            {clipped || open ? (
+                <button
+                    type="button"
+                    className="refract-sr-more"
+                    onClick={() => setOpen(!open)}
+                    aria-expanded={open}
+                >
+                    {open ? "Less" : "More"}
+                </button>
+            ) : null}
         </div>
     );
 };

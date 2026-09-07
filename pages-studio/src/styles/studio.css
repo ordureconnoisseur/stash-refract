@@ -596,6 +596,24 @@
     overflow: hidden;
 }
 
+/* The way past the budget, which 6.4 asks for in the same sentence as
+   the budget itself: "clamp with a visible affordance". Without it the
+   remaining lines were not reachable by any means - no disclosure, no
+   title, no scroll - and at 600 and below, where the clamp is 4, a
+   fourteen-line description showed four. Every sibling owned page ships
+   this; this one did not. */
+.refract-sr-details.is-open .refract-sr-details-body {
+    -webkit-line-clamp: unset;
+    display: block;
+    overflow: visible;
+}
+
+.refract-sr-more {
+    align-self: flex-start;
+    margin-top: var(--gap-2xs);
+    line-height: 1.45;
+}
+
 /* ── Tags ──────────────────────────────────────────────────────── */
 
 .refract-sr-tags {
@@ -643,20 +661,33 @@
 }
 
 /* A text control, not a button dressed as a peer of Edit and Delete: it
-   reveals, it does not act (6.5). */
-.refract-sr-kin-more {
+   reveals, it does not act (6.5).
+
+   500, not 600, and the reason is the band rather than this control.
+   `--fs-sm` is also the alias chip's size, and the alias chip is the
+   house chip recipe verbatim (10_pills_badges: 24px, `--fs-sm`, 500,
+   `--fill-3`), so it cannot move. Two weights at one size was an
+   eighth size/weight pair on every studio that has an alias, which is
+   91 of 2,401 here and is why 464 never showed it. What tells this
+   control apart from the chip beside it is `--accent-ink` and the
+   hover underline, which is what a text control is told apart by
+   anyway; weight was carrying nothing. The description disclosure
+   below takes the same value for the same reason. */
+.refract-sr-kin-more,
+.refract-sr-more {
     padding: 0;
     border: 0;
     border-radius: var(--radius-sm);
     background: none;
     font-size: var(--fs-sm);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--accent-ink);
     cursor: pointer;
     white-space: nowrap;
 }
 
-.refract-sr-kin-more:hover {
+.refract-sr-kin-more:hover,
+.refract-sr-more:hover {
     color: var(--accent-bright);
     text-decoration: underline;
 }
