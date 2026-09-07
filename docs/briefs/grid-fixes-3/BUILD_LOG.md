@@ -298,3 +298,137 @@ clamp reads -120 where the page has room above the grid and the page's own
 offset where it does not (-79.59 at 390, where the grid starts 79.59px down
 the document). Ten bottom-then-top cycles at 250 per page: live 20 every
 cycle, 0 uncaught errors. Document nodes 634 at 1440 with 40 cards.
+
+---
+
+## 4. N4: the whole card read dimmer, and there were two reasons for it
+
+`grid/src/plate.ts`: `scaleShadows`, `DROP`, `dropShadowChain`, `drawName`,
+`bakeHeart`. `grid/src/renderer.ts`: `makeCanvas`, `bakeGlow`.
+
+The review asked for "a windowed measurement that excludes neighbours'
+halos". The window used here is a whole page with ONE card on it:
+`/performers?q=1cunningkitten` and `/performers?q=abella+danger` each return a
+single result, so the card sits alone at x 583.4 with page background on every
+side and nothing to wash it. Both builds were measured on the same query.
+
+Two independent causes, both found by measuring the engine rather than
+reading the CSS.
+
+### Cause one: a canvas shadow is in DEVICE pixels
+
+Every plate is baked at 2x with the context scaled to match, so
+`ctx.shadowBlur = 14`, written to mean a 14px CSS shadow, was drawn as 14
+DEVICE pixels, which is 7 of the units the rest of the bake is written in.
+Measured in the live page, a 20px square:
+
+| | alpha at 10 logical px out | at 20 |
+|---|---|---|
+| `shadowBlur = 14` on a scale-1 canvas | 19 | 1 |
+| the same on a scale-2 canvas | 1 | 0 |
+
+`shadowOffsetY = 10` came out ten logical pixels at scale 1 and five at scale
+2. Neither follows the transform in Chrome. That halved every glow, bloom,
+rim and drop on the card at once. `makeCanvas` in both files now redefines
+the three shadow properties on the context it returns so they take the units
+the rest of the bake is written in; the two places that had hand-compensated
+for the opposite belief (`bakeHeart` and its `blur / k`, on a path scale of
+about 0.094, which was inflating each radius about elevenfold) drop that
+compensation.
+
+### Cause two: a `filter: drop-shadow` is not a `box-shadow`, at the same number
+
+Measured on the same bar, profiled outwards from its edge at 2px intervals:
+
+| source | 2 | 4 | 6 | 8 | 10 | 14 | 20 | 30 |
+|---|---|---|---|---|---|---|---|---|
+| `box-shadow: 0 0 14px` | 76.3 | 56.6 | 39.8 | 26.2 | 16.0 | 5.1 | 0.9 | 0 |
+| canvas `shadowBlur = 14` | 76.3 | 56.6 | 39.8 | 26.2 | 16.0 | 5.1 | 0.9 | 0 |
+| `filter: drop-shadow(0 0 14px)` | 61.7 | 54.4 | 47.0 | 40.3 | 33.8 | 22.8 | 11.1 | 2.7 |
+| canvas `shadowBlur = 28` | 57.1 | 50.1 | 43.1 | 36.8 | 30.8 | 20.7 | 10.3 | 2.0 |
+
+A box-shadow and a canvas shadow of the same number are the SAME fifteen
+numbers, so every box-shadow port in the file was already in the right units.
+A drop-shadow of the same number is twice as wide: sweeping the canvas blur
+against it gives a mean absolute error of 2.11 at 28, against 10.59 at 14,
+3.16 at 24 and 2.79 at 32. The name banner, the gender glyph, the favourite
+heart and the stat pill's mark all come from `filter` chains, so those radii
+carry a `DROP` factor of 2 and the box-shadow ports do not.
+
+### And the name's four shadows are a CHAIN, not four passes
+
+`.refract-pc-name-text` carries four `drop-shadow()` filters, and each one
+filters the OUTPUT of the one before it: the 6px white halo is thrown by the
+letters PLUS their 2px white cladding, and the 14px colour gas by all three
+together. The bake drew the same text four times with four shadows, so every
+halo came off the bare glyphs. `dropShadowChain` composes them the way the
+filter composes them, on a band the height of the banner rather than the
+whole card. The name and its disambiguation go into one layer, because they
+are one span on the DOM card.
+
+### And a box-shadow is the BOX blurred, not its outline blurred
+
+`bakeGlow` cast all six tier halo layers off a 3px STROKE of the card's
+rounded rect. A blurred 3px line carries a small fraction of the ink a
+blurred solid box does at the same radius, and the wider the blur the worse:
+at the 130px layer the peak is about 3/(sqrt(2*pi)*65) of the alpha, roughly
+a thirtieth of what the CSS paints. Each layer is now cast off the FILLED
+card rect inside a clip that excludes the card, which is both what a CSS
+outer box-shadow does and what makes the fill invisible. The compositing went
+with it: `lighter` was summing layers the browser stacks source-over, so the
+passes now paint widest-first with the default operator, which is the
+browser's own order reversed and the same result.
+
+### Measured
+
+**The name band**, box (600, 168, 220, 40) over the isolated untiered card:
+
+| | mean luminance | median |
+|---|---|---|
+| canvas before | 68.98 | 34.33 |
+| canvas, chain only | 72.34 | 34.33 |
+| canvas, chain + shadow units | 78.96 | 42.33 |
+| **canvas, all three** | **87.92** | **62.67** |
+| DOM | 89.79 | 65.00 |
+
+`shots/cmp-nameband.png` is the crop before, after and DOM.
+
+**The whole isolated card**, (583.4, 167.2, 273.2, 408.8):
+
+| | mean luminance | median |
+|---|---|---|
+| canvas before | 60.09 | 34.33 |
+| **canvas after** | **61.53** | **35.00** |
+| DOM | 60.09 | 33.00 |
+
+**The tier halo**, the 267px strip directly above the first Legendary card on
+`/studios/315/performers`, which is that card's own width:
+
+| y (px above the card) | before | after N3's bleed | **after N4's glow** | DOM |
+|---|---|---|---|---|
+| 378 (105) | 15.86 | 15.86 | **20.00** | 19.35 |
+| 394 (89) | 15.23 | 15.23 | **21.36** | 20.89 |
+| 410 (73) | 17.36 | 17.65 | **27.30** | 26.39 |
+| 426 (57) | 14.37 | 15.09 | **31.09** | 30.14 |
+| 442 (41) | 13.86 | 15.98 | **44.78** | 41.86 |
+
+Within 1 to 3 levels of the DOM's ground at every height out to 41px from the
+card, where it was flat page background before. Closer in than that the two
+builds' Legendary cards are floating on different phases and the comparison
+stops meaning anything.
+
+**Still short: the untiered pill strip**, box (588, 528, 270, 40): canvas
+103.58 against the DOM's 115.78, and the pill interiors cannot be compared at
+all yet, because the canvas draws the strip at scale 1 where the DOM draws it
+at `--pc-badge-scale` 0.85, so the two builds' pill rectangles are different
+sizes in different places. That is item 8, and the strip is re-measured there.
+
+`shots/cmp-page-n4.png` is the first two rows of `/performers` at 1440,
+canvas over DOM.
+
+Ten bottom-then-top cycles at 250 per page after all of this: live 20 every
+cycle, 0 uncaught errors, no horizontal overflow, 628 document nodes.
+
+`pages-front/dist` is rebuilt with it, because the home page bakes its
+performer cards through the same `plate.ts`; the home page loads with 0
+console errors and its rows and hit layers intact.

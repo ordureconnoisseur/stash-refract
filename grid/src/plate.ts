@@ -45,6 +45,10 @@ const BANNER_PAD_X = 0.75 /* rem */
 const BANNER_PAD_Y = 0.5
 const GENDER_SLOT = 1.35
 const BANNER_GAP = 0.4
+/* How far past the banner's line box the name's bloom is composed. The
+   widest shadow in either chain is 14px and its offsets are 1px. */
+const NAME_BAND_PAD = 28
+
 /* refract.js steps the name down this ladder until it fits the banner. */
 const NAME_SIZES = [1.25, 1.1, 0.95, 0.85, 0.75, 0.7]
 const NAME_LINE = 1.1
@@ -342,7 +346,64 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   c.height = Math.max(1, Math.round(h * R2))
   const ctx = c.getContext('2d')!
   ctx.scale(R2, R2)
+  scaleShadows(ctx, R2)
   return [c, ctx]
+}
+
+/* A CANVAS SHADOW IS IN DEVICE PIXELS. IT DOES NOT FOLLOW THE TRANSFORM.
+
+   Every plate is baked at 2x with the context scaled to match, so
+   `ctx.shadowBlur = 14`, written to mean the CSS's `drop-shadow(0 0 14px)`,
+   was drawn as 14 DEVICE pixels, which is 7 of the units the rest of the
+   bake is written in. Measured in the live page rather than argued from the
+   spec: a 20px square with `shadowBlur = 14` on a scale-1 canvas still had
+   alpha 19 ten logical pixels out and 1 at twenty; the same square on a
+   scale-2 canvas was down to 1 at ten and 0 at twelve. `shadowOffsetY = 10`
+   came out ten logical pixels at scale 1 and five at scale 2. Neither
+   follows the transform in Chrome.
+
+   That halved every glow, bloom, rim and drop on the card at once, which is
+   what the review measured as "the whole card reads dimmer than the
+   theme's" on four different elements. Correcting it here rather than
+   doubling twenty-odd literals means the units are the same everywhere in
+   the file and the trap is not left for the next person; the two places
+   that hand-compensated for the opposite belief (`bakeHeart` and
+   `drawIcon`, which divided by their path scale) drop that compensation. */
+/* AND A `filter: drop-shadow()` IS NOT A `box-shadow`, AT THE SAME NUMBER.
+
+   Measured in the live page, a 40x20 white bar on black, profiled outwards
+   from its edge: `box-shadow: 0 0 14px` and a canvas `shadowBlur = 14`
+   returned the SAME fifteen numbers (76.3, 56.6, 39.8, 26.2, 16.0, 8.9,
+   5.1, 2.4, 1.4, 0.9, 0, ...), so every box-shadow port in this file and
+   the renderer is already in the right units. `filter: drop-shadow(0 0
+   14px)` on the same bar returned 61.7, 54.4, 47.0, 40.3, 33.8, 28.3,
+   22.8, 18.5, 14.6, 11.1, 8.8, 6.4, 4.8, 3.6, 2.7: a far wider falloff.
+   Sweeping the canvas blur against it, 28 fits to a mean absolute error of
+   2.11 across those fifteen samples, against 10.59 for 14, 3.16 for 24 and
+   2.79 for 32. So a drop-shadow's radius is TWICE a box-shadow's on this
+   engine, and the name banner, the gender glyph, the favourite heart and
+   the tier ribbon's label all come from `filter` chains rather than from
+   box-shadows. */
+export const DROP = 2
+
+export function scaleShadows(ctx: CanvasRenderingContext2D, scale: number): void {
+  if (scale === 1) return
+  const proto = Object.getPrototypeOf(ctx) as object
+  for (const key of ['shadowBlur', 'shadowOffsetX', 'shadowOffsetY']) {
+    const d = Object.getOwnPropertyDescriptor(proto, key)
+    const get = d?.get
+    const set = d?.set
+    if (!get || !set) continue
+    Object.defineProperty(ctx, key, {
+      configurable: true,
+      get(): number {
+        return (get.call(this) as number) / scale
+      },
+      set(v: number): void {
+        set.call(this, v * scale)
+      },
+    })
+  }
 }
 
 function track(ctx: CanvasRenderingContext2D, px: number): void {
@@ -547,6 +608,50 @@ export function bakePlate(
   return Texture.from(cv)
 }
 
+/* A CSS `filter` IS A CHAIN, AND FOUR fillText PASSES ARE NOT ONE.
+
+   `.refract-pc-name-text` carries
+   `drop-shadow(0 1px 2px black) drop-shadow(0 0 2px white)
+    drop-shadow(0 0 6px bright) drop-shadow(0 0 14px color/.6)`,
+   and each of those filters the OUTPUT of the one before it: the 6px bright
+   halo is thrown by the letters PLUS their 2px white cladding, and the 14px
+   colour gas is thrown by all three together. This drew the same text four
+   times with four shadows, so every halo came off the bare glyphs, and the
+   result is a tight glow where the theme has a broad bloom. Measured on a
+   single card with no neighbour to wash it (`?q=1cunningkitten`, one
+   result), the canvas name band read a median luminance of 34.33 against
+   the DOM card's 65.00 in the same box.
+
+   So compose them the way the filter composes them: draw once into a
+   scratch surface, then redraw that surface into the next one with each
+   shadow in turn, then stamp the result. It happens once per plate bake,
+   on a band the height of the banner rather than the whole card. */
+function dropShadowChain(
+  ctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  w: number,
+  h: number,
+  passes: [string, number, number][],
+  draw: (c: CanvasRenderingContext2D) => void,
+): void {
+  let [cv, c] = makeCanvas(w, h)
+  /* The scratch surface is a band of the card, so the caller draws in the
+     card's own coordinates and this puts the band's origin under them. */
+  c.translate(-bx, -by)
+  draw(c)
+  for (const [color, blur, oy] of passes) {
+    const [ncv, nc] = makeCanvas(w, h)
+    nc.shadowColor = color
+    nc.shadowBlur = blur
+    nc.shadowOffsetY = oy
+    nc.drawImage(cv, 0, 0, w, h)
+    cv = ncv
+    c = nc
+  }
+  ctx.drawImage(cv, bx, by, w, h)
+}
+
 /* Name banner. 16_playing_card.css draws no background strip at all: the
    name floats over the image and its legibility comes from a four-layer
    drop-shadow chain (sharp black drop, white-hot inner, bright colour rim,
@@ -612,60 +717,55 @@ function drawName(
   ctx.textBaseline = 'alphabetic'
   const base = baselineFor(ctx, boxTop, lineH)
 
+  /* The band the banner and its bloom live in. The widest shadow in either
+     chain is 14px and the offsets are 1px, so the band is the line box plus
+     a generous margin, not the whole card. */
+  const bandTop = Math.max(0, boxTop - NAME_BAND_PAD)
+  const bandH = lineH + NAME_BAND_PAD * 2
+
   if (glyph) {
-    ctx.save()
-    ctx.font = '700 ' + rem(GENDER_SLOT) * 0.9 + 'px "Segoe UI Symbol", system-ui, sans-serif'
-    track(ctx, 0)
-    ctx.textBaseline = 'middle'
     /* The gender icon's own chain: black drop, white core, colour gas. */
     const passes: [string, number, number][] = [
-      ['rgba(0,0,0,0.95)', 2, 1],
-      ['rgba(255,255,255,1)', 2, 0],
-      [rgba(glyphColor, 0.95), 8, 0],
+      ['rgba(0,0,0,0.95)', 2 * DROP, 1],
+      ['rgba(255,255,255,1)', 2 * DROP, 0],
+      [rgba(glyphColor, 0.95), 8 * DROP, 0],
     ]
-    ctx.fillStyle = rgba(glyphColor, 1)
-    for (const [sc, blur, oy] of passes) {
-      ctx.shadowColor = sc
-      ctx.shadowBlur = blur
-      ctx.shadowOffsetY = oy
-      ctx.fillText(glyph, glyphX, boxTop + lineH / 2)
-    }
-    ctx.restore()
+    dropShadowChain(ctx, 0, bandTop, w, bandH, passes, (c) => {
+      c.font = '700 ' + rem(GENDER_SLOT) * 0.9 + 'px "Segoe UI Symbol", system-ui, sans-serif'
+      track(c, 0)
+      c.textBaseline = 'middle'
+      c.textAlign = 'left'
+      c.fillStyle = rgba(glyphColor, 1)
+      c.fillText(glyph, glyphX, boxTop + lineH / 2)
+    })
   }
 
-  ctx.save()
-  ctx.font = '400 ' + size + 'px "Concert One", "Segoe UI", system-ui, sans-serif'
-  track(ctx, size * NAME_TRACK)
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'alphabetic'
-  ctx.fillStyle = '#ffffff'
   const passes: [string, number, number][] = [
-    ['rgba(0,0,0,0.95)', 2, 1],
-    ['rgba(255,255,255,1)', 2, 0],
-    [rgba(bright, 1), 6, 0],
-    [rgba(color, 0.6), 14, 0],
+    ['rgba(0,0,0,0.95)', 2 * DROP, 1],
+    ['rgba(255,255,255,1)', 2 * DROP, 0],
+    [rgba(bright, 1), 6 * DROP, 0],
+    [rgba(color, 0.6), 14 * DROP, 0],
   ]
-  for (const [sc, blur, oy] of passes) {
-    ctx.shadowColor = sc
-    ctx.shadowBlur = blur
-    ctx.shadowOffsetY = oy
-    ctx.fillText(p.name, nameX, base)
-  }
-  if (dis) {
-    const nameW = ctx.measureText(p.name).width
-    const disX = nameX + nameW + size * DIS_LEAD
-    ctx.font =
-      '400 ' + size * DIS_SIZE + 'px "Concert One", "Segoe UI", system-ui, sans-serif'
-    track(ctx, size * DIS_SIZE * DIS_TRACK)
-    ctx.globalAlpha = DIS_ALPHA
-    for (const [sc, blur, oy] of passes) {
-      ctx.shadowColor = sc
-      ctx.shadowBlur = blur
-      ctx.shadowOffsetY = oy
-      ctx.fillText(dis, disX, base)
+  /* The name and its qualifier are ONE filtered subject, exactly as they
+     are one span on the DOM card, so they go into the same scratch layer
+     and the chain runs over the pair. */
+  dropShadowChain(ctx, 0, bandTop, w, bandH, passes, (c) => {
+    c.font = '400 ' + size + 'px "Concert One", "Segoe UI", system-ui, sans-serif'
+    track(c, size * NAME_TRACK)
+    c.textAlign = 'left'
+    c.textBaseline = 'alphabetic'
+    c.fillStyle = '#ffffff'
+    c.fillText(p.name, nameX, base)
+    if (dis) {
+      const nameW = c.measureText(p.name).width
+      const disX = nameX + nameW + size * DIS_LEAD
+      c.font =
+        '400 ' + size * DIS_SIZE + 'px "Concert One", "Segoe UI", system-ui, sans-serif'
+      track(c, size * DIS_SIZE * DIS_TRACK)
+      c.globalAlpha = DIS_ALPHA
+      c.fillText(dis, disX, base)
     }
-  }
-  ctx.restore()
+  })
 }
 
 /* The stat strip. `justify-content: space-between` across the card's inner
@@ -1068,23 +1168,25 @@ export function heartBox(ink: number): number {
 
 export function bakeHeart(on: boolean): Texture {
   const [cv, ctx] = makeCanvas(HEART_BOX, HEART_BOX)
-  withHeartPath(ctx, HEART_BOX / 2, HEART_BOX / 2, HEART_SIZE, (path, k) => {
-    /* The context is scaled by k for the 512-unit path, and a canvas shadow
-       blur scales with the transform, so a CSS Npx shadow is N/k here. At k
-       of about 0.094 a literal 14 rendered as one pixel of glow. */
+  withHeartPath(ctx, HEART_BOX / 2, HEART_BOX / 2, HEART_SIZE, (path) => {
+    /* The shadows below are the CSS's own radii, in card units. They used to
+       be divided by the 512-unit path's scale, on the belief that a canvas
+       shadow follows the transform; measured, it does not (see
+       `scaleShadows`), and the division was inflating each of them by about
+       eleven times. */
     if (on) {
       /* the svg's own filter, then the button's, in that order */
       ctx.fillStyle = '#f472b6'
       const passes: [string, number, number][] = [
-        ['rgba(244,114,182,0.45)', 14, 0],
-        ['rgba(244,114,182,0.85)', 6, 0],
-        ['rgba(0,0,0,0.6)', 4, 1],
-        ['rgba(244,114,182,0.7)', 6, 0],
+        ['rgba(244,114,182,0.45)', 14 * DROP, 0],
+        ['rgba(244,114,182,0.85)', 6 * DROP, 0],
+        ['rgba(0,0,0,0.6)', 4 * DROP, 1],
+        ['rgba(244,114,182,0.7)', 6 * DROP, 0],
       ]
       for (const [colour, blur, dy] of passes) {
         ctx.shadowColor = colour
-        ctx.shadowBlur = blur / k
-        ctx.shadowOffsetY = dy / k
+        ctx.shadowBlur = blur
+        ctx.shadowOffsetY = dy
         ctx.fill(path)
       }
       ctx.shadowColor = 'transparent'
@@ -1100,7 +1202,7 @@ export function bakeHeart(on: boolean): Texture {
          gave 241,240,245 and the DOM's is 223,222,224; with the shadow the
          prediction is 222.4,222.2,223.3. */
       ctx.shadowColor = 'rgba(0,0,0,0.9)'
-      ctx.shadowBlur = 2 / k
+      ctx.shadowBlur = 2 * DROP
       ctx.fillStyle = 'rgba(255,255,255,0.85)'
       ctx.fill(path)
     }

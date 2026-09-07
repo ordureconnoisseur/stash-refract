@@ -2,6 +2,7 @@ import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
 import {
   bakeHeart,
   bakePlate,
+  scaleShadows,
   bakeTwinkleHearts,
   heartBox,
   readRem,
@@ -1080,6 +1081,10 @@ function makeCanvas(
   c.height = Math.max(1, Math.round(h * scale))
   const ctx = c.getContext('2d')!
   ctx.scale(scale, scale)
+  /* A canvas shadow is in DEVICE pixels and does not follow the transform,
+     so on a 2x bake every blur and offset written as a CSS pixel came out
+     half that. Measured in the live page; see `scaleShadows` in plate.ts. */
+  scaleShadows(ctx, scale)
   return [c, ctx]
 }
 
@@ -1107,17 +1112,59 @@ function rr(
 function bakeGlow(tier: Tier, w: number, h: number): Texture {
   const P = GLOW_PAD
   const [cv, ctx] = makeCanvas(w + P * 2, h + P * 2, GLOW_R2)
-  ctx.globalCompositeOperation = 'lighter'
+
+  /* A BOX-SHADOW IS THE BOX BLURRED, NOT ITS OUTLINE BLURRED.
+
+     Every layer here was cast off a 3px STROKE of the card's rounded rect.
+     A blurred 3px line carries a small fraction of the ink a blurred solid
+     box does at the same radius, and the wider the blur the worse it gets:
+     at the 130px layer the peak is about 3/(sqrt(2*pi)*65) of the alpha,
+     which is roughly a thirtieth of what the CSS paints. Measured against
+     the DOM grid on the first Legendary card of `/studios/315/performers`,
+     with the clipping of N3 already fixed, the canvas ground 41px above the
+     card read 15.98 where the DOM's read 41.86 over a 13.9 page floor: a
+     seventh of the lift.
+
+     So each layer is now cast off the FILLED card rect, inside a clip that
+     excludes the card itself, which is both what a CSS outer box-shadow
+     does (it is never painted under its own border box) and what makes the
+     fill invisible: only its shadow survives the clip. The compositing goes
+     with it. `lighter` was summing layers that CSS stacks source-over, and
+     six summed solid shadows would now blow out; painting widest first and
+     letting each narrower one land on top is the list order the browser
+     paints, reversed, which is the same result.
+
+     `box-shadow: 0 0 Npx` and a canvas `shadowBlur = N` were measured to
+     produce identical falloffs (see `DROP` in plate.ts), so the radii below
+     are the CSS's own numbers and need no correction. */
+  /* `rr` begins its own path, so the two subpaths of the even-odd clip are
+     built here rather than through it. */
+  const outside = (): void => {
+    ctx.beginPath()
+    ctx.rect(0, 0, w + P * 2, h + P * 2)
+    ctx.roundRect(P, P, w, h, RADIUS)
+    ctx.clip('evenodd')
+  }
 
   const pass = (color: string, blur: number, width: number, alpha: number): void => {
     ctx.save()
+    outside()
     ctx.globalAlpha = alpha
-    ctx.strokeStyle = color
-    ctx.lineWidth = width
     ctx.shadowColor = color
     ctx.shadowBlur = blur
-    rr(ctx, P, P, w, h, RADIUS)
-    ctx.stroke()
+    if (blur > 0) {
+      /* a blurred layer: the fill is clipped away and only its shadow shows */
+      ctx.fillStyle = color
+      rr(ctx, P, P, w, h, RADIUS)
+      ctx.fill()
+    } else {
+      /* a spread-only ring (`0 0 0 Npx`), which IS a ring: half the stroke
+         falls outside the card and the clip takes the other half */
+      ctx.strokeStyle = color
+      ctx.lineWidth = width
+      rr(ctx, P, P, w, h, RADIUS)
+      ctx.stroke()
+    }
     ctx.restore()
   }
 
