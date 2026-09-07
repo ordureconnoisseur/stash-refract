@@ -751,13 +751,18 @@ body.stash-liquid-glass.refract-light {
 
 /* The way past the budget. A text control, not a button dressed as a
    peer of Edit and Delete: it reveals, it does not act (6.5). */
+/* WEIGHT 500, the tag band's ruling in the same pass and for the same
+   measured reason: this control is only drawn when its content is
+   clipped, which is at 600 and below, and at 600 it put an 11.2 / 600
+   rung into the band's type census beside the chips at 11.2 / 500. It
+   is the weight the studio page's own reveal already takes. */
 .refract-gr-more {
     display: inline-flex;
     align-items: center;
     margin-top: var(--gap-2xs);
     padding: 0.15rem 6px;
     font-size: var(--fs-sm);
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.45;
     color: var(--accent-ink);
     background: none;

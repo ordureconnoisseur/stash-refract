@@ -440,6 +440,23 @@ body.stash-liquid-glass.refract-light {
 
 /* The way past a budget. A text control, not a button dressed as a peer
    of Edit and Delete: it reveals, it does not act (6.5). */
+/* WEIGHT 500, and the reason is a measurement rather than a preference.
+   Recounting the band's type census for R6 at every width, not just at
+   the design width, turned up a THIRD pair the round-3 census missed
+   along with the component's two: this control is `--fs-sm` at 600 and
+   it is only DRAWN when its content is clipped, which on this fixture
+   is at 600 and below. There it put an 11.2 / 600 rung beside the 46
+   chips at 11.2 / 500, so the band drew eight pairs at 390 and seven at
+   1600 while claiming one number. 500 folds it into the rung that is
+   already there.
+
+   It is also the studio page's own ruling, arrived at one round earlier
+   for the same reason (`--fs-sm` at 500 is the house chip, and two
+   weights at one size was that review's finding). The group band's
+   reveal takes the same weight in the same pass, so the two pages this
+   lane owns still agree with each other and now agree with the studio
+   page as well; `pages/`'s `--fs-base` at 600 is the one left over and
+   the ledger carries it. */
 .refract-tr-reveal {
     align-self: flex-start;
     display: inline-flex;
@@ -450,7 +467,7 @@ body.stash-liquid-glass.refract-light {
     border-radius: var(--radius-sm);
     background: none;
     font-size: var(--fs-sm);
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.45;
     color: var(--accent-ink);
     cursor: pointer;
