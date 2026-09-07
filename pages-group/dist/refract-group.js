@@ -23,6 +23,34 @@
   R.useReducer;
   R.isValidElement;
   R.Children;
+  const TRIES = 30;
+  const EVERY = 50;
+  function useCancelFocus(open) {
+    useEffect(() => {
+      if (!open) return void 0;
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        if (tries > TRIES) {
+          window.clearInterval(t);
+          return;
+        }
+        try {
+          const modals = document.querySelectorAll(".modal.show");
+          const modal = modals[modals.length - 1];
+          if (!modal) return;
+          const buttons = modal.querySelectorAll(".modal-footer button");
+          const cancel = buttons[buttons.length - 1];
+          if (!cancel) return;
+          cancel.focus();
+          if (document.activeElement === cancel) window.clearInterval(t);
+        } catch (e) {
+          window.clearInterval(t);
+        }
+      }, EVERY);
+      return () => window.clearInterval(t);
+    }, [open]);
+  }
   function pluginApi() {
     return window.PluginApi;
   }
@@ -273,6 +301,7 @@
   }
   const ActionBar = ({ group, onEdit }) => {
     const [confirming, setConfirming] = useState(false);
+    useCancelFocus(confirming);
     const AlertModal = stashComponent("AlertModal");
     usePageKeybinds({ "d d": () => setConfirming(true) });
     const [destroyGroup] = useGroupDestroy(group.id);

@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from "react";
+import { useCancelFocus } from "../confirmFocus";
 import { usePageKeybinds } from "../keybinds";
 import { stashComponent, warnOnce } from "../plugin-api";
 import { canDestroyGroup, useGroupDestroy, useHistory } from "../stash-service";
@@ -30,6 +31,12 @@ export const ActionBar: React.FC<{
     onEdit: () => void;
 }> = ({ group, onEdit }) => {
     const [confirming, setConfirming] = useState(false);
+
+    /* The confirmation opens with the keyboard on Cancel rather than on
+       Delete. Stash's own group page puts Cancel first in its footer and
+       `AlertModal`, which this row uses, puts it second, so without this
+       one Tab and one Enter ran the delete. See confirmFocus.ts. */
+    useCancelFocus(confirming);
     const AlertModal = stashComponent<{
         text: React.ReactNode;
         show?: boolean;

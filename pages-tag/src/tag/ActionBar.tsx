@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from "react";
+import { useCancelFocus } from "../confirmFocus";
 import { formattedMessage, stashComponent, warnOnce } from "../plugin-api";
 import { canDestroyTag, stashService, useHistory, useTagDestroy } from "../stash-service";
 import type { TagData } from "./types";
@@ -96,6 +97,14 @@ export const ActionBar: React.FC<{
     const [busy, setBusy] = useState(false);
     const [confirmingAutoTag, setConfirmingAutoTag] = useState(false);
     const [merging, setMerging] = useState(false);
+
+    /* The two AlertModal confirmations on this row open with the
+       keyboard on Cancel rather than on the irreversible half. Merge is
+       NOT in this list and must not be: it is Stash's `ModalComponent`,
+       which already renders Cancel before Accept, and the helper takes
+       the LAST footer button, which in that component is Accept. See
+       confirmFocus.ts, and the numbers in this lane's build log. */
+    useCancelFocus(confirming || confirmingAutoTag);
     const svc = stashService();
     const history = useHistory();
     const AlertModal = stashComponent<{
