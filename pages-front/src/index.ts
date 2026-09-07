@@ -3,6 +3,7 @@ import type { FC, ReactElement } from 'react'
 import { componentReady, log, react, whenReady } from './pluginApi'
 import { frontPageEnabled, pageUnsupportedReason, readFrontConfig } from './settings'
 import {
+  budgetLimits,
   budgetReport,
   dropRow,
   loadContinueDefault,
@@ -134,6 +135,12 @@ export function register(): void {
     let nextGateId = 0
     ;(window as unknown as { __refractFrontGates?: () => unknown }).__refractFrontGates = () => ({
       config: readFrontConfig(),
+      /* What the budget IS, and what it was spent against. The per-row report
+         below says which rows got one; without this there is no way to say
+         why the number was eight rather than seven, which is the difference
+         between a page that is sharing the browser's contexts with a grid and
+         a page that has lost one. */
+      limits: budgetLimits(),
       /* The budget, per row, in DOCUMENT order: what each row wants, what it
          was granted and whether its renderer failed. Without this the answer
          to "why is there a Stash carousel at row 4" is a guess. */

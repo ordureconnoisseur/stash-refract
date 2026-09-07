@@ -1,7 +1,7 @@
 import type { FC, ReactElement, ReactNode } from 'react'
 import { component, gql, log, pluginApi, react } from './pluginApi'
 import { RowController } from './row'
-import { contextsAvailable, MAX_CONTEXTS } from './renderer'
+import { MAX_CONTEXTS } from './renderer'
 import { setRatingPrecision } from '../../grid/src/settings'
 import {
   configSignature,
@@ -32,45 +32,90 @@ export const page = {
 /* ── the canvas budget ─────────────────────────────────────────────────
    ONE WEBGL CONTEXT PER DRAWN ROW, and Chrome drops the oldest past about
    sixteen live ones with no error at all, so the page draws at most
-   MAX_CONTEXTS rows and hands the rest back to Stash. That much was always
+   `MAX_CONTEXTS` rows and hands the rest back to Stash. That much was always
    true. What was wrong was HOW the limit was applied.
 
-   The old gate asked "is there budget left right now", reading a counter the
-   renderer increments after an `await app.init(...)`. Every row's first
+   The first gate asked "is there budget left right now", reading a counter
+   the renderer increments after an `await app.init(...)`. Every row's first
    render happens before any of those awaits resolve, so every row saw an
    empty page and drew; the 400ms poll then re-read the counter, found it
    full, and retracted whichever rows it happened to be looking at. Measured
    over five loads of an eleven-row page: 7, 8, 9, 9 and 7 canvases, the
    fallbacks landing at row indexes [0,2,4,5], [0,2,5], [0,2], [2,4] and
-   [2,3,4,5]. Nine contexts on a cap of eight, a Stash carousel at an
-   arbitrary index, and a different answer every load.
+   [2,3,4,5].
 
-   The cure is to stop asking and start assigning. Every row registers, says
-   whether it wants a canvas, and is granted one if its rank among the
-   wanting rows is inside the budget. Nothing about that depends on timing,
-   so the same page gives the same answer every load, and the rows that fall
-   back are the LAST ones rather than a lottery.
+   The second gate assigned instead of asking: a row was granted a context if
+   its RANK AMONG THE ROWS THAT WANT ONE was inside the budget. That is still
+   a function of time, because `wants` is a function of time. A row is `still
+   loading` until its own query lands, so a rank taken early counts only the
+   rows that have landed and hands a context to a row further down the page;
+   when the missing row lands it takes the rank back, the holder unmounts,
+   and the holder's context comes back one event loop AFTER the newcomer
+   asked for one. The newcomer meets a full page and reports `this row could
+   not take a WebGL context`. Measured over fifteen loads of the eleven-row
+   page: 6, 7 or 8 canvases, fallbacks anywhere in rows 7 to 10 rather than
+   always the last three, and on four of the fifteen a row that was neither a
+   canvas nor Stash's carousel but a heading over 67.8px of nothing.
 
-   RANK IS DOCUMENT ORDER, AND NOTHING ABOUT A ROW GIVES IT DIRECTLY.
-   Measured on the eleven-row page, the order in which rows first ask the
-   gate is neither document order nor anything close to it: every PERFORMER
-   row asks before every SCENE row, because each row type resolves its own
-   query at its own speed, and a `SavedFilter` row does not exist at all
-   until `useFindSavedFilter` returns, so it asks last however high up the
-   page it sits. Ranking by that order put three scene rows out of eight and
-   left Stash carousels at document rows 5, 7 and 9, in the middle of the
-   page, which is the fault this exists to fix.
+   SO THE RANK IS GONE. A row draws if its DOCUMENT INDEX is inside the
+   budget: the first `budget` rows of the page get a canvas and every row
+   below them renders Stash's own carousel. A document index does not move
+   when another row finishes loading, so no row is ever displaced, no context
+   is ever handed back for another row to fail to catch, and the same page
+   gives the same answer on every load. A row that is handed back for a look
+   reason (a classic card style, an unsupported criterion) still spends its
+   index; that is the price of the guarantee, and it is itself deterministic.
 
-   What IS reliable is that rows of the SAME class arrive in document order
-   among themselves. So the page reads `ui.frontPageContent` once, on the
-   query it already runs for the continue-playlist default, turns it into one
-   class string per row, and each row claims the next unclaimed entry of its
-   own class. A row's class comes from the url Stash built for it, which is
-   Stash's own statement of what the row is: a saved filter's carries its
-   criteria, and every other row's first path segment is its mode. With no
-   content list (an old server, a failed query) it falls back to first-ask
-   order and the read-out says so. */
+   THE DOCUMENT INDEX IS NOT SOMETHING A ROW KNOWS. Measured on the
+   eleven-row page, the order in which rows first ask the gate is neither
+   document order nor close to it: every PERFORMER row asks before every
+   SCENE row, because each row type resolves its own query at its own speed,
+   and a `SavedFilter` row does not exist at all until `useFindSavedFilter`
+   returns, so it asks last however high up the page it sits. What IS
+   reliable is that rows of the SAME class arrive in document order among
+   themselves. So the page reads `ui.frontPageContent` once, on the query it
+   already runs for the continue-playlist default, turns it into one class
+   string per row, and each row claims the next unclaimed entry of its own
+   class. A row's class comes from the url Stash built for it, which is
+   Stash's own statement of what the row is.
+
+   AND NOTHING IS GRANTED UNTIL THAT LIST HAS ARRIVED. It is one query and it
+   is fast, but "fast" is the assumption the two earlier gates were built on.
+   A row granted on ask order and re-ranked into document order a moment
+   later is the same displacement, so the gate says `the row order has not
+   arrived yet` until the answer is in. A query that fails answers too: with
+   no list the page falls back to first-ask order, and the read-out says which
+   it used. */
 export const MAX_CANVAS_ROWS = MAX_CONTEXTS
+
+/* THE BUDGET COUNTS WHAT IS ALREADY ON THE PAGE. `MAX_CONTEXTS` is this
+   page's share, not the browser's ceiling, and this page is not the only
+   thing on the document that takes a WebGL context: the performer grid and
+   the scene grid each keep one of their own, and any other plugin may. A
+   context past the browser's ceiling is not an error, it is the browser
+   quietly dropping the OLDEST live context, which shows up as a row that
+   went blank rather than as anything a `catch` can see. So the page counts
+   the canvases that are already there when it mounts and spends what is
+   left.
+
+   Every canvas counts, not only a WebGL one. There is no way to ask a canvas
+   whether it holds a context without creating one, and a 2D canvas costing
+   us a row of budget it did not need is the safe direction to be wrong in. */
+function foreignCanvases(): number {
+  try {
+    const all = document.getElementsByTagName('canvas')
+    let n = 0
+    for (let i = 0; i < all.length; i++) {
+      if (!all[i].classList.contains('refract-front-canvas')) n++
+    }
+    return n
+  } catch {
+    return 0
+  }
+}
+
+let budget = MAX_CANVAS_ROWS
+let foreignAtMount = 0
 
 interface RowSlot {
   /** what class of content entry this row is, for the order claim */
@@ -83,46 +128,54 @@ interface RowSlot {
   wants: boolean
   /** the renderer asked for a context and did not get one */
   failed: boolean
-  /** the budget as it stood when it failed */
-  failedAt: number
-  /** how many times its renderer has come back empty-handed */
-  attempts: number
 }
 
 const slots = new Map<number, RowSlot>()
-/* Bumped whenever the shape of the budget changes: a row registers, a row
-   goes away, or a row gives a context back. A failure is only current for
-   the version it happened in, which is what lets a row that lost a race
-   retry instead of sitting out the session.
-
-   The race it exists for: a saved-filter row mounts LAST however high up the
-   page it sits, so by the time it registers the eight rows below it already
-   hold the eight contexts. Its rank displaces the eighth, which gives its
-   context back a poll later, and this counter is how the displaced context
-   reaches the row that was waiting for it. Measured before it existed: the
-   saved-filter row at document index 2 failed on every one of five loads and
-   stayed Stash's carousel. */
-let budgetVersion = 0
 let contentKeys: string[] = []
+/* Whether the content list has been answered for, either way. Until it has,
+   no row is granted anything: see the header. */
+let contentAnswered = false
 let askSeq = 0
 
 /* Reset with the page, so a route round trip starts from an empty budget
-   rather than from the last visit's ranks. */
+   rather than from the last visit's indexes, and the share of the browser's
+   contexts is recounted against whatever else is on the document now. The
+   content list is NOT reset: it is one query per session and it does not
+   change under us. */
 export function resetBudget(): void {
   slots.clear()
   askSeq = 0
-  budgetVersion++
-}
-
-/** A drawn row gave its context back. */
-export function noteContextReleased(): void {
-  budgetVersion++
+  foreignAtMount = foreignCanvases()
+  budget = Math.max(0, MAX_CANVAS_ROWS - foreignAtMount)
 }
 
 /** The content list, as one class string per row. */
 export function setContentKeys(keys: string[]): void {
   contentKeys = keys
+  contentAnswered = true
   reorder()
+}
+
+/** The content list is not coming: an old server, or a query that failed. */
+export function noContentKeys(): void {
+  contentAnswered = true
+}
+
+/** What the budget is and what it was spent against, for the harness. */
+export function budgetLimits(): {
+  budget: number
+  share: number
+  foreign: number
+  contentRows: number
+  contentAnswered: boolean
+} {
+  return {
+    budget,
+    share: MAX_CANVAS_ROWS,
+    foreign: foreignAtMount,
+    contentRows: contentKeys.length,
+    contentAnswered,
+  }
 }
 
 /** A row's class, from the url Stash built for it. */
@@ -165,48 +218,43 @@ function slotFor(id: number, props: RowProps): RowSlot {
       asked: askSeq++,
       wants: false,
       failed: false,
-      failedAt: -1,
-      attempts: 0,
     }
     slots.set(id, s)
     reorder()
-    budgetVersion++
   }
   return s
 }
 
 export function dropRow(id: number): void {
-  if (slots.delete(id)) budgetVersion++
+  slots.delete(id)
 }
 
-/** The renderer could not take a context. The slot is released so a row
-    further down can use it, and this row says so rather than sitting there
-    as an empty strip. */
-const MAX_ATTEMPTS = 3
+/** This row's place in the document, for the log and the read-out. */
+export function rowOrder(id: number): number {
+  const s = slots.get(id)
+  return s ? s.order : -1
+}
 
+/* THE RENDERER COULD NOT TAKE A CONTEXT, AND THAT IS THE END OF IT for this
+   visit to the page. The earlier build retried, three times, on a budget
+   that might have moved; it had to, because the budget did move and a row
+   could lose a race the budget itself was about to resolve. Nothing moves
+   now, so a retry can only ask the same question again and get the same
+   answer, and the retry's own cost was the empty row: clearing the flag made
+   the gate say "draw" a second time, React re-rendered the SAME carousel
+   component, its mount effect did not run again because the effect has no
+   dependencies, and the row sat there as a heading over a dead strip. A row
+   that cannot draw renders Stash's carousel, every time. */
 export function markRowFailed(id: number): void {
   const s = slots.get(id)
   if (!s) return
   s.failed = true
-  s.failedAt = budgetVersion
-  s.attempts++
-  /* `wants` STAYS TRUE, and that is the whole retry. A failed row that gives
-     up its rank leaves the row it should have displaced holding the context,
-     so the budget settles with the wrong eight rows drawing and the failure
-     never clears: measured, the saved-filter row failed on all five loads
-     and stayed Stash's carousel. Keeping the rank pushes the eighth row out,
-     the eighth row hands its context back a poll later, and this row takes
-     it on the version bump that follows. */
 }
 
-function granted(id: number, me: RowSlot): boolean {
-  if (!me.wants) return false
-  let rank = 0
-  for (const [other, s] of slots) {
-    if (other === id || !s.wants) continue
-    if (s.order < me.order || (s.order === me.order && other < id)) rank++
-  }
-  return rank < MAX_CANVAS_ROWS
+function granted(_id: number, me: RowSlot): boolean {
+  if (!me.wants || me.failed) return false
+  if (!contentAnswered) return false
+  return me.order < budget
 }
 
 /** What the budget looks like, for the harness. */
@@ -223,7 +271,6 @@ export function budgetReport(): {
       order: s.order,
       wants: s.wants,
       failed: s.failed,
-      attempts: s.attempts,
       granted: granted(id, s),
     }))
     .sort((a, b) => a.order - b.order)
@@ -302,9 +349,14 @@ export async function loadContinueDefault(): Promise<void> {
             : 'm:' + String(e?.mode ?? '').toLowerCase(),
         ),
       )
+    } else {
+      noContentKeys()
     }
   } catch {
-    /* a configuration we cannot read is Stash's default, not a failure */
+    /* a configuration we cannot read is Stash's default, not a failure. It is
+       still an ANSWER: the budget waits for this question and a page that
+       never answered it would draw no canvas at all. */
+    noContentKeys()
   }
 }
 
@@ -460,23 +512,11 @@ export function rowGateReason(id: number, props: RowProps): string | null {
     slot.wants = false
     return block
   }
-  if (slot.failed) {
-    /* TRY AGAIN WHEN THE PAGE HAS MOVED ON, and not otherwise. A row can lose
-       a context race that the budget itself is about to resolve: a row high up
-       the page that registers late displaces the eighth row, which hands its
-       context back a poll later. Retrying on a changed budget alone was not
-       enough, because two rows can lose the same race and only one context
-       comes back; asking whether there is room right now catches the second.
-       Capped, so a machine whose WebGL is genuinely gone settles on Stash's
-       carousel instead of flickering between the two every 400ms. */
-    const worthRetrying =
-      slot.attempts < MAX_ATTEMPTS && (slot.failedAt !== budgetVersion || contextsAvailable())
-    if (!worthRetrying) return 'this row could not take a WebGL context'
-    slot.failed = false
-  }
   slot.wants = true
+  if (slot.failed) return 'this row could not take a WebGL context'
+  if (!contentAnswered) return 'the row order has not arrived yet'
   if (granted(id, slot)) return null
-  return 'past the page limit of ' + MAX_CANVAS_ROWS + ' canvas rows'
+  return 'past the page limit of ' + budget + ' canvas rows'
 }
 
 export interface CarouselRowProps extends RowProps {
@@ -515,6 +555,7 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
       const root = rootRef.current
       if (!root) return
       page.canvasRows++
+      let gone = false
       const ctrl = new RowController(root, kind, {
         navigate: (href) => {
           const h = historyRef.current
@@ -523,19 +564,41 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
         },
       })
       ctrlRef.current = ctrl
-      void ctrl.start(itemsRef.current).then((ok) => {
-        if (ok) {
-          ctrl.observeVisibility()
-          return
-        }
-        /* A row whose renderer never started used to stay on the page as an
-           empty strip at whatever height the stylesheet gave it: measured at
-           500px and, at 1440x1520 where content-visibility skipped it, at
-           67.8px against the 509.8 it should have been. A visibly broken row
-           is worse than Stash's carousel, so it says so and falls back. */
+      /* A row whose renderer never started used to stay on the page as an
+         empty strip at whatever height the stylesheet gave it: measured at
+         500px and, at 1440x1520 where content-visibility skipped it, at 67.8px
+         against the 509.8 it should have been. A visibly broken row is worse
+         than Stash's carousel, so it says so and falls back. */
+      let fallen = false
+      const fell = (): void => {
+        /* ONCE. A lost context is reported twice by the browser on this
+           build, and a row that says the same thing twice is a row a reader
+           has to work out the count of. */
+        if (fallen || gone) return
+        fallen = true
         markRowFailed(failIdRef.current)
         log('row ' + failIdRef.current + ': this row could not take a WebGL context')
         onFailRef.current?.()
+      }
+      void ctrl.start(itemsRef.current).then((ok) => {
+        /* THE ROW THAT WENT AWAY DID NOT FAIL. `start` also resolves false when
+           the controller was stopped mid-init, which is an unmount and not a
+           context refusal; marking that as a failure would fall the row back on
+           its next mount for a reason that never happened. */
+        if (gone) return
+        if (ok) {
+          ctrl.observeVisibility()
+          /* AND A CONTEXT CAN GO AFTER IT WAS GRANTED. The browser drops the
+             oldest live context when something else on the page takes one too
+             many, and it does it silently: the canvas simply stops painting,
+             which is the empty strip again by another route. The one event it
+             does fire falls the row back on Stash's carousel like any other row
+             that cannot draw. */
+          const cv = root.querySelector('canvas.refract-front-canvas')
+          cv?.addEventListener('webglcontextlost', fell)
+          return
+        }
+        fell()
       })
 
       /* The card look lives in body classes the customiser flips live, and a
@@ -557,17 +620,12 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
       }
 
       return () => {
+        gone = true
         window.clearInterval(look)
         ro?.disconnect()
-        const held = ctrl.heldContext()
         ctrl.stop()
         ctrlRef.current = null
         page.canvasRows = Math.max(0, page.canvasRows - 1)
-        /* Only a row that actually HELD a context frees one, and saying so
-           here rather than on every unmount is what keeps a failed row's
-           retry from looping: a row that never got a context and unmounts
-           does not pretend to have released one. */
-        if (held) noteContextReleased()
       }
     }, [])
 
