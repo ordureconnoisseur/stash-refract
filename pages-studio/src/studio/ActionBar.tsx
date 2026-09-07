@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from "react";
+import { useCancelFocus } from "../confirmFocus";
 import { useRatingKeybinds } from "../keybinds";
 import { formattedMessage, stashComponent, warnOnce } from "../plugin-api";
 import {
@@ -87,6 +88,18 @@ export const ActionBar: React.FC<{
         onConfirm: () => void;
         onCancel: () => void;
     }>("AlertModal");
+
+    /* The keyboard lands on Cancel, not on the irreversible half.
+       `AlertModal` renders its footer confirm-first and react-bootstrap
+       starts the focus on the dialog itself, so before this the first
+       Tab reached Confirm and Tab then Enter ran the job: measured here,
+       `MetadataAutoTag {"studios":["464"]}` from the Auto tag dialog and
+       `StudioDestroy {"id":"464"}` plus a push to /studios from Delete.
+       The module is the performer page's, copied byte for byte, so the
+       owned pages answer this one way. Both of this page's
+       confirmations take it. */
+    useCancelFocus(confirmingAutoTag);
+    useCancelFocus(confirming);
 
     const autoTag = useCallback(() => {
         setConfirmingAutoTag(false);

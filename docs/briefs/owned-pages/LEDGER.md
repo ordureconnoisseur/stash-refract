@@ -37,17 +37,30 @@ when closed, not struck through.
   mode ground, 3.1 rule 4, so it cannot be retinted), and one token in
   `01_tokens.css` would say it once. Foundations lane's file. Raised by
   the taggroup-fixes-2 lane.
-- **The owned studio band answers reduced transparency at 0.12** where
-  every other band answers 0.35. The round-3 review found the tag band
-  at 0.2 and the group band at 0.35 and asked for one value;
-  taggroup-fixes-3 took the tag band to 0.35, which is what the theme's
-  own performer band (`08_misc_mid.css`), the owned performer page
-  (`pages/src/styles/responsive.css`) and the group band already use.
-  `pages-studio/src/styles/responsive.css` is still at 0.12 and is its
-  lane's. The theme's banded entity head answers the same query by
-  removing the layer entirely (`18_entity_pages.css`), which is a
-  different shape of answer and may be the one that wants settling
-  first. Raised by the taggroup-fixes-3 lane.
+- ~~**The owned studio band answers reduced transparency at 0.12.**~~
+  **CLOSED** by the studio-fixes-4 lane. The band's
+  `responsive.css` now answers 0.35, which is the value the theme's own
+  performer band, the owned performer page, the tag band and the group
+  band all use. Measured on /studios/464 at 1600 in both modes with the
+  media feature emulated, over the 14px strip of band above the title
+  where nothing is drawn but the wash: dark mean rgb(20.4, 17.2, 17.7)
+  and channel spread 4.3, 3.5, 2.5 became mean rgb(30.9, 25.2, 18.7)
+  and spread 11.7, 9.2, 2.5; light mean rgb(239.5, 232.7, 239.3) and
+  spread 2.2, 2.9, 4.3 became mean rgb(239.6, 230.6, 228.6) and spread
+  2.1, 3.7, 11.9. Nothing else moved: the band box is
+  `[27, 76.8, 1546, 418.4]` before and after, zero backdrop filters, no
+  horizontal overflow, zero console errors, and every reading of the
+  band's micro-type is identical to the hundredth before and after
+  (kin name 6.15 dark / 6.82 light, kin label 6.26 / 6.89, tile label
+  6.15 / 6.82, kin count 15.56 / 15.99), because those sit on their own
+  fills rather than on the wash. The one ink whose ground moved is the
+  studio name, 15.39 to 13.32 in dark and 15.56 to 14.65 in light. No
+  `transform: none` beside it, unlike the other three bands:
+  `.refract-sr-blur` has no transform to reset. The row's second half
+  stands and is a foundations question rather than this lane's: the
+  theme's banded entity head answers the same query by removing the
+  layer entirely (`18_entity_pages.css`), which is a different shape of
+  answer.
 - **The owned pages disagree about how a hand-over ends.** Three
   surfaces in one release, three contracts. The tag and group pages
   return from edit on `.detail-header.edit` leaving
@@ -63,6 +76,19 @@ when closed, not struck through.
   it: three verbatim copies of the same file is the shape that asks for
   a shared module, and the fourth copy is the moment to write it. Raised
   by the review2-performer reviewer.
+  (`pages/src/useHandBack.ts`, performer-fixes-2), but returns from More
+  actions on an explicit control plus the next navigation rather than on
+  Escape. The scene and studio pages take neither yet. Closes when one
+  contract is chosen and one module holds it: three verbatim copies of
+  the same file is the shape that asks for a shared module, and the
+  fourth copy is the moment to write it. Raised by the review2-performer
+  reviewer. **The count is now FIVE verbatim copies**, re-counted in the
+  source by studio-fixes-4: `pages/src/useHandBack.ts`,
+  `pages-group/src/group/useHandBack.ts`,
+  `pages-scene/src/scene/useHandBack.ts`,
+  `pages-studio/src/studio/useHandBack.ts` and
+  `pages-tag/src/tag/useHandBack.ts`. The row's own sentence about the
+  fourth copy is a copy overdue.
 - **A hand-back has to give a plugin its nodes back, and four pages have
   not been taught how.** Measured on the performer page (review round 3
   finding 1, built by performer-fixes-3): unmounting the band on Edit or
@@ -115,6 +141,32 @@ when closed, not struck through.
   one page, because all five pages will want the same contract.
   Raised by the review4-performer reviewer as N2, accepted by the
   performer-fixes-4 lane.
+  **Measured on the studio page too** (review round 4, N2 and N3), on
+  both doors: a stand-in plugin that copies Advanced Rating's two
+  documented behaviours appends one node to the band, and Edit then
+  Cancel takes `#studio-page` from 1,191 nodes to 318 to 1,190 on the
+  details-panel door and 527 to 221 to 526 on the page-override door.
+  The one node in each difference is the plugin's, and it never comes
+  back, because the page never navigated. Nothing on this Stash anchors
+  on a studio header today (`advanced-rating-ui.js` declares `scene` and
+  `performer` only, and a sweep of `#studio-page` for a class neither
+  Stash nor the theme mints finds only refract's own injections), so on
+  this surface the mechanism is real and the victim is hypothetical. The
+  studio page also carries the STANDING-STATE twin of it (N3): on the
+  details-panel door, which is every released Stash, Stash's own
+  `.detail-header` stays in the document at `display: none` with 14
+  buttons and links inside it, so the document holds two `.details-edit`
+  and the FIRST in document order is the invisible one, permanently
+  rather than for the length of a hand-over. That is not an
+  accessibility defect (`display: none` takes the subtree out of both
+  the accessibility tree and the tab order: 132 visible focusable
+  elements with the switch on against 133 with it off), and it is the
+  price of a decision that is otherwise right, because Stash's panel has
+  to stay mounted for the Edit button to reach Stash's own toggle. The
+  same answer closes both: out of the DOCUMENT through a portal the
+  route lifts out, not `display: none`. Filed rather than built by
+  studio-fixes-4, because a fifth per-lane copy of `useStandbyStage` is
+  the thing this row exists to prevent.
 - **Two tokens for the foundations**: a `--danger-tint` (the danger glaze
   on the tag and group action rows is still two literals) and an ink
   counterpart to `--scrim-rgb`, which bible 3.2 describes but does not
@@ -130,6 +182,32 @@ when closed, not struck through.
   tag and group action rows carry the same recipe. A `--danger-tint`
   and a hover step would take all thirteen. Nothing was invented to
   avoid the token; the numbers are the ones already in the files.
+- **The action row's labels and the delete question are hardcoded
+  English on all four owned pages, where Stash localises them.** Raised
+  by the review4-studio reviewer, read out of the source and off the
+  rendered dialogs. `pages-studio/src/studio/ActionBar.tsx` writes the
+  literals `Edit`, `Auto tag&#8230;` and `Delete`, and
+  `"Delete " + studio.name + "?"` for the confirmation, where
+  `ui/v2.5/src/components/Shared/DetailsEditNavbar.tsx` uses
+  `actions.edit`, `actions.auto_tag`, `actions.delete` and
+  `dialogs.delete_confirm` ("Are you sure you want to delete
+  {entityName}?"). `pages-tag`, `pages-group` and `pages/src/performer`
+  each write the same two literals in their own `ActionBar.tsx`. The odd
+  part is that the same file went to real trouble to localise the Auto
+  tag warning: `AUTO_TAG_MESSAGE_IDS` carries three of Stash's own
+  message ids through `FormattedMessage` with an English fallback, so on
+  a non-English Stash a translated warning paragraph sits above three
+  buttons that did not translate. On an English Stash the difference is
+  invisible and the owned delete wording ("Delete Brazzers?") is the
+  better sentence by 6.21. P6, read at the level it is meant: a
+  translated label is something Stash did. `plugin-api.ts` already
+  publishes `formattedMessage()` for exactly this, so the labels are
+  three call sites away and the dialog is one more with an `entityName`
+  value. Left for one shared pass across the four `ActionBar.tsx` files
+  rather than four copies of a fix, in the same place as the shared
+  dialog module: studio-fixes-4 owned `pages-studio/` only and a fix in
+  one of the four would have made the divergence worse rather than
+  better.
 - **The owned pages disagree on the weight of a text disclosure, and it
   is THREE answers rather than two.** Corrected by the review3-tag-group
   reviewer and re-counted in the source by taggroup-fixes-3: `pages/`'s
@@ -169,10 +247,14 @@ when closed, not struck through.
   can already do one click with a zero delta, and a confirmation dialog
   needs two, because the second target does not exist until the first
   click has landed. Any lane proving a guarded destructive action needs
-  it; it is fifteen lines beside `PROBE_DRAG`.
-- **Entity grid thumbnails are softer than the DOM's** (sharpness 0.79
-  to 0.94 of the DOM's on tag, gallery and image cards after baking at
-  hover state could not be measured without it.
+  it; it is fifteen lines beside `PROBE_DRAG`. **CLOSED.** The shared
+  `tools/measure/probe.js` carries `PROBE_CLICKS` (a real press and
+  release at each point in turn, 900ms apart, immediately before
+  `PROBE_ACTIONS` and `PROBE_KEYS`), so every addition this row listed is
+  now in the shared file. studio-fixes-4 proved both of this page's
+  confirmations through it and through `PROBE_ACTIONS`' `clickSel`,
+  changing nothing in its copy but the port. Closed by the studio-fixes-4
+  lane.
 - **Entity grid thumbnails are softer than the DOM's** (sharpness **0.79
   to 1.01** of the DOM's on tag, gallery and image cards after baking at
   2x; the remainder is GPU minification). The only thing that closes it
