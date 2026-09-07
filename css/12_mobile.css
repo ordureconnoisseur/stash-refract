@@ -122,17 +122,33 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass #refract-settings-section .setting {
         display: block !important;
     }
-    body.stash-liquid-glass #refract-settings-section .refract-setting-control {
+    /* The stacked row is left-aligned, so every control in it is too,
+       switches included: the reason note, the accent swatches, the dock grid
+       and the chip grids all start at the row's own left edge, and a switch
+       sitting at the far right would be the only control that did not.
+
+       This justify-content used to decide nothing. Fourteen of the sixteen
+       switch cells computed display: block, where it is inert, and their
+       switch was pushed right by an inherited text-align; the two cells it
+       did reach lost to a higher-specificity id rule carrying !important. The
+       cells are all flex now (11_misc_tail), so this line is what places
+       them, and it places all sixteen the same way.
+
+       padding-left is the track's own offset, stated rather than guessed:
+       Refract paints the track at left: -3.35rem from the label (08_misc_mid)
+       while Bootstrap reserves only 2.25rem, so at flex-start the visible
+       track hangs 1.1rem outside the cell and is the one thing in the panel
+       left of its text column. Reserving the same 3.35rem the track is
+       offset by lands its left edge exactly on the cell's. */
+    body.stash-liquid-glass #refract-settings-section .setting > .refract-setting-control {
         margin-left: 0 !important;
         margin-top: 0.7rem !important;
         justify-content: flex-start !important;
+        align-items: flex-start !important;
         flex-wrap: wrap !important;
     }
-    /* The stacked row is left-aligned, so a switch's reason note is too:
-       right-aligned it would be the only thing on the phone panel
-       hanging off the far edge. */
-    body.stash-liquid-glass #refract-settings-section .refract-setting-control-why {
-        align-items: flex-start !important;
+    body.stash-liquid-glass #refract-settings-section .setting > .refract-setting-control .custom-switch {
+        padding-left: 3.35rem !important;
     }
     body.stash-liquid-glass #refract-settings-section .refract-setting-why {
         text-align: left !important;
