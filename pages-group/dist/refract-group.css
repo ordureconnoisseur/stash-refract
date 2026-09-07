@@ -891,10 +891,35 @@ body.stash-liquid-glass.refract-light {
    artwork to a stamp, growth so a full record hands the cover everything
    it has, and the floor is the sleeve track's own width at each step, so
    the cover is never taller than its column is wide. Below 600 there is
-   no column, so there is no budget. */
+   no column, so there is no budget.
+
+   A CEILING JOINS THE FLOOR, and it is what puts the flip back under the
+   picture. `flex: 1 1 0` hands the mount the whole column, and the flip
+   is the sleeve's last child, so from 601 to 1200 the control sat 176 to
+   495px below the cover it turns over: at 807 its top edge was level
+   with the tags row of the record beside it. The picture did not follow,
+   because it is width-capped (`max-width: 100%` at `width: auto`) and
+   stops at the track's own width times its ratio. What was between them
+   was the mount's own empty box.
+
+   `max-content` is that number written down: the height the picture
+   takes at this track width. The mount is now the shorter of what the
+   band offers and what the picture needs, so the free height goes BELOW
+   the pair rather than between them, and the flip rides with the cover.
+
+   The picture does not pay for it. Where the band is the shorter (1600
+   and 1440 on the fixture: 337 against a natural 390) the ceiling is
+   above the mount and nothing moves; where the picture is the shorter
+   (1200 down to 601) the mount closes on to it and the picture is the
+   size it already was. Measured at ten widths, the picture box is
+   identical before and after at every one and the band's height does not
+   move either, because `flex-basis: 0` still keeps the cover out of the
+   row's max-content contribution, which is the G4 rule this ladder
+   exists for. */
 #group-page .refract-gr-sleeve > .btn {
     flex: 1 1 0;
     min-height: 260px;
+    max-height: max-content;
 }
 
 /* The name, the aliases and the actions each take a row of their own, in
@@ -1051,6 +1076,71 @@ body.stash-liquid-glass.refract-light {
        it; `display: inline-flex` in group.css is what centres it. */
     .refract-gr-more {
         min-height: 44px;
+    }
+
+    /* THE THREE WAYS OUT OF THIS RECORD: the studio, the director and
+       the release this one belongs to. They are the only navigation the
+       band has and they were the smallest targets in it, 17px tall,
+       because they are inline text inside a read-out tile rather than
+       controls with a box of their own.
+
+       A box would cost the whole page. `min-height` on an inline does
+       nothing, and turning them into inline-blocks 44px tall pushes each
+       tile 27px taller: the band at 390 is 1177px already, and three
+       tiles growing moves every drawn pixel below them. So the floor is
+       a HIT BAND rather than a box, an empty pseudo that paints nothing,
+       anchored to the link's own bottom edge and reaching up over the
+       tile's own label.
+
+       Mostly up, and the split is measured rather than chosen. The read
+       -out grid clips to its own rounded edge, so a band anchored at the
+       link's bottom edge is cut by the grid 39px above it and the first
+       row's links took 40 rows where the third took 45. Above the link
+       there are 22px before that edge and below it 10.6px before the
+       grid's other one, and the tiles are 50px apart, so 20 up and 7
+       down clears both clips and leaves 6px between one link's band and
+       the next link's. Centred would have been 13.5 each way and 3px
+       short at the bottom of the grid.
+
+       The ground it takes is this link's own label, which is an eyebrow
+       with nothing to click.
+
+       `min(0px, ...)` so a link already 37px or taller keeps the box it
+       has rather than having a shorter one cut out of it. */
+
+    /* AND THE CELL HAS TO LET THE BAND OUT. `.refract-gr-tile-value`
+       clips with `overflow: hidden` so a long studio name ellipsises
+       inside its cell instead of widening the row, and a clip box 17px
+       tall cuts a 44px hit band down to 17: measured, the studio and
+       director links took 18 rows with the pseudo in place and the
+       containing-group link, whose cell is the one that already sets
+       `overflow: visible`, took 45. That is the whole difference.
+
+       Below 820 the cell is half the band or all of it rather than a
+       240px column, so the ellipsis has little left to do and wrapping
+       is the better answer to a long name anyway: it shows the name.
+       This is the rule the containing-groups cell already carries one
+       file over, for the same reason, applied at the widths where every
+       cell is wide. Nothing on the fixture wraps at 390, 600 or 807, so
+       no drawn pixel moves; a name long enough to have been cut now
+       takes a second line instead of an ellipsis. */
+    .refract-gr-tile-value {
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+    }
+
+    .refract-gr-link {
+        position: relative;
+    }
+
+    .refract-gr-link::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -7px;
+        top: min(0px, calc(100% - 37px));
     }
 }
 

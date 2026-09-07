@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback, useRef } from "react";
 import { num } from "./ChipRun";
 
 /*
@@ -30,6 +30,21 @@ import { num } from "./ChipRun";
    It draws only when there is something to choose between: at least one
    sub-tag, and something to find at the wider scope. A control that
    cannot do anything is worse than no control.
+
+   WHAT IT SAYS IT IS. Two `aria-pressed` buttons in a bare `div`
+   announce as two unrelated toggles, and nothing states that they are
+   one choice or what the choice is about. `role="group"` with a label
+   is the minimum that fixes both: it names the pair, and the pair is
+   then read as a pair. It is not a `radiogroup`, deliberately, because
+   these are buttons that also carry a count and a noun, and a radio
+   group would have to take a roving tabindex with it and drop one of
+   the two out of the Tab order.
+
+   The arrows move between the two segments, which is the movement a
+   segmented control gets everywhere else. They MOVE rather than choose:
+   both segments keep their own Tab stop, so arrowing to a segment and
+   arrowing back changes nothing, and choosing stays the same key it is
+   on every other button on this page.
 */
 export const ScopeControl: React.FC<{
     childCount: number;
@@ -48,8 +63,34 @@ export const ScopeControl: React.FC<{
             ? "With its 1 sub-tag"
             : "With all " + num(childCount) + " sub-tags";
 
+    const root = useRef<HTMLDivElement | null>(null);
+
+    /* Left and right walk the two segments. Read from the DOM rather
+       than from a pair of refs because the segments are this
+       component's own children in this component's own order, and one
+       query cannot go out of step with the markup the way two refs
+       can. */
+    const onKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+        const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+        if (!step || !root.current) return;
+        const segs = Array.prototype.slice.call(
+            root.current.querySelectorAll(".refract-tr-scope-seg")
+        ) as HTMLElement[];
+        const at = segs.indexOf(document.activeElement as HTMLElement);
+        if (at < 0 || segs.length < 2) return;
+        e.preventDefault();
+        segs[(at + step + segs.length) % segs.length].focus();
+    }, []);
+
     return (
-        <div className="refract-tr-scope" data-scope={wide ? "all" : "own"}>
+        <div
+            className="refract-tr-scope"
+            data-scope={wide ? "all" : "own"}
+            role="group"
+            aria-label="Which tags to include"
+            ref={root}
+            onKeyDown={onKeyDown}
+        >
             <button
                 type="button"
                 className="refract-tr-scope-seg"

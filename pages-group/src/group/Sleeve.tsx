@@ -129,7 +129,23 @@ export const Sleeve: React.FC<{ group: GroupData }> = ({ group }) => {
                     className="refract-gr-sleeve-flip"
                     onClick={flip}
                     aria-pressed={face === "back"}
-                    title={face === "back" ? "Show the front cover" : "Show the back cover"}
+                    /* The word in the button is "Back", which under the
+                       picture is enough and away from it is not: on its
+                       own, beside a circular arrow, it reads as "go
+                       back". The name says what it turns over, and it
+                       still contains the visible word, which is what
+                       lets someone say "back" to a voice control and hit
+                       this button (WCAG 2.5.3).
+
+                       NO TITLE BESIDE IT. The control used to carry
+                       "Show the back cover" as a tooltip, and with the
+                       name saying that too, Chrome reported the same
+                       string as the accessible name AND the accessible
+                       description: a screen reader says it twice. The
+                       name is the one of the two that everybody gets,
+                       and with the flip back under the picture the
+                       picture is the tooltip. */
+                    aria-label={face === "back" ? "Show front cover" : "Show back cover"}
                 >
                     <RefreshIcon />
                     <span>{face === "back" ? "Front" : "Back"}</span>

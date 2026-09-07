@@ -23,6 +23,34 @@
   R.useReducer;
   R.isValidElement;
   R.Children;
+  const TRIES = 30;
+  const EVERY = 50;
+  function useCancelFocus(open) {
+    useEffect(() => {
+      if (!open) return void 0;
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        if (tries > TRIES) {
+          window.clearInterval(t);
+          return;
+        }
+        try {
+          const modals = document.querySelectorAll(".modal.show");
+          const modal = modals[modals.length - 1];
+          if (!modal) return;
+          const buttons = modal.querySelectorAll(".modal-footer button");
+          const cancel = buttons[buttons.length - 1];
+          if (!cancel) return;
+          cancel.focus();
+          if (document.activeElement === cancel) window.clearInterval(t);
+        } catch (e) {
+          window.clearInterval(t);
+        }
+      }, EVERY);
+      return () => window.clearInterval(t);
+    }, [open]);
+  }
   function pluginApi() {
     return window.PluginApi;
   }
@@ -137,6 +165,7 @@
     const [busy, setBusy] = useState(false);
     const [confirmingAutoTag, setConfirmingAutoTag] = useState(false);
     const [merging, setMerging] = useState(false);
+    useCancelFocus(confirming || confirmingAutoTag);
     const svc = stashService();
     const history = useHistory();
     const AlertModal = stashComponent("AlertModal");
@@ -181,7 +210,7 @@
         className: "btn btn-secondary",
         onClick: () => setMerging(true)
       },
-      "Merge..."
+      "Merge…"
     ) : (
       /* No merge dialog in this Stash's registry, so the only
          way to Merge is Stash's own row. The label says what
@@ -520,29 +549,53 @@
   const ScopeControl = ({ childCount, ownCount, allCount, noun, wide, onChange }) => {
     if (!childCount || !allCount) return null;
     const wideLabel = childCount === 1 ? "With its 1 sub-tag" : "With all " + num(childCount) + " sub-tags";
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-tr-scope", "data-scope": wide ? "all" : "own" }, /* @__PURE__ */ R.createElement(
-      "button",
+    const root = useRef(null);
+    const onKeyDown = useCallback((e) => {
+      const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!step || !root.current) return;
+      const segs = Array.prototype.slice.call(
+        root.current.querySelectorAll(".refract-tr-scope-seg")
+      );
+      const at = segs.indexOf(document.activeElement);
+      if (at < 0 || segs.length < 2) return;
+      e.preventDefault();
+      segs[(at + step + segs.length) % segs.length].focus();
+    }, []);
+    return /* @__PURE__ */ R.createElement(
+      "div",
       {
-        type: "button",
-        className: "refract-tr-scope-seg",
-        "data-seg": "own",
-        "aria-pressed": !wide,
-        onClick: () => onChange(false)
+        className: "refract-tr-scope",
+        "data-scope": wide ? "all" : "own",
+        role: "group",
+        "aria-label": "Which tags to include",
+        ref: root,
+        onKeyDown
       },
-      /* @__PURE__ */ R.createElement("span", { className: "refract-tr-label" }, "This tag"),
-      /* @__PURE__ */ R.createElement("span", { className: "refract-tr-scope-value" }, num(ownCount), " ", /* @__PURE__ */ R.createElement("span", { className: "refract-tr-scope-noun" }, noun))
-    ), /* @__PURE__ */ R.createElement(
-      "button",
-      {
-        type: "button",
-        className: "refract-tr-scope-seg",
-        "data-seg": "all",
-        "aria-pressed": wide,
-        onClick: () => onChange(true)
-      },
-      /* @__PURE__ */ R.createElement("span", { className: "refract-tr-label" }, wideLabel),
-      /* @__PURE__ */ R.createElement("span", { className: "refract-tr-scope-value" }, num(allCount), " ", /* @__PURE__ */ R.createElement("span", { className: "refract-tr-scope-noun" }, noun))
-    ));
+      /* @__PURE__ */ R.createElement(
+        "button",
+        {
+          type: "button",
+          className: "refract-tr-scope-seg",
+          "data-seg": "own",
+          "aria-pressed": !wide,
+          onClick: () => onChange(false)
+        },
+        /* @__PURE__ */ R.createElement("span", { className: "refract-tr-label" }, "This tag"),
+        /* @__PURE__ */ R.createElement("span", { className: "refract-tr-scope-value" }, num(ownCount), " ", /* @__PURE__ */ R.createElement("span", { className: "refract-tr-scope-noun" }, noun))
+      ),
+      /* @__PURE__ */ R.createElement(
+        "button",
+        {
+          type: "button",
+          className: "refract-tr-scope-seg",
+          "data-seg": "all",
+          "aria-pressed": wide,
+          onClick: () => onChange(true)
+        },
+        /* @__PURE__ */ R.createElement("span", { className: "refract-tr-label" }, wideLabel),
+        /* @__PURE__ */ R.createElement("span", { className: "refract-tr-scope-value" }, num(allCount), " ", /* @__PURE__ */ R.createElement("span", { className: "refract-tr-scope-noun" }, noun))
+      )
+    );
   };
   const Band = ({ tag, actions, scope }) => {
     const shot = tag.image_path || "";
