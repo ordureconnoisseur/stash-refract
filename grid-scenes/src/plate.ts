@@ -25,6 +25,28 @@ import { rgba, type RGB } from './tiers'
 
 const R2 = 2
 
+/* A CANVAS SHADOW DOES NOT FOLLOW THE TRANSFORM.
+
+   Chrome applies the current transform to everything a bake draws EXCEPT
+   `shadowBlur`, `shadowOffsetX` and `shadowOffsetY`, which are device pixels.
+   Every plate here is baked on a context scaled by R2, so a shadow written as
+   the CSS number it was ported from came out at half the radius and half the
+   offset in the units the rest of this file is measured in. The entity grid
+   lane measured it directly: a 20x20 rect at (10, 10) on a ctx scaled by 2
+   with `shadowOffsetX = 40` puts its shadow at device columns 60 to 99, which
+   is user 30 to 49, an offset of 40 DEVICE pixels; at scale 1 the same probe
+   gives the spec-shaped 50 to 69.
+
+   The two pill shadows below are ported straight from the DOM's own
+   `box-shadow`, so they take the factor. The rest of the shadows in this file
+   are NOT multiplied, deliberately: the banner's neon chain, the tier ribbon,
+   the favourite heart, the avatar halo and the studio logo's ink were each
+   tuned against the DOM with the halving already in force and measured as
+   matching it (review3 F4, F5 and the round-2 checkbox work), so scaling them
+   here would move numbers that are already correct on screen. They are a
+   ledger row, not this lane's guess: what they need is the same
+   port-the-CSS-number-and-multiply treatment with a measurement each. */
+
 /* rem, read once. Refract's root font is 14px and the CSS authors most of
    these in rem, so a user who changes the browser's base font gets the same
    card the DOM would draw. */
@@ -448,8 +470,11 @@ function drawCountPill(
   const h = COUNT_PILL_H
   const r = h / 2
   ctx.save()
+  /* `0 0 8px rgba(accent, 0.2)`, read off the live `.stash-o-count`. Times
+     R2 because a canvas shadow is in DEVICE pixels: see A CANVAS SHADOW
+     DOES NOT FOLLOW THE TRANSFORM above. */
   ctx.shadowColor = rgba(accent, 0.2)
-  ctx.shadowBlur = 8
+  ctx.shadowBlur = 8 * R2
   ctx.fillStyle = rgba(accent, 0.12)
   rr(ctx, x, y, w, h, r)
   ctx.fill()
@@ -485,9 +510,11 @@ function drawDurationPill(
   const h = DUR_PILL_H
   const r = h / 2
   ctx.save()
+  /* `0 2px 8px rgba(0,0,0,0.35)`, read off the live `.stash-duration-pill`.
+     The offset is in device pixels too, so it takes the same factor. */
   ctx.shadowColor = 'rgba(0,0,0,0.35)'
-  ctx.shadowBlur = 8
-  ctx.shadowOffsetY = 2
+  ctx.shadowBlur = 8 * R2
+  ctx.shadowOffsetY = 2 * R2
   ctx.fillStyle = 'rgba(20,20,24,0.4)'
   rr(ctx, x, y, w, h, r)
   ctx.fill()

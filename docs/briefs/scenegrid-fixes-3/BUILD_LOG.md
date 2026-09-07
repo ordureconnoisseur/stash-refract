@@ -211,7 +211,7 @@ Zero uncaught errors and zero unhandled rejections in all four runs, zero
 
 ## N2. The canvas revealed every card's checkbox while a selection was running
 
-Commit `PENDING-N2`, `grid-scenes/src/renderer.ts`, `grid-scenes/src/grid.ts`.
+Commit `5abe3da`, `grid-scenes/src/renderer.ts`, `grid-scenes/src/grid.ts`.
 
 ### The ruling
 
@@ -269,3 +269,84 @@ back from `aria-checked` on the canvas control and `:checked` on the DOM's, so
 the selection really ran.
 
 Zero uncaught errors in all five runs, one swallowed write each (stash-tv).
+
+---
+
+## The two device-pixel shadows on the pills
+
+Commit `PENDING-SH`, `grid-scenes/src/plate.ts`.
+
+The ledger row from the entity-grid lane, `Canvas shadows are DEVICE pixels,
+not user units`, says `grid/` and `grid-scenes/` bake the same way and had not
+been checked. `grid-scenes/src/plate.ts` wrote a raw `shadowBlur = 8` at two
+sites, both ported from a DOM `box-shadow`, both on a context scaled by R2 = 2.
+
+Which shadows, read off the live DOM card rather than the CSS:
+
+| element | computed `box-shadow` | what the plate wrote |
+|---|---|---|
+| `.stash-o-count`, `.stash-tag-count` | `rgba(168,85,247,0.2) 0 0 8px` | `shadowBlur = 8` |
+| `.stash-duration-pill` | `rgba(0,0,0,0.35) 0 2px 8px` plus the inset hairline | `shadowBlur = 8`, `shadowOffsetY = 2` |
+
+### The bench, because a shadow over a photograph is not a measurement
+
+Seven 40 by 20 white bars on a black panel, injected before the page's first
+script, all at the same viewport rows, profiled outward from the bar's right
+edge (and downward for the offset pair). One screenshot. Mean of the twenty
+columns, one per pixel:
+
+| bar | the profile, 0 to 11 px out | reach | mean absolute error vs the DOM |
+|---|---|---|---|
+| DOM `box-shadow: 0 0 8px` | 96.4 76.1 56.9 41.2 28.2 18.1 11.3 6.7 3.4 1.8 0.9 0.8 | 12 px | reference |
+| canvas scale 1, `shadowBlur = 8` | 96.4 76.1 56.9 41.2 28.2 18.1 11.3 6.7 3.4 1.8 0.9 0.8 | 12 px | **0.00** |
+| canvas scale 2, `shadowBlur = 8` (what shipped) | 94.1 53.5 25.0 9.3 2.8 0.9 0 0 0 0 0 0 | **6 px** | **7.81** |
+| canvas scale 2, `shadowBlur = 16` (shipped now) | 96.3 75.9 56.8 41.0 28.0 17.9 11.0 6.6 3.4 1.7 0.9 0 | 11 px | **0.12** |
+
+And the offset, profiled downward from the bar's bottom edge:
+
+| bar | reach | mean absolute error vs the DOM `0 2px 8px` |
+|---|---|---|
+| canvas scale 2, `blur 8`, `offsetY 2` (what shipped) | 7 px | **15.72** |
+| canvas scale 2, `blur 16`, `offsetY 4` (shipped now) | 13 px, against the DOM's 14 | **0.15** |
+
+So three things are settled at once on this engine: a canvas `shadowBlur` in
+user units IS a CSS `box-shadow` blur at the same number (error 0.00 at scale
+1, which is why nothing in the bundle's own numbers looked wrong), the
+transform does not reach the shadow (a 2x bake halves both the radius and the
+offset), and multiplying by the context scale restores the DOM's own falloff to
+0.12 and 0.15 grey levels.
+
+### Shipped
+
+The two sites take `* R2`, and the duration pill's `shadowOffsetY` takes it
+too, since the offset is in the same device units. A comment at the top of the
+file records the trap, the entity-grid lane's own probe, and which shadows are
+deliberately NOT multiplied.
+
+**The other shadows in this file are left alone on purpose.** The banner's
+six-layer neon chain, the tier ribbon, the favourite heart, the avatar's halo
+and the studio logo's ink were each tuned against the DOM with the halving
+already in force and measured as matching it (review3 closes F4 and F5 on
+exactly those elements, and the round-2 checkbox work is on a third). Scaling
+them here would move numbers that are already right on screen. They belong in
+the ledger as a follow-up that ports each from the CSS number and measures it,
+not in a lane that was asked for two sites.
+
+### In situ
+
+The same pills on card 0 of `/scenes?perPage=250`, pointer parked on the
+gutter, three runs of the same actions. The accent glow is measured as
+`(R + B) / 2 - G`, which isolates the purple from the cover under it, over the
+seven clear pixels between the o-count and tag-count pills:
+
+| build | the six columns | mean absolute deviation from the DOM |
+|---|---|---|
+| DOM | 27.59 26.81 26.03 25.31 25.06 25.78 | reference |
+| canvas before | 28.56 22.25 21.47 20.56 20.69 20.97 | **4.01** |
+| canvas after | 28.34 22.53 22.09 21.19 21.25 21.62 | **3.51** |
+
+Every column moves toward the DOM and none moves away, which is the direction
+the bench predicts, and the residual is not the blur radius: the bench says the
+radius now matches to 0.12. The likeliest remainder is F12, the pills' missing
+backdrop blur, which is still open and deferred by ruling and is a property of
+these two elements specifically.
