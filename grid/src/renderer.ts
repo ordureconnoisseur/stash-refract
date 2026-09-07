@@ -27,6 +27,8 @@ import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type T
 /* Measured off a bronze card mid-breath: the outermost atmospheric layer is
    a 117px blur, so a smaller pad would cut the halo off square. */
 export const GLOW_PAD = 120
+/* `.grid-card:hover { transform: scale3d(1.04, 1.04, 1.04) }`, 03_cards.css. */
+const HOVER_SCALE = 1.04
 /* The glow is nothing but blur, so it does not need the device pixel ratio;
    baking it at 1x is a four-fold saving on the largest texture in the set. */
 const GLOW_R2 = 1
@@ -106,6 +108,15 @@ export class GridRenderer {
      grid rather than at mount: one card-sized bake the first time a
      pointer touches a card, and a texture swap after it. */
   private plainHoverFrame: Texture | null = null
+  /* The tiered card's hover rim, one texture per tier, baked with the
+     tier's own hover border and inset ring from 03_cards.css. Baked with
+     the other statics rather than lazily: they are six 1px strokes on an
+     otherwise empty card-sized canvas, and a bake on first hover would
+     land in the middle of the pointer gesture it is answering. */
+  private hoverRimTex = new Map<string, Texture>()
+  /* The untiered card's hover halo: the accent glow half of
+     `.grid-card:hover`'s box-shadow, which the rim swap alone left out. */
+  private plainHoverGlow: Texture | null = null
   private selectFrame!: Texture
   private checkOff!: Texture
   private checkOn!: Texture
@@ -371,10 +382,14 @@ export class GridRenderer {
 
   /* ── internals shared with CardHandle ─────────────────────────────── */
 
-  texFor(kind: 'glow' | 'base' | 'overlay' | 'label', tier: Tier): Texture | undefined {
+  texFor(
+    kind: 'glow' | 'base' | 'overlay' | 'label' | 'hoverRim',
+    tier: Tier,
+  ): Texture | undefined {
     if (kind === 'glow') return this.glowTex.get(tier.name)
     if (kind === 'base') return this.baseTex.get(tier.name)
     if (kind === 'label') return this.labelTex.get(tier.name)
+    if (kind === 'hoverRim') return this.hoverRimTex.get(tier.name)
     return this.overlayTex.get(tier.name)
   }
 
@@ -391,18 +406,29 @@ export class GridRenderer {
      against rgba(255,255,255,0.12) at rest. The canvas card reacted to the
      pointer with nothing but the favourite heart until 2026-09-06.
 
-     UNTIERED ONLY, deliberately. A tiered card's hover in the DOM changes
-     its border AND replaces the whole box-shadow with a larger tier glow;
-     this renderer draws no border on a tiered card at all (the tier reads
-     as a baked glow plus an inner bleed), so warming a rim that is not
-     there at rest would invent an element rather than match one. The
-     tiered card's hover response here stays the glow boost in `tick`, and
-     the difference is recorded rather than half-built. */
+     UNTIERED ONLY. A tiered card's overlay sprite IS its tier frame, so
+     swapping that texture would take the tier away for as long as the
+     pointer was on the card; the tiered rim is its own sprite over the
+     overlay (`hoverRim` below), which is what the review asked for. */
   plainHoverTex(): Texture {
     if (!this.plainHoverFrame) {
       this.plainHoverFrame = bakeHoverFrame(this.cardW, this.cardH, this.accent)
     }
     return this.plainHoverFrame
+  }
+
+  /* The other half of the same CSS rule. `.grid-card:hover` is a border
+     colour AND a box-shadow: `0 0 0 1px rgba(accent,.14)`,
+     `0 0 40px 6px rgba(accent,.22)`, `0 0 90px 18px rgba(accent,.09)`.
+     Only the border was being answered, so an untiered card gained a rim
+     and no atmosphere. Lite mode drops it, the way it drops every other
+     halo (section 5). */
+  plainHoverGlowTex(): Texture | null {
+    if (this.cfg.lite) return null
+    if (!this.plainHoverGlow) {
+      this.plainHoverGlow = bakeHoverGlow(this.cardW, this.cardH, this.accent)
+    }
+    return this.plainHoverGlow
   }
 
   /* Cover-fit and rounded into ONE card-sized render texture; the caller
@@ -498,6 +524,9 @@ export class GridRenderer {
         this.overlayTex.set(t.name, bakeOverlay(t, w, h, !cycles))
         if (cycles) this.labelTex.set(t.name, bakeRibbonLabel(t))
       }
+      for (const t of ALL_TIERS) {
+        this.hoverRimTex.set(t.name, bakeTierHoverRim(t, w, h, this.accentBright))
+      }
     }
     /* Texture memory scales with the square of the card, so the cache
        shrinks as the cards grow. */
@@ -506,7 +535,7 @@ export class GridRenderer {
   }
 
   private dropStatics(): void {
-    for (const m of [this.glowTex, this.baseTex, this.overlayTex, this.labelTex]) {
+    for (const m of [this.glowTex, this.baseTex, this.overlayTex, this.labelTex, this.hoverRimTex]) {
       for (const t of m.values()) t.destroy(true)
       m.clear()
     }
@@ -514,6 +543,8 @@ export class GridRenderer {
     this.plainFrame?.destroy(true)
     this.plainHoverFrame?.destroy(true)
     this.plainHoverFrame = null
+    this.plainHoverGlow?.destroy(true)
+    this.plainHoverGlow = null
     this.selectFrame?.destroy(true)
     this.checkOff?.destroy(true)
     this.checkOn?.destroy(true)
@@ -607,6 +638,10 @@ export class CardHandle {
   private overlay: Sprite
   private selection: Sprite | null = null
   private ribbonLabel: Sprite | null = null
+  /* Hover: the tiered card's rim, over the tier frame rather than instead
+     of it, and the untiered card's accent halo, under the card. */
+  private hoverRim: Sprite | null = null
+  private hoverGlow: Sprite | null = null
   private check: Sprite
   private particleLayer: Container | null = null
   private particles: { sp: Sprite; size: number; peak: number; dur: number; delay: number }[] = []
@@ -657,6 +692,20 @@ export class CardHandle {
     this.container.pivot.set(w / 2, h / 2)
     this.container.position.set(this.cx, this.cy)
 
+    /* `.grid-card:hover`'s accent halo, on an untiered card. Added before
+       anything else so it sits UNDER the card, where the tier halo sits. */
+    if (!this.tier) {
+      const hg = r.plainHoverGlowTex()
+      if (hg) {
+        const sp = new Sprite(hg)
+        sp.position.set(-GLOW_PAD, -GLOW_PAD)
+        sp.setSize(w + GLOW_PAD * 2, h + GLOW_PAD * 2)
+        sp.visible = false
+        this.container.addChild(sp)
+        this.hoverGlow = sp
+      }
+    }
+
     /* Lite mode kills glow halos outright (section 5). */
     if (this.tier && !r.cfg.lite) {
       const tex = r.texFor('glow', this.tier)
@@ -701,6 +750,19 @@ export class CardHandle {
     overlay.setSize(w, h)
     this.container.addChild(overlay)
     this.overlay = overlay
+
+    /* The tiered hover rim, directly over the tier frame. Invisible at
+       rest; `setHover` is the only thing that shows it. */
+    if (this.tier) {
+      const rimTex = r.texFor('hoverRim', this.tier)
+      if (rimTex) {
+        const rim = new Sprite(rimTex)
+        rim.setSize(w, h)
+        rim.visible = false
+        this.container.addChild(rim)
+        this.hoverRim = rim
+      }
+    }
 
     /* Perfect's ribbon letters, when they cycle: the same rotated bar the
        sash sits on, so the two land on each other exactly. */
@@ -931,9 +993,34 @@ export class CardHandle {
     if (this.dead) return
     this.syncHeart()
     this.syncCheck()
-    if (!this.tier) {
+    if (this.tier) {
+      /* NOT a texture swap: the tiered card's overlay sprite is the tier
+         frame itself, and replacing it would take the tier away while the
+         pointer was on the card. */
+      if (this.hoverRim) this.hoverRim.visible = on
+    } else {
       this.overlay.texture = on ? this.r.plainHoverTex() : this.r.plainTex('frame')
+      if (this.hoverGlow) this.hoverGlow.visible = on
     }
+    this.applyTransform()
+  }
+
+  /* THE LIFT. `.grid-card:hover { transform: scale3d(1.04, 1.04, 1.04) }`
+     in 03_cards.css, and 6.1's first rule. The front-fixes lane matched the
+     theme's CAROUSEL card, which is deliberately flat
+     (`.slick-slider .grid-card:hover { transform: none }`), and carried
+     that to the grid, where the theme is not flat: the hovered DOM grid
+     card grows 273.19 to 285.84.
+
+     It has to go through one function because the two floating tiers write
+     `container.scale` every frame in `tick`, so a scale set in `setHover`
+     would be overwritten on the next one. NOT gated on reduced motion: the
+     CSS is not either, and this is a state change rather than an
+     animation. The 3D tilt is NOT ported; see the build log. */
+  private applyTransform(dy = 0, floatScale = 1): void {
+    const s = floatScale * (this.hovered ? HOVER_SCALE : 1)
+    this.container.position.set(this.cx, this.cy + dy)
+    this.container.scale.set(s)
   }
 
   /* Per-frame: twinkles, glow breathing, hover boost, bob. No heartbeat:
@@ -967,8 +1054,7 @@ export class CardHandle {
     const k = 0.5 + 0.5 * Math.sin((TAU * tSec) / 7 + this.phase)
     const dy = tier.float === 'perfect' ? -6 - 6 * k : -4 - 4 * k
     const s = tier.float === 'perfect' ? 1.04 + 0.02 * k : 1.025 + 0.015 * k
-    this.container.position.set(this.cx, this.cy + dy)
-    this.container.scale.set(s)
+    this.applyTransform(dy, s)
   }
 
   destroy(): void {
@@ -1106,6 +1192,83 @@ function bakeHoverFrame(w: number, h: number, accent: RGB): Texture {
   rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
   ctx.strokeStyle = rgba(accent, 0.28)
   ctx.lineWidth = 1
+  ctx.stroke()
+  return Texture.from(cv)
+}
+
+/* `.grid-card:hover`'s box-shadow, minus the plain drop shadow the canvas
+   has no ground to cast on: an accent hairline at the card's own edge, a
+   40px halo spread 6, and a 90px halo spread 18. Drawn into the same
+   GLOW_PAD-padded texture the tier halos use, so the sprite geometry is
+   identical and nothing new has to be positioned. */
+function bakeHoverGlow(w: number, h: number, accent: RGB): Texture {
+  const P = GLOW_PAD
+  const [cv, ctx] = makeCanvas(w + P * 2, h + P * 2, GLOW_R2)
+  ctx.globalCompositeOperation = 'lighter'
+  const pass = (alpha: number, blur: number, spread: number): void => {
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = rgba(accent, 1)
+    ctx.lineWidth = Math.max(1, spread * 2)
+    ctx.shadowColor = rgba(accent, 1)
+    ctx.shadowBlur = blur
+    rr(ctx, P, P, w, h, RADIUS)
+    ctx.stroke()
+    ctx.restore()
+  }
+  pass(0.09, 90, 18)
+  pass(0.22, 40, 6)
+  pass(0.14, 0, 1)
+  return Texture.from(cv)
+}
+
+/* THE TIERED CARD'S HOVER, WHICH IT DID NOT HAVE.
+
+   `CardHandle.setHover` swapped `overlay.texture` between the plain frame
+   and the plain hover frame, and on a tiered card that sprite IS the tier
+   frame, so the swap was skipped entirely: measured with a real pointer on
+   a Bronze card, the left rim changed by 0.00 and the top rim by 0.03,
+   against the DOM card's 45.27 and 39.55. On a rating-sorted page most
+   cards are tiered, so on the page where hover matters most nothing
+   responded but the heart in the corner.
+
+   This is a SEPARATE sprite over the overlay rather than a second overlay
+   texture, so the tier frame is never the thing being replaced. What it
+   draws is the pair of edges 03_cards.css writes per tier on `:hover`: the
+   1px border in the tier's bright colour, and the `0 0 0 1px ... inset`
+   ring just inside it. Legendary and Perfect keep their transparent border
+   (their edge is the rotating conic ::after) and change only the inset
+   ring, which is white for both. The outer halo half of the same rule is
+   the glow sprite's alpha boost in `tick`, which was already there. */
+function bakeTierHoverRim(tier: Tier, w: number, h: number, accentBright: RGB): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  let border: string | null = null
+  let inset: string
+  if (tier.rainbow) {
+    inset = 'rgba(255,255,255,0.5)'
+  } else if (tier.color2) {
+    inset = 'rgba(255,255,255,0.22)'
+  } else if (tier.name === 'diamond') {
+    border = rgba(accentBright, 1)
+    inset = rgba(tier.color, 0.55)
+  } else if (tier.name === 'gold') {
+    border = rgba(tier.bright, 1)
+    inset = rgba(tier.bright, 0.5)
+  } else if (tier.name === 'silver') {
+    border = rgba(tier.bright, 0.95)
+    inset = rgba(tier.color, 0.4)
+  } else {
+    border = rgba(tier.bright, 0.85)
+    inset = rgba(tier.color, 0.35)
+  }
+  ctx.lineWidth = 1
+  if (border) {
+    ctx.strokeStyle = border
+    rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
+    ctx.stroke()
+  }
+  ctx.strokeStyle = inset
+  rr(ctx, 1.5, 1.5, w - 3, h - 3, RADIUS)
   ctx.stroke()
   return Texture.from(cv)
 }

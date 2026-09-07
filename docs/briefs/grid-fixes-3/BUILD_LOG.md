@@ -135,3 +135,105 @@ The five original reproduction sequences, re-run on the fixed build:
 
 `shots/n1-fixed-250.png` is the 250-per-page page after the same `bottom, top`
 that produced the blank one.
+
+---
+
+## 2. N2: a tiered card did not respond to hover, and no card lifted
+
+`grid/src/renderer.ts`: `bakeTierHoverRim`, `bakeHoverGlow`, `CardHandle`'s
+`hoverRim` and `hoverGlow` sprites, `setHover`, the new `applyTransform`, and
+`tick`'s float branch routed through it.
+
+### What was wrong
+
+`setHover` swapped `this.overlay.texture` between `plainTex('frame')` and
+`plainHoverTex()`, and on a tiered card that sprite IS the tier frame, so the
+swap was skipped outright. And no card lifted: the front-fixes lane matched
+the theme's CAROUSEL card, which is deliberately flat
+(`.slick-slider .grid-card:hover { transform: none !important }`), and carried
+that to the grid, where `.grid-card:hover { transform: scale3d(1.04, 1.04,
+1.04) }` applies.
+
+### What it draws now
+
+- **The tiered rim is its own sprite over the overlay**, never a replacement
+  for it, which is what the review asked for. It carries the pair of edges
+  03_cards.css writes per tier on `:hover`: the 1px border in the tier's
+  bright colour (bronze 0.85, silver 0.95, gold 1, diamond the accent's own
+  bright) and the `0 0 0 1px ... inset` ring inside it (bronze 0.35, silver
+  0.40, gold 0.50, diamond 0.55). Legendary and Perfect keep their
+  transparent border, because their edge is the rotating conic `::after`, and
+  change only the inset ring, white at 0.22 and 0.50. The outer halo half of
+  the same rule is the glow sprite's alpha boost in `tick`, which was already
+  there.
+- **The untiered card gains the halo half of its own rule.** `.grid-card:hover`
+  is a border colour AND a box-shadow, and only the border was answered, so an
+  untiered card grew a rim with no atmosphere. `bakeHoverGlow` is the
+  `0 0 0 1px rgba(accent,.14)`, `0 0 40px 6px rgba(accent,.22)` and
+  `0 0 90px 18px rgba(accent,.09)` layers into the same GLOW_PAD-padded
+  texture the tier halos already use. Lite mode drops it, as it drops every
+  other halo.
+- **The lift** is `scale3d(1.04)` about the card's centre. It goes through one
+  `applyTransform`, because the two floating tiers write `container.scale`
+  every frame in `tick` and a scale set in `setHover` would be overwritten on
+  the next one. Not gated on reduced motion: the CSS is not either, and it is
+  a state change rather than an animation.
+- **The hovered card is NOT raised above its neighbours**, because the DOM does
+  not raise it either: 03_cards.css's tier z-index hierarchy (20 to 70) is
+  static and `:hover` does not touch it, so a hovered untiered card is
+  overlapped by the next card in both builds.
+
+### Measured
+
+Real pointer through `Input.dispatchMouseEvent`, 1440 dark,
+`/performers?sortby=name&perPage=40`. Rest frame captured from the SAME
+document as the hover frame. Untiered card is `1cunningkitten` at x 17.03,
+tiered is `Aaliyah Hadid` (Bronze) at x 583.41; both 273.19 x 408.78 at
+y 142.14. Windows: left and right rim 12 x 300 straddling the card edge, top
+rim 180 x 12 straddling the top edge, whole 293 x 429 around the card, heart
+the DOM favourite button's own 50.39 box. Numbers are mean absolute channel
+difference between the rest and hover frames.
+
+| window | canvas before | **canvas after** | DOM |
+|---|---|---|---|
+| **tiered** left rim | 1.96 | **62.45** | 45.27 |
+| tiered top rim | 1.66 | **41.27** | 39.55 |
+| tiered right rim | 2.05 | **48.09** | 46.40 |
+| tiered whole card | 0.78 | **29.62** | 22.59 |
+| tiered heart box | 16.04 | **44.29** | 37.29 |
+| **untiered** left rim | 1.56 | **13.52** | 12.32 |
+| untiered top rim | 1.53 | **19.82** | 50.66 |
+| untiered right rim | 1.00 | **11.11** | 13.05 |
+| untiered whole card | 5.11 | **17.64** | 15.46 |
+| untiered heart box | 102.93 | **93.99** | 91.40 |
+
+The tiered card went from "nothing happens" to changing slightly more than
+the DOM's card does in every window. The 1.96 and 1.66 it started from are
+not zero because a Bronze card breathes: that is the floor a two-frame
+comparison can reach on this surface, and it is what "no hover response"
+measured as.
+
+The one window still short is the untiered TOP rim, 19.82 against 50.66. That
+strip is where the DOM's name banner sits, and the DOM's banner carries a
+broad white bloom the canvas's does not: it is N4, measured there as p90
+luminance 78.4 against 138.4, and it is closed below. Re-measured after N4:
+see item 4.
+
+`shots/cmp-unt-hover.png` is canvas rest, canvas hover, DOM rest, DOM hover on
+the untiered card. `shots/cmp-tier-hover.png` is the tiered card hovered:
+before, after, DOM.
+
+### The tilt is not ported, and here is what it would cost
+
+6.1 allows "tilt if enabled" and `refract-performer-card-hover` is on, so the
+DOM card carries a per-mousemove `matrix3d` with a perspective rotation; that
+is where the last 1.7px of its hovered width (285.84 against `scale3d(1.04)`'s
+284.12) comes from. Pixi 8's scene graph is 2D: `Container` has no 3D
+rotation and no perspective. Reproducing it means the card stops being a
+stack of sprites and becomes a mesh with four vertices rewritten on every
+pointer move, plus a projection matrix per hovered card, and every child
+sprite (thumbnail, plate, overlay, ribbon, heart, check) has to be drawn into
+one render texture first so there is a single quad to distort. That is a
+per-frame vertex upload and an extra full-card render target on the hovered
+card, which is not "costs nothing per frame", so it is not done. The lift and
+the rim are.
