@@ -198,11 +198,40 @@ export function unsupportedReason(cfg: CardConfig): string | null {
 /* Elements the grid knows about but does not draw yet. Kept apart from the
    fallback reasons above because these are gaps in ONE card, not a look the
    canvas would get wrong, and the caller reports them rather than refusing.
-   Anything that would make the card actively wrong belongs above. */
+   Anything that would make the card actively wrong belongs above.
+
+   THE WORDS ARE THE SWITCH'S, VERBATIM. `refract.js`'s "Performer list"
+   row names four gaps ("the card's 3D tilt under the pointer and the glare
+   that sweeps with it, the back of the card, the Ascension rank, and the
+   hover lists behind a card's counts") and this list named one of them, so
+   a user who read the switch and then the console got two different
+   answers about the same card. The row is the source of truth because it
+   is what a user reads before flipping the switch; this file cannot import
+   it (refract.js is not a module and the row's text exists only inside a
+   React element that is built when the settings panel is open), so the
+   strings are copied and this comment says where from. Change one, change
+   the other.
+
+   THE ASCENSION CLAUSE IS UNCONDITIONAL NOW, and the reason is measured
+   rather than tidy. `cfg.ascension` asks the document for
+   `.hon-battle-rank-badge`, which only ever exists on a DOM performer card,
+   which is the thing this grid replaces: with the switch on there are no
+   performer cards to find, so the probe read false on every list, the list
+   came back empty and the line was not printed at all. `pages-front` hit the
+   same wall and asks Stash which plugins are enabled instead. Here the
+   switch's own sentence is the answer: it names the rank unconditionally
+   because a settings row cannot know either, and a console line that says
+   the same four things as the switch is the point of this list. `ascension`
+   stays on `CardConfig` for a reader who wants the DOM's answer; nothing
+   reads it. */
 export function knownGaps(cfg: CardConfig): string[] {
-  const out: string[] = []
-  if (cfg.ascension) out.push("Ascension's rank badge and score")
-  return out
+  void cfg
+  return [
+    "the card's 3D tilt under the pointer and the glare that sweeps with it",
+    'the back of the card',
+    'the Ascension rank',
+    "the hover lists behind a card's counts",
+  ]
 }
 
 /* A signature of everything the baked textures depend on. When it changes,

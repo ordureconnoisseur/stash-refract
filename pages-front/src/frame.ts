@@ -324,6 +324,29 @@ export function bakeAvatar(img: HTMLImageElement | null, size: number): Texture 
   return Texture.from(cv)
 }
 
+/* A STUDIO LOGO, HANDED TO PIXI AS A CANVAS RATHER THAN AS AN `Image`.
+
+   `Texture.from(img)` on an `HTMLImageElement` makes an `ImageSource`, and
+   Pixi 8's `ImageSource` does not upload an image element at all: it makes a
+   canvas of the element's own size, draws the image into it, swaps the
+   resource and prints `ImageSource: Image element passed, converting to
+   canvas. Use CanvasSource instead.` once per texture. On a three-row home
+   page that is eight lines around the four the page writes about itself, and
+   fifteen on an eleven-row one; over a six-visit session, forty-eight. It is
+   a message addressed to this file, so this file answers it.
+
+   The canvas is the image's own natural size at scale 1, which is exactly
+   what Pixi was building, so the uploaded pixels are unchanged and only the
+   warning goes. `Texture.from` then picks `CanvasSource`, which is the class
+   the message asks for. */
+export function bakeLogo(img: HTMLImageElement): Texture {
+  const w = Math.max(1, img.naturalWidth || img.width || 1)
+  const h = Math.max(1, img.naturalHeight || img.height || 1)
+  const [cv, ctx] = makeCanvas(w, h, 1)
+  ctx.drawImage(img, 0, 0, w, h)
+  return Texture.from(cv)
+}
+
 /* THE HOVER FACE OF A PERFORMER AVATAR on a scene card, and of the studio
    logo beside it. Both are sub-links inside the card, and both had no hover
    state at all: a pointer on either changed zero of the card's 61,440 pixels,

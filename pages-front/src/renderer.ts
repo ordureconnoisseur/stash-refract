@@ -16,6 +16,7 @@ import {
   bakeAvatarRing,
   bakeBase,
   bakeHoverFrame,
+  bakeLogo,
   bakePlainFrame,
   bakeSelectFrame,
   bakeShadow,
@@ -544,7 +545,7 @@ export class RowRenderer {
       this.acquire(
         this.logos,
         url,
-        () => Texture.from(img),
+        () => bakeLogo(img),
         (t) => sink(t, img.naturalWidth / Math.max(1, img.naturalHeight)),
       )
     })

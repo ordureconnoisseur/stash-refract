@@ -29,7 +29,7 @@ import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type T
    a 117px blur, so a smaller pad would cut the halo off square. */
 export const GLOW_PAD = 120
 /* `.grid-card:hover { transform: scale3d(1.04, 1.04, 1.04) }`, 03_cards.css. */
-const HOVER_SCALE = 1.04
+export const HOVER_SCALE = 1.04
 /* The glow is nothing but blur, so it does not need the device pixel ratio;
    baking it at 1x is a four-fold saving on the largest texture in the set. */
 const GLOW_R2 = 1

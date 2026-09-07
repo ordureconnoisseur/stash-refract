@@ -103,6 +103,28 @@ const FLAG_RING = 2
    edge, which is the number to anchor from. */
 const FLAG_CHIP_DROP = 1.31
 
+/* THE COUNTRY LINK IS THE ROW, NOT THE CAPTION.
+
+   `a.stash-perf-country` is `display: block` in the chin's flex column, so on
+   the DOM card it spans the whole strip row: 153.73 on a 171px card and
+   255.81 on a 273px one, which is the card less `STRIP_INSET_X` on each side.
+   This bake reported the caption's DRAWN extent instead, and on a phone that
+   is the whole of the target: measured at 390 on `/tags/52/performers` the
+   country link was 18.02 wide where the theme gives 142.21, about a ninth of
+   it, on the axis a thumb is least accurate on. The height half of the same
+   question was already answered by the touch floor in `grid.ts`; this is the
+   width half, and it is answered by matching the theme rather than by picking
+   a number.
+
+   The band is a target, not a drawn thing: nothing on the plate moves. Once
+   it spans the row it overlaps the Scenes pill's band, which is what the
+   pairwise splitter in `grid.ts` exists for, so the two share the strip's
+   height between them instead of the Scenes band silently taking 23px of the
+   country's taps. */
+function countryLinkW(cardW: number): number {
+  return Math.max(0, cardW - STRIP_INSET_X * 2)
+}
+
 export interface PlateSubject {
   id: string
   name: string
@@ -592,7 +614,15 @@ export function bakePlate(
         ctx.stroke()
         ctx.restore()
 
-        hitsOut?.push({ key: 'country', x: cx - d / 2, y: cy - d / 2, w: d, h: d })
+        /* the chip lives INSIDE `a.stash-perf-country`, which is the same
+           block in either mode, so the link's box is the row either way */
+        hitsOut?.push({
+          key: 'country',
+          x: STRIP_INSET_X,
+          y: cy - d / 2,
+          w: countryLinkW(w),
+          h: d,
+        })
       }
     } else {
       const country = countryName(p.country)
@@ -614,12 +644,11 @@ export function bakePlate(
            became a span. The canvas paints it inside the card's own anchor,
            so a click went to the performer instead; the hit layer needs the
            caption's own box back. */
-        const cw = ctx.measureText(country).width
         hitsOut?.push({
           key: 'country',
           x: STRIP_INSET_X,
           y: baseline - rem(COUNTRY_SIZE),
-          w: cw,
+          w: countryLinkW(w),
           h: rem(COUNTRY_SIZE) * 1.3,
         })
       }
@@ -650,6 +679,31 @@ export function bakePlate(
    scratch surface, then redraw that surface into the next one with each
    shadow in turn, then stamp the result. It happens once per plate bake,
    on a band the height of the banner rather than the whole card. */
+/* A CSS `linear-gradient(135deg, ...)` OVER THE BOX IT IS PAINTED ON.
+
+   `background-clip: text` clips a background to the glyphs, and the
+   background is painted over the ELEMENT'S OWN box, not over the box the
+   element sits in. So the ramp runs corner to corner across the label's own
+   30 x 7 box, or the value's own 25 x 13 one, and each glyph reads whatever
+   part of the ramp it happens to cover.
+
+   135deg points down and right. The gradient line for angle a over a W x H
+   box is |W sin a| + |H cos a| long and centred on the box, which at 135deg
+   is (W + H) / sqrt(2) with the endpoints (W + H) / 4 out from the centre on
+   each axis. */
+function css135(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): CanvasGradient {
+  const d = (w + h) / 4
+  const cx = x + w / 2
+  const cy = y + h / 2
+  return ctx.createLinearGradient(cx - d, cy - d, cx + d, cy + d)
+}
+
 function dropShadowChain(
   ctx: CanvasRenderingContext2D,
   bx: number,
@@ -1061,22 +1115,89 @@ function drawPill(
 
   const cx = x + pw / 2
 
-  /* label: gradient-clipped in the DOM, so a gradient fill here */
+  /* THE EYEBROW AND THE VALUE ARE GRADIENT-CLIPPED TEXT, AND EACH RUN
+     CARRIES THE WHOLE RAMP.
+
+     `.stash-perf-label` is
+     `linear-gradient(135deg, rgba(badge-bright,.85) 0%, rgba(badge,.85) 100%)`
+     clipped to the text, and the value span the same pair at alpha 1;
+     `.stash-perf-stats > * > span` puts
+     `drop-shadow(0 1px 2px black/.85) drop-shadow(0 0 4px badge/.85)` on
+     both. On an untiered card `--badge-color-bright` is the literal white and
+     `--badge-color` the accent, so each run ramps from white at its top left
+     to accent purple at its bottom right and ends much nearer the accent than
+     the white.
+
+     This bake had the ramp neither in the right shape nor over the right
+     box. The label was filled bright / white / bright over the PILL's box,
+     which on an untiered card is white at all three stops, so the eyebrow was
+     flat white with no accent in it at all; the value ran white / bright /
+     colour over the pill's box too, so the glyphs sampled the pale half of a
+     ramp that was two pills wide. Measured at 1440 dark on
+     `/performers?q=1cunningkitten`, inside the DOM's own label boxes, ink over
+     luminance 150 read 34.3 / 35.3 / 30.1 / 34.4 per cent against the DOM's
+     8.1 / 10.9 / 6.6 / 9.8, and the accent tint (mean B - G) 37.1 / 53.8 /
+     54.8 / 32.2 against 69.0 / 82.4 / 83.3 / 68.4. An eyebrow three to four
+     times the brightness of the one it stands in for is 6.13 exactly, and P1
+     with it.
+
+     `background-clip: text` paints the background over the ELEMENT'S own box,
+     so the ramp belongs to the run, not to the pill: `css135` builds it over
+     the label's own 30 x 7 box and the value's own 25 x 13 one, which is what
+     the DOM measures. The filter is a chain and not two shadows on one fill
+     (the same correction the name banner already carries), and a
+     `drop-shadow` radius is twice a canvas shadow's on this engine, which is
+     `DROP`.
+
+     AND BOTH RUNS SAT A PIXEL HIGH, which the same rewrite fixes for free.
+     `textBaseline: 'middle'` centres the em square, not the line box, and
+     `line-height: 1` centres the line box: scanned row by row at 1440, the
+     eyebrow's ink filled rows 0 to 4 of the DOM's own 7-row box where the
+     DOM's fills 1 to 5, and the value's rows 1 to 9 of a 13-row box where
+     the DOM's fills 2 to 10. `baselineFor` is the half-leading arithmetic the
+     line box is actually built from and every other run on this plate already
+     uses it. */
+  const inkChain: [string, number, number][] = [
+    ['rgba(0,0,0,0.85)', 2 * DROP, 1],
+    [rgba(color, 0.85), 4 * DROP, 0],
+  ]
+  const CHAIN_PAD = 4 * DROP + 4
+  const labelFont = '700 ' + rem(LABEL_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
+  const labelTrack = rem(LABEL_SIZE) * scale * LABEL_TRACK
+  const labelText = pill.label.toUpperCase()
+
   ctx.save()
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.font = '700 ' + rem(LABEL_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
-  track(ctx, rem(LABEL_SIZE) * scale * LABEL_TRACK)
-  const lg = ctx.createLinearGradient(x, y, x + pw, y + ph)
-  lg.addColorStop(0, rgba(bright, 1))
-  lg.addColorStop(0.5, 'rgba(255,255,255,0.95)')
-  lg.addColorStop(1, rgba(bright, 1))
-  ctx.shadowColor = 'rgba(0,0,0,0.85)'
-  ctx.shadowBlur = 2
-  ctx.shadowOffsetY = 1
-  ctx.fillStyle = lg
-  ctx.fillText(pill.label.toUpperCase(), cx, y + LABEL_MID * scale)
+  ctx.font = labelFont
+  track(ctx, labelTrack)
+  const lw = ctx.measureText(labelText).width
   ctx.restore()
+
+  if (labelText && lw > 0) {
+    /* `line-height: 1` on the label, so its box is exactly the font size
+       tall and its centre is the y this bake already draws on. */
+    const lfs = rem(LABEL_SIZE) * scale
+    const lx = cx - lw / 2
+    const ly = y + LABEL_MID * scale - lfs / 2
+    dropShadowChain(
+      ctx,
+      lx - CHAIN_PAD,
+      ly - CHAIN_PAD,
+      lw + CHAIN_PAD * 2,
+      lfs + CHAIN_PAD * 2,
+      inkChain,
+      (c) => {
+        c.textAlign = 'center'
+        c.textBaseline = 'alphabetic'
+        c.font = labelFont
+        track(c, labelTrack)
+        const lg = css135(c, lx, ly, lw, lfs)
+        lg.addColorStop(0, rgba(bright, 0.85))
+        lg.addColorStop(1, rgba(color, 0.85))
+        c.fillStyle = lg
+        c.fillText(labelText, cx, baselineFor(c, ly, lfs))
+      },
+    )
+  }
 
   /* value: the metallic gradient the DOM clips into the number, plus one
      coloured glow pass */
@@ -1118,10 +1239,6 @@ function drawPill(
   const icx = contentX + col1 / 2
   const vx = contentX + col1 + colGap + (col2 - valueW) / 2
   const vy = y + VALUE_MID * scale
-  const vg = ctx.createLinearGradient(x, y + ph * 0.3, x + pw, y + ph)
-  vg.addColorStop(0, 'rgba(255,255,255,1)')
-  vg.addColorStop(0.45, rgba(bright, 1))
-  vg.addColorStop(1, rgba(color, 1))
   /* NO DIM. `pillsFor` marks a pill with no value `empty` and this drew it
      at 0.55, on the strength of a comment in refract.js that says the
      `stash-perf-empty` class it adds is dimmed by CSS. Measured: no
@@ -1160,16 +1277,32 @@ function drawPill(
       },
     )
   }
-  ctx.shadowColor = 'rgba(0,0,0,0.85)'
-  ctx.shadowBlur = 2
-  ctx.shadowOffsetY = 1
-  ctx.fillStyle = vg
-  ctx.fillText(pill.value, vx, vy)
-  ctx.shadowColor = rgba(color, 0.8)
-  ctx.shadowBlur = 5
-  ctx.shadowOffsetY = 0
-  ctx.fillText(pill.value, vx, vy)
   ctx.restore()
+
+  /* the value's own run, over its own box, through the same chain */
+  if (pill.value && valueW > 0) {
+    const vfs = rem(VALUE_SIZE) * scale
+    const vby = vy - vfs / 2
+    dropShadowChain(
+      ctx,
+      vx - CHAIN_PAD,
+      vby - CHAIN_PAD,
+      valueW + CHAIN_PAD * 2,
+      vfs + CHAIN_PAD * 2,
+      inkChain,
+      (c) => {
+        c.textAlign = 'left'
+        c.textBaseline = 'alphabetic'
+        c.font = '900 ' + rem(VALUE_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
+        track(c, 0)
+        const vg = css135(c, vx, vby, valueW, vfs)
+        vg.addColorStop(0, rgba(bright, 1))
+        vg.addColorStop(1, rgba(color, 1))
+        c.fillStyle = vg
+        c.fillText(pill.value, vx, baselineFor(c, vby, vfs))
+      },
+    )
+  }
 }
 
 /* Small vector marks rather than glyphs. A glyph would be the heart mistake
