@@ -59,8 +59,17 @@ export const StandingRow: React.FC<{ performer: PerformerData }> = ({ performer 
    reconciled past those nodes would destroy them, which is exactly the
    failure the patched band met when it re-parented this group and lost
    the whole control on Edit then Cancel. One static child, forever.
+
+   "Forever" now includes a hand-over: the band stays mounted and hidden
+   while Stash's page is up, so this div and everything appended to it
+   outlive Edit, Save and the More actions door. `active` is the one
+   thing that stands down while it is hidden, because a keybind is
+   global and Stash's page is binding the same key for itself.
 */
-export const QualityGroup: React.FC<{ performer: PerformerData }> = ({ performer }) => {
+export const QualityGroup: React.FC<{ performer: PerformerData; active?: boolean }> = ({
+    performer,
+    active = true,
+}) => {
     const RatingSystem = stashComponent<{
         value: number | null | undefined;
         onSetRating?: (value: number | null) => void;
@@ -80,7 +89,7 @@ export const QualityGroup: React.FC<{ performer: PerformerData }> = ({ performer
         [performer.id, updatePerformer]
     );
 
-    useRatingKeybinds(setRating);
+    useRatingKeybinds(setRating, active);
 
     if (!RatingSystem) return null;
 

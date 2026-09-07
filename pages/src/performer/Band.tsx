@@ -38,11 +38,15 @@ import type { PerformerData } from "./types";
 */
 function useTruncationTitle(
     ref: React.MutableRefObject<HTMLSpanElement | null>,
-    name: string
+    name: string,
+    /* A hidden box measures 0 against 0, which reads as "not clipped"
+       and would take the attribute off and leave it off. So the measure
+       stands down on standby and re-runs when the band comes back. */
+    owned: boolean
 ): void {
     useEffect(() => {
         const el = ref.current;
-        if (!el) return undefined;
+        if (!el || !owned) return undefined;
         const sync = () => {
             if (el.scrollWidth > el.clientWidth + 1) {
                 el.setAttribute("title", name);
@@ -53,7 +57,7 @@ function useTruncationTitle(
         sync();
         window.addEventListener("resize", sync);
         return () => window.removeEventListener("resize", sync);
-    }, [ref, name]);
+    }, [ref, name, owned]);
 }
 
 export const Band: React.FC<{
@@ -61,17 +65,20 @@ export const Band: React.FC<{
     actions?: React.ReactNode;
     standing?: React.ReactNode;
     quality?: React.ReactNode;
+    /* False while the band is on standby behind Stash's page: mounted,
+       hidden, and measuring nothing. */
+    owned?: boolean;
     /* A performer with no picture and nothing recorded. The band then
        stops being a stage for a portrait and becomes the size of what
        it holds: see the note on the class in pages.css. */
     sparse?: boolean;
     children?: React.ReactNode;
-}> = ({ performer, actions, standing, quality, sparse, children }) => {
+}> = ({ performer, actions, standing, quality, owned = true, sparse, children }) => {
     const ExternalLinkButtons = stashComponent<{ urls?: string[] }>("ExternalLinkButtons");
     const shot = portraitPath(performer.image_path);
     const aliases = (performer.alias_list || []).filter(Boolean);
     const nameRef = useRef<HTMLSpanElement | null>(null);
-    useTruncationTitle(nameRef, performer.name);
+    useTruncationTitle(nameRef, performer.name, owned);
 
     return (
         <div className={"refract-pr-band" + (sparse ? " is-sparse" : "")}>
