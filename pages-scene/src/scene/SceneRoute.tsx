@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
 import { ownScenePageEnabled } from "../settings";
@@ -134,8 +142,106 @@ function useCapability(): boolean {
     return capable;
 }
 
+/*
+   The container the panel renders into, and the switch that puts it in
+   the document or takes it out.
+
+   STANDBY, ported from `pages/src/performer/PerformerRoute.tsx`. The
+   container is created once and never re-created, because it is what
+   holds the tree together: React portals into it, so its children are
+   React's and are reconciled normally whether or not it is attached,
+   while the container itself belongs to us and can be moved without
+   breaking a fiber (the rule in CLAUDE.md is about moving nodes React
+   manages; this one it does not).
+
+   ONE THING HAD TO CHANGE FROM THE PERFORMER PAGE, and it is not a
+   preference. There the stage is a `display: contents` wrapper INSIDE a
+   host, because the owned page is one div and nothing selects it by
+   position. Here the panel's root has to stay a DIRECT CHILD of Stash's
+   `.row`: `07_scene_details.css` builds the whole two-column scene
+   layout out of `.row:has(> :is(.scene-tabs, .image-tabs))`, keys the
+   collapse reflow and the divider's seam on `:has(> .scene-tabs.collapsed)`,
+   restacks the panel below 1200 through the same selector, and
+   `01_tokens.css` sets the page's outer padding from
+   `:has(> .row > :is(.scene-tabs, .image-tabs))`. `display: contents`
+   makes a wrapper transparent to LAYOUT and not to SELECTORS, so a
+   wrapper around `.scene-tabs` would leave every one of those rules
+   matching nothing and the page laid out as a Bootstrap row again.
+
+   So the stage IS `.scene-tabs`, and the host is an empty
+   `display: contents` marker React renders at the place the panel
+   belongs; the stage is inserted as the marker's SIBLING, which keeps it
+   a direct child of `.row`. The host draws nothing and takes no grid
+   cell. The class list is written here rather than by React, because the
+   element is ours; `collapsed` therefore arrives through `className`
+   below and not through a render.
+
+   A layout effect, not an effect, because the container has to be in
+   place before the browser paints the frame that brings the panel back.
+
+   React 17 binds its delegated listeners to a portal container as well
+   as to the root, so clicks inside the panel work the same in both
+   states, and the whole point of the container is that in one of them
+   there is nothing to click.
+*/
+const STAGE_STANDBY_CLASS = "refract-sp-stage";
+
+function useStandbyStage(
+    attached: boolean,
+    mounted: boolean,
+    className: string
+): [HTMLElement | null, React.RefObject<HTMLDivElement>] {
+    const host = useRef<HTMLDivElement>(null);
+    const stage = useRef<HTMLElement | null>(null);
+    if (!stage.current && typeof document !== "undefined") {
+        stage.current = document.createElement("div");
+        stage.current.className = STAGE_STANDBY_CLASS;
+        stage.current.style.display = "none";
+    }
+
+    /* In the document, or out of it. Nothing else, so that a class change
+       (the collapse toggle) cannot detach and re-attach the panel. */
+    useLayoutEffect(() => {
+        const el = stage.current;
+        if (!el) return undefined;
+        if (attached && mounted) {
+            const anchor = host.current;
+            const parent = anchor && anchor.parentNode;
+            if (parent && el.parentNode !== parent) parent.insertBefore(el, anchor);
+        } else if (el.parentNode) {
+            el.parentNode.removeChild(el);
+        }
+        return () => {
+            if (el.parentNode) el.parentNode.removeChild(el);
+        };
+    }, [attached, mounted]);
+
+    /* Belt and braces. On standby the whole tree is out of the document,
+       so nothing can see these classes and nothing can paint; the inline
+       `display: none` and the dropped `scene-tabs` hold the same line a
+       second time in case a future React defers the layout effect. */
+    useLayoutEffect(() => {
+        const el = stage.current;
+        if (!el) return;
+        if (attached) {
+            el.className = className;
+            el.style.removeProperty("display");
+        } else {
+            el.className = STAGE_STANDBY_CLASS;
+            el.style.display = "none";
+        }
+    }, [attached, className]);
+
+    return [stage.current, host];
+}
+
+/* Not a box, an address. One object, so the identity never changes and
+   React never rewrites the attribute. */
+const HOST_STYLE: React.CSSProperties = { display: "contents" };
+
 export const SceneRoute: React.FC<RouteProps> = (props) => {
     const { next: Next, scene, ...rest } = props;
+    const { collapsed, setCollapsed } = rest;
     const [mode, setMode] = useState<Mode>("view");
     const [intent, setIntent] = useState<HandOverIntent>(undefined);
     const [handedBack, setHandedBack] = useState(false);
@@ -144,7 +250,48 @@ export const SceneRoute: React.FC<RouteProps> = (props) => {
        the next navigation with no reload. */
     const enabled = ownScenePageEnabled();
     const capable = useCapability();
-    const owning = enabled && capable && !handedBack && mode === "view";
+    /*
+       STANDBY: two flags, not one.
+
+       `mounted` is whether this panel's tree exists at all. `owning` is
+       whether it is the panel the user is looking at. They differ for
+       exactly as long as a hand-over lasts, and that gap is the fix for
+       a real defect rather than a nicety.
+
+       Measured on the user's Stash, scene 103836 at 1600 and at 390,
+       with real pointer clicks: the Edit tab and Merge both took the
+       rating group from 3 children to 1 and the strip from 9 visible
+       controls to 8, and the control that went was Advanced Rating's
+       favourite heart. That plugin appends its trigger inside
+       `.scene-toolbar-group` and re-injects only when `stash:location`
+       reports a CHANGED pathname (`advanced-rating-ui.js`,
+       `onLocationChange`, then a bounded poll for its anchor). A
+       hand-over changes no path, so unmounting the panel destroyed the
+       node and nothing put it back: the control stayed missing until the
+       user happened to navigate. Stash's own panel keeps its toolbar
+       mounted through the same gesture and keeps the heart, so this was
+       a regression the owned panel introduced.
+
+       Re-firing the plugin's signal is not available: `onLocationChange`
+       reads `window.location.pathname` itself and acts only when it
+       differs from its own module-private `lastPath`. No event this
+       panel can dispatch looks like a route change. That is why the
+       answer is in the page rather than in a signal, and why it is the
+       same answer the owned performer page took.
+
+       `display: none` was measured and rejected on the performer page
+       and the reasoning carries: a hidden copy is still a copy, and the
+       plugins on a Stash page find each other by asking the document
+       whether their own node already exists. Out of the document, every
+       one of those questions gets the answer it got before this panel
+       existed.
+    */
+    const mounted = enabled && capable && !handedBack;
+    const owning = mounted && mode === "view";
+    const stageClass =
+        "scene-tabs refract-sp order-xl-first order-last" +
+        (collapsed ? " collapsed" : "");
+    const [stage, host] = useStandbyStage(owning, mounted, stageClass);
 
     /* Stash keeps one ScenePage mounted across a move to the next scene
        in the queue, so a hand-over would otherwise outlive the scene it
@@ -275,21 +422,77 @@ export const SceneRoute: React.FC<RouteProps> = (props) => {
 
     const fallback = <Next scene={scene} {...rest} />;
 
-    if (!owning) return fallback;
+    /*
+       Three slots, and they never change shape.
 
+       React reconciles a fragment's children by position, so the slots
+       are fixed and each one is emptied rather than removed. That is
+       what makes the standby tree survive: slot two holds the same
+       element type in the same place in every mode, so a hand-over is a
+       prop change to it and not an unmount. Writing this as an early
+       return for the handed-over case, which is how it read before,
+       changes the tree's top-level type and remounts everything under
+       it, which is the defect.
+
+       The divider is slot three and is deliberately NOT in the standby
+       tree: it is a direct child of Stash's `.row` (`07` gives that row
+       `position: relative` through `:has(> .scene-divider)` and parks the
+       chevron on the seam against it), it holds no third-party
+       injection, and while the panel is handed over Stash renders its
+       own.
+    */
     return (
-        <RefractErrorBoundary fallback={fallback} onTrip={() => setHandedBack(true)}>
-            <SceneView
-                scene={scene}
-                {...rest}
-                onEdit={startEdit}
-                onHandOver={handOver}
-            />
-        </RefractErrorBoundary>
+        <>
+            {owning ? null : fallback}
+            {mounted ? (
+                <div className="refract-sp-host" style={HOST_STYLE} ref={host}>
+                    {stage
+                        ? createPortal(
+                              <RefractErrorBoundary
+                                  /* Only while we are the visible panel.
+                                     A throw on standby must not put a
+                                     second copy of Stash's panel on
+                                     screen beside the one in slot one;
+                                     `onTrip` unmounts this slot
+                                     instead. */
+                                  fallback={owning ? fallback : null}
+                                  onTrip={() => setHandedBack(true)}
+                              >
+                                  <SceneView
+                                      scene={scene}
+                                      {...rest}
+                                      owned={owning}
+                                      onEdit={startEdit}
+                                      onHandOver={handOver}
+                                  />
+                              </RefractErrorBoundary>,
+                              stage
+                          )
+                        : null}
+                </div>
+            ) : null}
+            {owning ? (
+                <div className="scene-divider d-none d-xl-block">
+                    <button
+                        type="button"
+                        className="btn btn-primary"
+                        title={collapsed ? "Show the panel" : "Hide the panel"}
+                        aria-expanded={!collapsed}
+                        onClick={() => setCollapsed(!collapsed)}
+                    >
+                        <Chevron pointsRight={collapsed} />
+                    </button>
+                </div>
+            ) : null}
+        </>
     );
 };
 
 type ViewProps = ScenePageProps & {
+    /* Whether this tree is the panel on screen. False for the length of
+       a hand-over, when it is mounted, out of the document, and standing
+       down from everything global. */
+    owned: boolean;
     onEdit: () => void;
     onHandOver: (why?: HandOverIntent) => void;
 };
@@ -305,6 +508,12 @@ type ViewProps = ScenePageProps & {
    below 1200px through it. The player container is Stash's sibling in
    that grid: renaming our root would leave the player laid out against a
    column that no longer exists.
+
+   The root itself is no longer rendered here. It is the standby stage
+   (see `useStandbyStage` above), an element this bundle owns so that it
+   can leave the document for the length of a hand-over and come back
+   with everything a third-party plugin put inside it. What renders here
+   is what goes IN that root, which is why this returns a fragment.
 */
 const SceneView: React.FC<ViewProps> = (props) => {
     const {
@@ -315,6 +524,7 @@ const SceneView: React.FC<ViewProps> = (props) => {
         onQueueNext,
         onQueuePrevious,
         onQueueRandom,
+        owned,
         onEdit,
         onHandOver,
     } = props;
@@ -324,13 +534,17 @@ const SceneView: React.FC<ViewProps> = (props) => {
 
     const title = useMemo(() => sceneTitle(scene), [scene]);
 
+    /* The title belongs to whichever panel is on screen. On standby it is
+       Stash's, through its own Helmet, so ours is asserted and given up
+       with the hand-over rather than held across it. */
     useEffect(() => {
+        if (!owned) return undefined;
         const was = document.title;
         if (title) document.title = title;
         return () => {
             document.title = was;
         };
-    }, [title]);
+    }, [title, owned]);
 
     /* Marker clicks, verbatim from Stash's page: seek, and if an A-B
        loop is running that does not contain the marker, turn the loop
@@ -387,38 +601,47 @@ const SceneView: React.FC<ViewProps> = (props) => {
        Absent deliberately: none. `.` belongs to SceneLoader, which is
        above this component and untouched.
     */
-    usePageKeybinds({
-        a: () => setActiveTabKey(TAB_DETAILS),
-        q: () => setActiveTabKey(TAB_QUEUE),
-        e: onEdit,
-        k: () => setActiveTabKey(TAB_MARKERS),
-        i: () => setActiveTabKey(TAB_FILE_INFO),
-        h: () => setActiveTabKey(TAB_HISTORY),
-        o: () => ops.incrementO(),
-        "p n": () => onQueueNext(),
-        "p p": () => onQueuePrevious(),
-        "p r": () => onQueueRandom(),
-        ",": () => setCollapsed(!collapsed),
-        "d d": () => ops.openDelete(),
-        "c c": () => ops.generateScreenshot(getPlayerPosition()),
-        "c d": () => ops.generateScreenshot(),
-    });
+    usePageKeybinds(
+        {
+            a: () => setActiveTabKey(TAB_DETAILS),
+            q: () => setActiveTabKey(TAB_QUEUE),
+            e: onEdit,
+            k: () => setActiveTabKey(TAB_MARKERS),
+            i: () => setActiveTabKey(TAB_FILE_INFO),
+            h: () => setActiveTabKey(TAB_HISTORY),
+            o: () => ops.incrementO(),
+            "p n": () => onQueueNext(),
+            "p p": () => onQueuePrevious(),
+            "p r": () => onQueueRandom(),
+            ",": () => setCollapsed(!collapsed),
+            "d d": () => ops.openDelete(),
+            "c c": () => ops.generateScreenshot(getPlayerPosition()),
+            "c d": () => ops.generateScreenshot(),
+        },
+        /* A keybind is global. On standby Stash's own panel is binding
+           these same keys for itself a moment later, so the claim is
+           released on the way over and taken again on the way back. */
+        owned
+    );
 
-    useRatingKeybinds(ops.setRating);
+    useRatingKeybinds(ops.setRating, owned);
 
     return (
         <>
             <SceneDialogs ops={ops} scene={scene} title={title} />
-            <div
-                className={
-                    "scene-tabs refract-sp order-xl-first order-last" +
-                    (collapsed ? " collapsed" : "")
-                }
-            >
-                <div className="refract-sp-marquee">
-                    <Marquee scene={scene} title={title} />
-                    <ControlStrip scene={scene} ops={ops} onHandOver={onHandOver} />
-                </div>
+            {/* The marquee and the strip are what has to survive a
+                hand-over, because the strip is where other plugins put
+                their controls. They stay mounted on standby, out of the
+                document, and come back with everything in them. */}
+            <div className="refract-sp-marquee">
+                <Marquee scene={scene} title={title} />
+                <ControlStrip scene={scene} ops={ops} onHandOver={onHandOver} />
+            </div>
+            {/* Stash's panels. On standby Stash's own page renders its
+                copies of them, so ours stand down: two mounted copies of
+                the same panel would run the same queries and claim the
+                same tab keys. */}
+            {owned ? (
                 <SceneTabs
                     {...props}
                     activeTabKey={activeTabKey}
@@ -427,18 +650,7 @@ const SceneView: React.FC<ViewProps> = (props) => {
                     onClickMarker={onClickMarker}
                     onLoopMarker={onLoopMarker}
                 />
-            </div>
-            <div className="scene-divider d-none d-xl-block">
-                <button
-                    type="button"
-                    className="btn btn-primary"
-                    title={collapsed ? "Show the panel" : "Hide the panel"}
-                    aria-expanded={!collapsed}
-                    onClick={() => setCollapsed(!collapsed)}
-                >
-                    <Chevron pointsRight={collapsed} />
-                </button>
-            </div>
+            ) : null}
         </>
     );
 };

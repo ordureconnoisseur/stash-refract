@@ -82,13 +82,27 @@ when closed, not struck through.
   (measured: the rank badge, the record pill, and both image buttons).
   `pages/src/performer/PerformerRoute.tsx` holds the mechanism
   (`useStandbyStage`) and `PERFORMER_ROUTE_MAP.md` item 1 holds the
-  contract. **The scene, studio, tag and group hand-backs have exactly
-  the same shape and should take the same answer**: each unmounts its
-  header on the way over, each is a surface a plugin can anchor on, and
-  a per-lane patch would give five pages five contracts. Closes when the
-  standby stage is a shared module the five routes call, in the same
+  contract. **The scene panel has now taken the same port**
+  (`pages-scene/src/scene/SceneRoute.tsx`, scene-fixes-3, review round 3
+  finding 1): measured there, Edit or Merge took the rating group from 3
+  children to 1 and the strip from 9 visible controls to 8, and the
+  control that went was the same plugin's favourite heart. One thing had
+  to change and it is worth knowing before the third port: on the scene
+  page the stage cannot be a `display: contents` wrapper, because
+  `07_scene_details.css` and `01_tokens.css` build the whole two-column
+  scene layout out of `.row:has(> :is(.scene-tabs, .image-tabs))` and
+  `display: contents` is transparent to LAYOUT but not to SELECTORS. The
+  stage there IS `.scene-tabs`, inserted as the SIBLING of a
+  `display: contents` marker React renders, so the panel's root stays a
+  direct child of Stash's row. **The studio, tag and group hand-backs
+  still want the same port**: each unmounts its header on the way over,
+  each is a surface a plugin can anchor on, and a per-lane patch would
+  give five pages five contracts. Each needs the same check the scene
+  page needed, which is whether anything selects its root by position.
+  Closes when the standby stage is a shared module the five routes call,
+  with the stage element and its insertion as parameters, in the same
   place as the row above about how a hand-over ends. Raised by the
-  review3-performer reviewer, built on the performer page only.
+  review3-performer reviewer, built on the performer and scene pages.
 - **Two tokens for the foundations**: a `--danger-tint` (the danger glaze
   on the tag and group action rows is still two literals) and an ink
   counterpart to `--scrim-rgb`, which bible 3.2 describes but does not

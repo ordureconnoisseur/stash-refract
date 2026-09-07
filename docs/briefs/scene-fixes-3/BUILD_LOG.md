@@ -1,0 +1,290 @@
+# Owned scene panel: fix round 3
+
+The five findings in `docs/briefs/review3-scene/REVIEW.md` (lane
+`review3-scene`), fixed and measured. Worktree
+`Projects\stash-refract-scenefix3`, branch `scene-fixes-3`, off
+`entity-pages` at `c41508d`.
+
+Everything is in `pages-scene/src` with `pages-scene/dist` rebuilt and
+committed beside it, plus one breakpoint value in
+`css/07_scene_details.css` and one row in
+`docs/briefs/owned-pages/LEDGER.md`. `refract.js` is not touched.
+
+## Environment
+
+| Fact | Value |
+|---|---|
+| Stash | v0.31.1, through the auth proxy on :9998, the real database |
+| Deployed build measured against | `FULL TREE 5ce3b53 entity-pages (overseer, v1.25.0 candidate after fix round 3)`; every file this surface loads compared with `\r` stripped and identical to the tree: `refract.js` `ca92f4134aac`, `css/07_scene_details.css` `2c778dc4d0ee`, `css/14_light.css` `b1b2e2dd0781`, `pages-scene/dist/refract-scene.js` `27a93b50113d`, `pages-scene/dist/refract-scene.css` `663fdd57ff7b` |
+| Probe port | 9254, `PROBE_LANE=scene-fixes-3`, private copies of `probe.js`, `stamped.sh` and `entity/` |
+| Write guard | the shared `pre-guard.js` plus this lane's `pre-guard-wide.js` (merge, `SceneUpdate` with its capital S, scan, generate, destroy, draft, the saved-filter mutations), on every run |
+| Flag seeding | `pre-ownScenePage-on.js` / `-off.js`, pinned through `Storage.prototype`; every run asserts `body.refract-owned-scene` |
+| Scenes | 103836 (24 tags, 2 performers, a description), 32880 (138 tags), 17783 (1 tag, 1 performer), 17189 (sparse), 186179 (7 performers) |
+
+**Two dev plugins**, per the plugin-order note in
+`docs/briefs/owned-pages/LANE_TEMPLATE.md`.
+`refract-scenefix3-dev` sorts after `refract` and so loads FIRST; its
+`pre-onepatch.js` companion drops any LATER registration of `ScenePage`,
+and **every run in this log asserts it dropped exactly one**, which is
+how a run proves it measured this lane's copy and not the theme's.
+`aaa-refract-scenefix3-dev-css` sorts before `refract` and so loads LAST.
+
+The theme's own deploy directory was never written.
+
+### What the lane template got wrong for this page, first
+
+**A CSS dev plugin that ships ONE sheet is not a tie-breaker, it is a
+re-ordering.** The obvious rig ships only the sheet the lane changes.
+Because the plugin loads last, a lone copy of `07_scene_details.css`
+also beats every theme sheet that legitimately loads AFTER 07, and one
+of them is load-bearing here: `12_mobile.css`'s
+`:is(.scene-tabs, .image-tabs) { display: block !important }` is what
+re-shows the panel below 768 against 07's own `display: none` at
+1199.98. With 07 alone in the dev plugin the panel measured **0 x 0 at
+390** and every control in it reported a zero box, which reads exactly
+like a bundle that broke the phone layout.
+
+The fix is to ship the whole TAIL of the theme's CSS list, from the
+sheet you change to the end, in the theme's own order, so the relative
+order inside the tail survives the shift. This lane's `deploy-dev.sh`
+ships 21 sheets and asserts, for every one it does not own, that the
+worktree copy is byte-identical to the copy Stash is serving.
+
+**The shared probe now has the multi-click step both round-3 reviewers
+said it lacked.** `PROBE_ACTIONS` with `clickSel` is a real
+`Input.dispatchMouseEvent` press and release at an element's own centre,
+resolved in the page, so a sequence like kebab, Merge, Cancel is three
+real clicks. Every hand-over proof below is driven that way; nothing in
+R1 uses `element.click()`.
+
+Two things it still cannot do without help:
+
+- **The operations menu's real target is the theme's proxy, not
+  Stash's.** `refract.js` paints `.st-op-menu-overlay` over the open
+  dropdown and forwards the click. Stash's own `.dropdown-item` nodes
+  measure `0, 0, 0, 0` while the overlay is up, so `clickSel` on them
+  reports NOT FOUND. The clickable node is `.st-op-menu-item`.
+- **The menu card can fall outside a short window.** At `390x844` the
+  card lands at y 869 and the Merge item cannot be clicked at all. The
+  merge proofs at 390 run in a `390x1200` window, which is the same
+  taller-window need the round-2 lane recorded for a pixel scan at 807.
+
+---
+
+## R1. The hand-back returns the panel with everything that was in it
+
+### The reproduction, with real clicks
+
+103836, dark, switch on, `PROBE_ACTIONS` driving real pointer presses.
+The reading is the rating group's child count, the favourite heart's box
+and the number of visible focusable controls in the strip.
+
+| | rating group children | favourite heart | visible strip controls |
+|---|---|---|---|
+| 1600, at rest | 3 | `119.8, 206.3, 22, 22` | 9 |
+| 1600, after Edit and back | **1** | **absent** | **8** |
+| 1600, 2.5s later | **1** | **absent** | **8** |
+| 390, at rest | 3 | `23, 389.9, 22, 22` | 9 |
+| 390, after Edit and back | **1** | **absent** | **8** |
+
+Byte for byte the review's own table, so the fault is this build's and
+not the review's rig.
+
+### The mechanism, and why the signal cannot be re-fired
+
+`SceneRoute` returned early when it handed over
+(`if (!owning) return fallback;`), so the whole owned tree including the
+marquee and the strip was unmounted and a fresh one mounted on the way
+back. Advanced Rating appends `#adv-favourite-trigger` inside
+`.scene-toolbar-group` and re-injects only when `stash:location` reports
+a CHANGED `window.location.pathname`, then polls for its anchor a
+bounded number of times. A hand-over changes no path, so the node was
+destroyed and nothing put it back until the user happened to navigate.
+
+Re-dispatching the plugin's signal is not available for the same reason
+the performer lane recorded: `onLocationChange` reads
+`window.location.pathname` itself and acts only when it differs from its
+own module-private `lastPath`. No event this panel can fire looks like a
+route change. The answer is in the page.
+
+### What was built, and the one thing that had to change
+
+The performer page's answer, ported: two flags where there was one.
+`mounted` is whether the panel's tree exists; `owning` is whether it is
+the panel on screen. They differ for exactly the length of a hand-over.
+The route's return became fixed slots in one fragment rather than an
+early return, because React reconciles a fragment's children by position
+and an early return changes the tree's top-level type, which is the
+unmount. The panel renders through `createPortal` into a container the
+route creates once, and a layout effect lifts that container out of the
+document while Stash's form or dialog is up and puts it back after.
+
+`display: none` was measured and rejected on the performer page and the
+reasoning carries: a hidden copy is still a copy, and the plugins on a
+Stash page find each other by asking the document whether their own node
+already exists anywhere in it.
+
+**The one change from the performer page is where the container sits,
+and it is not a preference.** There the stage is a `display: contents`
+wrapper inside a `display: contents` host. Here the panel's root has to
+stay a DIRECT CHILD of Stash's `.row`:
+
+- `07_scene_details.css:34` builds the whole two-column scene layout out
+  of `.main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs))`
+- `07:76`, `07:81` and `07:110` key the collapse reflow and the
+  divider's seam on `:has(> .scene-tabs.collapsed)`
+- `07:162` restacks the panel below 1200 through the same selector
+- `01_tokens.css:370` sets the page's outer padding from
+  `.main.container-fluid:has(> .row > :is(.scene-tabs, .image-tabs))`
+
+`display: contents` makes a wrapper transparent to LAYOUT and not to
+SELECTORS, so a wrapper around `.scene-tabs` leaves every one of those
+matching nothing. So **the stage IS `.scene-tabs`**: an element this
+bundle creates, whose class list (including `collapsed`) is written by a
+layout effect because the element is ours, and which is inserted as the
+SIBLING of a `display: contents` marker React renders at the place the
+panel belongs. Measured, the row's children read
+
+    DIV.scene-tabs refract-sp order-xl-first order-last
+    DIV.refract-sp-host
+    DIV.scene-divider d-none d-xl-block
+    DIV.scene-player-container
+
+with `grid-template-columns: 385px 1155px` and container padding
+`21px 0px 0px`, which is what the page reads with no bundle at all.
+
+Two things travel with that decision. `SceneDialogs` stays inside the
+stage, because every one of the four is a Bootstrap modal that portals
+to `document.body` and renders nothing where it is declared. The
+`.scene-divider` does NOT: it is a direct child of the row by the same
+`:has(> .scene-divider)` rule that makes the row a containing block, it
+holds no third-party injection, and Stash renders its own while the
+panel is away. So it moved up into the route and is drawn only while we
+own the page.
+
+While on standby the tree also stands down from everything global: the
+tab panels unmount, because they are Stash's own panels and Stash is
+rendering its own copies; the page keybinds and the rating keybinds are
+released, because a keybind is global and Stash's panel binds the same
+keys; and the title effect gives the title back.
+
+### The proof
+
+Real clicks throughout. Every run reports `patchDropped: 1`.
+
+**Edit, and back.**
+
+| | rating group children | favourite heart | visible strip controls |
+|---|---|---|---|
+| 1600, at rest | 3 | present | 9 |
+| 1600, after Edit and back | **3** | **present** | **9** |
+| 1600, 2.5s later | **3** | **present** | **9** |
+| 390, at rest | 3 | `23, 389.9, 22, 22` | 9 |
+| 390, after Edit and back | **3** | **present** | **9** |
+
+**A guarded Save.** The title field was dirtied through React's own
+value setter from "Anal Sharing" to "Anal Sharing zzz-scenefix3-probe",
+then Save (`.tab-pane.active .edit-button`, nth 0) took a real click.
+
+| | group | heart | strip | swallowed |
+|---|---|---|---|---|
+| at rest | 3 | 1 | 9 | 1 |
+| in Stash's edit form | 1 | 0 | 8 | 1 |
+| after the guarded Save | **3** | **1** | **9** | **2** |
+
+The swallowed body reads
+`{"operationName":"SceneUpdate","variables":{"input":{"id":"103836",...`.
+
+**Merge, and Cancel.** Three real clicks: `#operation-menu`, then
+`.st-op-menu-item` nth 5 ("Merge..."), then
+`.modal.show button.btn-secondary` nth 1 ("Cancel").
+
+| | group | heart | strip |
+|---|---|---|---|
+| 1600, at rest | 3 | 1 | 9 |
+| 1600, 1.5s after Cancel | **3** | **1** | **9** |
+| 1600, 4.5s after Cancel | **3** | **1** | **9** |
+| 390 (1200-tall window), at rest | 3 | 1 | 9 |
+| 390, 1.5s after Cancel | **3** | **1** | **9** |
+| 390, 4.5s after Cancel | **3** | **1** | **9** |
+
+**The document during a hand-over.** Stash's merge dialog up, the
+shipped build, both widths:
+
+| | 1600 | 390 |
+|---|---|---|
+| nodes in our subtree | **0** | **0** |
+| of those, painted | **0** | **0** |
+| pointer-grid hits in our subtree | **0 of 2,560** | **0 of 768** |
+| `.refract-sp-host` in the document | 1 | 1 |
+| `.modal.show` | 1 | 1 |
+| `body.refract-owned-scene` | absent | absent |
+| `.scene-tabs` | 1 (Stash's) | 1 (Stash's) |
+
+The host is the `display: contents` marker React renders; it has no box,
+paints nothing and takes no grid cell, and the owned subtree it addresses
+has zero nodes in the document. The grid is `document.elementFromPoint`
+on a 25px lattice over the whole viewport.
+
+**During the hand-over Stash's own panel shows eight strip controls, not
+nine, and that is unchanged by this fix.** The heart is inside our
+detached stage for those two seconds and Advanced Rating cannot re-inject
+without a path change. On the base build it read eight too, because the
+node had been destroyed outright. Nothing got worse during; what changed
+is that it comes back after.
+
+**Five round trips.** 103836 at 1600, Edit and back five times, driven
+by real clicks, snapshot after each:
+
+| | trip 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| rating group children | 3 | 3 | 3 | 3 | 3 | 3 |
+| favourite heart | 1 | 1 | 1 | 1 | 1 | 1 |
+| visible strip controls | 9 | 9 | 9 | 9 | 9 | 9 |
+| `.scene-tabs.refract-sp` | 1 | 1 | 1 | 1 | 1 | 1 |
+| `.refract-sp-marquee` | 1 | 1 | 1 | 1 | 1 | 1 |
+| `.refract-sp-host` | 1 | 1 | 1 | 1 | 1 | 1 |
+| tag chips | 21 | 21 | 21 | 21 | 21 | 21 |
+| nodes under `.scene-tabs` | 473 | 471 | 471 | 471 | 471 | 471 |
+| document nodes | 1625 | 1626 | 1626 | 1626 | 1626 | 1626 |
+| `document.body` children | 13 | 13 | 13 | 13 | 13 | 13 |
+| uncaught | 2 | 2 | 2 | 2 | 2 | 2 |
+
+One panel, one marquee, one host, nothing accumulating over five trips,
+and the two uncaught are the pre-existing
+`stashUserscriptLibrary7dJx1qPFork` pair the ledger records.
+
+**The two nodes are Stash's, and they go once.** The drop from 473 to
+471 is entirely inside the Filters tab: `.container.scene-video-filter`
+reads 101 descendants on a cold load and 99 after Stash's own panel has
+rendered its copy of it once. The marquee (104) and the strip (92) are
+identical before and after, and the count is constant from trip 1 on.
+
+### Nothing visible moved
+
+103836, dark, cold loads at every width, with the fix in:
+
+| width | panel | strip | tab strip | chips | credit-row bottom | doc overflow | pane overflow | uncaught |
+|---|---|---|---|---|---|---|---|---|
+| 390 | 0, 229.9, 390, 1167.2 | 2, 333.9, 386, 86 | 2, 433.9, 386, 51.6 | 24 | 1369.0 | 0 | 0 | 2 |
+| 600 | 0, 527.8, 600, 930.1 | 2, 631.8, 596, 86 | 2, 731.8, 596, 51.6 | 24 | 1429.8 | 0 | 0 | 2 |
+| 807 | 20, 676.7, 767, 919.6 | 28.5, 785.2, 750, 86 | 28.5, 885.2, 620, 51.6 | 24 | 1549.8 | 0 | 0 | 2 |
+| 968 | 20, 767.3, 928, 666.4 | 28.5, 875.8, 911, 38 | 28.5, 927.8, 620, 36.4 | 24 | 1387.1 | 0 | 0 | 2 |
+| 1440 | 20, 89.8, 385, 890 | 28.5, 198.3, 358, 38 | 28.5, 250.3, 358, 36.4 | 21 | 946.5 | 0 | 0 | 2 |
+| 1600 | 20, 89.8, 385, 890 | 28.5, 198.3, 358, 38 | 28.5, 250.3, 358, 36.4 | 21 | 946.5 | 0 | 0 | 2 |
+
+Every one of those is the round-3 review's own figure to the tenth.
+
+### The theme's own panel is untouched
+
+Switch off, 1600, after Edit and back with real clicks: no
+`.refract-sp`, no `.refract-sp-host`, no `.refract-sp-stage`, the row's
+children read `.scene-tabs`, `.scene-divider`, `.scene-player-container`,
+`grid-template-columns: 385px 1155px`, strip `28.5, 198.2, 358, 38`, tab
+strip 36.4, zero document and pane overflow, two uncaught. With the
+switch off `mounted` is false and this bundle renders nothing at all.
+
+Shots: `shots/r1-strip-1600-before-handback.png` (the heart gone),
+`shots/r1-strip-1600-after-handback.png` (the heart back),
+`shots/r1-strip-1600-after-rest.png` (the same frame at rest, byte for
+byte the same file size, which is the point).
