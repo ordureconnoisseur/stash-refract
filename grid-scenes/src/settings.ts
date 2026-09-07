@@ -56,10 +56,6 @@ export interface CardConfig {
   hideOCount: boolean
   hideTagCount: boolean
   hideTitle: boolean
-
-  /** the Advanced Rating plugin's card button; this grid draws neither it
-      nor its Favourite heart action */
-  advRating: boolean
 }
 
 export function readCardConfig(): CardConfig {
@@ -99,8 +95,6 @@ export function readCardConfig(): CardConfig {
     hideOCount: bodyHas('refract-sc-hide-ocount'),
     hideTagCount: bodyHas('refract-sc-hide-tagcount'),
     hideTitle: bodyHas('refract-sc-hide-title'),
-
-    advRating: !!document.querySelector('.adv-favourite-card-btn'),
   }
 }
 
@@ -123,11 +117,16 @@ export function unsupportedReason(cfg: CardConfig): string | null {
 
 /* Elements the grid knows about but does not draw. Kept apart from the
    fallback reasons because these are gaps in ONE card rather than a look the
-   canvas would get wrong, and the caller reports them rather than refusing. */
-export function knownGaps(cfg: CardConfig): string[] {
-  const out: string[] = []
-  if (cfg.advRating) out.push("the Advanced Rating plugin's favourite button")
-  return out
+   canvas would get wrong, and the caller reports them rather than refusing.
+
+   THERE ARE NONE TODAY. The list held one entry, the Advanced Rating plugin's
+   favourite button, and that stopped being true when each card got a real
+   host element carrying `scene-card`: the plugin now finds the canvas cards
+   the same way it finds Stash's own and mounts its button on all of them, 45
+   of 45 live cards on a 250-scene page. The function stays because the next
+   gap should be announced the same way rather than found by a reviewer. */
+export function knownGaps(_cfg: CardConfig): string[] {
+  return []
 }
 
 /* A signature of everything the baked textures depend on. When it changes,

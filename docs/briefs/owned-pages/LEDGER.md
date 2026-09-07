@@ -90,17 +90,37 @@ when closed, not struck through.
 - **Gallery and group rating banners on the entity grid** draw without a
   measured treatment because no rated instance of either exists on this
   library; log the subject and read one from a fixture that has them.
-- **Performer and entity grid canvases are the viewport's height**, so
-  tier halos are clipped above the first row the way the scene grid's
-  were (fixed there with a 60px vertical bleed, scenegrid-fixes F4).
-  Mirror the bleed. Raised by the scenegrid-fixes lane.
+- **The performer grid canvas is the viewport's height**, so tier halos
+  are clipped above its first row the way the scene grid's were (fixed
+  there with a 60px vertical bleed, scenegrid-fixes F4). Measured at a
+  1440 by 1000 viewport with all three switches on: performer grid
+  1494 by **1000**, no bleed at either end. Mirror the bleed. Raised by
+  the scenegrid-fixes lane, split and re-measured by scenegrid-fixes-2.
+- **The entity grids carry 80px of vertical bleed where the scene grid
+  carries 120**, measured on the same viewport: entity grids 1526 by
+  **1080** (40px each end), scene grid 1494 by **1120** (60px each end).
+  Whether 40 is enough for the halo the entity cards draw is a
+  measurement nobody has taken; the scene grid's 60 came from reading the
+  32px and 50px rows above the first card. Raised by scenegrid-fixes-2.
+- **The scene grid's duration and count pills lack the DOM's backdrop
+  blur.** DEFERRED, twice over: the fix needs the plate baked against the
+  cover rather than beside it, which is a phase and not a fix. Corroborated
+  rather than re-litigated in review round 2: across 20 cards the drawn
+  pill interior correlates with the cover behind it at 0.88 on the canvas
+  and 0.89 on the DOM, so the transparency is there in both, and the canvas
+  pill's mean sits 4.4 luminance units below the DOM's. Raised by
+  review-scenegrid F12, carried by scenegrid-fixes and scenegrid-fixes-2.
+- **The scene grid snaps its hover fades where the DOM transitions them.**
+  The rating banner and the tier ribbon go to alpha 0 instantly on the
+  canvas (scenegrid-fixes-2 N2) where the DOM eases them over 0.5s and
+  `--dur-move`. Deliberate: every other hover response on the canvas card
+  already snaps (the 2px lift, the warmed rim, the checkbox appearing), and
+  an eased alpha is one more thing lite mode would have to stop. Revisit
+  if the card's hover gets a motion pass. Raised by scenegrid-fixes-2.
 - **Performer grid drops the favourite vignette under reduced motion**
   where `03_cards.css` keeps it static (grid-fixes-2 shows the heart at
   rest instead; the two now say the same thing differently). Decide one
   answer. Raised by the scenegrid-fixes lane.
-- **`docs/briefs/owned-scenegrid/BUILD_LOG.md` says Advanced Rating is
-  not installed here**; it is, and renders on every DOM card. Correct the
-  log's environment section.
 
 ## Inherited from Stash
 
@@ -151,6 +171,14 @@ it rather than being written into someone else's file.
   owned scene switch off and on. Refract's own transport is XHR and is not
   the sender (refract-cards and stashScribe both query `findScene` over
   fetch and are the candidates).
+- **`ScenePlayer-*.js` throws once on a scene-page-then-back round trip**
+  (`Cannot read properties of null (reading 'querySelector')`,
+  `assets/ScenePlayer-2nlSzi3Q.js:25`). It is Stash's own bundle, not
+  Refract's: measured on `/scenes?perPage=250`, a real click into scene 202
+  and `history.back()`, with the WebGL scene grid OFF and with it ON, and
+  both runs end with exactly the same three errors, the other two being the
+  userscript-library pair above. Raised by review2-scenegrid, confirmed by
+  scenegrid-fixes-2.
 - **`stash-tv` writes `ConfigurePlugin` app-state on every page load**; the
   write guard swallows it, which is the "swallowed: 1" every smoke run
   reports.

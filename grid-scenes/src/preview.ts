@@ -45,7 +45,19 @@ import type { CardHandle, CardSubject, GridRenderer } from './renderer'
      bake uses, so there is no Pixi mask and no sprite-scale arithmetic to get
      wrong.
    - Nothing is drawn until a real frame has landed, so a hover can no longer
-     replace the picture with an empty rectangle. */
+     replace the picture with an empty rectangle.
+
+   WHAT IS REUSED BETWEEN HOVERS AND WHAT IS NOT. One video element, one 2D
+   canvas and one texture serve the whole grid: they are card-sized, not
+   card-specific, and rebuilding them per hover would throw away the decoder
+   and the GPU upload path. The SPRITE is card-specific and is not reused: it
+   is created and inserted into the hovered card on that hover's first frame
+   and destroyed when the pointer leaves. Confusing the two is what turned
+   this into a once-per-page-load feature - the draw asked "have I got a
+   texture" where it meant "is a sprite attached to the card under the
+   pointer", so from the second hover on it decoded frames, drew them and
+   uploaded them to a texture no card was showing. Both questions are asked
+   separately now, and `state()` reports both. */
 
 const HOVER_DELAY = 200
 
@@ -89,6 +101,12 @@ export class PreviewLayer {
   /* bumped on every begin(), so a rejection or a frame belonging to an
      abandoned hover is ignored */
   private gen = 0
+  /* The generation whose OWN preview the element has finished loading. The
+     element is reused, so between assigning a new `src` and that resource
+     being selected it still holds the previous hover's decoded frame; drawing
+     then would paint the last card's video onto this one. -1 until this
+     hover's `loadeddata` has fired. */
+  private loadedGen = -1
 
   constructor(r: GridRenderer) {
     this.r = r
@@ -124,18 +142,36 @@ export class PreviewLayer {
       v.playsInline = true
       v.preload = 'none'
       v.disableRemotePlayback = true
+      /* `loadeddata` is the element saying "the resource I was last pointed
+         at is now decodable". It is the only signal that separates this
+         hover's frames from the previous hover's, and the draw refuses to
+         run until it has fired for the current generation. */
+      v.addEventListener('loadeddata', () => {
+        this.loadedGen = this.gen
+      })
       /* Never in the document. The element exists only as a decode source, so
          it costs no layout, no style and no paint. */
       this.video = v
     }
     const v = this.video
-    /* Setting `src` starts the resource selection algorithm on its own. An
-       explicit `load()` here queues a SECOND one, and that second load aborts
-       the play() this line is about to make: "The play() request was
-       interrupted by a new load request", every time, on a video that was in
-       fact playing. */
-    if (v.getAttribute('src') !== src) v.setAttribute('src', src)
     const gen = ++this.gen
+    /* THE SRC IS ASSIGNED BEFORE play(), AND BEFORE ANYTHING IS DRAWN. One
+       element serves every card, so "which video is loaded" is state this
+       layer owns and has to sequence: point the element at THIS card's
+       preview, wait for that resource, then draw. */
+    if (v.getAttribute('src') !== src) {
+      this.loadedGen = -1
+      /* Setting `src` starts the resource selection algorithm on its own. An
+         explicit `load()` here queues a SECOND one, and that second load
+         aborts the play() below: "The play() request was interrupted by a new
+         load request", every time, on a video that was in fact playing. */
+      v.setAttribute('src', src)
+    } else {
+      /* The same card hovered twice running loads nothing, so no
+         `loadeddata` is coming and the frames already decoded are this
+         card's. */
+      this.loadedGen = v.readyState >= 2 ? gen : -1
+    }
     this.playing = true
     const started = v.play()
     if (started && typeof started.catch === 'function') {
@@ -195,6 +231,7 @@ export class PreviewLayer {
     const p = this.pending
     const v = this.video
     if (!p || !v || !this.playing) return
+    if (this.loadedGen !== this.gen) return
     const iw = v.videoWidth
     const ih = v.videoHeight
     if (!iw || !ih) return
@@ -237,6 +274,18 @@ export class PreviewLayer {
 
     if (!this.texture) {
       this.texture = Texture.from(this.canvas)
+    } else {
+      this.texture.source.update()
+    }
+    /* THE TEXTURE OUTLIVES THE HOVER; THE LAYER DOES NOT. `clear()` destroys
+       the layer when the pointer leaves but keeps the texture and its backing
+       canvas, which are the expensive halves and are card-sized rather than
+       card-specific. So "have I got a texture" is not the same question as
+       "is a sprite attached to the card under the pointer", and answering the
+       second with the first is what made the preview a once-per-page-load
+       feature: from the second hover on, frames were decoded, drawn into the
+       canvas and uploaded to a texture that no card was showing. */
+    if (!this.layer) {
       const layer = new Container()
       const sp = new Sprite(this.texture)
       sp.position.set(1, 1)
@@ -244,13 +293,14 @@ export class PreviewLayer {
          texture it holds at that moment. */
       sp.setSize(bw, bh)
       layer.addChild(sp)
-      this.layer = layer
       /* Sits directly above the card's cover and below the plate, which is
          where Stash's own video sits: under the chin, the pills and the
          banner. */
       p.handle.insertPreview(layer)
-    } else {
-      this.texture.source.update()
+      /* A card unmounted between the hover and the first frame refuses the
+         layer and destroys it; holding the reference would leave this layer
+         believing it had one attached for the rest of the session. */
+      this.layer = layer.destroyed ? null : layer
     }
     this.drew = true
     /* Lite mode renders only when something changed, and a new frame is
@@ -313,6 +363,10 @@ export class PreviewLayer {
     vw: number
     /** whether a real frame has been drawn for this hover */
     drawn: boolean
+    /** whether THIS hover's own preview has loaded, not a previous one's */
+    loaded: boolean
+    /** whether a sprite is attached to the card under the pointer */
+    attached: boolean
   } {
     const v = this.video
     return {
@@ -325,11 +379,14 @@ export class PreviewLayer {
       paused: v ? v.paused : true,
       vw: v ? v.videoWidth : 0,
       drawn: this.drew,
+      loaded: this.loadedGen === this.gen,
+      attached: !!this.layer && !this.layer.destroyed,
     }
   }
 
   destroy(): void {
     this.clear()
+    this.loadedGen = -1
     this.dropTexture()
     this.canvas = null
     this.ctx = null

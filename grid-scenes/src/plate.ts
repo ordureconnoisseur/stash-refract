@@ -1,6 +1,6 @@
 import { Texture } from 'pixi.js'
 import type { CardConfig } from './settings'
-import { rgba, type RGB, type Tier } from './tiers'
+import { rgba, type RGB } from './tiers'
 
 /* The scene card's furniture, baked into ONE card-sized texture per scene:
    the chin gradient and its title, the count pills, the duration pill, the
@@ -84,6 +84,13 @@ export const DUR_PILL_H = DUR_LINE + PILL_PAD_Y * 2 + PILL_BORDER * 2
    squircle pill in DECIMAL, auto-detected, no setting. */
 export const BANNER_SIZE = 58.09
 export const BANNER_INSET = 6.3
+/* The banner is baked into its OWN texture rather than into the plate,
+   because the DOM fades it out on card hover (Stash's own
+   `.grid-card:hover .rating-banner { opacity: 0 }`) and a value baked into
+   the plate cannot be faded without rebaking the whole card. The pad is the
+   room its glow needs: the outline's widest shadow is 40 blur units at the
+   star's own scale, which is 16.5 card pixels, and the number's is 32. */
+export const BANNER_PAD = 40
 const BANNER_FONT = 1 /* rem */
 const BANNER_TRACK = -0.01 /* em */
 const BANNER_PAD_T = 5.74
@@ -247,8 +254,16 @@ function clipChars(ctx: CanvasRenderingContext2D, text: string, maxW: number): s
    the DOM reads "Episode #404 - Piss and Puke...", and "Excuse my old rusty
    to..." where the DOM reads "Excuse my old rusty...".
 
-   So: the most whole words that fit, then the ellipsis, drawn inside a clip
-   the width of the DOM's own box. */
+   So: the most whole words that fit, then the ellipsis. And then the
+   ellipsis has to be MEASURED, because Chrome's line box is not what Chrome
+   paints. `-webkit-line-clamp` lays the first line out at word boundaries,
+   and `text-overflow: ellipsis` then trims characters off the END of that
+   line to make room for the ellipsis: on "Excuse my old rusty toilet but pls
+   admire ..." the line box holds "admire" but the paint reads
+   "...pls admi" and an ellipsis. Appending the ellipsis to the whole-word
+   line and trusting `overflow: hidden` to tidy up sends the ellipsis outside
+   the clip, so a clamped title stops saying it is clamped, which is the one
+   thing the ellipsis is for. */
 function ellipsise(ctx: CanvasRenderingContext2D, text: string, maxW: number): string {
   if (ctx.measureText(text).width <= maxW) return text
   const ell = '…'
@@ -265,14 +280,12 @@ function ellipsise(ctx: CanvasRenderingContext2D, text: string, maxW: number): s
     line = candidate
   }
   if (!line) return clipChars(ctx, text, maxW)
-  /* The ellipsis is appended to the whole-word line even when it does not
-     fit, and the CALLER clips. Measured against Chrome's own line box on five
-     overflowing titles: on "Excuse my old rusty toilet but pls admire
-     ..." the engine keeps "admire" and paints the ellipsis into what is left
-     of the box rather than dropping back a word or trimming characters. With
-     that one line the rule matches Chrome on all five; trimming to fit
-     matched four. */
-  return line + ell
+  if (ctx.measureText(line + ell).width <= maxW) return line + ell
+  /* The whole-word line plus an ellipsis does not fit, so characters come off
+     the end of that line until it does. Only off the LINE: the words that
+     Chrome wrapped away are gone either way, and re-measuring against the
+     whole title would let a later word creep back in. */
+  return clipChars(ctx, line, maxW)
 }
 
 /* ── the pieces, each returning what the next one needs ─────────────── */
@@ -576,11 +589,22 @@ function drawStarBanner(
   ctx.restore()
 }
 
+/* The banner in a texture of its own, positioned by the caller at
+   (bannerX - BANNER_PAD, bannerY - BANNER_PAD). It depends only on the value
+   and the two colours, so one texture serves every card that shows the same
+   rating in the same tier colour: a library of 250 scenes needs a handful,
+   where a per-card bake would need one each. */
+export function bakeBanner(value: string, color: RGB, bright: RGB): Texture {
+  const S = BANNER_SIZE + BANNER_PAD * 2
+  const [cv, ctx] = makeCanvas(S, S)
+  drawStarBanner(ctx, value, BANNER_PAD, BANNER_PAD, color, bright)
+  return Texture.from(cv)
+}
+
 /* ── the plate ──────────────────────────────────────────────────────── */
 
 export function bakePlate(
   p: PlateSubject,
-  tier: Tier | null,
   cfg: CardConfig,
   accent: RGB,
   accentBright: RGB,
@@ -588,8 +612,6 @@ export function bakePlate(
   cardW: number,
   cardH: number,
 ): Texture {
-  const color: RGB = tier && cfg.tiers ? tier.color : accent
-  const bright: RGB = tier && cfg.tiers ? tier.bright : accentBright
   const g = plateGeometry(cardW, cardH, cfg)
   const [cv, ctx] = makeCanvas(cardW, cardH)
 
@@ -653,8 +675,10 @@ export function bakePlate(
     ctx.font = '700 ' + titleSize + 'px "Albert Sans", system-ui, sans-serif'
     track(ctx, titleSize * TITLE_TRACK)
     const title = ellipsise(ctx, stripExt(sceneTitle(p)), room)
-    /* The heading is `overflow: hidden`, so an ellipsis that does not quite
-       fit is clipped at the box edge rather than pushed past it. */
+    /* The heading is `overflow: hidden`. The clip is the safety net, not the
+       truncation: `ellipsise` fits the ellipsis inside `room` itself, because
+       a clip can only take the ellipsis away, never shorten the word in front
+       of it. */
     ctx.save()
     ctx.beginPath()
     ctx.rect(x, boxTop - 2, room, lineH + 4)
@@ -716,12 +740,9 @@ export function bakePlate(
 
   ctx.restore()
 
-  /* The banner is drawn OUTSIDE the clip because its glow reaches past the
-     card's rounded corner exactly as the DOM's drop-shadows do. */
-  const r100 = p.rating100 ?? 0
-  if (!cfg.hideRating && r100 > 0) {
-    drawStarBanner(ctx, formatRating(r100, cfg.ratingStars), g.bannerX, g.bannerY, color, bright)
-  }
+  /* The rating banner is NOT on the plate. It is its own sprite, because the
+     card fades it on hover and the plate is a baked picture that cannot be
+     faded in part. See `bakeBanner`. */
 
   return Texture.from(cv)
 }
