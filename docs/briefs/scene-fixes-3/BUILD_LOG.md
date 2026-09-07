@@ -844,3 +844,45 @@ Both dev plugins were removed at the end of the lane.
    disclosure outright: the control reads a 0.00 band on both axes, and
    it reads 0.00 on the branch base in the same window, so it is not this
    round's. It is what keeps 600 at 46 of 47 vertical.
+
+---
+
+## Re-verified against the overseer's mid-lane redeploy
+
+The deploy directory is shared and it changed under this session. The
+lane started against `FULL TREE 5ce3b53 (v1.25.0 candidate after fix
+round 3)`, and at 09:27 the overseer deployed `FULL TREE 067f291
+(v1.25.0 candidate after fix round 4, scene panel lane pending)`, which
+moved `refract.js` (`ca92f4134aac` to `e838a1ef4ecb`),
+`css/08_misc_mid.css`, `css/12_mobile.css` and `css/14_light.css`.
+`css/07_scene_details.css` is unchanged in it, so this lane's one edit to
+07 still applies cleanly on top.
+
+That matters twice. The CSS dev plugin carries the whole tail, so until
+this point it was shadowing the theme's `12_mobile.css` and
+`14_light.css` with this lane's older copies; and `refract.js` is the
+theme's own injectors, the operations-menu overlay and the tier chip,
+none of which this lane can pin.
+
+So the whole headline set was re-run with the dev plugin rebuilt to take
+**the 19 sheets this lane does not own from the LIVE deploy** and only 07
+and `refract-scene.css` from the tree, against the live
+`refract.js e838a1ef4ecb`. Every number reproduces:
+
+| | measured against 5ce3b53 | measured against 067f291 |
+|---|---|---|
+| panel at 390, dark and light | 0, 229.9, 390, 1167.2 | **identical** |
+| panel at 968, dark and light | 20, 767.3, 928, 827.6 | **identical** |
+| panel at 1600, dark and light | 20, 89.8, 385, 890 | **identical** |
+| strip / tab strip at all three | 86/51.6, 38/51.6, 38/36.4 | **identical** |
+| chips, credit bottom, overflow, errors | 24/1369.0/0/0/2, 24/1548.3/0/0/2, 21/946.5/0/0/2 | **identical** |
+| R2 specification line, dark | 4.04, 4.04, 3.99 | **4.04, 4.04, 3.99** |
+| R2 specification line, light | 16.20, 16.20, 15.64 | **16.20, 16.20, 15.64** |
+| R5 count, dark and light | 3.83 and 3.05 | **3.83 and 3.05** |
+| R5 label, dark and light | 3.83 and 3.05 | **3.83 and 3.05** |
+| R3 hit bands at 968 and 390 | 47 of 47 and 45 of 47 | **identical** |
+| R1 five Edit round trips | 3 / 1 / 9, 471 nodes, 2 uncaught | **identical** |
+| R4 accessible name, one tag over | "1 more tag" | **"1 more tag"** |
+
+`patchDropped: 1` on every one of those runs, so each measured this
+lane's copy of `ScenePage` and not the theme's.
