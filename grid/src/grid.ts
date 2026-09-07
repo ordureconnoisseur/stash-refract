@@ -8,6 +8,7 @@ import {
   CHECK_SIZE,
   CHECK_TOP,
   GLOW_PAD,
+  HOVER_SCALE,
   type CardSubject,
 } from './renderer'
 import {
@@ -126,6 +127,10 @@ interface LiveCard {
      onto the heart never empties the set. */
   hover: Set<string>
   index: number
+  /** the card's own centre in the hit layer's coordinates, so a target can
+      be scaled about the same point the drawn card is scaled about */
+  cx: number
+  cy: number
 }
 
 /* Stash prints the disambiguation after the name for exactly one reason:
@@ -415,6 +420,8 @@ export class GridController {
       extra: [],
       hover: new Set<string>(),
       index: i,
+      cx: x + layout.cardW / 2,
+      cy: y + layout.cardH / 2,
     }
 
     /* THE HIT ELEMENTS ARE BUILT BEFORE THE CARD, NOT AFTER IT.
@@ -438,11 +445,11 @@ export class GridController {
     const hoverPart = (el: HTMLElement, name: string): void => {
       el.addEventListener('pointerenter', () => {
         lc.hover.add(name)
-        lc.handle?.setHover(true)
+        this.setCardHover(lc, true)
       })
       el.addEventListener('pointerleave', () => {
         lc.hover.delete(name)
-        if (lc.hover.size === 0) lc.handle?.setHover(false)
+        if (lc.hover.size === 0) this.setCardHover(lc, false)
       })
     }
 
@@ -638,11 +645,11 @@ export class GridController {
       a.textContent = text
       a.addEventListener('pointerenter', () => {
         lc.hover.add('sub-' + h.key)
-        lc.handle.setHover(true)
+        this.setCardHover(lc, true)
       })
       a.addEventListener('pointerleave', () => {
         lc.hover.delete('sub-' + h.key)
-        if (lc.hover.size === 0) lc.handle.setHover(false)
+        if (lc.hover.size === 0) this.setCardHover(lc, false)
       })
       a.addEventListener('click', (e) => {
         if (e.defaultPrevented) return
@@ -666,6 +673,60 @@ export class GridController {
       this.hits.insertBefore(a, at.nextSibling)
       lc.extra.push(a)
     }
+    /* the plate lands a few frames after the card mounts, so a pointer that
+       is already on the card would leave the new anchors untransformed */
+    if (lc.hover.size > 0) this.hoverTargets(lc, true)
+  }
+
+  /* THE HIT LAYER WALKS THE CARD'S HOVER TRANSFORM.
+
+     `.grid-card:hover` is `transform: scale3d(1.04, 1.04, 1.04)` and the
+     canvas card obeys it, but every rect in the hit layer was positioned once
+     at mount and never touched again, so a hovered card grew under targets
+     that stood still. Measured at 1440, a hovered card is 285.84 wide against
+     its 273.19 target, which puts 6.3px of drawn card outside its own anchor
+     on each side and more than that past a pill's; a click on the drawn edge
+     of the Scenes pill fell through to the card.
+
+     One scale about the card's own centre, written as a `transform-origin`
+     in each element's own box, so `HOVER_SCALE` drives the picture and the
+     targets from one place (6.1: two readers of one question). A transform
+     rather than four rewritten position and size properties: it costs no
+     layout, and a rest position that is never recomputed cannot drift from
+     the one the baker used. The hovered card's targets also take a z-index
+     over a resting neighbour's, which is what `03_cards.css` does with
+     `z-index: 1000` on a hovered `.grid-card`; without it a later card's
+     anchors sit over the grown ones purely by document order.
+
+     THE FLOATING TIERS ARE NOT FOLLOWED HERE. Legendary and Perfect bob and
+     scale every frame in `tick`, and a per-frame write to four inline styles
+     per card is the kind of document-wide churn this rebuild exists to
+     remove. Under reduced motion they do not float at all, and at default
+     motion the drift is the same 4 to 12px the theme's own floating card has
+     against its own hit box. Recorded rather than fixed. */
+  private hoverTargets(lc: LiveCard, on: boolean): void {
+    const els: (HTMLElement | null)[] = [lc.hit, lc.fav, lc.check, ...lc.extra]
+    for (const el of els) {
+      if (!el) continue
+      if (on) {
+        const left = parseFloat(el.style.left) || 0
+        const top = parseFloat(el.style.top) || 0
+        el.style.transformOrigin = lc.cx - left + 'px ' + (lc.cy - top) + 'px'
+        el.style.transform = 'scale(' + HOVER_SCALE + ')'
+        el.style.zIndex = '1'
+      } else {
+        el.style.transform = ''
+        el.style.transformOrigin = ''
+        el.style.zIndex = ''
+      }
+    }
+  }
+
+  /* One place that says a card is hovered, so the drawn card and its targets
+     can never disagree about it. */
+  private setCardHover(lc: LiveCard, on: boolean): void {
+    lc.handle?.setHover(on)
+    this.hoverTargets(lc, on)
   }
 
   /* The theme's own mobile rule, read from the layout that already answered
