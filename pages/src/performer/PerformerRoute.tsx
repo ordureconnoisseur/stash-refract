@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ActionBar } from "./ActionBar";
 import { Band } from "./Band";
 import { ExtensionSlot, hasCustomFields } from "./ExtensionSlot";
@@ -68,6 +69,9 @@ export const OWNED_BODY_CLASS = "refract-owned-performer";
    `stash` has no form whose closing says "done", so it ends on the next
    navigation of any kind (a tab click, or a different performer) and
    carries an explicit way back while it is up.
+
+   IN BOTH HANDED-OVER MODES THE BAND STAYS MOUNTED AND HIDDEN, and
+   Stash's page renders beside it. See STANDBY below.
 */
 type Mode = "view" | "edit" | "stash";
 
@@ -127,6 +131,58 @@ function useCapability(): boolean {
     return capable;
 }
 
+/*
+   The container the page renders into, and the switch that puts it in
+   the document or takes it out.
+
+   The container is created once and never re-created, because it is what
+   holds the tree together: React portals into it, so its children are
+   React's and are reconciled normally whether or not it is attached,
+   while the container itself belongs to us and can be moved without
+   breaking the fiber (the rule in CLAUDE.md is about moving nodes React
+   manages; this one it does not).
+
+   `host` is an element React renders in Stash's tree, at the place the
+   page belongs, and it is `display: contents`, so it is the address
+   rather than a box: geometry is identical to rendering the page there
+   directly. A layout effect, not an effect, because the container has to
+   be in place before the browser paints the frame that brings the page
+   back.
+
+   React 17 binds its delegated listeners to a portal container as well
+   as to the root, so clicks inside the page work the same in both
+   states, and the whole point of the container is that in one of them
+   there is nothing to click.
+*/
+function useStandbyStage(
+    attached: boolean,
+    mounted: boolean
+): [HTMLElement | null, React.RefObject<HTMLDivElement>] {
+    const host = useRef<HTMLDivElement>(null);
+    const stage = useRef<HTMLElement | null>(null);
+    if (!stage.current && typeof document !== "undefined") {
+        stage.current = document.createElement("div");
+        stage.current.className = "refract-pr-stage";
+        stage.current.style.display = "contents";
+    }
+
+    useLayoutEffect(() => {
+        const el = stage.current;
+        if (!el) return undefined;
+        if (attached && mounted) {
+            const parent = host.current;
+            if (parent && el.parentNode !== parent) parent.appendChild(el);
+        } else if (el.parentNode) {
+            el.parentNode.removeChild(el);
+        }
+        return () => {
+            if (el.parentNode) el.parentNode.removeChild(el);
+        };
+    }, [attached, mounted]);
+
+    return [stage.current, host];
+}
+
 export const PerformerRoute: React.FC<RouteProps> = (props) => {
     const { performer, tabKey, next: Next } = props;
     const [mode, setMode] = useState<Mode>("view");
@@ -136,7 +192,67 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
        next navigation with no reload. */
     const enabled = ownPerformerPageEnabled();
     const capable = useCapability();
-    const owning = enabled && capable && !handedBack && mode === "view";
+    /*
+       STANDBY: two flags, not one.
+
+       `mounted` is whether this page's tree exists at all. `owning` is
+       whether it is the page the user is looking at. They differ for
+       exactly as long as a hand-over lasts, and that gap is the fix for
+       a real defect rather than a nicety.
+
+       Measured on the user's Stash: Edit then Cancel took the band from
+       629 nodes to 623 and the six that went were Advanced Rating's
+       injected button and its spans. That plugin appends its trigger
+       inside `.quality-group` with insertAdjacentElement and re-injects
+       only when `stash:location` reports a CHANGED pathname
+       (performer-rating-ui.js, onLocationChange). A hand-over changes no
+       path, so unmounting the band destroyed the node and nothing ever
+       put it back: the control stayed missing until the user happened to
+       navigate. Stash's own page keeps its header mounted through the
+       same round trip and keeps the button, so this was a regression the
+       owned page introduced.
+
+       The route map's item 1 is the promise being kept here: the rating
+       group holds one static React child and third parties may append
+       siblings inside it, which Refract will never reconcile past. An
+       unmount reconciles past everything, so the promise cannot survive
+       one. Re-firing a signal at the plugin was the alternative and it is
+       worse: it makes Refract responsible for one plugin's private
+       protocol (P4), and it would have to be re-argued for every plugin
+       that ever anchors here.
+
+       So the band stays MOUNTED and leaves the DOCUMENT. It renders
+       through a portal into a container this component owns, and the
+       container is lifted out of the page for the length of the
+       hand-over. React's tree, its state, its effects and every node a
+       plugin appended are all untouched; nothing of ours is reachable
+       from `document` while Stash's page is up.
+
+       `display: none` was built first and measured, and it is not
+       enough. A hidden copy is still a copy, and the plugins that inject
+       here find each other by asking the document a question:
+
+       - Ascension's rank badge and performerSource's two image buttons
+         both stop when their own node already exists somewhere in the
+         document, so with the band merely hidden they stayed in it and
+         Stash's edit header lost "Rank #98 of 492", the record pill and
+         both buttons for the length of the hand-over.
+       - performerSource also takes the first `.details-edit` it can
+         find, and the band's extension host carries that class.
+
+       Trading a control lost after the hand-over for three controls lost
+       during it is not a fix. Out of the document, every one of those
+       questions gets the answer it got before this page existed, so the
+       plugins re-home onto Stash's page exactly as they always did, and
+       the band brings its own copies back with it.
+
+       The standby tree also stands down from anything global while it is
+       away: its tabs unmount (they are Stash's own panels and Stash is
+       rendering its own copies), and its keybinds are released.
+    */
+    const mounted = enabled && capable && !handedBack;
+    const owning = mounted && mode === "view";
+    const [stage, host] = useStandbyStage(owning, mounted);
 
     useEffect(() => {
         if (!owning) return undefined;
@@ -202,54 +318,88 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
 
     const fallback = <Next performer={performer} tabKey={tabKey} />;
 
-    if (!owning) {
-        /* Handed over on purpose, and still able to come back. The
-           control is a text control, not a peer of Stash's own action
-           row: it reveals a view, it does not act (6.5). */
-        if (mode === "stash" && enabled && capable && !handedBack) {
-            return (
-                <>
-                    <div className="refract-pr-return">
-                        <button
-                            type="button"
-                            className="refract-pr-more"
-                            onClick={takeBack}
-                        >
-                            Back to Refract&rsquo;s page
-                        </button>
-                    </div>
-                    {fallback}
-                </>
-            );
-        }
-        return fallback;
-    }
+    /*
+       Three slots, and they never change shape.
 
+       React reconciles a fragment's children by position, so the slots
+       are fixed and each one is emptied rather than removed. That is
+       what makes the standby tree survive: slot three holds the same
+       element type in the same place in every mode, so a hand-over is a
+       prop change to it and not an unmount. Writing this as an early
+       return for the handed-over case, which is how it read before,
+       changes the tree's top-level type and remounts everything under
+       it, which is the defect.
+
+       Slot three is the page itself, always a portal into the stage, so
+       a hand-over is a prop change and an element moving out of the
+       document rather than an unmount of anything.
+    */
     return (
-        <RefractErrorBoundary fallback={fallback} onTrip={() => setHandedBack(true)}>
-            <PerformerView
-                performer={performer}
-                tabKey={tabKey}
-                onEdit={startEdit}
-                onHandOver={handOver}
-            />
-        </RefractErrorBoundary>
+        <>
+            {/* Handed over on purpose, and still able to come back. The
+                control is a text control, not a peer of Stash's own
+                action row: it reveals a view, it does not act (6.5). */}
+            {mounted && mode === "stash" ? (
+                <div className="refract-pr-return">
+                    <button type="button" className="refract-pr-more" onClick={takeBack}>
+                        Back to Refract&rsquo;s page
+                    </button>
+                </div>
+            ) : null}
+            {owning ? null : fallback}
+            {mounted ? (
+                <div className="refract-pr-host" style={HOST_STYLE} ref={host}>
+                    {stage
+                        ? createPortal(
+                              <RefractErrorBoundary
+                                  /* Only while we are the visible page.
+                                     A throw on standby must not put a
+                                     second copy of Stash's page on
+                                     screen beside the one in slot two;
+                                     `onTrip` unmounts this slot
+                                     instead. */
+                                  fallback={owning ? fallback : null}
+                                  onTrip={() => setHandedBack(true)}
+                              >
+                                  <PerformerView
+                                      performer={performer}
+                                      tabKey={tabKey}
+                                      owned={owning}
+                                      onEdit={startEdit}
+                                      onHandOver={handOver}
+                                  />
+                              </RefractErrorBoundary>,
+                              stage
+                          )
+                        : null}
+                </div>
+            ) : null}
+        </>
     );
 };
+
+/* Not a box, an address. One object each, so the identity never changes
+   and React never rewrites the attribute. */
+const HOST_STYLE: React.CSSProperties = { display: "contents" };
+const STANDBY_STYLE: React.CSSProperties = { display: "none" };
 
 /* The id is kept: advanced-rating's urlPattern, Ascension's button gate
    and the theme's own #performer-page-scoped rules all key on the route
    and this id, not on Stash's inner class names. */
 const PerformerView: React.FC<
-    PerformerPageProps & { onEdit: () => void; onHandOver: () => void }
-> = ({ performer, tabKey, onEdit, onHandOver }) => {
+    PerformerPageProps & { owned: boolean; onEdit: () => void; onHandOver: () => void }
+> = ({ performer, tabKey, owned, onEdit, onHandOver }) => {
+    /* The title belongs to whichever page is on screen. On standby it is
+       Stash's, through its own Helmet, so ours is asserted and given up
+       with the hand-over rather than held across it. */
     useEffect(() => {
+        if (!owned) return undefined;
         const was = document.title;
         document.title = performer.name;
         return () => {
             document.title = was;
         };
-    }, [performer.name]);
+    }, [performer.name, owned]);
 
     const tags = performer.tags || [];
     /* Advanced Rating's criteria are tags, and they are scores. They
@@ -276,12 +426,22 @@ const PerformerView: React.FC<
         !(performer.alias_list || []).filter(Boolean).length;
 
     return (
-        <div id="performer-page" className="refract-pr">
+        <div
+            /* Both of these are belt and braces. On standby the whole
+               tree is out of the document, so nothing can see this id
+               and nothing can paint; they hold the same line a second
+               time in case a future React defers the layout effect that
+               lifts the stage out. */
+            id={owned ? "performer-page" : undefined}
+            className="refract-pr"
+            style={owned ? undefined : STANDBY_STYLE}
+        >
             <Band
                 performer={performer}
+                owned={owned}
                 sparse={sparse}
                 standing={<StandingRow performer={performer} />}
-                quality={<QualityGroup performer={performer} />}
+                quality={<QualityGroup performer={performer} active={owned} />}
                 actions={
                     <ActionBar
                         performer={performer}
@@ -301,7 +461,12 @@ const PerformerView: React.FC<
                     </p>
                 ) : null}
             </Band>
-            <PerformerTabs performer={performer} tabKey={tabKey} />
+            {/* Stash's panels. On standby Stash's own page is rendering
+                its copies of them, so ours stand down: two mounted
+                copies of the same list would run the same queries and
+                claim the same tab keys. The band above is what has to
+                survive the round trip, and it does. */}
+            {owned ? <PerformerTabs performer={performer} tabKey={tabKey} /> : null}
         </div>
     );
 };

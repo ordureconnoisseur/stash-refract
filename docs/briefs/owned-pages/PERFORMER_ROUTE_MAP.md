@@ -322,6 +322,26 @@ Nothing here forecloses it.
    append siblings inside it (advanced-rating's trigger, Ascension's badge);
    Refract will never reconcile past them. This is the rule that killed the
    header on save (`refract.js:9694-9704`), written down as an invariant.
+   **A hand-over does not break it.** Edit and the More actions door used to
+   unmount the whole band, which destroys every appended sibling; Advanced
+   Rating re-injects only when `stash:location` reports a CHANGED pathname
+   and a hand-over changes none, so its button stayed missing until the user
+   navigated (629 nodes to 623, measured on 265, review round 3 finding 1).
+   The band now stays mounted for the length of a hand-over and leaves the
+   DOCUMENT instead: it renders through a portal into a container the route
+   owns, and that container is lifted out of the page while Stash's is up.
+   React's tree, its state and every injected node survive; nothing of ours
+   answers a `document` query while we are handed over. Merely hiding the
+   band with `display: none` was built first and is NOT sufficient, and the
+   reason is a second contract worth knowing: **plugins here dedupe by
+   asking the document whether their own node already exists** (Ascension's
+   `#hon-battle-rank-badge`, performerSource's `#psrc-wrap`), and
+   performerSource additionally takes the first `.details-edit` it finds,
+   which is item 9's host. A hidden copy answers all three questions wrong
+   and Stash's own header loses those controls for the length of the
+   hand-over. Out of the document, every question gets its pre-Refract
+   answer. The scene, studio, tag and group pages hand over the same way and
+   should take the same answer.
 2. **Stash's `CustomFields` is rendered, unmodified, with
    `values = performer.custom_fields`**, so `.custom-fields`, `.collapse`,
    `.custom-field-<key>` and `.TruncatedText` exist for `ascen-stats.js`. It is

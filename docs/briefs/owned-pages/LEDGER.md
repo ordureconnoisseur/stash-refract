@@ -50,6 +50,34 @@ when closed, not struck through.
   the same file is the shape that asks for a shared module, and the
   fourth copy is the moment to write it. Raised by the review2-performer
   reviewer.
+- **A hand-back has to give a plugin its nodes back, and four pages have
+  not been taught how.** Measured on the performer page (review round 3
+  finding 1, built by performer-fixes-3): unmounting the band on Edit or
+  on the More actions door destroys everything a plugin appended to it,
+  and Advanced Rating re-injects only on a CHANGED `stash:location`
+  pathname, which a hand-over is not. Its button went 629 nodes to 623
+  and stayed gone until the next navigation. Re-dispatching the signal
+  does not reach it: the plugin reads `window.location.pathname` itself
+  and compares it with its own `lastPath`, so no event this page can
+  fire looks like a route change. The cure is in the page: the band
+  stays MOUNTED for the length of the hand-over and leaves the DOCUMENT
+  through a portal whose container the route lifts out, so React's tree
+  and every injected node survive while nothing of ours answers a
+  `document` query. `display: none` is not enough and the reason
+  generalises: Ascension and performerSource both dedupe on whether
+  their own node exists anywhere in the document, and performerSource
+  takes the first `.details-edit` it finds, so a hidden copy costs
+  Stash's own header three controls for the length of the hand-over
+  (measured: the rank badge, the record pill, and both image buttons).
+  `pages/src/performer/PerformerRoute.tsx` holds the mechanism
+  (`useStandbyStage`) and `PERFORMER_ROUTE_MAP.md` item 1 holds the
+  contract. **The scene, studio, tag and group hand-backs have exactly
+  the same shape and should take the same answer**: each unmounts its
+  header on the way over, each is a surface a plugin can anchor on, and
+  a per-lane patch would give five pages five contracts. Closes when the
+  standby stage is a shared module the five routes call, in the same
+  place as the row above about how a hand-over ends. Raised by the
+  review3-performer reviewer, built on the performer page only.
 - **Two tokens for the foundations**: a `--danger-tint` (the danger glaze
   on the tag and group action rows is still two literals) and an ink
   counterpart to `--scrim-rgb`, which bible 3.2 describes but does not

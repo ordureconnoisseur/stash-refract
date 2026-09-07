@@ -1,7 +1,7 @@
 (function() {
   "use strict";
-  const host = window;
-  const React = host.PluginApi && host.PluginApi.React;
+  const host$1 = window;
+  const React = host$1.PluginApi && host$1.PluginApi.React;
   if (!React) {
     throw new Error("refract-pages: PluginApi.React is not available");
   }
@@ -23,6 +23,14 @@
   R.useReducer;
   R.isValidElement;
   R.Children;
+  const host = window;
+  const ReactDOM = host.PluginApi && host.PluginApi.ReactDOM;
+  if (!ReactDOM) {
+    throw new Error("refract-pages: PluginApi.ReactDOM is not available");
+  }
+  const D = ReactDOM;
+  const createPortal = D.createPortal;
+  D.flushSync;
   function pluginApi() {
     return window.PluginApi;
   }
@@ -294,10 +302,10 @@
     if (/[?&]default=true(&|$)/i.test(p)) return null;
     return p;
   }
-  function useTruncationTitle(ref, name) {
+  function useTruncationTitle(ref, name, owned) {
     useEffect(() => {
       const el = ref.current;
-      if (!el) return void 0;
+      if (!el || !owned) return void 0;
       const sync = () => {
         if (el.scrollWidth > el.clientWidth + 1) {
           el.setAttribute("title", name);
@@ -308,14 +316,14 @@
       sync();
       window.addEventListener("resize", sync);
       return () => window.removeEventListener("resize", sync);
-    }, [ref, name]);
+    }, [ref, name, owned]);
   }
-  const Band = ({ performer, actions, standing, quality, sparse, children }) => {
+  const Band = ({ performer, actions, standing, quality, owned = true, sparse, children }) => {
     const ExternalLinkButtons = stashComponent("ExternalLinkButtons");
     const shot = portraitPath(performer.image_path);
     const aliases = (performer.alias_list || []).filter(Boolean);
     const nameRef = useRef(null);
-    useTruncationTitle(nameRef, performer.name);
+    useTruncationTitle(nameRef, performer.name, owned);
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-band" + (sparse ? " is-sparse" : "") }, /* @__PURE__ */ R.createElement(
       "div",
       {
@@ -877,7 +885,10 @@
     if (!cells.length) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-standing" }, cells.map((c) => /* @__PURE__ */ R.createElement("div", { className: "refract-pr-standing-cell", key: c.label }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-standing-label" }, c.label), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-standing-value" }, c.value, c.tail ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-standing-tail" }, " ", c.tail) : null))));
   };
-  const QualityGroup = ({ performer }) => {
+  const QualityGroup = ({
+    performer,
+    active = true
+  }) => {
     const RatingSystem = stashComponent("RatingSystem");
     const [updatePerformer] = usePerformerUpdate();
     const setRating = useCallback(
@@ -889,7 +900,7 @@
       },
       [performer.id, updatePerformer]
     );
-    useRatingKeybinds(setRating);
+    useRatingKeybinds(setRating, active);
     if (!RatingSystem) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "quality-group" }, /* @__PURE__ */ R.createElement(
       RatingSystem,
@@ -1018,13 +1029,38 @@
     }, [capable]);
     return capable;
   }
+  function useStandbyStage(attached, mounted) {
+    const host2 = useRef(null);
+    const stage = useRef(null);
+    if (!stage.current && typeof document !== "undefined") {
+      stage.current = document.createElement("div");
+      stage.current.className = "refract-pr-stage";
+      stage.current.style.display = "contents";
+    }
+    useLayoutEffect(() => {
+      const el = stage.current;
+      if (!el) return void 0;
+      if (attached && mounted) {
+        const parent = host2.current;
+        if (parent && el.parentNode !== parent) parent.appendChild(el);
+      } else if (el.parentNode) {
+        el.parentNode.removeChild(el);
+      }
+      return () => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      };
+    }, [attached, mounted]);
+    return [stage.current, host2];
+  }
   const PerformerRoute = (props) => {
     const { performer, tabKey, next: Next } = props;
     const [mode, setMode] = useState("view");
     const [handedBack, setHandedBack] = useState(false);
     const enabled = ownPerformerPageEnabled();
     const capable = useCapability();
-    const owning = enabled && capable && !handedBack && mode === "view";
+    const mounted = enabled && capable && !handedBack;
+    const owning = mounted && mode === "view";
+    const [stage, host2] = useStandbyStage(owning, mounted);
     useEffect(() => {
       if (!owning) return void 0;
       announceOnce("owns /performers/" + performer.id);
@@ -1055,64 +1091,74 @@
     }, [updatePerformer, performer.id, performer.favorite]);
     usePageKeybinds({ e: startEdit, f: toggleFavourite }, owning);
     const fallback = /* @__PURE__ */ R.createElement(Next, { performer, tabKey });
-    if (!owning) {
-      if (mode === "stash" && enabled && capable && !handedBack) {
-        return /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("div", { className: "refract-pr-return" }, /* @__PURE__ */ R.createElement(
-          "button",
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, mounted && mode === "stash" ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-return" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "refract-pr-more", onClick: takeBack }, "Back to Refract’s page")) : null, owning ? null : fallback, mounted ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-host", style: HOST_STYLE, ref: host2 }, stage ? createPortal(
+      /* @__PURE__ */ R.createElement(
+        RefractErrorBoundary,
+        {
+          fallback: owning ? fallback : null,
+          onTrip: () => setHandedBack(true)
+        },
+        /* @__PURE__ */ R.createElement(
+          PerformerView,
           {
-            type: "button",
-            className: "refract-pr-more",
-            onClick: takeBack
-          },
-          "Back to Refract’s page"
-        )), fallback);
-      }
-      return fallback;
-    }
-    return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(
-      PerformerView,
-      {
-        performer,
-        tabKey,
-        onEdit: startEdit,
-        onHandOver: handOver
-      }
-    ));
+            performer,
+            tabKey,
+            owned: owning,
+            onEdit: startEdit,
+            onHandOver: handOver
+          }
+        )
+      ),
+      stage
+    ) : null) : null);
   };
-  const PerformerView = ({ performer, tabKey, onEdit, onHandOver }) => {
+  const HOST_STYLE = { display: "contents" };
+  const STANDBY_STYLE = { display: "none" };
+  const PerformerView = ({ performer, tabKey, owned, onEdit, onHandOver }) => {
     useEffect(() => {
+      if (!owned) return void 0;
       const was = document.title;
       document.title = performer.name;
       return () => {
         document.title = was;
       };
-    }, [performer.name]);
+    }, [performer.name, owned]);
     const tags = performer.tags || [];
     const { scored, plain: plain2 } = splitTags(tags);
     const extension = hasCustomFields(performer.custom_fields) ? /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: performer.custom_fields }) : null;
     const sparse = !portraitPath(performer.image_path) && !buildTiles(performer).length && !extension && !tags.length && !(performer.details || "").trim() && !(performer.alias_list || []).filter(Boolean).length;
-    return /* @__PURE__ */ R.createElement("div", { id: "performer-page", className: "refract-pr" }, /* @__PURE__ */ R.createElement(
-      Band,
+    return /* @__PURE__ */ R.createElement(
+      "div",
       {
-        performer,
-        sparse,
-        standing: /* @__PURE__ */ R.createElement(StandingRow, { performer }),
-        quality: /* @__PURE__ */ R.createElement(QualityGroup, { performer }),
-        actions: /* @__PURE__ */ R.createElement(
-          ActionBar,
-          {
-            performer,
-            onEdit,
-            onHandOver
-          }
-        )
+        id: owned ? "performer-page" : void 0,
+        className: "refract-pr",
+        style: owned ? void 0 : STANDBY_STYLE
       },
-      /* @__PURE__ */ R.createElement(ReadoutGrid, { performer, extension }),
-      /* @__PURE__ */ R.createElement(CriterionMeters, { scores: scored }),
-      /* @__PURE__ */ R.createElement(DetailsRow, { details: performer.details }),
-      /* @__PURE__ */ R.createElement(TagRow, { tags: plain2 }),
-      sparse ? /* @__PURE__ */ R.createElement("p", { className: "refract-pr-blank" }, "No details recorded yet. Edit adds them, and Auto tag looks for scenes that match this name.") : null
-    ), /* @__PURE__ */ R.createElement(PerformerTabs, { performer, tabKey }));
+      /* @__PURE__ */ R.createElement(
+        Band,
+        {
+          performer,
+          owned,
+          sparse,
+          standing: /* @__PURE__ */ R.createElement(StandingRow, { performer }),
+          quality: /* @__PURE__ */ R.createElement(QualityGroup, { performer, active: owned }),
+          actions: /* @__PURE__ */ R.createElement(
+            ActionBar,
+            {
+              performer,
+              onEdit,
+              onHandOver
+            }
+          )
+        },
+        /* @__PURE__ */ R.createElement(ReadoutGrid, { performer, extension }),
+        /* @__PURE__ */ R.createElement(CriterionMeters, { scores: scored }),
+        /* @__PURE__ */ R.createElement(DetailsRow, { details: performer.details }),
+        /* @__PURE__ */ R.createElement(TagRow, { tags: plain2 }),
+        sparse ? /* @__PURE__ */ R.createElement("p", { className: "refract-pr-blank" }, "No details recorded yet. Edit adds them, and Auto tag looks for scenes that match this name.") : null
+      ),
+      owned ? /* @__PURE__ */ R.createElement(PerformerTabs, { performer, tabKey }) : null
+    );
   };
   function register() {
     const api = pluginApi();
