@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { stashComponent, warnOnce } from "../plugin-api";
+import { formattedMessage, stashComponent, warnOnce } from "../plugin-api";
+import { useCancelFocus } from "../confirmFocus";
 import {
     canDestroyPerformer,
     stashService,
@@ -34,12 +35,62 @@ import type { PerformerData } from "./types";
    row itself and takes the row's gap, its button recipe and its ground
    rather than a private box of its own. Empty, it occupies nothing.
 */
+/*
+   Auto tag rewrites metadata from file paths, cannot be undone, and can
+   match the wrong thing. Stash therefore confirms it first and labels
+   the button with an ellipsis to say so (`AutoTagConfirmDialog`, shown
+   unless the user has ticked "don't show again", which this instance
+   has not). This page fired the mutation straight off the click and
+   dropped the ellipsis, so the label was honest about a dialog that did
+   not exist and the safeguard was gone. Both are back: Stash's own
+   three lines of warning, through Stash's own AlertModal, under Stash's
+   own label. The owned studio and tag pages have carried this block
+   since they shipped and this is a copy of theirs, so the three pages
+   say one thing.
+*/
+const AUTO_TAG_MESSAGE_IDS = [
+    "config.tasks.auto_tag_based_on_filenames",
+    "config.tasks.auto_tag_confirm",
+    "config.tasks.auto_tag_warning",
+];
+
+/* The same three lines in English, for a Stash that does not publish
+   react-intl. Stash's own wording, so the two paths say one thing. */
+const AUTO_TAG_FALLBACK = [
+    "Auto tag content based on file paths.",
+    "This will attempt to match your content against existing metadata.",
+    "This process cannot be undone and may produce incorrect matches.",
+];
+
+const AutoTagWarning: React.FC = () => {
+    const FormattedMessage = formattedMessage();
+    if (!FormattedMessage) {
+        return (
+            <>
+                {AUTO_TAG_FALLBACK.map((line) => (
+                    <p key={line}>{line}</p>
+                ))}
+            </>
+        );
+    }
+    return (
+        <>
+            {AUTO_TAG_MESSAGE_IDS.map((id) => (
+                <p key={id}>
+                    <FormattedMessage id={id} />
+                </p>
+            ))}
+        </>
+    );
+};
+
 export const ActionBar: React.FC<{
     performer: PerformerData;
     onEdit: () => void;
     onHandOver: () => void;
 }> = ({ performer, onEdit, onHandOver }) => {
     const [confirming, setConfirming] = useState(false);
+    const [confirmingAutoTag, setConfirmingAutoTag] = useState(false);
     const [busy, setBusy] = useState(false);
     const svc = stashService();
     const AlertModal = stashComponent<{
@@ -52,6 +103,7 @@ export const ActionBar: React.FC<{
     }>("AlertModal");
 
     const autoTag = useCallback(() => {
+        setConfirmingAutoTag(false);
         const fn = svc.mutateMetadataAutoTag;
         if (!fn) return;
         setBusy(true);
@@ -68,25 +120,34 @@ export const ActionBar: React.FC<{
        Stash's AlertModal renders `<Modal show={show}>` with no `onHide`,
        so react-bootstrap has nothing to call and its own keyboard
        handling cannot fire: measured, the dialog stayed open and only
-       Cancel closed it, while Stash's own performer delete dialog
-       (a different component, which does hook onHide) closes. Escape is
+       Cancel closed it. Stash's own performer delete dialog is built the
+       same way and does not close either, measured with the switch off
+       on 257, so this is the owned page doing something Stash does not
+       rather than restoring something it lost. Escape is
        the standard way out of a destructive confirmation (6.14, and
        10.3's "nothing Stash could do before has become impossible"), so
        the page binds it for as long as the dialog is up and unbinds it
        the moment the dialog goes. Capture, because the modal is what has
        focus and the listener has to see the key before anything inside
        it can swallow it. */
+    const anyConfirm = confirming || confirmingAutoTag;
     useEffect(() => {
-        if (!confirming) return undefined;
+        if (!anyConfirm) return undefined;
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== "Escape" && e.key !== "Esc") return;
             e.preventDefault();
             e.stopPropagation();
             setConfirming(false);
+            setConfirmingAutoTag(false);
         };
         document.addEventListener("keydown", onKey, true);
         return () => document.removeEventListener("keydown", onKey, true);
-    }, [confirming]);
+    }, [anyConfirm]);
+
+    /* Whichever confirmation is up, Cancel is what the keyboard is
+       holding when it opens. See confirmFocus.ts for what was measured
+       and why the footer could not simply be reordered. */
+    useCancelFocus(anyConfirm);
 
     const confirmDelete = useCallback(() => {
         setConfirming(false);
@@ -107,15 +168,20 @@ export const ActionBar: React.FC<{
             <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={autoTag}
-                disabled={busy || !svc.mutateMetadataAutoTag || !!performer.ignore_auto_tag}
+                onClick={() => setConfirmingAutoTag(true)}
+                disabled={
+                    busy ||
+                    !svc.mutateMetadataAutoTag ||
+                    !!performer.ignore_auto_tag ||
+                    !AlertModal
+                }
                 title={
                     performer.ignore_auto_tag
                         ? "Auto tagging is switched off for this performer"
                         : undefined
                 }
             >
-                Auto tag
+                Auto tag&#8230;
             </button>
             {/* Merge, Submit draft and Set image are Stash's, they live in
                 its own action row, and P6 says nothing may become
@@ -148,6 +214,15 @@ export const ActionBar: React.FC<{
                     confirmButtonText="Delete"
                     onConfirm={confirmDelete}
                     onCancel={() => setConfirming(false)}
+                />
+            ) : null}
+            {AlertModal ? (
+                <AlertModal
+                    show={confirmingAutoTag}
+                    text={<AutoTagWarning />}
+                    confirmVariant="danger"
+                    onConfirm={autoTag}
+                    onCancel={() => setConfirmingAutoTag(false)}
                 />
             ) : null}
         </div>

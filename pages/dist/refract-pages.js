@@ -46,6 +46,12 @@
     }
     return true;
   }
+  function formattedMessage() {
+    const api = pluginApi();
+    const intl = api && api.libraries && api.libraries.Intl;
+    const fm = intl && intl.FormattedMessage;
+    return typeof fm === "function" ? fm : void 0;
+  }
   function mousetrap() {
     const api = pluginApi();
     return api && api.libraries && api.libraries.Mousetrap || void 0;
@@ -66,6 +72,34 @@
       console.warn("[refract-pages] " + what, err);
     } catch (e) {
     }
+  }
+  const TRIES = 30;
+  const EVERY = 50;
+  function useCancelFocus(open) {
+    useEffect(() => {
+      if (!open) return void 0;
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        if (tries > TRIES) {
+          window.clearInterval(t);
+          return;
+        }
+        try {
+          const modals = document.querySelectorAll(".modal.show");
+          const modal = modals[modals.length - 1];
+          if (!modal) return;
+          const buttons = modal.querySelectorAll(".modal-footer button");
+          const cancel = buttons[buttons.length - 1];
+          if (!cancel) return;
+          cancel.focus();
+          if (document.activeElement === cancel) window.clearInterval(t);
+        } catch (e) {
+          window.clearInterval(t);
+        }
+      }, EVERY);
+      return () => window.clearInterval(t);
+    }, [open]);
   }
   function stashService() {
     const api = pluginApi();
@@ -112,12 +146,31 @@
     const ui = data && data.configuration && data.configuration.ui;
     return ui && ui.ratingSystemOptions || {};
   }
+  const AUTO_TAG_MESSAGE_IDS = [
+    "config.tasks.auto_tag_based_on_filenames",
+    "config.tasks.auto_tag_confirm",
+    "config.tasks.auto_tag_warning"
+  ];
+  const AUTO_TAG_FALLBACK = [
+    "Auto tag content based on file paths.",
+    "This will attempt to match your content against existing metadata.",
+    "This process cannot be undone and may produce incorrect matches."
+  ];
+  const AutoTagWarning = () => {
+    const FormattedMessage = formattedMessage();
+    if (!FormattedMessage) {
+      return /* @__PURE__ */ R.createElement(R.Fragment, null, AUTO_TAG_FALLBACK.map((line) => /* @__PURE__ */ R.createElement("p", { key: line }, line)));
+    }
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, AUTO_TAG_MESSAGE_IDS.map((id) => /* @__PURE__ */ R.createElement("p", { key: id }, /* @__PURE__ */ R.createElement(FormattedMessage, { id }))));
+  };
   const ActionBar = ({ performer, onEdit, onHandOver }) => {
     const [confirming, setConfirming] = useState(false);
+    const [confirmingAutoTag, setConfirmingAutoTag] = useState(false);
     const [busy, setBusy] = useState(false);
     const svc = stashService();
     const AlertModal = stashComponent("AlertModal");
     const autoTag = useCallback(() => {
+      setConfirmingAutoTag(false);
       const fn = svc.mutateMetadataAutoTag;
       if (!fn) return;
       setBusy(true);
@@ -125,17 +178,20 @@
     }, [svc, performer.id]);
     const [destroyPerformer] = usePerformerDestroy();
     const history = useHistory();
+    const anyConfirm = confirming || confirmingAutoTag;
     useEffect(() => {
-      if (!confirming) return void 0;
+      if (!anyConfirm) return void 0;
       const onKey = (e) => {
         if (e.key !== "Escape" && e.key !== "Esc") return;
         e.preventDefault();
         e.stopPropagation();
         setConfirming(false);
+        setConfirmingAutoTag(false);
       };
       document.addEventListener("keydown", onKey, true);
       return () => document.removeEventListener("keydown", onKey, true);
-    }, [confirming]);
+    }, [anyConfirm]);
+    useCancelFocus(anyConfirm);
     const confirmDelete = useCallback(() => {
       setConfirming(false);
       if (!canDestroyPerformer) return;
@@ -146,11 +202,11 @@
       {
         type: "button",
         className: "btn btn-secondary",
-        onClick: autoTag,
-        disabled: busy || !svc.mutateMetadataAutoTag || !!performer.ignore_auto_tag,
+        onClick: () => setConfirmingAutoTag(true),
+        disabled: busy || !svc.mutateMetadataAutoTag || !!performer.ignore_auto_tag || !AlertModal,
         title: performer.ignore_auto_tag ? "Auto tagging is switched off for this performer" : void 0
       },
-      "Auto tag"
+      "Auto tag…"
     ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", onClick: onHandOver }, "More actions"), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-action-ext details-edit" }), /* @__PURE__ */ R.createElement(
       "button",
       {
@@ -169,6 +225,15 @@
         confirmButtonText: "Delete",
         onConfirm: confirmDelete,
         onCancel: () => setConfirming(false)
+      }
+    ) : null, AlertModal ? /* @__PURE__ */ R.createElement(
+      AlertModal,
+      {
+        show: confirmingAutoTag,
+        text: /* @__PURE__ */ R.createElement(AutoTagWarning, null),
+        confirmVariant: "danger",
+        onConfirm: autoTag,
+        onCancel: () => setConfirmingAutoTag(false)
       }
     ) : null);
   };
