@@ -260,6 +260,14 @@ it rather than being written into someone else's file.
   DOM card and the canvases follow), or drop the class and the comment.
   Raised by the grid-fixes-3 lane.
 
+- **`08_misc_mid.css`'s `.details-edit .btn.btn-secondary` hover ink is
+  `#fff !important` with no light arm**, so every secondary button in that
+  row on Stash's own edit forms goes white on a pale ground on hover in
+  light mode (measured 1.35 to 1.40:1 on the studio band before
+  studio-fixes-3 scoped a fix to the owned page). Theme-wide; fix the
+  block once for every surface in a point release. Raised by the
+  studio-fixes-3 lane.
+
 ## Environment notes (not Refract's, so a reviewer does not re-find them)
 
 - **A 0 x 0 focus stop inside Stash's `GridCard`.** On the owned
