@@ -4,16 +4,18 @@ import {
   CardHandle,
   GridRenderer,
   CHECK_BOX,
-  CHECK_INSET,
+  CHECK_LEFT,
   CHECK_SIZE,
+  CHECK_TOP,
+  GLOW_PAD,
   type CardSubject,
 } from './renderer'
 import {
   bannerText,
   pillsFor,
-  HEART_RIGHT,
-  HEART_SIZE,
-  HEART_TOP,
+  FAV_BUTTON_RIGHT,
+  FAV_BUTTON_SIZE,
+  FAV_BUTTON_TOP,
   type PlateHit,
 } from './plate'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
@@ -37,10 +39,25 @@ import { configSignature, readCardConfig, type CardConfig } from './settings'
    height. */
 
 const BUFFER = 500
-/* The glow reaches 120px past the card, and the row above the viewport is
-   still drawing its halo into it, so the canvas is grown rather than
-   clipped at the viewport edge. */
-const CANVAS_BLEED = 24
+/* THE BLEED IS THE GLOW'S OWN REACH, on both axes.
+
+   Every tier halo is baked into a texture padded by `GLOW_PAD`, so 120px is
+   exactly how far past a card any of them can reach and there is nothing
+   beyond it to show. At 24 the surface cut Legendary's halo square: measured
+   on `/studios/315/performers` at 1440, the canvas ground above the first
+   card was flat page background from 43px up, where the DOM's was still
+   6.7 units above it at 83px and 1.1 at 143px.
+
+   The two axes cost differently, which is why they are two constants rather
+   than one. X grows the canvas: the surface is `boxW + 2X` wide, so every
+   pixel of it is drawn every frame. Y costs NOTHING, because the canvas is
+   the viewport's height either way and Y only widens the clamp on the
+   transform that positions it: at rest the surface sits Y above the grid's
+   top instead of 24, and at the end of the list it may run Y past the last
+   row. Its bottom cannot fall short of the viewport, because the clamp only
+   engages while the grid's top is more than Y below the viewport's. */
+const CANVAS_BLEED = GLOW_PAD
+const CANVAS_BLEED_Y = GLOW_PAD
 
 export interface GridCallbacks {
   /** router push; a path, because the card links to more than one place */
@@ -305,8 +322,8 @@ export class GridController {
 
     const maxTop = Math.max(0, layout.totalH - this.viewH)
     const want = Math.min(
-      maxTop + CANVAS_BLEED,
-      Math.max(-CANVAS_BLEED, window.scrollY - this.anchorTop),
+      maxTop + CANVAS_BLEED_Y,
+      Math.max(-CANVAS_BLEED_Y, window.scrollY - this.anchorTop),
     )
     if (want !== this.canvasTop) {
       this.canvasTop = want
@@ -366,21 +383,32 @@ export class GridController {
       index: i,
     }
 
-    const handle = this.renderer.createCard(p, x, y, isSel, isFav, (hits) =>
-      this.placePlateHits(lc, hits, x, y),
-    )
-    lc.handle = handle
+    /* THE HIT ELEMENTS ARE BUILT BEFORE THE CARD, NOT AFTER IT.
 
-    /* Every interactive part of the card reports into one hover set, so the
-       card stays hovered while the pointer is anywhere inside it. */
+       `renderer.createCard` requests the card's plate from inside the
+       `CardHandle` constructor, and a plate already in the renderer's cache
+       is handed back SYNCHRONOUSLY, which runs `placePlateHits` before this
+       function has finished. On a card's first mount the plate is baked a
+       few frames later and nothing showed, which is why every cold load,
+       every navigate-away-and-back and every switch flip measured clean; on
+       a RE-mount, which is what scrolling a virtualised grid does
+       continuously, `lc.check` was still null and the insertion died on
+       `at.nextSibling`. The throw escaped `virtualize`, so every card the
+       scroll would have mounted was skipped, and after one scroll to the
+       bottom and back the grid was empty for the rest of the session.
+
+       Deferring the callback would have hidden the throw and left the
+       sub-anchors in the wrong tab position on a re-mount. Building the
+       three hit elements first, and appending them, makes a re-mount the
+       same code path as a first mount, which is what it has to be. */
     const hoverPart = (el: HTMLElement, name: string): void => {
       el.addEventListener('pointerenter', () => {
         lc.hover.add(name)
-        handle.setHover(true)
+        lc.handle?.setHover(true)
       })
       el.addEventListener('pointerleave', () => {
         lc.hover.delete(name)
-        if (lc.hover.size === 0) handle.setHover(false)
+        if (lc.hover.size === 0) lc.handle?.setHover(false)
       })
     }
 
@@ -433,7 +461,14 @@ export class GridController {
        invalid HTML and gives assistive technology two interactive elements
        claiming the same node. It is positioned in the same coordinate space
        and painted over the anchor by source order. */
-    const zone = HEART_SIZE
+    /* THE BUTTON IS NOT THE GLYPH. `plate.ts` records the measurement in so
+       many words and `pages-front` already places its hit rect from it: the
+       drawn heart is the 48.39px svg centred 35.99 from the card's right
+       edge and 36.70 down, but the thing you aim at is
+       `button.favorite-button`, 50.39 square with its right edge 16.39 in
+       and its top 11.50 down. This sized the target to the GLYPH, which put
+       it 6.6px right of the DOM's and 2px small. */
+    const zone = FAV_BUTTON_SIZE
     const fav = document.createElement('button')
     fav.type = 'button'
     fav.className = 'refract-grid-fav'
@@ -443,19 +478,19 @@ export class GridController {
     fav.setAttribute('aria-pressed', isFav ? 'true' : 'false')
     fav.style.width = zone + 'px'
     fav.style.height = zone + 'px'
-    fav.style.left = x + layout.cardW - HEART_RIGHT - zone / 2 + 'px'
-    fav.style.top = y + HEART_TOP - zone / 2 + 'px'
+    fav.style.left = x + layout.cardW - FAV_BUTTON_RIGHT - zone + 'px'
+    fav.style.top = y + FAV_BUTTON_TOP + 'px'
     lc.fav = fav
     hoverPart(fav, 'fav')
-    fav.addEventListener('pointerenter', () => handle.setHeartHover(true))
-    fav.addEventListener('pointerleave', () => handle.setHeartHover(false))
+    fav.addEventListener('pointerenter', () => lc.handle?.setHeartHover(true))
+    fav.addEventListener('pointerleave', () => lc.handle?.setHeartHover(false))
     fav.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
       const next = !this.favourite(p)
       const apply = (on: boolean): void => {
         this.favOverride.set(p.id, on)
-        handle.setFav(on)
+        lc.handle?.setFav(on)
         fav.setAttribute('aria-pressed', on ? 'true' : 'false')
         fav.setAttribute('aria-label', favLabel(on))
       }
@@ -480,8 +515,8 @@ export class GridController {
     check.setAttribute('aria-label', 'Select ' + p.name)
     check.style.width = CHECK_BOX + 'px'
     check.style.height = CHECK_BOX + 'px'
-    check.style.left = x + CHECK_INSET + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
-    check.style.top = y + CHECK_INSET + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
+    check.style.left = x + CHECK_LEFT + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
+    check.style.top = y + CHECK_TOP + CHECK_SIZE / 2 - CHECK_BOX / 2 + 'px'
     lc.check = check
     hoverPart(check, 'check')
     check.addEventListener('click', (e) => {
@@ -493,6 +528,13 @@ export class GridController {
     this.hits.appendChild(hit)
     this.hits.appendChild(fav)
     this.hits.appendChild(check)
+
+    /* Only now, with `lc.hit`, `lc.fav` and `lc.check` in the document, is
+       it safe to build the card: a cached plate answers from inside this
+       call and `placePlateHits` runs before it returns. */
+    lc.handle = this.renderer.createCard(p, x, y, isSel, isFav, (hits) =>
+      this.placePlateHits(lc, hits, x, y),
+    )
     return lc
   }
 
