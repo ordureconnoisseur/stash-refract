@@ -119,6 +119,8 @@ dialog rather than three.
 
 Zero console errors on all ten runs of this finding.
 
+![Auto tag, before and after](shots/cmp-autotag.png)
+
 ---
 
 ## R2. The Auto tag label went white on a pale ground on hover, in light
@@ -178,6 +180,8 @@ worth a measurement rather than an argument. Same page, purple, hover:
 | Delete | `(62, 21, 20)` | `rgb(248,113,113)` | 5.74 (extreme 5.53) |
 
 Zero console errors on every run.
+
+![the Auto tag hover in light, before and after](shots/cmp-r2-hover.png)
 
 ---
 
@@ -255,3 +259,121 @@ No horizontal overflow and zero console errors on all twelve runs.
 
 The ledger row "the reveal control's hover is a no-op in `pages/` and
 `pages-studio/`" is closed with these numbers.
+
+![the network disclosure hovered in light, before and after](shots/cmp-r3-hover.png)
+
+---
+
+## R4, and where it went
+
+`docs/briefs/owned-pages/LEDGER.md`, the inherited-from-Stash section.
+
+Re-read from Chrome's accessibility tree over CDP on `/studios/464` at
+1600 rather than taken on the review's word. Of the band's 30 buttons and
+links, three announce as `button` with an empty name (the link, Twitter
+and Instagram dropdown toggles) and five announce as `0` (the rating
+stars). The same run shows the band DOES name its own controls: "Add to
+favourites", "Mark as organised", "Auto tag…", "All 21 sites",
+"stashdb.org" with the UUID as its description, and every network cell by
+studio and count. So the surface already sets a higher bar than the two
+controls it inherited unchanged, which is the whole reason the gap shows
+here. `ExternalLinkButtons` and `RatingSystem` are Stash's, so this is
+not a lane fix; the row is filed with the measurement.
+
+---
+
+## Regression sweep
+
+All on A unless marked, switch on, guard on, `pre-onepatch` on, purple.
+
+**Widths and modes**, 464, both modes at six widths:
+
+| Width | band | first visible tab x | kin cells | scope | nodes | overflow | errors |
+|---|---|---|---|---|---|---|---|
+| 1600 | `[27, 76.8, 1546, 418.4]` | 45.5 | 12 | 1 | 1,574 | no | 0 |
+| 1440 | `[27, 76.8, 1386, 418.4]` | 45.5 | 12 | 1 | 1,574 | no | 0 |
+| 968 | `[27, 111.8, 914, 472.6]` | 45.5 | 12 | 1 | 1,574 | no | 0 |
+| 807 | `[27, 53.8, 753, 509.1]` | 45.5 | 12 | 1 | 1,574 | no | 0 |
+| 600 | `[27, 53.8, 546, 553.6]` | 45.5 | 12 | 1 | 1,574 | no | 0 |
+| 390 | `[27, 12, 336, 610]` | 45.5 | 12 | 1 | 1,574 | no | 0 |
+
+Identical in dark and light at every step, and every band box is round
+2's own number to the decimal, so nothing in this lane moved the page it
+was not aiming at.
+
+**Node count, before and after this lane**, measured by putting the
+pre-lane `dist` back into the dev plugin and taking the same reading:
+1,574 before, 1,574 after, band `[27, 76.8, 1546, 418.4]` in both, label
+`Auto tag` before and `Auto tag…` after. The second `AlertModal` costs
+nothing while it is closed, which is the answer to the obvious worry
+about adding one.
+
+**Determinism.** Three cold loads of 464 at 1600 dark: one `.refract-sr`,
+one host, band `[27, 76.8, 1546, 418.4]`, 12 kin cells, scope 1, 1,574
+nodes, zero errors, every time.
+
+**Switch off.** A 464: owned false, zero `.refract-sr`, zero hosts, 1,528
+nodes, first tab still at 45.5, zero errors.
+
+**Sparse and empty**, 1600 dark, switch on:
+
+| Studio | band | kin | scope | errors |
+|---|---|---|---|---|
+| A 49 Lez Poo | `[27, 76.8, 1546, 184]` | 0 | 0 | 0 |
+| A 50 SG-Video | `[27, 76.8, 1546, 137.4]` | 0 | 0 | 0 |
+| A 347 OnlyFans | `[27, 76.8, 1546, 199.6]` | 0 | 0 | 0 |
+| A 1839 lilijunex | `[27, 76.8, 1546, 283.7]` | 0 | 0 | 0 |
+| B 30 (empty in every direction) | `[27, 76.8, 1546, 199.6]` | 0 | 0 | 0 |
+| B 46 SG-Reels | `[27, 76.8, 1546, 137.4]` | 0 | 0 | 0 |
+| B 47 One By Day | `[27, 76.8, 1546, 478.7]` | 0 | 0 | 0 |
+
+Every one of those band boxes is round 2's number unchanged.
+
+**Neither server holds a preview key after the lane.**
+`{ configuration { ui } }` on A holds 52 `refract.*` keys and not one is
+an `own*Page`, a `webgl*` or a `studioPageDevMount`; on B the `refract`
+object is empty.
+
+---
+
+## What this lane did not do, and why
+
+- **08_misc_mid's `#fff` hover ink on every other `.details-edit`
+  secondary.** The review noted the same rule catches Stash's own edit
+  rows (the edit form's "Set image..." is a `.btn-secondary` on a
+  near-white ground with the switch off). That is the theme's rule on a
+  theme surface, shared with every entity page's edit form, and R2's
+  ruling was about the owned page's action row. Fixing it in
+  `08_misc_mid.css` would be a theme-wide light-mode change measured on
+  surfaces this lane did not open. Left where the review put it, beside
+  the review's other note about the edit form's Save button ink in light,
+  which is the same block.
+- **The three unnamed dropdown toggles and the five `0` stars** (R4).
+  Stash's components, named as Stash names them; a `title` on them is an
+  upstream change. Ledger.
+- **The other open ledger rows this surface touches**: the
+  `data-refract-other-scope` marker, one veil token for the four bands,
+  the fifth copy of `useHandBack.ts`, the two foundations tokens, and the
+  disclosure-weight divergence between the studio and group pages. None
+  of them is in this round's three, and each is either another lane's
+  file or a ruling.
+
+## Corrections to the review
+
+None. All three findings reproduced to the review's own decimals before
+the fix: 1.40 / 1.35 / 1.36 on the Auto tag hover under three accents,
+3.92 on the two disclosures, and the `MetadataAutoTag` body on the wire
+with `.modal-dialog` at 0.
+
+## What the template got wrong for this page
+
+Nothing new. Two notes for whoever runs the next round:
+
+- `stamped.sh` prints the fingerprint of `REFRACT_DEPLOY`, which defaults
+  to `.stash/plugins/refract`. The develop fixture on :9992 has its own
+  plugins path, so a run against B prints A's fingerprint unless
+  `REFRACT_DEPLOY` is set to the fixture's copy. Every B run in this log
+  sets it.
+- The dev plugins have to be installed in BOTH plugin paths. A
+  `reloadPlugins` on :9992 succeeds and reports nothing whether or not
+  the plugin is there.
