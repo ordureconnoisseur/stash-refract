@@ -497,3 +497,42 @@ The theme's own panel at 968 with the flag off: strip `28.5, 875.7, 911,
 uncaught. Nothing in this lane reaches it.
 
 Shots: `shots/r3-968-before.png`, `shots/r3-968-after.png`.
+
+---
+
+## R4. The tag disclosure says "1 more tag"
+
+`TagRow.tsx:396` composed the accessible name as
+`rest.length + " " + MORE_LABEL.toLowerCase()` plus a clipped hook
+reading `" tags"`, with no singular arm, so any scene whose fold left one
+tag over announced "1 more tags". The visible text, "1 more", was always
+right; it is the announced name that was not a phrase.
+
+The heading two lines above it already does this properly, from the same
+component tree, which is round-1 F7's own fix, so the disclosure takes
+the same singular arm.
+
+Read from Chrome's own accessibility tree through `PROBE_AX_SEL`, never
+from the DOM, so the name is the one Chrome's name algorithm computes.
+103836 at 1600, dark. The one-over case is reached the way the review
+reached it, with the theme's scene-metadata switch on, which shortens the
+record and lets the fold hold 23 of 24 chips.
+
+| state | chips | name before | name after |
+|---|---|---|---|
+| 103836, metadata switch on | 23 of 24 | **"1 more tags"** | **"1 more tag"** |
+| 103836, at rest | 21 of 24 | "3 more tags" | "3 more tags" |
+| 103836, description expanded | 15 of 24 | "9 more tags" | "9 more tags" |
+| 103836, performers expanded | 6 of 24 | "18 more tags" | "18 more tags" |
+| 32880, at rest | 25 of 138 | "113 more tags" | "113 more tags" |
+
+The Less side is untouched, and so are its two neighbours, read in the
+same runs with each disclosure opened in turn by a real click:
+
+    "Less of the tag list"   "More of the description"
+    "Less of the description"   "More of the performers"
+    "Less of the performers"
+
+Nothing on screen moved. The visible text is `1 more`, the hook is a
+1 x 1 clipped box reading ` tag`, and the button measures
+`32.5, 797.1, 45.6, 20.8`, with two uncaught and no console error.

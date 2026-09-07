@@ -1061,7 +1061,7 @@
         onClick: toggle
       },
       expanded ? LESS_LABEL : rest.length + " " + MORE_LABEL.toLowerCase(),
-      /* @__PURE__ */ R.createElement("span", { className: "refract-sp-hook" }, expanded ? " of the tag list" : " tags")
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sp-hook" }, expanded ? " of the tag list" : rest.length === 1 ? " tag" : " tags")
     ), expanded ? /* @__PURE__ */ R.createElement("p", { className: "refract-sp-tag-run" }, rest.map((tag, i) => /* @__PURE__ */ R.createElement(R.Fragment, { key: tag.id }, i > 0 ? ", " : null, TagLink ? /* @__PURE__ */ R.createElement(TagLink, { tag, linkType: "scene" }) : tag.name))) : null) : null);
   };
   function reservedBelow(row) {

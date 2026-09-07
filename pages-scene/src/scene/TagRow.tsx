@@ -394,8 +394,19 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
                         onClick={toggle}
                     >
                         {expanded ? LESS_LABEL : rest.length + " " + MORE_LABEL.toLowerCase()}
+                        {/* The subject changes with the state where
+                            English needs it to: "3 more tags" is right
+                            collapsed and "Less tags" is not a sentence.
+                            It changes with the COUNT for the same
+                            reason, and the heading two lines up already
+                            does: a fold that leaves one tag over
+                            announced "1 more tags". */}
                         <span className="refract-sp-hook">
-                            {expanded ? " of the tag list" : " tags"}
+                            {expanded
+                                ? " of the tag list"
+                                : rest.length === 1
+                                  ? " tag"
+                                  : " tags"}
                         </span>
                     </button>
                     {expanded ? (
