@@ -500,7 +500,17 @@ export class GridController {
     const out: HTMLElement[] = []
     for (const h of hits) {
       const chip = h.chip
-      const el = document.createElement(chip.href ? 'a' : 'span')
+      /* R5. A chip with no destination was a `<span>`, which no keyboard can
+         reach: Stash's own is a `<button>` inside the popover trigger and is
+         a tab stop on every card. A button here is the same stop, takes the
+         house ring on focus, and is a real control rather than a decorated
+         label - Enter or Space on it toggles the card while a selection is
+         running, exactly as a click does. What it still does not do is open
+         the popover LIST, which no canvas grid draws yet and which is the
+         ledger row this half belongs to. */
+      const el = document.createElement(chip.href ? 'a' : 'button')
+      if (!chip.href) (el as HTMLButtonElement).type = 'button'
+      el.tabIndex = 0
       el.className = 'refract-eg-count'
       el.title = chip.title
       if (chip.href) {

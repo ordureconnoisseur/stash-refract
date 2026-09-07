@@ -121,16 +121,39 @@ when closed, not struck through.
   it; it is fifteen lines beside `PROBE_DRAG`.
 - **Entity grid thumbnails are softer than the DOM's** (sharpness 0.79
   to 0.94 of the DOM's on tag, gallery and image cards after baking at
+  hover state could not be measured without it.
+- **Entity grid thumbnails are softer than the DOM's** (sharpness **0.79
+  to 1.01** of the DOM's on tag, gallery and image cards after baking at
   2x; the remainder is GPU minification). The only thing that closes it
   is a Catmull-Rom resample at about 62ms per thumbnail. Reported, not
-  shipped. Raised by the entitygrids-fixes lane; the floor re-measured
-  independently at 0.794 on the worst tag cover by the review2 lane.
+  shipped. Raised by the entitygrids-fixes lane; re-measured over 24
+  covers on page one of `/tags`, `/images` and `/galleries` at 1440 by
+  entitygrids-fixes-3, which names them: the floor is **`/tags/381` at
+  0.790** and **`/tags/376` at 0.795**, with the rest of `/tags` 0.847 to
+  0.880, `/galleries` 0.870 to 0.921 and `/images` 0.932 to 1.009. Tag
+  covers are worst because a 217.19 x 130.31 box is the largest downscale
+  of the three. Five of the 24 read 1.000 to 1.001 and are not evidence
+  either way: four are flat generated or placeholder covers with nothing
+  for a resample to lose and one is an upscale. The metric is the one the
+  row was set with, mean absolute first difference over both axes inside
+  the picture box; review round 3 read 0.902 as its worst because it used
+  mean gradient magnitude instead, which is why the row now says which
+  metric and which cover.
 - **Hover popovers behind a card's counts** are absent on every canvas
   grid (performers, scenes, the five entity types). Listed in the
   settings copy and the console; a build item for a later round. The
   chips do carry their label, but as a native `title` tooltip: the words
   arrive after the platform's delay in an unstyled OS bubble where
   Stash's arrive at once in the themed bootstrap popover 6.8 re-pegs.
+  **The keyboard half of this is CLOSED on the entity grids**
+  (entitygrids-fixes-3, R5): a chip with no destination was a `<span>`
+  outside the tab order and is a `<button>` with `tabIndex` 0 in it,
+  ringed on focus, and it toggles the card while a selection is running.
+  Reachable targets on a six-card `/studios?q=vixen` at 1440 go 28 to 30
+  against the DOM's 46, the remaining difference being the canvas
+  collapsing the header and title into one hit and the O counter's two
+  buttons into one target. `grid/` and `grid-scenes/` have not been
+  checked for the same span.
 - **CLOSED (entitygrids-fixes-2): gallery and group rating banners.**
   Measured on the clean fixture on mini with one rated gallery and one
   rated group, and drawn: 3.60 and 6.59 mean absolute difference against
@@ -147,6 +170,19 @@ when closed, not struck through.
   scroll rather than sitting at a fixed offset. No tier selector in
   `03_cards.css` reaches a studio, tag, group, gallery or image card, so
   there is no halo to clear. Raised by the entitygrids-fixes-2 lane.
+- **The stripped O counter is drawn in `--accent-bright`, which is
+  3.92:1 on the light card.** `08_misc_mid.css` takes the pill off
+  `.count-button.increment-only` on studio, group, movie, performer and
+  scene cards and pins both halves to `--accent-bright`; measured on the
+  live studio card that is rgb(168,85,247) against a 254 ground, under
+  the 4.5 a count owes as the sole carrier of its information. The two
+  plain chips either side of it are `--accent-ink` (rgb(81,28,129)), the
+  shade F2(b) moved them to for exactly this reason, so the row is also
+  three chips in two colours. entitygrids-fixes-3 made the canvas draw
+  what the theme draws rather than diverge from it; whether the theme
+  should draw `--accent-ink` here is a question for whoever next opens
+  `08_misc_mid.css`, and it reaches the performer and scene cards too.
+  Rule 3.1 five. Raised by entitygrids-fixes-3.
 - **The entity grid's chip glyphs are the theme's own, not Stash's**, and
   that is now deliberate: `refractifyCardPopoverIcons` in refract.js
   rewrites eight of the ten count-row icons in place with the navbar
@@ -187,12 +223,55 @@ when closed, not struck through.
   Stash's `0 0 3px` shadow took it to 2.53, and the shipped recipe takes
   it to 4.70 with dark and light reading alike to within 0.2. This
   changes the SCENE card's overlay too, which shared the rule and the
-  same floor. Raised by the entitygrids-fixes-2 lane.
-- **The entity grid's hover glow is one blur where the CSS is two
-  shadows with spread** (`0 0 40px 6px` and `0 0 90px 18px` on
-  `.grid-card:hover`). Measured just outside a hovered studio card's
-  right edge: the DOM lifts the gutter to 26 to 31 and the canvas reads
-  14. Raised by the entitygrids-fixes-2 lane.
+  same floor. Raised by the entitygrids-fixes-2 lane. **The canvas half
+  is CLOSED too** (entitygrids-fixes-3, R1): `plate.ts` was still drawing
+  the old flipping token and Stash's single 3px shadow, so in light on a
+  dark cover it painted a black label with no halo. Over sixteen covers
+  in both modes the canvas's spread floor moves 1.59 to 5.14 against the
+  DOM's 4.83, and image cover 0 reads 84.17 dark and 84.88 light where it
+  read 80.86 and 37.01, against the DOM's 84.91 and 85.87. Two things
+  about drawing it are worth carrying to the other grids: a `text-shadow`
+  list is independent casts from the original glyph and NOT a chain, and
+  `opacity` on the container is a GROUP alpha, so four passes each at
+  0.75 stack to 0.988 of black at the glyph core and the passes have to
+  go into their own bitmap.
+- **CLOSED (entitygrids-fixes-3): the entity grid's hover glow was one
+  blur where the CSS is three accent shadows with spread.** The bake was
+  a bitmap exactly the size of the card, so every pixel of glow fell
+  outside it and was discarded, which is why the gutter read the resting
+  14 whatever the blur was set to and why correcting the blur's units
+  measured worse. Padded by 108 now, each layer cast from its own rounded
+  rect inflated by its spread, and cut back to outside the border box.
+  The order is the part worth carrying: a box-shadow list paints back to
+  front, so `var(--shadow-2xl)`, written FIRST in `.grid-card:hover`,
+  lands ON TOP of the accent layers. Split in two with a probe stylesheet
+  on `/studios?perPage=250` at 1440 dark with a real pointer, greys just
+  outside the hovered card's right edge: the accent half alone 42.02 /
+  35.66 / 34.91 / 34.44, the neutral half alone 11.42, the four together
+  30.84 / 26.48 / 26.17 / 25.78. Canvas 14.05 / 14.29 / 14.08 / 14.38
+  before and 30.38 / 25.60 / 25.36 / 25.55 after. **Two residuals stay
+  open**, both measured: `--shadow-2xl` is ADDED rather than swapped,
+  because the frame is one texture shared by every card in the grid,
+  which costs 0.01 grey levels in dark and 5 in light (canvas 192.06
+  against the DOM's 197.39); and `grid/` and `grid-scenes/` bake their
+  hover the same way and have not been checked. Raised by the
+  entitygrids-fixes-2 lane.
+- **A canvas card whose screen x is a fraction has a softer rim than the
+  DOM's.** Chrome snaps a border box to the device grid when it paints
+  it; a texture at a fractional sprite position cannot, so the 1px rim
+  spreads over two columns. entitygrids-fixes-3 closed the half that was
+  the frame bake's own (the bitmap is rounded to whole device pixels and
+  the sprite was sized by the nominal box, stretching the texture by that
+  remainder: 0.17px at the right edge and nothing at the left, which is
+  why the review saw an asymmetry), and cards near an integer now match
+  the DOM: card 1's right rim 230.88 to 222.85 against 222.26, card 2's
+  237.00 to 222.97 against 222.38, on `/studios?perPage=250` at 1440
+  light. Cards 3 and 4, at 583.41 and 866.59, still read 228.91 / 243.57
+  and 233.81 / 231.50 against the DOM's 224.21 / 251.63 and 237.43 /
+  223.79. Closing it means rounding each card's screen position, which is
+  the card's real x, and the vertical half would be per-frame work during
+  scroll. `grid/` and `grid-scenes/` draw the same way. Raised by
+  entitygrids-fixes-3.
 - **The scene grid's duration and count pills lack the DOM's backdrop
   blur.** DEFERRED, twice over: the fix needs the plate baked against the
   cover rather than beside it, which is a phase and not a fix. Corroborated
