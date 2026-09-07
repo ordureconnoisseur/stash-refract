@@ -46,6 +46,12 @@
     }
     return true;
   }
+  function formattedMessage() {
+    const api = pluginApi();
+    const intl = api && api.libraries && api.libraries.Intl;
+    const fm = intl && intl.FormattedMessage;
+    return typeof fm === "function" ? fm : void 0;
+  }
   function mousetrap() {
     const api = pluginApi();
     return api && api.libraries && api.libraries.Mousetrap || void 0;
@@ -347,12 +353,31 @@
       return () => release(["r"]);
     }, [active]);
   }
+  const AUTO_TAG_MESSAGE_IDS = [
+    "config.tasks.auto_tag_based_on_filenames",
+    "config.tasks.auto_tag_confirm",
+    "config.tasks.auto_tag_warning"
+  ];
+  const AUTO_TAG_FALLBACK = [
+    "Auto tag content based on file paths.",
+    "This will attempt to match your content against existing metadata.",
+    "This process cannot be undone and may produce incorrect matches."
+  ];
+  const AutoTagWarning = () => {
+    const FormattedMessage = formattedMessage();
+    if (!FormattedMessage) {
+      return /* @__PURE__ */ R.createElement(R.Fragment, null, AUTO_TAG_FALLBACK.map((line) => /* @__PURE__ */ R.createElement("p", { key: line }, line)));
+    }
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, AUTO_TAG_MESSAGE_IDS.map((id) => /* @__PURE__ */ R.createElement("p", { key: id }, /* @__PURE__ */ R.createElement(FormattedMessage, { id }))));
+  };
   const ActionBar = ({ studio, onEdit }) => {
     const [confirming, setConfirming] = useState(false);
+    const [confirmingAutoTag, setConfirmingAutoTag] = useState(false);
     const [busy, setBusy] = useState(false);
     const svc = stashService();
     const AlertModal = stashComponent("AlertModal");
     const autoTag = useCallback(() => {
+      setConfirmingAutoTag(false);
       const fn = svc.mutateMetadataAutoTag;
       if (!fn) return;
       setBusy(true);
@@ -378,11 +403,11 @@
       {
         type: "button",
         className: "btn btn-secondary",
-        onClick: autoTag,
-        disabled: busy || !svc.mutateMetadataAutoTag || !!studio.ignore_auto_tag,
+        onClick: () => setConfirmingAutoTag(true),
+        disabled: busy || !svc.mutateMetadataAutoTag || !!studio.ignore_auto_tag || !AlertModal,
         title: studio.ignore_auto_tag ? "Auto tagging is switched off for this studio" : void 0
       },
-      "Auto tag"
+      "Auto tag…"
     ), /* @__PURE__ */ R.createElement(
       "button",
       {
@@ -401,6 +426,15 @@
         confirmButtonText: "Delete",
         onConfirm: confirmDelete,
         onCancel: () => setConfirming(false)
+      }
+    ) : null, AlertModal ? /* @__PURE__ */ R.createElement(
+      AlertModal,
+      {
+        show: confirmingAutoTag,
+        text: /* @__PURE__ */ R.createElement(AutoTagWarning, null),
+        confirmVariant: "danger",
+        onConfirm: autoTag,
+        onCancel: () => setConfirmingAutoTag(false)
       }
     ) : null);
   };

@@ -752,8 +752,17 @@
     cursor: pointer;
 }
 
+/* The same fault the tag, group and studio reveals had, on the page
+   that shipped it first. `--accent-ink` IS `--accent-bright` in dark, so
+   the hover moved nothing but the underline; in light the two differ and
+   it moved the wrong way. Measured on performer 201 at 1600, rendered
+   pixels against the band's own ground: 11.19 at rest, 3.87 on hover.
+   The ink stays `--accent-ink` and the house glaze arrives underneath.
+   This control already carries 6px of side padding, so the fill needs no
+   help to read as a plate. */
 .refract-pr-more:hover {
-    color: var(--accent-bright);
+    background: var(--accent-tint);
+    color: var(--accent-ink);
     text-decoration: underline;
 }
 

@@ -15,15 +15,20 @@ when closed, not struck through.
   hole; it was not measured by this lane, and the CSS branch is scoped to
   `.tag-tabs` so nothing changes there until someone does. Raised by the
   taggroup-fixes-2 lane.
-- **The reveal control's hover is a no-op in `pages/` and
-  `pages-studio/`.** `.refract-pr-more` and `.refract-sr-kin-more` both
-  read `color: var(--accent-bright)` on hover, and in dark mode
-  `--accent-ink` IS `--accent-bright`, so the ink does not move; in light
-  mode `--accent-ink` is `--accent` and the hover takes the control to
-  `--accent-bright`, which 14_light's own note measures at 1.39 to 2.51:1
-  on a pale plate. The tag and group pages took the house glaze
-  (`--accent-tint` under an unchanged `--accent-ink`) in this pass; the
-  other two are their lanes'. Raised by the taggroup-fixes-2 lane.
+- ~~**The reveal control's hover is a no-op in `pages/` and
+  `pages-studio/`.**~~ **CLOSED** by the studio-fixes-3 lane, on all four
+  controls. The row was half right: in dark the ink genuinely did not
+  move, and in light it moved the wrong way. Measured from rendered
+  pixels rather than from 14_light's note, on the bands' own grounds:
+  `.refract-sr-kin-more` and `.refract-sr-more` went 11.36 at rest to
+  **3.92** on hover, `.refract-pr-more` 11.19 to **3.87**. All three now
+  take the house glaze the tag and group pages took (`--accent-tint`
+  under an unchanged `--accent-ink`) and read 10.12, 10.12 and 9.88 on
+  hover in light, 6.70, 6.64 and 6.52 in dark, where the hover is now
+  visible at all. The two studio controls carry the glaze as a 4px spread
+  shadow because they are `padding: 0` and padding would have moved them;
+  every box is identical to the pixel before and after. Raised by the
+  taggroup-fixes-2 lane.
 - **One veil token for the four bands.** `--refract-eh-veil`
   (18_entity_pages), `--refract-sr-veil-rgb` (pages-studio),
   `--refract-tr-veil-rgb` (pages-tag) and now `--refract-gr-veil-rgb`
@@ -78,7 +83,14 @@ when closed, not struck through.
   fold into `tools/measure/` so the next round does not rediscover them.
   studio-fixes-2 wrote PROBE_HOVER into a private copy again, which is
   the fourth time those twenty lines have been written; the action row's
-  hover state could not be measured without it.
+  hover state could not be measured without it. **The shared probe now
+  carries all of those.** One addition is outstanding:
+  `PROBE_CLICKS="x,y;x2,y2"`, a real pointer press and release at each
+  point in turn, written into studio-fixes-3's private copy. `PROBE_DRAG`
+  can already do one click with a zero delta, and a confirmation dialog
+  needs two, because the second target does not exist until the first
+  click has landed. Any lane proving a guarded destructive action needs
+  it; it is fifteen lines beside `PROBE_DRAG`.
 - **Entity grid thumbnails are softer than the DOM's** (sharpness 0.79
   to 0.94 of the DOM's on tag, gallery and image cards after baking at
   2x; the remainder is GPU minification). The only thing that closes it
@@ -219,6 +231,26 @@ it rather than being written into someone else's file.
 - **`__refractFrontGates().config.ascension` reads false** while the mount
   log correctly names Ascension (front-fixes fixed the log, not the
   read-out). Raised by the front-fixes-2 lane.
+
+- **Three controls in the studio band's tab order have no accessible
+  name, and the rating stars are five buttons all named `0`**
+  (2026-09-07). Read from Chrome's accessibility tree over CDP
+  (`PROBE_AX_SEL`) on `/studios/464` at 1600: of 29 focus stops, the
+  link, Twitter and Instagram dropdown toggles beside the studio name
+  (`minimal link dropdown-toggle btn btn-primary` and its two siblings)
+  announce as `button` with an empty name. They carry no text, no `title`
+  and no `aria-label`. With the switch off, Stash's own header gives the
+  same three toggles the same empty names and the same five `0` stars, so
+  both are Stash's `ExternalLinkButtons` and `RatingSystem` as Stash
+  names them, not the owned page's markup. What makes it visible on this
+  surface is that the band DOES name its own icon buttons ("Add to
+  favourites", "Mark as organised", where Stash's stock page gives "" and
+  "Organized") and its own Stash ID link ("stashdb.org", where Stash's
+  announces the raw UUID), so the page already sets a higher bar than the
+  two controls it inherited unchanged. A `title` on them is a change to
+  Stash's component. Present on every studio with an external link, which
+  is most of them. Raised by the review3-studio review (R4), filed by
+  studio-fixes-3. Rule 6.11.
 
 - **`stash-perf-empty` has no CSS rule.** refract.js adds the class to an
   empty stat pill and its comment says CSS dims it; nothing in `css/`

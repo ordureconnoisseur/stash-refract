@@ -686,9 +686,38 @@
     white-space: nowrap;
 }
 
+/* THE HOVER WAS WORSE THAN A NO-OP IN LIGHT. It read
+   `color: var(--accent-bright)`, and in dark `--accent-ink` IS
+   `--accent-bright`, so the only thing that moved under a real pointer
+   was the underline: measured on 464, rgb(192,132,252) at rest and
+   rgb(192,132,252) on hover. In light the two tokens differ and the
+   hover moved the wrong way, from rgb(81,28,129) to rgb(168,85,247):
+   rendered pixels on the band's own ground (254,254,254), 11.36 at rest
+   and 3.92 on hover, so hovering took a control that cleared the floor
+   comfortably to below it. Round 2 gave the same rule to the new
+   description disclosure, so the band carried two of them.
+
+   The house glaze instead, which is what the tag page's
+   `.refract-tr-reveal` and the group page's `.refract-gr-more` took:
+   the ink stays `--accent-ink` in both modes and `--accent-tint`, 6.5's
+   own 0.12 fill, arrives underneath. The underline stays, because it is
+   the half that already worked and it survives forced-colors.
+
+   The spread shadow is the glaze's padding. Both controls here are
+   `padding: 0`, unlike their two siblings, and a bare fill on a
+   zero-padding text control hugs the glyphs like a highlighter. Padding
+   would have moved them: the network disclosure is the flex-end item of
+   its row and the description's More is flush with the paragraph above
+   it, so 6px of side padding shifts one 6px left and the other 6px
+   right. An outer shadow paints outside the border box, is clipped
+   from under it so the two alphas cannot stack, follows the same
+   `--radius-sm`, and costs nothing in layout. Measured: both boxes are
+   identical to the pixel before and after. */
 .refract-sr-kin-more:hover,
 .refract-sr-more:hover {
-    color: var(--accent-bright);
+    background: var(--accent-tint);
+    box-shadow: 0 0 0 4px var(--accent-tint);
+    color: var(--accent-ink);
     text-decoration: underline;
 }
 
@@ -1173,6 +1202,29 @@ body.stash-liquid-glass.refract-light
             rgba(var(--accent-rgb), 0.22)
         ),
         rgba(255, 255, 255, 0.72) !important;
+}
+
+/* The other half of that hover, and the half the block above forgot: the
+   INK. 08_misc_mid's `.details-edit .btn.btn-secondary:hover:not(:disabled)`
+   sets `color: #fff !important` with no light arm anywhere, so the rules
+   above took the ground into light and left a white label on it.
+   Measured on 464 at 1600 in light, rendered pixels, ground sampled inside
+   the button's own box: 1.40:1 on purple, 1.35 on yellow, 1.36 on blue.
+
+   Edit and Delete escape and are left alone. Edit's light hover ink is
+   `--accent-ink` from 14_light's primary block, which is more specific
+   than 08's; Delete is not a `.btn-secondary` at all and keeps the dark
+   danger ink this file gives it at rest. So the declaration is scoped to
+   the one button that needed it rather than written across the row.
+
+   `--text` is 6.5's own hover step ("text to --text") and the value the
+   resting arm already carries, so the hover changes the ground and not
+   the vocabulary. Scoped to the secondary and pitched one selector above
+   08, which is what it takes to answer an `!important` white. */
+body.stash-liquid-glass.refract-light
+    .refract-sr-action-row
+    .btn.btn-secondary:hover:not(:disabled) {
+    color: var(--text) !important;
 }
 
 /* Delete: the quiet danger recipe, which 6.5 permits inline in a context
