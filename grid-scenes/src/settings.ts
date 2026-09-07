@@ -41,6 +41,20 @@ export interface CardConfig {
   light: boolean
   lite: boolean
   reducedMotion: boolean
+  /* `prefers-reduced-transparency`. P5 asks for a DEFINED behaviour in five
+     conditions and this was the one nobody had answered here: the config
+     signature could not carry the mode, so the canvas could not respond to it
+     even in principle, and a round-4 review measured the theme's own DOM card
+     changing by 2.31 mean channel levels over the card and 10.55 at its rim
+     under the feature while the canvas card changed by 0.09.
+
+     What the DOM card does is in 01_tokens.css: `--glass-bg` goes from
+     `rgba(255,255,255,0.06)` to `rgba(28,28,30,0.95)` and `.card` loses its
+     `backdrop-filter`. The canvas has no backdrop to filter, so the ruling is
+     the first half of that and it is the performer grid's own answer, which
+     `grid/src/renderer.ts` has carried since grid-fixes-2: the plate goes
+     opaque. */
+  reducedTransparency: boolean
   /** Stash is set to STARS, so the rating banner is a star rather than a pill */
   ratingStars: boolean
 
@@ -60,8 +74,10 @@ export interface CardConfig {
 
 export function readCardConfig(): CardConfig {
   let reduced = false
+  let opaque = false
   try {
     reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    opaque = window.matchMedia('(prefers-reduced-transparency: reduce)').matches
   } catch {
     /* older engines: treat as no preference */
   }
@@ -81,6 +97,7 @@ export function readCardConfig(): CardConfig {
     light: bodyHas('refract-light'),
     lite: bodyHas('refract-lite'),
     reducedMotion: reduced,
+    reducedTransparency: opaque,
     ratingStars: bodyHas('refract-rating-system-stars'),
 
     hideRating: bodyHas('refract-sc-hide-rating'),
@@ -136,6 +153,7 @@ export function configSignature(cfg: CardConfig): string {
     cfg.tiers ? 't' : '-',
     cfg.lite ? 'l' : '-',
     cfg.reducedMotion ? 'm' : '-',
+    cfg.reducedTransparency ? 'r' : '-',
     cfg.ratingStars ? 's' : '-',
     cfg.hideRating ? 'R' : '-',
     cfg.ratingSide === 'right' ? 'r' : '-',

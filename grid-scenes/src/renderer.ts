@@ -542,7 +542,7 @@ export class GridRenderer {
   private bakeAll(): void {
     const w = this.cardW
     const h = this.cardH
-    this.plainBase = bakePlainBase(w, h)
+    this.plainBase = bakePlainBase(w, h, this.cfg.reducedTransparency)
     this.plainFrame = bakePlainFrame(w, h)
     this.selectFrame = bakeSelectFrame(w, h, this.accent, this.accentBright)
     this.hoverFrame = bakeHoverFrame(w, h, this.accentBright)
@@ -1403,13 +1403,21 @@ function bakeBase(tier: Tier, w: number, h: number): Texture {
   return Texture.from(cv)
 }
 
-function bakePlainBase(w: number, h: number): Texture {
+/* REDUCED TRANSPARENCY IS A DEFINED CONDITION HERE NOW (P5). 01_tokens.css
+   answers `prefers-reduced-transparency: reduce` by swapping `--glass-bg` from
+   `rgba(255,255,255,0.06)` to `rgba(28,28,30,0.95)` and dropping
+   `backdrop-filter` from `.card`, which a scene card is. The canvas has no
+   backdrop to filter, so only the first half has anything to draw, and this is
+   it: the plate stops being a 6 per cent white wash over the page ground and
+   becomes a near-opaque plate, which is what the DOM card becomes. The same
+   line, for the same reason, is in `grid/src/renderer.ts`. */
+function bakePlainBase(w: number, h: number, opaque: boolean): Texture {
   const [cv, ctx] = makeCanvas(w, h)
   rr(ctx, 0, 0, w, h, RADIUS)
   ctx.fillStyle = 'rgba(18,19,24,0.94)'
   ctx.fill()
   rr(ctx, 0, 0, w, h, RADIUS)
-  ctx.fillStyle = 'rgba(255,255,255,0.06)'
+  ctx.fillStyle = opaque ? 'rgba(28,28,30,0.95)' : 'rgba(255,255,255,0.06)'
   ctx.fill()
   return Texture.from(cv)
 }

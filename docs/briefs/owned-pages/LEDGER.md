@@ -220,11 +220,37 @@ when closed, not struck through.
   `grid-entities/plate.ts`. **Closed for `grid/` too**: `grid/src/plate.ts`
   and `grid/src/renderer.ts` redefine the three shadow properties in
   `makeCanvas` and carry the `DROP` factor, and review3-grid's numbers are
-  the proof. **Still open in `grid-scenes/src/plate.ts`**, which writes a raw
-  `ctx.shadowBlur = 8` at two call sites with no compensation, and in
-  `pages-front/src/frame.ts`, which writes a raw 24 and a raw 12. Raised by
-  the entitygrids-fixes-2 lane, halved by grid-fixes-3, re-scoped by
-  grid-fixes-4.
+  the proof. **The two pill sites in `grid-scenes/src/plate.ts` and the
+  duration pill's own text shadow are closed** (scenegrid-fixes-3 for the two
+  box-shadows, scenegrid-fixes-4 for the text shadow the first pass missed,
+  which was review4-scenegrid N5). **FIVE sites in that file are still open**:
+  the banner's neon chain and its number's text shadow, the avatar halo at
+  `0 0 10px`, the studio logo's and the studio text's `0 0 3px` ink, the tier
+  ribbon's and the sparkle's. They are NOT a straight multiply, because each
+  was tuned against the DOM with the halving already in force and measured as
+  matching; what they need is one lane that ports each from its CSS number,
+  multiplies, and re-measures the element it belongs to. `pages-front/src/frame.ts`
+  writes a raw 24 and a raw 12 and is untouched. Raised by the
+  entitygrids-fixes-2 lane, halved by grid-fixes-3, re-scoped by grid-fixes-4
+  and again by scenegrid-fixes-4.
+- **A canvas shadow inherits the SOURCE's alpha; a CSS `box-shadow` does
+  not.** The other half of the same trap, and the larger half, so the lane
+  that takes the five sites above must carry it or it will multiply the
+  radius and leave the alpha, which is what round 3 did. Chrome multiplies a
+  canvas shadow by the alpha of the shape casting it; CSS paints a box-shadow
+  off the border BOX. Benched with the fill's alpha as the only variable,
+  profiled outward from the shape's edge: the DOM's falloff is byte-identical
+  at fill alpha 1.00 and 0.12 (`103.4 81.6 61.0 44.1 30.2 ...`), the canvas at
+  0.12 reads `11.8 9.1 6.8 4.5 2.9 ...`, and its interior comes out too BRIGHT
+  as well (55.1 against the DOM's 31.0) because the weak shadow is painted
+  under the translucent fill rather than behind an opaque one. The remedy is
+  the performer grid's from grid-fixes-2 finding 11 and it is exact: cast the
+  shadow off an OPAQUE shape inside an even-odd clip that excludes the shape
+  itself, then paint the translucent fill on top with no shadow. Closed for
+  `grid-scenes/`'s two pills; **every other site in `grid/`, `grid-entities/`
+  and `pages-front/` that draws a shadow under a translucent fill is drawing
+  it weak and has not been checked.** Raised by review4-scenegrid N3, measured
+  and fixed for the scene grid by scenegrid-fixes-4.
 - **The canvas grids ship as PREVIEWS in 1.25.0, with three things a user
   can do on the DOM card that a canvas card does not draw**: the card's
   back, Ascension's rank badge and score, and the hover popovers behind a
@@ -297,21 +323,45 @@ when closed, not struck through.
   the card's real x, and the vertical half would be per-frame work during
   scroll. `grid/` and `grid-scenes/` draw the same way. Raised by
   entitygrids-fixes-3.
-- **The scene grid's duration and count pills lack the DOM's backdrop
-  blur.** DEFERRED, twice over: the fix needs the plate baked against the
-  cover rather than beside it, which is a phase and not a fix. Corroborated
-  rather than re-litigated in review round 2: across 20 cards the drawn
-  pill interior correlates with the cover behind it at 0.88 on the canvas
-  and 0.89 on the DOM, so the transparency is there in both, and the canvas
-  pill's mean sits 4.4 luminance units below the DOM's. Raised by
-  review-scenegrid F12, carried by scenegrid-fixes and scenegrid-fixes-2.
+- **The scene grid's DURATION pill lacks the DOM's backdrop blur.**
+  DEFERRED, twice over: the fix needs the plate baked against the cover
+  rather than beside it, which is a phase and not a fix. Corroborated rather
+  than re-litigated in review round 2: across 20 cards the drawn pill
+  interior correlates with the cover behind it at 0.88 on the canvas and 0.89
+  on the DOM, so the transparency is there in both. **The row said "duration
+  and count pills" and that was wrong**: `.stash-o-count` and
+  `.stash-tag-count` compute `backdrop-filter: none` on the live DOM card and
+  so does every ancestor up to `.scene-card`; only `.stash-duration-pill` has
+  one (`blur(10px) saturate(1.4)`). Round 3 measured a residual BETWEEN the
+  two count pills and attributed it here, and it was the shadow alpha in the
+  row below; with that closed the same box reads 0.48 accent units from the
+  DOM against 5.00 before. What is left of F12 is the duration pill's
+  interior alone, 87.36 against the DOM's 94.04 in luminance. Raised by
+  review-scenegrid F12, carried by scenegrid-fixes and scenegrid-fixes-2,
+  re-scoped by scenegrid-fixes-4 on review4-scenegrid N3.
 - **The scene grid snaps its hover fades where the DOM transitions them.**
   The rating banner and the tier ribbon go to alpha 0 instantly on the
   canvas (scenegrid-fixes-2 N2) where the DOM eases them over 0.5s and
   `--dur-move`. Deliberate: every other hover response on the canvas card
-  already snaps (the 2px lift, the warmed rim, the checkbox appearing), and
+  already snaps (the 1.04 scale, the warmed rim, the checkbox appearing), and
   an eased alpha is one more thing lite mode would have to stop. Revisit
   if the card's hover gets a motion pass. Raised by scenegrid-fixes-2.
+  (The row said "the 2px lift"; the lift was removed by scenegrid-fixes-4,
+  because `03_cards.css:118` scales the card and does not move it.)
+- **CLOSED (scenegrid-fixes-4): the scene grid's hover was bound to the hit
+  rect, so every control that is a sibling of the hit turned the card's hover
+  off.** Bound to the card HOST now, so the browser computes the union and a
+  control a third-party plugin appends later is covered too. `grid/` already
+  keeps an explicit Set for the same reason (grid-fixes-2 finding 3);
+  **`grid-entities/` has not been checked for this shape.** Raised by
+  review4-scenegrid N1 and N2.
+- **CLOSED (scenegrid-fixes-4): `prefers-reduced-transparency` was
+  unanswered in `grid-scenes/`.** The config signature could not carry the
+  mode, so the canvas could not respond to it even in principle. It carries
+  it now and the untiered plate goes opaque, which is the answer `grid/` has
+  had since grid-fixes-2 and what `01_tokens.css` does to `--glass-bg`.
+  `pages-front/` and `grid-entities/` have not been checked. Raised by
+  review4-scenegrid N4.
 - **Performer grid drops the favourite vignette under reduced motion**
   where `03_cards.css` keeps it static (grid-fixes-2 shows the heart at
   rest instead; the two now say the same thing differently). Decide one

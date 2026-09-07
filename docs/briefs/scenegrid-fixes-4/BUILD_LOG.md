@@ -350,7 +350,7 @@ swallowed write in each (stash-tv's `ConfigurePlugin`).
 
 ## N3 and N5. The pill shadows were drawn at 12 and 40 per cent, and a third one was still in device pixels
 
-Commit `PLACEHOLDER_N35`, `grid-scenes/src/plate.ts`.
+Commit `c8413e4`, `grid-scenes/src/plate.ts`.
 
 Two findings in one commit because they are one file, one trap in two halves,
 and one comment at the top of that file that has to say both.
@@ -459,3 +459,79 @@ The shadow is closed. The INTERIOR is not, and that is F12 and correctly so:
 `backdrop-filter: blur(10px) saturate(1.4)`, which a texture drawn over the
 cover cannot reproduce, and the canvas is still 6.68 levels below the DOM
 there.
+
+---
+
+## N4. `prefers-reduced-transparency` had no defined behaviour, and now it has the performer grid's
+
+Commit `PLACEHOLDER_N4`, `grid-scenes/src/settings.ts`,
+`grid-scenes/src/renderer.ts`.
+
+P5 asks for a defined behaviour in five conditions and this was the one nobody
+had answered here. The config signature could not carry the mode, so the canvas
+could not respond to it even in principle: `grep -c transparency` over
+`grid-scenes/src` was zero.
+
+The answer is already written down one directory across. `grid/src/settings.ts`
+has carried a `reducedTransparency` field since grid-fixes-2 and
+`grid/src/renderer.ts` swaps the plain plate's wash from
+`rgba(255,255,255,0.06)` to `rgba(28,28,30,0.95)` for it, because that is what
+`01_tokens.css` does to `--glass-bg` under the media feature. It also drops
+`backdrop-filter` from `.card`, which a scene card is, and the canvas has no
+backdrop to filter, so only the first half has anything to draw. Shipped as
+that, one line each in three places.
+
+### Measured
+
+`/scenes?perPage=250` at 1440, dark, with and without
+`PROBE_MEDIA="prefers-reduced-transparency:reduce"`, and with
+`prefers-reduced-motion:reduce` on both sides of every pair so the tier halo
+holds still. Without that second flag the measurement is worthless: the halo's
+breathing moves a resting card by about two mean channel levels between any two
+screenshots, on the canvas AND on the DOM, which is the same order as the effect
+being measured.
+
+The signature, which is the read-out that says the mode reached the canvas at
+all:
+
+| build | base | reduced transparency |
+|---|---|---|
+| before | `t-ms-----r------` | `t-ms-----r------` |
+| after | `t-m-s-----r------` | **`t-mrs-----r------`** |
+
+`--glass-bg` on the body reads `rgba(255,255,255,0.06)` and
+`rgba(28,28,30,0.95)` in the two runs on every build, so the theme's own token
+flipped in all six.
+
+**The card this reaches is an UNTIERED one**, and that is worth saying plainly:
+with `refract-flourish-tiers` on, a rated card draws `bakeBase` and never
+touches the plain plate, so card 0 (scene 202, Diamond) is the wrong card to
+measure and reads 0.045. Card 1 is scene 419, `rating100: null`, untiered:
+
+| build | whole card, base against reduced transparency | its 3px rim ring |
+|---|---|---|
+| the theme's DOM card | 0.179 | **1.318** |
+| canvas before | **0.000** | **0.000** |
+| canvas after | 0.136 | **2.150** |
+
+and the rim itself, which is where an untiered plate is visible at all (the
+cover is drawn inset by one pixel over it):
+
+| build | base | reduced transparency |
+|---|---|---|
+| DOM | 56.2, 56.2, 56.2 | **50.7, 50.7, 51.6** |
+| canvas before | 53.1, 54.1, 58.5 | 53.1, 54.1, 58.5, unchanged |
+| canvas after | 53.1, 54.1, 58.5 | **50.7, 50.7, 50.7** |
+
+The canvas rim was 7.8 blue units off the DOM's and did not move; it now lands
+within 0.9 of the DOM's on every channel. The before column's 0.000 is the
+finding: not a small response, no response.
+
+**A note on the review's own numbers for this finding.** The round-4 review read
+2.308 over the card and 10.545 at the rim for the DOM, against 0.088 for the
+canvas. Measured here on card 0's own box with the halo pinned, the DOM moves
+0.162 and the canvas 0.045; over the whole viewport all three builds move about
+1.1, which is the navbar and the rest of the theme's chrome answering the media
+feature and not the cards. The review's larger card figure is card 0, which is
+tiered, and taken without the motion flag, so most of it is
+`refractCardBreathe`. The finding was right; its magnitude was the animation.
