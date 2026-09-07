@@ -686,9 +686,38 @@
     white-space: nowrap;
 }
 
+/* THE HOVER WAS WORSE THAN A NO-OP IN LIGHT. It read
+   `color: var(--accent-bright)`, and in dark `--accent-ink` IS
+   `--accent-bright`, so the only thing that moved under a real pointer
+   was the underline: measured on 464, rgb(192,132,252) at rest and
+   rgb(192,132,252) on hover. In light the two tokens differ and the
+   hover moved the wrong way, from rgb(81,28,129) to rgb(168,85,247):
+   rendered pixels on the band's own ground (254,254,254), 11.36 at rest
+   and 3.92 on hover, so hovering took a control that cleared the floor
+   comfortably to below it. Round 2 gave the same rule to the new
+   description disclosure, so the band carried two of them.
+
+   The house glaze instead, which is what the tag page's
+   `.refract-tr-reveal` and the group page's `.refract-gr-more` took:
+   the ink stays `--accent-ink` in both modes and `--accent-tint`, 6.5's
+   own 0.12 fill, arrives underneath. The underline stays, because it is
+   the half that already worked and it survives forced-colors.
+
+   The spread shadow is the glaze's padding. Both controls here are
+   `padding: 0`, unlike their two siblings, and a bare fill on a
+   zero-padding text control hugs the glyphs like a highlighter. Padding
+   would have moved them: the network disclosure is the flex-end item of
+   its row and the description's More is flush with the paragraph above
+   it, so 6px of side padding shifts one 6px left and the other 6px
+   right. An outer shadow paints outside the border box, is clipped
+   from under it so the two alphas cannot stack, follows the same
+   `--radius-sm`, and costs nothing in layout. Measured: both boxes are
+   identical to the pixel before and after. */
 .refract-sr-kin-more:hover,
 .refract-sr-more:hover {
-    color: var(--accent-bright);
+    background: var(--accent-tint);
+    box-shadow: 0 0 0 4px var(--accent-tint);
+    color: var(--accent-ink);
     text-decoration: underline;
 }
 

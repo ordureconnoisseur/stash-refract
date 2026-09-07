@@ -15,15 +15,20 @@ when closed, not struck through.
   hole; it was not measured by this lane, and the CSS branch is scoped to
   `.tag-tabs` so nothing changes there until someone does. Raised by the
   taggroup-fixes-2 lane.
-- **The reveal control's hover is a no-op in `pages/` and
-  `pages-studio/`.** `.refract-pr-more` and `.refract-sr-kin-more` both
-  read `color: var(--accent-bright)` on hover, and in dark mode
-  `--accent-ink` IS `--accent-bright`, so the ink does not move; in light
-  mode `--accent-ink` is `--accent` and the hover takes the control to
-  `--accent-bright`, which 14_light's own note measures at 1.39 to 2.51:1
-  on a pale plate. The tag and group pages took the house glaze
-  (`--accent-tint` under an unchanged `--accent-ink`) in this pass; the
-  other two are their lanes'. Raised by the taggroup-fixes-2 lane.
+- ~~**The reveal control's hover is a no-op in `pages/` and
+  `pages-studio/`.**~~ **CLOSED** by the studio-fixes-3 lane, on all four
+  controls. The row was half right: in dark the ink genuinely did not
+  move, and in light it moved the wrong way. Measured from rendered
+  pixels rather than from 14_light's note, on the bands' own grounds:
+  `.refract-sr-kin-more` and `.refract-sr-more` went 11.36 at rest to
+  **3.92** on hover, `.refract-pr-more` 11.19 to **3.87**. All three now
+  take the house glaze the tag and group pages took (`--accent-tint`
+  under an unchanged `--accent-ink`) and read 10.12, 10.12 and 9.88 on
+  hover in light, 6.70, 6.64 and 6.52 in dark, where the hover is now
+  visible at all. The two studio controls carry the glaze as a 4px spread
+  shadow because they are `padding: 0` and padding would have moved them;
+  every box is identical to the pixel before and after. Raised by the
+  taggroup-fixes-2 lane.
 - **One veil token for the four bands.** `--refract-eh-veil`
   (18_entity_pages), `--refract-sr-veil-rgb` (pages-studio),
   `--refract-tr-veil-rgb` (pages-tag) and now `--refract-gr-veil-rgb`

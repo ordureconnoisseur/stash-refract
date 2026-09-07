@@ -178,3 +178,80 @@ worth a measurement rather than an argument. Same page, purple, hover:
 | Delete | `(62, 21, 20)` | `rgb(248,113,113)` | 5.74 (extreme 5.53) |
 
 Zero console errors on every run.
+
+---
+
+## R3. Both text disclosures lost contrast on hover in light, and so did the performer page's
+
+`pages-studio/src/styles/studio.css`, `pages/src/styles/pages.css`.
+
+`.refract-sr-kin-more` and `.refract-sr-more` share one rule and read
+`color: var(--accent-bright)` on hover. In dark `--accent-ink` IS
+`--accent-bright`, so the only thing that moved under a real pointer was
+the underline; in light the two tokens differ and the hover moved the
+wrong way. Both now take the house glaze the tag and group pages took in
+their round-2 pass: the ink stays `--accent-ink` and `--accent-tint`
+arrives underneath, with the underline kept because it is the half that
+already worked and it survives forced-colors.
+
+**The glaze needed a box, and the box could not move.** Unlike
+`.refract-tr-reveal` and `.refract-gr-more`, both studio controls are
+`padding: 0`, so a bare fill hugs the glyphs. Padding would have shifted
+them: the network disclosure is the flex-end item of its row and the
+description's More is flush with the paragraph above it, so 6px of side
+padding moves one 6px left and the other 6px right. The glaze is
+therefore also painted as `box-shadow: 0 0 0 4px var(--accent-tint)`: an
+outer shadow paints outside the border box, is clipped from under it so
+the two alphas cannot stack, follows the same `--radius-sm`, and costs
+nothing in layout. Sampled 2px outside the left edge and 2px above the
+top edge of each control on the hover screenshots, the shadow reads the
+same colour as the fill inside the box, which is what "cannot stack"
+looks like in pixels:
+
+| control, mode | inside the box | 2px left of it | 2px above it | before, outside |
+|---|---|---|---|---|
+| kin-more, light | `(246,238,252)` | `(246,238,252)` | `(245,237,251)` | `(254,254,254)` / `(253,253,253)` |
+| kin-more, dark | `(30,20,40)` | `(30,20,40)` | `(30,20,40)` | `(11,11,11)` |
+| More, light | `(246,238,252)` | `(246,238,252)` | `(245,237,251)` | `(254,254,254)` / `(253,253,253)` |
+| More, dark | `(31,21,41)` | `(31,21,41)` | `(30,20,40)` | `(12,12,12)` |
+
+**And the performer page had it too.** Checked as asked:
+`pages/src/styles/pages.css:755`, `.refract-pr-more:hover`, is the same
+two declarations. It is fixed in the same pass and needed no shadow,
+because that control already carries `0.15rem 6px` of padding.
+
+**Measured** with a real pointer (`PROBE_HOVER`), rendered pixels, ground
+= the modal pixel of the control's own box inset 2px, ink = the computed
+colour composited over it. Studio 464 at 1600 for the network
+disclosure; B's studio 47 at 600 for the description disclosure, which is
+the width where the clamp is 4 and the control exists; performer 201 at
+1600. Purple accent.
+
+| control | mode | rest before | hover before | rest after | hover after |
+|---|---|---|---|---|---|
+| `.refract-sr-kin-more` | light | 11.36 | **3.92** | 11.36 | **10.12** |
+| `.refract-sr-kin-more` | dark | 7.45 | 7.45 (no change at all) | 7.45 | **6.70** |
+| `.refract-sr-more` | light | 11.36 | **3.92** | 11.36 | **10.12** |
+| `.refract-sr-more` | dark | 7.40 | 7.40 (no change at all) | 7.40 | **6.64** |
+| `.refract-pr-more` | light | 11.19 | **3.87** | 11.12 | **9.88** |
+| `.refract-pr-more` | dark | 7.24 | 7.27 (no change at all) | 7.22 | **6.52** |
+
+The three light hover numbers before are the review's 3.92 and its
+prediction for the performer page. Every after number clears 4.5 in both
+modes, and in dark the hover is now visible at all, which it was not.
+The dark numbers fall because the glaze lightens the ground under an
+unchanged ink; that is the trade the house pattern makes and it lands at
+6.5 rather than at the floor.
+
+**Geometry, every leg, both modes:**
+
+| control | box before | box after |
+|---|---|---|
+| `.refract-sr-kin-more` | `[1500.9, 294.2, 53.6, 16.8]` | identical |
+| `.refract-sr-more` | `[45.5, 420.5, 26.7, 16.2]` | identical |
+| `.refract-pr-more` | `[425.5, 690.4, 41.3, 21.9]` | identical |
+
+No horizontal overflow and zero console errors on all twelve runs.
+
+The ledger row "the reveal control's hover is a no-op in `pages/` and
+`pages-studio/`" is closed with these numbers.
