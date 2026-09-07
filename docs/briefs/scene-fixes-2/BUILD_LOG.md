@@ -587,7 +587,7 @@ uncaught errors.
 
 ## N7. The studio eyebrow's ink lands on the house value
 
-`PLACEHOLDER_N7`
+`3f95f8a`
 
 Below 820 the eyebrow grows from a 14.7px box to a 44.7px one for the
 touch floor, with a negative margin cancelling each padding so the ink
@@ -616,3 +616,127 @@ ink centre against the box centre goes from **+1.75 to +0.15**.
 The touch floor is untouched: 47 of 47 controls still clear the vertical
 band at 390 and 600, and the eyebrow's own horizontal band is unchanged
 at 44.5.
+
+---
+
+## After all seven
+
+Everything below was measured on the final build, with all seven fixes
+in, so nothing here is a claim carried forward from the phase that made
+it.
+
+### N1 still holds with N3's taller strip and N4's card row in
+
+`PROBE_RESIZE`, both scenes, both directions:
+
+| run | chips | pane overflow | credit-row bottom | panel bottom | `geometryFor` |
+|---|---|---|---|---|---|
+| 103836 cold 1600 | 21, "3 more" | 0 | 946.5 | 979.8 | `328x666@141+163` |
+| 103836 390 then 1600 | 21, "3 more" | 0 | 946.5 | 979.8 | `328x666@141+163` |
+| 103836 cold 390 | 24, none | 0 | 1369.0 | 1397.0 | `free` |
+| 103836 1600 then 390 | 24, none | 0 | 1369.0 | 1397.0 | `free` |
+| 32880 cold 1600 | 25, "113 more" | 0 | 933.3 | 979.8 | `328x666@25+163` |
+| 32880 390 then 1600 | 25, "113 more" | 0 | 933.3 | 979.8 | `328x666@25+163` |
+| 32880 cold 390 | 138, none | 0 | 3609.1 | 3637.1 | `free` |
+| 32880 1600 then 390 | 138, none | 0 | 3609.1 | 3637.1 | `free` |
+
+The 390 figures moved from the N1 phase's own table because the strip is
+48px taller there now; the point of the test is unchanged and still
+passes, because after a crossing the answer equals the cold answer at
+that width to the tenth of a pixel.
+
+### Widths and modes
+
+103836, dark; light measured at 390 and 1600 and identical to the tenth.
+
+| width | panel | strip | tab strip | chips | doc overflow | pane overflow | uncaught |
+|---|---|---|---|---|---|---|---|
+| 390 | 0, 229.9, 390, 1167.2 | 2, 333.9, 386, 86 | 2, 433.9, 386, 51.6 | 24 | 0 | 0 | 2 |
+| 600 | 0, 527.8, 600, 930.1 | 2, 631.8, 596, 86 | 2, 731.8, 596, 51.6 | 24 | 0 | 0 | 2 |
+| 807 | 20, 676.7, 767, 919.6 | 28.5, 785.2, 750, 86 | 28.5, 885.2, 620, 51.6 | 24 | 0 | 0 | 2 |
+| 968 | 20, 767.3, 928, 666.4 | 28.5, 875.8, 911, 38 | 28.5, 927.8, 620, 36.4 | 24 | 0 | 0 | 2 |
+| 1440 | 20, 89.8, 385, 890 | 28.5, 198.3, 358, 38 | 28.5, 250.3, 358, 36.4 | 21 | 0 | 0 | 2 |
+| 1600 | 20, 89.8, 385, 890 | 28.5, 198.3, 358, 38 | 28.5, 250.3, 358, 36.4 | 21 | 0 | 0 | 2 |
+
+Above 820 every number is the one the round-2 review recorded, to the
+tenth. Below it the strip is 48px taller and the panel with it, which is
+N3's second line and the only intended change to the panel's own
+geometry in this round.
+
+### The theme's own panel is untouched
+
+The 07 rule N2 adds is scoped to `.scene-tabs.refract-sp`, and measured
+with the flag OFF that scoping holds: Stash's patched panel keeps
+`padding: 6px 2px 4px`, a 28.8px tab box, a +0.60 label and a 36.4px
+strip at 390 and at 1600, which is what it read before this lane
+existed.
+
+### No leaks, and no new error
+
+Three round trips to a performer page and back on 103836 at 1600, through
+the panel's own links and `history.back()`:
+
+| round | panels | marquees | disclosures | hooks | chips | nodes under `.scene-tabs` | document nodes |
+|---|---|---|---|---|---|---|---|
+| 1 | 1 | 1 | 3 | 1 | 21 | 471 | 1651 |
+| 2 | 1 | 1 | 3 | 1 | 21 | 471 | 1653 |
+| 3 | 1 | 1 | 3 | 1 | 21 | 471 | 1655 |
+
+The document grows 2 nodes a round, which the review recorded as Stash's
+own. 14 uncaught across the three round trips, in exactly the three
+classes the review lists (`findScene.performers is not iterable`,
+`Cannot read properties of null` from Stash's own `ScenePlayer` chunk,
+and `Script error.`), and 0 console errors. A single cold load reports 2
+uncaught and 0 console errors at every width in both modes.
+
+### The sparse cases
+
+| scene | invitation | chips | faces | record | credit slot | pane overflow |
+|---|---|---|---|---|---|---|
+| 17189 (nothing) | **shown** | 0 | 0 | 38.5, 358.1 | absent | 0 |
+| 2149 (a performer only) | absent | 0 | 1 | 38.5, 276.1 | 38.5, 305.2 | 0 |
+| 10050 (a description only) | absent | 0 | 0 | 38.5, 368.9 | absent | 0 |
+| 17783 (1 tag, 1 performer) | absent | 1 | 1 | 38.5, 369.1 | 38.5, 398.2 | 0 |
+| 63572 (4 markers) | absent | 3 | 1 | 38.5, 369.1 | 38.5, 398.2 | 0 |
+
+The invitation's condition is unchanged: it appears only when
+description, tags and performers are all absent.
+
+### Nothing was written
+
+After every run, `{ configuration { ui } }` holds 52 `refract` keys and
+none of them is an `own*`, a `webgl*` or `hideSceneMeta`;
+`refract.lightMode` and `refract.liteMode` both read "0", which is what
+they held before. 103836 reads `title "Anal Sharing", rating100 null,
+o_counter 0, play_count 0, organized false`; 17783 reads `rating100 100,
+o_counter 3, play_count 2`; 32880 and 186179 are untouched. The one
+`SceneUpdate` this lane fired, from N5's guarded-Save proof, was
+swallowed with its body recorded.
+
+`C:\Users\ethork\.stash\plugins\refract\` was never written, and both dev
+plugins were removed at the end of the lane.
+
+## What the overseer should know
+
+1. **`css/07_scene_details.css` is touched by this lane**, once, by N2:
+   a `@media (max-width: 820px)` block beside the rule that owns the tab
+   padding, scoped to `.scene-tabs.refract-sp`. It has to deploy with
+   this bundle or the active tab's label sits 7px high at phone width
+   again. It is an addition, so deploying it early is harmless.
+2. **`probe.js` gained `PROBE_AX`** in this lane's private copy, which
+   reads Chrome's own accessibility tree for a selector rather than
+   asking the page. N6 could not have been verified without it, and the
+   round-2 review's list of rig additions worth folding into the shared
+   harness should gain it beside `PROBE_RESIZE`.
+3. **`useHandBack.ts` now has three copies** and one of them had to
+   change a line: the tag page's `.detail-header.edit` matches nothing on
+   Stash's scene page. When they are unified, the selector wants to be a
+   parameter.
+4. **The bottom dock still has no bottom inset at 600 and 807**, which is
+   the review's own pre-existing finding, and it is what caps the credit
+   disclosure's horizontal band at 41.25 rather than 44 at those two
+   widths. It is not this panel's to fix and this lane deliberately did
+   not buy the floor by pushing the control's centre under the dock.
+5. **The two overlapping avatars stay under the horizontal floor**, at
+   30.75 and 40.5, which is the review's own reading of them: the overlap
+   is deliberate and the hit follows what is painted on top.
