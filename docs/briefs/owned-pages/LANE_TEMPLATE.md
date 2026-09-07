@@ -107,7 +107,9 @@ compose from those two doors and write down which you used.
   deletes a rule must be measured with the theme's copy of that rule
   neutralised (or after the overseer deploys). Remove both dev plugins
   when you finish. The performer-fixes and scene-fixes build logs have
-  the recipe.
+  the recipe. A newly created dev plugin folder is invisible until
+  `mutation { reloadPlugins }` runs; a first run that reads as a stand-down
+  is usually that.
 - The shared probe already has every step the lanes kept rewriting; copy
   the current file and use them instead of a private copy:
   `PROBE_RESIZE="390x844,1600x1000"` (resize through each size with a
