@@ -79,6 +79,21 @@ import type { SlimTag } from "./types";
    - an unmeasurable pane places the documented fallback of eight,
      records NO signature, and schedules another ask on the next frame,
      up to a bounded number of tries.
+
+   And a third go, for the one route none of that covered: crossing the
+   stacking breakpoint. Below it the sheet takes `.tab-content` out of
+   the scrolling business and the PAGE scrolls, so there is no bottom
+   edge and the fold shows everything. Two things made that a one-way
+   door. The pane was only observed while it WAS a scrollport, so its
+   becoming one again was unwatched; and re-asking meant setting the
+   answer back to null, which on a fold that was already null is a state
+   change React bails out of, so the layout effect never ran. Measured
+   on 32880 at the time: a window dragged from 390 to 1600 held all 138
+   chips in a 666px pane, 1,724px of overflow, the credit row 1,703px
+   below the panel, and no stimulus could correct it. So the stacked
+   layout is now an ANSWER with a signature of its own, the pane is
+   observed either way, a re-ask carries a token that always changes,
+   and a `matchMedia` listener catches a crossing that resizes nothing.
 */
 
 /* Kept from refract.js so the two panels fold identically. */
@@ -91,6 +106,21 @@ const TAIL_RESERVE = 32;
    load of 103836 and 32880, and the ceiling is only here so a tab that
    is never shown stops asking. */
 const UNMEASURABLE_RETRIES = 40;
+
+/*
+   The width below which the panel stops being a bounded scrolling box.
+
+   `css/12_mobile.css` relaxes `.scene-tabs` to `height: auto` and
+   `.tab-content` to `display: block` for the whole range below 1200px,
+   so from there down the page scrolls and the pane does not. This
+   constant is a SECOND signal only: the load-bearing one is the pane's
+   own computed `overflow-y`, read at measure time, and the observer on
+   the pane. A crossing that changed the overflow without changing the
+   pane's height would not resize anything, and that is the case this
+   listener exists for. If the sheet's breakpoint moves, this drifts by
+   a few pixels and costs nothing.
+*/
+const STACK_QUERY = "(max-width: 1199.98px)";
 
 /* Advanced Rating stores its criteria as tags with a marker prefix. They
    are its readouts, not this scene's subject matter, so they are lifted
@@ -124,6 +154,11 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
     }, [subject, counts]);
 
     const [leadCount, setLeadCount] = useState<number | null>(null);
+    /* Bumped by every re-ask. `setLeadCount(null)` on a fold that is
+       already null is a no-op: React bails out, the layout effect never
+       re-runs and the answer stays frozen wherever it was. A counter
+       always changes, so a re-ask always arrives. See `reask`. */
+    const [askToken, setAskToken] = useState(0);
     const [expanded, setExpanded] = useState(false);
     const rowRef = useRef<HTMLDivElement | null>(null);
     const measuredFor = useRef<string>("");
@@ -163,7 +198,40 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
         measuredFor.current = "";
         geometryFor.current = "";
         setLeadCount(null);
+        setAskToken((t) => t + 1);
     }, []);
+
+    /* A re-ask that an INPUT asked for, rather than one the retry loop
+       asked for: the retry budget starts over, because something outside
+       the fold moved. Keeping the two apart is load-bearing. `reask`
+       must not reset the counter or the unmeasurable retry becomes an
+       unbounded loop, since every retry goes through `reask`. */
+    const reaskFresh = useCallback(() => {
+        retriesRef.current = 0;
+        reask();
+    }, [reask]);
+
+    /*
+       Re-arm across the stacking breakpoint.
+
+       Everything else the fold watches is a size, and the crossing is
+       not primarily a size: the pane stops being a scrolling box and
+       starts being an ordinary block that the page scrolls instead.
+       The pane observer catches that whenever the pane's height also
+       moves, which it usually does; this catches it when it does not.
+    */
+    useEffect(() => {
+        if (typeof window.matchMedia !== "function") return undefined;
+        const mq = window.matchMedia(STACK_QUERY);
+        const onChange = () => reaskFresh();
+        if (typeof mq.addEventListener === "function") {
+            mq.addEventListener("change", onChange);
+            return () => mq.removeEventListener("change", onChange);
+        }
+        /* Safari before 14 and every WebKit that shipped with it. */
+        mq.addListener(onChange);
+        return () => mq.removeListener(onChange);
+    }, [reaskFresh]);
 
     useLayoutEffect(() => {
         if (leadCount !== null) return;
@@ -178,12 +246,14 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
             return;
         }
 
-        const port = scrollPortOf(row);
+        const budget = budgetOf(row);
+        const port = budget.kind === "bounded" ? budget.port : null;
         /* Attached here rather than in a one-shot effect: at the moment
            React flushes the first commit's passive effects there is no
            scrollport to find, and an effect with an empty dependency
-           list never looks again. */
-        attachObservers(row, port, observerRef, childrenRef, observedRef, () => {
+           list never looks again. The pane goes in whether or not it is
+           currently the scrollport, so the fold hears it become one. */
+        attachObservers(row, port, paneOf(row), observerRef, childrenRef, observedRef, () => {
             /* Deferred to the next frame, and not for tidiness: the
                re-measure changes the row's height, the row is a sibling
                of things the credit slot's own observer watches, and doing
@@ -195,11 +265,32 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
             observerRafRef.current = window.requestAnimationFrame(() => {
                 observerRafRef.current = 0;
                 if (!aliveRef.current) return;
-                const now = geometrySignature(row, scrollPortOf(row));
+                const now = geometrySignature(row, budgetOf(row));
                 if (!now || now === geometryFor.current) return;
-                reask();
+                reaskFresh();
             });
         });
+
+        /*
+           The stacked layout has no budget to spend, and that is an
+           ANSWER rather than a failure to measure.
+
+           Below the sheet's stacking breakpoint `.tab-content` is an
+           ordinary block and the page scrolls instead of the pane, so
+           there is no bottom edge to fold against and every chip shows.
+           Recording it as an answer, with its own signature, is what
+           lets the fold notice that it has STOPPED being true: before
+           this, an unbounded pane left `geometryFor` empty, the
+           re-ask set a state that was already null, React bailed out
+           and the fold froze at whatever the other layout had given it.
+        */
+        if (budget.kind === "free") {
+            measuredFor.current = signature;
+            geometryFor.current = FREE_SIGNATURE;
+            retriesRef.current = 0;
+            setLeadCount(sorted.length);
+            return;
+        }
 
         const rowTop = row.getBoundingClientRect().top;
         const portBottom = port ? port.getBoundingClientRect().bottom : 0;
@@ -264,9 +355,9 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
         }
 
         measuredFor.current = signature;
-        geometryFor.current = geometrySignature(row, port) || "";
+        geometryFor.current = geometrySignature(row, budget) || "";
         setLeadCount(Math.max(1, fit));
-    }, [leadCount, signature, reask]);
+    }, [leadCount, askToken, signature, reask]);
 
     const toggle = useCallback(() => setExpanded((e) => !e), []);
 
@@ -354,9 +445,19 @@ function reservedBelow(row: HTMLElement): number {
    below it. None of them moves when the fold moves, which is what makes
    an observer that re-asks on a change loop-free: the fold changes the
    ROW's height, and the row's height is not in here.
+
+   A FREE pane gets one constant instead. In the stacked layout the fold
+   has nothing to spend and shows everything, so the answer does not
+   depend on any number; what matters is only that the string differs
+   from every bounded one, so a crossing in either direction reads as a
+   change. An UNKNOWN pane still gets the empty string, which is the
+   signal that nothing has been answered yet.
 */
-function geometrySignature(row: HTMLElement, port: HTMLElement | null): string {
-    if (!port || !port.clientHeight) return "";
+function geometrySignature(row: HTMLElement, budget: Budget): string {
+    if (budget.kind === "free") return FREE_SIGNATURE;
+    if (budget.kind !== "bounded") return "";
+    const port = budget.port;
+    if (!port.clientHeight) return "";
     const rowTop = Math.round(
         row.getBoundingClientRect().top - port.getBoundingClientRect().top
     );
@@ -375,15 +476,18 @@ function geometrySignature(row: HTMLElement, port: HTMLElement | null): string {
    Observe everything the answer depends on.
 
    The scrollport, because the star rating and a width change resize it;
-   and every sibling of the tag section in the column, because "Read
-   more" does not touch the scrollport at all, it grows the description
-   above the row. Re-attached from the measure path, so a scrollport that
-   only becomes one later is picked up, and idempotent: the same set of
+   the pane itself even when it is NOT the scrollport, because the whole
+   question at a breakpoint crossing is whether it has become one; and
+   every sibling of the tag section in the column, because "Read more"
+   does not touch the scrollport at all, it grows the description above
+   the row. Re-attached from the measure path, so a scrollport that only
+   becomes one later is picked up, and idempotent: the same set of
    elements re-observed is a no-op.
 */
 function attachObservers(
     row: HTMLElement,
     port: HTMLElement | null,
+    pane: HTMLElement | null,
     observerRef: React.MutableRefObject<ResizeObserver | null>,
     childrenRef: React.MutableRefObject<MutationObserver | null>,
     observedRef: React.MutableRefObject<Element[]>,
@@ -404,6 +508,12 @@ function attachObservers(
     if (typeof ResizeObserver === "undefined") return;
     const want: Element[] = [];
     if (port) want.push(port);
+    /* The pane goes in whether or not it is currently the scrollport.
+       That is the whole of the breakpoint fix on this side: while the
+       pane is an ordinary block there is no port to observe, so without
+       this the fold has nothing watching the one element whose becoming
+       a scroller is the thing it needs to hear. */
+    if (pane && pane !== port) want.push(pane);
     if (column) {
         for (const child of Array.prototype.slice.call(
             column.children
@@ -421,6 +531,59 @@ function attachObservers(
     for (const el of want) ro.observe(el);
     observerRef.current = ro;
     observedRef.current = want;
+}
+
+/*
+   What the fold has to spend, in three states rather than two.
+
+   `bounded`  the pane is a real scrolling box with a bottom edge, so the
+              budget is the distance to it. Every desktop width.
+   `free`     the sheet has taken the pane out of the scrolling business
+              (`overflow-y` is neither auto nor scroll) and the PAGE
+              scrolls instead. There is no bottom edge to fold against
+              and no whitespace being wasted, so the answer is every
+              chip. This is a real answer and it is recorded as one.
+   `unknown`  the pane means to scroll but has not been laid out yet, or
+              there is no pane. Not an answer: place the fallback and ask
+              again next frame.
+
+   Telling `free` from `unknown` is the whole of N1. Before this, both
+   were "no scrollport", so the stacked layout spent its life in a state
+   that records no answer, and a state that records no answer cannot
+   notice when it stops being true.
+*/
+type Budget =
+    | { kind: "bounded"; port: HTMLElement }
+    | { kind: "free" }
+    | { kind: "unknown" };
+
+/* The one string that means "no budget applies". Any value would do; it
+   only has to differ from every bounded signature, which all contain a
+   digit and an `x`. */
+const FREE_SIGNATURE = "free";
+
+function budgetOf(row: HTMLElement): Budget {
+    const port = scrollPortOf(row);
+    if (port) return { kind: "bounded", port };
+    const pane = paneOf(row);
+    if (!pane) return { kind: "unknown" };
+    const oy = window.getComputedStyle(pane).overflowY;
+    if (oy !== "auto" && oy !== "scroll") return { kind: "free" };
+    return { kind: "unknown" };
+}
+
+/* The pane, whether or not it is currently scrolling. `.tab-content` is
+   this bundle's own markup (Bootstrap's `Tab.Content` in `SceneTabs`)
+   and section 6 of `SCENE_ROUTE_MAP.md` carries it as part of the
+   panel's contract, so naming it here is reading our own DOM rather
+   than Stash's. */
+function paneOf(el: HTMLElement): HTMLElement | null {
+    let node: HTMLElement | null = el.parentElement;
+    while (node && node !== document.body) {
+        if (node.classList && node.classList.contains("tab-content")) return node;
+        node = node.parentElement;
+    }
+    return null;
 }
 
 /* The nearest ancestor that actually scrolls. The panel's scrollport is
