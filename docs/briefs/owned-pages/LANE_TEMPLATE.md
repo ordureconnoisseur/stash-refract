@@ -112,7 +112,15 @@ compose from those two doors and write down which you used.
   feature emulation), `PROBE_KEYS="r,3"` (real key presses),
   `PROBE_KEYBOARD=1` (one Tab), `PROBE_DRAG="x,y,dx,dy[,steps]"` (a real
   pointer press, move and release), `PROBE_AX_SEL="<selector>"` (accessible
-  names from Chrome's accessibility tree). End every prescript with `;`,
+  names from Chrome's accessibility tree), `PROBE_CLICKS="x,y;x2,y2"` (real
+  press and release at each point in turn, for a dialog whose button only
+  exists after the first click), `PROBE_ACTIONS=<file.json>` (a scripted
+  list of real input steps: move, click, clickSel, resize, scroll, shot with
+  a clip, eval, mark; the spec is the comment above it in probe.js). Named
+  keys Space and Enter carry their text so a focused control activates.
+  `tools/` is a junction that does not follow a worktree: link it (or run
+  the lint from the main tree's path) before your first commit, or the gate
+  fails in a fresh tree. End every prescript with `;`,
   because two prescripts are concatenated and `})()` followed by `(` is a
   call. The write guard records swallowed bodies in `window.__swallowedOps`.
 - Your own probe port named in your prompt: copy `tools/measure/probe.js`
