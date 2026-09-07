@@ -484,8 +484,58 @@ number came from.
 
 **The owned studio action row is unchanged**, which is what the hand-over
 asked to confirm. `/studios/464` at 1600 in light with the owned studio page
-on, a real pointer on Auto tag: ground `rgb(231, 210, 250)`, ink
-`rgba(0, 0, 0, 0.88)`, **12.42:1**, the same number and the same ground
-`studio-fixes-3` measured. The row carries no `.details-edit` inside it, so
-this lane's rules cannot reach it, and both rules would have set the same
+on, a real pointer on Auto tag's own centre, both accents `studio-fixes-3`
+reported:
+
+| accent | ground | ink | contrast | `studio-fixes-3` reported |
+|---|---|---|---|---|
+| purple | `rgb(231, 210, 250)` | `rgba(0, 0, 0, 0.88)` | **12.42:1** | 12.42 |
+| yellow | `rgb(234, 220, 200)` | `rgba(0, 0, 0, 0.88)` | **12.86:1** | 12.86 |
+
+The same numbers on the same grounds. The row carries no `.details-edit`
+inside it (measured: one `.refract-sr-action-row`, zero `.details-edit`
+within), so this lane's rules cannot reach it, and both rules set the same
 value anyway.
+
+**The Save button, on the surface where the block's own ink lands.**
+`/studios/464` at 1600 in light, owned studio page off, Edit opened by a real
+click, the form made dirty by one typed character so Save is enabled, and the
+row scrolled into the viewport before the capture (the action row sits at
+y 1227 on a 1000px viewport, so the first pass photographed empty page and
+read a black ground, which is what a contrast number from an off-screen box
+looks like).
+
+| | ink | ground | contrast |
+|---|---|---|---|
+| before | `rgb(74, 222, 128)` | `rgb(228, 248, 234)` | **1.57:1** |
+| after | `rgb(19, 108, 52)` | `rgb(228, 248, 234)` | **5.87:1** |
+
+Same box (`[1124.9, 882.8, 52.4, 30.2]`), same ground, same run shape. In dark
+the button is untouched: `rgb(74, 222, 128)` before and after, because the
+rule is inside `.refract-light`.
+
+Screenshots under `shots/`: the secondary hover in light before and after
+(`i9-before-light-purple-hover.png`, `i9-after-light-purple-hover.png`) and
+the studio Save before and after (`i9-save-before-light-purple.png`,
+`i9-save-after-light-purple.png`).
+
+---
+
+## Server state
+
+Read after the last run: **52** `refract.*` keys in `configuration.ui`,
+`refract.accent` still `purple`, `refract.lightMode` still `0`,
+`refract.liteMode` still `0`, and no `own*`, no `webgl*`, no `*Open` and no
+`refract.pcHideRating`. Nothing this lane did reached the server. Every run
+carried the write guard, and the only swallowed write per load is stash-tv's
+`ConfigurePlugin`.
+
+**One environment note, not this surface's.** Partway through the measurement
+runs `C:` reached zero bytes free and runs started failing with `ENOSPC`,
+which reads as a probe bug rather than a full disk. The cause was **4,788
+leftover `refract-probe-<pid>` Chrome profile directories** in `%TEMP%`, one
+per probe run per lane since the harness was written; `probe.js` never
+removes them. Profiles whose launching pid is no longer alive were deleted,
+which returned 95 GB. The harness should delete its own profile on exit, or
+sweep dead ones on start; until it does, every lane's runs are filling the
+system drive. Handed to the overseer.
