@@ -203,6 +203,14 @@ it rather than being written into someone else's file.
   log correctly names Ascension (front-fixes fixed the log, not the
   read-out). Raised by the front-fixes-2 lane.
 
+- **`stash-perf-empty` has no CSS rule.** refract.js adds the class to an
+  empty stat pill and its comment says CSS dims it; nothing in `css/`
+  matches it, so the DOM card draws an empty pill at full strength (its
+  star peaks at 244, the same as a filled pill's) and the canvas grids now
+  match that. Decide: add the dimming rule the comment promises (both the
+  DOM card and the canvases follow), or drop the class and the comment.
+  Raised by the grid-fixes-3 lane.
+
 ## Environment notes (not Refract's, so a reviewer does not re-find them)
 
 - **A 0 x 0 focus stop inside Stash's `GridCard`.** On the owned
