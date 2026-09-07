@@ -118,3 +118,63 @@ took, so the three owned pages that draw this control now draw one
 dialog rather than three.
 
 Zero console errors on all ten runs of this finding.
+
+---
+
+## R2. The Auto tag label went white on a pale ground on hover, in light
+
+`pages-studio/src/styles/cascade.css`.
+
+**Cause, confirmed against the cascade rather than read.**
+`08_misc_mid.css:1363`,
+`body.stash-liquid-glass .details-edit .btn.btn-secondary:hover:not(:disabled)`
+at (0,6,1), sets `color: #fff !important` and has no light arm anywhere
+in the theme. Round 2 took the row's hover BACKGROUND into light in this
+file and never took the ink, so half the row's hover was the bundle's and
+half was the theme's, and the half it did not take was the half that
+needed a mode.
+
+**Fix.** One declaration, scoped to the one button that needed it:
+`color: var(--text) !important` on
+`body.stash-liquid-glass.refract-light .refract-sr-action-row .btn.btn-secondary:hover:not(:disabled)`
+at (0,7,1), which is one selector above 08 and answers its `!important`
+in kind. `--text` is 6.5's own hover step and the value the resting arm
+already carries.
+
+Edit and Delete are deliberately left alone: Edit's light hover ink is
+`--accent-ink` from 14_light's primary block, which already outranks 08,
+and Delete is not a `.btn-secondary` at all, so it keeps the dark danger
+ink this file gives it at rest. Writing the ink across the whole row
+would have taken Edit off the accent for no reason.
+
+**Measured** on 464 at 1600 in **light**, one run per button per accent,
+a real pointer on the button (`PROBE_HOVER`, CDP
+`Input.dispatchMouseEvent`), a screenshot per run, ground = the modal
+pixel of the button's own box inset 3px, ink = the computed colour
+composited over that ground. The extreme rendered pixel in the same box
+is given beside it, which is the number the review quoted.
+
+| accent | button | ground | before | after |
+|---|---|---|---|---|
+| purple | Edit | `(231, 210, 250)` | 8.18 | 8.18 |
+| purple | **Auto tag** | `(231, 210, 250)` | **1.40** (extreme 1.39) | **12.42** (extreme 11.90) |
+| purple | Delete | `(251, 210, 210)` | 6.76 | 6.76 |
+| yellow | Edit | `(234, 220, 200)` | 7.97 | 7.97 |
+| yellow | **Auto tag** | `(234, 220, 200)` | **1.35** (extreme 1.34) | **12.86** (extreme 12.32) |
+| yellow | Delete | `(251, 210, 210)` | 6.76 | 6.76 |
+| blue | Edit | `(207, 221, 251)` | 8.21 | 8.21 |
+| blue | **Auto tag** | `(207, 221, 251)` | **1.36** (extreme 1.35) | **12.65** (extreme 12.23) |
+| blue | Delete | `(251, 210, 210)` | 6.76 | 6.76 |
+
+The three before numbers are the review's three to the hundredth.
+
+**Dark is untouched**, which a `.refract-light` rule cannot reach but is
+worth a measurement rather than an argument. Same page, purple, hover:
+
+| button | ground | ink | contrast |
+|---|---|---|---|
+| Edit | `(41, 23, 58)` | `rgb(255,255,255)` | 16.43 |
+| Auto tag | `(41, 23, 58)` | `rgb(255,255,255)` | 16.43 (extreme 15.92) |
+| Delete | `(62, 21, 20)` | `rgb(248,113,113)` | 5.74 (extreme 5.53) |
+
+Zero console errors on every run.
