@@ -573,16 +573,22 @@ export class GridController {
         ;(el as HTMLAnchorElement).href = chip.href
         el.addEventListener('click', (e) => {
           const me = e as MouseEvent
-          /* Stash's own chip is a Link inside the Card, so while a selection
-             is running the Card's onClick toggles it instead of following the
-             link. Same here, or a bulk selection would be lost to a stray
-             click on a count. */
-          if (this.cb.isSelecting()) {
-            e.preventDefault()
-            e.stopPropagation()
-            this.cb.select(d.id, !this.selected.has(d.id), me.shiftKey)
-            return
-          }
+          /* A LINKED CHIP FOLLOWS ITS LINK, selection or no selection.
+
+             This used to toggle the card while a selection was running, on
+             the strength of a claim about Stash that is measurably false.
+             Stash's chip is a `Link` and its navigation runs: a real click
+             on card 0's scene count on `/studios?q=vixen` with card 0
+             selected leaves the list for
+             `/scenes?c=(...Pole Vixens...)&sortby=date` on the DOM grid,
+             and the canvas grid now leaves for the same URL. P4 and P6:
+             Stash owns the behaviour, and something the DOM grid can do may
+             not become impossible here.
+
+             The chips with no destination are unchanged. Stash's own are
+             popover triggers rather than links, they have nowhere to follow
+             to, and a click or an Enter on one still toggles the card while
+             a selection is running. */
           if (me.metaKey || me.ctrlKey || me.shiftKey || me.altKey || me.button !== 0) return
           e.preventDefault()
           e.stopPropagation()
