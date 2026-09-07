@@ -1580,6 +1580,64 @@
       return () => release(["r"]);
     }, [active]);
   }
+  const EDIT_SELECTOR = ".modal.show, .scene-tabs .tab-pane.active form";
+  function inEditMode() {
+    try {
+      return !!document.querySelector(EDIT_SELECTOR);
+    } catch (e) {
+      return false;
+    }
+  }
+  function useReturnFromEdit(active, done) {
+    useEffect(() => {
+      if (!active) return void 0;
+      if (typeof MutationObserver === "undefined") return void 0;
+      let seen = inEditMode();
+      let finished = false;
+      const check = () => {
+        if (finished) return;
+        if (inEditMode()) {
+          seen = true;
+          return;
+        }
+        if (!seen) return;
+        finished = true;
+        observer.disconnect();
+        done();
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["class"]
+      });
+      return () => {
+        finished = true;
+        observer.disconnect();
+      };
+    }, [active, done]);
+  }
+  function useEscapeToReturn(active, done) {
+    useEffect(() => {
+      if (!active) return void 0;
+      const onKey = (e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        try {
+          if (document.querySelector(EDIT_SELECTOR)) return;
+          if (document.querySelector(".modal.show, .dropdown-menu.show")) return;
+          const t = e.target;
+          const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
+          if (tag === "input" || tag === "textarea" || tag === "select") return;
+          if (t && t.isContentEditable) return;
+        } catch (e2) {
+        }
+        done();
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }, [active, done]);
+  }
   const REQUIRED_COMPONENTS = [
     "ScenePage.Tabs",
     "ScenePage.TabContent",
@@ -1687,6 +1745,13 @@
       setIntent(why);
       setMode("stash");
     }, []);
+    const handBack = useCallback(() => {
+      setIntent(void 0);
+      setMode("view");
+    }, []);
+    const handedOver = mode !== "view";
+    useReturnFromEdit(handedOver, handBack);
+    useEscapeToReturn(handedOver, handBack);
     const fallback = /* @__PURE__ */ R.createElement(Next, { scene, ...rest });
     if (!owning) return fallback;
     return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(

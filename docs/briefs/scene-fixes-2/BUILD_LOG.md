@@ -371,7 +371,7 @@ Shot: `shots/n3-strip-390-after.png`.
 
 ## N4. "Show cards" is one row that scrolls, with a height budget
 
-`PLACEHOLDER_N4`
+`eab5808`
 
 The expanded credit row was the only part of the pane whose height was a
 function of the data with nothing over it. As a two-up grid, seven
@@ -459,3 +459,76 @@ Three things came out of the measurements rather than the design.
 
 Shots: `shots/n4-cards-1600-after.png`,
 `shots/n4-cards-1600-scrollbar.png`.
+
+---
+
+## N5. Cancelling Merge returns the owned panel
+
+`PLACEHOLDER_N5`
+
+`pages-tag/src/tag/useHandBack.ts` is copied into
+`pages-scene/src/scene/useHandBack.ts` and both of its hooks are used,
+for both doors. **One line differs, and it has to.** The tag page's
+signal is `.detail-header.edit`, a class `TagPage` puts on its own header
+while its edit form is open; Stash's scene page has no `.detail-header`
+at all. Measured live on `/scenes/103836`, that selector matches zero
+nodes in every state, handed-over included, so copying the constant along
+with the file would have shipped a hook that never fires, which is the
+same defect N2 was.
+
+The scene page has two doors, and the selector is the union of what each
+puts on screen, measured:
+
+| door | what appears | measured |
+|---|---|---|
+| Merge | Stash's merge dialog, a Bootstrap modal | `.modal.show` goes 0, 1, 0 across open and Cancel |
+| Edit | Stash's scene edit panel, a form in the active tab pane | `.scene-tabs .tab-pane.active form` goes 0, 1, 0 across entering and leaving Edit |
+
+One selector, one observer, the file's appear-then-go contract unchanged,
+and the Escape guard right for free: Escape inside the dialog or the form
+belongs to Stash, and both are in the selector.
+
+### The proof
+
+103836 at 1600, dark. Every run carried the write guard.
+
+**Merge, and Cancel.**
+
+| | `refract-owned-scene` | `.scene-tabs.refract-sp` | marquee | `.modal.show` |
+|---|---|---|---|---|
+| at rest | **present** | 1 | 1 | 0 |
+| one click on Merge | absent | 0 | 0 | **1** |
+| 1.5s after Cancel | **present** | 1 | 1 | 0 |
+| 4.5s after Cancel | **present** | 1 | 1 | 0 |
+
+Before the fix, the same three runs read absent, absent, absent: the
+panel was gone from the moment the dialog opened and did not come back.
+
+**Edit, and leaving it.**
+
+| | owned | `.scene-tabs.refract-sp` | active tab | form in the active pane |
+|---|---|---|---|---|
+| at rest | **present** | 1 | Details | 0 |
+| after Edit | absent | 0 | Edit | 1 |
+| after leaving Edit | **present** | 1 | Details | 0 |
+| 2.5s later | **present** | 1 | Details | 0 |
+
+**A guarded Save.** The title field was dirtied through React's own value
+setter so the form really changed, then Save was clicked. `SceneUpdate`
+fired and the guard swallowed it, the swallow count going 1 to 2 with the
+body recorded, and the panel came back on its own:
+
+| | owned | `.scene-tabs.refract-sp` | active tab | form | swallowed |
+|---|---|---|---|---|---|
+| at rest | **present** | 1 | Details | 0 | 1 |
+| after Edit | absent | 0 | Edit | 1 | 1 |
+| after the guarded Save | **present** | 1 | Details | 0 | **2** |
+
+Nothing was written: the swallowed body reads
+`{"operationName":"SceneUpdate","variables":{"input":{"id":"103836",...`.
+
+Stash's scene edit panel has no Cancel button, which is why leaving the
+tab is the equivalent gesture and why it is measured here in its place.
+F9 still holds: one click on Merge still opens the dialog, and the panel
+comes back to one panel, one marquee and the same 13 inputs it started
+with.
