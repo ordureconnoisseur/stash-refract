@@ -518,14 +518,21 @@ body.stash-liquid-glass.refract-light {
    chip's centre line instead of on a text baseline. The divider stops
    being a character and becomes the hairline it was standing in for: a
    1px rule at the token every other hairline in the band uses, with the
-   pipe itself zeroed rather than removed, because the character is
-   Stash's markup and not ours to delete. And the icon takes a square
-   12px slot, which is half the chip's 24px box and leaves the same band
-   above and below it that the pill's padding leaves its text.
+   pipe character pushed out of that box rather than deleted, because the
+   character is Stash's markup and not ours to remove. And the icon takes
+   a square 12px slot, which is half the chip's 24px box and leaves the
+   same band above and below it that the pill's padding leaves its text,
+   at the theme's own `--text-muted` rather than under a second 0.55
+   opacity on top of it.
 
-   `!important` on the box answers 04_filters' own `!important` on
-   `.tag-item .tag-icon`, which is the theme's sizing for the pills on
-   Stash's pages and stays theirs. */
+   THE PAGE ID IS LOAD-BEARING on all three. Pitched at
+   `.refract-tr .tag-item ...` these are (0,3,0) against 04_filters'
+   `body.stash-liquid-glass .tag-item .tag-icon` at (0,3,1) with
+   `!important` on the size, so the icon kept its 10.5px sizing and the
+   part of this change the finding was about did nothing while the parts
+   04 does not declare landed. The compound is (1,3,0) and wins.
+   `!important` on the box answers 04's own; 04 is the theme's sizing for
+   the pills on Stash's pages and stays theirs. */
 #tag-page.refract-tr .tag-item .icon-wrapper {
     display: inline-flex;
     align-items: center;
