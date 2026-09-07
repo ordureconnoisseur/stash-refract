@@ -1,5 +1,5 @@
 import type { FC, ReactElement } from 'react'
-import { pluginApi, react } from './pluginApi'
+import { pluginApi, react, setFavorite, type MutateFn } from './pluginApi'
 import { GridController } from './grid'
 import type { CardSubject } from './renderer'
 
@@ -37,6 +37,19 @@ export const PerformerGrid: FC<GridProps> = (props) => {
   const historyRef = R.useRef(history)
   historyRef.current = history
 
+  /* Stash's own favourite mutation, and Stash's own toast for when it
+     fails. Both are hooks, so both are called here, unconditionally and in
+     a fixed order, and handed to the controller through a ref the way the
+     other callbacks are: rule 2 says this fiber's hook count never varies,
+     and re-creating the controller when a mutation identity changed would
+     tear the whole grid down mid-scroll. */
+  const mutate = useFavouriteMutation()
+  const mutateRef = R.useRef(mutate)
+  mutateRef.current = mutate
+  const toast = useHostToast()
+  const toastRef = R.useRef(toast)
+  toastRef.current = toast
+
   R.useEffect(() => {
     const root = rootRef.current
     if (!root) return
@@ -50,6 +63,15 @@ export const PerformerGrid: FC<GridProps> = (props) => {
         propsRef.current.onSelectChange?.(id, selected, shiftKey)
       },
       isSelecting: () => propsRef.current.selectedIds.size > 0,
+      setFavourite: (id, on) => {
+        const m = mutateRef.current
+        if (m) return m({ variables: { input: { id, favorite: on } } })
+        return setFavorite(id, on)
+      },
+      reportFailure: (message) => {
+        const t = toastRef.current
+        if (t) t(message)
+      },
     })
     ctrlRef.current = ctrl
     void ctrl.start(
@@ -132,4 +154,75 @@ function useRouterHistory(): { push: (p: string) => void } | null {
     }
   }
   return R.useRef<{ push: (p: string) => void } | null>(null).current
+}
+
+/* THE FAVOURITE GOES THROUGH STASH'S OWN MUTATION.
+
+   `PerformerCard.Overlays` in v0.31.1 calls `usePerformerUpdate()` and sends
+   `{ variables: { input: { id, favorite } } }`. That is a `useMutation` over
+   Stash's own document, so the write lands in Apollo's cache and every other
+   view of that performer follows it. This bundle used to POST the same two
+   fields to `/graphql` with `fetch` under its own operation name: the server
+   accepted it and Apollo never saw it, so Stash's cached copy kept the old
+   value until the page was reloaded.
+
+   Cached the way `useRouterHistory` is and for the same reason: which branch
+   runs decides how many hooks this fiber calls, and React counts them.
+   `PluginApi` is fixed for the life of the page, so the cache cannot go
+   stale, and every branch below calls exactly one hook. */
+let cachedPerformerUpdate: (() => [MutateFn, unknown]) | null | undefined
+let cachedUseToast: (() => { error: (e: unknown) => void }) | null | undefined
+
+function useFavouriteMutation(): MutateFn | null {
+  const R = react()
+  if (cachedPerformerUpdate === undefined) {
+    const fn = pluginApi()?.utils?.StashService?.usePerformerUpdate
+    cachedPerformerUpdate = typeof fn === 'function' ? fn : null
+  }
+  const pair = cachedPerformerUpdate
+    ? useCall(cachedPerformerUpdate)
+    : useNothing<[MutateFn, unknown]>()
+  const fn = pair && typeof pair[0] === 'function' ? pair[0] : null
+  return R.useMemo(() => fn, [fn])
+}
+
+/* Stash's own toast container, so a failed write says so where every other
+   Stash failure says it. Stash's own performer card is silent in this case;
+   that half is Stash's and this half is ours. */
+function useHostToast(): ((message: string) => void) | null {
+  const R = react()
+  if (cachedUseToast === undefined) {
+    const fn = pluginApi()?.hooks?.useToast
+    cachedUseToast = typeof fn === 'function' ? fn : null
+  }
+  const toast = cachedUseToast
+    ? useCall(cachedUseToast)
+    : useNothing<{ error: (e: unknown) => void }>()
+  return R.useMemo(() => {
+    if (!toast || typeof toast.error !== 'function') return null
+    return (message: string) => {
+      try {
+        toast.error(new Error(message))
+      } catch {
+        /* a toast that refuses is not a reason to lose the revert */
+      }
+    }
+  }, [toast])
+}
+
+/* One hook, called safely: a host hook that throws (no provider above us,
+   for instance) must not take the grid down with it. */
+function useCall<T>(fn: () => T): T | null {
+  try {
+    return fn()
+  } catch {
+    return null
+  }
+}
+
+/* The hook a missing host hook is replaced by, so the count is the same
+   either way. */
+function useNothing<T>(): T | null {
+  const R = react()
+  return R.useRef<T | null>(null).current
 }

@@ -31,6 +31,12 @@ export interface NavUtilsShape {
   makePerformersCountryUrl?: (p: unknown) => string
 }
 
+/* Stash's own generated mutation hook, in the shape its own card calls it:
+   `PerformerCard.Overlays` (v0.31.1) does
+   `const [updatePerformer] = usePerformerUpdate()` and then
+   `updatePerformer({ variables: { input: { id, favorite: v } } })`. */
+export type MutateFn = (opts: { variables: { input: Record<string, unknown> } }) => Promise<unknown>
+
 export interface PluginApiShape {
   React?: React
   ReactDOM?: unknown
@@ -43,6 +49,17 @@ export interface PluginApiShape {
   }
   utils?: {
     NavUtils?: NavUtilsShape
+    /* Stash's own generated hooks. One matters here: the performer mutation
+       its own card calls. Going through it is what puts the write in
+       Apollo's cache; the bare `fetch('/graphql')` below never did. */
+    StashService?: {
+      usePerformerUpdate?: () => [MutateFn, unknown]
+    }
+  }
+  hooks?: {
+    /* Stash's own toast, so a failed write says so where every other Stash
+       failure says it. */
+    useToast?: () => { error: (e: unknown) => void }
   }
 }
 
@@ -109,8 +126,17 @@ export async function gql<T>(query: string, variables?: Record<string, unknown>)
   return body.data
 }
 
+/* THE FLOOR UNDER THE FAVOURITE, NOT THE PATH TO IT.
+
+   A heart written this way reaches the server and never reaches Apollo, so
+   Stash's own cached copy of the performer keeps the old value until the
+   page is reloaded: the same card in a list Stash still holds, the performer
+   page behind it, the favourite filter. The path is Stash's own
+   `usePerformerUpdate` (see `component.ts`); this stays for a host that does
+   not publish `StashService`, which is not in the plugin API's documented
+   contract, and it is a named fallback rather than the default. */
 const UPDATE_FAVORITE = `
-  mutation RefractGridSetFavorite($input: PerformerUpdateInput!) {
+  mutation PerformerUpdate($input: PerformerUpdateInput!) {
     performerUpdate(input: $input) { id favorite }
   }
 `

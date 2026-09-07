@@ -1,4 +1,4 @@
-import { navUtils, setFavorite } from './pluginApi'
+import { navUtils } from './pluginApi'
 import { cellRect, computeLayout, type GridLayout } from './layout'
 import {
   CardHandle,
@@ -93,6 +93,11 @@ export interface GridCallbacks {
   navigate: (path: string) => void
   select: (id: string, selected: boolean, shiftKey: boolean) => void
   isSelecting: () => boolean
+  /** Stash's own performer mutation, supplied by the React half. */
+  setFavourite: (id: string, on: boolean) => Promise<unknown>
+  /** Say so when a write fails, through Stash's own toast. A heart that
+      silently puts itself back is a heart the user will press again. */
+  reportFailure: (message: string) => void
 }
 
 interface LiveCard {
@@ -524,8 +529,18 @@ export class GridController {
         fav.setAttribute('aria-label', favLabel(on))
       }
       apply(next)
-      /* Optimistic, and it puts itself back if the server refuses. */
-      setFavorite(p.id, next).catch(() => apply(!next))
+      /* Optimistic, and it puts itself back if the server refuses, saying
+         so where every other Stash failure says it. */
+      void Promise.resolve()
+        .then(() => this.cb.setFavourite(p.id, next))
+        .catch(() => {
+          apply(!next)
+          this.cb.reportFailure(
+            (next ? 'Could not add ' : 'Could not remove ') +
+              p.name +
+              (next ? ' to favourites.' : ' from favourites.'),
+          )
+        })
     })
 
     /* 6.19's checkbox, which this grid had no drawing of and no target for.
