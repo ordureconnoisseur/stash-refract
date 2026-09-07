@@ -154,22 +154,33 @@ body.stash-liquid-glass .refract-mobile-drawer {
         text-align: left !important;
         max-width: none !important;
     }
+    /* The desktop gutter between the help and the reason note is a left
+       padding on the note's cell. Stacked, the column IS the row, so that
+       padding would start the note 21px right of every other control. */
+    body.stash-liquid-glass #refract-settings-section .setting > .refract-setting-control-why {
+        padding-left: 0 !important;
+    }
     body.stash-liquid-glass #refract-settings-section .refract-accent-swatches {
         flex-wrap: wrap !important;
         justify-content: flex-start !important;
         max-width: 100% !important;
     }
-    body.stash-liquid-glass #refract-settings-section .refract-card-elems {
-        justify-content: flex-start !important;
-        max-width: none !important;
-    }
     /* Breathing room between a row's text and its control: the accent
-       swatches and chip grids aren't .refract-setting-control wrappers,
+       swatches and the dock grid aren't .refract-setting-control wrappers,
        so the stacked-layout margin above missed them. */
     body.stash-liquid-glass #refract-settings-section .refract-accent-swatches,
-    body.stash-liquid-glass #refract-settings-section .refract-dock-grid,
-    body.stash-liquid-glass #refract-settings-section .refract-card-elems {
+    body.stash-liquid-glass #refract-settings-section .refract-dock-grid {
         margin-top: 0.8rem !important;
+    }
+    /* The Custom logo field is the one control in the panel wider than the
+       column it is stacked into: 11_misc_tail gives it min-width: 18rem so
+       a URL is readable on a desktop row, which is 252px against a 228.8px
+       cell at 390 and the only row in the panel that overflowed its own
+       box at any width. Stacked, the column IS the readable width. */
+    body.stash-liquid-glass #refract-settings-section .refract-logo-input {
+        min-width: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
     }
     /* Stacked rows inside the customiser body ran together with no
        visual separation; hairline dividers restore the rhythm the
