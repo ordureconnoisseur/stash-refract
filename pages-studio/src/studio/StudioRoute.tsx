@@ -19,7 +19,12 @@ import { RefractErrorBoundary } from "../ErrorBoundary";
 import { usePageKeybinds } from "../keybinds";
 import { announceOnce, haveComponents, warnOnce } from "../plugin-api";
 import { ownStudioPageEnabled } from "../settings";
-import { canUpdateStudio, useStudioUpdate, useUiConfig } from "../stash-service";
+import {
+    canUpdateStudio,
+    useHistory,
+    useStudioUpdate,
+    useUiConfig,
+} from "../stash-service";
 import type { StudioData, TabKey } from "./types";
 
 /*
@@ -215,6 +220,51 @@ const StudioView: React.FC<{
         [studio]
     );
 
+    /* The counts at each scope, in Stash's own tab order, so the two
+       questions below ("does this studio hold anything of its own" and
+       "which tab can answer the wider one") are asked of one table. */
+    const tabCounts = useMemo(
+        () => ({
+            narrow: {
+                scenes: studio.scene_count || 0,
+                galleries: studio.gallery_count || 0,
+                images: studio.image_count || 0,
+                performers: studio.performer_count || 0,
+                groups: studio.group_count || 0,
+            },
+            wide: {
+                scenes: studio.scene_count_all ?? studio.scene_count ?? 0,
+                galleries: studio.gallery_count_all ?? studio.gallery_count ?? 0,
+                images: studio.image_count_all ?? studio.image_count ?? 0,
+                performers: studio.performer_count_all ?? studio.performer_count ?? 0,
+                groups: studio.group_count_all ?? studio.group_count ?? 0,
+            },
+        }),
+        [studio]
+    );
+
+    /*
+       A network that holds nothing of its own.
+
+       146 of this library's 221 network studios are in that state, so
+       Stash opens them on the Subsidiary Studios tab, and the theme
+       hides every tab whose count is zero. With the scope control also
+       standing down on that tab (which is right when the page says the
+       wider numbers somewhere else), nothing on the page stated the
+       1,139 scenes those 73 sites hold and nothing led to them. So on
+       exactly this studio the control is drawn on that tab too: it is
+       the page's only statement of the wide numbers and its only route
+       to them, which is P6's own sentence.
+    */
+    const strandedWide = useMemo(() => {
+        const n = tabCounts.narrow;
+        const w = tabCounts.wide;
+        const narrowEmpty = !n.scenes && !n.galleries && !n.images && !n.performers && !n.groups;
+        const wideHasSomething =
+            !!w.scenes || !!w.galleries || !!w.images || !!w.performers || !!w.groups;
+        return narrowEmpty && wideHasSomething;
+    }, [tabCounts]);
+
     /*
        Which tab is open, resolved the way Stash resolves it, because the
        scope control cannot act on one of them.
@@ -248,6 +298,41 @@ const StudioView: React.FC<{
         });
     }, [tabKey, studio, scope.wide, scopeCounts.children]);
 
+    /*
+       Asking for the wide scope from a tab that cannot deliver it.
+
+       The Subsidiary Studios list is direct children and nothing else
+       (ScopeControl carries the argument), so the second segment does
+       not pretend to filter it: it goes to the tab that can answer,
+       resolved by Stash's own rule over the WIDE counts, and the scope
+       value rides across the navigation. `replace`, not `push`, because
+       this is a tab change and tab changes do not fill the back stack -
+       Stash's own `useTabKey` uses replace for the same reason.
+
+       Every other case is the plain forward, unchanged.
+    */
+    const history = useHistory();
+    const onScopeChange = useCallback(
+        (v: boolean) => {
+            if (!v || activeTab !== "childstudios") {
+                scope.setWide(v);
+                return;
+            }
+            const w = tabCounts.wide;
+            const to = defaultTab({
+                scenes: w.scenes,
+                galleries: w.galleries,
+                images: w.images,
+                performers: w.performers,
+                groups: w.groups,
+                children: scopeCounts.children,
+            });
+            scope.requestWide(true);
+            history.replace("/studios/" + studio.id + "/" + to);
+        },
+        [scope, activeTab, tabCounts, scopeCounts.children, history, studio.id]
+    );
+
     return (
         <div id={rootId} className="refract-sr">
             {/* The order is the theme's page, read top to bottom, so the
@@ -263,8 +348,9 @@ const StudioView: React.FC<{
                 <ScopeControl
                     counts={scopeCounts}
                     wide={scope.wide}
-                    onChange={scope.setWide}
-                    actionable={activeTab !== "childstudios"}
+                    onChange={onScopeChange}
+                    actionable={activeTab !== "childstudios" || strandedWide}
+                    abbreviateCounter={!!ui.abbreviateCounters}
                 />
                 <ReadoutGrid
                     studio={studio}
@@ -277,7 +363,18 @@ const StudioView: React.FC<{
                 />
                 <DetailsRow details={studio.details} />
                 <TagRow studio={studio} />
-                <KinGrid studio={studio} />
+                {/* The ranked network stands down on the tab whose whole
+                    job is to list the same studios. On `childstudios`
+                    Stash renders all 21 (or 73) of them as cards
+                    immediately below, so the grid was the same set
+                    twice, in two orders, occupying the space above the
+                    list it duplicated - and on a network with no own
+                    content that is the tab the page opens on, so it was
+                    the first thing seen. Everywhere else it is the only
+                    thing on the page that says what is underneath, and
+                    it stays. Same shape as the scope control's guard,
+                    one line above. */}
+                {activeTab === "childstudios" ? null : <KinGrid studio={studio} />}
                 <ActionBar studio={studio} onEdit={onEdit} />
             </Band>
             {/* Stash's own strip stays when it is still mounted; see

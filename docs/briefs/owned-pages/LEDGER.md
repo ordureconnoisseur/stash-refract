@@ -12,7 +12,12 @@ when closed, not struck through.
   is that nothing Stash shows disappears by default, so the answer is to
   match Stash's stock page for the same entity exactly. Raised by the
   taggroup-fixes lane. Closes with a measurement of the stock page and a
-  fix across all three pages.
+  fix across all three pages. **The owned studio page is not in that
+  three and never was**: measured by review2-studio on a develop build,
+  studio 30, which is empty in every direction, keeps all six tabs with
+  the switch on and with it off, which is what Stash's stock page does.
+  Confirmed again by studio-fixes-2 (plate 1, tiles 1, no scope, no grid,
+  six tabs). Read this row as tag, performer and group only.
 
 ## Build follow-ups
 
@@ -23,12 +28,35 @@ when closed, not struck through.
   written to be copied verbatim. Raised by the taggroup-fixes lane.
 - **Group band tag chips** still take `04_filters`'s detail-pill
   treatment; the exclusion added for the tag page is scoped to
-  `.refract-tr *` on purpose. Raised by the taggroup-fixes lane.
+  `.refract-tr *` on purpose. Raised by the taggroup-fixes lane. The
+  **studio band is done** (studio-fixes-2): `04_filters` and `08`'s
+  blanket badge rule now also exclude `.refract-sr-band *`, and
+  `10_pills_badges` carries `:where(.refract-sr-band) .tag-item`, which
+  took the band's tag chips from 26.6px on `rgba(255,255,255,0.08)` to
+  24px on `rgba(255,255,255,0.05)`, identical to the alias chips beside
+  them. The group band is the last one in that position and the same
+  three-line change closes it.
 - **Two tokens for the foundations**: a `--danger-tint` (the danger glaze
   on the tag and group action rows is still two literals) and an ink
   counterpart to `--scrim-rgb`, which bible 3.2 describes but does not
   define (the group page's scene number writes the literal with the
-  reason beside it). Raised by the taggroup-fixes lane.
+  reason beside it). Raised by the taggroup-fixes lane. **The studio
+  page's Delete adds more of the same literal**: review2-studio counted
+  two `rgba(var(--danger-rgb), 0.14)` glazes in
+  `pages-studio/src/styles/cascade.css`, and studio-fixes-2 added the
+  light hover arm that recipe was missing, so the file now writes four
+  glaze literals (0.14 dark, 0.14 light, 0.24 dark hover, 0.24 light
+  hover) plus a 0.4 rim. A `--danger-tint` and a hover step would take
+  all four. Nothing was invented to avoid the token; the numbers are the
+  ones already in the file.
+- **The owned pages disagree on the weight of a text disclosure.** The
+  studio page's More/Less and network disclosure are `--fs-sm` at 500
+  (studio-fixes-2, because `--fs-sm` at 500 is also the house chip and
+  two weights at one size was the review's finding); the group page's
+  `.refract-gr-more` is `--fs-sm` at 600. One of the two is wrong and it
+  is the same question as the alias chip's weight, which review2-studio
+  asked be settled once across the owned pages rather than per band.
+  Neither is a defect on its own surface.
 - **Retired `refract.pcHideRating` key** still read in refract.js; remove
   in 1.25.1 with its settings row.
 - **Performer page card shows four dashes** when every stat is empty;
@@ -36,6 +64,9 @@ when closed, not struck through.
 - **Rig additions from the reviewers** (PROBE_HOVER, PROBE_MEDIA,
   autoplay, `Storage.prototype` seeding, the two-dev-plugin recipe) to
   fold into `tools/measure/` so the next round does not rediscover them.
+  studio-fixes-2 wrote PROBE_HOVER into a private copy again, which is
+  the fourth time those twenty lines have been written; the action row's
+  hover state could not be measured without it.
 - **Entity grid thumbnails are softer than the DOM's** (sharpness 0.85
   to 0.94 of the DOM's on tag, gallery and image cards after baking at
   2x; the remainder is GPU minification). The only thing that closes it

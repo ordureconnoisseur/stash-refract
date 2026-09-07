@@ -23,17 +23,68 @@
    KNOWN (3.1 rule 6): this is one surface, not a token serving every
    surface, so it can carry the composite that is actually correct on it
    instead of a ground-blind fallback. */
-body.stash-liquid-glass .refract-sr-action-row .btn-primary,
-body.stash-liquid-glass .refract-sr-action-row .btn-secondary {
+/* The `.btn` in every selector below is not decoration. This row carries
+   Stash's own `details-edit` class on purpose, so 08_misc_mid's
+   `.details-edit .btn.btn-secondary` (0,4,1) and `.details-edit
+   .btn.btn-primary` (0,4,1) claim it by name and are `!important` too.
+   Pitched at (0,3,1) these rules LOST, silently and only in dark: Edit
+   took the plain accent tint and Auto tag took `--glass-bg` with
+   `--glass-blur-md` riding along, which is a 14px backdrop-filter on a
+   small repeated control and a direct breach of 6.5. Light did not show
+   it, because the light arm below carried `.refract-light` and so
+   already tied. One class deeper ties 08 and this file loads after it,
+   which is the whole mechanism; nothing here is `!important` that was
+   not `!important` before. Measured: dark Auto tag
+   `blur(14px)` -> `none`, dark Edit `rgba(168,85,247,0.12)` -> the
+   composite below, with light unchanged. */
+body.stash-liquid-glass .refract-sr-action-row .btn.btn-primary,
+body.stash-liquid-glass .refract-sr-action-row .btn.btn-secondary {
     background:
         linear-gradient(0deg, var(--accent-tint), var(--accent-tint)),
         rgba(0, 0, 0, 0.45) !important;
+    /* Inherited from the theme's secondary recipe, never asked for here.
+       Not `!important`, because 08 does not set it that way and a plain
+       declaration at equal specificity loading later is enough. */
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
-body.stash-liquid-glass.refract-light .refract-sr-action-row .btn-primary,
-body.stash-liquid-glass.refract-light .refract-sr-action-row .btn-secondary {
+body.stash-liquid-glass.refract-light .refract-sr-action-row .btn.btn-primary,
+body.stash-liquid-glass.refract-light .refract-sr-action-row .btn.btn-secondary {
     background:
         linear-gradient(0deg, var(--accent-tint), var(--accent-tint)),
+        rgba(255, 255, 255, 0.72) !important;
+}
+
+/* Hover, on the same base. Without these the row changed ground under
+   the pointer: 08's hover arms are `.details-edit .btn.btn-primary:hover`
+   (0,5,1) and `.details-edit .btn.btn-secondary:hover:not(:disabled)`
+   (0,6,1), so hovering dropped the composite and went back to the
+   theme's flat fill in BOTH modes. The fill is 6.5's own hover step
+   (0.12 to 0.22) rather than a new value, and the `:not(:disabled)` on
+   the secondary arm is both the specificity match and the right
+   behaviour: a disabled Auto tag does not light up. */
+body.stash-liquid-glass .refract-sr-action-row .btn.btn-primary:hover,
+body.stash-liquid-glass .refract-sr-action-row .btn.btn-secondary:hover:not(:disabled) {
+    background:
+        linear-gradient(
+            0deg,
+            rgba(var(--accent-rgb), 0.22),
+            rgba(var(--accent-rgb), 0.22)
+        ),
+        rgba(0, 0, 0, 0.45) !important;
+}
+
+body.stash-liquid-glass.refract-light .refract-sr-action-row .btn.btn-primary:hover,
+body.stash-liquid-glass.refract-light
+    .refract-sr-action-row
+    .btn.btn-secondary:hover:not(:disabled) {
+    background:
+        linear-gradient(
+            0deg,
+            rgba(var(--accent-rgb), 0.22),
+            rgba(var(--accent-rgb), 0.22)
+        ),
         rgba(255, 255, 255, 0.72) !important;
 }
 
@@ -58,6 +109,17 @@ body.stash-liquid-glass .refract-sr-action-row .btn.refract-sr-delete:hover {
     background:
         linear-gradient(0deg, rgba(var(--danger-rgb), 0.24), rgba(var(--danger-rgb), 0.24)),
         rgba(0, 0, 0, 0.45) !important;
+}
+
+/* The light partner, which was missing: with only the rule above, a
+   hover in light swapped the white base for the dark one. Measured on
+   464 in light, `rgba(255,255,255,0.72)` at rest and
+   `rgba(0,0,0,0.45)` under the pointer. One row, two modes, one design
+   is the point of this whole block. */
+body.stash-liquid-glass.refract-light .refract-sr-action-row .btn.refract-sr-delete:hover {
+    background:
+        linear-gradient(0deg, rgba(var(--danger-rgb), 0.24), rgba(var(--danger-rgb), 0.24)),
+        rgba(255, 255, 255, 0.72) !important;
 }
 
 /* The Stash-ID pill is an `<a>`, and the theme pegs every link to

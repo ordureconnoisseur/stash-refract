@@ -20,19 +20,38 @@ export function num(n: number | null | undefined): string {
 
 /* Stash's own abbreviation, reproduced because `TabTitleCounter` takes
    the raw count and the flag, and the scope control needs the same
-   vocabulary as the tabs beside it. */
+   vocabulary as the tabs beside it.
+
+   Reproduced from `TextUtils.abbreviateCounter` and `Shared/Counter`
+   rather than from memory, because the first version of this function
+   was written and never called, and both of its two mistakes only
+   showed the moment it was: it printed a lower-case `k` where Stash
+   prints `K`, and it rounded to a whole number above 100 where Stash
+   keeps one decimal place at every magnitude (123,456 reads `123.5K`
+   there and read `123K` here). A helper nobody calls cannot be wrong
+   yet, which is the argument for wiring one up rather than leaving it
+   as a note. */
+const COUNT_UNITS = ["", "K", "M", "B"];
+
 export function abbreviate(n: number | null | undefined, on: boolean): string {
     const v = n || 0;
-    if (!on || v < 1000) return num(v);
-    const units = ["k", "M", "B"];
-    let value = v;
-    let unit = -1;
-    while (value >= 1000 && unit < units.length - 1) {
-        value /= 1000;
+    if (!on) return num(v);
+    let count = v;
+    let unit = 0;
+    let digits = 0;
+    while (count >= 1000 && unit + 1 < COUNT_UNITS.length) {
+        count /= 1000;
         unit += 1;
+        digits = 1;
     }
-    const rounded = value >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
-    return String(rounded) + units[unit];
+    try {
+        return (
+            count.toLocaleString(undefined, { maximumFractionDigits: digits }) +
+            COUNT_UNITS[unit]
+        );
+    } catch {
+        return String(Math.round(count)) + COUNT_UNITS[unit];
+    }
 }
 
 export function plain(v?: string | null): string | null {

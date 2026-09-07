@@ -56,6 +56,12 @@ function readSwitch(): boolean | null {
 export interface Scope {
     wide: boolean;
     setWide: (v: boolean) => void;
+    /* Ask for a scope the current tab cannot deliver. The caller
+       navigates to a tab that can; this holds the value until Stash's
+       switch appears there and then forwards it exactly as `setWide`
+       would have. Only reached from the one case that needs it, which
+       StudioRoute names. */
+    requestWide: (v: boolean) => void;
     /* True when this page also owns the lists, so the value is ours to
        keep rather than Stash's to be told about. */
     owned: boolean;
@@ -67,14 +73,24 @@ export function useScope(ownTabs: boolean, ui: UiConfig): Scope {
        tab pane that carries the checkbox has mounted. */
     const [wide, setLocal] = useState(() => !!ui.showChildStudioContent);
 
+    /* A scope the current tab cannot deliver, held until it can.
+       `null` means nothing is pending, which is the ordinary state. */
+    const [pending, setPending] = useState<boolean | null>(null);
+
     /* The checkbox arrives with the tab pane, which mounts after we do.
        A bounded retry reads it once it is there and then stops; a
-       standing observer for one boolean is not worth its ticks. */
+       standing observer for one boolean is not worth its ticks.
+
+       It stands aside while a forward is pending, because the two would
+       race across a navigation: the read would find the new tab's
+       switch at Stash's default and write that back, and the forward
+       would then flip it again. One writer at a time. */
     useEffect(() => {
         if (ownTabs) return undefined;
         let tries = 0;
         const t = window.setInterval(() => {
             tries += 1;
+            if (pending !== null) return;
             const v = readSwitch();
             if (v !== null) {
                 window.clearInterval(t);
@@ -84,7 +100,7 @@ export function useScope(ownTabs: boolean, ui: UiConfig): Scope {
             }
         }, 100);
         return () => window.clearInterval(t);
-    }, [ownTabs]);
+    }, [ownTabs, pending]);
 
     /* Stash re-renders the switch in every tab pane, and a user can also
        click the native control directly when it is visible. Either way
@@ -141,5 +157,66 @@ export function useScope(ownTabs: boolean, ui: UiConfig): Scope {
         [ownTabs]
     );
 
-    return { wide, setWide, owned: ownTabs };
+    /*
+       The forward that has to wait for a navigation.
+
+       The Subsidiary Studios tab renders no `#showSubContent`, so on a
+       network with no own content the only statement of the wider
+       numbers is the band's own scope control and the only route to
+       them is a content tab. The caller navigates; this carries the
+       value across. On a page that owns its tabs there is nothing to
+       carry, because the value is already ours.
+
+       Bounded, and it gives up rather than looping: four seconds is
+       longer than any tab pane has taken to mount here, and a pending
+       value that never lands leaves the readout where it was rather
+       than claiming a change that did not happen, which is the same
+       rule `setWide` follows.
+    */
+    const requestWide = useCallback(
+        (v: boolean) => {
+            if (ownTabs) {
+                setLocal(v);
+                return;
+            }
+            try {
+                const el = document.querySelector(SWITCH) as HTMLInputElement | null;
+                if (el) {
+                    if (el.checked !== v) el.click();
+                    setLocal(v);
+                    return;
+                }
+            } catch {
+                /* fall through to the pending path */
+            }
+            setPending(v);
+        },
+        [ownTabs]
+    );
+
+    useEffect(() => {
+        if (ownTabs || pending === null) return undefined;
+        let tries = 0;
+        const t = window.setInterval(() => {
+            tries += 1;
+            let el: HTMLInputElement | null = null;
+            try {
+                el = document.querySelector(SWITCH) as HTMLInputElement | null;
+            } catch {
+                el = null;
+            }
+            if (el) {
+                window.clearInterval(t);
+                if (el.checked !== pending) el.click();
+                setLocal(pending);
+                setPending(null);
+            } else if (tries > 40) {
+                window.clearInterval(t);
+                setPending(null);
+            }
+        }, 100);
+        return () => window.clearInterval(t);
+    }, [ownTabs, pending]);
+
+    return { wide, setWide, requestWide, owned: ownTabs };
 }

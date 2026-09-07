@@ -1217,13 +1217,23 @@ body.stash-liquid-glass .filter-tags .tag-item .btn:hover {
    ─────────────────────────────────────────────────────────────────── */
 
 /* `:not(.refract-tr *)` keeps the owned tag page's band out of this
-   block. Every declaration here is !important, so nothing downstream
-   could reach those chips: they measured 0.22em/0.7em padding and a 1.4
+   block, and `:not(.refract-sr-band *)` the owned studio page's. Every
+   declaration here is !important, so nothing downstream could reach
+   those chips: they measured 0.22em/0.7em padding and a 1.4
    line-height against the chip recipe's 0 10px and 1, with the fill
    coming from 08's blanket badge rule on top. They join the recipe in
-   10_pills_badges instead, which is where a chip's box belongs. */
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *),
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *) {
+   10_pills_badges instead, which is where a chip's box belongs.
+
+   The studio band was in exactly the position the tag band had been,
+   and it took a develop fixture to see, because no studio in the
+   author's own library carries a tag. Measured on that fixture: the
+   band's own alias chips 24px on `rgba(255,255,255,0.05)` with 0 10px
+   padding, and its tag chips 26.6px on `rgba(255,255,255,0.08)` with
+   2.464px 7.84px, 293px apart in one band, two attempts at the same
+   object (6.7). The owned GROUP band is still in that position and is
+   still on the ledger. */
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):not(.refract-sr-band *),
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):not(.refract-sr-band *) {
     display: inline-flex !important;
     align-items: center !important;
     background: var(--glass-bg) !important;
@@ -1237,19 +1247,19 @@ body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *) {
     text-decoration: none !important;
     transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *) a,
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *) a {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):not(.refract-sr-band *) a,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):not(.refract-sr-band *) a {
     color: inherit !important;
     text-decoration: none !important;
 }
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):hover,
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):hover {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):not(.refract-sr-band *):hover,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):not(.refract-sr-band *):hover {
     background: var(--glass-bg-strong) !important;
     border-color: var(--accent-glow) !important;
     color: var(--accent-bright) !important;
 }
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):hover a,
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):hover a {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *):not(.refract-sr-band *):hover a,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *):not(.refract-sr-band *):hover a {
     color: var(--accent-bright) !important;
 }
 

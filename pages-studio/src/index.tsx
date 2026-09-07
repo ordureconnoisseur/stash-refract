@@ -17,6 +17,7 @@ import {
     warnOnce,
 } from "./plugin-api";
 import { ownStudioPageEnabled } from "./settings";
+import { useReturnFromEdit } from "./studio/useHandBack";
 import { useLocationPath } from "./stash-service";
 import "./styles/studio.css";
 import "./styles/responsive.css";
@@ -215,9 +216,12 @@ const StudioPageOverride: React.FC<
        action row is in the DOM. The short retry covers the case where it
        is not yet, and gives up rather than looping.
 
-       Leaving edit (Save or Cancel) leaves Stash's page in view mode
-       until the next navigation. That is the accepted cost, and it is
-       the same one the performer lane documented.
+       Leaving edit (Save or Cancel) used to leave Stash's page in view
+       mode until the next navigation, which made the two doors answer
+       the same click differently: on v0.31.1 the details-panel host
+       simply remounts when Stash stops editing, so Cancel came straight
+       back to the band, and here it did not. `useReturnFromEdit` closes
+       that, on Stash's own signal rather than a timer.
     */
     useEffect(() => {
         if (mode !== "stash") return undefined;
@@ -228,6 +232,16 @@ const StudioPageOverride: React.FC<
         }, 50);
         return () => window.clearInterval(t);
     }, [mode]);
+
+    /* The way back. Stash adds `edit` to its own `.detail-header` while
+       the form is open and takes it off on Save and on Cancel, so the
+       mode follows the form rather than latching for the life of the
+       route. It waits for the class to APPEAR before it will act on the
+       class going, so a hand-over that opened nothing stays handed over
+       and Stash's own Edit button is right there. Same file the tag and
+       group pages use. */
+    const returnToView = useCallback(() => setMode("view"), []);
+    useReturnFromEdit(mode !== "view", returnToView);
 
     const active = owned && mode === "view";
 

@@ -107,6 +107,29 @@
         transform: translateY(-50%);
     }
 
+    /* The description disclosure is the same kind of control and takes
+       the same floor, with one difference: it is 26.7px wide at 390
+       ("More"), so unlike the network disclosure's 54.3 its WIDTH is
+       short of the floor too and `left: 0; right: 0` would leave a
+       26.7 x 44 target. It gets a centred box that is at least 44 in
+       both directions. Checked for overlap at 390: the box spans x 36.9
+       to 80.9 and y 364.8 to 408.8, and the elements at both edges are
+       the description paragraph above and the band's own padding below,
+       neither of them a control. */
+    .refract-sr-more {
+        position: relative;
+    }
+
+    .refract-sr-more::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: max(44px, 100%);
+        height: 44px;
+    }
+
     /* The pill's grows UPWARD instead of from its centre, because the
        read-out plate clips it: the plate carries `overflow: hidden` for
        its rounded corners, and a centred overlay measured 40px rather

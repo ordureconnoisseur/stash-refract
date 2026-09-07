@@ -15,7 +15,7 @@
   R.createContext;
   const useState = R.useState;
   const useEffect = R.useEffect;
-  R.useLayoutEffect;
+  const useLayoutEffect = R.useLayoutEffect;
   const useMemo = R.useMemo;
   const useCallback = R.useCallback;
   const useRef = R.useRef;
@@ -523,6 +523,24 @@
       return String(v);
     }
   }
+  const COUNT_UNITS = ["", "K", "M", "B"];
+  function abbreviate(n, on) {
+    const v = n || 0;
+    if (!on) return num(v);
+    let count = v;
+    let unit = 0;
+    let digits = 0;
+    while (count >= 1e3 && unit + 1 < COUNT_UNITS.length) {
+      count /= 1e3;
+      unit += 1;
+      digits = 1;
+    }
+    try {
+      return count.toLocaleString(void 0, { maximumFractionDigits: digits }) + COUNT_UNITS[unit];
+    } catch (e) {
+      return String(Math.round(count)) + COUNT_UNITS[unit];
+    }
+  }
   function plain(v) {
     const s = (v || "").trim();
     return s ? s : null;
@@ -707,8 +725,33 @@
   };
   const DetailsRow = ({ details }) => {
     const text = plain(details);
+    const [open, setOpen] = useState(false);
+    const [clipped, setClipped] = useState(false);
+    const bodyRef = useRef(null);
+    useLayoutEffect(() => {
+      const el = bodyRef.current;
+      if (!el) return void 0;
+      const measure = () => {
+        if (open) return;
+        setClipped(el.scrollHeight - el.clientHeight > 1);
+      };
+      measure();
+      if (typeof ResizeObserver === "undefined") return void 0;
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, [text, open]);
     if (!text) return null;
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-details" }, /* @__PURE__ */ R.createElement("span", { className: "refract-sr-tile-label" }, "Description"), /* @__PURE__ */ R.createElement("p", { className: "refract-sr-details-body" }, text));
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-details" + (open ? " is-open" : "") }, /* @__PURE__ */ R.createElement("span", { className: "refract-sr-tile-label" }, "Description"), /* @__PURE__ */ R.createElement("p", { className: "refract-sr-details-body", ref: bodyRef }, text), clipped || open ? /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "refract-sr-more",
+        onClick: () => setOpen(!open),
+        "aria-expanded": open
+      },
+      open ? "Less" : "More"
+    ) : null);
   };
   const TagRow = ({ studio }) => {
     const TagLink = stashComponent("TagLink");
@@ -740,8 +783,9 @@
     if (!island) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-extension" }, island);
   };
-  const ScopeControl = ({ counts, wide, onChange, actionable }) => {
+  const ScopeControl = ({ counts, wide, onChange, actionable, abbreviateCounter }) => {
     const drawn = actionable && !!counts.children && !!counts.all;
+    const fmt = (n) => abbreviate(n, abbreviateCounter);
     useEffect(() => {
       if (!drawn) return void 0;
       try {
@@ -758,7 +802,7 @@
       };
     }, [drawn]);
     if (!drawn) return null;
-    const sites = counts.children === 1 ? "With its 1 site" : "With all " + num(counts.children) + " sites";
+    const sites = counts.children === 1 ? "With its 1 site" : "With all " + fmt(counts.children) + " sites";
     const segments = [
       { seg: "own", label: "This studio", value: counts.own },
       { seg: "all", label: sites, value: counts.all }
@@ -776,7 +820,7 @@
           onClick: () => onChange(s.seg === "all")
         },
         /* @__PURE__ */ R.createElement("span", { className: "refract-sr-scope-label" }, s.label),
-        /* @__PURE__ */ R.createElement("span", { className: "refract-sr-scope-value" }, num(s.value), " scenes")
+        /* @__PURE__ */ R.createElement("span", { className: "refract-sr-scope-value" }, fmt(s.value), " scenes")
       );
     }));
   };
@@ -916,11 +960,13 @@
   }
   function useScope(ownTabs, ui) {
     const [wide, setLocal] = useState(() => !!ui.showChildStudioContent);
+    const [pending, setPending] = useState(null);
     useEffect(() => {
       if (ownTabs) return void 0;
       let tries = 0;
       const t = window.setInterval(() => {
         tries += 1;
+        if (pending !== null) return;
         const v = readSwitch();
         if (v !== null) {
           window.clearInterval(t);
@@ -930,7 +976,7 @@
         }
       }, 100);
       return () => window.clearInterval(t);
-    }, [ownTabs]);
+    }, [ownTabs, pending]);
     useEffect(() => {
       if (ownTabs) return void 0;
       const onChange = (e) => {
@@ -957,7 +1003,49 @@
       },
       [ownTabs]
     );
-    return { wide, setWide, owned: ownTabs };
+    const requestWide = useCallback(
+      (v) => {
+        if (ownTabs) {
+          setLocal(v);
+          return;
+        }
+        try {
+          const el = document.querySelector(SWITCH);
+          if (el) {
+            if (el.checked !== v) el.click();
+            setLocal(v);
+            return;
+          }
+        } catch (e) {
+        }
+        setPending(v);
+      },
+      [ownTabs]
+    );
+    useEffect(() => {
+      if (ownTabs || pending === null) return void 0;
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        let el = null;
+        try {
+          el = document.querySelector(SWITCH);
+        } catch (e) {
+          el = null;
+        }
+        if (el) {
+          window.clearInterval(t);
+          if (el.checked !== pending) el.click();
+          setLocal(pending);
+          setPending(null);
+        } else if (tries > 40) {
+          window.clearInterval(t);
+          setPending(null);
+        }
+      }, 100);
+      return () => window.clearInterval(t);
+    }, [ownTabs, pending]);
+    return { wide, setWide, requestWide, owned: ownTabs };
   }
   class RefractErrorBoundary extends R.Component {
     constructor(props) {
@@ -1085,6 +1173,35 @@
       },
       [studio]
     );
+    const tabCounts = useMemo(
+      () => {
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
+        return {
+          narrow: {
+            scenes: studio.scene_count || 0,
+            galleries: studio.gallery_count || 0,
+            images: studio.image_count || 0,
+            performers: studio.performer_count || 0,
+            groups: studio.group_count || 0
+          },
+          wide: {
+            scenes: (_b = (_a = studio.scene_count_all) != null ? _a : studio.scene_count) != null ? _b : 0,
+            galleries: (_d = (_c = studio.gallery_count_all) != null ? _c : studio.gallery_count) != null ? _d : 0,
+            images: (_f = (_e = studio.image_count_all) != null ? _e : studio.image_count) != null ? _f : 0,
+            performers: (_h = (_g = studio.performer_count_all) != null ? _g : studio.performer_count) != null ? _h : 0,
+            groups: (_j = (_i = studio.group_count_all) != null ? _i : studio.group_count) != null ? _j : 0
+          }
+        };
+      },
+      [studio]
+    );
+    const strandedWide = useMemo(() => {
+      const n = tabCounts.narrow;
+      const w = tabCounts.wide;
+      const narrowEmpty = !n.scenes && !n.galleries && !n.images && !n.performers && !n.groups;
+      const wideHasSomething = !!w.scenes || !!w.galleries || !!w.images || !!w.performers || !!w.groups;
+      return narrowEmpty && wideHasSomething;
+    }, [tabCounts]);
     const activeTab = useMemo(() => {
       if (tabKey && tabKey !== "default" && VALID_TABS.indexOf(tabKey) >= 0) {
         return tabKey;
@@ -1099,13 +1216,35 @@
         children: scopeCounts.children
       });
     }, [tabKey, studio, scope.wide, scopeCounts.children]);
+    const history = useHistory();
+    const onScopeChange = useCallback(
+      (v) => {
+        if (!v || activeTab !== "childstudios") {
+          scope.setWide(v);
+          return;
+        }
+        const w = tabCounts.wide;
+        const to = defaultTab({
+          scenes: w.scenes,
+          galleries: w.galleries,
+          images: w.images,
+          performers: w.performers,
+          groups: w.groups,
+          children: scopeCounts.children
+        });
+        scope.requestWide(true);
+        history.replace("/studios/" + studio.id + "/" + to);
+      },
+      [scope, activeTab, tabCounts, scopeCounts.children, history, studio.id]
+    );
     return /* @__PURE__ */ R.createElement("div", { id: rootId, className: "refract-sr" }, /* @__PURE__ */ R.createElement(Band, { studio }, /* @__PURE__ */ R.createElement(AliasChips, { aliases: studio.aliases }), /* @__PURE__ */ R.createElement(QualityGroup, { studio }), /* @__PURE__ */ R.createElement(
       ScopeControl,
       {
         counts: scopeCounts,
         wide: scope.wide,
-        onChange: scope.setWide,
-        actionable: activeTab !== "childstudios"
+        onChange: onScopeChange,
+        actionable: activeTab !== "childstudios" || strandedWide,
+        abbreviateCounter: !!ui.abbreviateCounters
       }
     ), /* @__PURE__ */ R.createElement(
       ReadoutGrid,
@@ -1114,7 +1253,7 @@
         wide: scope.wide,
         extension: extensionHasContent(studio.custom_fields) ? /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: studio.custom_fields }) : null
       }
-    ), /* @__PURE__ */ R.createElement(DetailsRow, { details: studio.details }), /* @__PURE__ */ R.createElement(TagRow, { studio }), /* @__PURE__ */ R.createElement(KinGrid, { studio }), /* @__PURE__ */ R.createElement(ActionBar, { studio, onEdit })), ownTabs ? /* @__PURE__ */ R.createElement(
+    ), /* @__PURE__ */ R.createElement(DetailsRow, { details: studio.details }), /* @__PURE__ */ R.createElement(TagRow, { studio }), activeTab === "childstudios" ? null : /* @__PURE__ */ R.createElement(KinGrid, { studio }), /* @__PURE__ */ R.createElement(ActionBar, { studio, onEdit })), ownTabs ? /* @__PURE__ */ R.createElement(
       StudioTabs,
       {
         studio,
@@ -1124,6 +1263,44 @@
       }
     ) : null);
   };
+  const EDIT_SELECTOR = ".detail-header.edit";
+  function inEditMode() {
+    try {
+      return !!document.querySelector(EDIT_SELECTOR);
+    } catch (e) {
+      return false;
+    }
+  }
+  function useReturnFromEdit(active, done) {
+    useEffect(() => {
+      if (!active) return void 0;
+      if (typeof MutationObserver === "undefined") return void 0;
+      let seen = inEditMode();
+      let finished = false;
+      const check = () => {
+        if (finished) return;
+        if (inEditMode()) {
+          seen = true;
+          return;
+        }
+        if (!seen) return;
+        finished = true;
+        observer.disconnect();
+        done();
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["class"]
+      });
+      return () => {
+        finished = true;
+        observer.disconnect();
+      };
+    }, [active, done]);
+  }
   function stashEditButton() {
     try {
       return document.querySelector(
@@ -1186,6 +1363,8 @@
       }, 50);
       return () => window.clearInterval(t);
     }, [mode]);
+    const returnToView = useCallback(() => setMode("view"), []);
+    useReturnFromEdit(mode !== "view", returnToView);
     const active = owned && mode === "view";
     useEffect(() => {
       if (!active) return;
