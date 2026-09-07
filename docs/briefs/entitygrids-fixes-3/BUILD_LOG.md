@@ -339,7 +339,7 @@ either build any more.
 **The popover LISTS behind the counts are still not drawn**, and that half
 stays on the ledger, unchanged.
 
-## R6. Thumbnail sharpness, re-measured
+## R6. Thumbnail sharpness, re-measured. `b4cb15a`
 
 The row reads "0.79 to 0.94" and review round 3 could not reproduce the floor
 with its own metric (mean gradient magnitude, worst reading 0.902). The row's
