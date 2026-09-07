@@ -338,6 +338,34 @@ export function cardSlack(
 
 export const FRAME_PAD = SHADOW_PAD
 
+/* R3. THE FRAME BITMAP IS NOT THE SIZE THE SPRITE WAS ASKED TO BE, and that
+   half-pixel is the smeared right rim.
+
+   `makeCanvas` rounds the bitmap to whole DEVICE pixels, because a canvas
+   has integer dimensions: a 273.19-wide card padded twice by 34 gives
+   341.19 CSS, which is 682.38 device pixels and becomes 682. The sprite was
+   then set to 341.19 CSS wide, so the texture was stretched by 682.38/682
+   over its whole width - nothing at the left edge, where the stretch has
+   travelled no distance, and 0.17px at the right, where it has travelled
+   307. That is exactly the shape the review measured: a left edge identical
+   to the DOM's and a right rim displaced outward and split across two
+   columns.
+
+   So the sprite is sized by THIS function instead of by the nominal box,
+   and the mapping is an exact 2:1 again. The card's own border box inside
+   the bitmap is snapped the same way, which is the second half: Chrome
+   paints a border by snapping the border box to whole device pixels, so its
+   rim is one hard column where an unsnapped bake spreads a 2-device-pixel
+   stroke across two. What is left after both is the sprite's own fractional
+   position on screen, which is the card's real x and not this file's to
+   round. */
+export function frameSize(cardW: number, cardH: number): { w: number; h: number } {
+  return {
+    w: Math.round((cardW + FRAME_PAD * 2) * R2) / R2,
+    h: Math.round((cardH + FRAME_PAD * 2) * R2) / R2,
+  }
+}
+
 export function bakeFrame(
   kind: Kind,
   cardW: number,
@@ -349,7 +377,11 @@ export function bakeFrame(
   theme: Theme,
 ): Texture {
   const P = FRAME_PAD
-  const [cv, ctx] = makeCanvas(cardW + P * 2, cardH + P * 2)
+  const { w: W, h: H } = frameSize(cardW, cardH)
+  /* The border box, on the device grid the way Chrome snaps its own. */
+  const cw = Math.round(cardW * R2) / R2
+  const ch = Math.round(cardH * R2) / R2
+  const [cv, ctx] = makeCanvas(W, H)
 
   /* F2(a), and then N5.
 
@@ -379,8 +411,6 @@ export function bakeFrame(
      shadow-only composite the banner's neon chain uses. What the cut then
      removes is shadow, at exactly the partial coverage CSS clips it with,
      and the fill lands on top of the remainder. */
-  const W = cardW + P * 2
-  const H = cardH + P * 2
   /* Twice as wide, and the shape is cast from the RIGHT half so its shadow
      lands in the left one. A shadow whose source sits entirely OUTSIDE the
      bitmap is not drawn at all: pushing the proxy off the canvas and
@@ -393,7 +423,7 @@ export function bakeFrame(
   shadowCtx.save()
   setShadow(shadowCtx, theme.shadow.color, theme.shadow.blur, theme.shadow.x - W, theme.shadow.y)
   shadowCtx.fillStyle = '#000000'
-  rr(shadowCtx, W + P, P, cardW, cardH, theme.radius)
+  rr(shadowCtx, W + P, P, cw, ch, theme.radius)
   shadowCtx.fill()
   shadowCtx.restore()
 
@@ -402,7 +432,7 @@ export function bakeFrame(
   shadowCtx.save()
   shadowCtx.globalCompositeOperation = 'destination-out'
   shadowCtx.fillStyle = '#000000'
-  rr(shadowCtx, P, P, cardW, cardH, theme.radius)
+  rr(shadowCtx, P, P, cw, ch, theme.radius)
   shadowCtx.fill()
   shadowCtx.restore()
 
@@ -410,7 +440,7 @@ export function bakeFrame(
 
   ctx.save()
   ctx.fillStyle = theme.glassBg
-  rr(ctx, P, P, cardW, cardH, theme.radius)
+  rr(ctx, P, P, cw, ch, theme.radius)
   ctx.fill()
   ctx.restore()
 
@@ -422,7 +452,7 @@ export function bakeFrame(
        which is a lilac hairline where this drew neutral grey. */
     ctx.strokeStyle = theme.rim
     ctx.lineWidth = f.border
-    rr(ctx, P + f.border / 2, P + f.border / 2, cardW - f.border, cardH - f.border, theme.radius)
+    rr(ctx, P + f.border / 2, P + f.border / 2, cw - f.border, ch - f.border, theme.radius)
     ctx.stroke()
     ctx.restore()
   }
@@ -623,41 +653,107 @@ export function bakePlate(
   return Texture.from(cv)
 }
 
-/* N3. Stash's `StudioOverlay`, which gallery and image cards draw over the
-   top right of the picture and this canvas drew nothing for.
+/* N3, then R1. Stash's `StudioOverlay`, which gallery and image cards draw
+   over the top right of the picture.
 
-   Every number is measured (spec.ts carries the block). Two of them are
-   worth naming here: the row is RIGHT-aligned, because the `<a>` inside
-   carries `text-align: right` and its box is pinned by the container's
-   `right: 0.7rem`; and the ink is `rgba(var(--fg-rgb), 0.85)` under the
-   container's own 0.75 opacity, so it flips with the mode. That flip is a
-   theme fault rather than this file's - 3.1 rule 4 says text on ARTWORK
-   keeps its own light ink and a dark shadow, and light mode measured
-   rgba(0,0,0,0.85) with a black 3px shadow over a photograph - but the
-   canvas's job is to draw the card the theme draws, so it flips too and the
-   fault is written up where the rule lives. */
+   Every number is measured (spec.ts carries the block). The row is
+   RIGHT-aligned, because the `<a>` inside carries `text-align: right` and
+   its box is pinned by the container's `right: 0.7rem`.
+
+   THE INK NO LONGER FLIPS, and it no longer takes Stash's single shadow.
+   When N3 was drawn the theme's own overlay was on the flipping token
+   (`rgba(var(--fg-rgb), 0.85)` under the container's 0.75 opacity) with
+   Stash's `0 0 3px #000`, so the canvas copied that and the flip went on the
+   ledger against 3.1 rule 4: text on ARTWORK keeps its own light ink and a
+   dark halo, because the picture does not change with the mode. theme-polish-2
+   closed it in `04_filters.css` by rescoping the carve-out from `.scene-card`
+   to `.grid-card`, which is all three of Stash's `StudioOverlay` call sites,
+   and the canvas was left drawing the old rule: in light on a dark cover it
+   painted a black label with no halo to stand on, glyph-box spread 1.66
+   against the DOM's 5.10.
+
+   So this is the theme's rule now, both modes:
+
+     color: rgb(255, 255, 255)
+     text-shadow: 0 0 2px rgba(0,0,0,.98), 0 0 4px rgba(0,0,0,.95),
+                  0 1px 3px rgba(0,0,0,.9), 0 0 10px rgba(0,0,0,.7)
+
+   TWO THINGS ABOUT DRAWING IT ARE NOT THE OBVIOUS ONES.
+
+   A canvas has one shadow, and `text-shadow` has four independent ones: each
+   layer is cast from the ORIGINAL glyph, not from the previous layer's
+   output, which is the opposite of the `drop-shadow` chain the rating banner
+   needed. Four passes of fill-with-shadow reproduce that exactly, painted
+   back to front (CSS lists the topmost first), because the glyph each pass
+   also lays down is the same opaque white the last pass ends with.
+
+   And `.studio-overlay`'s `opacity: 0.75` is a GROUP alpha over the whole
+   composite, not a per-layer one. Setting `globalAlpha` and drawing four
+   times stacks it: 1 - (0.265)(0.29)(0.325)(0.475) is 0.988 of black at the
+   glyph core where the group form is 0.75, so the halo comes out a third
+   heavier than the theme's. The passes therefore go into their own bitmap at
+   full alpha and that bitmap is composited once. */
+const OVERLAY_SHADOWS: Array<{ dy: number; blur: number; alpha: number }> = [
+  { dy: 0, blur: 10, alpha: 0.7 },
+  { dy: 1, blur: 3, alpha: 0.9 },
+  { dy: 0, blur: 4, alpha: 0.95 },
+  { dy: 0, blur: 2, alpha: 0.98 },
+]
+/* The furthest any layer reaches from a glyph: the 10px blur plus the 1px
+   the offset layer travels, rounded up so a descender's halo is never cut. */
+const OVERLAY_HALO = 14
+
 function drawStudioOverlay(
   ctx: CanvasRenderingContext2D,
   d: Described,
   cardW: number,
   theme: Theme,
 ): void {
+  void theme
   if (!d.studio) return
   const inset = OVERLAY_INSET()
   const maxW = cardW * OVERLAY_MAX_FRAC
-  ctx.save()
-  ctx.font = font(OVERLAY_SIZE(), 900)
-  track(ctx, OVERLAY_TRACK())
-  const lines = wrap(ctx, d.studio, maxW, OVERLAY_LINES)
-  ctx.globalAlpha = OVERLAY_ALPHA
-  ctx.fillStyle = theme.captionLink
-  ctx.textAlign = 'right'
-  ctx.textBaseline = 'alphabetic'
-  setShadow(ctx, 'rgba(0,0,0,1)', 3)
   const line = OVERLAY_LINE()
-  lines.forEach((text, i) => {
-    ctx.fillText(text, cardW - inset, baselineIn(ctx, inset + i * line, line))
-  })
+  const setFont = (c: CanvasRenderingContext2D): void => {
+    c.font = font(OVERLAY_SIZE(), 900)
+    track(c, OVERLAY_TRACK())
+  }
+  setFont(ctx)
+  const lines = wrap(ctx, d.studio, maxW, OVERLAY_LINES)
+  if (lines.length === 0) return
+
+  /* The scratch is sized and placed on WHOLE DEVICE PIXELS and the text
+     inside it is moved by the remainder, so compositing it back is a 1:1
+     blit rather than a resample. A fractional blit of a 900-weight glyph at
+     11.2px is visible as a softening, which is the one thing this box could
+     not afford. */
+  const P = OVERLAY_HALO
+  const snap = (v: number): number => Math.round(v * R2) / R2
+  const boxW = snap(maxW + P * 2)
+  const boxH = snap(lines.length * line + P * 2)
+  const wantX = cardW - inset - maxW - P
+  const wantY = inset - P
+  const atX = snap(wantX)
+  const atY = snap(wantY)
+  const [cv, octx] = makeCanvas(boxW, boxH)
+  setFont(octx)
+  octx.fillStyle = 'rgb(255,255,255)'
+  octx.textAlign = 'right'
+  octx.textBaseline = 'alphabetic'
+  const right = P + maxW + (wantX - atX)
+  const top = P + (wantY - atY)
+  for (const layer of OVERLAY_SHADOWS) {
+    octx.save()
+    setShadow(octx, 'rgba(0,0,0,' + layer.alpha + ')', layer.blur, 0, layer.dy)
+    lines.forEach((text, i) => {
+      octx.fillText(text, right, baselineIn(octx, top + i * line, line))
+    })
+    octx.restore()
+  }
+
+  ctx.save()
+  ctx.globalAlpha = OVERLAY_ALPHA
+  ctx.drawImage(cv, 0, 0, cv.width, cv.height, atX, atY, boxW, boxH)
   ctx.restore()
 }
 
@@ -675,19 +771,57 @@ function drawStudioOverlay(
 const PILL_PAD = 10
 const PILL_BORDER = 1
 
+/* R2. The STRIPPED form of the same button, which studio and group cards
+   wear and which was being drawn as a bare glyph and number 65px too narrow.
+
+   `08_misc_mid.css:2128` takes the fill, the rim, the blur and the shadow
+   off `.count-button.increment-only` on five card types, and then re-dresses
+   both halves: `color: var(--accent-bright); font-size: 1rem;
+   font-weight: 600; padding: 0.375rem 0.75rem`, with the icon forced to
+   `1em` on both axes. The outer group keeps the pill's own `0 10px`. So the
+   chip is not the pill minus its skin and it is not the plain chip either;
+   it is its own set of numbers, and every one of them is measured on a
+   studio card at 1440:
+
+     outer          136.84 .. 225.39   88.55 wide
+     icon half      146.84 .. 181.84   35 = 10.5 + 14 + 10.5
+     gap                             4.19 = --gap-xs
+     value half     186.03 .. 215.39   29.36 = 10.5 + 8.36 + 10.5
+     svg            157.34, 389.02     14 x 14, centred in a 24px row
+
+   which the constants below reproduce to a hundredth. */
+const STRIP_PAD = () => rem(0.75)
+const STRIP_SIZE = () => rem(1)
+const STRIP_ICON = () => rem(1)
+
 function chipGap(chip: Chip): number {
   if (!chip.value) return 0
   /* `--gap-xs`. 03_cards.css sets it on every counter's `.btn`, and
-     10_pills_badges.css sets the same value inside the O pill. */
-  return chip.pill ? rem(0.3) : 4
+     10_pills_badges.css sets the same value inside the O pill, which the
+     strip inherits: measured 4.19 between the two halves. */
+  return chip.shape ? rem(0.3) : 4
+}
+
+function chipFont(chip: Chip): [number, number] {
+  if (chip.shape === 'strip') return [STRIP_SIZE(), 600]
+  return [POPS_SIZE(), chip.shape === 'pill' ? 600 : 500]
+}
+
+function chipIcon(chip: Chip): number {
+  return chip.shape === 'strip' ? STRIP_ICON() : POPS_ICON()
 }
 
 function chipWidth(ctx: CanvasRenderingContext2D, chip: Chip): number {
-  ctx.font = font(POPS_SIZE(), chip.pill ? 600 : 500)
+  const [size, weight] = chipFont(chip)
+  ctx.font = font(size, weight)
   track(ctx, 0)
   const text = chip.value ? ctx.measureText(chip.value).width : 0
-  const icon = glyphWidth(chip.icon as IconName, POPS_ICON())
-  if (chip.pill) {
+  const icon = glyphWidth(chip.icon as IconName, chipIcon(chip))
+  if (chip.shape === 'strip') {
+    const p = STRIP_PAD()
+    return PILL_PAD * 2 + p * 4 + icon + chipGap(chip) + text
+  }
+  if (chip.shape === 'pill') {
     return (PILL_BORDER + PILL_PAD) * 2 + icon + chipGap(chip) + text
   }
   return 1 + icon + chipGap(chip) + text + 1
@@ -772,10 +906,24 @@ function drawChips(
 
        The O counter is the exception in both files: 10_pills_badges.css
        pins its ink to --text inside the pill. */
-    const accent = chip.icon === 'o' || chip.icon === 'like' ? theme.text : theme.countInk
-    const icon = glyphWidth(chip.icon as IconName, POPS_ICON())
+    /* The stripped chip is the one place the theme pins --accent-bright
+       rather than the count row's own ink: 08_misc_mid.css sets it on both
+       halves, and it measures rgb(192,132,252) in dark and rgb(168,85,247)
+       in light on the live studio card. The pill keeps --text, which
+       10_pills_badges.css pins inside it. */
+    const accent =
+      chip.shape === 'strip'
+        ? theme.accentBright
+        : chip.icon === 'o' || chip.icon === 'like'
+          ? theme.text
+          : theme.countInk
+    const iconSize = chipIcon(chip)
+    const icon = glyphWidth(chip.icon as IconName, iconSize)
     let ink = x + 1
-    if (chip.pill) {
+    if (chip.shape === 'strip') {
+      ink = x + PILL_PAD + STRIP_PAD()
+    }
+    if (chip.shape === 'pill') {
       /* The control chip's material, from the 6.7 recipe: accent tint,
          accent rim at 0.28, --radius-pill, no shadow and no blur. */
       const a = theme.accentRgb
@@ -789,15 +937,23 @@ function drawChips(
       ctx.restore()
       ink = x + PILL_BORDER + PILL_PAD
     }
-    drawGlyph(ctx, chip.icon as IconName, ink, midY - POPS_ICON() / 2, POPS_ICON(), accent)
+    drawGlyph(ctx, chip.icon as IconName, ink, midY - iconSize / 2, iconSize, accent)
     if (chip.value) {
+      const [size, weight] = chipFont(chip)
       ctx.save()
-      ctx.font = font(POPS_SIZE(), chip.pill ? 600 : 500)
+      ctx.font = font(size, weight)
       track(ctx, 0)
       ctx.fillStyle = accent
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
-      ctx.fillText(chip.value, ink + icon + chipGap(chip), midY + 0.5)
+      /* The strip's two halves each carry their own 0.75rem, so the number
+         starts a whole pad past the icon's box rather than a --gap-xs past
+         the glyph. */
+      const textX =
+        chip.shape === 'strip'
+          ? ink + icon + STRIP_PAD() * 2 + chipGap(chip)
+          : ink + icon + chipGap(chip)
+      ctx.fillText(chip.value, textX, midY + 0.5)
       ctx.restore()
     }
     x += w + POPS_GAP()
@@ -1170,27 +1326,109 @@ export function bannerSprite(
   return { x: b.x - BANNER_PAD, y: b.y - BANNER_PAD, size: b.size, pad: BANNER_PAD }
 }
 
-/* The hover rim. Refract's `.grid-card:hover` warms the border to the accent
-   and lifts the card; the lift is a transform on the sprite and this is the
-   rim. Not baked in lite mode: 15_lite strips the hover glow outright. */
+/* R4. The hover rim, and the glow that was not there at all.
+
+   Refract's `.grid-card:hover` warms the border to the accent, lifts the
+   card and lays three accent shadows outside it; the lift is a transform on
+   the sprite and everything else is this.
+
+     border-color: rgba(var(--accent-rgb), 0.28)
+     box-shadow: var(--shadow-2xl),
+                 0 0 0 1px rgba(var(--accent-rgb), 0.14),
+                 0 0 40px  6px rgba(var(--accent-rgb), 0.22),
+                 0 0 90px 18px rgba(var(--accent-rgb), 0.09)
+
+   WHAT WAS WRONG WAS THE BITMAP, not the blur. The texture was exactly the
+   card's own box, so a shadow drawn into it had nowhere to go: every pixel
+   of glow fell outside the bitmap and was thrown away, which is why the
+   gutter beside a hovered card read the same 14 whatever the blur was set
+   to, and why doubling the blur to correct its units measured worse rather
+   than better. The bake is padded now, by the furthest the widest layer
+   reaches (18 of spread plus 90 of blur).
+
+   SPREAD is the other half, and a canvas has no such thing: a box-shadow
+   with spread S is cast from the border box INFLATED by S, corners included,
+   before the blur. So each layer casts from its own inflated rounded rect,
+   with the radius grown by the same S. Blur maps one for one, because CSS
+   and canvas both define their radius as twice the Gaussian's sigma.
+
+   Then the three are cut back to outside the border box, because an outer
+   box-shadow is never painted under the element. That is the same
+   shadow-only composite the frame and the neon chain use: a proxy in the
+   right half of a double-width bitmap with its shadow offset into the left
+   one, because a source entirely off the surface casts nothing.
+
+   AND THE ORDER MATTERS, which is the part that cost the most to find. A
+   box-shadow list paints back to front with the LAST entry furthest back, so
+   `var(--shadow-2xl)` - written first - is painted ON TOP of all three
+   accent layers rather than under them. Measured on the live card with the
+   list split in two by a probe stylesheet: the accent half alone lifts the
+   gutter beside a hovered card to 42.02 / 35.66 / 34.91 / 34.44, the neutral
+   half alone drops it to 11.42, and the two together read 30.84 / 26.48 /
+   26.17 / 25.78. Drawing the accent half by itself is therefore eleven grey
+   levels too bright, not right, so the neutral layer is drawn last here too.
+
+   What that layer cannot do is REPLACE the resting `--shadow-md` the frame
+   texture carries, because the frame is one texture shared by every card in
+   the grid. It is added instead. The cost is measured and it is small: at
+   the columns this is read on, `--shadow-md` moves the gutter by 0.01 grey
+   levels, because a 0.25 black over a page already at 14.9 has almost
+   nothing to take.
+
+   Not baked in lite mode at all: 15_lite strips the hover glow outright. */
+interface HoverLayer {
+  blur: number
+  spread: number
+  colour: string
+  dy?: number
+}
+export const HOVER_PAD = 108
+
+export function hoverSize(cardW: number, cardH: number): { w: number; h: number } {
+  return {
+    w: Math.round((cardW + HOVER_PAD * 2) * R2) / R2,
+    h: Math.round((cardH + HOVER_PAD * 2) * R2) / R2,
+  }
+}
+
 export function bakeHoverFrame(cardW: number, cardH: number, theme: Theme): Texture {
-  const [cv, ctx] = makeCanvas(cardW, cardH)
+  const P = HOVER_PAD
+  const { w: W, h: H } = hoverSize(cardW, cardH)
+  const cw = Math.round(cardW * R2) / R2
+  const ch = Math.round(cardH * R2) / R2
   const a = theme.accentRgb
+  const rgba = (alpha: number): string =>
+    'rgba(' + a[0] + ',' + a[1] + ',' + a[2] + ',' + alpha + ')'
+  const layers: HoverLayer[] = [
+    { blur: 90, spread: 18, colour: rgba(0.09) },
+    { blur: 40, spread: 6, colour: rgba(0.22) },
+    { blur: 0, spread: 1, colour: rgba(0.14) },
+    { blur: theme.shadow2xl.blur, spread: 0, colour: theme.shadow2xl.color, dy: theme.shadow2xl.y },
+  ]
+  const [cv, ctx] = makeCanvas(W, H)
+
+  const [glowCv, glowCtx] = makeCanvas(W * 2, H)
+  for (const layer of layers) {
+    const s = layer.spread
+    glowCtx.save()
+    setShadow(glowCtx, layer.colour, layer.blur, -W, layer.dy ?? 0)
+    glowCtx.fillStyle = '#000000'
+    rr(glowCtx, W + P - s, P - s, cw + s * 2, ch + s * 2, theme.radius + s)
+    glowCtx.fill()
+    glowCtx.restore()
+  }
+  glowCtx.save()
+  glowCtx.globalCompositeOperation = 'destination-out'
+  glowCtx.fillStyle = '#000000'
+  rr(glowCtx, P, P, cw, ch, theme.radius)
+  glowCtx.fill()
+  glowCtx.restore()
+  ctx.drawImage(glowCv, 0, 0, glowCv.width / 2, glowCv.height, 0, 0, W, H)
+
   ctx.save()
-  ctx.strokeStyle = 'rgba(' + a[0] + ',' + a[1] + ',' + a[2] + ',0.28)'
+  ctx.strokeStyle = rgba(0.28)
   ctx.lineWidth = 1
-  /* Scale 1. `.grid-card:hover` is two shadows with SPREAD -
-     `0 0 40px 6px rgba(accent,0.22)` and `0 0 90px 18px rgba(accent,0.09)` -
-     which a single canvas shadow cannot express at all, so this 20 was
-     always an approximation of both rather than a transcription of either.
-     Correcting its units spreads the same ink twice as thin and measured
-     WORSE: just outside a hovered card's right edge the DOM lifts the
-     gutter to 26 to 31 and the canvas reads 14 either way, with the
-     doubled blur giving up the little it had. Left as it renders today and
-     recorded as open. */
-  setShadow(ctx, 'rgba(' + a[0] + ',' + a[1] + ',' + a[2] + ',0.22)', 20, 0, 0, 1)
-  rr(ctx, 0.5, 0.5, cardW - 1, cardH - 1, theme.radius)
-  ctx.stroke()
+  rr(ctx, P + 0.5, P + 0.5, cw - 1, ch - 1, theme.radius)
   ctx.stroke()
   ctx.restore()
   return Texture.from(cv)

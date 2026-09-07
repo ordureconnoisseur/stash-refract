@@ -20,6 +20,10 @@ export interface Theme {
   radiusSm: number
   /** --shadow-md, parsed into the three numbers a 2D canvas wants */
   shadow: { x: number; y: number; blur: number; color: string }
+  /** --shadow-2xl. `.grid-card:hover` REPLACES the resting shadow with this
+      one and paints it over the three accent layers, which is why leaving it
+      out made the hovered card's gutter eleven grey levels too bright. */
+  shadow2xl: { x: number; y: number; blur: number; color: string }
   text: string
   /** The title's fill. Dark mode paints it in --text; LIGHT MODE DOES NOT:
       the title computes `color: rgba(0,0,0,0)` with a 110deg accent gradient
@@ -67,6 +71,7 @@ const FALLBACK_DARK: Omit<Theme, 'light'> = {
   radius: 16,
   radiusSm: 12,
   shadow: { x: 0, y: 4, blur: 24, color: 'rgba(0,0,0,0.25)' },
+  shadow2xl: { x: 0, y: 24, blur: 60, color: 'rgba(0,0,0,0.55)' },
   text: 'rgba(255,255,255,0.92)',
   titleFill: 'rgba(255,255,255,0.92)',
   textDim: 'rgba(255,255,255,0.55)',
@@ -209,6 +214,7 @@ export function readTheme(): Theme {
     radius: px(cs, '--radius', FALLBACK_DARK.radius),
     radiusSm: px(cs, '--radius-sm', FALLBACK_DARK.radiusSm),
     shadow: parseShadow(raw(cs, '--shadow-md'), FALLBACK_DARK.shadow),
+    shadow2xl: parseShadow(raw(cs, '--shadow-2xl'), FALLBACK_DARK.shadow2xl),
     text,
     /* Refract has no --text-dim token; these are what the muted rows resolve
        to on the live card, measured in each mode. They are NOT the same
@@ -250,6 +256,7 @@ export function themeSignature(t: Theme): string {
     t.titleFill,
     t.fill1,
     t.accentRgb.join('.'),
+    t.shadow2xl.color,
     t.accentBright,
     t.accentInk,
     t.rim,

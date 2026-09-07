@@ -110,21 +110,30 @@ body.refract-light .refract-eg-hit:focus-visible {
 }
 
 /* One target per count chip, over the mark the canvas drew. An anchor where
-   the DOM card's chip is a link, a labelled span where it is a hover popover
-   with no destination, so a chip is never a link to nowhere. `title` carries
-   the same string Stash's own tooltip does. */
+   the DOM card's chip is a link, a labelled button where it is a hover
+   popover with no destination, so a chip is never a link to nowhere and
+   never an unreachable label either. `title` carries the same string Stash's
+   own tooltip does. */
 .refract-eg-count {
   position: absolute;
   display: block;
+  appearance: none;
+  -webkit-appearance: none;
   padding: 0;
   margin: 0;
   border: 0;
   background: transparent;
   color: transparent;
+  font: inherit;
   font-size: 0;
+  line-height: 0;
   text-decoration: none;
   pointer-events: auto;
   z-index: 2;
+}
+
+button.refract-eg-count {
+  cursor: default;
 }
 
 a.refract-eg-count {

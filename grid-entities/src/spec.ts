@@ -312,12 +312,26 @@ export interface Chip {
   /** The DOM chip's tooltip, e.g. "8 Scenes", from Stash's own intl so the
       words are the user's language and the plural rule is Stash's. */
   title: string
-  /** Stash draws the O counter as a `ButtonGroup.count-button`, not as a
-      bare glyph and number: an accent-tinted pill with a rim and a 9999px
-      radius. Measured on an image card at 1440: 41 x 24 for a one-digit
-      count against the plain chip's 21, and because the row is centred that
-      20px moves every other mark in it. */
-  pill?: boolean
+  /** How Stash dresses the O counter, which is a `ButtonGroup.count-button`
+      rather than a bare glyph and number. Two forms, and the card type picks
+      one:
+
+      `pill` is the button as `10_pills_badges.css` leaves it, an
+      accent-tinted pill with a rim and a 9999px radius. Measured on an image
+      card at 1440: 41 x 24 for a one-digit count against the plain chip's
+      21.
+
+      `strip` is the same button after `08_misc_mid.css` takes the pill back
+      off it on studio, group, movie, performer and scene cards, and it is
+      NOT the plain chip: the fill, the rim and the blur go, the outer group
+      keeps its `0 10px`, and each half is re-set to `font-size: 1rem;
+      font-weight: 600; padding: 0.375rem 0.75rem` with the icon forced to
+      1em. Measured on a studio card at 1440: 88.55 x 24 for a one-digit
+      count, drawn in `--accent-bright`.
+
+      Because the row is centred, either width being wrong moves every other
+      mark in it: 20px on an image card, 65px on a studio one. */
+  shape?: 'pill' | 'strip'
 }
 
 export interface DetailRow {
@@ -489,9 +503,12 @@ function push(
    carried `o_counter`, an id that is in no catalogue, so react-intl returned
    the id and the image card's tooltip read "1 o_counter".
 
-   `pill` is set on gallery and image cards only. 08_misc_mid.css strips the
-   pill back to a bare accent counter on studio, group, movie, performer and
-   scene cards, and those five are the exact list in that rule. */
+   The shape is the card type's. `08_misc_mid.css` strips the pill back on
+   studio, group, movie, performer and scene cards, and those five are the
+   exact list in that rule, so image is the one card here that keeps it.
+   GALLERY CARDS NEVER REACH THIS FUNCTION: Stash's `GalleryCard` renders no
+   `OCounterButton` at all in v0.31.1, only a `PopoverCountButton`, so the
+   `kind === 'gallery'` half of the old test was dead. */
 function pushO(chips: Chip[], kind: Kind, value: number, ctx: DescribeCtx): void {
   if (value <= 0) return
   const sfw = ctx.sfw
@@ -500,7 +517,7 @@ function pushO(chips: Chip[], kind: Kind, value: number, ctx: DescribeCtx): void
     value: String(value),
     href: null,
     title: sfw ? ctx.msg('o_count_sfw', 'Likes') : ctx.msg('o_count', 'O Count'),
-    pill: kind === 'gallery' || kind === 'image',
+    shape: kind === 'image' ? 'pill' : 'strip',
   })
 }
 

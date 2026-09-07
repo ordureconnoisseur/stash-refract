@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
 import {
   FRAME_PAD,
+  HOVER_PAD,
   bakeBanner,
   bakeCheck,
   bakeFrame,
@@ -11,7 +12,9 @@ import {
   bakeThumb,
   bannerSprite,
   checkSprite,
+  frameSize,
   heartPlacement,
+  hoverSize,
   loadFaces,
   measureCard,
 } from './plate'
@@ -537,7 +540,11 @@ export class CardHandle {
     const frame = new Sprite(r.frameTex(box, m.headerTop, m.headerLeft))
     this.frameAcquired = true
     frame.position.set(-FRAME_PAD, -FRAME_PAD)
-    frame.setSize(box.cardW + FRAME_PAD * 2, box.cardH + FRAME_PAD * 2)
+    /* R3. The texture's OWN extent, not the nominal box: a bitmap is whole
+       device pixels and the box is not, so asking the sprite for the box
+       stretched the frame by that remainder and smeared the right rim. */
+    const fs = frameSize(box.cardW, box.cardH)
+    frame.setSize(fs.w, fs.h)
     this.container.addChild(frame)
 
     this.thumb = new Sprite()
@@ -691,7 +698,12 @@ export class CardHandle {
       const tex = this.r.hoverTex(this.box)
       if (tex && !this.hover) {
         const sp = new Sprite(tex)
-        sp.setSize(this.box.cardW, this.box.cardH)
+        /* R4. The hover texture is padded now, because the two accent
+           shadows with spread reach 108px past the card and a card-sized
+           bitmap threw every pixel of them away. */
+        const hs = hoverSize(this.box.cardW, this.box.cardH)
+        sp.position.set(-HOVER_PAD, -HOVER_PAD)
+        sp.setSize(hs.w, hs.h)
         this.container.addChildAt(sp, this.container.children.length)
         this.hover = sp
       }
