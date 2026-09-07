@@ -98,7 +98,11 @@ compose from those two doors and write down which you used.
   manifests. Even then a hand-over delegates to the theme's older copy of
   you and looks exactly like a hand-over that did not happen: drop the
   later registrations of your patch point from a prescript and have the
-  run report how many it dropped. And the CSS dev plugin can only win a
+  run report how many it dropped. When you rename a bundle's diagnostic
+  globals to tell your copy from the theme's, rename them WITHOUT a word
+  boundary in the pattern, or a global the theme's copy also writes (the
+  home page's gates read-out was one) is overwritten and you read the
+  stood-down copy's numbers. And the CSS dev plugin can only win a
   tie; it cannot show a REMOVED declaration going away, so a fix that
   deletes a rule must be measured with the theme's copy of that rule
   neutralised (or after the overseer deploys). Remove both dev plugins
