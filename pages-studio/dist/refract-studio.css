@@ -1098,11 +1098,23 @@
 /* The blurred mark is an effect; the band's ground is not. Reduced
    transparency turns the one into a quiet wash rather than removing the
    other, which is the same answer lite arrives at from a different
-   direction (cascade.css). */
+   direction (cascade.css).
+
+   0.35 is the value the other three bands answer with: the theme's own
+   performer band (`08_misc_mid.css`), the owned performer page
+   (`pages/src/styles/responsive.css`), the tag band and the group band.
+   This one said 0.12, which is a wash so quiet that it is nearly the
+   removal the sentence above says it is not: measured on /studios/464 at
+   1600, over the 14px of band above the title where nothing is drawn but
+   the wash, it carried a channel spread of 4.3, 3.5, 2.5 in dark and
+   2.2, 2.9, 4.3 in light. At 0.35 the same strip carries a mark a user
+   can see while the ink over it keeps its floor. The numbers are in the
+   build log. No `transform: none` beside it, unlike the other three:
+   `.refract-sr-blur` has no transform to reset. */
 @media (prefers-reduced-transparency: reduce) {
     .refract-sr-blur {
         filter: none;
-        opacity: 0.12;
+        opacity: 0.35;
     }
 }
 
