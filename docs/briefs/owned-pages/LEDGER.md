@@ -474,6 +474,31 @@ These reach more than one surface.
   acceptance itself may belong to that module rather than to one page. Raised by
   the review3-performer reviewer, built on the performer and scene pages,
   extended by review4-performer N2 and by studio-fixes-4 N2 and N3.
+- **A hand-over stage must be SWEPT of the theme's transient chrome before it
+  leaves the document, and only the scene panel has been.** `refract.js` paints
+  proxies and overlays INTO the surfaces the owned pages now own, and it
+  addresses them afterwards through `document.querySelector`. A stage that
+  lifts its root out of the document lifts those with it, so the theme cannot
+  find its own node to tear down and the node comes back with the panel. The
+  instance is the scene panel's operations menu (review round 4 N2): three real
+  clicks, kebab then Merge then Cancel, and the restored panel carried
+  `.st-op-menu-overlay`, an `rgba(0, 0, 0, 0.6)` scrim at `21, 90.8, 373, 888`
+  with seven items painted at full opacity, `document.elementFromPoint` at the
+  Details tab, the Markers tab, the kebab and the title all returning the
+  overlay, and the click that dismissed it spent on dismissing it rather than
+  on switching tab. Closed for that page by scene-fixes-4 with a sweep on the
+  way out (`STAGE_TRANSIENT_CHROME` in `pages-scene/src/scene/SceneRoute.tsx`)
+  plus pressing the theme's own overlay item rather than the native
+  `.dropdown-item` behind it, so the theme runs its own teardown: after Cancel
+  the overlay count, the painted items, `.dropdown-menu.show` and
+  `aria-expanded` are 0, 0, 0 and false at 1600 and at 390, every hit point
+  returns the panel's own element, and a click on Markers switches the tab.
+  **No other owned page has been swept.** When the standby stage becomes one
+  module, "what the stage must shed before it leaves the document" is a
+  parameter beside "which element is the stage", and each page needs its own
+  answer: grep `refract.js` for what it appends to that page's root, gate or
+  sweep each one. Raised by `docs/briefs/review4-scene/REVIEW.md` N2, built for
+  the scene panel by `docs/briefs/scene-fixes-4/BUILD_LOG.md`.
 - **A shared confirmation module, and one rule for where the keyboard lands.**
   Three owned pages now behave three ways on the same key. studio-fixes-4 and
   performer-fixes-4 both moved their dialogs' first stop onto Cancel after

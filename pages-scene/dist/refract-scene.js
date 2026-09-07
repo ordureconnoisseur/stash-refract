@@ -1686,6 +1686,17 @@
     return capable;
   }
   const STAGE_STANDBY_CLASS = "refract-sp-stage";
+  const STAGE_TRANSIENT_CHROME = ".st-op-menu-overlay";
+  function sweepTransientChrome(stage) {
+    try {
+      const gone = stage.querySelectorAll(STAGE_TRANSIENT_CHROME);
+      for (let i = 0; i < gone.length; i += 1) {
+        const el = gone[i];
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }
+    } catch (e) {
+    }
+  }
   function useStandbyStage(attached, mounted, className) {
     const host2 = useRef(null);
     const stage = useRef(null);
@@ -1702,10 +1713,14 @@
         const parent = anchor && anchor.parentNode;
         if (parent && el.parentNode !== parent) parent.insertBefore(el, anchor);
       } else if (el.parentNode) {
+        sweepTransientChrome(el);
         el.parentNode.removeChild(el);
       }
       return () => {
-        if (el.parentNode) el.parentNode.removeChild(el);
+        if (el.parentNode) {
+          sweepTransientChrome(el);
+          el.parentNode.removeChild(el);
+        }
       };
     }, [attached, mounted]);
     useLayoutEffect(() => {
@@ -1772,7 +1787,10 @@
           return;
         }
         const menu = toggle.parentElement;
-        const items = menu ? Array.prototype.slice.call(
+        const overlay = document.querySelector(".st-op-menu-overlay");
+        const items = overlay ? Array.prototype.slice.call(
+          overlay.querySelectorAll(".st-op-menu-item")
+        ) : menu ? Array.prototype.slice.call(
           menu.querySelectorAll(".dropdown-item")
         ) : [];
         if (items.length < 2) return;

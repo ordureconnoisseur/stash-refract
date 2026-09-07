@@ -186,6 +186,61 @@ function useCapability(): boolean {
 */
 const STAGE_STANDBY_CLASS = "refract-sp-stage";
 
+/*
+   What the stage must SHED before it leaves the document.
+
+   The stage is the panel's own root, so everything inside it travels
+   with it, and not everything inside it is ours. `refract.js` paints
+   transient chrome INTO the panel it restyles, and it addresses that
+   chrome through `document.querySelector`. So a hand-over that carries
+   the chrome out of the document leaves the theme unable to find its own
+   node, and the node comes back with the panel two clicks after the user
+   dismissed it.
+
+   Measured on 103836 at 1600, three real clicks (kebab, Merge, Cancel):
+   `.st-op-menu-overlay` was still a child of the restored panel, an
+   `rgba(0, 0, 0, 0.6)` scrim at `21, 90.8, 373, 888` with its seven items
+   painted at full opacity, and `document.elementFromPoint` at the Details
+   tab, the Markers tab, the kebab and the title all returned the overlay.
+   The click that dismissed it was spent on dismissing it, so clicking
+   Markers through it did not change tab. On Stash's own panel the same
+   three clicks leave nothing behind, because `refract.js` tears the
+   overlay down itself the moment the item is clicked; it is only the
+   detached stage that hides the node from that teardown.
+
+   So the stage sheds it on the way out. The list is the theme's
+   transient overlays, the things `refract.js` appends to the panel and
+   removes again by hand:
+
+   - `.st-op-menu-overlay`: the centred operations menu
+     (`initOperationMenuOverlay`, `refract.js`), appended with
+     `panel.appendChild(overlay)` and the one node in `refract.js` that is
+     a direct child of this stage.
+
+   Nothing a plugin INJECTS is swept. The heart Advanced Rating appends
+   inside `.scene-toolbar-group` is exactly what the standby stage exists
+   to carry, and the difference is not "whose node is it" but "is it
+   transient": a menu the user closed two clicks ago is not part of the
+   panel's state, and a control the user can still see is.
+
+   The generalisation belongs in the ledger and not only here: every
+   owned page whose stage is a surface `refract.js` also paints into
+   wants the same sweep, and this is the only one that has had it.
+*/
+const STAGE_TRANSIENT_CHROME = ".st-op-menu-overlay";
+
+function sweepTransientChrome(stage: HTMLElement): void {
+    try {
+        const gone = stage.querySelectorAll(STAGE_TRANSIENT_CHROME);
+        for (let i = 0; i < gone.length; i += 1) {
+            const el = gone[i];
+            if (el.parentNode) el.parentNode.removeChild(el);
+        }
+    } catch {
+        /* ignore */
+    }
+}
+
 function useStandbyStage(
     attached: boolean,
     mounted: boolean,
@@ -209,10 +264,14 @@ function useStandbyStage(
             const parent = anchor && anchor.parentNode;
             if (parent && el.parentNode !== parent) parent.insertBefore(el, anchor);
         } else if (el.parentNode) {
+            sweepTransientChrome(el);
             el.parentNode.removeChild(el);
         }
         return () => {
-            if (el.parentNode) el.parentNode.removeChild(el);
+            if (el.parentNode) {
+                sweepTransientChrome(el);
+                el.parentNode.removeChild(el);
+            }
         };
     }, [attached, mounted]);
 
@@ -359,12 +418,35 @@ export const SceneRoute: React.FC<RouteProps> = (props) => {
                 toggle.click();
                 return;
             }
+            /*
+               Press the button the user would have pressed.
+
+               `refract.js` replaces this dropdown with a centred overlay
+               of its own and hides the native menu, so on a themed Stash
+               the visible Merge item is `.st-op-menu-item` and the
+               native `.dropdown-item` behind it measures 0 x 0. Both
+               work, because the overlay's items proxy the native ones in
+               the same order, but only the overlay's item runs the
+               theme's own teardown afterwards. Clicking the native item
+               instead left the theme's scrim painted over Stash's panel
+               for the length of the dialog, which is the same class of
+               fault as N2 seen from the other side. On a Stash without
+               the theme's JS there is no overlay and the native items
+               are the visible menu, so the fallback is not dead code.
+            */
             const menu = toggle.parentElement;
-            const items = menu
-                ? (Array.prototype.slice.call(
-                      menu.querySelectorAll(".dropdown-item")
-                  ) as HTMLElement[])
-                : [];
+            const overlay = document.querySelector(".st-op-menu-overlay");
+            const items = (
+                overlay
+                    ? Array.prototype.slice.call(
+                          overlay.querySelectorAll(".st-op-menu-item")
+                      )
+                    : menu
+                      ? Array.prototype.slice.call(
+                            menu.querySelectorAll(".dropdown-item")
+                        )
+                      : []
+            ) as HTMLElement[];
             if (items.length < 2) return;
             const item = items[items.length - 2];
             window.clearInterval(t);
