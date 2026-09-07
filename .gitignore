@@ -61,3 +61,4 @@ grid-scenes/node_modules/
 # Owned studio page bundle: dependencies only. pages-studio/dist IS
 # committed, for the same reason pages/dist is.
 pages-studio/node_modules/
+proxy.pid
