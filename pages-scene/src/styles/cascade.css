@@ -88,6 +88,24 @@ body.stash-liquid-glass .refract-sp .refract-sp-tag-run {
     scrollbar-width: auto;
 }
 
+/* The credit row's card scroller wants the same treatment for the same
+   reason, but it draws its own bar rather than handing the property
+   back: it is a content pane in its own right (6.10), so it takes the
+   thin accent bar the tab content already uses, and a stable gutter so
+   thin accent bar the tab content already uses.
+
+   Deliberately WITHOUT `scrollbar-gutter: stable`, which the tab
+   content does take. Measured with real scrollbars on: the gutter is
+   reserved on the inline axis, so on a row that only ever scrolls
+   sideways it cost 10px of WIDTH and took the card from the 158.75 the
+   grid used to give it down to 153.75, to avoid an 8px change of height
+   that the tag fold re-budgets for anyway. The card's width is the
+   thing worth keeping still. */
+body.stash-liquid-glass .refract-sp .refract-sp-cards {
+    scrollbar-color: rgba(var(--accent-rgb), 0.35) transparent;
+    scrollbar-width: thin;
+}
+
 /* Focus must be visible on every control (6.6, 10.3). The theme's own
    ring is an outline rather than a shadow, because the surfaces these
    controls sit on set `box-shadow: none` with weight; the disclosure
@@ -127,5 +145,78 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
 @media (max-width: 820px) {
     body.stash-liquid-glass .refract-sp .scene-toolbar .count-button {
         overflow: visible !important;
+    }
+}
+
+/* `07:3194` gives every tab wrapper `min-width: max-content !important`,
+   which is what keeps a label from wrapping and is right. It also means
+   a wrapper cannot be given the room the horizontal touch floor needs
+   without saying `!important` back, which is the note the round-2
+   review asked for in the ledger. The floor is on the WRAPPER, which
+   paints nothing; the link inside keeps its own content width, so no
+   tab plate changes size. */
+@media (max-width: 820px) {
+    body.stash-liquid-glass .refract-sp .nav-tabs .nav-item {
+        min-width: 44px !important;
+    }
+}
+
+/* The strip takes a second line below 820, and every declaration that
+   makes it do so is `!important` in 07, so all of them are here.
+
+   The arithmetic first, because it is what forces the decision. Eight
+   targets sit in that strip once the counters are counted as the two
+   buttons they are, and eight 44px targets need 352px. The tier chip is
+   75px wide. The row is 368px. There is no single-line answer: either a
+   control stays under the floor, or a control goes behind a scroll, or
+   the strip takes a second line, and only the third loses nothing. At
+   this width the page scrolls anyway, so the 46px it costs is the
+   cheapest thing in the panel.
+
+   `07:2616` pins the strip to `flex-wrap: nowrap` with `row-gap: 0` and
+   a 6px column gap, and `07:2689` cancels the line-break pseudo-element
+   the strip used to carry, with a comment saying the two-row layout is
+   gone with the controls that needed it. Below 820 it is needed again,
+   so it comes back exactly as that comment describes it: a zero-height
+   flex item with a 100% basis, ordered between the tier chip and the
+   button cluster, so the rating leads and the eight controls share the
+   second line with 7.6px to spare. No node is injected.
+
+   The column gap goes to zero because the buttons' own margins now
+   carry the spacing (responsive.css), and 07's `margin-left: auto` on
+   the favourite (07:2917) is handed back: an auto margin on a wrapping
+   row eats the free space of whichever line the item lands on, which
+   would right-align one line and left-align the other. Its margin-right
+   has to be said here too, for a different reason: `10_pills_badges.css`
+   gives every control chip `margin: 0` as part of the control-material
+   recipe, and a shorthand resets the side the recipe never meant to
+   talk about. Measured, the favourite ended up 11px from the tier chip
+   and 0 from the organised button, and its hit band read 32.75.
+
+   The row gap is 12 and not the 8 it started at because the overlays
+   have to clear each other on the vertical axis as well. The break
+   takes a line of its own, so the gap is paid twice: line one is the
+   24px tier chip, line two the 26px counter pill, and the two centres
+   end up 49px apart, which two 44px overlays clear. Measured at 8, the
+   centres were 41 apart and the tier chip's own band fell to 40.75. */
+@media (max-width: 820px) {
+    body.stash-liquid-glass .refract-sp .scene-toolbar {
+        column-gap: 0 !important;
+        flex-wrap: wrap !important;
+        row-gap: 12px !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .scene-toolbar::after {
+        content: "" !important;
+        flex-basis: 100% !important;
+        height: 0 !important;
+        margin: 0 !important;
+        order: 3 !important;
+        padding: 0 !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .scene-toolbar .adv-favourite-btn {
+        margin-left: 11px !important;
+        margin-right: 11px !important;
     }
 }

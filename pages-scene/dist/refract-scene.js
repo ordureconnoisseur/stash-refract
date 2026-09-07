@@ -836,7 +836,8 @@
         "aria-expanded": open,
         onClick: () => setOpen((o) => !o)
       },
-      open ? LESS_LABEL : MORE_LABEL
+      open ? LESS_LABEL : MORE_LABEL,
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sp-hook" }, " of the performers")
     ) : null));
   };
   const GENDER_ORDER = [
@@ -897,6 +898,7 @@
   const MIN_ROWS = 2;
   const TAIL_RESERVE = 32;
   const UNMEASURABLE_RETRIES = 40;
+  const STACK_QUERY = "(max-width: 1199.98px)";
   const CRITERION_RE = /^\s*(?:\[|\()?\s*(?:adv|rating|crit)[\s:_-]/i;
   const TagRow = ({ tags }) => {
     const TagLink = stashComponent("TagLink");
@@ -915,6 +917,7 @@
       });
     }, [subject, counts]);
     const [leadCount, setLeadCount] = useState(null);
+    const [askToken, setAskToken] = useState(0);
     const [expanded, setExpanded] = useState(false);
     const rowRef = useRef(null);
     const measuredFor = useRef("");
@@ -946,7 +949,23 @@
       measuredFor.current = "";
       geometryFor.current = "";
       setLeadCount(null);
+      setAskToken((t) => t + 1);
     }, []);
+    const reaskFresh = useCallback(() => {
+      retriesRef.current = 0;
+      reask();
+    }, [reask]);
+    useEffect(() => {
+      if (typeof window.matchMedia !== "function") return void 0;
+      const mq = window.matchMedia(STACK_QUERY);
+      const onChange = () => reaskFresh();
+      if (typeof mq.addEventListener === "function") {
+        mq.addEventListener("change", onChange);
+        return () => mq.removeEventListener("change", onChange);
+      }
+      mq.addListener(onChange);
+      return () => mq.removeListener(onChange);
+    }, [reaskFresh]);
     useLayoutEffect(() => {
       if (leadCount !== null) return;
       const row = rowRef.current;
@@ -959,17 +978,25 @@
         setLeadCount(0);
         return;
       }
-      const port = scrollPortOf$1(row);
-      attachObservers(row, port, observerRef, childrenRef, observedRef, () => {
+      const budget = budgetOf(row);
+      const port = budget.kind === "bounded" ? budget.port : null;
+      attachObservers(row, port, paneOf(row), observerRef, childrenRef, observedRef, () => {
         if (observerRafRef.current) return;
         observerRafRef.current = window.requestAnimationFrame(() => {
           observerRafRef.current = 0;
           if (!aliveRef.current) return;
-          const now = geometrySignature(row, scrollPortOf$1(row));
+          const now = geometrySignature(row, budgetOf(row));
           if (!now || now === geometryFor.current) return;
-          reask();
+          reaskFresh();
         });
       });
+      if (budget.kind === "free") {
+        measuredFor.current = signature;
+        geometryFor.current = FREE_SIGNATURE;
+        retriesRef.current = 0;
+        setLeadCount(sorted.length);
+        return;
+      }
       const rowTop = row.getBoundingClientRect().top;
       const portBottom = port ? port.getBoundingClientRect().bottom : 0;
       const available = portBottom - rowTop - reservedBelow(row) - TAIL_RESERVE;
@@ -1010,9 +1037,9 @@
         else break;
       }
       measuredFor.current = signature;
-      geometryFor.current = geometrySignature(row, port) || "";
+      geometryFor.current = geometrySignature(row, budget) || "";
       setLeadCount(Math.max(1, fit));
-    }, [leadCount, signature, reask]);
+    }, [leadCount, askToken, signature, reask]);
     const toggle = useCallback(() => setExpanded((e) => !e), []);
     if (!sorted.length) return null;
     const lead = leadCount === null ? sorted : sorted.slice(0, leadCount);
@@ -1025,7 +1052,8 @@
         "aria-expanded": expanded,
         onClick: toggle
       },
-      expanded ? LESS_LABEL : rest.length + " " + MORE_LABEL.toLowerCase()
+      expanded ? LESS_LABEL : rest.length + " " + MORE_LABEL.toLowerCase(),
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sp-hook" }, expanded ? " of the tag list" : " tags")
     ), expanded ? /* @__PURE__ */ R.createElement("p", { className: "refract-sp-tag-run" }, rest.map((tag, i) => /* @__PURE__ */ R.createElement(R.Fragment, { key: tag.id }, i > 0 ? ", " : null, TagLink ? /* @__PURE__ */ R.createElement(TagLink, { tag, linkType: "scene" }) : tag.name))) : null) : null);
   };
   function reservedBelow(row) {
@@ -1041,14 +1069,17 @@
     }
     return total;
   }
-  function geometrySignature(row, port) {
-    if (!port || !port.clientHeight) return "";
+  function geometrySignature(row, budget) {
+    if (budget.kind === "free") return FREE_SIGNATURE;
+    if (budget.kind !== "bounded") return "";
+    const port = budget.port;
+    if (!port.clientHeight) return "";
     const rowTop = Math.round(
       row.getBoundingClientRect().top - port.getBoundingClientRect().top
     );
     return port.clientWidth + "x" + port.clientHeight + "@" + rowTop + "+" + Math.round(reservedBelow(row));
   }
-  function attachObservers(row, port, observerRef, childrenRef, observedRef, onChange) {
+  function attachObservers(row, port, pane, observerRef, childrenRef, observedRef, onChange) {
     const section = row.parentElement;
     const column = section && section.parentElement;
     if (column && !childrenRef.current && typeof MutationObserver !== "undefined") {
@@ -1059,6 +1090,7 @@
     if (typeof ResizeObserver === "undefined") return;
     const want = [];
     if (port) want.push(port);
+    if (pane && pane !== port) want.push(pane);
     if (column) {
       for (const child of Array.prototype.slice.call(
         column.children
@@ -1074,6 +1106,24 @@
     for (const el of want) ro.observe(el);
     observerRef.current = ro;
     observedRef.current = want;
+  }
+  const FREE_SIGNATURE = "free";
+  function budgetOf(row) {
+    const port = scrollPortOf$1(row);
+    if (port) return { kind: "bounded", port };
+    const pane = paneOf(row);
+    if (!pane) return { kind: "unknown" };
+    const oy = window.getComputedStyle(pane).overflowY;
+    if (oy !== "auto" && oy !== "scroll") return { kind: "free" };
+    return { kind: "unknown" };
+  }
+  function paneOf(el) {
+    let node = el.parentElement;
+    while (node && node !== document.body) {
+      if (node.classList && node.classList.contains("tab-content")) return node;
+      node = node.parentElement;
+    }
+    return null;
   }
   function scrollPortOf$1(el) {
     let node = el.parentElement;
@@ -1208,7 +1258,8 @@
         "aria-expanded": open,
         onClick: toggle
       },
-      open ? LESS_LABEL : MORE_LABEL
+      open ? LESS_LABEL : MORE_LABEL,
+      /* @__PURE__ */ R.createElement("span", { className: "refract-sp-hook" }, " of the description")
     ) : null);
   };
   const MetaStrip = ({ scene }) => {
@@ -1532,6 +1583,64 @@
       return () => release(["r"]);
     }, [active]);
   }
+  const EDIT_SELECTOR = ".modal.show, .scene-tabs .tab-pane.active form";
+  function inEditMode() {
+    try {
+      return !!document.querySelector(EDIT_SELECTOR);
+    } catch (e) {
+      return false;
+    }
+  }
+  function useReturnFromEdit(active, done) {
+    useEffect(() => {
+      if (!active) return void 0;
+      if (typeof MutationObserver === "undefined") return void 0;
+      let seen = inEditMode();
+      let finished = false;
+      const check = () => {
+        if (finished) return;
+        if (inEditMode()) {
+          seen = true;
+          return;
+        }
+        if (!seen) return;
+        finished = true;
+        observer.disconnect();
+        done();
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["class"]
+      });
+      return () => {
+        finished = true;
+        observer.disconnect();
+      };
+    }, [active, done]);
+  }
+  function useEscapeToReturn(active, done) {
+    useEffect(() => {
+      if (!active) return void 0;
+      const onKey = (e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        try {
+          if (document.querySelector(EDIT_SELECTOR)) return;
+          if (document.querySelector(".modal.show, .dropdown-menu.show")) return;
+          const t = e.target;
+          const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
+          if (tag === "input" || tag === "textarea" || tag === "select") return;
+          if (t && t.isContentEditable) return;
+        } catch (e2) {
+        }
+        done();
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }, [active, done]);
+  }
   const REQUIRED_COMPONENTS = [
     "ScenePage.Tabs",
     "ScenePage.TabContent",
@@ -1639,6 +1748,13 @@
       setIntent(why);
       setMode("stash");
     }, []);
+    const handBack = useCallback(() => {
+      setIntent(void 0);
+      setMode("view");
+    }, []);
+    const handedOver = mode !== "view";
+    useReturnFromEdit(handedOver, handBack);
+    useEscapeToReturn(handedOver, handBack);
     const fallback = /* @__PURE__ */ R.createElement(Next, { scene, ...rest });
     if (!owning) return fallback;
     return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(

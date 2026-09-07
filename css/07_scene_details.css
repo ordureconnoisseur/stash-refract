@@ -3226,6 +3226,31 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .nav-tabs .nav-link {
     text-align: center !important;
     white-space: nowrap !important;
 }
+/* The same padding, restated for a tab that is 44px tall.
+
+   Below 820 the owned scene panel takes the 44px touch floor on this
+   element, and the rule above pins it to `display: block`, so the whole
+   of the extra 15px landed BELOW the line box: measured on 103836 at
+   390, 600 and 807, the active tab's box is 41.5x44, its text range
+   35.5x14, and the text centre sits 7.00px above the box centre, with
+   21px of lit, accent-tinted plate hanging under the word.
+
+   The centring belongs to whoever owns the padding, which is this rule,
+   so this is that rule stating its value for a box it did not
+   anticipate rather than another file trying to out-shout it. The two
+   values sum to 25.2px, which with the 16.8px line box and the 1px rims
+   makes 44px on the nose, so the box is 44 because the padding centres
+   the line in it and the `min-height` floor beside it is a floor rather
+   than the cause. The 1px asymmetry is the same optical cap-centring
+   the 28.8px box above uses and for the same reason: the line box
+   reserves descender space that every tab label but History leaves
+   empty, so centring the line box would read a pixel high. */
+@media (max-width: 820px) {
+    body.stash-liquid-glass .scene-tabs.refract-sp .nav-tabs .nav-link {
+        padding-bottom: 11.6px !important;
+        padding-top: 13.6px !important;
+    }
+}
 /* Stash hangs a count off some tab labels (the file count on File Info,
    markers on Markers) as a Bootstrap .badge, which Refract had never
    touched. Left alone it inherits Bootstrap's font-size: 75%, so it

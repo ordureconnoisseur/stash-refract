@@ -17,6 +17,7 @@ import {
     TAB_QUEUE,
 } from "./types";
 import type { SceneData, SceneMarker, ScenePageProps } from "./types";
+import { useEscapeToReturn, useReturnFromEdit } from "./useHandBack";
 
 /*
    The components this page composes out of Stash's own registry. Every
@@ -241,6 +242,36 @@ export const SceneRoute: React.FC<RouteProps> = (props) => {
         setIntent(why);
         setMode("stash");
     }, []);
+
+    /*
+       The way back.
+
+       Both doors hand the whole page to Stash to reach something this
+       panel does not draw, and neither of them used to have a return:
+       the mode stayed latched for the life of the mounted route, so a
+       user who declined the merge dialog was left on Stash's own panel,
+       on the same scene, with no way back except a navigation nobody
+       signposted. Merge is the one that stings, because Cancel is a
+       user saying "not that" and losing their page for it.
+
+       The signal is Stash's own and needs no cooperation from it: the
+       surface the hand-over opened appears, and then it goes. Appearing
+       is what proves the hand-over worked, so only then does its going
+       mean "closed" rather than "never opened". Nothing is on a timer,
+       and if Stash's surface never opens the page stays handed over,
+       which is the honest outcome rather than a second surprise.
+
+       Escape covers the hand-over that opened nothing at all, and it
+       stands aside for anything that owns Escape first, which includes
+       the dialog and the edit form themselves.
+    */
+    const handBack = useCallback(() => {
+        setIntent(undefined);
+        setMode("view");
+    }, []);
+    const handedOver = mode !== "view";
+    useReturnFromEdit(handedOver, handBack);
+    useEscapeToReturn(handedOver, handBack);
 
     const fallback = <Next scene={scene} {...rest} />;
 

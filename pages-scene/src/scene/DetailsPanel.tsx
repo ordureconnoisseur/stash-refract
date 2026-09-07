@@ -259,6 +259,9 @@ const Description: React.FC<{ details?: string | null }> = ({ details }) => {
                     onClick={toggle}
                 >
                     {open ? LESS_LABEL : MORE_LABEL}
+                    <span className="refract-sp-hook">
+                        {" of the description"}
+                    </span>
                 </button>
             ) : null}
         </section>
