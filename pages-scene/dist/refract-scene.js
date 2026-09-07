@@ -1737,12 +1737,29 @@
     return [stage.current, host2];
   }
   const HOST_STYLE = { display: "contents" };
+  function stashActiveTabKey() {
+    try {
+      const link = document.querySelector(
+        ".scene-tabs .nav-link.active[data-rb-event-key]"
+      );
+      const key = link && link.getAttribute("data-rb-event-key");
+      if (!key || key === TAB_EDIT) return void 0;
+      return key;
+    } catch (e) {
+      return void 0;
+    }
+  }
   const SceneRoute = (props) => {
     const { next: Next, scene, ...rest } = props;
     const { collapsed, setCollapsed } = rest;
     const [mode, setMode] = useState("view");
     const [intent, setIntent] = useState(void 0);
     const [handedBack, setHandedBack] = useState(false);
+    const [activeTabKey, setActiveTabKey] = useState(TAB_DETAILS);
+    const doorRef = useRef("view");
+    useEffect(() => {
+      doorRef.current = mode;
+    }, [mode]);
     const enabled = ownScenePageEnabled();
     const capable = useCapability();
     const mounted = enabled && capable && !handedBack;
@@ -1816,6 +1833,10 @@
       setMode("stash");
     }, []);
     const handBack = useCallback(() => {
+      if (doorRef.current === "edit") {
+        const key = stashActiveTabKey();
+        if (key) setActiveTabKey(key);
+      }
       setIntent(void 0);
       setMode("view");
     }, []);
@@ -1836,6 +1857,8 @@
             scene,
             ...rest,
             owned: owning,
+            activeTabKey,
+            setActiveTabKey,
             onEdit: startEdit,
             onHandOver: handOver
           }
@@ -1864,10 +1887,11 @@
       onQueuePrevious,
       onQueueRandom,
       owned,
+      activeTabKey,
+      setActiveTabKey,
       onEdit,
       onHandOver
     } = props;
-    const [activeTabKey, setActiveTabKey] = useState(TAB_DETAILS);
     const ops = useSceneOperations(props);
     const title = useMemo(() => sceneTitle(scene), [scene]);
     useEffect(() => {

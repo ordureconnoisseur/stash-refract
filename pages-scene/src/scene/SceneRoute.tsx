@@ -19,6 +19,7 @@ import { getAbLoopPlugin, getPlayerPosition } from "./player";
 import { sceneTitle } from "./format";
 import {
     TAB_DETAILS,
+    TAB_EDIT,
     TAB_FILE_INFO,
     TAB_HISTORY,
     TAB_MARKERS,
@@ -298,12 +299,54 @@ function useStandbyStage(
    React never rewrites the attribute. */
 const HOST_STYLE: React.CSSProperties = { display: "contents" };
 
+/*
+   Which tab Stash's own panel is showing.
+
+   React-Bootstrap's `Nav.Link` writes its `eventKey` to
+   `data-rb-event-key`, and Stash's scene tabs use the same keys this
+   bundle does (`scene-details-panel`, `scene-markers-panel`, and so on),
+   verified on the running server. So the active link's key is the tab,
+   with no text matching and nothing to translate.
+
+   The edit key is refused rather than adopted: it is the mode this panel
+   expresses by handing the page over, not a tab it can show, and taking
+   it would put the panel straight back where it came from.
+*/
+function stashActiveTabKey(): string | undefined {
+    try {
+        const link = document.querySelector(
+            ".scene-tabs .nav-link.active[data-rb-event-key]"
+        );
+        const key = link && link.getAttribute("data-rb-event-key");
+        if (!key || key === TAB_EDIT) return undefined;
+        return key;
+    } catch {
+        return undefined;
+    }
+}
+
 export const SceneRoute: React.FC<RouteProps> = (props) => {
     const { next: Next, scene, ...rest } = props;
     const { collapsed, setCollapsed } = rest;
     const [mode, setMode] = useState<Mode>("view");
     const [intent, setIntent] = useState<HandOverIntent>(undefined);
     const [handedBack, setHandedBack] = useState(false);
+
+    /*
+       The tab lives here rather than in the panel because the hand-back
+       has to be able to write it, and the hand-back is the route's. The
+       panel keeps the same state it always had, one level up; it stays
+       mounted through a hand-over either way, so nothing about it is
+       reset by the move.
+    */
+    const [activeTabKey, setActiveTabKey] = useState<string>(TAB_DETAILS);
+
+    /* Which door the hand-over went through, readable from a callback
+       that fires long after the render that set it. */
+    const doorRef = useRef<Mode>("view");
+    useEffect(() => {
+        doorRef.current = mode;
+    }, [mode]);
 
     /* The flag is read on every render, so the switch takes effect on
        the next navigation with no reload. */
@@ -495,6 +538,38 @@ export const SceneRoute: React.FC<RouteProps> = (props) => {
        the dialog and the edit form themselves.
     */
     const handBack = useCallback(() => {
+        /*
+           The tab the user clicked is the tab that opens.
+
+           Leaving Edit is not an act of its own on this panel: Stash's
+           scene edit form has no Cancel, so the only way out is to click
+           another tab, and that click is both "close the form" and "show
+           me that tab". Stash honours it, and then the owned panel
+           replaces Stash's an instant later with the tab it was showing
+           before the hand-over, which discards half of it. Measured on
+           103836 at 1600 with six real clicks: Edit then Markers came
+           back on Details, Edit then Filters came back on File Info, and
+           Edit then History came back on File Info, where Stash's own
+           panel gave Markers, Filters and History.
+
+           So the hand-back reads which tab Stash ended on. That is a
+           read of Stash's own chrome rather than of its data, and it is
+           the only door there is: `activeTabKey` lives in `useState`
+           inside Stash's component, so it can be neither read nor set,
+           and this bundle already drives Stash's own operations menu the
+           same way for Merge. It also covers the keyboard for free,
+           because Stash binds a, k, i and h to its own tabs while it has
+           the page.
+
+           Only the EDIT door, and this is not caution for its own sake:
+           the Merge door hands over to a panel Stash has just mounted,
+           which starts on its own default tab, so adopting it would
+           throw away the tab the user was on to no purpose.
+        */
+        if (doorRef.current === "edit") {
+            const key = stashActiveTabKey();
+            if (key) setActiveTabKey(key);
+        }
         setIntent(undefined);
         setMode("view");
     }, []);
@@ -544,6 +619,8 @@ export const SceneRoute: React.FC<RouteProps> = (props) => {
                                       scene={scene}
                                       {...rest}
                                       owned={owning}
+                                      activeTabKey={activeTabKey}
+                                      setActiveTabKey={setActiveTabKey}
                                       onEdit={startEdit}
                                       onHandOver={handOver}
                                   />
@@ -575,6 +652,10 @@ type ViewProps = ScenePageProps & {
        a hand-over, when it is mounted, out of the document, and standing
        down from everything global. */
     owned: boolean;
+    /* Held by the route, so the hand-back can land the panel on the tab
+       the user clicked on Stash's own strip. */
+    activeTabKey: string;
+    setActiveTabKey: (k: string) => void;
     onEdit: () => void;
     onHandOver: (why?: HandOverIntent) => void;
 };
@@ -607,11 +688,12 @@ const SceneView: React.FC<ViewProps> = (props) => {
         onQueuePrevious,
         onQueueRandom,
         owned,
+        activeTabKey,
+        setActiveTabKey,
         onEdit,
         onHandOver,
     } = props;
 
-    const [activeTabKey, setActiveTabKey] = useState<string>(TAB_DETAILS);
     const ops = useSceneOperations(props);
 
     const title = useMemo(() => sceneTitle(scene), [scene]);

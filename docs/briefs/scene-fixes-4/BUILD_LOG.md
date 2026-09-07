@@ -177,3 +177,76 @@ the two panels' own.
 
 Shot: `shots/n2-after-cancel-1600.png`, the restored panel clipped to its
 own box after kebab, Merge and Cancel.
+
+---
+
+## N1. Leaving the Edit tab lands on the tab that was clicked
+
+### The reproduction, with real clicks
+
+103836 at 1600, dark. Seven real clicks: Edit, Markers, File Info, Edit,
+Filters, Edit, History. The reading is the active tab and the node count of
+the active pane, taken after each click and again two seconds later.
+
+| | switch on, before | switch on, after | switch off |
+|---|---|---|---|
+| start | Details, 145 | Details, 145 | Details, 399 |
+| click Edit | Edit, 430 | Edit, 430 | Edit, 430 |
+| **click Markers** | **Details, 145** | **Markers, 10** | Markers, 10 |
+| 2s later | Details, 145 | **Markers, 10** | Markers, 10 |
+| click File Info | File Info, 62 | File Info, 62 | File Info, 62 |
+| click Edit | Edit, 430 | Edit, 430 | Edit, 430 |
+| **click Filters** | **File Info, 62** | **Filters, 99** | Filters, 101 |
+| 2s later | File Info, 62 | **Filters, 99** | Filters, 101 |
+| click Edit | Edit, 430 | Edit, 430 | Edit, 430 |
+| **click History** | **File Info, 62** | **History, 30** | History, 30 |
+| 2s later | File Info, 62 | **History, 30** | History, 30 |
+
+The before column is byte for byte the review's own table, with a third pair
+added. Every after row now names the tab that was clicked. The two-node
+difference on Filters is the one scene-fixes-3 recorded and explained:
+`.container.scene-video-filter` reads 101 descendants on a cold render and 99
+once Stash's own panel has rendered its copy of it, which a hand-over does.
+Markers and History are identical to Stash's own.
+
+### The mechanism
+
+`useReturnFromEdit` watches Stash's own surface appear and go, and then calls
+`handBack`. By the time it fires, the click has already done its work on
+Stash's panel: Stash switched to Markers and closed the form in the same
+commit. What was missing is that `handBack` then restored the owned panel
+with the `activeTabKey` it had last written, which was the tab from before
+the hand-over. The click reached Stash's element and Stash kept its state,
+which is P4 satisfied; the panel that replaced Stash's a moment later simply
+did not read it.
+
+It matters more than a stray tab because there is no Cancel in Stash's scene
+edit form. Clicking another tab is the only way out of Edit, so this is the
+exit path rather than an unusual one.
+
+### What was built
+
+`activeTabKey` moves from `SceneView` up into `SceneRoute`, because the
+hand-back is the route's and it now has to write the tab. Nothing else about
+the panel changes: it stayed mounted through a hand-over before this and
+still does, so no state is reset by the move.
+
+`handBack` reads which tab Stash ended on, from the active nav link's
+`data-rb-event-key`. React-Bootstrap's `Nav.Link` writes its `eventKey`
+there, and Stash's scene tabs use the same keys this bundle does
+(`scene-details-panel`, `scene-markers-panel` and the rest), verified on the
+running server: no text matching, nothing to translate. The edit key is
+refused rather than adopted, since it is not a tab this panel can show.
+
+It reads Stash's chrome rather than Stash's data, and that is the only door
+there is: `activeTabKey` lives in `useState` inside Stash's component, so it
+can be neither read nor set. This bundle already drives Stash's own
+operations menu the same way to finish a Merge. It covers the keyboard for
+free as well, because Stash binds a, k, i and h to its own tabs while it has
+the page.
+
+**Only the edit door.** The Merge door hands over to a panel Stash has just
+mounted, which starts on its own default tab, so adopting it would throw the
+user's tab away. Measured: from History, kebab then Merge then Cancel reads
+History, 30 nodes at rest, Details with 399 on Stash's panel while the dialog
+is up, and **History, 30** at 1.5s and at 3s after Cancel.
