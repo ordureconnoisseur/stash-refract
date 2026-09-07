@@ -19,12 +19,36 @@ export function ageFrom(birthdate?: string | null, deathDate?: string | null): n
     return age > 0 && age < 130 ? age : null;
 }
 
-/* Imperial height and weight are deliberately absent. Stash renders
-   both and the theme hides them (`08_misc_mid.css`: `.height-imperial
-   { display: none }`), because a second unit in a 187px tile is a
-   second reading of the same fact. Same decision here, made once
-   rather than drawn and then hidden.
+/*
+   Height drops its imperial half and weight keeps its own, and the
+   difference is the theme's, not this page's.
+
+   Stash renders both units for both fields, a metric span beside an
+   imperial one. The theme hides the height's (`08_misc_mid.css`:
+   `#performer-page .refract-ph .detail-group .height-imperial
+   { display: none }`) and `css/` carries no rule of any kind for
+   `.weight-imperial`, so the theme's own performer page reads
+   `167 cm` and `52 kg (115 lb)`. Measured on 257 at 1600 dark: the
+   imperial span holds `115 lb`, Stash's own `::before " ("` and
+   `::after ")"` sit around it, and it paints at opacity 0.65, which
+   is a muted parenthetical rather than a second value.
+
+   The tiles now say the same thing. Height drops the second unit and
+   weight carries it as a muted tail, which is the shape the age tile
+   already gives the birthdate. The note that stood here claimed one
+   rule covered both fields, so the tile dropped a fact the theme's
+   page shows and switching the page on quietly removed it
+   (`docs/briefs/review4-performer/REVIEW.md` N3).
+
+   The conversion is Stash's own, constant and rounding included
+   (`ui/v2.5/src/utils/units.ts`), so the two pages can never disagree
+   by a pound.
 */
+export function weightImperial(kg?: number | null): string | null {
+    if (!kg) return null;
+    const lbs = Math.round(kg * 2.20462262185);
+    return lbs > 0 ? lbs + " lb" : null;
+}
 
 /* Intl.DisplayNames turns "JP" into "Japan" without the theme shipping a
    country table. Absent on very old engines, in which case the code is

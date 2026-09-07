@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { observeDeferred } from "../deferredResize";
 import { stashComponent } from "../plugin-api";
-import { ageFrom, countryName, plain } from "./format";
+import { ageFrom, countryName, plain, weightImperial } from "./format";
 import type { PerformerData, SlimTag, StashId } from "./types";
 
 /*
@@ -107,7 +107,24 @@ export function buildTiles(performer: PerformerData): Tile[] {
     push("eyes", "Eye colour", plain(performer.eye_color));
 
     if (performer.height_cm) push("height", "Height", performer.height_cm + " cm");
-    if (performer.weight) push("weight", "Weight", performer.weight + " kg");
+    /* The pound reading is the theme's own page's, kept: it hides the
+       imperial height and shows the imperial weight, so the tiles do
+       too. Muted and in brackets, the way the age tile carries the
+       birthdate, because it is the same fact in another unit rather
+       than a second fact. See format.ts. */
+    if (performer.weight) {
+        const lbs = weightImperial(performer.weight);
+        push(
+            "weight",
+            "Weight",
+            <>
+                {performer.weight + " kg"}
+                {lbs ? (
+                    <span className="refract-pr-tile-tail">{" (" + lbs + ")"}</span>
+                ) : null}
+            </>
+        );
+    }
 
     push("measurements", "Measurements", plain(performer.measurements));
     push("fake_tits", "Breast type", plain(performer.fake_tits));

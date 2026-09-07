@@ -54,13 +54,15 @@ when closed, not struck through.
   (`useReturnFromEdit`) and from their More actions door on Escape
   (`useEscapeToReturn`). The performer page now returns from edit on the
   same signal, from the same file copied byte-for-byte
-  (`pages/src/useHandBack.ts`, performer-fixes-2), but returns from More
-  actions on an explicit control plus the next navigation rather than on
-  Escape. The scene and studio pages take neither yet. Closes when one
-  contract is chosen and one module holds it: three verbatim copies of
-  the same file is the shape that asks for a shared module, and the
-  fourth copy is the moment to write it. Raised by the review2-performer
-  reviewer.
+  (`pages/src/useHandBack.ts`, performer-fixes-2), **and since
+  performer-fixes-4 it returns from More actions on Escape as well**, so
+  the three surfaces that have both doors now answer alike; the
+  performer page keeps its explicit control beside the key, which the
+  tag and group pages do not draw. The scene and studio pages take
+  neither yet. Closes when one contract is chosen and one module holds
+  it: three verbatim copies of the same file is the shape that asks for
+  a shared module, and the fourth copy is the moment to write it. Raised
+  by the review2-performer reviewer.
 - **A hand-back has to give a plugin its nodes back, and four pages have
   not been taught how.** Measured on the performer page (review round 3
   finding 1, built by performer-fixes-3): unmounting the band on Edit or
@@ -89,6 +91,30 @@ when closed, not struck through.
   standby stage is a shared module the five routes call, in the same
   place as the row above about how a hand-over ends. Raised by the
   review3-performer reviewer, built on the performer page only.
+  **The hand-over itself still loses the plugin's node, and that half
+  is accepted for 1.25.0.** The standby stage cures the hand-BACK: the
+  band comes home with every injected node on it, five trips out of
+  five. What it does not cure is the hand-over, because the stage
+  leaves the document with the plugin's node inside it while Stash's
+  own header renders a fresh `.quality-group` that Advanced Rating
+  never re-polls: `onLocationChange` compares `window.location`'s
+  pathname against its own `lastPath` and a hand-over changes neither.
+  Measured by the review on 265 at 1600 dark with real pointer clicks,
+  and confirmed on 257 by this lane: the header Stash
+  hands the user carries the identical class string to the one the
+  theme's page shows all the time (`detail-header full-width
+  refract-ph refract-ph-hang`), one `.quality-group` and one
+  `.rating-stars`, and zero `#perf-rating-trigger` where the theme's
+  page has one; the same for the Edit form. It is one control missing
+  for the length of a hand-over against three missing for the same
+  length under the `display: none` alternative (the rank badge, the
+  record pill and both performerSource image buttons), so the trade is
+  the right way round and the residue is the cost of it. Leaving the
+  injected node on Stash's group on the way out is the shape of the
+  answer, and it belongs in the shared standby module rather than in
+  one page, because all five pages will want the same contract.
+  Raised by the review4-performer reviewer as N2, accepted by the
+  performer-fixes-4 lane.
 - **Two tokens for the foundations**: a `--danger-tint` (the danger glaze
   on the tag and group action rows is still two literals) and an ink
   counterpart to `--scrim-rgb`, which bible 3.2 describes but does not

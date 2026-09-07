@@ -16,7 +16,7 @@ import { PerformerTabs } from "./PerformerTabs";
 import { QualityGroup, StandingRow } from "./StandingRow";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { usePageKeybinds } from "../keybinds";
-import { useReturnFromEdit } from "../useHandBack";
+import { useEscapeToReturn, useReturnFromEdit } from "../useHandBack";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
 import { ownPerformerPageEnabled } from "../settings";
 import { canUpdatePerformer, usePerformerUpdate } from "../stash-service";
@@ -297,6 +297,20 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
        closed rather than "it never opened". Cancel and Save both take
        the class off, so both return here. */
     useReturnFromEdit(mode === "edit", takeBack);
+
+    /* And the way back from the other door. The More actions hand-over
+       opens no form, so nothing about it says "finished"; the control
+       above and the next navigation were the only ways out, and Escape,
+       which is what everyone presses to undo a thing they opened, left
+       the user standing on Stash's page. The tag and group pages have
+       returned on Escape since they shipped and this is their signal,
+       from the file all three share.
+
+       It stands aside for anything that owns the key first: Stash's own
+       edit form, an open modal or dropdown, and any field being typed
+       in. `mode` gates it as well, so Edit never reaches it at all: the
+       form is Stash's and Escape inside it is Stash's to answer. */
+    useEscapeToReturn(mode === "stash", takeBack);
 
     const [updatePerformer] = usePerformerUpdate();
     const toggleFavourite = useCallback(() => {

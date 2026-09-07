@@ -46,6 +46,12 @@
     }
     return true;
   }
+  function formattedMessage() {
+    const api = pluginApi();
+    const intl = api && api.libraries && api.libraries.Intl;
+    const fm = intl && intl.FormattedMessage;
+    return typeof fm === "function" ? fm : void 0;
+  }
   function mousetrap() {
     const api = pluginApi();
     return api && api.libraries && api.libraries.Mousetrap || void 0;
@@ -66,6 +72,34 @@
       console.warn("[refract-pages] " + what, err);
     } catch (e) {
     }
+  }
+  const TRIES = 30;
+  const EVERY = 50;
+  function useCancelFocus(open) {
+    useEffect(() => {
+      if (!open) return void 0;
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        if (tries > TRIES) {
+          window.clearInterval(t);
+          return;
+        }
+        try {
+          const modals = document.querySelectorAll(".modal.show");
+          const modal = modals[modals.length - 1];
+          if (!modal) return;
+          const buttons = modal.querySelectorAll(".modal-footer button");
+          const cancel = buttons[buttons.length - 1];
+          if (!cancel) return;
+          cancel.focus();
+          if (document.activeElement === cancel) window.clearInterval(t);
+        } catch (e) {
+          window.clearInterval(t);
+        }
+      }, EVERY);
+      return () => window.clearInterval(t);
+    }, [open]);
   }
   function stashService() {
     const api = pluginApi();
@@ -112,12 +146,31 @@
     const ui = data && data.configuration && data.configuration.ui;
     return ui && ui.ratingSystemOptions || {};
   }
+  const AUTO_TAG_MESSAGE_IDS = [
+    "config.tasks.auto_tag_based_on_filenames",
+    "config.tasks.auto_tag_confirm",
+    "config.tasks.auto_tag_warning"
+  ];
+  const AUTO_TAG_FALLBACK = [
+    "Auto tag content based on file paths.",
+    "This will attempt to match your content against existing metadata.",
+    "This process cannot be undone and may produce incorrect matches."
+  ];
+  const AutoTagWarning = () => {
+    const FormattedMessage = formattedMessage();
+    if (!FormattedMessage) {
+      return /* @__PURE__ */ R.createElement(R.Fragment, null, AUTO_TAG_FALLBACK.map((line) => /* @__PURE__ */ R.createElement("p", { key: line }, line)));
+    }
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, AUTO_TAG_MESSAGE_IDS.map((id) => /* @__PURE__ */ R.createElement("p", { key: id }, /* @__PURE__ */ R.createElement(FormattedMessage, { id }))));
+  };
   const ActionBar = ({ performer, onEdit, onHandOver }) => {
     const [confirming, setConfirming] = useState(false);
+    const [confirmingAutoTag, setConfirmingAutoTag] = useState(false);
     const [busy, setBusy] = useState(false);
     const svc = stashService();
     const AlertModal = stashComponent("AlertModal");
     const autoTag = useCallback(() => {
+      setConfirmingAutoTag(false);
       const fn = svc.mutateMetadataAutoTag;
       if (!fn) return;
       setBusy(true);
@@ -125,17 +178,20 @@
     }, [svc, performer.id]);
     const [destroyPerformer] = usePerformerDestroy();
     const history = useHistory();
+    const anyConfirm = confirming || confirmingAutoTag;
     useEffect(() => {
-      if (!confirming) return void 0;
+      if (!anyConfirm) return void 0;
       const onKey = (e) => {
         if (e.key !== "Escape" && e.key !== "Esc") return;
         e.preventDefault();
         e.stopPropagation();
         setConfirming(false);
+        setConfirmingAutoTag(false);
       };
       document.addEventListener("keydown", onKey, true);
       return () => document.removeEventListener("keydown", onKey, true);
-    }, [confirming]);
+    }, [anyConfirm]);
+    useCancelFocus(anyConfirm);
     const confirmDelete = useCallback(() => {
       setConfirming(false);
       if (!canDestroyPerformer) return;
@@ -146,11 +202,11 @@
       {
         type: "button",
         className: "btn btn-secondary",
-        onClick: autoTag,
-        disabled: busy || !svc.mutateMetadataAutoTag || !!performer.ignore_auto_tag,
+        onClick: () => setConfirmingAutoTag(true),
+        disabled: busy || !svc.mutateMetadataAutoTag || !!performer.ignore_auto_tag || !AlertModal,
         title: performer.ignore_auto_tag ? "Auto tagging is switched off for this performer" : void 0
       },
-      "Auto tag"
+      "Auto tag…"
     ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", onClick: onHandOver }, "More actions"), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-action-ext details-edit" }), /* @__PURE__ */ R.createElement(
       "button",
       {
@@ -169,6 +225,15 @@
         confirmButtonText: "Delete",
         onConfirm: confirmDelete,
         onCancel: () => setConfirming(false)
+      }
+    ) : null, AlertModal ? /* @__PURE__ */ R.createElement(
+      AlertModal,
+      {
+        show: confirmingAutoTag,
+        text: /* @__PURE__ */ R.createElement(AutoTagWarning, null),
+        confirmVariant: "danger",
+        onConfirm: autoTag,
+        onCancel: () => setConfirmingAutoTag(false)
       }
     ) : null);
   };
@@ -267,6 +332,11 @@
     const m = end.getMonth() + 1 - parseInt(b[1], 10);
     if (m < 0 || m === 0 && end.getDate() < parseInt(b[2], 10)) age -= 1;
     return age > 0 && age < 130 ? age : null;
+  }
+  function weightImperial(kg) {
+    if (!kg) return null;
+    const lbs = Math.round(kg * 2.20462262185);
+    return lbs > 0 ? lbs + " lb" : null;
   }
   let regionNames;
   function countryName(code) {
@@ -424,7 +494,14 @@
     push("hair", "Hair colour", plain(performer.hair_color));
     push("eyes", "Eye colour", plain(performer.eye_color));
     if (performer.height_cm) push("height", "Height", performer.height_cm + " cm");
-    if (performer.weight) push("weight", "Weight", performer.weight + " kg");
+    if (performer.weight) {
+      const lbs = weightImperial(performer.weight);
+      push(
+        "weight",
+        "Weight",
+        /* @__PURE__ */ R.createElement(R.Fragment, null, performer.weight + " kg", lbs ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-tail" }, " (" + lbs + ")") : null)
+      );
+    }
     push("measurements", "Measurements", plain(performer.measurements));
     push("fake_tits", "Breast type", plain(performer.fake_tits));
     if ((performer.gender || "").toUpperCase() === "MALE") {
@@ -973,6 +1050,26 @@
       };
     }, [active, done]);
   }
+  function useEscapeToReturn(active, done) {
+    useEffect(() => {
+      if (!active) return void 0;
+      const onKey = (e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        try {
+          if (document.querySelector(EDIT_SELECTOR)) return;
+          if (document.querySelector(".modal.show, .dropdown-menu.show")) return;
+          const t = e.target;
+          const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
+          if (tag === "input" || tag === "textarea" || tag === "select") return;
+          if (t && t.isContentEditable) return;
+        } catch (e2) {
+        }
+        done();
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }, [active, done]);
+  }
   const OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
   function readSetting(key) {
     try {
@@ -1082,6 +1179,7 @@
     useEffect(() => setMode("view"), [performer.id]);
     useEffect(() => setMode((m) => m === "stash" ? "view" : m), [tabKey]);
     useReturnFromEdit(mode === "edit", takeBack);
+    useEscapeToReturn(mode === "stash", takeBack);
     const [updatePerformer] = usePerformerUpdate();
     const toggleFavourite = useCallback(() => {
       if (!canUpdatePerformer) return;
