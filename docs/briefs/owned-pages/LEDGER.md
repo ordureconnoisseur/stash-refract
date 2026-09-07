@@ -16,11 +16,19 @@ when closed, not struck through.
 
 ## Build follow-ups
 
-- **Performer page More actions door.** Should take the `useHandBack`
-  signal (Stash's `.detail-header.edit` class arriving then leaving) that
-  the tag and group pages use, instead of ending on the next navigation
-  with an explicit return control. `pages-tag/src/useHandBack.ts` is
-  written to be copied verbatim. Raised by the taggroup-fixes lane.
+- **The owned pages disagree about how a hand-over ends.** Three
+  surfaces in one release, three contracts. The tag and group pages
+  return from edit on `.detail-header.edit` leaving
+  (`useReturnFromEdit`) and from their More actions door on Escape
+  (`useEscapeToReturn`). The performer page now returns from edit on the
+  same signal, from the same file copied byte-for-byte
+  (`pages/src/useHandBack.ts`, performer-fixes-2), but returns from More
+  actions on an explicit control plus the next navigation rather than on
+  Escape. The scene and studio pages take neither yet. Closes when one
+  contract is chosen and one module holds it: three verbatim copies of
+  the same file is the shape that asks for a shared module, and the
+  fourth copy is the moment to write it. Raised by the review2-performer
+  reviewer.
 - **Group band tag chips** still take `04_filters`'s detail-pill
   treatment; the exclusion added for the tag page is scoped to
   `.refract-tr *` on purpose. Raised by the taggroup-fixes lane.
@@ -31,8 +39,13 @@ when closed, not struck through.
   reason beside it). Raised by the taggroup-fixes lane.
 - **Retired `refract.pcHideRating` key** still read in refract.js; remove
   in 1.25.1 with its settings row.
-- **Performer page card shows four dashes** when every stat is empty;
-  should show nothing or a single line.
+- **Performer page card shows one dash per empty stat** beside the ones
+  that have values. Measured on 513, whose strip reads
+  `RATING - AGE - O COUNT - SCENES 124`: three dashes and one real
+  count. On 775, where every stat is empty, the strip is not drawn at
+  all, so "four dashes" was never the case. Should show nothing or a
+  single line in place of each dash. Corrected by the review2-performer
+  reviewer.
 - **Rig additions from the reviewers** (PROBE_HOVER, PROBE_MEDIA,
   autoplay, `Storage.prototype` seeding, the two-dev-plugin recipe) to
   fold into `tools/measure/` so the next round does not rediscover them.
@@ -60,6 +73,13 @@ when closed, not struck through.
   log's environment section.
 
 ## Environment notes (not Refract's, so a reviewer does not re-find them)
+
+- **A 0 x 0 focus stop inside Stash's `GridCard`.** On the owned
+  performer page, tab stop 20 on performer 265 lands on a zero-sized
+  anchor inside the header card. The anchor is Stash's own `GridCard`
+  markup, so every surface that renders a card carries it, the grids
+  included. Raised in review round 1 and re-measured in round 2; not
+  Refract's to fix in the theme.
 
 - **`stashUserscriptLibrary7dJx1qPFork` throws twice on every scene route**
   (`data.data.findScene.performers is not iterable`, its line 898): its

@@ -305,7 +305,7 @@ That is the review's finding, reproduced independently here.
 | Page | key | what happened |
 |---|---|---|
 | performer | `f` | `PerformerUpdate {id:1, favorite:true}` |
-| performer | `c` / `g` | tab route changes (`g` is a no-op only where the fixture has no galleries tab) |
+| performer | `c` / `g` | `c` changes the tab route. `g` does not, and the reason is not the fixture (corrected by review round 2) |
 | performer | `e` | handed over, edit form rendered |
 | scene | `k` | active tab "Markers" |
 | scene | `h` | active tab "History" |
@@ -318,6 +318,18 @@ That is the review's finding, reproduced independently here.
 | tag | `f` | `TagUpdate {id:1, favorite:true}` |
 | tag | `d d` | delete confirmation modal open |
 | tag | `e` | handed over, edit form rendered |
+
+**Correction, from review round 2 on the user's own 0.31.1 instance.**
+This log said `g` was "a no-op only where the fixture has no galleries
+tab". It is a no-op everywhere. Traced with a Mousetrap wrapper on a
+performer that HAS a Galleries tab: our `g` is bound at t+1218ms and is
+never bound over, and the keypress still fires no callback and changes
+no route. Stash itself binds nine `g <letter>` navigation sequences on
+that instance (`g s`, `g i`, `g v`, `g k`, `g l`, `g p`, `g u`, `g t`,
+`g z`), and Mousetrap holds a bare `g` back in favour of the pending
+sequence. It is dead with the owned-page switch OFF as well, so it is
+Stash's own conflict and not this lane's, and no fixture arrangement
+would have shown it.
 
 ### The claim, in the trace
 
