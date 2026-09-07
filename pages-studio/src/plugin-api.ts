@@ -70,6 +70,24 @@ export function haveComponents(names: readonly string[]): boolean {
     return true;
 }
 
+/* react-intl, as Stash publishes it. Used for one thing only: printing
+   Stash's own localised strings inside a confirmation this page draws,
+   so the warning a user reads before auto tagging is the warning Stash
+   wrote, in their language, rather than a paraphrase of it. Absent, the
+   caller falls back to its own English. `FormattedMessage` is a
+   component and calls no hook in our fiber, which is why it is the only
+   thing taken from here. */
+export function formattedMessage():
+    | React.ComponentType<{ id: string }>
+    | undefined {
+    const api = pluginApi();
+    const intl = api && api.libraries && (api.libraries.Intl as Record<string, unknown>);
+    const fm = intl && intl.FormattedMessage;
+    return typeof fm === "function"
+        ? (fm as React.ComponentType<{ id: string }>)
+        : undefined;
+}
+
 export type Mousetrap = NonNullable<NonNullable<StashPluginApi["libraries"]>["Mousetrap"]>;
 
 export function mousetrap(): Mousetrap | undefined {

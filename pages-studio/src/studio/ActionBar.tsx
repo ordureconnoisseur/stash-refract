@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from "react";
 import { useRatingKeybinds } from "../keybinds";
-import { stashComponent, warnOnce } from "../plugin-api";
+import { formattedMessage, stashComponent, warnOnce } from "../plugin-api";
 import {
     canDestroyStudio,
     stashService,
@@ -25,11 +25,58 @@ import type { StudioData } from "./types";
    DESIGN_SYSTEM 6.5 permits in a context whose contract is changing
    things, and it goes through Stash's own confirmation modal.
 */
+
+/*
+   Auto tag rewrites metadata across the library from file paths, cannot
+   be undone, and can match the wrong thing. Stash therefore confirms it
+   first and labels the button with an ellipsis to say so. This page fired
+   the mutation straight off the click and dropped the ellipsis, so the
+   label was honest about a dialog that did not exist and the safeguard
+   was gone. Both are back: Stash's own three lines of warning, through
+   Stash's own AlertModal, under Stash's own label. The tag page carries
+   the same block for the same reason and this is a copy of it.
+*/
+const AUTO_TAG_MESSAGE_IDS = [
+    "config.tasks.auto_tag_based_on_filenames",
+    "config.tasks.auto_tag_confirm",
+    "config.tasks.auto_tag_warning",
+];
+
+/* The same three lines in English, for a Stash that does not publish
+   react-intl. Stash's own wording, so the two paths say one thing. */
+const AUTO_TAG_FALLBACK = [
+    "Auto tag content based on file paths.",
+    "This will attempt to match your content against existing metadata.",
+    "This process cannot be undone and may produce incorrect matches.",
+];
+
+const AutoTagWarning: React.FC = () => {
+    const FormattedMessage = formattedMessage();
+    if (!FormattedMessage) {
+        return (
+            <>
+                {AUTO_TAG_FALLBACK.map((line) => (
+                    <p key={line}>{line}</p>
+                ))}
+            </>
+        );
+    }
+    return (
+        <>
+            {AUTO_TAG_MESSAGE_IDS.map((id) => (
+                <p key={id}>
+                    <FormattedMessage id={id} />
+                </p>
+            ))}
+        </>
+    );
+};
 export const ActionBar: React.FC<{
     studio: StudioData;
     onEdit: () => void;
 }> = ({ studio, onEdit }) => {
     const [confirming, setConfirming] = useState(false);
+    const [confirmingAutoTag, setConfirmingAutoTag] = useState(false);
     const [busy, setBusy] = useState(false);
     const svc = stashService();
     const AlertModal = stashComponent<{
@@ -42,6 +89,7 @@ export const ActionBar: React.FC<{
     }>("AlertModal");
 
     const autoTag = useCallback(() => {
+        setConfirmingAutoTag(false);
         const fn = svc.mutateMetadataAutoTag;
         if (!fn) return;
         setBusy(true);
@@ -76,15 +124,20 @@ export const ActionBar: React.FC<{
             <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={autoTag}
-                disabled={busy || !svc.mutateMetadataAutoTag || !!studio.ignore_auto_tag}
+                onClick={() => setConfirmingAutoTag(true)}
+                disabled={
+                    busy ||
+                    !svc.mutateMetadataAutoTag ||
+                    !!studio.ignore_auto_tag ||
+                    !AlertModal
+                }
                 title={
                     studio.ignore_auto_tag
                         ? "Auto tagging is switched off for this studio"
                         : undefined
                 }
             >
-                Auto tag
+                Auto tag&#8230;
             </button>
             <button
                 type="button"
@@ -102,6 +155,15 @@ export const ActionBar: React.FC<{
                     confirmButtonText="Delete"
                     onConfirm={confirmDelete}
                     onCancel={() => setConfirming(false)}
+                />
+            ) : null}
+            {AlertModal ? (
+                <AlertModal
+                    show={confirmingAutoTag}
+                    text={<AutoTagWarning />}
+                    confirmVariant="danger"
+                    onConfirm={autoTag}
+                    onCancel={() => setConfirmingAutoTag(false)}
                 />
             ) : null}
         </div>
