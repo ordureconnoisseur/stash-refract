@@ -384,3 +384,157 @@ from a prescript before the page's first script, makes the claim printable:
 claim was made. Two things in that paragraph were wrong and both were
 load-bearing: Advanced Rating IS installed and active on this machine, which
 is why the gap went unmeasured there, and it is no longer a gap at all.
+
+---
+
+## F12, the duration and count pills' backdrop blur. Still deferred
+
+Not fixed, and not re-litigated. It needs the plate baked AGAINST the cover
+rather than beside it, which is a phase and not a fix, and review round 2
+corroborated the round-1 reading rather than finding anything new: across 20
+cards the drawn pill interior correlates with the cover behind it at 0.88 on
+the canvas and 0.89 on the DOM, so the transparency is there in both, and the
+canvas pill's mean sits 4.4 luminance units below the DOM's. It now has its
+own ledger row carrying those numbers, so the next round does not have to
+rediscover that it is deferred on purpose.
+
+## The ledger
+
+Commit `6254b07`, `docs/briefs/owned-pages/LEDGER.md`.
+
+**The canvas-height row is split**, because it named two grids and only one of
+them still fits the description. Re-measured at a 1440 by 1000 viewport with
+all three switches on, canvas CSS box and backing store identical in each:
+
+| grid | canvas | vertical bleed |
+|---|---|---|
+| scene (`.refract-scenegrid-canvas`) | 1494 by **1120** | 60px each end |
+| entity (`.refract-eg-canvas`) | 1526 by **1080** | 40px each end |
+| performer (`.refract-grid-canvas`) | 1494 by **1000** | **none** |
+
+So the performer grid keeps the original row, and the entity grids get one of
+their own asking whether 40 is enough for the halo their cards draw, which is
+a measurement nobody has taken; the scene grid's 60 came from reading the 32px
+and 50px rows above the first card.
+
+**Closed:** the row asking for the owned-scenegrid log's Advanced Rating
+correction. N4 made it.
+
+**Added:** F12 with its numbers; this lane's snap-versus-transition divergence
+on the hover fades; and the environment note below.
+
+**`ScenePlayer-*.js` throws once on a scene-page-then-back round trip**, and it
+is Stash's own bundle. `/scenes?perPage=250`, a real click into scene 202 and
+`history.back()`, `window.onerror` captured before the page's first script:
+
+| | with the grid OFF | with the grid ON |
+|---|---|---|
+| on the scene page | 2 errors, both `stashUserscriptLibrary7dJx1qPFork` | the same 2 |
+| after browser back | +1, `Cannot read properties of null (reading 'querySelector')` at `assets/ScenePlayer-2nlSzi3Q.js:25` | the same +1 |
+| path after back | `/scenes` | `/scenes` |
+
+Identical in both, which is what makes it an environment note rather than a
+finding.
+
+---
+
+## What did not change, and was checked
+
+Every number below is this lane's build against the theme's shipped build on
+the same rig in the same session, with the hand-over verified per run.
+
+**Five cold reloads of `/scenes?perPage=250` at 1440**, identical to the node
+every time: 1,018 document nodes, 45 hits, 45 hosts, 45 checkboxes, 45
+Advanced Rating buttons, 46 performer circles, 2 O buttons, canvas 1494 by
+1120, 0 `<video>` elements, first card 17.00 / 147.11 / 273.19 / 159.55, page
+height 8,739, no horizontal overflow, signature `t--s-----r------`, 0 errors,
+1 swallowed write (stash-tv).
+
+**Relayout** through 1440, 968, 807, 600, 390 and back to 1440. The two builds
+are identical at every step:
+
+| width | columns | card | canvas | hits = hosts = checkboxes = plugin buttons | overflow | errors |
+|---|---|---|---|---|---|---|
+| 1440 | 5 | 273.20 | 1494 by 1120 | 45 | none | 0 |
+| 968 | 3 | 304.67 | 1022 by 1120 | 24 | none | 0 |
+| 807 | 3 | 251.00 | 861 by 1120 | 30 | none | 0 |
+| 600 | 2 | 276.10 | 624 by 1020 | 18 | none | 0 |
+| 390 | 2 | 171.10 | 414 by 964 | 26 | none | 0 |
+| 1440 | 5 | 273.20 | 1494 by 1120 | 45 | none | 0 |
+
+The banner is positioned from `plateGeometry` at the card's own size, so it
+tracks the card through all six steps and the four counts stay equal at every
+one, which is the leak check.
+
+**The tab-cycle stability check still passes.** Two full cycles per page, all
+three grid switches on, real selector-resolved clicks on each visible tab,
+`window.onerror` captured before the page's first script:
+
+| page | tabs | cycle 1 hits | cycle 2 hits | errors |
+|---|---|---|---|---|
+| studio 505, theme build | Scenes, Performers, Subsidiary Studios | 4 / 3 / 25 | 4 / 3 / 25 | **0** |
+| studio 505, this build | the same | 4 / 3 / 25 | 4 / 3 / 25 | **0** |
+| performer 5, theme build | Scenes, Galleries, Images, Appears With | 40 / 1 / 15 / 20 | 40 / 1 / 15 / 20 | **0** |
+| performer 5, this build | the same | 40 / 1 / 15 / 20 | 40 / 1 / 15 / 20 | **0** |
+
+Those are the fix-round-1 counts, unchanged.
+
+**Lite mode is still still.** Mean absolute channel difference between two
+full-page screenshots one second apart, `/scenes?sortby=rating&sortdir=desc`
+at 1440, this build:
+
+| | change over 1 s | glow textures | signature |
+|---|---|---|---|
+| base | 14.18 | 6 | `t--s-----r------` |
+| lite | **0.00** | 0 | `tl-s-----r------` |
+
+**Performance, on the measurement this rebuild exists for.** The
+style-recalculation probe CLAUDE.md's open issue specifies (a custom property
+on `documentElement` plus a `body.offsetHeight` read, thirty times), median of
+five passes, `/scenes?perPage=250` at 1440:
+
+| build | 30 passes, median | document nodes | `<video>` elements |
+|---|---|---|---|
+| canvas, the theme's shipped copy | 267.6 ms | 1,018 | 0 |
+| canvas, this build | **200.1 ms** | **1,018** | 0 |
+| Stash's DOM grid | 1,659.8 ms | 18,341 | 250 |
+
+The node count is identical: the banner is a Pixi sprite, not an element, and
+nothing in this lane adds or removes a DOM node. The recalculation median did
+not regress, which is the question that mattered; it reads a little cheaper
+here and the two ranges overlap (203.3 to 352.6 against 196.8 to 251.4), so
+that is the instrument rather than a claim. The grid is 8.3x cheaper than the
+grid it replaces.
+
+**Nothing reached the database.** After the last run the server's
+`{ configuration { ui } }` holds 52 `refract` keys and none of
+`webglSceneGrid`, `webglPerformerGrid`, `webglEntityGrids`, `sgfix2Scene`,
+`liteMode`, `lightMode` or any `own*` key. Scene 202 still reads
+`o_counter: 9` and `rating100: 90`. Every run's swallowed count is 1
+(stash-tv's `ConfigurePlugin`); no run in this lane clicked an O pill.
+
+## What this lane did not do
+
+- **F12**, above, and everything the earlier logs already list as deferred:
+  the tag and performer hover popovers, the 3D tilt and its glare, light mode,
+  the Classic card, release packaging.
+- **The performer and entity grids' vertical bleed.** Measured and split into
+  two ledger rows; the change belongs to those bundles' lanes.
+- **The performer grid's favourite vignette under reduced motion.** Still a
+  ledger row, still not this bundle's.
+- **`grid-scenes/src/layout.ts`.** Shared with `grid` and `grid-entities`, so
+  it was read and not touched.
+- **A headed browser.** Everything here is headless Chrome on the machine's
+  real GPU at DPR 1, with `--autoplay-policy=no-user-gesture-required`. N1
+  reproduced at the review's own numbers and its cure is measurable here, so
+  the rig is the same one the review used; a headed check would still settle
+  the preview beyond argument in a minute.
+- **A scene with a genuinely missing cover.** Zero of this page's card images
+  fail to load, and nothing this lane changed touches cover loading.
+
+## Gates
+
+`node --check refract.js` and `bash tools/lint/run.sh refract.js` both exit 0
+before every commit (this lane does not touch `refract.js`). `tsc --noEmit`
+clean and `vite build` clean in `grid-scenes` before every commit, with
+`dist/` committed beside its source.
