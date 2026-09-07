@@ -412,8 +412,28 @@ three bundles.
 | Studio, tag, group, gallery and image lists | "Three things are not drawn yet: the hover lists behind a card's counts, a studio's logo on gallery and image cards, and the moving preview on image cards." | "Four things are not drawn yet: the card's 3D tilt under the pointer and the glare that sweeps with it, the hover lists behind a card's counts, a studio's logo on gallery and image cards, and the moving preview on image cards." |
 
 Each row keeps its own opening clause and its own "Takes effect the next time
-... loads." close. Read back from the live panel after the change, all three,
-at 1440 in dark.
+... loads." close.
+
+**Read back from the live panel after the change**, all three plus the N4 row,
+at 1440 in dark on the private build, 20 rows and zero errors in the same run:
+
+- Scene list: "... Same cards, same toolbar, same filters. Two things are not
+  drawn yet: the card's 3D tilt under the pointer and the glare that sweeps
+  with it, and the hover lists behind a card's counts. Falls back to the list
+  you have now on the Classic scene card and in light mode. Takes effect the
+  next time a scene list loads."
+- Performer list: "... Same cards, same toolbar, same filters. Four things are
+  not drawn yet: the card's 3D tilt under the pointer and the glare that
+  sweeps with it, the back of the card, the Ascension rank, and the hover
+  lists behind a card's counts. Falls back to the list you have now on a card
+  look it cannot draw yet. Takes effect the next time a performer list loads."
+- Studio, tag, group, gallery and image lists: "... Same cards, same toolbar,
+  same filters. Four things are not drawn yet: the card's 3D tilt under the
+  pointer and the glare that sweeps with it, the hover lists behind a card's
+  counts, a studio's logo on gallery and image cards, and the moving preview
+  on image cards. Takes effect the next time one of those lists loads."
+- View-mode minimiser: "Collapse the row of view-mode buttons into one icon
+  with a chevron that opens the rest. Off is Stash's own row of buttons."
 
 ---
 
