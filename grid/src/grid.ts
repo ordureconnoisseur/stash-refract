@@ -366,21 +366,32 @@ export class GridController {
       index: i,
     }
 
-    const handle = this.renderer.createCard(p, x, y, isSel, isFav, (hits) =>
-      this.placePlateHits(lc, hits, x, y),
-    )
-    lc.handle = handle
+    /* THE HIT ELEMENTS ARE BUILT BEFORE THE CARD, NOT AFTER IT.
 
-    /* Every interactive part of the card reports into one hover set, so the
-       card stays hovered while the pointer is anywhere inside it. */
+       `renderer.createCard` requests the card's plate from inside the
+       `CardHandle` constructor, and a plate already in the renderer's cache
+       is handed back SYNCHRONOUSLY, which runs `placePlateHits` before this
+       function has finished. On a card's first mount the plate is baked a
+       few frames later and nothing showed, which is why every cold load,
+       every navigate-away-and-back and every switch flip measured clean; on
+       a RE-mount, which is what scrolling a virtualised grid does
+       continuously, `lc.check` was still null and the insertion died on
+       `at.nextSibling`. The throw escaped `virtualize`, so every card the
+       scroll would have mounted was skipped, and after one scroll to the
+       bottom and back the grid was empty for the rest of the session.
+
+       Deferring the callback would have hidden the throw and left the
+       sub-anchors in the wrong tab position on a re-mount. Building the
+       three hit elements first, and appending them, makes a re-mount the
+       same code path as a first mount, which is what it has to be. */
     const hoverPart = (el: HTMLElement, name: string): void => {
       el.addEventListener('pointerenter', () => {
         lc.hover.add(name)
-        handle.setHover(true)
+        lc.handle?.setHover(true)
       })
       el.addEventListener('pointerleave', () => {
         lc.hover.delete(name)
-        if (lc.hover.size === 0) handle.setHover(false)
+        if (lc.hover.size === 0) lc.handle?.setHover(false)
       })
     }
 
@@ -447,15 +458,15 @@ export class GridController {
     fav.style.top = y + HEART_TOP - zone / 2 + 'px'
     lc.fav = fav
     hoverPart(fav, 'fav')
-    fav.addEventListener('pointerenter', () => handle.setHeartHover(true))
-    fav.addEventListener('pointerleave', () => handle.setHeartHover(false))
+    fav.addEventListener('pointerenter', () => lc.handle?.setHeartHover(true))
+    fav.addEventListener('pointerleave', () => lc.handle?.setHeartHover(false))
     fav.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
       const next = !this.favourite(p)
       const apply = (on: boolean): void => {
         this.favOverride.set(p.id, on)
-        handle.setFav(on)
+        lc.handle?.setFav(on)
         fav.setAttribute('aria-pressed', on ? 'true' : 'false')
         fav.setAttribute('aria-label', favLabel(on))
       }
@@ -493,6 +504,13 @@ export class GridController {
     this.hits.appendChild(hit)
     this.hits.appendChild(fav)
     this.hits.appendChild(check)
+
+    /* Only now, with `lc.hit`, `lc.fav` and `lc.check` in the document, is
+       it safe to build the card: a cached plate answers from inside this
+       call and `placePlateHits` runs before it returns. */
+    lc.handle = this.renderer.createCard(p, x, y, isSel, isFav, (hits) =>
+      this.placePlateHits(lc, hits, x, y),
+    )
     return lc
   }
 
