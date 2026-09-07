@@ -380,8 +380,23 @@ present and must not look broken without it, so a card without it is Refract's
 card without a third-party addition rather than Refract's card drawn wrong.
 The console says so on every mount when the plugin is installed. Toggling it
 would mean writing another plugin's data model from here, which is not this
-lane's to do. Advanced Rating is NOT installed on this machine, so this was
-verified by code path and not on screen.
+lane's to do.
+
+> **CORRECTION, scenegrid-fixes-2, 2026-09-07.** Two claims in the paragraph
+> above are wrong and both were load-bearing.
+>
+> **Advanced Rating IS installed and active on this machine**, and it renders
+> its favourite button on every DOM scene card. The sentence that used to end
+> this paragraph, "Advanced Rating is NOT installed on this machine, so this
+> was verified by code path and not on screen", is what let the gap go
+> unmeasured; the review round that followed found the button on none of the
+> canvas cards and every one of the DOM cards.
+>
+> **And it is no longer a gap.** `scenegrid-fixes` gave each card a real host
+> element carrying `scene-card`, so the plugin finds the canvas cards the same
+> way it finds Stash's own and mounts its button on all of them: 45 of 45 live
+> cards on a 250-scene page, hit-testable, revealed on hover by its own CSS.
+> `knownGaps()` no longer names it.
 
 **The 3D tilt and its glare are not drawn.** 6.1 says hover does three things
 and only three: lift 2px, warm the rim, tilt if enabled. The lift and the rim

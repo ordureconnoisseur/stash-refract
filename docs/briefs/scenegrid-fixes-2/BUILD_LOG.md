@@ -283,7 +283,7 @@ Zero errors in all three runs, one swallowed write in each.
 
 ## N3, and the other half of F11. A clamped title could lose its ellipsis
 
-Commit REPLACE_N3, `grid-scenes/src/plate.ts`.
+Commit `ab9c8a6`, `grid-scenes/src/plate.ts`.
 
 F11's fix established that the DOM heading WRAPS at word boundaries rather
 than clipping characters, and that half is right and stays. What it got wrong
@@ -347,3 +347,40 @@ divergence lives, the three that changed go 19.90 to 17.97, 20.81 to 18.33 and
 On the "pls admire" card the last inked cluster's topmost ink row moves from
 8.0 (a letter, filling the x-height) to 10.0, against the DOM's 11.0 (three
 dots on the baseline).
+
+---
+
+## N4. The source still listed Advanced Rating's button as not drawn
+
+Commit REPLACE_N4, `grid-scenes/src/settings.ts`,
+`docs/briefs/owned-scenegrid/BUILD_LOG.md`.
+
+`knownGaps()` returned "the Advanced Rating plugin's favourite button"
+whenever `cfg.advRating` was true, and `index.ts` logged it as a gap. It
+stopped being true when `scenegrid-fixes` gave each card a real host element
+carrying `scene-card`: the plugin finds the canvas cards the same way it finds
+Stash's own and mounts its button on all of them.
+
+The list is now empty and `cfg.advRating` is gone with it, because a config
+field nothing reads is the same dead claim one layer down. `knownGaps()`
+itself stays, so the next real gap is announced rather than found by a
+reviewer.
+
+**It could not be shown going away without forcing the detector.** On this
+machine `readCardConfig()` runs before the plugin has mounted anything, so
+`document.querySelector('.adv-favourite-card-btn')` reads false and the line
+does not print on either build. One hidden element with that class, injected
+from a prescript before the page's first script, makes the claim printable:
+
+| | the theme's shipped build | this lane's build |
+|---|---|---|
+| detector left alone | no gap line | no gap line |
+| detector forced true | **`not drawn: the Advanced Rating plugin's favourite button`** | **no gap line** |
+| `.adv-favourite-card-btn` on live cards | 45 of 45 (plus the stub) | 45 of 45 (plus the stub) |
+| hits | 45 | 45 |
+| errors | 0 | 0 |
+
+`docs/briefs/owned-scenegrid/BUILD_LOG.md` now carries a correction where the
+claim was made. Two things in that paragraph were wrong and both were
+load-bearing: Advanced Rating IS installed and active on this machine, which
+is why the gap went unmeasured there, and it is no longer a gap at all.
