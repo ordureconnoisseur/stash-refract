@@ -19,9 +19,9 @@ everything through to the authproxy on `:9998`, and on the two concatenated
 endpoints (`/plugin/refract/javascript`, `/plugin/refract/css`) replace each
 changed file's deployed bytes with this worktree's. A match count that is
 not 1 fails the request with a 500 rather than serving a bundle that is
-quietly half this build. This lane's copy runs on `:9354` and overrides five
-files: `refract.js`, `08_misc_mid.css`, `11_misc_tail.css`, `12_mobile.css`
-and `15_lite.css`.
+quietly half this build. This lane's copy runs on `:9354` and overrides six
+files: `refract.js`, `08_misc_mid.css`, `11_misc_tail.css`, `12_mobile.css`,
+`14_light.css` and `15_lite.css`.
 
 **The deploy directory was never written to.** Every file in it was byte
 identical to this tree's base with carriage returns stripped, checked before
@@ -30,15 +30,30 @@ deployed build measured directly (`BUILD=deployed`, straight to `:9998`) and
 "after" is this worktree served in front of it. Same server, same session,
 same expression.
 
-### One addition to this lane's probe copy
+### Three additions to this lane's probe copy
 
-`PROBE_AX_SEL` printed `role`, `name`, `description` and `disabled` and
-stopped there, so a button with a painted on-state and no ARIA state read
-exactly like one that had it: the tree's own answer to `aria-pressed` was
-not on the line. This lane's copy also prints `pressed`, `selected` and
-`focusable` from the node's properties. N1 and N6 are both read off it.
-The shared `tools/measure/probe.js` is untouched; the addition belongs in it
-and is noted for the overseer.
+All three are in the private copy only; the shared `tools/measure/probe.js`
+is untouched, and all three belong in it.
+
+- **`PROBE_AX_SEL` prints `pressed`, `selected` and `focusable`.** It printed
+  `role`, `name`, `description` and `disabled` and stopped there, so a button
+  with a painted on-state and no ARIA state read exactly like one that had
+  it: the tree's own answer to `aria-pressed` was not on the line. N1 and N6
+  are both read off it.
+- **A `moveSel` action**, which is `clickSel` with the click taken off. A
+  hover state on a control whose coordinates are only known in the page
+  cannot be reached any other way, and `clickSel` would ACTIVATE it, which on
+  an edit form means running Auto tag or saving a record.
+- **A `type` action**, real characters into whatever is focused, mid-script.
+  `PROBE_KEYS` runs only after the whole action list, so a run that has to
+  make a form dirty BEFORE it screenshots the result cannot use it. Item 9's
+  Save button is disabled until Stash's form is dirty.
+
+One trap worth writing down, because it cost a wrong conclusion: the swap
+proxy serves from a mirror directory, so **every edit needs a re-sync before
+the next run**. The runner's "build measured" line is a fingerprint of the
+WORKTREE, not of what the proxy is serving, so after an edit and no sync it
+prints a new hash while the browser still runs the old bytes.
 
 ## Commits
 
@@ -417,3 +432,33 @@ at 1440 in dark.
   in section 9.
 - **A headed browser and a real touch device.** Everything here is headless
   Chrome at DPR 1.
+
+---
+
+## The gate
+
+`/settings?tab=interface`, ten cells, one cold load each, the write guard on
+every one, the owned performer page seeded off.
+
+| cell | rows | rows overflowing | document overflow | swatch row overflow | light toggle `aria-pressed` | kind tab `tabIndex` | tabpanels | tab stops inside the preview cards | errors |
+|---|---|---|---|---|---|---|---|---|---|
+| 1440 dark | 20 | 0 | 0 | 0 | false | [0, -1] | 1 | 0 | 0 |
+| 968 dark | 20 | 0 | 0 | 0 | false | [0, -1] | 1 | 0 | 0 |
+| 807 dark | 20 | 0 | 0 | 0 | false | [0, -1] | 1 | 0 | 0 |
+| 600 dark | 20 | 0 | 0 | 0 | false | [0, -1] | 1 | 0 | 0 |
+| 390 dark | 20 | 0 | 0 | 0 | false | [0, -1] | 1 | 0 | 0 |
+| 1440 light | 20 | 0 | 0 | 0 | **true** | [0, -1] | 1 | 0 | 0 |
+| 968 light | 20 | 0 | 0 | 0 | **true** | [0, -1] | 1 | 0 | 0 |
+| 807 light | 20 | 0 | 0 | 0 | **true** | [0, -1] | 1 | 0 | 0 |
+| 600 light | 20 | 0 | 0 | 0 | **true** | [0, -1] | 1 | 0 | 0 |
+| 390 light | 20 | 0 | 0 | 0 | **true** | [0, -1] | 1 | 0 | 0 |
+
+Twenty rows, zero errors and zero overflow at five widths in both modes, with
+every one of this lane's five settings-panel changes still holding in the same
+run: the toggle's pressed state tracks the mode, the accent row's own overflow
+is 0 at every width including the stacked ones where the desktop inset is
+nulled, the kind tablist is one tab stop with one panel, and no focusable
+inside the preview cards is a tab stop anywhere.
+
+One swallowed write per load, the stash-tv `ConfigurePlugin` every load fires.
+Nothing this lane did reached the server.
