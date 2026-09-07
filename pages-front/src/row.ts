@@ -326,9 +326,44 @@ export class RowController {
 
   /* ── motion ───────────────────────────────────────────────────────── */
 
+  /* ONE PAGE FROM HERE, WRAPPED THE WAY slick WRAPS. Everywhere in the middle
+     of a row the two builds agreed; at the two ends they did not, and the end
+     a user meets is the first one, because it is where every freshly loaded
+     row sits. Reaching for the previous arrow there moved the owned row three
+     cards back at 1440 and two at 968 while the theme's moved one.
+
+     The theme's answer is not "one card": it is slick's own `slideHandler`,
+     which sends a backward gesture from before the first slide to
+     `slideCount - (slideCount % slidesToScroll)` when the row does not divide
+     evenly, and to `slideCount - slidesToScroll` when it does. With 25 scenes
+     and a step of 3 that is slide 24, the last one, which reads as one card
+     back; with 24 scenes it would be slide 21, which reads as a page. So the
+     rule is copied rather than the number, and the forward end gets the same
+     rule for the same reason: from the last page a forward gesture lands on
+     the first slide, not three slides past the end of the row.
+
+     Only the wrap changes. A gesture that does not cross an end still moves
+     exactly one page, which is what the arrows, the wheel and the drag all
+     moved before, so the forward gestures from a row at rest are untouched:
+     three cards at 1440, two at 968, one at 390. */
+  private pageDelta(base: number, dir: number): number {
+    const n = this.items.length
+    if (!this.infinite || n < 1 || this.step < 1 || this.pitch <= 0) {
+      return dir * this.step * this.pitch
+    }
+    const here = mod(Math.round(base / this.pitch), n)
+    const rem = n % this.step
+    let to = here + dir * this.step
+    if (to < 0) to = rem !== 0 ? n - rem : n + to
+    else if (to >= n) to = rem !== 0 ? 0 : to - n
+    /* In the direction the gesture went, always: the row wraps by moving on,
+       never by jumping back past the cards the user just looked at. */
+    const slides = dir > 0 ? mod(to - here, n) : -mod(here - to, n)
+    return slides * this.pitch
+  }
+
   private advance(dir: number): void {
-    const delta = dir * this.step * this.pitch
-    let want = this.target + delta
+    let want = this.target + this.pageDelta(this.target, dir)
     if (!this.infinite) want = Math.max(0, Math.min(this.maxOffset(), want))
     this.animateTo(want)
   }
@@ -424,7 +459,7 @@ export class RowController {
          window after all. `this.step` is slick's own `slidesToScroll` for
          this width, which is what the arrows and the wheel use. */
       let want = startOffset
-      if (Math.abs(dx) > DRAG_MIN) want = startOffset + (dx < 0 ? 1 : -1) * this.step * this.pitch
+      if (Math.abs(dx) > DRAG_MIN) want = startOffset + this.pageDelta(startOffset, dx < 0 ? 1 : -1)
       if (!this.infinite) want = Math.max(0, Math.min(this.maxOffset(), want))
       this.animateTo(want)
       this.suppressClickUntil = performance.now() + 250
