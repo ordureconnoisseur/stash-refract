@@ -91,23 +91,16 @@ export interface CardBox {
    one per card. So the canvas must tilt an image card and sweep nothing
    across it.
 
-   `createCardTilt` has no flag for that, and `grid/src/tilt.ts` is shared
-   code this lane may not edit, so the switch is the one option that already
-   describes the glare's box. The glare is a square `(cardW - border * 2) * 2`
-   across, clipped to a rounded rectangle inset by the same border: at
-   `cardW / 2` the square is zero wide and the clip is empty, so the layer
-   draws nothing at all while the card's own tilt is untouched, the border
-   being read by nothing else in the module. Everywhere else it is the card's
-   real rim, 1 on studio, tag and group and 0 on gallery and image.
-
-   FOR THE OVERSEER: the honest form of this is a `glare: boolean` option on
-   `createCardTilt`, which is a one-line change to a file this lane does not
-   own. Until it exists, the line below is measured rather than assumed: the
-   image card's drawn quadrant means are flat across the five pointer
-   positions on the canvas and flat on the DOM, and the glare readout's own
-   `size` reports 0. */
-function tiltBorder(kind: Kind, cardW: number): number {
-  return kind === 'image' ? cardW / 2 : frameFor(kind).border
+   `createCardTilt` NOW HAS A FLAG FOR THAT. grid-tilt-2 added
+   `glare: boolean` to the shared module, so `border` goes back to meaning
+   the card's own rim on all five types and the image card simply asks for
+   no glare. The workaround it replaces was `border: cardW / 2`, which made
+   the glare's square zero wide and its clip empty: it drew nothing, and it
+   also said the card had a half-card border, which was true of nothing.
+   With the flag the glare layer holds no children at all rather than two
+   empty ones, and `stats().glareParts` says which. */
+function tiltBorder(kind: Kind): number {
+  return frameFor(kind).border
 }
 
 export class GridRenderer {
@@ -269,35 +262,33 @@ export class GridRenderer {
      108px past the card, and the tilt projects the PADDED box so the halo
      leans with the card the way a transformed `box-shadow` does.
 
-     AND THE NEW SIZE MEANS A NEW TILT, not `tilt.resize`. The module's
-     `resize` drops the mesh and the render texture and then lets the next
-     `claim` rebuild them, and rebuilding ADDS a second glare sprite and a
-     second clip mask to the same layer rather than replacing the first.
-     Pixi hides a mask by clearing `includeInBuild` on it, and assigning the
-     new mask puts that flag back on the old one, so the discarded clip - a
-     card-sized white rounded rectangle - starts drawing itself. What that
-     looks like is a SOLID WHITE CARD under the pointer: measured on
-     `/studios` at 390, hovering a card in row 0 and then one in row 1,
-     **88.3 mean absolute difference** in grey against the same card hovered
-     on its own, against 3.7 for the same card without the crossing.
+     A NEW SIZE IS NOW A `resize`, WHICH IT COULD NOT BE BEFORE. The
+     module's `resize` used to drop the mesh and the render texture and let
+     the next `claim` rebuild them, and `build` ADDED a second glare sprite
+     and a second clip mask to the same layer rather than replacing the
+     first; Pixi hides a mask by clearing `includeInBuild` on it, and
+     assigning the new mask put that flag back on the old one, so the
+     discarded clip - a card-sized white rounded rectangle - started drawing
+     itself. What that looked like was a SOLID WHITE CARD under the pointer,
+     measured on `/studios` at 390 as 88.3 mean absolute difference in grey
+     against the same card hovered on its own. This lane's answer was to
+     destroy the tilt and build a new one; grid-tilt-2 fixed the module, so
+     the answer is now the module's own `resize`, which costs one mesh and
+     one render texture instead of those plus a fresh gradient ramp.
 
-     That matters here far more than it does on the performer grid, where a
+     It still matters here far more than on the performer grid, where a
      resize follows a zoom change and nothing is hovered. On these five
      surfaces row heights genuinely differ - `/studios` at 390 has six
      distinct ones over its first twelve rows - so every pointer move from a
-     row to a taller one is a resize. Building a fresh tilt costs one 1 x 256
-     ramp and one card-sized render texture and has no such state to carry;
-     `destroy` clears the mask before it destroys the layer, so nothing is
-     left drawing.
-
-     FOR THE OVERSEER: `resize` in `grid/src/tilt.ts` should destroy the
-     glare layer's children, or `build` should reuse them. The performer grid
-     will show the same white card after a zoom change followed by a hover. */
+     row to a taller one is a resize. */
   syncTilt(box: CardBox): void {
     const key = box.cardW.toFixed(2) + 'x' + box.cardH.toFixed(2)
     if (key === this.tiltBox) return
     this.tiltBox = key
-    this.tilt?.destroy()
+    if (this.tilt) {
+      this.tilt.resize(box.cardW, box.cardH)
+      return
+    }
     this.tilt = createCardTilt({
       renderer: this.app.renderer,
       canvas: this.app.canvas as HTMLCanvasElement,
@@ -306,7 +297,10 @@ export class GridRenderer {
       cardH: box.cardH,
       pad: HOVER_PAD,
       radius: this.theme.radius,
-      border: tiltBorder(this.kind, box.cardW),
+      border: tiltBorder(this.kind),
+      /* The theme builds no `.stash-tilt-glare` on an image card, so nor
+         does this. */
+      glare: this.kind !== 'image',
       lite: this.cfg.lite,
       reducedMotion: this.cfg.reducedMotion,
     })
