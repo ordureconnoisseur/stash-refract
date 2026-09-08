@@ -248,6 +248,11 @@ function subLabel(key: string, p: CardSubject): string {
   if (key === 'images') return 'Images of ' + p.name
   if (key === 'galleries') return 'Galleries with ' + p.name
   if (key === 'groups') return 'Groups with ' + p.name
+  /* The tag chip is not a link, so its name has to say what pressing it does
+     rather than where it goes. Without this it fell through to the performer's
+     bare name, which on a button that opens a list reads as a second link to
+     the performer. */
+  if (key === 'tags') return 'Tags of ' + p.name
   return p.name
 }
 
@@ -569,6 +574,10 @@ export class GridController {
       id: p.id,
       route: '/performers/',
       card: { x, y, w: layout.cardW, h: layout.cardH },
+      /* Stash's own condition for drawing a rating banner, which is the gate
+         a card plugin reads through. `PerformerCard.Overlays` renders one
+         only when `rating100` is truthy. */
+      ratingBanner: !!p.rating100,
       badgeRow: this.badgeRow([], layout.cardW, layout.cardH),
     })
 
@@ -790,6 +799,7 @@ export class GridController {
       id: p.id,
       route: '/performers/',
       card: { x, y, w: this.layout!.cardW, h: this.layout!.cardH },
+      ratingBanner: !!p.rating100,
       badgeRow: this.badgeRow(hits, this.layout!.cardW, this.layout!.cardH),
     })
     if (!hits.length) {

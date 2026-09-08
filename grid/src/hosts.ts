@@ -94,6 +94,21 @@ export interface CardHostSpec {
   route: string
   /** the card's box in the host layer's coordinates */
   card: Rect
+  /* WHETHER THE DOM CARD WOULD HAVE A RATING BANNER, WHICH IS A GATE.
+
+     `PerformerCard.Overlays` renders one only when `performer.rating100` is
+     truthy, and `processPerformerCard` gives up at
+     `if (!ratingBanner) return false`. So on the theme's own card an unrated
+     performer never gets a badge, and that is the whole of why the DOM card
+     draws nothing for one. Given a banner unconditionally, Ascension answered
+     for them too, out of `getPerformerGlobalRank`'s one-past-the-end branch:
+     measured on `/performers?sortby=name&perPage=40`, 14 of 24 canvas cards
+     read `Rank #493 of 492 performers (Ascended Score: 0.00)` against nothing
+     at all on the DOM card beside them. refract.js already names that shape a
+     non-rank in `sanitiseAscensionHeadRank`, for the performer page.
+
+     So the host reproduces Stash's own condition rather than inventing one. */
+  ratingBanner: boolean
   /** the row a right-aligned read-out rides, in the card's own coordinates:
       the drawn country caption's row, or the row directly above the strip */
   badgeRow: Rect
@@ -182,10 +197,12 @@ export class CardHost {
        or on a performer it has no rank for (`getPerformerGlobalRank` answers
        null and the banner is put back), this stays an empty hidden div and
        the card carries no read-out, which is what the theme's page does. */
-    const banner = document.createElement('div')
-    banner.className = 'rating-banner'
-    force(banner, { ...BLANK, position: 'absolute', left: '0', top: '0', width: '0', height: '0', overflow: 'hidden', opacity: '0', 'pointer-events': 'none' })
-    thumb.appendChild(banner)
+    if (spec.ratingBanner) {
+      const banner = document.createElement('div')
+      banner.className = 'rating-banner'
+      force(banner, { ...BLANK, position: 'absolute', left: '0', top: '0', width: '0', height: '0', overflow: 'hidden', opacity: '0', 'pointer-events': 'none' })
+      thumb.appendChild(banner)
+    }
     el.appendChild(thumb)
 
     /* The chin IS the badge's row. Both of refract.js's parking paths land
