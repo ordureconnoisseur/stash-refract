@@ -662,6 +662,15 @@ export class RowController {
          rect is card-sized and card-positioned, so `offsetX` and `offsetY`
          are card coordinates and nothing has to be measured. */
       hit.addEventListener('pointermove', (e) => this.onCardMove(e, sc, hit))
+      /* AND ONCE MORE ON THE CLICK, because Stash's own `onScrubberClick`
+         re-reads the pointer rather than trusting the last move's index:
+         `getActiveIndex(e)` runs again with whatever `totalSprites` is by
+         then. The difference is real and it is the first click on a card:
+         the move that opened the strip was computed against the 81-sprite
+         default and the click lands after the vtt has arrived. Measured on a
+         cold page at the same pixel, the stored index gave t=615.148 where
+         the theme's card gave t=768.935. */
+      hit.addEventListener('mousedown', (e) => this.onCardMove(e, sc, hit))
       /* THE CARD STAYS HOVERED WHILE THE POINTER IS ON A SUB-LINK. Every
          sub-link is a SIBLING of the hit rect rather than a child of it (a
          link inside a link is not a thing HTML has), so the pointer entering
@@ -790,7 +799,7 @@ export class RowController {
      cursor is written inline rather than in the stylesheet because it is a
      property of WHERE the pointer is inside the rect, which no selector can
      see, and it is written only when the answer changes. */
-  private onCardMove(e: PointerEvent, sc: SceneCardHandle, hit: HTMLElement): void {
+  private onCardMove(e: MouseEvent, sc: SceneCardHandle, hit: HTMLElement): void {
     preview.move(sc, e.offsetX, e.offsetY)
     const want = preview.onStrip() ? 'col-resize' : ''
     if (hit.style.cursor !== want) hit.style.cursor = want
