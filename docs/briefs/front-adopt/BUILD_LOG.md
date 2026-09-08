@@ -616,7 +616,13 @@ its code; that is grid-hosts' open item, not this one's.)
   clean; `pages-front/dist` committed with its source.
   `pages-front/dist/refract-front.css` is byte-identical to the committed
   copy, because this lane added no CSS rule.
-- **The dev plugin has been removed.**
+- **The dev plugin has been removed**, and `mutation { reloadPlugins }` run so
+  the server forgets it. The theme's deploy directory reads the same
+  fingerprint, `9adb44f2c2e2`, as it did on this lane's first run.
+- **The tools junction and `pages-front/node_modules` are links**, not copies:
+  `tools/` is a junction to the main tree's and `node_modules` a junction to
+  the main tree's `pages-front/node_modules`, both because they are gitignored
+  and do not follow a worktree. Neither is committed.
 
 ---
 
