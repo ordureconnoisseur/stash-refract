@@ -115,7 +115,13 @@ compose from those two doors and write down which you used.
   when you finish. The performer-fixes and scene-fixes build logs have
   the recipe. A newly created dev plugin folder is invisible until
   `mutation { reloadPlugins }` runs; a first run that reads as a stand-down
-  is usually that.
+  is usually that. The manifest inside a dev plugin folder is named after
+  the plugin ID it declares, not the folder: a `refract.yml` inside
+  `refract-zz-mylane-dev/` declares a second plugin called `refract`,
+  collides with the theme and is dropped silently. And with several lanes
+  in one bundle, "keep the first registration" is a guess about ids: keep
+  the registration whose `patch.instead` call stack names YOUR dev plugin,
+  and have the run print the source of every registration it dropped.
 - The shared probe already has every step the lanes kept rewriting; copy
   the current file and use them instead of a private copy:
   `PROBE_RESIZE="390x844,1600x1000"` (resize through each size with a

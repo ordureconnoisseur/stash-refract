@@ -12,6 +12,7 @@ import {
   type Kind,
   type Subject,
 } from './spec'
+import { PreviewLayer } from './preview'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { themeSignature, readTheme } from './theme'
 
@@ -78,6 +79,7 @@ export class GridController {
   private canvasWrap: HTMLElement
   private hits: HTMLElement
   private renderer: GridRenderer
+  private preview: PreviewLayer
   private cb: GridCallbacks
 
   private described: Described[] = []
@@ -107,6 +109,7 @@ export class GridController {
     this.cb = cb
     this.ctx = ctx
     this.renderer = new GridRenderer(kind)
+    this.preview = new PreviewLayer(this.renderer)
     this.cfg = readCardConfig()
     this.sig = configSignature(this.cfg, themeSignature(readTheme()))
 
@@ -268,6 +271,7 @@ export class GridController {
   }
 
   private clearCards(): void {
+    this.preview.clear()
     for (const lc of this.live.values()) this.unmount(lc)
     this.live.clear()
   }
@@ -309,6 +313,7 @@ export class GridController {
       this.virtualize()
     }
     this.renderer.pump()
+    this.preview.tick()
   }
 
   private virtualize(): void {
@@ -323,6 +328,10 @@ export class GridController {
 
     for (const [i, lc] of this.live) {
       if (i < first || i >= last) {
+        /* The layer lives inside the card's own container, so a card
+           unmounted under the pointer would take a running preview's sprite
+           with it and leave this layer believing it still had one. */
+        if (this.preview.index === i) this.preview.clear()
         this.unmount(lc)
         this.live.delete(i)
       }
@@ -364,6 +373,12 @@ export class GridController {
     const hover = (on: boolean): void => {
       handle.setHover(on)
       this.hoverTargets(targets, cell.x + box.cardW / 2, cell.y + box.cardH / 2, on)
+      /* THE ANIMATED PREVIEW follows the POINTER and nothing else, which is
+         why it is here and not in `virtualize`: a card scrolling into view
+         must not start decoding. `enter` on a card with no clip is a no-op,
+         so the four types that never have one cost nothing. */
+      if (on) this.preview.enter(i, d.preview, handle, box.headerW, box.headerH, box.fitH)
+      else if (this.preview.index === i) this.preview.clear()
     }
 
     /* A real anchor, so the browser gives us the whole of its behaviour:
@@ -691,6 +706,12 @@ export class GridController {
       get thumbsDrawn() {
         return self.renderer.thumbsDrawn
       },
+      /* There is nothing to inspect in a canvas: without this, "is the clip
+         actually playing" and "did a black frame reach the card" are
+         unanswerable from a probe. */
+      get preview() {
+        return self.preview.state()
+      },
     }
   }
 
@@ -706,6 +727,7 @@ export class GridController {
       /* ignore */
     }
     if (this.raf) window.cancelAnimationFrame(this.raf)
+    this.preview.destroy()
     window.clearTimeout(this.scrollIdle)
     window.removeEventListener('scroll', this.onScroll)
     window.removeEventListener('resize', this.onResize)

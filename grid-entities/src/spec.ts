@@ -281,6 +281,76 @@ export const OVERLAY_MAX_FRAC = 0.4
 export const OVERLAY_ALPHA = 0.75
 export const OVERLAY_LINES = 3
 
+/* THE LOGO FORM of the same overlay, which the name form's numbers do not
+   describe.
+
+     .studio-overlay .image-thumbnail  height: 50px; width: 100%;
+                                       object-fit: contain
+
+   and, from Stash's BASE rule for the same class, which that block overrides
+   only in part:
+
+     .image-thumbnail  height: 100px; min-width: 50px; object-fit: cover;
+                       object-position: center top
+
+   50 is a LITERAL in Stash's own stylesheet, not a rem multiple, and the
+   theme adds nothing to it: measured on a fixtured image card at 1440, the
+   `<img>` reports `filter: none`, `box-shadow: none` and `opacity: 1`
+   inside the container's group `opacity: 0.75`. The four-layer text shadow
+   `04_filters.css` pins on the overlay's `<a>` is a TEXT shadow and paints
+   nothing around an image, so the logo form has no halo at all.
+
+   TWO THINGS ABOUT THIS BOX ARE NOT THE OBVIOUS ONES, and both were found
+   by measuring the drawn pixels rather than by reading the block above.
+
+   THE WIDTH IS NOT THE 40 PER CENT ON ITS OWN. `.studio-overlay` caps the
+   row at 40% of the card and the `<a>` inside it is `inline-block`, so its
+   width is shrink-to-fit; the img's `width: 100%` is circular there and
+   Chrome resolves the img's max-content contribution from the height it DOES
+   have, 50px, through the intrinsic ratio. Then the base rule's
+   `min-width: 50px` puts a floor under it, and in CSS a minimum beats a
+   maximum. Both cases measured at 1440 dark:
+
+     a 288 x 86 logo on a 273.19 card: 288 * 50 / 86 = 167.4 > 109.27, so it
+       clamps to 40% and the box is 109.27 x 50;
+     a 144 x 144 logo on a 452 card at zoom 3: 144 * 50 / 144 = 50, which is
+       under the 180.8 cap and on the 50 floor, so the box is 50 x 50.
+
+   THE PICTURE IS TOP-ALIGNED IN THAT BOX, NOT CENTRED. The overlay's own
+   block sets `object-fit: contain` and says nothing about
+   `object-position`, so the base rule's `center top` survives and the
+   contained picture hangs from the top of the 50px box. Nothing in the
+   sheets reads that way; the computed value on the live `<img>` is
+   `50% 0%`, and the drawn ink proves it: on the 288 x 86 case the DOM's
+   logo occupies rows 152 to 183 of a box whose top is 151.94, where a
+   centred contain would have started at 160.6. Drawing it centred put the
+   canvas 8px low with everything else matching.
+
+   So: the box is `max(50, min(0.4 * cardW, naturalW * 50 / naturalH))` wide
+   and 50 tall, pinned by the same 0.7rem inset from the card's top and right
+   edges the name form uses, and the picture is contained inside it against
+   the TOP edge, centred across. */
+export const OVERLAY_LOGO_H = 50
+
+/** Stash's base `.image-thumbnail { min-width: 50px }`, which the overlay's
+    own block does not override and which a minimum wins over a maximum. */
+export const OVERLAY_LOGO_MIN_W = 50
+
+/** The logo's own box inside the card, from the card's width and the
+    picture's intrinsic size. */
+export function overlayLogoBox(
+  cardW: number,
+  naturalW: number,
+  naturalH: number,
+): { x: number; y: number; w: number; h: number } {
+  const inset = OVERLAY_INSET()
+  const h = OVERLAY_LOGO_H
+  const cap = cardW * OVERLAY_MAX_FRAC
+  const ratio = naturalW > 0 && naturalH > 0 ? naturalW / naturalH : 1
+  const w = Math.max(OVERLAY_LOGO_MIN_W, Math.min(cap, h * ratio))
+  return { x: cardW - inset - w, y: inset, w, h }
+}
+
 export const FONT_STACK = '"Albert Sans", system-ui, -apple-system, sans-serif'
 
 /* ── hover ─────────────────────────────────────────────────────────────
@@ -374,9 +444,17 @@ export interface Described {
   rating: number | null
   /** The studio's name, drawn over the top right of a gallery or image
       card's picture the way Stash's `StudioOverlay` draws it. Null where
-      the subject has no studio, and null where Stash would draw the
-      studio's LOGO instead of its name (see `studioOverlay`). */
+      the subject has no studio, and null where Stash draws the studio's
+      LOGO instead of its name (see `studioOverlay`). */
   studio: string | null
+  /** The studio's own logo, for the other half of the same overlay: the URL
+      where Stash's `StudioOverlay` renders an `<img>` rather than the name.
+      Exactly one of `studio` and `studioLogo` is ever set. */
+  studioLogo: string | null
+  /** An image's animated preview clip, or null. Stash's `ImageCard` renders
+      a `<video>` in place of the still whenever `paths.preview` is not
+      empty; only images have one. */
+  preview: string | null
 }
 
 /* The props are Apollo cache objects and are FROZEN, so nothing below writes
@@ -573,18 +651,29 @@ function imageTitle(i: Subject): string {
    It shows the studio's NAME as text when `interface.showStudioAsText` is
    on, or when the studio's image is Stash's own placeholder (the
    `?default=true` query it serves for a studio with no logo); otherwise it
-   shows the logo. The name is the case this lane can measure - every studio
-   attached to a gallery or an image on this library has a default image -
-   and it is what `describe` returns. A real logo is a picture, needs its own
-   texture, and is left as a named gap rather than a guessed one. */
-function studioOverlay(o: Subject, ctx: DescribeCtx): string | null {
+   shows the logo.
+
+   BOTH FORMS ARE NOW RETURNED. The name is text and is baked into the
+   plate; the logo is a picture, so it takes its own texture and its own
+   sprite, and it comes back as a URL rather than as drawn output. Exactly
+   one of the two is ever set, which is what Stash's own `showStudioAsText`
+   memo decides.
+
+   Every studio on this library that carries a gallery or an image serves the
+   placeholder, so the logo form does not occur here at all: it was measured
+   against the DOM through a read-path fixture that rewrites `image_path` in
+   the GraphQL response, so Stash's card and the canvas card are handed the
+   same record. See the build log. */
+function studioOverlay(o: Subject, ctx: DescribeCtx): { name: string | null; logo: string | null } {
+  const none = { name: null, logo: null }
   const st = o.studio as Subject | null | undefined
-  if (!st) return null
+  if (!st) return none
   const name = s(st.name)
-  if (!name) return null
   const img = s(st.image_path)
-  if (!ctx.studioAsText && img && img.indexOf('default=true') < 0) return null
-  return name
+  if (!ctx.studioAsText && img && img.indexOf('default=true') < 0) {
+    return { name: null, logo: img }
+  }
+  return name ? { name, logo: null } : none
 }
 
 /* `showChildStudioContent` decides whether a studio's counts include its
@@ -640,6 +729,8 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         rating: ratingOf(o.rating100),
         /* Stash draws no studio overlay on a studio card. */
         studio: null,
+        studioLogo: null,
+        preview: null,
       }
     }
     case 'tag': {
@@ -708,6 +799,8 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         /* tags carry no rating at all */
         rating: null,
         studio: null,
+        studioLogo: null,
+        preview: null,
       }
     }
     case 'group': {
@@ -737,6 +830,8 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         favourite: null,
         rating: ratingOf(o.rating100),
         studio: null,
+        studioLogo: null,
+        preview: null,
       }
     }
     case 'gallery': {
@@ -754,6 +849,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         chips.push({ icon: 'organized', value: '', href: null, title: ctx.msg('organized', 'Organised') })
       }
       const paths = o.paths as Subject | null | undefined
+      const ov = studioOverlay(o, ctx)
       return {
         id,
         name: galleryTitle(o),
@@ -762,7 +858,9 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         chips,
         favourite: null,
         rating: ratingOf(o.rating100),
-        studio: studioOverlay(o, ctx),
+        studio: ov.name,
+        studioLogo: ov.logo,
+        preview: null,
       }
     }
     case 'image': {
@@ -780,9 +878,12 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         chips.push({ icon: 'organized', value: '', href: null, title: ctx.msg('organized', 'Organised') })
       }
       const paths = o.paths as Subject | null | undefined
-      /* Stash's ImageCard prefers the animated preview and falls back to the
-         thumbnail. A canvas sprite is a still, so the thumbnail is the right
-         source here and the animated preview is a documented gap. */
+      const ov = studioOverlay(o, ctx)
+      /* The THUMBNAIL is the card's own still, always. Stash's ImageCard
+         puts the preview in the element's `src` where there is one, so the
+         card at rest is the clip's first frame rather than the thumbnail;
+         here the still is the resting picture and the clip is drawn over it
+         while the pointer is on the card (see preview.ts). */
       return {
         id,
         name: imageTitle(o),
@@ -791,7 +892,13 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         chips,
         favourite: null,
         rating: ratingOf(o.rating100),
-        studio: studioOverlay(o, ctx),
+        studio: ov.name,
+        studioLogo: ov.logo,
+        /* Stash's ImageCard: `paths.preview` when it is not the empty
+           string, and the still otherwise. The still is what the card is
+           BUILT from either way - the preview is drawn over it on hover and
+           the still is what a card at rest shows - so both are carried. */
+        preview: paths ? s(paths.preview) : null,
       }
     }
   }
