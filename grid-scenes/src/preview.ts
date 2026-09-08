@@ -1,4 +1,5 @@
 import { Container, Sprite, Texture } from 'pixi.js'
+import { previewVolumeFraction, soundOnPreview } from './pluginApi'
 import { RADIUS, meanLuminance } from './plate'
 import type { CardHandle, CardSubject, GridRenderer } from './renderer'
 
@@ -110,6 +111,25 @@ const LEAD_IN_MAX_FRACTION = 0.25
 const EMPTY_FLOOR = 3
 const EMPTY_FRACTION = 0.25
 
+/* PREVIEW FILES THAT ARE NOT THERE. Stash reports `paths.preview` for every
+   scene whether or not the file was ever generated, so a library with an
+   unfinished generation sweep serves a 404 on it. Measured by the
+   front-inventory lane on this one: a scene with no preview made `play()`
+   reject with `NotSupportedError: Failed to load because no supported source
+   was found`, and the hover preview was then DEAD FOR THE REST OF THE SESSION
+   on every card, because this layer treated that rejection as permanent. A
+   missing file costs that card, never the feature: the source is remembered
+   and the next hover on it skips the video and keeps its cover, which is what
+   the theme's own card does with the same file.
+
+   NOTHING IS PERMANENT ANY MORE. `NotAllowedError` used to be, on the
+   reasoning that it is the user agent refusing media outright. It is not: it
+   is also what the autoplay policy says to an UNMUTED preview, and this layer
+   now plays unmuted when Stash's own setting asks for sound. So that
+   rejection mutes the hover and starts it again, and the feature survives. */
+const BAD_SRC = new Set<string>()
+const BAD_MAX = 200
+
 /* `requestVideoFrameCallback` is not in every lib.dom this may be built
    against, so it is reached through a narrow cast rather than assumed. */
 interface FrameCallbacks {
@@ -145,8 +165,18 @@ export class PreviewLayer {
   } | null = null
   private playing = false
   private drew = false
-  private failed = false
   private lastError: string | null = null
+  /* What sound this hover asked for and what it got. Stash's own card renders
+     `muted={!soundOnPreview}`; a hover the autoplay policy refuses unmuted is
+     demoted to muted and started again, for that hover only. */
+  private wantSound = false
+  private mutedByPolicy = false
+  /* The last source refused for having no playable file, and how many hovers
+     have been refused since the layer was made. Both are read by the harness:
+     "the preview never started" and "the preview started and drew nothing"
+     are different faults with different fixes. */
+  private refused: string | null = null
+  private refusals = 0
   /* bumped on every begin(), so a rejection or a frame belonging to an
      abandoned hover is ignored */
   private gen = 0
@@ -177,9 +207,19 @@ export class PreviewLayer {
     w: number,
     h: number,
   ): void {
-    if (this.failed) return
     const src = scene.paths?.preview
-    if (!src) return
+    if (!src || BAD_SRC.has(src)) {
+      /* No preview file, or one that has already refused to load. Nothing
+         plays and the cover stays, which is the honest answer and is what
+         the theme's own card shows for the same scene. Every other card on
+         the page still previews. */
+      this.clear()
+      if (src) {
+        this.refused = src
+        this.refusals++
+      }
+      return
+    }
     this.clear()
     this.pending = { index, scene, handle, x, y, w, h }
     this.index = index
@@ -246,24 +286,71 @@ export class PreviewLayer {
       this.loadedGen = v.readyState >= 2 ? gen : -1
       if (this.loadedGen === gen) this.seekPastLeadIn()
     }
+    /* SOUND FOLLOWS STASH'S OWN SETTING. Its scene card renders
+       `muted={!soundOnPreview}` and sets the element's volume to
+       `ui.previewVolume / 100`, so this does the same; with the setting off
+       the element is muted and the volume is 0, exactly as there. */
+    this.wantSound = soundOnPreview()
+    this.mutedByPolicy = false
+    v.muted = !this.wantSound
+    v.volume = this.wantSound ? previewVolumeFraction() : 0
     this.playing = true
-    const started = v.play()
-    if (started && typeof started.catch === 'function') {
-      started.catch((e: unknown) => {
-        /* A rejection for a hover the pointer has already left is this
-           layer's own pause() and means nothing. */
-        if (gen !== this.gen) return
-        const name = e instanceof Error ? e.name : String(e)
-        this.lastError = e instanceof Error ? e.name + ': ' + e.message : String(e)
-        /* Only a refusal by the user agent is permanent; an AbortError is
-           ordinary and must not disable the feature for the session. */
-        if (name === 'NotAllowedError' || name === 'NotSupportedError') {
-          this.failed = true
-          this.clear()
-        }
-      })
-    }
+    this.attempt(v.play(), gen, src, v)
     this.schedule(gen)
+  }
+
+  /* EVERY play() ATTEMPT GOES THROUGH ONE HANDLER, including the muted retry
+     below it. The first cut gave the retry a bare `catch(() => {})`, and the
+     unmuted attempt's NotAllowedError arrives first on a source that is also
+     404: the retry then swallowed the NotSupportedError that says the file is
+     not there, so the source was never remembered and every hover on that
+     card paid the 200ms and the load again. Measured: `badSources` stayed 0
+     across two hovers on two scenes whose preview answers 404.
+
+     NOTHING HERE DISABLES THE FEATURE. An AbortError is ordinary, this
+     layer's own pause(). A NotAllowedError on an UNMUTED preview is the
+     autoplay policy, and the answer is to mute THIS hover and start it again;
+     on an already muted one there is nothing left to try and the cover stays.
+     A NotSupportedError is one file that will not load, and it costs that
+     card only. */
+  private attempt(
+    started: Promise<void> | undefined,
+    gen: number,
+    src: string,
+    v: HTMLVideoElement,
+  ): void {
+    if (!started || typeof started.catch !== 'function') return
+    started.catch((e: unknown) => {
+      /* A rejection for a hover the pointer has already left is this layer's
+         own pause() and means nothing. */
+      if (gen !== this.gen) return
+      const name = e instanceof Error ? e.name : String(e)
+      this.lastError = e instanceof Error ? e.name + ': ' + e.message : String(e)
+      if (name === 'NotAllowedError') {
+        if (!v.muted) {
+          v.muted = true
+          v.volume = 0
+          this.mutedByPolicy = true
+          this.attempt(v.play(), gen, src, v)
+        }
+        return
+      }
+      if (name === 'NotSupportedError') this.markBad(src)
+    })
+  }
+
+  /* This source will not play. Stop the video and leave everything else
+     standing: the card keeps its cover, every other card still previews, and
+     the next hover on THIS card skips straight to the cover with no wait. */
+  private markBad(src: string): void {
+    BAD_SRC.add(src)
+    if (BAD_SRC.size > BAD_MAX) {
+      const oldest = BAD_SRC.values().next().value
+      if (oldest !== undefined) BAD_SRC.delete(oldest)
+    }
+    this.refused = src
+    this.refusals++
+    this.clear()
   }
 
   /* Move the element past the preview's first segment, once its duration is
@@ -470,7 +557,15 @@ export class PreviewLayer {
     active: boolean
     index: number
     src: string | null
-    failed: boolean
+    /** how many sources have refused to load, and the last of them */
+    badSources: number
+    refusals: number
+    refused: string | null
+    /** what Stash's soundOnPreview asked for, and what the element got */
+    sound: boolean
+    muted: boolean
+    mutedByPolicy: boolean
+    volume: number
     error: string | null
     ready: number
     paused: boolean
@@ -495,7 +590,13 @@ export class PreviewLayer {
       active: this.playing,
       index: this.index,
       src: v ? v.getAttribute('src') : null,
-      failed: this.failed,
+      badSources: BAD_SRC.size,
+      refusals: this.refusals,
+      refused: this.refused,
+      sound: this.wantSound,
+      muted: v ? v.muted : true,
+      mutedByPolicy: this.mutedByPolicy,
+      volume: v ? v.volume : 0,
       error: this.lastError,
       ready: v ? v.readyState : -1,
       paused: v ? v.paused : true,

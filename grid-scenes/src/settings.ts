@@ -136,12 +136,12 @@ export function unsupportedReason(cfg: CardConfig): string | null {
    fallback reasons because these are gaps in ONE card rather than a look the
    canvas would get wrong, and the caller reports them rather than refusing.
 
-   THEY ARE THE SWITCH'S OWN TWO, IN THE SWITCH'S OWN WORDS. The Scene list
-   switch in refract.js says "Two things are not drawn yet: the card's 3D tilt
-   under the pointer and the glare that sweeps with it, and the hover lists
-   behind a card's counts", and this list was empty, so the console said
-   nothing where the settings row named two. A user who reads one and then the
-   other has to be told the same thing twice, not two different things.
+   THEY ARE THE SWITCH'S OWN, IN THE SWITCH'S OWN WORDS. The Scene list switch
+   in refract.js names what is not drawn yet, and this list has to say the same
+   thing: a user who reads one and then the other has to be told the same
+   thing, not two different things. So the switch's help text and this list
+   change together, and the tilt left both when the scenegrid-tilt lane drew
+   it. What remains is the count popovers.
 
    The list held one entry once, the Advanced Rating plugin's favourite button,
    and that stopped being true when each card got a real host element carrying
@@ -149,16 +149,13 @@ export function unsupportedReason(cfg: CardConfig): string | null {
    Stash's own and mounts its button on all of them, 45 of 45 live cards on a
    250-scene page.
 
-   THE TILT IS FIRST because it is the one a user meets without a screenshot
-   pair. `initCardTilts` binds every `.grid-card`, which is what Stash's
-   `GridCard` puts on a scene card: it rotates the card in 3D under the pointer
-   and sweeps a white glare across it, and the canvas draws neither in 1.25.0,
-   by the same ruling the performer and entity grids took. The card does still
-   scale 1.04 and warm its rim, which is the rest of that hover. */
+   THE TILT IS NO LONGER HERE. `initCardTilts` binds every `.grid-card`, which
+   is what Stash's `GridCard` puts on a scene card, and the canvas now draws
+   the same rotation and the same glare out of the shared module in
+   `grid/src/tilt.ts`: worst drawn corner 0.07px from the theme's own
+   transformed box, glare opacity to four decimals. */
 export function knownGaps(_cfg: CardConfig): string[] {
   return [
-    'the 3D tilt under the pointer and the glare that sweeps with it (the card' +
-      ' still scales and warms its rim on hover)',
     "the hover lists behind a card's counts (the count pills are drawn, the" +
       ' popover they open is not)',
   ]
