@@ -689,3 +689,49 @@ clauses; they are the grid-tilt, grid-back and entity-grid lanes' to retire.
 |---|---|
 | `d584d82` | one rectangle for every count pill: `countPillRects`, `tagPillMetrics`, `bakePlate` reading them |
 | `6c8e7d1` | the canvas scene card opens the theme's two hover lists; the hold that keeps the card hovered under an open list; the O pill's `title`; `knownGaps` empty |
+
+---
+
+## 8. The merge, and a lane that reached the same answer
+
+`entity-pages` moved on while this lane ran (grid-back, front-adopt,
+entitygrids-tilt, grid-tilt-2), and one of those commits changed
+`grid/src/tilt.ts`, which this bundle imports, so its `dist` was rebuilt on
+both sides. Merged in, `grid-scenes/dist` rebuilt from the merged source
+(554.40 kB) and re-verified through the same dev plugin:
+
+| | merged build |
+|---|---|
+| live cards / tag hosts | 40 / **40** |
+| targets / hit test | 203 / 125 of 127 |
+| document nodes | 1,044 |
+| the console's third line | none: `registered on SceneCardGrid`, `drawing the WebGL grid` |
+| tag list, item for item and href for href against the DOM's | **identical, all 10** |
+| tag portal box | 8, 174.64, 280 x 79.5 against the DOM's 8, 174.56, 280 x 79.5 |
+| performer read-out | 8, 33.45, 140 x 211.19, `Kaitlyn Katsaros`, against 8, 32.56 |
+| the hold, on the pill / on the list / back on the card | no / **held** / released |
+| preview `paused` at every step | **false** |
+| uncaught errors | 0 |
+
+**The front-adopt lane reached the same answer independently**, and that is
+worth recording because the two lanes never spoke. `pages-front/src/card-hosts.ts`
+carries the same two sentences this file does: `.stash-performer-link
+[data-performer-name]` and `.stash-tag-count` are what refract.js delegates on,
+so a rect in a hit layer wearing those classes gets the theme's own popover,
+its own styling, its own hover bridge and its own body portal rather than a
+copy of any of it; the paint is neutralised inline with `important`; and focus
+is turned into a `mouseover` with no `relatedTarget`. Two surfaces, two
+lanes, one pattern.
+
+Two small divergences between the two, for the overseer to settle rather than
+for either lane to churn:
+
+1. **The home rows build their tag chips at mount and the scene grid builds
+   them on the first crossing.** The measurement is in section 2: a thousand
+   nodes on a heavily tagged page. A home row shows fewer cards at once so it
+   costs less there, but the lazy fill is three lines and is the better half.
+2. **The accessible name on the tag badge.** The home rows use "10 tags"; the
+   scene grid uses "Tags of `<scene title>`, 10.", because on this card the
+   checkbox and the O pill already name the scene ("Select `<title>`", "O
+   counter for `<title>`, 9. Add one.") and a bare count beside them says
+   nothing about which card it belongs to. One of the two should win.
