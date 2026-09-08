@@ -14,7 +14,9 @@
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
     "paths": {
-      "pixi.js": ["./node_modules/pixi.js"]
+      "pixi.js": ["./node_modules/pixi.js"],
+      "react": ["./node_modules/@types/react"],
+      "react-dom": ["./node_modules/@types/react-dom"]
     }
   },
   "include": ["src"]
