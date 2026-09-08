@@ -122,6 +122,10 @@ compose from those two doors and write down which you used.
   in one bundle, "keep the first registration" is a guess about ids: keep
   the registration whose `patch.instead` call stack names YOUR dev plugin,
   and have the run print the source of every registration it dropped.
+  Importing a module from another bundle (grid/src/tilt.ts, hosts.ts)
+  needs a `pixi.js` alias in your Vite config to YOUR bundle's own copy;
+  two Pixi copies make every `instanceof` false and the module fails
+  silently while its readout looks right.
 - The shared probe already has every step the lanes kept rewriting; copy
   the current file and use them instead of a private copy:
   `PROBE_RESIZE="390x844,1600x1000"` (resize through each size with a

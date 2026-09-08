@@ -105,34 +105,54 @@ export async function addO(id: string): Promise<number | null> {
   return d.sceneAddO?.count ?? null
 }
 
-/* Stash's `interface.continuePlaylistDefault`, which its own scene card feeds
-   to `queue.makeLink`. Asked for once and cached: it is a user setting, not
-   page state, and a card's href cannot wait on a round trip.
+/* The three pieces of Stash's own configuration a card needs, in ONE query
+   asked once and cached: they are user settings, not page state, and neither
+   a card's href nor a hover's first frame can wait on a round trip.
 
-   It is genuinely asynchronous, so the reader is in two halves. An href built
-   before the answer lands carries Stash's own default of `false` and would
+   `interface.continuePlaylistDefault` is what Stash's own scene card feeds to
+   `queue.makeLink`. `interface.soundOnPreview` and `ui.previewVolume` are
+   what it feeds to `ScenePreview`, which renders `muted={!soundActive}` and
+   sets `volume = soundActive ? (volume ?? 0) / 100 : 0`. Stash's own default
+   volume is 25, from `src/core/config.ts`.
+
+   The answer is genuinely asynchronous, so the reader is in two halves. An
+   href built before it lands carries Stash's own default of `false` and would
    stay wrong for the life of the mount, which is how the first cut shipped
    `continue=false` where the DOM card had `continue=true`; the promise is
-   what lets the grid rewrite those hrefs the moment the answer arrives. */
+   what lets the grid rewrite those hrefs the moment the answer arrives. A
+   hover that starts before it lands plays muted, and the next one does not. */
+const DEFAULT_PREVIEW_VOLUME = 25
 let continueDefault = false
+let sound = false
+let previewVolume = DEFAULT_PREVIEW_VOLUME
 let continuePromise: Promise<boolean> | null = null
-const CONTINUE_QUERY = `
-  query RefractSceneGridContinueDefault {
-    configuration { interface { continuePlaylistDefault } }
+const CONFIG_QUERY = `
+  query RefractSceneGridConfig {
+    configuration {
+      interface { continuePlaylistDefault soundOnPreview }
+      ui
+    }
   }
 `
 
 export function continuePlaylistReady(): Promise<boolean> {
   if (!continuePromise) {
     continuePromise = gql<{
-      configuration?: { interface?: { continuePlaylistDefault?: boolean } }
-    }>(CONTINUE_QUERY)
+      configuration?: {
+        interface?: { continuePlaylistDefault?: boolean; soundOnPreview?: boolean }
+        ui?: { previewVolume?: number }
+      }
+    }>(CONFIG_QUERY)
       .then((d) => {
-        continueDefault = !!d.configuration?.interface?.continuePlaylistDefault
+        const i = d.configuration?.interface
+        continueDefault = !!i?.continuePlaylistDefault
+        sound = !!i?.soundOnPreview
+        const v = d.configuration?.ui?.previewVolume
+        previewVolume = typeof v === 'number' ? v : DEFAULT_PREVIEW_VOLUME
         return continueDefault
       })
       .catch(() => {
-        /* an older server without the field keeps Stash's own default */
+        /* an older server without a field keeps Stash's own defaults */
         return continueDefault
       })
   }
@@ -142,4 +162,17 @@ export function continuePlaylistReady(): Promise<boolean> {
 export function continuePlaylistDefault(): boolean {
   void continuePlaylistReady()
   return continueDefault
+}
+
+/** Stash's `interface.soundOnPreview`: its own card plays the hover preview
+    unmuted when this is on, so this one does too. */
+export function soundOnPreview(): boolean {
+  void continuePlaylistReady()
+  return sound
+}
+
+/** Stash's `ui.previewVolume`, 0 to 100, as a media element's 0 to 1. */
+export function previewVolumeFraction(): number {
+  void continuePlaylistReady()
+  return Math.min(1, Math.max(0, previewVolume / 100))
 }

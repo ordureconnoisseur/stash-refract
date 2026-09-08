@@ -12,6 +12,21 @@ import {
   type PlateHit,
   type PlateSubject,
 } from './plate'
+import {
+  bakeBack,
+  bakeFlipTab,
+  effectiveBackStyle,
+  fetchBack,
+  libraryHasCategories,
+  loadCategoryOrder,
+  readBackConfig,
+  TAB_BOX_H,
+  TAB_BOX_W,
+  TAB_W,
+  type BackConfig,
+  type BackData,
+  type BackHit,
+} from './back'
 import type { CardConfig } from './settings'
 import { createCardTilt, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
@@ -31,6 +46,52 @@ import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type T
 export const GLOW_PAD = 120
 /* `.grid-card:hover { transform: scale3d(1.04, 1.04, 1.04) }`, 03_cards.css. */
 export const HOVER_SCALE = 1.04
+
+/* ── THE FLIP ────────────────────────────────────────────────────────────
+   `refractDoPerformerFlip` turns the whole card to its edge, swaps faces at
+   the invisible midpoint, then finishes the same turn from the mirror edge,
+   so both faces come to rest at rotateY(0) and neither is ever mirrored. Two
+   phases, `transform 0.24s ease-in` then `transform 0.24s ease-out`, about
+   the Y axis, with `perspective(1200px)`.
+
+   Pixi has no 3D rotation, and it does not need one: the whole visible
+   effect of `rotateY(t)` under a perspective is that the card foreshortens
+   horizontally by cos(t), which is `scale.x`. So the axis, the two
+   durations and the two easings are the theme's, and the silhouette is the
+   theme's silhouette at every instant; what is not ported is the sliver of
+   perspective shear on a 273px card 1200px from the eye, which is under a
+   pixel at every angle where the card is wide enough to see. The build log
+   has the frame-by-frame widths beside the DOM's.
+
+   THE DURATIONS ARE THE THEME'S TWO setTimeouts, not its transitions: the
+   swap happens at 235ms and the card is released at 485ms. Using the
+   transition's own 240 would swap the faces four frames after the card had
+   already stopped at the edge. */
+export const FLIP_PHASE = 0.235
+export const FLIP_TAIL = 0.25
+/* CSS `ease-in` and `ease-out`, solved rather than approximated: the whole
+   claim of this section is that the curve is the theme's. */
+function bezier(x1: number, x2: number): (t: number) => number {
+  /* y1 = 0 and y2 = 1 in both of the two curves used here, which reduces
+     the y polynomial to the plain cubic and leaves only x to invert. */
+  const ax = (t: number): number => ((1 - 3 * x2 + 3 * x1) * t + (3 * x2 - 6 * x1)) * t * t + 3 * x1 * t
+  const dx = (t: number): number =>
+    3 * (1 - 3 * x2 + 3 * x1) * t * t + 2 * (3 * x2 - 6 * x1) * t + 3 * x1
+  return (x: number): number => {
+    let t = x
+    for (let i = 0; i < 6; i++) {
+      const d = dx(t)
+      if (Math.abs(d) < 1e-6) break
+      t -= (ax(t) - x) / d
+      if (t < 0) t = 0
+      else if (t > 1) t = 1
+    }
+    const u = 1 - t
+    return 3 * u * t * t + t * t * t
+  }
+}
+const EASE_IN = bezier(0.42, 1)
+const EASE_OUT = bezier(0, 0.58)
 /* The glow is nothing but blur, so it does not need the device pixel ratio;
    baking it at 1x is a four-fold saving on the largest texture in the set. */
 const GLOW_R2 = 1
@@ -119,6 +180,16 @@ export class GridRenderer {
   /* The untiered card's hover halo: the accent glow half of
      `.grid-card:hover`'s box-shadow, which the rim swap alone left out. */
   private plainHoverGlow: Texture | null = null
+  /* The tier frame WITHOUT its sash, for a card that is turned over: on the
+     DOM the sash is `.refract-pc-tier-label`, a child, and every child but
+     the back and the flip tab goes `visibility: hidden` while the card is
+     flipped, whereas the card's own rim is the card's and stays. Baked on
+     the first flip of a tier rather than with the statics, so a grid nobody
+     flips pays nothing for it. */
+  private backFrameTex = new Map<string, Texture>()
+  /* The flip tab, its two faces. Baked on the first hover that needs one. */
+  private tabTex: Texture | null = null
+  private tabHoverTex: Texture | null = null
   /* The 3D tilt under the pointer and the glare that sweeps with it, shared
      by the whole grid because only one card is ever hovered. Built with the
      application, because it needs the renderer and the canvas element. */
@@ -245,6 +316,13 @@ export class GridRenderer {
     this.accentBright = readAccentBright()
     this.dropCaches()
     this.dropStatics()
+    this.backCfg = readBackConfig()
+    for (const t of this.backFrameTex.values()) t.destroy(true)
+    this.backFrameTex.clear()
+    this.tabTex?.destroy(true)
+    this.tabHoverTex?.destroy(true)
+    this.tabTex = null
+    this.tabHoverTex = null
     this.bakeAll()
     this.tilt?.resize(cardW, cardH)
   }
@@ -595,6 +673,40 @@ export class GridRenderer {
   /* Only the plates. Used when a country flag lands after its card was
      already drawn: the thumbnails are unaffected and re-fetching them would
      be a visible flash for nothing. */
+  /* ── the back's own bakes ─────────────────────────────────────────────
+     All three are lazy: a grid nobody turns over bakes none of them, which
+     is what keeps "frame cost at rest unchanged" true by construction. */
+
+  backFrame(tier: Tier): Texture {
+    const hit = this.backFrameTex.get(tier.name)
+    if (hit) return hit
+    const tex = bakeTierFrame(tier, this.cardW, this.cardH, this.cfg.reducedMotion)
+    this.backFrameTex.set(tier.name, tex)
+    return tex
+  }
+
+  flipTab(hovered: boolean): Texture {
+    if (hovered) {
+      if (!this.tabHoverTex) this.tabHoverTex = bakeFlipTab(true, this.accent)
+      return this.tabHoverTex
+    }
+    if (!this.tabTex) this.tabTex = bakeFlipTab(false, this.accent)
+    return this.tabTex
+  }
+
+  /* The back's configuration, read once per grid and re-read whenever the
+     card signature changes, the same life the front's `cfg` has. */
+  backCfg: BackConfig = readBackConfig()
+
+  /* Does this grid draw a back at all. `refract-pc-hide-back` takes the flip
+     tab off every card, and the gallery look is a second anatomy this bundle
+     does not bake, so both answer no and the canvas card then has exactly
+     what the DOM card has: no flip tab. */
+  drawsBack(): boolean {
+    if (this.backCfg.hideBack) return false
+    return effectiveBackStyle(this.backCfg) === 'dossier'
+  }
+
   dropPlateCache(): void {
     for (const e of this.plates.values()) e.tex.destroy(true)
     this.plates.clear()
@@ -686,6 +798,29 @@ export class CardHandle {
   private check: Sprite
   private particleLayer: Container | null = null
   private particles: { sp: Sprite; size: number; peak: number; dur: number; delay: number }[] = []
+  /* ── the flip ─────────────────────────────────────────────────────── */
+  /** the baked back face, and the tab that turns to it */
+  private back: Sprite | null = null
+  private tab: Sprite | null = null
+  private backTex: Texture | null = null
+  private backHits: BackHit[] = []
+  private backData: BackData | null | 'error' = null
+  private backAsked = false
+  private flipped = false
+  /** cos of the turn angle: 1 face-on, 0 edge-on */
+  private flipX = 1
+  /** seconds, from the same clock `tick` is given; -1 when not turning */
+  private flipStart = -1
+  /** the face the turn is heading to */
+  private flipTo = false
+  /** frames still owed to a reduced-motion snap */
+  private snap = 0
+  /** the previous tick's clock, so the tab's slide is time-based */
+  private lastTick = -1
+  private tabShown = false
+  private tabHovered = false
+  /** 0 at the edge, 1 fully out; the tab's own 0.18s slide */
+  private tabT = 0
   private thumbAcquired = false
   private plateAcquired = false
   private dead = false
@@ -931,8 +1066,11 @@ export class CardHandle {
        rule 2 wants the states to stay distinguishable. So with motion
        reduced the favourite's heart shows at rest, static and with no
        heartbeat, and the unfavourited card is unchanged. */
+    /* ...and nothing on the front face is visible while the card is turned
+       over: on the DOM every child but the back and the tab goes
+       `visibility: hidden`, and the heart is one of them. */
     this.heart.visible =
-      this.hovered || (this.fav && this.r.cfg.reducedMotion)
+      !this.flipped && (this.hovered || (this.fav && this.r.cfg.reducedMotion))
   }
 
   /* 6.19: the checkbox is invisible until the card is hovered or checked,
@@ -945,7 +1083,7 @@ export class CardHandle {
     this.check.texture = this.selected
       ? this.r.plainTex('checkOn')
       : this.r.plainTex('check')
-    this.check.visible = this.hovered || this.selected
+    this.check.visible = !this.flipped && (this.hovered || this.selected)
   }
 
   private syncSelection(): void {
@@ -1050,6 +1188,7 @@ export class CardHandle {
       this.overlay.texture = on ? this.r.plainHoverTex() : this.r.plainTex('frame')
       if (this.hoverGlow) this.hoverGlow.visible = on
     }
+    this.setTabShown(on)
     /* THE TILT. `initCardTilts` binds `cardTiltBind` to `.grid-card`, which
        is the class Stash puts on this very card, so the theme's own card
        leans into the pointer and sweeps a glare across itself and the drawn
@@ -1098,7 +1237,293 @@ export class CardHandle {
     const lift = this.hovered && !this.r.cfg.lite ? HOVER_SCALE : 1
     const s = floatScale * lift
     this.container.position.set(this.cx, this.cy + dy)
-    this.container.scale.set(s)
+    /* The turn's foreshortening rides on top of the lift rather than
+       replacing it, exactly as the DOM composes `scale3d` with the flip's
+       own `rotateY`: one function still owns the transform. */
+    this.container.scale.set(s * this.flipX, s)
+  }
+
+  /* -- THE BACK OF THE CARD ---------------------------------------------
+
+     One sprite, one baked texture, built the first time the card is turned
+     over and never before: a grid nobody flips does not fetch, does not
+     decode a picture and does not bake a card-sized canvas. That is the
+     whole of "frame cost at rest unchanged".
+
+     Two passes, the theme's own: the first paints the shell with the card's
+     own portrait so the face is never blank, the second repaints it when the
+     flip query lands. refract.js does exactly this and says why -- a back
+     built at the moment the turn starts lands half-painted, in the one
+     moment the feature is selling itself. */
+
+  isFlipped(): boolean {
+    return this.flipped
+  }
+
+  /* Where the back's media stills ended up, so the hit layer can lay real
+     links over them. On a flipped DOM card they and the tab are the only
+     clickable things left. */
+  onBackHits: (hits: BackHit[]) => void = () => {}
+
+  /* Called when the library turns out to have no category ratings and the
+     drawn tab therefore goes: the hit layer drops its target too, because a
+     44px target over nothing is worse than no target. */
+  onTabGone: () => void = () => {}
+
+  private bakeBackFace(): void {
+    if (this.dead) return
+    const face = bakeBack({
+      subject: { id: this.p.id, name: this.p.name, gender: this.p.gender },
+      tier: this.tier,
+      cfg: this.r.cfg,
+      back: this.r.backCfg,
+      accent: this.r.accent,
+      w: this.w,
+      h: this.h,
+      /* Stash's card image rule is `object-fit: cover; object-position:
+         top`, and the theme publishes exactly that computed value onto the
+         back as `--refract-face-anchor`, so both faces crop the same
+         photograph the same way. */
+      portrait: this.p.image_path ?? null,
+      data: this.backData,
+      anchor: [0.5, 0],
+      onPictureReady: () => {
+        if (!this.dead) this.bakeBackFace()
+      },
+    })
+    this.backTex?.destroy(true)
+    this.backTex = face.texture
+    this.backHits = face.hits
+    /* THE TEXTURE IS BAKED ON HOVER; THE SPRITE IS ADDED ON THE FLIP.
+
+       Both halves matter and they are not the same half. Baking early is what
+       keeps the turn smooth. Adding the sprite early is what changes the
+       hovered card: measured against `entity-pages`'s build on the same page
+       through the same dev plugin, a hovered card carrying an invisible extra
+       sprite read a mean absolute difference of 2.66 luminance levels across
+       its own box, away from the tab entirely -- Pixi batches a container's
+       children together, and a child that is only `visible = false` still
+       splits the batch. The front is supposed to be untouched, so nothing
+       joins the container until the card is actually turned over. */
+    if (this.back) {
+      this.back.texture = face.texture
+      this.back.setSize(this.w, this.h)
+    } else if (this.flipped) {
+      /* the turn got here first: the sprite joins now rather than never */
+      this.attachBack()
+    }
+    this.onBackHits(this.flipped && this.back ? this.backHits : [])
+  }
+
+  private attachBack(): void {
+    if (this.back || !this.backTex) return
+    const sp = new Sprite(this.backTex)
+    sp.visible = this.flipped
+    sp.setSize(this.w, this.h)
+    this.container.addChild(sp)
+    this.back = sp
+    /* the tab is drawn over the back, which is what its z-index says */
+    if (this.tab) this.container.addChild(this.tab)
+  }
+
+  private ensureBack(): void {
+    if (this.backAsked) return
+    this.backAsked = true
+    loadCategoryOrder(() => {
+      if (!this.dead) this.bakeBackFace()
+    })
+    this.bakeBackFace()
+    void fetchBack(this.p.id)
+      .then((d) => {
+        if (this.dead) return
+        this.backData = d
+        this.bakeBackFace()
+      })
+      .catch(() => {
+        if (this.dead) return
+        this.backData = 'error'
+        this.bakeBackFace()
+      })
+  }
+
+  /* WHICH FRONT PARTS GO. Measured on the live flipped card rather than
+     reasoned from the stylesheet: every direct child of `.performer-card`
+     reads `visibility: hidden` while `.refract-show-back` is set, except the
+     back and the flip tab -- the name banner, the thumbnail, the chin, the
+     tier sash, the heart vignette, the controls. What stays is the card's
+     OWN painting: its background, its rim, its halo, because those belong to
+     the card element and not to a child. So the sash comes off the tier
+     frame here, which is the one thing the canvas cannot do by hiding a
+     sprite: on this surface the frame and the sash are one texture. */
+  private syncFaces(): void {
+    const front = !this.flipped
+    if (this.thumbAcquired) this.thumb.visible = front
+    if (this.plateAcquired) this.plate.visible = front
+    if (this.particleLayer) this.particleLayer.visible = front
+    if (this.ribbonLabel) this.ribbonLabel.visible = front
+    if (this.back) this.back.visible = this.flipped
+    this.syncHeart()
+    this.syncCheck()
+    if (this.tier && !this.hovered) {
+      this.overlay.texture = this.flipped
+        ? this.r.backFrame(this.tier)
+        : (this.r.texFor('overlay', this.tier) ?? this.r.plainTex('frame'))
+    }
+    this.onBackHits(this.flipped && this.back ? this.backHits : [])
+  }
+
+  /* The turn. `animate` is false for the state a re-mounted card restores
+     after virtualisation, which must not replay the animation. */
+  setFlipped(on: boolean, animate: boolean): void {
+    if (this.dead || this.flipped === on) return
+    if (on) {
+      this.ensureBack()
+      this.attachBack()
+    }
+    if (!animate || this.r.cfg.reducedMotion) {
+      /* Someone who has asked the OS for less motion gets the face, not the
+         turn: the state change still happens, instantly. Two frames, because
+         one is the frame that swaps and one is the frame that presents it,
+         and a snap nobody can measure is a snap nobody can prove. */
+      this.flipped = on
+      this.flipX = 1
+      this.flipStart = -1
+      this.flipTo = on
+      this.snap = animate ? 2 : 0
+      this.syncFaces()
+      this.applyTransform()
+      return
+    }
+    this.flipTo = on
+    /* -1 so the next tick stamps the start from the renderer's own clock
+       rather than from a second one taken here. */
+    this.flipStart = -1
+    this.snap = 0
+  }
+
+  /* Driven from `tick`, so the turn shares the grid's single rAF. */
+  private flipTick(tSec: number): void {
+    if (this.snap > 0) {
+      this.snap -= 1
+      return
+    }
+    if (this.flipStart < 0 && this.flipTo === this.flipped) return
+    if (this.flipStart < 0) {
+      this.flipStart = tSec
+      /* `card.style.zIndex = 200` for the length of the turn: a card at the
+         edge of its neighbour must not pass under it. */
+      this.container.zIndex = 200
+      this.r.world.sortableChildren = true
+      /* THE TURN TAKES THE TRANSFORM BACK FROM THE TILT, which is what the
+         theme does too: `refractDoPerformerFlip` writes an inline
+         `transform`, and an inline transform overrides the hover rule the
+         tilt is expressed through. Without this the tilt still holds the
+         container while the card is turning, `applyTransform` hands it a
+         base and returns, and the foreshortening never reaches the card. */
+      this.r.tilt?.release(this.container)
+    }
+    const t = tSec - this.flipStart
+    if (t < FLIP_PHASE) {
+      this.flipX = Math.cos((EASE_IN(t / FLIP_PHASE) * Math.PI) / 2)
+    } else if (t < FLIP_PHASE + FLIP_TAIL) {
+      if (this.flipped !== this.flipTo) {
+        /* the invisible midpoint: swap faces and carry on in the same
+           direction, so the turn reads as one continuous movement and
+           neither face is ever mirrored */
+        this.flipped = this.flipTo
+        this.syncFaces()
+      }
+      this.flipX = Math.cos(((1 - EASE_OUT((t - FLIP_PHASE) / FLIP_TAIL)) * Math.PI) / 2)
+    } else {
+      if (this.flipped !== this.flipTo) {
+        this.flipped = this.flipTo
+        this.syncFaces()
+      }
+      this.flipX = 1
+      this.flipStart = -1
+      this.container.zIndex = 0
+      /* and hands it back, if the pointer is still there */
+      if (this.hovered) this.r.tilt?.claim(this.container)
+    }
+    this.applyTransform()
+  }
+
+  /* -- the tab ----------------------------------------------------------
+     27 x 40, tucked into the right edge at mid-height, sliding out of the
+     edge on hover over --dur-move. Built on the first hover of the card
+     rather than at mount, for the same reason the untiered hover rim is. */
+  private ensureTab(): void {
+    if (this.tab || !this.r.drawsBack()) return
+    /* `libraryHasCategories` answers optimistically, exactly as refract.js's
+       does, because a first flip drawing the dossier is the common case. If
+       the answer comes back no, the theme hands every card to its gallery
+       builder and this bundle draws no back at all -- so the tab and the face
+       both go, and the card is left as it was before the hover. Untested on
+       this instance, whose library does have category ratings. */
+    libraryHasCategories((yes) => {
+      if (yes || this.dead) return
+      this.setFlipped(false, false)
+      this.tab?.destroy()
+      this.tab = null
+      this.back?.destroy()
+      this.back = null
+      this.backTex?.destroy(true)
+      this.backTex = null
+      this.onTabGone()
+    })
+    const sp = new Sprite(this.r.flipTab(false))
+    sp.anchor.set(0.5)
+    sp.setSize(TAB_BOX_W, TAB_BOX_H)
+    sp.alpha = 0
+    sp.visible = false
+    /* `right: 0` against the card's padding box and `top: 50%` with a -50%
+       translate: the tab's right edge is the card's inner right edge and its
+       middle is the card's middle. */
+    sp.position.set(this.w - 1 - TAB_W / 2, this.h / 2)
+    this.container.addChild(sp)
+    this.tab = sp
+  }
+
+  /* THE BACK IS BUILT ON HOVER, NOT ON THE CLICK, and refract.js says why in
+     as many words: the images load asynchronously, so a back built at the
+     moment the turn starts lands half-painted, in the one moment the feature
+     is selling itself. Here it is worse than half-painted -- the bake is a
+     card-sized 2D canvas and the query lands in the middle of the turn, so
+     both stall the same rAF the turn is driven from. Measured with one
+     screenshot per delay on a cold card, the turn's silhouette went 0.875,
+     0.287, 0.759, 0.675, 0.694 of its resting width at 40, 100, 160, 220 and
+     300 ms: not a turn, a series of freezes. The tab takes 180 ms to slide
+     out and a human takes longer than that to aim at it, so hovering buys the
+     bake and the request a free head start at no cost to anyone who never
+     flips. */
+  private setTabShown(on: boolean): void {
+    if (on) {
+      this.ensureTab()
+      if (this.tab) this.ensureBack()
+    }
+    this.tabShown = on
+    if (this.tab && on) this.tab.visible = true
+  }
+
+  setTabHover(on: boolean): void {
+    if (this.tabHovered === on) return
+    this.tabHovered = on
+    if (this.tab) this.tab.texture = this.r.flipTab(on)
+  }
+
+  private tabTick(dt: number): void {
+    const tab = this.tab
+    if (!tab) return
+    const target = this.tabShown ? 1 : 0
+    if (this.tabT === target) {
+      if (!target && tab.visible) tab.visible = false
+      return
+    }
+    const step = dt / 0.18
+    this.tabT = target > this.tabT ? Math.min(1, this.tabT + step) : Math.max(0, this.tabT - step)
+    const e = EASE_OUT(this.tabT)
+    tab.alpha = e
+    tab.x = this.w - 1 - TAB_W / 2 + TAB_W * (1 - e)
   }
 
   /* Per-frame: twinkles, glow breathing, hover boost, bob. No heartbeat:
@@ -1106,6 +1531,12 @@ export class CardHandle {
      !important` in this layout, measured as animationName "none" on a live
      favourited card. */
   tick(tSec: number): void {
+    /* The turn and the tab first: both write the transform or a sprite the
+       rest of this function reads, and both are usually no-ops. */
+    const dt = this.lastTick < 0 ? 0 : Math.min(0.1, tSec - this.lastTick)
+    this.lastTick = tSec
+    this.flipTick(tSec)
+    this.tabTick(dt)
     if (this.ribbonLabel) this.ribbonLabel.tint = perfectTint(tSec + this.phase)
     if (this.particleLayer) {
       /* refractHeartTwinkle: opacity 0.45*peak to peak, scale 0.82 to 1.12,
@@ -1137,6 +1568,12 @@ export class CardHandle {
 
   destroy(): void {
     this.dead = true
+    /* The back is this card's own texture rather than a cache entry, so it
+       is freed with the card. The DATA behind it is cached by performer id
+       in `back.ts`, which is what makes a re-mount after virtualisation cost
+       one bake and no request. */
+    this.backTex?.destroy(true)
+    this.backTex = null
     /* A card can scroll out of the grid while the pointer is still on it, or
        while its reset is still running. The tilt holds the container, so it
        has to let go before the container is destroyed under it. */

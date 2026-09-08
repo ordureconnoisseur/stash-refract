@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 /* One IIFE bundle plus one stylesheet, both committed to dist/ because the
@@ -12,6 +13,24 @@ import { defineConfig } from 'vite'
    import of react ever creeps in, the build fails loudly instead of quietly
    shipping a second copy of React. */
 export default defineConfig({
+  /* The tilt and its glare live in `../grid/src/tilt.ts`, which is the
+     performer grid lane's tree and read-only to this one. Its own
+     `node_modules` is gitignored and does not follow a worktree, so an import
+     of `pixi.js` from a file over there resolves nowhere - and installing one
+     over there is worse than nothing, because the bundle then carries TWO
+     copies of pixi and every `instanceof` across them is false. Measured:
+     with a second copy present, `renderer.render({ target })` resolved the
+     render texture to a null render target and threw
+     `Cannot read properties of null (reading 'uid')` once per hovered frame,
+     out of the rAF callback, so the tilt never drew a pixel while its own
+     readout looked perfectly healthy. Point it at ours, the way pages-front
+     does: one pixi in the bundle, one copy of the code, nothing in the grid's
+     tree touched. */
+  resolve: {
+    alias: {
+      'pixi.js': fileURLToPath(new URL('./node_modules/pixi.js', import.meta.url)),
+    },
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: false,
