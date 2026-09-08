@@ -28,6 +28,7 @@ import {
   type BackHit,
 } from './back'
 import type { CardConfig } from './settings'
+import { createCardTilt, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 
 /* One WebGL canvas for every expensive visual.
@@ -189,6 +190,10 @@ export class GridRenderer {
   /* The flip tab, its two faces. Baked on the first hover that needs one. */
   private tabTex: Texture | null = null
   private tabHoverTex: Texture | null = null
+  /* The 3D tilt under the pointer and the glare that sweeps with it, shared
+     by the whole grid because only one card is ever hovered. Built with the
+     application, because it needs the renderer and the canvas element. */
+  tilt: CardTilt | null = null
   private selectFrame!: Texture
   private checkOff!: Texture
   private checkOn!: Texture
@@ -259,6 +264,29 @@ export class GridRenderer {
       return
     }
     this.bakeAll()
+    this.tilt = createCardTilt({
+      renderer: this.app.renderer,
+      canvas: this.app.canvas as HTMLCanvasElement,
+      world: this.world,
+      cardW,
+      cardH,
+      pad: GLOW_PAD,
+      radius: RADIUS,
+      lite: cfg.lite,
+      reducedMotion: cfg.reducedMotion,
+    })
+    /* The drawn card's four corners and its glare, so a run can compare them
+       against the theme's own `matrix3d` and `.stash-tilt-glare` at the same
+       pointer position. Nothing in the grid reads it. */
+    try {
+      const w = window as unknown as Record<string, unknown>
+      w.__refractGridTilt = (): unknown => ({
+        stats: this.tilt?.stats() ?? null,
+        card: this.tilt?.readout() ?? null,
+      })
+    } catch {
+      /* a page that will not take a global is not a reason to fail */
+    }
   }
 
   /* How many tier glow textures exist. Zero in lite mode, zero with the
@@ -296,6 +324,7 @@ export class GridRenderer {
     this.tabTex = null
     this.tabHoverTex = null
     this.bakeAll()
+    this.tilt?.resize(cardW, cardH)
   }
 
   /* The canvas surface is grown sideways so a halo reaching past the row's
@@ -385,6 +414,11 @@ export class GridRenderer {
      frame rather than per scroll event. */
   pump(): void {
     if (this.destroyed) return
+    /* The tilt is the one thing here that draws rather than queues, and it
+       draws exactly one card. Its own first line returns when no card is
+       hovered, so a resting grid pays a function call for it and nothing
+       more. */
+    this.tilt?.frame(performance.now())
 
     while (this.inflight < FETCH_MAX && this.fetchQ.length) {
       const src = this.fetchQ.shift()!
@@ -730,6 +764,8 @@ export class GridRenderer {
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true
+    this.tilt?.destroy()
+    this.tilt = null
     this.dropCaches()
     this.dropStatics()
     try {
@@ -1153,6 +1189,15 @@ export class CardHandle {
       if (this.hoverGlow) this.hoverGlow.visible = on
     }
     this.setTabShown(on)
+    /* THE TILT. `initCardTilts` binds `cardTiltBind` to `.grid-card`, which
+       is the class Stash puts on this very card, so the theme's own card
+       leans into the pointer and sweeps a glare across itself and the drawn
+       one did neither. The module owns the hover scale while it holds the
+       card, which is why `applyTransform` hands it the resting centre
+       instead of writing one. It refuses the claim in lite mode and under
+       reduced motion, exactly where the theme binds no tilt at all. */
+    if (on) this.r.tilt?.claim(this.container)
+    else this.r.tilt?.release(this.container)
     this.applyTransform()
   }
 
@@ -1167,9 +1212,30 @@ export class CardHandle {
      `container.scale` every frame in `tick`, so a scale set in `setHover`
      would be overwritten on the next one. NOT gated on reduced motion: the
      CSS is not either, and this is a state change rather than an
-     animation. The 3D tilt is NOT ported; see the build log. */
+     animation.
+
+     WHILE THE TILT HOLDS THIS CARD IT OWNS THE SCALE. Its projection is the
+     whole CSS transform, `scale3d(1.04)` included, and the perspective
+     divide happens after that scale rather than before, so applying 1.04
+     here as well would be neither doubled nor right. The card's resting
+     centre and the floating tiers' bob go through instead. */
   private applyTransform(dy = 0, floatScale = 1): void {
-    const s = floatScale * (this.hovered ? HOVER_SCALE : 1)
+    const tilt = this.r.tilt
+    if (tilt && tilt.holds(this.container)) {
+      tilt.setBase(this.container, this.cx, this.cy + dy, floatScale)
+      return
+    }
+    /* LITE MODE DOES NOT LIFT. `15_lite.css` sets
+       `body.refract-lite .grid-card:hover { transform: none !important }` on
+       the card, the scene card and the performer card alike, which is the
+       whole point of the mode: it strips the compositor work a hover costs.
+       The tilt already refuses to bind in lite (`CardTilt.enabled`), so the
+       branch above never runs there, and this one carried the 1.04 anyway.
+       The hit layer's own copy of this decision is in `hoverTargets`, and
+       both read `cfg.lite` so the drawn card and its targets cannot
+       disagree. */
+    const lift = this.hovered && !this.r.cfg.lite ? HOVER_SCALE : 1
+    const s = floatScale * lift
     this.container.position.set(this.cx, this.cy + dy)
     /* The turn's foreshortening rides on top of the lift rather than
        replacing it, exactly as the DOM composes `scale3d` with the flip's
@@ -1348,6 +1414,13 @@ export class CardHandle {
          edge of its neighbour must not pass under it. */
       this.container.zIndex = 200
       this.r.world.sortableChildren = true
+      /* THE TURN TAKES THE TRANSFORM BACK FROM THE TILT, which is what the
+         theme does too: `refractDoPerformerFlip` writes an inline
+         `transform`, and an inline transform overrides the hover rule the
+         tilt is expressed through. Without this the tilt still holds the
+         container while the card is turning, `applyTransform` hands it a
+         base and returns, and the foreshortening never reaches the card. */
+      this.r.tilt?.release(this.container)
     }
     const t = tSec - this.flipStart
     if (t < FLIP_PHASE) {
@@ -1369,6 +1442,8 @@ export class CardHandle {
       this.flipX = 1
       this.flipStart = -1
       this.container.zIndex = 0
+      /* and hands it back, if the pointer is still there */
+      if (this.hovered) this.r.tilt?.claim(this.container)
     }
     this.applyTransform()
   }
@@ -1499,6 +1574,10 @@ export class CardHandle {
        one bake and no request. */
     this.backTex?.destroy(true)
     this.backTex = null
+    /* A card can scroll out of the grid while the pointer is still on it, or
+       while its reset is still running. The tilt holds the container, so it
+       has to let go before the container is destroyed under it. */
+    this.r.tilt?.forget(this.container)
     if (this.thumbAcquired) this.r.releaseThumb(this.p.image_path ?? '')
     else if (this.p.image_path) this.r.cancelThumb(this.p.image_path, this)
     if (this.plateAcquired) this.r.releasePlate(this.plateKey())

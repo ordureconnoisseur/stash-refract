@@ -1,6 +1,7 @@
 import type { FC, ReactElement } from 'react'
-import { pluginApi, react, setFavorite, type MutateFn } from './pluginApi'
+import { pluginApi, react, setFavorite, type ExtraCriteria, type MutateFn } from './pluginApi'
 import { GridController } from './grid'
+import { CardChipHosts, type ChipHostView } from './hosts'
 import type { CardSubject } from './renderer'
 
 /* The React half: one div, three effects, no rendering.
@@ -19,12 +20,28 @@ export interface GridProps {
   selectedIds: Set<string>
   zoomIndex: number
   onSelectChange?: (id: string, selected: boolean, shiftKey: boolean) => void
+  /** What Stash handed the card grid when it rendered it inside another
+      entity's page. It belongs in every count link's URL. */
+  extraCriteria?: ExtraCriteria
 }
 
 export const PerformerGrid: FC<GridProps> = (props) => {
   const R = react()
   const rootRef = R.useRef<HTMLDivElement | null>(null)
   const ctrlRef = R.useRef<GridController | null>(null)
+
+  /* THE ONE PLACE THIS COMPONENT RENDERS ANYTHING.
+
+     Stash's own hover pieces are React components, so they have to be in a
+     React tree, and they have to be in THIS one: `HoverPopover`, `TagLink`
+     and the count tooltip all read Stash's configuration, intl and router
+     contexts, which are above this fiber and nowhere else. They are portalled
+     out of here into the chip elements the controller made, so the DOM stays
+     one transparent rect per chip and the components stay under the providers
+     they need. The list changes only when a card mounts, unmounts or gets its
+     plate; the controller says so and never per frame. */
+  const [chips, setChips] = R.useState<ChipHostView[]>([])
+  const liveRef = R.useRef(true)
 
   /* The current props, read by the controller's own event handlers without
      re-creating them. A handler that closed over the props would go stale
@@ -72,6 +89,14 @@ export const PerformerGrid: FC<GridProps> = (props) => {
         const t = toastRef.current
         if (t) t(message)
       },
+      chipsChanged: (next) => {
+        /* The controller's last act is to publish an empty list so React
+           drops its portals before the elements go, and that happens inside
+           this effect's own cleanup. A state write after the fiber is gone is
+           a write into nothing. */
+        if (liveRef.current) setChips(next)
+      },
+      extraCriteria: () => propsRef.current.extraCriteria,
     })
     ctrlRef.current = ctrl
     void ctrl.start(
@@ -101,6 +126,7 @@ export const PerformerGrid: FC<GridProps> = (props) => {
     }
 
     return () => {
+      liveRef.current = false
       window.clearInterval(look)
       ro?.disconnect()
       ctrl.stop()
@@ -120,14 +146,21 @@ export const PerformerGrid: FC<GridProps> = (props) => {
     ctrlRef.current?.setZoom(props.zoomIndex)
   }, [props.zoomIndex])
 
-  return R.createElement('div', {
-    /* Stash's own grid container classes, kept so that the width, the
-       negative gutter and Refract's mobile grid rule all still apply: the
-       layout maths reads them back off this element rather than restating
-       them. `refract-grid-root` only adds position and containment. */
-    className: 'row justify-content-center refract-grid-root',
-    ref: rootRef,
-  }) as ReactElement
+  return R.createElement(
+    'div',
+    {
+      /* Stash's own grid container classes, kept so that the width, the
+         negative gutter and Refract's mobile grid rule all still apply: the
+         layout maths reads them back off this element rather than restating
+         them. `refract-grid-root` only adds position and containment. */
+      className: 'row justify-content-center refract-grid-root',
+      ref: rootRef,
+    },
+    /* Renders nothing here: every chip is portalled into an element the
+       controller owns, so this div still has no in-flow children and the
+       row's computed display, gap and padding stay the authentic ones. */
+    R.createElement(CardChipHosts, { chips }),
+  ) as ReactElement
 }
 
 /* react-router 5, published by Stash as PluginApi.libraries.ReactRouterDOM.

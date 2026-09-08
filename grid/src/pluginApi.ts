@@ -22,13 +22,31 @@ interface RouterHistory {
    than rebuilding a query string is P4 in one line: the criterion encoding,
    the reserved-character escaping and the default sort all belong to Stash,
    they have changed between releases, and a card that links somewhere Stash
-   would not is worse than a card that does not link at all. */
+   would not is worse than a card that does not link at all.
+
+   THE SECOND AND THIRD ARGUMENTS ARE NOT OPTIONAL DECORATION. Stash's own
+   `PerformerCard.Popovers` calls
+   `makePerformerScenesUrl(performer, extraCriteria?.performer, extraCriteria?.scenes)`,
+   and `extraCriteria` is on the props of every card grid Stash renders inside
+   another entity's page: on `/tags/52/performers` the DOM card's Scenes link
+   carries the tag as a second criterion and the canvas card's did not, so the
+   same chip on the same performer went to two different lists. */
 export interface NavUtilsShape {
-  makePerformerScenesUrl?: (p: unknown) => string
-  makePerformerImagesUrl?: (p: unknown) => string
-  makePerformerGalleriesUrl?: (p: unknown) => string
-  makePerformerGroupsUrl?: (p: unknown) => string
+  makePerformerScenesUrl?: (p: unknown, from?: unknown, extra?: unknown) => string
+  makePerformerImagesUrl?: (p: unknown, from?: unknown, extra?: unknown) => string
+  makePerformerGalleriesUrl?: (p: unknown, from?: unknown, extra?: unknown) => string
+  makePerformerGroupsUrl?: (p: unknown, from?: unknown, extra?: unknown) => string
   makePerformersCountryUrl?: (p: unknown) => string
+}
+
+/* What Stash's own card grid is handed when it is rendered inside another
+   entity's page, and passes straight through to its cards' count links. */
+export interface ExtraCriteria {
+  scenes?: unknown
+  images?: unknown
+  galleries?: unknown
+  groups?: unknown
+  performer?: unknown
 }
 
 /* Stash's own generated mutation hook, in the shape its own card calls it:
@@ -39,13 +57,30 @@ export type MutateFn = (opts: { variables: { input: Record<string, unknown> } })
 
 export interface PluginApiShape {
   React?: React
-  ReactDOM?: unknown
+  /* `createPortal` is the whole reason this is named rather than `unknown`:
+     Stash's own popover pieces are rendered THROUGH it into elements the
+     controller made, so they stay inside Stash's React tree (its intl,
+     configuration and router providers are all above us) while living in the
+     hit layer's coordinates. */
+  ReactDOM?: { createPortal?: (node: unknown, into: Element) => unknown }
   patch?: PatchApi
+  /* Every component Stash registers with `PatchComponent`, by name. On
+     v0.31.1 this holds `HoverPopover` and `TagLink`, which is what makes the
+     tag chip's hover list Stash's own rather than a copy of it, and does NOT
+     hold `PopoverCountButton`, `CountButton` or `FavoriteIcon`, none of which
+     are patch points. It fills as Stash's lazy chunks load, so a capability
+     check reads it when it needs it rather than once at registration. */
+  components?: Record<string, unknown>
   libraries?: {
     ReactRouterDOM?: {
       useHistory?: () => RouterHistory
       Link?: unknown
     }
+    /* Stash publishes the whole of react-bootstrap and react-intl. The count
+       chips need `OverlayTrigger` and `Tooltip` for the tooltip Stash's own
+       `PopoverCountButton` shows, and `useIntl` for the string it puts in it. */
+    Bootstrap?: { OverlayTrigger?: unknown; Tooltip?: unknown }
+    Intl?: { useIntl?: () => unknown }
   }
   utils?: {
     NavUtils?: NavUtilsShape

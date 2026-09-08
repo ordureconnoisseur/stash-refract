@@ -102,6 +102,10 @@
   border-radius: 50%;
 }
 
+/* An anchor where the pill goes somewhere and a button where it only opens a
+   list, so the reset has to cover both: a bare `<button>` arrives with the
+   platform's own appearance, font and alignment, none of which a transparent
+   rect over a drawn pill wants. */
 .refract-grid-sub {
   position: absolute;
   display: block;
@@ -111,10 +115,69 @@
   background: transparent;
   color: transparent;
   font-size: 0;
+  line-height: 0;
+  text-align: left;
   text-decoration: none;
   cursor: pointer;
   pointer-events: auto;
   border-radius: 10px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* ── the DOM host layer ──────────────────────────────────
+   One element per visible card, carrying the DOM performer card's class
+   anatomy so a plugin that decorates a performer card finds one and puts its
+   element in it. What the host and its own children look like is neutralised
+   from `hosts.ts` with INLINE `!important` declarations, not from here: the
+   host is called a performer card, so every chin rule the theme and Stash own
+   lands on it, and one of the winning ones was inside an `@media` block, which
+   no specificity count made by reading the source can see. An inline
+   declaration with priority is the one thing a stylesheet cannot outrank, and
+   they are our elements.
+
+   What is left here is the layer itself, and the one argument that has to be
+   won on someone ELSE's element. */
+.refract-grid-hosts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* A plugin's own element inside the host keeps every pixel the theme gives it
+   and takes NO events. On the DOM card Ascension's badge sits inside the
+   country link, so a click on it filters by country; here that link is the
+   transparent anchor in the hit layer directly underneath, and a badge that
+   swallowed the click would take the country filter away from the one part of
+   the row a pointer naturally lands on. The theme's own rule sets
+   `pointer-events: auto !important` at three classes, so this is four plus a
+   type, which is what it takes to win. Their element is not touched: this is a
+   rule, not a write. */
+body.stash-liquid-glass
+  .refract-grid-card-host.refract-grid-card-host.refract-grid-card-host
+  .hon-battle-rank-badge,
+body.stash-liquid-glass
+  .refract-grid-card-host.refract-grid-card-host.refract-grid-card-host
+  .refract-ascension-badge {
+  pointer-events: none !important;
+}
+
+/* ── Stash's own hover pieces over a drawn pill ────────────────────────
+   The chip's own hit element is the anchor or the button in the hit layer;
+   these two fill it, so the whole pill is the trigger, and paint nothing,
+   because the pill itself is on the canvas. */
+.refract-grid-chip-trigger,
+.refract-grid-chip-face {
+  position: absolute;
+  inset: 0;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: transparent;
+  font-size: 0;
+  pointer-events: auto;
 }
 
 /* Phase-0 mount marker. Kept in the shipped stylesheet on purpose: it is the
