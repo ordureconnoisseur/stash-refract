@@ -267,15 +267,37 @@ export class GridRenderer {
 
      `pad` is HOVER_PAD, not FRAME_PAD: the hover's two accent shadows reach
      108px past the card, and the tilt projects the PADDED box so the halo
-     leans with the card the way a transformed `box-shadow` does. */
+     leans with the card the way a transformed `box-shadow` does.
+
+     AND THE NEW SIZE MEANS A NEW TILT, not `tilt.resize`. The module's
+     `resize` drops the mesh and the render texture and then lets the next
+     `claim` rebuild them, and rebuilding ADDS a second glare sprite and a
+     second clip mask to the same layer rather than replacing the first.
+     Pixi hides a mask by clearing `includeInBuild` on it, and assigning the
+     new mask puts that flag back on the old one, so the discarded clip - a
+     card-sized white rounded rectangle - starts drawing itself. What that
+     looks like is a SOLID WHITE CARD under the pointer: measured on
+     `/studios` at 390, hovering a card in row 0 and then one in row 1,
+     **88.3 mean absolute difference** in grey against the same card hovered
+     on its own, against 3.7 for the same card without the crossing.
+
+     That matters here far more than it does on the performer grid, where a
+     resize follows a zoom change and nothing is hovered. On these five
+     surfaces row heights genuinely differ - `/studios` at 390 has six
+     distinct ones over its first twelve rows - so every pointer move from a
+     row to a taller one is a resize. Building a fresh tilt costs one 1 x 256
+     ramp and one card-sized render texture and has no such state to carry;
+     `destroy` clears the mask before it destroys the layer, so nothing is
+     left drawing.
+
+     FOR THE OVERSEER: `resize` in `grid/src/tilt.ts` should destroy the
+     glare layer's children, or `build` should reuse them. The performer grid
+     will show the same white card after a zoom change followed by a hover. */
   syncTilt(box: CardBox): void {
     const key = box.cardW.toFixed(2) + 'x' + box.cardH.toFixed(2)
     if (key === this.tiltBox) return
     this.tiltBox = key
-    if (this.tilt) {
-      this.tilt.resize(box.cardW, box.cardH)
-      return
-    }
+    this.tilt?.destroy()
     this.tilt = createCardTilt({
       renderer: this.app.renderer,
       canvas: this.app.canvas as HTMLCanvasElement,
