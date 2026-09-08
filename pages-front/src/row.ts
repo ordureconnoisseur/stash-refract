@@ -1,6 +1,17 @@
 import { cardHeightFor } from '../../grid/src/layout'
+import {
+  badgeRowFor,
+  CardHost,
+  HOST_BORDER,
+  neutraliseTarget,
+  openOnFocus,
+  placeCardHost,
+  resetCaptionRowH,
+  SceneCardHost,
+  type CardHostSpec,
+} from './card-hosts'
 import { RowRenderer, type PerformerCardHandle, type SceneCardHandle } from './renderer'
-import { avatarRects, sceneCardHeight } from './scene-plate'
+import { avatarRects, countRects, sceneCardHeight } from './scene-plate'
 import { FAV_BUTTON_RIGHT, FAV_BUTTON_SIZE, FAV_BUTTON_TOP } from '../../grid/src/plate'
 import { setFavorite } from './pluginApi'
 import { preview } from './preview'
@@ -73,8 +84,18 @@ export interface RowCallbacks {
 
 interface LiveCard {
   handle: SceneCardHandle | PerformerCardHandle
+  /* One host per card, carrying the DOM card's class anatomy so a plugin that
+     decorates a card by class finds one. Every rect below lives INSIDE it, in
+     the card's own coordinates, which is what makes `.scene-card:hover` true
+     while the pointer is on any of them. */
+  host: SceneCardHost | CardHost
   hit: HTMLAnchorElement
   extras: HTMLElement[]
+  /* The scene card's tag pill, which is a target and a popover rather than a
+     link to another entity, so it is held by name: the rest of `extras` is
+     walked by index and a slot that may or may not exist is how that walk
+     goes wrong. */
+  tag: HTMLAnchorElement | null
   slot: number
 }
 
@@ -260,6 +281,10 @@ export class RowController {
 
   relayout(): void {
     if (!this.ready) return
+    /* The caption's row is resolved from a token and the root size moves with
+       the browser's zoom, so the cached answer is thrown away whenever the
+       layout is asked again. */
+    resetCaptionRowH()
     const beforeW = this.cardW
     const beforeH = this.cardH
     this.measure()
@@ -626,13 +651,36 @@ export class RowController {
     hit.addEventListener('click', (e) => this.onCardClick(e, item.href))
 
     const extras: HTMLElement[] = []
+    let tagEl: HTMLAnchorElement | null = null
     let handle: SceneCardHandle | PerformerCardHandle
+    let host: SceneCardHost | CardHost
 
     if (isScene(item)) {
       const sc = this.renderer.createScene(item, x)
       handle = sc
+      host = new SceneCardHost()
+      /* A POINTER THAT IS ON A CARD IS ON THE CARD.
+
+         Hover used to be bound to the hit rect alone, and every control on a
+         card is a SIBLING of the hit rather than a child of it, so arriving
+         on one fired `pointerleave` on the hit and turned the card's hover
+         off; `keepHover` put it back for each control the row knows about,
+         one pair of handlers at a time. Bound on the HOST it is the union of
+         the card's parts, computed by the browser: `pointerenter` fires once
+         when the pointer arrives anywhere in the subtree and `pointerleave`
+         only when it leaves it entirely. That also covers a control a third
+         party appended after the fact, which an explicit list cannot, and it
+         is what keeps the Advanced Rating heart visible while the pointer is
+         travelling towards it. Boundary events are dispatched along the
+         hit-test target's ancestor chain, so a host that takes no events of
+         its own would still get these. */
+      host.body.addEventListener('pointerenter', () => sc.setHover(true))
+      host.body.addEventListener('pointerleave', () => {
+        sc.setHover(false)
+        preview.leave(sc)
+        hit.style.cursor = ''
+      })
       hit.addEventListener('pointerenter', (e) => {
-        sc.setHover(true)
         /* THE PREVIEW STARTS HERE AND NOWHERE ELSE. Stash mounts a <video>
            per card and plays it on intersection, so a home page of 75 scene
            cards decodes 75 streams at rest; this page owns ONE element for
@@ -648,11 +696,6 @@ export class RowController {
            the index it named was computed against the 81-sprite default. The
            enter carries the same `offsetX` and `offsetY` a move does. */
         this.onCardMove(e, sc, hit)
-      })
-      hit.addEventListener('pointerleave', () => {
-        sc.setHover(false)
-        preview.leave(sc)
-        hit.style.cursor = ''
       })
       /* THE SCRUBBER IS READ OFF THE HIT RECT, not off a strip of its own.
          Stash's `.hover-scrubber` is a 20px box at the bottom of the card and
@@ -671,26 +714,12 @@ export class RowController {
          cold page at the same pixel, the stored index gave t=615.148 where
          the theme's card gave t=768.935. */
       hit.addEventListener('mousedown', (e) => this.onCardMove(e, sc, hit))
-      /* THE CARD STAYS HOVERED WHILE THE POINTER IS ON A SUB-LINK. Every
-         sub-link is a SIBLING of the hit rect rather than a child of it (a
-         link inside a link is not a thing HTML has), so the pointer entering
-         one leaves the hit and the card's rim went cold at the exact moment
-         the pointer arrived at the thing it was being moved towards.
-         Measured: a real pointer on the studio logo changed ZERO of the
-         card's 61,440 pixels, where the theme's own card changes 2,677 of
-         them, 1,048 in the rim ring, because Stash's studio overlay sits
-         inside `.scene-card-link` and hovering it is hovering the card.
-         The two boundary events arrive in one batch, leave before enter, so
-         the rim never goes cold between them. */
+      /* The sub-link's OWN hover state. The card's is the host's now, so this
+         no longer has to put back a hover the hit rect had just dropped: the
+         pointer never leaves the host on the way to a control inside it. */
       const keepHover = (el: HTMLElement, sub: (on: boolean) => void): void => {
-        el.addEventListener('pointerenter', () => {
-          sc.setHover(true)
-          sub(true)
-        })
-        el.addEventListener('pointerleave', () => {
-          sc.setHover(false)
-          sub(false)
-        })
+        el.addEventListener('pointerenter', () => sub(true))
+        el.addEventListener('pointerleave', () => sub(false))
       }
       /* The studio and the performers are their own links on the DOM card, so
          they are their own links here. P6: reachable beats visible, and
@@ -721,23 +750,109 @@ export class RowController {
           /* The path, not `a.href`; see the studio link above. */
           const to = '/performers/' + p.id
           const a = document.createElement('a')
-          a.className = 'refract-front-sub refract-front-face'
+          /* THE THEME'S OWN PERFORMER POPUP, not a copy of it.
+             `initPerformerNameTooltip` in refract.js is a DELEGATED listener
+             on `document.body` that opens on
+             `.stash-performer-link[data-performer-name]` and reads the id out
+             of the link's own href, so an avatar link here carrying the class
+             and the attribute gets the theme's own portal: the performer's
+             picture and name in card mode, the plain name otherwise, in the
+             theme's styling, positioned by the theme against this link's own
+             box. Nothing about it is reimplemented and nothing about it can
+             drift from the DOM card's, because it IS the DOM card's. */
+          a.className = 'refract-front-sub refract-front-face stash-performer-link'
+          neutraliseTarget(a, '50%')
+          a.dataset.performerName = p.name
           a.draggable = false
           a.href = to
           a.title = p.name
           a.setAttribute('aria-label', p.name)
           a.addEventListener('click', (e) => this.onCardClick(e, to))
           keepHover(a, (on) => sc.setFaceHover(i, on))
+          openOnFocus(a)
           extras.push(a)
         }
+      }
+      /* THE TAG POPOVER, the same way and for the same reason.
+         `initTagCountPopover` is a delegated listener on `.stash-tag-count`
+         which clones the chips out of the inline `.stash-tag-popup` it finds
+         inside the badge into a body-level portal. The inline list is
+         `display: none` in the theme's own stylesheet and is purely a data
+         source, so this element paints nothing at all: the pill itself is on
+         the canvas.
+
+         The href is the DOM badge's own, `/scenes/<id>` without the queue,
+         and the click goes through the router the way every other target on
+         this row does. The accessible name is not the DOM's, which is the
+         bare count; a count alone is not a name a screen reader can use. */
+      const tagCount = item.tags?.length ?? 0
+      const tagBox = this.cfg.hideSceneTagCount
+        ? null
+        : (countRects(item, this.cfg, this.cardW, this.cardH).find((r) => r.kind === 'tag') ??
+          null)
+      if (tagBox && tagCount > 0) {
+        const to = '/scenes/' + item.id
+        const a = document.createElement('a')
+        a.className = 'refract-front-sub refract-front-tags stash-tag-count'
+        a.draggable = false
+        a.href = to
+        a.setAttribute('aria-label', tagCount + (tagCount === 1 ? ' tag' : ' tags'))
+        /* Everything `.stash-tag-count` would paint, taken off inline and
+           with `important`, because the canvas has already drawn the pill and
+           the theme's own rule is what would otherwise draw a second one on
+           top of it. `position` is in the set for the reason the host's is. */
+        neutraliseTarget(a, '999px')
+        a.addEventListener('click', (e) => this.onCardClick(e, to))
+        keepHover(a, () => {})
+        openOnFocus(a)
+        const pop = document.createElement('div')
+        pop.className = 'stash-tag-popup'
+        for (const t of item.tags ?? []) {
+          const chip = document.createElement('a')
+          chip.className = 'stash-tag-popup-chip'
+          chip.href = '/tags/' + t.id
+          chip.textContent = (t as { name?: string | null }).name ?? ''
+          pop.appendChild(chip)
+        }
+        a.appendChild(pop)
+        tagEl = a
+        extras.push(a)
       }
     } else {
       const p = item as PerformerSubject
       const fav = this.favourite(p)
       const pc = this.renderer.createPerformer(p, x, fav, false)
       handle = pc
-      hit.addEventListener('pointerenter', () => pc.setHover(true))
-      hit.addEventListener('pointerleave', () => pc.setHover(false))
+      /* `grid/src/hosts.ts`'s host, unchanged: the DOM performer card's class
+         anatomy, the empty `.rating-banner` Ascension replaces, and the chin
+         row its badge is parked in. Built with the CARD rather than with the
+         plate, because Ascension's own observer answers a node the moment it
+         is appended and its rank cache takes seconds to build on a cold page;
+         the row it stands on is provisional until the plate says where the
+         caption was drawn, and `onPlate` below moves it once.
+
+         `ratingBanner` is Stash's own condition, not ours:
+         `PerformerCard.Overlays` renders a banner only when `rating100` is
+         truthy and Ascension gives up without one, so on the theme's card an
+         unrated performer never carries a badge. Given a banner
+         unconditionally the plugin answers for them too, out of its
+         one-past-the-end branch, which refract.js already names a non-rank. */
+      const spec = (): CardHostSpec => ({
+        id: p.id,
+        route: '/performers/',
+        card: { x: 0, y: 0, w: this.cardW, h: this.cardH },
+        ratingBanner: !!p.rating100,
+        badgeRow: badgeRowFor(pc.plateHits(), this.cardW, this.cardH),
+      })
+      const ph = new CardHost(spec())
+      host = ph
+      pc.onPlate = () => ph.place(spec())
+      /* The union of the card's parts, for the reason the scene branch gives
+         at length. Boundary events reach a host that takes no events of its
+         own, which this one does not: it is a stage for someone else's
+         element and the hit rect below owns every tap on the card. */
+      ph.el.addEventListener('pointerenter', () => pc.setHover(true))
+      ph.el.addEventListener('pointerleave', () => pc.setHover(false))
 
       /* A SIBLING of the hit rect, not a child: a button inside an anchor is
          invalid HTML and gives assistive technology two interactive elements
@@ -749,17 +864,9 @@ export class RowController {
         on ? 'Remove ' + p.name + ' from favourites' : 'Add ' + p.name + ' to favourites'
       btn.setAttribute('aria-label', label(fav))
       btn.setAttribute('aria-pressed', fav ? 'true' : 'false')
-      /* The same rule as the scene card's sub-links above: the favourite
-         button is a sibling of the hit rect, so without this the card's rim
-         went cold whenever the pointer reached the heart. */
-      btn.addEventListener('pointerenter', () => {
-        pc.setHover(true)
-        pc.setHeartHover(true)
-      })
-      btn.addEventListener('pointerleave', () => {
-        pc.setHover(false)
-        pc.setHeartHover(false)
-      })
+      /* The heart's own hover state. The card's is the host's. */
+      btn.addEventListener('pointerenter', () => pc.setHeartHover(true))
+      btn.addEventListener('pointerleave', () => pc.setHeartHover(false))
       btn.addEventListener('click', (e) => {
         e.preventDefault()
         e.stopPropagation()
@@ -785,11 +892,17 @@ export class RowController {
        backwards the moment you scroll it: card 9 would tab before card 4
        because it mounted later. `insertBefore` against the next higher slot
        already on the strip keeps reading order right and never moves a node
-       that already exists, which is what would blur a focused card. */
-    const after = this.firstHitAfter(slot)
-    this.hits.insertBefore(hit, after)
-    for (const el of extras) this.hits.insertBefore(el, after)
-    const lc: LiveCard = { handle, hit, extras, slot }
+       that already exists, which is what would blur a focused card.
+
+       ONE node per card now, not one per rect: the card's own rects are the
+       host's children, in the card's own coordinates. That is what makes the
+       card an ancestor of whatever the pointer lands on, and it also means a
+       slide moves one transform per card instead of one per rect. */
+    const into = host instanceof SceneCardHost ? host.body : host.el
+    into.appendChild(hit)
+    for (const el of extras) into.appendChild(el)
+    this.hits.insertBefore(host.el, this.firstHostAfter(slot))
+    const lc: LiveCard = { handle, host, hit, extras, tag: tagEl, slot }
     this.sizeHits(lc, slot)
     this.placeHits(lc, slot)
     return lc
@@ -805,15 +918,15 @@ export class RowController {
     if (hit.style.cursor !== want) hit.style.cursor = want
   }
 
-  /* The hit rect of the lowest live slot above this one, or null for the end
-     of the strip. */
-  private firstHitAfter(slot: number): HTMLElement | null {
+  /* The host of the lowest live slot above this one, or null for the end of
+     the strip. */
+  private firstHostAfter(slot: number): HTMLElement | null {
     let bestSlot = Number.POSITIVE_INFINITY
     let best: HTMLElement | null = null
     for (const [s, lc] of this.live) {
       if (s > slot && s < bestSlot) {
         bestSlot = s
-        best = lc.hit
+        best = lc.host.el
       }
     }
     return best
@@ -844,14 +957,27 @@ export class RowController {
     return href + (href.indexOf('?') >= 0 ? '&' : '?') + 't=' + start
   }
 
-  /* Sizing is done ONCE, at mount and on relayout. Only the transform moves
-     per frame, because a transform is a compositor property and a width is a
-     layout one: writing eight widths a frame would put back exactly the kind
-     of per-frame layout this page exists to remove. */
+  /* Sizing AND PLACING inside the card is done ONCE, at mount and on
+     relayout. Every rect is in the card's own coordinates and the card is
+     carried by the host's transform, so nothing in here moves with the strip:
+     a slide writes one compositor property per card and no layout property at
+     all. Before the host, this wrote a transform per rect per frame, up to
+     eight per card, all of them the same value plus the row's offset. */
   private sizeHits(lc: LiveCard, slot: number): void {
-    lc.hit.style.width = this.cardW + 'px'
-    lc.hit.style.height = this.cardH + 'px'
+    /* The host is the card's own box, and every rect below is placed inside
+       it in the card's own coordinates. */
     const item = this.items[mod(slot, this.items.length)]
+    /* THE SCENE HOST'S CHILDREN ARE INSET BY ITS OWN BORDER, and paying that
+       back here is what keeps every rect over the pixels the plate drew it
+       at. The performer host has no border, so the shift is zero there. */
+    const b = lc.host instanceof SceneCardHost ? HOST_BORDER : 0
+    const put = (el: HTMLElement, lx: number, ly: number, w: number, h: number): void => {
+      el.style.width = w + 'px'
+      el.style.height = h + 'px'
+      el.style.transform = 'translate3d(' + (lx - b) + 'px,' + (ly - b) + 'px,0)'
+    }
+    if (lc.host instanceof SceneCardHost) lc.host.size(this.cardW, this.cardH)
+    put(lc.hit, 0, 0, this.cardW, this.cardH)
     let i = 0
     if (isScene(item)) {
       if (!this.cfg.hideSceneStudio && item.studio) {
@@ -859,17 +985,22 @@ export class RowController {
         /* The DOM logo is capped at 40% of the card and 0.7rem in; the hit box
            is that corner rather than the picture, which is what the DOM anchor
            covers too. */
-        a.style.width = (this.cardW - 2) * STUDIO_HIT_W + 'px'
-        a.style.height = STUDIO_HIT_H + 'px'
+        const w = (this.cardW - 2) * STUDIO_HIT_W
+        put(a, this.cardW - STUDIO_INSET - w, STUDIO_INSET, w, STUDIO_HIT_H)
       }
       if (!this.cfg.hideScenePerformers && item.performers?.length) {
         const rects = avatarRects(this.cardW, this.cardH, item.performers.length)
         for (let k = 0; k < rects.length; k++) {
           const a = lc.extras[i++]
-          if (!a) break
-          a.style.width = rects[k].size + 'px'
-          a.style.height = rects[k].size + 'px'
+          if (!a || a === lc.tag) break
+          put(a, rects[k].x, rects[k].y, rects[k].size, rects[k].size)
         }
+      }
+      if (lc.tag) {
+        /* The pill's own drawn box, from the same arithmetic the plate baked
+           it with, so the popover opens from the pixels the user aimed at. */
+        const box = countRects(item, this.cfg, this.cardW, this.cardH).find((r) => r.kind === 'tag')
+        if (box) put(lc.tag, box.x, box.y, box.w, box.h)
       }
     } else {
       const btn = lc.extras[i++]
@@ -879,8 +1010,13 @@ export class RowController {
            top 11.50 down, measured on the live card; the heart glyph inside
            it is 48.39 and sits 6.59 further right and 1.00 lower. Sizing the
            hit rect from the glyph put the control 6.6px off the DOM's. */
-        btn.style.width = FAV_BUTTON_SIZE + 'px'
-        btn.style.height = FAV_BUTTON_SIZE + 'px'
+        put(
+          btn,
+          this.cardW - FAV_BUTTON_RIGHT - FAV_BUTTON_SIZE,
+          FAV_BUTTON_TOP,
+          FAV_BUTTON_SIZE,
+          FAV_BUTTON_SIZE,
+        )
       }
     }
   }
@@ -888,7 +1024,13 @@ export class RowController {
   private placeHits(lc: LiveCard, slot: number): void {
     const x = slot * this.pitch + CARD_MARGIN - this.offset
     const y = STRIP_PAD + CARD_MARGIN
-    lc.hit.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
+    /* ONE transform per card per frame. The rects inside the host are placed
+       in the card's own coordinates and never move again, so a slide writes
+       one compositor property per card instead of one per rect, and a rest
+       position that is never recomputed cannot drift from the one the baker
+       used. */
+    if (lc.host instanceof SceneCardHost) lc.host.place(x, y)
+    else placeCardHost(lc.host, x, y)
 
     /* WHAT NOBODY CAN SEE IS NOT A TAB STOP. The strip keeps a card of margin
        either side so a slide never shows a hole, and those cards are clipped
@@ -902,35 +1044,24 @@ export class RowController {
        the clipped part: that is exactly the one tab stop a per-card test left
        behind, a studio anchor at x 1520 on a 1416-wide strip. */
     this.setTab(lc.hit, x, this.cardW)
-
-    const item = this.items[mod(slot, this.items.length)]
-    let i = 0
-    if (isScene(item)) {
-      if (!this.cfg.hideSceneStudio && item.studio) {
-        const a = lc.extras[i++]
-        const w = (this.cardW - 2) * STUDIO_HIT_W
-        const sx = x + this.cardW - STUDIO_INSET - w
-        a.style.transform = 'translate3d(' + sx + 'px,' + (y + STUDIO_INSET) + 'px,0)'
-        this.setTab(a, sx, w)
-      }
-      if (!this.cfg.hideScenePerformers && item.performers?.length) {
-        const rects = avatarRects(this.cardW, this.cardH, item.performers.length)
-        for (let k = 0; k < rects.length; k++) {
-          const a = lc.extras[i++]
-          if (!a) break
-          a.style.transform =
-            'translate3d(' + (x + rects[k].x) + 'px,' + (y + rects[k].y) + 'px,0)'
-          this.setTab(a, x + rects[k].x, rects[k].size)
-        }
-      }
-    } else {
-      const btn = lc.extras[i++]
-      if (btn) {
-        const bx = x + this.cardW - FAV_BUTTON_RIGHT - FAV_BUTTON_SIZE
-        btn.style.transform = 'translate3d(' + bx + 'px,' + (y + FAV_BUTTON_TOP) + 'px,0)'
-        this.setTab(btn, bx, FAV_BUTTON_SIZE)
-      }
+    /* The tab stops are the only thing left that still changes with the row's
+       position: each element is asked for its own box in the CARD's
+       coordinates, which the layout already wrote, so nothing here reads
+       layout back out of the document. */
+    const b = lc.host instanceof SceneCardHost ? HOST_BORDER : 0
+    for (const el of lc.extras) {
+      this.setTab(el, x + b + this.localX(el), parseFloat(el.style.width) || 0)
     }
+  }
+
+  /* An element's left edge inside the card, read back off the transform the
+     layout wrote rather than measured. `offsetLeft` is zero on every one of
+     them (they all sit at the host's origin and are moved by a transform),
+     and `getBoundingClientRect` would be a layout read per element per
+     frame, which is the whole cost this page exists to remove. */
+  private localX(el: HTMLElement): number {
+    const m = /translate3d\((-?[\d.]+)px/.exec(el.style.transform)
+    return m ? parseFloat(m[1]) : 0
   }
 
   /* Reading `tabIndex` back is a property read, not a layout flush, so the
@@ -949,8 +1080,9 @@ export class RowController {
     for (const lc of this.live.values()) {
       preview.cardGone(lc.handle)
       lc.handle.destroy()
-      lc.hit.remove()
-      for (const el of lc.extras) el.remove()
+      /* The host takes its whole subtree with it, the rects and anything a
+         third party appended to the card alike. */
+      lc.host.remove()
     }
     this.live.clear()
   }

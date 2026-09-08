@@ -273,6 +273,95 @@ export function bakeScenePlate(
   return Texture.from(cv)
 }
 
+/* WHERE THE COUNT PILLS SIT, computed once and read by two callers: the
+   baker that paints them and the hit layer that puts a real target over one.
+   6.1's rule about one reader per question: the tag pill's popover has to
+   open from the pixels the pill was drawn at, and a second copy of this
+   arithmetic beside the first is how the two come apart on the next change to
+   a pad.
+
+   The font has to be SET before the widths are measured, so the caller hands
+   in a context it has already prepared; `measurer` below is the one the hit
+   layer uses, which paints nothing. */
+function countBoxes(
+  ctx: CanvasRenderingContext2D,
+  pills: CountPill[],
+  w: number,
+  bandTop: number,
+  bandH: number,
+): { x: number; y: number; w: number; h: number }[] {
+  const widths = pills.map((p) => {
+    const tw = ctx.measureText(p.value).width
+    const iw = p.icon ? pillIcon(p.icon) + PILL_ICON_GAP : 0
+    return tw + iw + PILL_PAD_X * 2 + 2
+  })
+  const gap = rem(COUNTS_GAP)
+  const total = widths.reduce((a, b) => a + b, 0) + gap * (pills.length - 1)
+  const right = w - CARD_BORDER - rem(BAND_PAD_X)
+  let x = right - total
+  const y = bandTop + bandH - rem(BAND_PAD_BOTTOM) - PILL_H
+  const out: { x: number; y: number; w: number; h: number }[] = []
+  for (let i = 0; i < pills.length; i++) {
+    out.push({ x, y, w: widths[i], h: PILL_H })
+    x += widths[i] + gap
+  }
+  return out
+}
+
+function countFont(ctx: CanvasRenderingContext2D): number {
+  const size = rem(PILL_SIZE)
+  ctx.font = '600 ' + size + 'px "Albert Sans", system-ui, sans-serif'
+  track(ctx, size * 0.01)
+  return size
+}
+
+/* One 1x1 context for the hit layer's measuring. A canvas is needed because
+   the pill's width is its TEXT's width and only a text engine knows that;
+   nothing is ever drawn into this one. */
+let measureCtx: CanvasRenderingContext2D | null = null
+function measurer(): CanvasRenderingContext2D | null {
+  if (measureCtx) return measureCtx
+  try {
+    const c = document.createElement('canvas')
+    c.width = 1
+    c.height = 1
+    measureCtx = c.getContext('2d')
+  } catch {
+    measureCtx = null
+  }
+  return measureCtx
+}
+
+/** What a count pill stands for, so the hit layer knows which one to put a
+    tag popover behind. */
+export type CountKind = 'o' | 'tag' | 'duration'
+
+export interface CountRect {
+  kind: CountKind
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Where each count pill was drawn, in the card's own coordinates. Empty when
+    the card draws none, and empty rather than a guess when this engine has no
+    2d context to measure text with. */
+export function countRects(s: SceneSubject, cfg: FrontConfig, w: number, h: number): CountRect[] {
+  const pills = countsFor(s, cfg)
+  if (!pills.length) return []
+  const ctx = measurer()
+  if (!ctx) return []
+  countFont(ctx)
+  const bandH = bandHeight()
+  const bandTop = h - CARD_BORDER - chinHeight() - bandH
+  const boxes = countBoxes(ctx, pills, w, bandTop, bandH)
+  return boxes.map((b, i) => ({
+    kind: pills[i].icon === 'tag' ? 'tag' : pills[i].icon === 'drop' ? 'o' : 'duration',
+    ...b,
+  }))
+}
+
 /* The count pills, bottom-aligned in the band and right-aligned in the card,
    in the DOM's own order: the accent-tinted counts first, the duration last
    at the right edge. Measured at 1440: the tag pill's left edge 223.67 and
@@ -286,22 +375,10 @@ function drawCounts(
   bandTop: number,
   bandH: number,
 ): void {
-  const size = rem(PILL_SIZE)
-  ctx.font = '600 ' + size + 'px "Albert Sans", system-ui, sans-serif'
-  track(ctx, size * 0.01)
-  const widths = pills.map((p) => {
-    const tw = ctx.measureText(p.value).width
-    const iw = p.icon ? pillIcon(p.icon) + PILL_ICON_GAP : 0
-    return tw + iw + PILL_PAD_X * 2 + 2
-  })
-  const gap = rem(COUNTS_GAP)
-  const total = widths.reduce((a, b) => a + b, 0) + gap * (pills.length - 1)
-  const right = w - CARD_BORDER - rem(BAND_PAD_X)
-  let x = right - total
-  const y = bandTop + bandH - rem(BAND_PAD_BOTTOM) - PILL_H
+  const size = countFont(ctx)
+  const boxes = countBoxes(ctx, pills, w, bandTop, bandH)
   for (let i = 0; i < pills.length; i++) {
-    drawCountPill(ctx, pills[i], accent, x, y, widths[i], PILL_H, size)
-    x += widths[i] + gap
+    drawCountPill(ctx, pills[i], accent, boxes[i].x, boxes[i].y, boxes[i].w, boxes[i].h, size)
   }
 }
 

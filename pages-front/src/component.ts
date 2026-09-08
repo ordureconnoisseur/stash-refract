@@ -465,14 +465,6 @@ export function announceRow(order: number, message: string): void {
    cached for the session, defaulting to Stash's own default. This is the
    page's ONE query; every row's data is the props Stash already passed. */
 let continuePlaylist = false
-/* Whether the Ascension plugin is installed AND enabled, which is what makes
-   its badge appear on a performer card. Asked once, of Stash, because the
-   body class this used to read is set from a card this page never draws. */
-let ascension = false
-export function ascensionPresent(): boolean {
-  return ascension
-}
-
 let facts: Promise<void> | null = null
 /** Resolves when the page's own facts are in, so the mount log can wait for
     them rather than report a gap list that is missing a line. */
@@ -482,24 +474,6 @@ export function pageFacts(): Promise<void> {
 
 export function setPageFacts(p: Promise<void>): void {
   facts = p
-}
-
-export async function loadPluginList(): Promise<void> {
-  try {
-    const d = await gql<{ plugins?: { id?: string; name?: string; enabled?: boolean }[] | null }>(
-      'query RefractFrontPlugins { plugins { id name enabled } }',
-    )
-    const list = d.plugins
-    if (Array.isArray(list)) {
-      ascension = list.some(
-        (p) =>
-          !!p?.enabled &&
-          (/^ascension/i.test(String(p.id ?? '')) || String(p.name ?? '') === 'Ascension'),
-      )
-    }
-  } catch {
-    /* a plugin list we cannot read is not a plugin we can claim is there */
-  }
 }
 
 export async function loadContinueDefault(): Promise<void> {
@@ -575,7 +549,7 @@ export function makeOwnedFront(): FC<{ next: FC<unknown>; inner: unknown }> {
       /* After the facts, not before them: a gap list printed while the plugin
          list is still in flight is a gap list with a line missing. */
       void pageFacts().then(() => {
-        const gaps = knownGaps(readFrontConfig(), ascensionPresent())
+        const gaps = knownGaps(readFrontConfig())
         if (gaps.length) log('not drawn yet: ' + gaps.join('; '))
       })
       return () => {
