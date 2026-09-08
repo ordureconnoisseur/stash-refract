@@ -317,6 +317,15 @@ const NEUTRAL_TARGET: Record<string, string> = {
   'flex-shrink': '1',
   'white-space': 'normal',
   'pointer-events': 'auto',
+  /* THE HOVER BRIDGE IS A PSEUDO-ELEMENT AND IT HAS TO NOT BE CLIPPED.
+     `.stash-tag-count::after` is an invisible 14px strip above the pill with
+     `pointer-events: auto`, so a pointer travelling from the pill up to the
+     popover never leaves the pill and the popover never closes underneath it.
+     `.refract-front-sub` in this bundle's stylesheet is `overflow: hidden`,
+     which would cut that strip off; the DOM badge has no such rule. Nothing
+     in these targets has content to clip, so making them visible costs
+     nothing and buys the theme's own bridge. */
+  overflow: 'visible',
 }
 
 export function neutraliseTarget(el: HTMLElement, radius: string): void {

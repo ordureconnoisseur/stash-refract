@@ -671,9 +671,9 @@ export class RowController {
          only when it leaves it entirely. That also covers a control a third
          party appended after the fact, which an explicit list cannot, and it
          is what keeps the Advanced Rating heart visible while the pointer is
-         travelling towards it. Boundary events are dispatched along the
-         hit-test target's ancestor chain, so a host that takes no events of
-         its own would still get these. */
+         travelling towards it. It is the same union `.scene-card:hover`
+         computes for the theme's own reveal rule, which is why the two cannot
+         disagree about whether this card is hovered. */
       host.body.addEventListener('pointerenter', () => sc.setHover(true))
       host.body.addEventListener('pointerleave', () => {
         sc.setHover(false)
@@ -803,7 +803,6 @@ export class RowController {
            top of it. `position` is in the set for the reason the host's is. */
         neutraliseTarget(a, '999px')
         a.addEventListener('click', (e) => this.onCardClick(e, to))
-        keepHover(a, () => {})
         openOnFocus(a)
         const pop = document.createElement('div')
         pop.className = 'stash-tag-popup'
