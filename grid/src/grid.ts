@@ -97,6 +97,10 @@ const CANVAS_BLEED_Y = GLOW_PAD
    bug. */
 const TOUCH_MIN = 44
 
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v
+}
+
 /* THE ROW THE ASCENSION READ-OUT RIDES, when the card draws no country.
 
    With a caption the row is the caption's own box, which the plate reports as
@@ -277,7 +281,10 @@ export class GridController {
      virtualisation and paging; an entry is dropped once the prop catches up
      with it, which is how a change made somewhere else in Stash wins. */
   private favOverride = new Map<string, boolean>()
+  /** the card the pointer is on, so the tilt's grace region knows whose */
+  private hovered: LiveCard | null = null
   private anchorTop = 0
+  private anchorLeft = 0
   private viewH = 0
   private canvasTop = -1
   private ready = false
@@ -388,6 +395,11 @@ export class GridController {
   private refreshAnchor(): void {
     const r = this.root.getBoundingClientRect()
     this.anchorTop = r.top + window.scrollY
+    /* The left edge too, for the tilt's grace region: the tilt reports the
+       drawn card in CLIENT coordinates and the hit layer's are the root's, so
+       one cached origin turns one into the other without a layout read per
+       frame. */
+    this.anchorLeft = r.left + window.scrollX
   }
 
   relayout(): void {
@@ -426,6 +438,8 @@ export class GridController {
   }
 
   private unmount(lc: LiveCard): void {
+    if (this.hovered === lc) this.hovered = null
+    this.grace.delete(lc)
     lc.handle.destroy()
     lc.hit.remove()
     lc.fav.remove()
@@ -520,6 +534,8 @@ export class GridController {
 
     const t = performance.now() / 1000
     for (const lc of this.live.values()) lc.handle.tick(t)
+    /* One element, and only while a card is actually being drawn tilted. */
+    this.applyGrace()
     this.renderer.pump()
   }
 
@@ -983,13 +999,28 @@ export class GridController {
        own chin line, and a card that grows under a read-out that does not
        leaves the number floating off the caption it belongs to. */
     const els: (HTMLElement | null)[] = [lc.hit, lc.fav, lc.check, lc.host.el, ...lc.extra]
+    /* LITE MODE DOES NOT LIFT, so its targets do not either.
+       15_lite.css sets `body.refract-lite .grid-card:hover { transform: none
+       !important }`, on the card, the scene card and the performer card
+       alike, and the drawn card now obeys it in `applyTransform`. A hit layer
+       that kept the 1.04 would put every target 1.04 out of step with a card
+       that had not moved, which is the fault this function exists to fix with
+       the signs reversed. Both halves read `cfg.lite`, so they cannot
+       disagree about it. */
+    const lift = on && !this.cfg.lite
     for (const el of els) {
       if (!el) continue
-      if (on) {
+      if (lift) {
         const left = parseFloat(el.style.left) || 0
         const top = parseFloat(el.style.top) || 0
         el.style.transformOrigin = lc.cx - left + 'px ' + (lc.cy - top) + 'px'
         el.style.transform = 'scale(' + HOVER_SCALE + ')'
+        el.style.zIndex = '1'
+      } else if (on) {
+        /* still the hovered card, so its targets still sit over a resting
+           neighbour's, which is what the DOM does with `z-index` */
+        el.style.transform = ''
+        el.style.transformOrigin = ''
         el.style.zIndex = '1'
       } else {
         el.style.transform = ''
@@ -997,12 +1028,122 @@ export class GridController {
         el.style.zIndex = ''
       }
     }
+    if (!on) this.clearGrace(lc)
+  }
+
+  /* THE GRACE REGION UNDER A TILTED CARD.
+
+     The hit layer stays untilted by ruling, but the drawn card does not stay
+     inside its own rect: at the full twelve degrees a projected corner
+     reaches about 11px past the axis-aligned box, and a pointer sitting on
+     visible card outside that rect fired `pointerleave`, ended the hover and
+     dropped the tilt. The DOM card does not do that, because the box that
+     receives the pointer is the transformed one.
+
+     So while the tilt actually holds a card, that card's own hit rect becomes
+     the drawn card's bounding box. It is still a rectangle, which is the
+     ruling; it is just the right rectangle. The tilt's projection already
+     carries `scale3d(1.04)`, so the CSS scale comes off while the grown box
+     is live, or the grace would be 1.04 too generous.
+
+     IT MAY NOT CLAIM A NEIGHBOUR. The pad is clamped to half the gutter on
+     each axis, so the grown rect reaches at most the midpoint between two
+     cards and a pointer on the neighbour's half is still the neighbour's.
+     The DOM is more generous than that (a hovered `.grid-card` takes
+     `z-index: 1000` and its transformed box genuinely overlaps its
+     neighbour's), and this is the deliberate half-step: a hover that follows
+     the picture, without a card that can be clicked while the pointer is over
+     the one beside it.
+
+     Only the CARD's rect grows. The heart, the checkbox and the pill anchors
+     are painted over it and keep their own boxes, so no drawn thing moves
+     inside its own target. */
+  private grace = new Set<LiveCard>()
+
+  private clearGrace(lc: LiveCard): void {
+    if (!this.grace.has(lc)) return
+    this.grace.delete(lc)
+    const layout = this.layout
+    if (!layout) return
+    const left = lc.cx - layout.cardW / 2
+    const top = lc.cy - layout.cardH / 2
+    lc.hit.style.left = left + 'px'
+    lc.hit.style.top = top + 'px'
+    lc.hit.style.width = layout.cardW + 'px'
+    lc.hit.style.height = layout.cardH + 'px'
+    /* the pointer may still be on the card, with the tilt merely resetting */
+    if (lc.hover.size > 0 && !this.cfg.lite) {
+      lc.hit.style.transformOrigin = lc.cx - left + 'px ' + (lc.cy - top) + 'px'
+      lc.hit.style.transform = 'scale(' + HOVER_SCALE + ')'
+    }
+  }
+
+  private applyGrace(): void {
+    const lc = this.hovered
+    const layout = this.layout
+    const tilt = this.renderer.tilt
+    if (!lc || !layout || !tilt || !tilt.active) {
+      if (this.grace.size) for (const g of Array.from(this.grace)) this.clearGrace(g)
+      return
+    }
+    const r = tilt.readout()
+    if (!r) {
+      this.clearGrace(lc)
+      return
+    }
+    /* THE BOX IS NOT CENTRED ON THE CARD, so its POSITION has to be read and
+       not only its size. Measured at the top-left corner of a card at 1600:
+       the drawn card sticks out 4.73px on the left and 8.29px on the top and
+       sits 0.62 and 1.17 INSIDE on the right and the bottom, because a
+       perspective projection moves the near edge outward and the far edge in.
+       A pad derived from the width alone would have been generous on the
+       wrong two sides and short on the other two.
+
+       The readout is in client coordinates and the hit layer's are the root's
+       own, so the offset is the root's client origin, which is already
+       cached: `refreshAnchor` records it in page coordinates and the scroll
+       offset turns that back into a client one, so this costs no layout read
+       per frame. */
+    const ox = this.anchorLeft - window.scrollX
+    const oy = this.anchorTop - window.scrollY
+    const cardL = lc.cx - layout.cardW / 2
+    const cardT = lc.cy - layout.cardH / 2
+    const cardR = cardL + layout.cardW
+    const cardB = cardT + layout.cardH
+    /* The gutter, and not one pixel more. The grown rect may take the whole
+       of the space between two cards, because nothing is drawn there and the
+       hovered card's own picture reaches into it; it may not reach the
+       neighbour's card, because a card that can be clicked while the pointer
+       is over the one beside it is worse than a hover that ends early. */
+    const gapX = Math.max(0, layout.pitchX - layout.cardW)
+    const gapY = Math.max(0, layout.pitchY - layout.cardH)
+    const left = clamp(r.rect[0] - ox, cardL - gapX, cardL)
+    const top = clamp(r.rect[1] - oy, cardT - gapY, cardT)
+    const right = clamp(r.rect[0] + r.rect[2] - ox, cardR, cardR + gapX)
+    const bottom = clamp(r.rect[1] + r.rect[3] - oy, cardB, cardB + gapY)
+    const st = lc.hit.style
+    const wpx = right - left + 'px'
+    const hpx = bottom - top + 'px'
+    if (st.width !== wpx || st.height !== hpx) {
+      st.left = left + 'px'
+      st.top = top + 'px'
+      st.width = wpx
+      st.height = hpx
+    }
+    /* the projection carries `scale3d(1.04)` already */
+    if (st.transform) {
+      st.transform = ''
+      st.transformOrigin = ''
+    }
+    this.grace.add(lc)
   }
 
   /* One place that says a card is hovered, so the drawn card and its targets
      can never disagree about it. */
   private setCardHover(lc: LiveCard, on: boolean): void {
     lc.handle?.setHover(on)
+    if (on) this.hovered = lc
+    else if (this.hovered === lc) this.hovered = null
     this.hoverTargets(lc, on)
   }
 

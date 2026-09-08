@@ -1086,7 +1086,17 @@ export class CardHandle {
       tilt.setBase(this.container, this.cx, this.cy + dy, floatScale)
       return
     }
-    const s = floatScale * (this.hovered ? HOVER_SCALE : 1)
+    /* LITE MODE DOES NOT LIFT. `15_lite.css` sets
+       `body.refract-lite .grid-card:hover { transform: none !important }` on
+       the card, the scene card and the performer card alike, which is the
+       whole point of the mode: it strips the compositor work a hover costs.
+       The tilt already refuses to bind in lite (`CardTilt.enabled`), so the
+       branch above never runs there, and this one carried the 1.04 anyway.
+       The hit layer's own copy of this decision is in `hoverTargets`, and
+       both read `cfg.lite` so the drawn card and its targets cannot
+       disagree. */
+    const lift = this.hovered && !this.r.cfg.lite ? HOVER_SCALE : 1
+    const s = floatScale * lift
     this.container.position.set(this.cx, this.cy + dy)
     this.container.scale.set(s)
   }
