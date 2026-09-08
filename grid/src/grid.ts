@@ -15,6 +15,7 @@ import {
   CHECK_LEFT,
   CHECK_SIZE,
   CHECK_TOP,
+  FLIP_PHASE,
   GLOW_PAD,
   HOVER_SCALE,
   type CardSubject,
@@ -27,6 +28,7 @@ import {
   FAV_BUTTON_TOP,
   type PlateHit,
 } from './plate'
+import { TAB_BAND, type BackHit } from './back'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 
 /* The imperative half. React owns one div; everything inside it is this.
@@ -192,6 +194,14 @@ interface LiveCard {
   check: HTMLButtonElement
   /** the anchors laid over the plate's own links, once the plate is baked */
   extra: HTMLElement[]
+  /* The flip tab's target. Null when the theme draws no tab: with
+     `refract-pc-hide-back` set, or with the back configured to a look this
+     bundle does not bake, the DOM card has no tab either. */
+  flip: HTMLButtonElement | null
+  /** the anchors over the back's own media stills, while the card is turned */
+  backLinks: HTMLElement[]
+  /** which turn the pending midpoint belongs to */
+  flipToken: number
   /** the card's DOM host: what a plugin that decorates a performer card
       finds, and where its element lands */
   host: CardHost
@@ -281,6 +291,16 @@ export class GridController {
      virtualisation and paging; an entry is dropped once the prop catches up
      with it, which is how a change made somewhere else in Stash wins. */
   private favOverride = new Map<string, boolean>()
+  /* WHICH CARDS ARE TURNED OVER, kept here rather than on the card.
+
+     A canvas grid virtualises: scroll far enough and the CardHandle for a
+     turned card is destroyed, and a card that quietly came back face-up
+     would be a card that undid what the reader did. Keyed by performer id,
+     so it survives virtualisation, a resize that rebuilds every card, and
+     paging back to the same page -- exactly the way `favOverride` does, and
+     for the same reason. The DOM card's own state has the same life: it is a
+     class on a node React keeps. */
+  private flipped = new Set<string>()
   /** the card the pointer is on, so the tilt's grace region knows whose */
   private hovered: LiveCard | null = null
   private anchorTop = 0
@@ -444,8 +464,11 @@ export class GridController {
     lc.hit.remove()
     lc.fav.remove()
     lc.check.remove()
+    lc.flip?.remove()
     for (const el of lc.extra) el.remove()
+    for (const el of lc.backLinks) el.remove()
     lc.extra = []
+    lc.backLinks = []
     lc.chips = []
     lc.host.remove()
   }
@@ -603,6 +626,9 @@ export class GridController {
       fav: null as unknown as HTMLButtonElement,
       check: null as unknown as HTMLButtonElement,
       extra: [],
+      flip: null,
+      backLinks: [],
+      flipToken: 0,
       host,
       chips: [],
       hover: new Set<string>(),
@@ -771,9 +797,57 @@ export class GridController {
       this.cb.select(p.id, !this.selected.has(p.id), e.shiftKey)
     })
 
+    /* THE FLIP CONTROL.
+
+       A real button, because it is one on the DOM card: it takes focus, it
+       has an accessible name, and Enter and Space activate it with no key
+       handling here at all. There WAS a keydown handler calling
+       `preventDefault` on Space, on the belief that Space would scroll the
+       page: a focused button's default action for Space IS activation, and
+       cancelling it is what stopped Space from working. Measured, not
+       reasoned: with the handler, a real Space on the focused control left
+       the card face-up and its three targets visible; without it, the card
+       turns and its back's three links appear.
+
+       WHERE. The drawn tab is 27 x 40 tucked into the card's right edge at
+       mid-height, and polish-3 gave it a 44px band that hangs off the tab's
+       own right edge and reaches inward, centred on the card's mid-height:
+       `.refract-card-flip-btn::after` is 44 x 44 at `top: 50%; right: 0`
+       with a -50% translate, which resolves against the button's padding
+       box. Measured on the live card at 1440 that puts the band's right edge
+       at the card's inner right edge and its centre on the card's centre
+       line, which is what these two numbers are.
+
+       The band is a target, not a drawn thing: the canvas draws the 27px
+       tab and nothing here moves. */
+    let flip: HTMLButtonElement | null = null
+    if (this.renderer.drawsBack()) {
+      flip = document.createElement('button')
+      flip.type = 'button'
+      flip.className = 'refract-grid-flip'
+      /* the theme's own name, on both faces: `title` and `aria-label` are
+         both "Flip card" and neither changes when the card turns */
+      flip.title = 'Flip card'
+      flip.setAttribute('aria-label', 'Flip card')
+      flip.style.width = TAB_BAND + 'px'
+      flip.style.height = TAB_BAND + 'px'
+      flip.style.left = x + layout.cardW - 1 - TAB_BAND + 'px'
+      flip.style.top = y + layout.cardH / 2 - TAB_BAND / 2 + 'px'
+      lc.flip = flip
+      hoverPart(flip, 'flip')
+      flip.addEventListener('pointerenter', () => lc.handle?.setTabHover(true))
+      flip.addEventListener('pointerleave', () => lc.handle?.setTabHover(false))
+      flip.addEventListener('click', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        this.setFlip(lc, !this.flipped.has(p.id), true)
+      })
+    }
+
     this.hits.appendChild(hit)
     this.hits.appendChild(fav)
     this.hits.appendChild(check)
+    if (flip) this.hits.appendChild(flip)
 
     /* Only now, with `lc.hit`, `lc.fav` and `lc.check` in the document, is
        it safe to build the card: a cached plate answers from inside this
@@ -781,7 +855,109 @@ export class GridController {
     lc.handle = this.renderer.createCard(p, x, y, isSel, isFav, (hits) =>
       this.placePlateHits(lc, hits, x, y),
     )
+    /* The back is only ever built by a flip, which is always after this
+       function has returned, so unlike the plate's callback this one cannot
+       fire from inside the constructor. */
+    lc.handle.onBackHits = (hits) => this.placeBackHits(lc, hits, x, y)
+    lc.handle.onTabGone = () => {
+      lc.flip?.remove()
+      lc.flip = null
+      this.clearBackLinks(lc)
+    }
+    /* A card that was turned over before it was virtualised comes back
+       turned, and without the animation: replaying a 480ms turn on every
+       card the scroll re-mounts is not a state restore, it is a light show. */
+    if (this.flipped.has(p.id)) this.setFlip(lc, true, false)
     return lc
+  }
+
+  /* ── the turn ──────────────────────────────────────────────────────────
+     One place that says a card is turned over, so the drawn card, its
+     targets and the remembered set cannot disagree -- the same shape
+     `setCardHover` has for hover.
+
+     WHAT GOES INERT. On the DOM every child of a flipped card except the
+     back and the tab is `visibility: hidden`, which takes it out of hit
+     testing and out of the tab order at once. So the card's own link, its
+     heart and its checkbox go with it, and the three media stills on the
+     back come in. Anything else would leave the canvas card able to do
+     something the DOM card cannot. */
+  private setFlip(lc: LiveCard, on: boolean, animate: boolean): void {
+    const p = this.performers[lc.index]
+    if (!p) return
+    if (on) this.flipped.add(p.id)
+    else this.flipped.delete(p.id)
+    lc.handle?.setFlipped(on, animate)
+    /* THE TARGETS CHANGE AT THE MIDPOINT, NOT AT THE CLICK.
+
+       `refractDoPerformerFlip` adds `refract-show-back` inside its own
+       `setTimeout(235)`, at the invisible edge, so for the first half of the
+       turn the DOM card is still its front and its front's links still work.
+       Doing it on the click instead would make the card unclickable a fifth
+       of a second before it looked it. The token guards a second flip
+       arriving while the first is still turning. */
+    const token = ++lc.flipToken
+    const apply = (): void => {
+      if (lc.flipToken !== token) return
+      /* `lc.host.el` is in this list because a third-party plugin's
+         read-out is a CHILD of the DOM performer card and goes with every
+         other child when the card is turned over. Found after merging
+         `entity-pages`: with the host left visible, Ascension's rank chip
+         sat on top of the back's media strip, over a still it has nothing
+         to do with. */
+      for (const el of [lc.hit, lc.fav, lc.check, lc.host.el, ...lc.extra] as HTMLElement[]) {
+        if (!el) continue
+        el.style.visibility = on ? 'hidden' : ''
+      }
+      if (!on) this.clearBackLinks(lc)
+    }
+    if (!animate || this.cfg.reducedMotion) apply()
+    else window.setTimeout(apply, FLIP_PHASE * 1000)
+  }
+
+  private clearBackLinks(lc: LiveCard): void {
+    for (const el of lc.backLinks) el.remove()
+    lc.backLinks = []
+  }
+
+  /* The back's media stills, given back their clicks. Same construction as
+     `placePlateHits`: real anchors with Stash's own hrefs, inserted after
+     this card's own controls so Tab reaches them with the card. */
+  private placeBackHits(lc: LiveCard, hits: BackHit[], x: number, y: number): void {
+    this.clearBackLinks(lc)
+    if (!hits.length) return
+    for (const h of hits) {
+      const a = document.createElement('a')
+      a.className = 'refract-grid-sub refract-grid-backlink'
+      a.href = h.href
+      a.style.left = x + h.x + 'px'
+      a.style.top = y + h.y + 'px'
+      a.style.width = h.w + 'px'
+      a.style.height = h.h + 'px'
+      a.setAttribute('aria-label', h.label)
+      a.textContent = h.label
+      a.addEventListener('pointerenter', () => {
+        lc.hover.add('back-' + h.key)
+        this.setCardHover(lc, true)
+      })
+      a.addEventListener('pointerleave', () => {
+        lc.hover.delete('back-' + h.key)
+        if (lc.hover.size === 0) this.setCardHover(lc, false)
+      })
+      a.addEventListener('click', (e) => {
+        if (e.defaultPrevented) return
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+        e.preventDefault()
+        e.stopPropagation()
+        this.cb.navigate(h.href)
+      })
+      const at = lc.backLinks.length
+        ? lc.backLinks[lc.backLinks.length - 1]
+        : (lc.flip ?? lc.check)
+      this.hits.insertBefore(a, at.nextSibling)
+      lc.backLinks.push(a)
+    }
+    if (lc.hover.size > 0) this.hoverTargets(lc, true)
   }
 
   /* THE PLATE'S OWN LINKS, GIVEN BACK THEIR CLICKS.
@@ -998,7 +1174,15 @@ export class GridController {
        a PICTURE: the Ascension read-out is drawn text sitting on the card's
        own chin line, and a card that grows under a read-out that does not
        leaves the number floating off the caption it belongs to. */
-    const els: (HTMLElement | null)[] = [lc.hit, lc.fav, lc.check, lc.host.el, ...lc.extra]
+    const els: (HTMLElement | null)[] = [
+      lc.hit,
+      lc.fav,
+      lc.check,
+      lc.flip,
+      lc.host.el,
+      ...lc.extra,
+      ...lc.backLinks,
+    ]
     /* LITE MODE DOES NOT LIFT, so its targets do not either.
        15_lite.css sets `body.refract-lite .grid-card:hover { transform: none
        !important }`, on the card, the scene card and the performer card

@@ -202,3 +202,24 @@ body.stash-liquid-glass
   color: rgba(255, 255, 255, 0.55);
   font-size: 13px;
 }
+
+/* The flip control. polish-3's 44px band around a 27 x 40 tab: the target is
+   larger than the tab the canvas draws, exactly as the DOM card's `::after`
+   is larger than its button, and it paints nothing for the same reason
+   everything else in this layer paints nothing. */
+.refract-grid-flip {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 11px 0 0 11px;
+}
+
+.refract-grid-flip:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb, 249, 115, 22), 0.9);
+  outline-offset: 1px;
+}
