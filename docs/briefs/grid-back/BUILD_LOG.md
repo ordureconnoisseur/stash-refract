@@ -576,3 +576,19 @@ canvas's own numbers above are therefore taken under
 DOM's at default motion, where its own fit runs. The bake is the same texture
 in either mode: measured under reduced motion on the merged build, all
 seventeen windows reproduce the pre-merge table to the hundredth.
+
+## What needs the overseer
+
+1. **`knownGaps()` and the Performer list switch still say "the back of the
+   card".** Both are outside this lane: the list is `grid/src/settings.ts`,
+   which grid-hosts owns, and its source of truth is a sentence inside a React
+   element in `refract.js`, which no lane may edit. With the dossier drawn the
+   clause is true only for a reader whose library has no category ratings or
+   who chose the gallery look, and the two strings have to change together or
+   the console and the switch disagree again, which is what `ce5de6a` fixed.
+2. **A one-line fix in `refract.js`**: `refractDoPerformerFlip`'s
+   reduced-motion branch returns before `refractFitBackStats`, so the DOM
+   dossier never fits itself for a reader who has asked for less motion. See
+   the section above for the numbers on both sides of it.
+3. **A ruling on the gallery back**, which is the last thing between the
+   canvas grid and "everything the DOM card draws". Open item 1.
