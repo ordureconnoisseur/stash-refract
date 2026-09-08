@@ -200,6 +200,22 @@ interface SheetEntry {
   loading: boolean
 }
 
+/* PREVIEW FILES THAT ARE NOT THERE. Stash reports `paths.preview` for every
+   scene whether or not the file was ever generated, so a library with an
+   unfinished generation sweep serves a 404 on it. Measured on this one: a
+   scene in the second home row had no preview, `play()` rejected with
+   `NotSupportedError: Failed to load because no supported source was found`,
+   and the hover preview was DEAD FOR THE REST OF THE SESSION on every card
+   of every row, because the layer treated that rejection as permanent. Only
+   `NotAllowedError` is permanent: it is the user agent refusing to play
+   media at all. A source that will not load is one card's problem, so the
+   source is remembered and the next hover on that card skips the video and
+   keeps its cover, exactly as the theme's own card does with the same file.
+   (The scene grid's copy of this pattern has the same fault; see the build
+   log's note for the overseer.) */
+const BAD_SRC = new Set<string>()
+const BAD_MAX = 200
+
 /* One entry per scene whose strip has been touched. Small, and capped, so a
    long session of hovering does not hold every sprite sheet on the page. */
 const SHEETS = new Map<string, SheetEntry>()
@@ -360,9 +376,12 @@ export class PreviewLayer {
     if (this.failed || this.suspended) return
     this.clear()
     this.pending = { card, scene, w, h, accent }
-    if (!scene.paths?.preview) {
-      /* No preview file, so nothing plays; the scrubber is a separate path
-         and still works, which is what the DOM card does too. */
+    const src = scene.paths?.preview
+    if (!src || BAD_SRC.has(src)) {
+      /* No preview file, or one that has already refused to load: nothing
+         plays and the cover stays, which is what the theme's own card does
+         with the same file. The scrubber is a separate path and still works,
+         because the sprite sheet is a separate file. */
       return
     }
     this.timer = window.setTimeout(() => this.begin(), HOVER_DELAY)
@@ -411,6 +430,13 @@ export class PreviewLayer {
         this.loadedGen = this.gen
         this.seekPastLeadIn()
       })
+      /* The element's own verdict on the file. A 404 reaches us this way as
+         well as through the play() rejection, and whichever arrives first
+         is the one that records it. */
+      v.addEventListener('error', () => {
+        const bad = v.getAttribute('src')
+        if (bad) this.markBad(bad)
+      })
       v.addEventListener('ended', () => {
         if (!this.playing) return
         try {
@@ -445,13 +471,48 @@ export class PreviewLayer {
         if (gen !== this.gen) return
         const name = e instanceof Error ? e.name : String(e)
         this.lastError = e instanceof Error ? e.name + ': ' + e.message : String(e)
-        if (name === 'NotAllowedError' || name === 'NotSupportedError') {
+        /* ONLY A REFUSAL BY THE USER AGENT IS PERMANENT. An AbortError is
+           ordinary (this layer's own pause), and a NotSupportedError is one
+           file's problem, not the feature's. */
+        if (name === 'NotAllowedError') {
           this.failed = true
           this.clear()
+          return
         }
+        if (name === 'NotSupportedError') this.markBad(src)
       })
     }
     this.schedule(gen)
+  }
+
+  /* This source will not play. Stop the video and leave everything else
+     standing: the card keeps its cover, the scrubber keeps working, and the
+     next card hovered gets a preview as usual. */
+  private markBad(src: string): void {
+    BAD_SRC.add(src)
+    if (BAD_SRC.size > BAD_MAX) {
+      const oldest = BAD_SRC.values().next().value
+      if (oldest !== undefined) BAD_SRC.delete(oldest)
+    }
+    this.stopVideo()
+  }
+
+  private stopVideo(): void {
+    this.cancelFrameCallback()
+    window.clearTimeout(this.timer)
+    this.timer = 0
+    this.playing = false
+    this.drew = false
+    this.loadedGen = -1
+    if (this.layer && !this.layer.destroyed) this.layer.destroy({ children: true })
+    this.layer = null
+    if (this.video) {
+      try {
+        this.video.pause()
+      } catch {
+        /* pausing a video that never started is not an error */
+      }
+    }
   }
 
   private seekPastLeadIn(): void {
@@ -939,6 +1000,7 @@ export class PreviewLayer {
       frameLum: this.frameLum,
       coverLum: p ? p.card.coverLum : -1,
       held: this.held,
+      badSources: BAD_SRC.size,
       /* the scrubber */
       scrubIndex: this.scrubIndex,
       scrubDrawn: this.scrubDrawn,
