@@ -619,6 +619,13 @@ its code; that is grid-hosts' open item, not this one's.)
 - **The dev plugin has been removed**, and `mutation { reloadPlugins }` run so
   the server forgets it. The theme's deploy directory reads the same
   fingerprint, `9adb44f2c2e2`, as it did on this lane's first run.
+- **`entity-pages` moved while this lane ran** (grid-back and scenegrid-tilt
+  merged into it at 07:58) and is merged forward here, because this bundle
+  bakes the shared plate out of `grid/src` and its committed `dist` has to be
+  built against the `grid/src` that ships. Rebuilt after the merge, the bundle
+  is **byte-identical**: the plate's changes are `export` keywords for
+  `back.ts` and nothing this bundle draws moved, so every number above was
+  measured on the build that is committed.
 - **The tools junction and `pages-front/node_modules` are links**, not copies:
   `tools/` is a junction to the main tree's and `node_modules` a junction to
   the main tree's `pages-front/node_modules`, both because they are gitignored
