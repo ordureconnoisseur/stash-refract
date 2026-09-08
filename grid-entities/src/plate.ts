@@ -20,6 +20,7 @@ import {
   OVERLAY_MAX_FRAC,
   OVERLAY_SIZE,
   OVERLAY_TRACK,
+  overlayLogoBox,
   SECTION_PAD_X,
   TITLE_LINE,
   TITLE_LINES,
@@ -524,6 +525,77 @@ export function bakeThumb(
     drawScaled(ctx, img, (w - iw * s) / 2, (fitH - ih * s) / 2, iw * s, ih * s)
   }
   return Texture.from(cv)
+}
+
+/* THE LOGO FORM of the studio overlay, which is a picture and so cannot be
+   baked into the plate: the plate is drawn synchronously from the described
+   record and the logo arrives over the network. It gets its own texture and
+   its own sprite, sized by `overlayLogoBox` and drawn at the container's own
+   group alpha.
+
+   `object-fit: contain` inside that box and `object-position: center top`,
+   which is the pair the DOM's `<img>` computes to: the overlay's own block
+   sets the fit and leaves the position to Stash's base `.image-thumbnail`
+   rule, so a logo too wide for the box hangs from the box's TOP rather than
+   sitting in its middle. Centring it put this 8px low against the DOM.
+
+   No halo: the four-layer shadow `04_filters.css` pins on the overlay's
+   `<a>` is a TEXT shadow and paints nothing around an image, and the img
+   itself reports `filter: none` and `box-shadow: none` on the live card. */
+export function bakeStudioLogo(img: HTMLImageElement, w: number, h: number): Texture {
+  const [cv, ctx] = makeCanvas(w, h)
+  const iw = img.naturalWidth || 1
+  const ih = img.naturalHeight || 1
+  const s = Math.min(w / iw, h / ih)
+  drawScaled(ctx, img, (w - iw * s) / 2, 0, iw * s, ih * s)
+  return Texture.from(cv)
+}
+
+/** The logo's box in the card's own coordinates. Re-exported here so the
+    renderer does not have to know the overlay's geometry twice. */
+export function studioLogoBox(
+  cardW: number,
+  naturalW: number,
+  naturalH: number,
+): { x: number; y: number; w: number; h: number } {
+  return overlayLogoBox(cardW, naturalW, naturalH)
+}
+
+/* HOW BRIGHT IS THIS PICTURE, 0 to 255, reduced to 144 pixels.
+
+   Copied from `grid-scenes/src/plate.ts` rather than imported: the two
+   bundles are built separately and neither may reach into the other's
+   source (LANE_TEMPLATE's isolation rule). It is the floor the hover
+   preview measures a frame against, so that a black lead-in frame is never
+   drawn over a card's own cover. -1 means "could not be read", and every
+   caller lets an unreadable frame through rather than refusing what it
+   cannot judge. */
+const LUM_W = 12
+const LUM_H = 12
+let lumCanvas: HTMLCanvasElement | null = null
+let lumCtx: CanvasRenderingContext2D | null = null
+
+export function meanLuminance(src: CanvasImageSource): number {
+  try {
+    if (!lumCanvas) {
+      lumCanvas = document.createElement('canvas')
+      lumCanvas.width = LUM_W
+      lumCanvas.height = LUM_H
+      lumCtx = lumCanvas.getContext('2d', { willReadFrequently: true })
+    }
+    const ctx = lumCtx
+    if (!ctx) return -1
+    ctx.clearRect(0, 0, LUM_W, LUM_H)
+    ctx.drawImage(src, 0, 0, LUM_W, LUM_H)
+    const d = ctx.getImageData(0, 0, LUM_W, LUM_H).data
+    let sum = 0
+    for (let i = 0; i < d.length; i += 4) {
+      sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]
+    }
+    return sum / (d.length / 4)
+  } catch {
+    return -1
+  }
 }
 
 /* F3, and the answer is not the one the finding assumed.

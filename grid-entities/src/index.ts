@@ -145,24 +145,24 @@ export function register(): void {
           log(kind + ': drawing the WebGL grid')
           /* Say what is missing rather than letting the user find it. The
              count row's links and labels are back, the rating banner is
-             drawn on all four types that carry one, and the studio overlay
-             is drawn where the studio shows as a NAME.
+             drawn on all four types that carry one, the studio overlay is
+             drawn in BOTH its forms (the name, and the studio's own logo),
+             and an image card's animated preview plays under the pointer.
 
-             THE TILT IS FIRST because it is the one a user meets without a
-             screenshot pair. `initCardTilts` binds every `.grid-card`, which
-             is all five of these types: it rotates the card in 3D under the
-             pointer and sweeps a white glare across it, and the canvas draws
-             neither in 1.25.0, by the same ruling the performer grid took.
-             What is left after it is the popover lists, the studio overlay's
-             logo form, and the animated image preview. */
+             TWO THINGS ARE LEFT, and the tilt is first because it is the one
+             a user meets without a screenshot pair. `initCardTilts` binds
+             every `.grid-card`, which is all five of these types: it rotates
+             the card in 3D under the pointer and sweeps a white glare across
+             it, and the canvas draws neither in 1.25.0, by the same ruling
+             the performer grid took. Both it and the popover lists are being
+             built as shared modules for every canvas grid, so neither is
+             this bundle's to draw. */
           log(
             kind +
               ': not drawn: the 3D tilt under the pointer and the glare that' +
               ' sweeps with it (the card still scales and warms its rim on' +
               " hover); the count row's hover popover lists (the chips carry" +
-              ' their label and their destination); a gallery or image' +
-              " card's studio overlay where the studio has its own logo (the" +
-              ' name is drawn); the animated image preview',
+              ' their label and their destination)',
           )
         }
       }

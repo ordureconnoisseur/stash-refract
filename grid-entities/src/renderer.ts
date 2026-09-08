@@ -9,6 +9,7 @@ import {
   bakeHoverFrame,
   bakePlate,
   bakeSelectFrame,
+  bakeStudioLogo,
   bakeThumb,
   bannerSprite,
   checkSprite,
@@ -16,9 +17,11 @@ import {
   heartPlacement,
   hoverSize,
   loadFaces,
+  meanLuminance,
   measureCard,
+  studioLogoBox,
 } from './plate'
-import { HOVER_SCALE, ratingText, type Described, type Kind } from './spec'
+import { HOVER_SCALE, OVERLAY_ALPHA, ratingText, type Described, type Kind } from './spec'
 import type { RatingOptions } from './spec'
 import type { CardConfig } from './settings'
 import { ratingOptions } from './pluginApi'
@@ -73,7 +76,9 @@ export class GridRenderer {
 
   private frames = new Map<string, Entry<void>>()
   private plates = new Map<string, Entry<void>>()
-  private thumbs = new Map<string, Entry<void>>()
+  /* `extra` on a thumbnail entry is the cover's own mean luminance, which
+     the hover preview measures its frames against. */
+  private thumbs = new Map<string, Entry<number>>()
   private selects = new Map<string, Texture>()
   private hovers = new Map<string, Texture>()
   private heartOn: Texture | null = null
@@ -269,13 +274,22 @@ export class GridRenderer {
 
   /* ── budgeted pipeline ─────────────────────────────────────────────── */
 
+  /* ONE FETCH QUEUE, TWO BAKES. A studio logo is another picture that
+     arrives over the network and ends up as a card-sized texture, so it
+     rides the same budget, the same refcounts and the same LRU as the
+     thumbnails rather than opening a second uncapped pipeline beside them.
+     The key says which bake it wants: a logo key starts with `logo|`. */
+  private static isLogoKey(key: string): boolean {
+    return key.startsWith('logo|')
+  }
+
   requestThumb(src: string, key: string, handle: CardHandle): void {
     const hit = this.thumbs.get(key)
     if (hit) {
       hit.refs++
       this.thumbs.delete(key)
       this.thumbs.set(key, hit) /* LRU touch */
-      handle.receiveThumb(hit.tex)
+      handle.receiveTexture(key, hit.tex, hit.extra)
       return
     }
     let set = this.wantThumb.get(key)
@@ -361,16 +375,20 @@ export class GridRenderer {
       n++
       const first = set.values().next().value as CardHandle
       const box = first.box
-      const tex = bakeThumb(
-        img,
-        this.kind,
-        box.headerW,
-        box.headerH,
-        this.theme.radiusSm,
-        box.fitH,
-      )
-      this.thumbs.set(key, { tex, refs: set.size })
-      for (const h of set) h.receiveThumb(tex)
+      let tex: Texture
+      let extra = -1
+      if (GridRenderer.isLogoKey(key)) {
+        const b = studioLogoBox(box.cardW, img.naturalWidth, img.naturalHeight)
+        tex = bakeStudioLogo(img, b.w, b.h)
+      } else {
+        tex = bakeThumb(img, this.kind, box.headerW, box.headerH, this.theme.radiusSm, box.fitH)
+        /* Measured off the SOURCE rather than the baked texture: a Pixi
+           texture cannot be read back cheaply, and the source is the same
+           picture. It is the floor a preview frame is judged against. */
+        extra = meanLuminance(img)
+      }
+      this.thumbs.set(key, { tex, refs: set.size, extra })
+      for (const h of set) h.receiveTexture(key, tex, extra)
       this.evict(this.thumbs)
     }
 
@@ -393,7 +411,7 @@ export class GridRenderer {
     }
   }
 
-  private evict(map: Map<string, Entry<void>>): void {
+  private evict(map: Map<string, Entry<unknown>>): void {
     if (map.size <= this.cacheMax) return
     for (const [k, e] of map) {
       if (map.size <= this.cacheMax) break
@@ -498,9 +516,17 @@ export class CardHandle {
   private selection: Sprite | null = null
   private hover: Sprite | null = null
   private thumbMask: Graphics | null = null
+  private preview: Container | null = null
+  private previewMask: Graphics | null = null
+  private logo: Sprite | null = null
   private headerRect: { x: number; y: number; w: number; h: number }
   private thumbKey: string | null = null
+  private logoKey: string | null = null
+  private logoAcquired = false
   private thumbAcquired = false
+  /** How bright this card's own picture is, 0 to 255, or -1 while none has
+      landed. The hover preview measures its frames against it. */
+  coverLum = -1
   private plateAcquired = false
   private frameAcquired = false
   private dead = false
@@ -607,6 +633,17 @@ export class CardHandle {
         box.fitH.toFixed(1)
       r.requestThumb(d.imageUrl, this.thumbKey, this)
     }
+    /* THE STUDIO OVERLAY'S LOGO FORM. The name form is text and is baked
+       into the plate; a logo is a picture that arrives over the network, so
+       it is its own texture keyed by the URL and the card's width - the box
+       is a function of both - and its own sprite at the container's group
+       alpha. The sprite is created when the texture lands, because a Pixi
+       sprite's size is a scale against whatever texture it holds at that
+       moment and one sized before its picture arrives draws at nothing. */
+    if (d.studioLogo) {
+      this.logoKey = 'logo|' + d.studioLogo + '|' + box.cardW.toFixed(1)
+      r.requestThumb(d.studioLogo, this.logoKey, this)
+    }
     r.requestPlate(this)
     r.world.addChild(this.container)
   }
@@ -631,7 +668,14 @@ export class CardHandle {
     return this.r.bakePlateFor(this.d, this.box)
   }
 
-  receiveThumb(tex: Texture): void {
+  /* One door for both pictures a card asks for, so the renderer's queue does
+     not have to know which sprite a key belongs to. */
+  receiveTexture(key: string, tex: Texture, extra?: number): void {
+    if (key === this.logoKey) this.receiveLogo(tex)
+    else this.receiveThumb(tex, extra)
+  }
+
+  receiveThumb(tex: Texture, lum?: number): void {
     if (this.dead) {
       if (this.thumbKey) this.r.releaseThumb(this.thumbKey)
       return
@@ -640,7 +684,106 @@ export class CardHandle {
     this.r.thumbsDrawn++
     this.thumb.texture = tex
     this.thumb.visible = true
+    if (typeof lum === 'number') this.coverLum = lum
     this.zoomPicture(this.hovered)
+  }
+
+  private receiveLogo(tex: Texture): void {
+    if (this.dead) {
+      if (this.logoKey) this.r.releaseThumb(this.logoKey)
+      return
+    }
+    this.logoAcquired = true
+    if (this.logo) {
+      this.logo.texture = tex
+      return
+    }
+    /* The baked texture carries the BOX's own aspect (the bake fills a
+       canvas of exactly the box's size), and the box is always
+       OVERLAY_LOGO_H tall, so re-deriving the box from the texture is exact
+       and does not need the source's natural size carried through the
+       queue. */
+    const b = studioLogoBox(this.box.cardW, tex.width, tex.height)
+    const sp = new Sprite(tex)
+    sp.position.set(b.x, b.y)
+    /* AFTER the texture, always. */
+    sp.setSize(b.w, b.h)
+    /* `.studio-overlay`'s own `opacity: 0.75` is a group alpha over the
+       whole overlay, and for the logo form the group is one picture. */
+    sp.alpha = OVERLAY_ALPHA
+    /* Directly above the card's picture, which is where Stash puts it:
+       `z-index: 8` inside the card, over the cover and under nothing this
+       grid draws in that corner. */
+    this.container.addChildAt(sp, this.container.getChildIndex(this.thumb) + 1)
+    this.logo = sp
+  }
+
+  /* The hover preview's own layer, above the card's picture and below the
+     plate, which is where Stash's own <video> sits: under the chin, the
+     pills and the banner. The layer belongs to PreviewLayer, which removes
+     it. */
+  insertPreview(layer: Container): void {
+    if (this.dead) {
+      layer.destroy({ children: true })
+      return
+    }
+    this.container.addChildAt(layer, this.container.getChildIndex(this.thumb) + 1)
+    this.preview = layer
+    /* The preview IS the card's picture while it plays, so it takes the
+       picture's own hover zoom and the picture's own clip. Applying it here
+       rather than waiting for the next hover event is what keeps a clip that
+       lands DURING a hover from drawing at the resting size over a card that
+       has already grown. */
+    this.placePicture(this.preview, this.hovered)
+  }
+
+  /** The preview layer is going away; the caller destroys it. */
+  removePreview(): void {
+    this.preview = null
+    if (this.previewMask) {
+      this.previewMask.destroy()
+      this.previewMask = null
+    }
+  }
+
+  /* One placement for the two things that draw the card's picture: the still
+     and, while it plays, the preview. F9's compound zoom and the header
+     box's `overflow: hidden` apply to both, and a mask cannot be shared
+     between two display objects, so each gets its own. */
+  private placePicture(target: Sprite | Container, on: boolean): void {
+    const h = this.headerRect
+    const s = on ? HOVER_SCALE : 1
+    const w = h.w * s
+    const ht = h.h * s
+    if (target === this.thumb) {
+      this.thumb.setSize(w, ht)
+    } else {
+      target.scale.set(s)
+    }
+    target.position.set(h.x - (h.w * (s - 1)) / 2, h.y - (h.h * (s - 1)) / 2)
+    if (on) {
+      const g = new Graphics()
+      g.roundRect(h.x, h.y, h.w, h.h, this.r.theme.radiusSm)
+      g.fill(0xffffff)
+      this.container.addChild(g)
+      target.mask = g
+      if (target === this.thumb) {
+        this.thumbMask?.destroy()
+        this.thumbMask = g
+      } else {
+        this.previewMask?.destroy()
+        this.previewMask = g
+      }
+    } else {
+      target.mask = null
+      if (target === this.thumb) {
+        this.thumbMask?.destroy()
+        this.thumbMask = null
+      } else {
+        this.previewMask?.destroy()
+        this.previewMask = null
+      }
+    }
   }
 
   receivePlate(tex: Texture): void {
@@ -753,28 +896,8 @@ export class CardHandle {
      box (`overflow: hidden`), so the sprite takes a mask for as long as it is
      scaled. One card is hovered at a time, so it is one mask. */
   private zoomPicture(on: boolean): void {
-    const h = this.headerRect
-    if (on) {
-      const s = HOVER_SCALE
-      this.thumb.setSize(h.w * s, h.h * s)
-      this.thumb.position.set(h.x - (h.w * (s - 1)) / 2, h.y - (h.h * (s - 1)) / 2)
-      if (!this.thumbMask) {
-        const g = new Graphics()
-        g.roundRect(h.x, h.y, h.w, h.h, this.r.theme.radiusSm)
-        g.fill(0xffffff)
-        this.container.addChild(g)
-        this.thumb.mask = g
-        this.thumbMask = g
-      }
-    } else {
-      this.thumb.setSize(h.w, h.h)
-      this.thumb.position.set(h.x, h.y)
-      if (this.thumbMask) {
-        this.thumb.mask = null
-        this.thumbMask.destroy()
-        this.thumbMask = null
-      }
-    }
+    this.placePicture(this.thumb, on)
+    if (this.preview && !this.preview.destroyed) this.placePicture(this.preview, on)
   }
 
   destroy(): void {
@@ -783,9 +906,18 @@ export class CardHandle {
       this.thumb.mask = null
       this.thumbMask = null
     }
+    if (this.preview) {
+      this.preview.mask = null
+      this.preview = null
+      this.previewMask = null
+    }
     if (this.thumbKey) {
       if (this.thumbAcquired) this.r.releaseThumb(this.thumbKey)
       else this.r.cancelThumb(this.thumbKey, this)
+    }
+    if (this.logoKey) {
+      if (this.logoAcquired) this.r.releaseThumb(this.logoKey)
+      else this.r.cancelThumb(this.logoKey, this)
     }
     if (this.plateAcquired) this.r.releasePlate(this.plateKey())
     if (this.frameAcquired) this.r.releaseFrame(this.box)
