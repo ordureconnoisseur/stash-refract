@@ -30,8 +30,12 @@ import { sceneTitle, timestamp, type SceneSubject } from './subject'
    the chin to fit them. A row falls back to Stash's own carousel there rather
    than drawing a card three elements short. */
 
-const R2 = 2
-const CARD_BORDER = 1
+/* The plate bakes at a fixed 2x, not at the device ratio, so a sub-frame
+   of the baked texture is a constant multiple of the card's own geometry.
+   The scrubber's chin split reads both. */
+export const PLATE_SCALE = 2
+const R2 = PLATE_SCALE
+export const CARD_BORDER = 1
 
 /* rem, read once, exactly as the grid's plate does: every size below is
    authored in rem, so a user who changes the browser's base font gets the
@@ -45,7 +49,7 @@ export function readRem(): void {
     /* keep the default */
   }
 }
-function rem(n: number): number {
+export function rem(n: number): number {
   return n * REM
 }
 

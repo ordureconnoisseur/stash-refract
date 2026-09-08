@@ -33,7 +33,18 @@ export interface SceneSubject {
   date?: string | null
   rating100?: number | null
   o_counter?: number | null
-  paths?: { screenshot?: string | null } | null
+  /* Stash's `SlimSceneDataFragment.paths` in full, as far as this page reads
+     it. The cover was the only one the card drew; the hover preview needs
+     the preview file and the scrubber needs the VTT, and BOTH ARE ALREADY
+     IN THE PROPS Stash passed, on the same object the cover came from. No
+     second query: rule 4 of the lane template holds. */
+  paths?: {
+    screenshot?: string | null
+    /** the concatenated preview file the hover plays */
+    preview?: string | null
+    /** the sprite sheet's WebVTT index, absent when none was generated */
+    vtt?: string | null
+  } | null
   studio?: { id: string; name: string; image_path?: string | null } | null
   performers?: CardPerformer[]
   tags?: { id: string }[]

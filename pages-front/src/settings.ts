@@ -217,7 +217,6 @@ export function knownGaps(cfg: FrontConfig, ascension: boolean): string[] {
   const out: string[] = []
   void cfg
   if (ascension) out.push("Ascension's rank badge and score")
-  out.push('the scene card hover preview video and its scrubber')
   out.push('the performer hover popup on a scene card; the names are on the links')
   /* The larger of the two absent popovers, and it was the one the list did
      not name: the theme's tag pill opens a popover of per-tag links (15 chips
