@@ -9,6 +9,7 @@ import {
   type MutateFn,
 } from './pluginApi'
 import { GridController } from './grid'
+import { EntityChipHosts, type ChipHostView } from './chips'
 import { NO_CTX, ROUTE, type DescribeCtx, type Kind, type Subject } from './spec'
 
 /* The React half: one div, four effects, no rendering.
@@ -68,6 +69,20 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
   const rootRef = R.useRef<HTMLDivElement | null>(null)
   const ctrlRef = R.useRef<GridController | null>(null)
 
+  /* THE HOVER LISTS BEHIND THE COUNT CHIPS.
+
+     Stash's own popover pieces are React components, so they have to be in a
+     React tree, and they have to be in THIS one: `HoverPopover`, `TagLink`
+     and the router `Link` inside every row read Stash's configuration, intl
+     and router contexts, which are above this fiber and nowhere else. They
+     are portalled out of here into the stage elements the controller made,
+     so the DOM stays one transparent rect per chip plus one empty stage, and
+     the components stay under the providers they need. The list changes only
+     when a card mounts or unmounts; the controller says so and never per
+     frame. */
+  const [chips, setChips] = R.useState<ChipHostView[]>([])
+  const liveRef = R.useRef(true)
+
   /* The current props, read by the controller's own event handlers without
      re-creating them. A handler that closed over the props would go stale
      the moment Stash re-rendered, and re-binding several hundred listeners
@@ -118,6 +133,13 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
           const t = toastRef.current
           if (t) t(message)
         },
+        chipsChanged: (next) => {
+          /* The controller's last act is to publish an empty list so React
+             drops its portals before the elements go, and that happens
+             inside this effect's own cleanup. A state write after the fiber
+             is gone is a write into nothing. */
+          if (liveRef.current) setChips(next)
+        },
       },
       ctxRef.current,
     )
@@ -152,6 +174,7 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
       window.clearInterval(look)
       ro?.disconnect()
       ctrl.stop()
+      liveRef.current = false
       ctrlRef.current = null
     }
   }, [])
@@ -176,15 +199,22 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
     ctrlRef.current?.setZoom(props.zoomIndex)
   }, [props.zoomIndex])
 
-  return R.createElement('div', {
-    /* Stash's own grid container classes, kept so that the width, the
-       negative gutter and Refract's mobile grid rule all still apply: the
-       layout maths reads them back off this element rather than restating
-       them. `refract-eg-root` only adds position and containment. */
-    className: 'row justify-content-center refract-eg-root',
-    'data-refract-eg': props.kind,
-    ref: rootRef,
-  }) as ReactElement
+  return R.createElement(
+    'div',
+    {
+      /* Stash's own grid container classes, kept so that the width, the
+         negative gutter and Refract's mobile grid rule all still apply: the
+         layout maths reads them back off this element rather than restating
+         them. `refract-eg-root` only adds position and containment. */
+      className: 'row justify-content-center refract-eg-root',
+      'data-refract-eg': props.kind,
+      ref: rootRef,
+    },
+    /* Renders nothing HERE: every popover is portalled into a stage element
+       the controller owns, so this div still has no in-flow children and the
+       row's computed display, gap and padding stay the authentic ones. */
+    R.createElement(EntityChipHosts, { chips }),
+  ) as ReactElement
 }
 
 /* react-router 5, published by Stash as PluginApi.libraries.ReactRouterDOM.

@@ -13,6 +13,7 @@ import {
   type Subject,
 } from './spec'
 import { PreviewLayer } from './preview'
+import type { ChipHostView } from './chips'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { themeSignature, readTheme } from './theme'
 
@@ -62,7 +63,17 @@ export interface GridCallbacks {
       empties itself again with no message is indistinguishable from a
       mis-click (6.21). */
   reportFailure: (message: string) => void
+  /** The popover chips React has to render into. Published only when the
+      SET changes; see `publishChips`. */
+  chipsChanged: (chips: ChipHostView[]) => void
 }
+
+/* One counter for the whole bundle. A virtualised grid unmounts a card and
+   mounts it again with the SAME subject in the SAME slot, so a key built
+   from the id and the slot alone reads as unchanged while every element
+   behind it has been replaced, and React would keep portalling into elements
+   that have left the document. */
+let chipSerial = 0
 
 interface LiveCard {
   handle: CardHandle
@@ -70,6 +81,13 @@ interface LiveCard {
   fav: HTMLButtonElement | null
   check: HTMLButtonElement
   chips: HTMLElement[]
+  /** cancels this card's deferred un-hover, so a card that is unmounted
+      mid-crossing does not have one fire into a destroyed handle */
+  cancelUnhover: () => void
+  /** the popover stages, one per chip that opens a list */
+  stages: HTMLElement[]
+  /** what React is asked to render into those stages */
+  views: ChipHostView[]
   index: number
 }
 
@@ -274,14 +292,46 @@ export class GridController {
     this.preview.clear()
     for (const lc of this.live.values()) this.unmount(lc)
     this.live.clear()
+    /* React is told the list is empty BEFORE the elements go, or a live
+       portal is left writing into a detached node. */
+    this.publishChips()
   }
 
   private unmount(lc: LiveCard): void {
+    lc.cancelUnhover()
     lc.handle.destroy()
     lc.hit.remove()
     lc.fav?.remove()
     lc.check.remove()
     for (const c of lc.chips) c.remove()
+    for (const st of lc.stages) st.remove()
+    lc.stages = []
+    lc.views = []
+  }
+
+  /* ── the popover chips ────────────────────────────────────────────── */
+
+  /* React renders into elements this half made, so the two halves have to
+     agree on which elements exist. They agree by this one list, and it is
+     published only when it CHANGES: a card mounting and a card unmounting
+     are the two events that can change it, and each coalesces into one
+     publish on the next turn of the event loop. A scroll that re-rendered
+     the React tree per frame would be the document-wide churn this rebuild
+     exists to remove. */
+  private chipsDirty = 0
+  private lastChipSig = ''
+
+  private publishChips(): void {
+    window.clearTimeout(this.chipsDirty)
+    this.chipsDirty = window.setTimeout(() => {
+      if (this.stopped) return
+      const out: ChipHostView[] = []
+      for (const lc of this.live.values()) for (const v of lc.views) out.push(v)
+      const sig = out.map((v) => v.key).join(',')
+      if (sig === this.lastChipSig) return
+      this.lastChipSig = sig
+      this.cb.chipsChanged(out)
+    }, 0)
   }
 
   /* ── the frame loop ───────────────────────────────────────────────── */
@@ -340,6 +390,7 @@ export class GridController {
       if (this.live.has(i)) continue
       this.live.set(i, this.mount(i))
     }
+    this.publishChips()
   }
 
   /* ── one card ─────────────────────────────────────────────────────── */
@@ -370,7 +421,7 @@ export class GridController {
        so one number drives the picture and the targets and there is no
        second layout pass per frame. */
     const targets: HTMLElement[] = []
-    const hover = (on: boolean): void => {
+    const raw = (on: boolean): void => {
       handle.setHover(on)
       this.hoverTargets(targets, cell.x + box.cardW / 2, cell.y + box.cardH / 2, on)
       /* THE ANIMATED PREVIEW follows the POINTER and nothing else, which is
@@ -379,6 +430,47 @@ export class GridController {
          so the four types that never have one cost nothing. */
       if (on) this.preview.enter(i, d.preview, handle, box.headerW, box.headerH, box.fitH)
       else if (this.preview.index === i) this.preview.clear()
+    }
+
+    /* THE HOVER ENDS WHEN THE POINTER LEAVES THE CARD, and until this it
+       did not: the chips and the favourite listened for `pointerenter` and
+       for nothing else, so a pointer that left the card ACROSS a chip left
+       the card hovered - scaled, tilted, its glare frozen - with nothing
+       able to put it back. Measured on the build before this lane, in the
+       exact terms of the harness: a real pointer moved onto card 0's tag
+       chip and then to (1380, 60), a corner of the page with no card under
+       it, left `.refract-eg-hovering` on 4 of card 0's targets and the
+       tilt reporting `active: true` a full second later, while the DOM card
+       beside it reported no `:hover` at all. The popovers make that reach
+       ordinary: the chip is now a thing a user aims AT and leaves from.
+
+       Every target holds its own key and the hover ends when the last one
+       is released. The release is deferred by one turn of the event loop
+       because a pointer crossing from one of this card's targets to
+       another fires the leave BEFORE the enter, and clearing at once would
+       drop the hover and rebuild it, which costs a texture and a fresh tilt
+       for a crossing the user did not make. Any enter inside that turn
+       cancels it, so a crossing is silent and a real departure is not. */
+    const held = new Set<string>()
+    let unhoverTimer = 0
+    const cancelUnhover = (): void => {
+      window.clearTimeout(unhoverTimer)
+      unhoverTimer = 0
+    }
+    const hover = (key: string, on: boolean): void => {
+      if (on) {
+        cancelUnhover()
+        held.add(key)
+        raw(true)
+        return
+      }
+      held.delete(key)
+      if (held.size) return
+      cancelUnhover()
+      unhoverTimer = window.setTimeout(() => {
+        unhoverTimer = 0
+        if (!held.size) raw(false)
+      }, 0)
     }
 
     /* A real anchor, so the browser gives us the whole of its behaviour:
@@ -397,8 +489,8 @@ export class GridController {
     hit.setAttribute('aria-selected', isSel ? 'true' : 'false')
     hit.textContent = d.name
 
-    hit.addEventListener('pointerenter', () => hover(true))
-    hit.addEventListener('pointerleave', () => hover(false))
+    hit.addEventListener('pointerenter', () => hover('card', true))
+    hit.addEventListener('pointerleave', () => hover('card', false))
     hit.addEventListener('click', (e) => {
       if (e.defaultPrevented) return
       /* Stash's own GridCard: while a selection is running, a click on the
@@ -450,8 +542,8 @@ export class GridController {
     check.style.height = TOUCH_MIN + 'px'
     check.style.left = cell.x + cp.x + cp.size / 2 - TOUCH_MIN / 2 + 'px'
     check.style.top = cell.y + cp.y + cp.size / 2 - TOUCH_MIN / 2 + 'px'
-    check.addEventListener('pointerenter', () => hover(true))
-    check.addEventListener('pointerleave', () => hover(false))
+    check.addEventListener('pointerenter', () => hover('check', true))
+    check.addEventListener('pointerleave', () => hover('check', false))
     check.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
@@ -466,7 +558,9 @@ export class GridController {
        on a hit layer over the drawn chips, so the canvas keeps the pixels
        and the DOM keeps the affordance. A chip with no destination (the
        hover-popover ones) is a labelled span, not a dead link. */
-    const chips = this.mountChips(d, cell.x, cell.y, box, hover)
+    const stages: HTMLElement[] = []
+    const views: ChipHostView[] = []
+    const chips = this.mountChips(d, cell.x, cell.y, box, hover, stages, views)
     for (const c of chips) targets.push(c)
 
     let fav: HTMLButtonElement | null = null
@@ -490,7 +584,8 @@ export class GridController {
       fav.style.height = zone + 'px'
       fav.style.left = cell.x + hp.cx - zone / 2 + 'px'
       fav.style.top = cell.y + hp.cy - zone / 2 + 'px'
-      fav.addEventListener('pointerenter', () => hover(true))
+      fav.addEventListener('pointerenter', () => hover('fav', true))
+      fav.addEventListener('pointerleave', () => hover('fav', false))
       fav.addEventListener('click', (e) => {
         e.preventDefault()
         e.stopPropagation()
@@ -519,7 +614,7 @@ export class GridController {
       targets.push(fav)
     }
 
-    return { handle, hit, fav, check, chips, index: i }
+    return { handle, hit, fav, check, chips, cancelUnhover, stages, views, index: i }
   }
 
   /* Grow this card's targets with the drawn card.
@@ -565,7 +660,9 @@ export class GridController {
     cardX: number,
     cardY: number,
     box: CardBox,
-    hover: (on: boolean) => void,
+    hover: (key: string, on: boolean) => void,
+    stages: HTMLElement[],
+    views: ChipHostView[],
   ): HTMLElement[] {
     const hits = chipHits(this.kind, d, box.cardW, box.cardH, box.headerH)
     const out: HTMLElement[] = []
@@ -576,9 +673,14 @@ export class GridController {
          a tab stop on every card. A button here is the same stop, takes the
          house ring on focus, and is a real control rather than a decorated
          label - Enter or Space on it toggles the card while a selection is
-         running, exactly as a click does. What it still does not do is open
-         the popover LIST, which no canvas grid draws yet and which is the
-         ledger row this half belongs to. */
+         running, exactly as a click does.
+
+         IT NOW OPENS THE POPOVER LIST TOO, where the DOM card's chip has
+         one. See `chips.ts`: the list is Stash's own `HoverPopover` holding
+         Stash's own links, portalled into the stage element made below and
+         anchored on this button, so the pill the user aimed at is the pill
+         the list opens under. The button itself is unchanged - same
+         element, same tab order, same ring, same click. */
       const el = document.createElement(chip.href ? 'a' : 'button')
       if (!chip.href) (el as HTMLButtonElement).type = 'button'
       el.tabIndex = 0
@@ -619,13 +721,37 @@ export class GridController {
         })
         el.setAttribute('aria-label', chip.title)
       }
-      el.addEventListener('pointerenter', () => hover(true))
+      const key = 'chip' + out.length
+      el.addEventListener('pointerenter', () => hover(key, true))
+      el.addEventListener('pointerleave', () => hover(key, false))
       el.style.left = cardX + h.x + 'px'
       el.style.top = cardY + h.y + 'px'
       el.style.width = h.w + 'px'
       el.style.height = h.h + 'px'
       this.hits.appendChild(el)
       out.push(el)
+
+      /* THE POPOVER'S STAGE. A `<div>` inside a `<button>` is not phrasing
+         content, and `HoverPopover` renders its trigger as a div, so the
+         piece is portalled into a SIBLING of the chip rather than into the
+         chip. It draws nothing, it is not a tab stop and it takes no
+         pointer (the hit layer's own `pointer-events: none` is inherited
+         and nothing here opts in), so it is invisible to every measurement
+         but a node count. The chip forwards its own crossings into it; see
+         `chips.ts`. */
+      if (chip.popover) {
+        el.setAttribute('aria-haspopup', 'true')
+        const stage = document.createElement('div')
+        stage.className = 'refract-eg-chip-stage'
+        this.hits.appendChild(stage)
+        stages.push(stage)
+        views.push({
+          key: d.id + ':' + chip.icon + ':' + ++chipSerial,
+          el: stage,
+          anchor: el,
+          popover: chip.popover,
+        })
+      }
     }
     return out
   }
@@ -716,6 +842,12 @@ export class GridController {
   }
 
   stop(): void {
+    /* React is told the list is empty BEFORE anything is removed, and
+       SYNCHRONOUSLY: the debounced publish would never run, and a portal
+       left pointing at a detached stage writes into nothing. */
+    window.clearTimeout(this.chipsDirty)
+    this.lastChipSig = ''
+    this.cb.chipsChanged([])
     this.stopped = true
     try {
       const w = window as unknown as { __refractEntityGrid?: Record<string, unknown> }

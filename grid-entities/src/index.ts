@@ -3,6 +3,7 @@ import type { FC, ReactElement } from 'react'
 import { loadRatingOptions, react, whenReady } from './pluginApi'
 import { gridEnabled, readCardConfig, unsupportedReason } from './settings'
 import { EntityGrid } from './component'
+import { chipCapability, chipsDrawable } from './chips'
 import {
   ITEMS_PROP,
   KINDS,
@@ -143,23 +144,35 @@ export function register(): void {
         if (reason) log(kind + ': falling back to the DOM grid: ' + reason)
         else {
           log(kind + ': drawing the WebGL grid')
-          /* Say what is missing rather than letting the user find it. The
-             count row's links and labels are back, the rating banner is
-             drawn on all four types that carry one, the studio overlay is
-             drawn in BOTH its forms (the name, and the studio's own logo)
-             and fades under the pointer the way Stash's does, an image
-             card's animated preview plays under the pointer, and the card
-             now tilts in 3D with a glare sweeping across it, from the same
-             module the performer grid uses.
+          /* NOTHING IS LEFT TO NAME, and that is why this line is now
+             conditional rather than unconditional prose.
 
-             ONE THING IS LEFT: the hover popover lists behind a card's
-             counts, which is a shared module for every canvas grid and not
-             this bundle's to draw. */
-          log(
-            kind +
-              ": not drawn: the count row's hover popover lists (the chips" +
-              ' carry their label and their destination)',
-          )
+             The count row's links and labels came back, the rating banner
+             is drawn on all four types that carry one and now fades under
+             the pointer the way Stash's does, the studio overlay is drawn
+             in both its forms and fades with it, an image card's animated
+             preview plays under the pointer, the card tilts in 3D with a
+             glare sweeping across it, and the hover lists behind the counts
+             are Stash's own popovers over the drawn pills.
+
+             The one way a list can still be missing is a host that does not
+             publish the pieces it is built from, so the line ASKS rather
+             than asserting: `chipsDrawable()` reads
+             `PluginApi.components`, `PluginApi.libraries` and
+             `PluginApi.ReactDOM` live. On a host that has them, nothing is
+             printed, because a console line repeating a sentence the code
+             has outgrown is worse than no line at all. */
+          if (!chipsDrawable()) {
+            const c = chipCapability()
+            const missing = (Object.keys(c) as (keyof typeof c)[]).filter((k) => !c[k])
+            log(
+              kind +
+                ": not drawn: the count row's hover popover lists, because" +
+                ' this host does not publish ' +
+                missing.join(', ') +
+                ' (the chips still carry their label and their destination)',
+            )
+          }
         }
       }
 

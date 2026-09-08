@@ -697,8 +697,29 @@ export class CardHandle {
      the logo's. Exactly one is ever set, and the hover fade is the same ramp
      for both, which is the whole reason the name left the plate. */
   private overlay: Sprite | null = null
-  private fadeFrom = OVERLAY_ALPHA
-  private fadeTo = OVERLAY_ALPHA
+  /* THE RATING BANNER FADES ON HOVER TOO, and it is the same fade.
+
+     `GridCard/styles.scss` at the released tag v0.31.1:
+
+       .rating-banner { transition: opacity 0.5s }
+       &:hover, &:active { .rating-banner, .studio-overlay { opacity: 0 } }
+
+     One rule, two elements, and nothing in `css/` overrides it: measured on
+     the live card, a rated studio's banner reports computed `opacity` 1 at
+     rest and 0 while hovered. The canvas drew the banner and kept drawing
+     it. The banner is already a sprite, so it needs the ramp and nothing
+     else.
+
+     The two differ only in where they rest - the overlay at 0.75, the
+     banner at 1 - so the clock below is NORMALISED: one 1-to-0 factor for
+     the card, multiplied by each sprite's own resting alpha. The overlay's
+     numbers are unchanged by that change of units (0.75 * (1 - e) is what
+     it computed before), which is what let the existing measurements stand.
+     A transition RETARGETS: a pointer that leaves mid-fade starts a fresh
+     half second from the alpha it had rather than rewinding. */
+  private banner: Sprite | null = null
+  private fadeFrom = 1
+  private fadeTo = 1
   private fadeT0 = 0
   private fadeDur = 0
   private headerRect: { x: number; y: number; w: number; h: number }
@@ -777,6 +798,7 @@ export class CardHandle {
         sp.position.set(bs.x, bs.y)
         sp.setSize(bs.size + bs.pad * 2, bs.size + bs.pad * 2)
         this.container.addChild(sp)
+        this.banner = sp
       }
     }
 
@@ -911,7 +933,7 @@ export class CardHandle {
        whole overlay, and for the logo form the group is one picture. */
     /* Whatever the hover fade has got to, not the resting 0.75: a logo that
        lands while its card is already hovered must arrive faded. */
-    sp.alpha = this.overlayAlpha(performance.now())
+    sp.alpha = this.fadeK(performance.now()) * OVERLAY_ALPHA
     /* Directly above the card's picture, which is where Stash puts it:
        `z-index: 8` inside the card, over the cover and under nothing this
        grid draws in that corner. */
@@ -1072,7 +1094,7 @@ export class CardHandle {
     if (this.heart) this.heart.visible = this.fav || on
     if (this.check) this.check.visible = this.selected || on
     this.zoomPicture(on)
-    this.fadeOverlay(on)
+    this.fadeChrome(on)
     if (on) {
       const tex = this.r.hoverTex(this.box)
       if (tex && !this.hover) {
@@ -1124,30 +1146,39 @@ export class CardHandle {
      is `opacity: 0` under `transition: opacity 0.5s`, and a transition
      retargets: a pointer that leaves halfway through starts a fresh half
      second from the alpha it had rather than rewinding to 0.75. */
-  private fadeOverlay(on: boolean): void {
-    if (!this.overlay) return
+  private fadeChrome(on: boolean): void {
+    if (!this.overlay && !this.banner) return
     const now = performance.now()
-    this.fadeFrom = this.overlayAlpha(now)
-    this.fadeTo = on ? 0 : OVERLAY_ALPHA
+    this.fadeFrom = this.fadeK(now)
+    this.fadeTo = on ? 0 : 1
     this.fadeT0 = now
     this.fadeDur = OVERLAY_FADE_MS
     this.r.fade(this, true)
   }
 
-  private overlayAlpha(now: number): number {
+  /** How much of its own resting opacity the card's chrome is showing, 1 to
+      0. `easeInOut` is the curve a CSS transition with no timing function
+      named uses, which is `ease`. */
+  private fadeK(now: number): number {
     if (this.fadeDur <= 0) return this.fadeTo
     const k = (now - this.fadeT0) / this.fadeDur
     if (k >= 1) return this.fadeTo
     return this.fadeFrom + (this.fadeTo - this.fadeFrom) * easeInOut(k)
   }
 
-  /** The renderer's per-frame call while this card's overlay is ramping.
+  /** The renderer's per-frame call while this card's chrome is ramping.
       Returns false when it has settled and the card can leave the set. */
   tickOverlay(now: number): boolean {
     if (this.dead) return false
-    const sp = this.overlay
-    if (!sp || sp.destroyed) return false
-    sp.alpha = this.overlayAlpha(now)
+    const ov = this.overlay && !this.overlay.destroyed ? this.overlay : null
+    const bn = this.banner && !this.banner.destroyed ? this.banner : null
+    if (!ov && !bn) return false
+    const k = this.fadeK(now)
+    /* Each sprite against its OWN resting opacity: the studio overlay rests
+       at `.studio-overlay`'s 0.75, the rating banner at the 1 nothing sets
+       it away from. */
+    if (ov) ov.alpha = k * OVERLAY_ALPHA
+    if (bn) bn.alpha = k
     if (this.fadeDur <= 0 || now - this.fadeT0 >= this.fadeDur) {
       this.fadeDur = 0
       return false
@@ -1175,6 +1206,7 @@ export class CardHandle {
     this.r.tilt?.forget(this.container)
     this.r.fade(this, false)
     this.overlay = null
+    this.banner = null
     if (this.thumbMask) {
       this.thumb.mask = null
       this.thumbMask = null
