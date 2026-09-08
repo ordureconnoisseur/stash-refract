@@ -12,6 +12,10 @@ on by default in 1.25.0:
    left, because fixing it properly meant lifting the name out of the plate
    and that touches all five card types.
 
+Three commits: `ee6283a` the tilt, the glare and the overlay fade,
+`f037aee` a new tilt per card size rather than the module's `resize`, and
+this log.
+
 Branch `entitygrids-tilt`, worktree
 `C:\Users\ethork\Projects\stash-refract-entitygridstilt`, based on
 `entity-pages` at `e058e20`. Only `grid-entities/` changed, plus this log and
@@ -67,7 +71,7 @@ touched; neither was `css/`, `refract.js` or anything under `grid/src`.
   door.** `swap.sh old|new` puts either build in the one dev plugin. The
   before build is the committed dist at `e058e20`, fingerprint
   `1c45baa82cc3`, which is entitygrids-inventory's after; this lane's is
-  `05fd4f627c23`, and that is the hash the committed dist rebuilds to. Every
+  `31da665b43c3`, and that is the hash the committed dist rebuilds to. Every
   run printed the same theme fingerprint, `9adb44f2c2e2`.
 
 ---
@@ -78,7 +82,7 @@ The module is imported, not copied: `grid-entities/vite.config.ts` aliases
 `pixi.js` to this folder's own copy, the way `pages-front` already does for
 the shared plate code, so there is one pixi in the bundle and one copy of the
 tilt, and nothing in the grid lane's tree is touched. `tsconfig.json` carries
-the matching `paths` entry so `tsc` resolves it too. Three adaptations, each
+the matching `paths` entry so `tsc` resolves it too. Four adaptations, each
 of them measured rather than reasoned about.
 
 ### 1. The tilt is synchronised at the CLAIM, not at the mount
@@ -172,6 +176,42 @@ had native class fields for years.
 into the shared global scope, so the same collision is one rename away in any
 of them. The fix is one line per `vite.config.ts`.
 
+### 4. A new tilt per card size, not a `resize`. `f037aee`
+
+Once the tilt followed the card's own box, `resize` started being called
+often, and `resize` is where the module leaves something behind. It drops the
+mesh and the render texture and lets the next `claim` rebuild them, and
+`build` ADDS a second glare sprite and a second clip mask to the same layer
+rather than replacing the first. Pixi hides a mask by clearing
+`includeInBuild` on it, and assigning the new mask puts that flag back on the
+old one, so the discarded clip, a card-sized white rounded rectangle, starts
+drawing itself.
+
+What that looks like is a **solid white card under the pointer**, and it is
+not a corner case here: `/studios` at 390 has **six distinct row heights over
+its first twelve rows** (285.91, 316.12, 300.02, 302.01, 271.80, 267.01), so
+a pointer moving from one row to a taller one is a resize. Measured on that
+route, hovering a card in row 0 and then one in row 1, against the same card
+hovered on its own:
+
+| | mean absolute difference | max |
+|---|---|---|
+| crossing, before this fix | **88.320** | 236 |
+| crossing, after | **0.000** | 0 |
+| the same card without a crossing, against the theme | 3.662 | 208 |
+
+`syncTilt` destroys the tilt and builds a new one instead. `destroy` clears
+the mask before it destroys the layer, so nothing is left drawing, and a
+fresh tilt costs one 1 x 256 gradient ramp and one card-sized render texture.
+Twelve crossings between three differently sized rows and then the target
+card reads **0.000** against a single fresh hover of it, with no console
+errors.
+
+**FOR THE OVERSEER**: `resize` in `grid/src/tilt.ts` should destroy the glare
+layer's children, or `build` should reuse them. **The performer grid will
+show the same white card** after a zoom change followed by a hover, because
+`setCardSize` calls `resize` on the same instance.
+
 ---
 
 ## 1. The tilt and the glare. `ee6283a`
@@ -190,10 +230,10 @@ is where the remaining hundredths come from and is not the tilt's.
 
 | pointer | corner | DOM | canvas | difference |
 |---|---|---|---|---|
-| (60, 200) | TL | 8.41, 133.67 | 8.41, 133.69 | +0.00, +0.02 |
-| | TR | 295.16, 136.25 | 295.15, 136.25 | -0.01, +0.00 |
-| | BR | 291.96, 429.33 | 291.99, 429.41 | +0.03, **+0.08** |
-| | BL | 11.77, 434.26 | 11.74, 434.27 | -0.04, +0.01 |
+| (60, 200) | TL | 8.41, 133.67 | 8.41, 133.69 | -0.00, +0.02 |
+| | TR | 295.16, 136.25 | 295.14, 136.25 | -0.01, +0.01 |
+| | BR | 291.96, 429.33 | 291.98, 429.40 | +0.02, **+0.08** |
+| | BL | 11.77, 434.26 | 11.73, 434.28 | -0.04, +0.02 |
 | (240, 200) | TL | 11.94, 136.22 | 11.91, 136.22 | -0.03, -0.00 |
 | | TR | 298.62, 133.84 | 298.60, 133.84 | -0.02, -0.00 |
 | | BR | 295.47, 434.11 | 295.45, 434.13 | -0.02, +0.02 |
@@ -216,18 +256,18 @@ inside the card at each size:
 
 | surface | width | worst corner | worst glare opacity | worst glare angle |
 |---|---|---|---|---|
-| studio card, `/studios?perPage=250` | 1440 | **0.082 px** | 0.00073 | 0.26 deg |
-| studio card, `/studios?perPage=250` | 390 | **0.075 px** | 0.00068 | 0.47 deg |
-| image card, `/images?perPage=40` | 1440 | **0.095 px** | no glare drawn (correct) | - |
-| image card, `/images?perPage=40` | 390 | **0.054 px** | no glare drawn (correct) | - |
-| studio card, light | 1440 | **0.090 px** | 0.00077 | 0.26 deg |
+| studio card, `/studios?perPage=250` | 1440 | **0.076 px** | 0.00064 | 0.26 deg |
+| studio card, `/studios?perPage=250` | 390 | **0.075 px** | 0.00067 | 0.47 deg |
+| image card, `/images?perPage=40` | 1440 | **0.090 px** | no glare drawn (correct) | - |
+| image card, `/images?perPage=40` | 390 | **0.059 px** | no glare drawn (correct) | - |
+| studio card, light | 1440 | **0.082 px** | 0.00070 | 0.26 deg |
 
 Every corner is inside the 0.1px ruling and every glare inside 0.001 and 0.5
 degrees. Before this lane there was no tilt to compare: the drawn hovered
 card was the resting box scaled 1.04 at all five positions and there was no
 glare layer at all.
 
-The 0.00073 opacity outlier is p1 at 1440, where the pointer's normalised
+The 0.00064 opacity outlier is p1 at 1440, where the pointer's normalised
 position differs in the fourth decimal because the two builds resolve the
 transformed rect a hundredth of a pixel apart; the other four positions agree
 to five decimals. The 0.47 degree outlier is the pointer at the card's own
@@ -255,13 +295,14 @@ one, not a less sensitive one.
 | at rest, pointer off every card | before | 359.99 | 2.778 | 2.900 | 0 | - | - |
 | | after | 359.99 | **2.778** | 2.900 | 0 | tilt never built | - |
 | pointer parked on a card | before | 359.99 | 2.778 | 2.900 | 0 | - | - |
-| | after | 357.99 | **2.793** | 2.900 | 0 | 1075 of 1075 | 33.0 |
+| | after | 358.65 | **2.788** | 2.900 | 0 | 1077 of 1077 | 31.2 |
 | pointer sweeping across a card | before | 359.99 | 2.778 | 2.900 | 0 | - | - |
-| | after | 359.65 | **2.780** | 2.900 | 0 | 1080 of 1080 | 31.4 |
-| 2s after the pointer left | after | 359.64 | 2.781 | 2.900 | 0 | **0** | **0** |
+| | after | 360.00 | **2.778** | 2.900 | 0 | 1081 of 1081 | 29.7 |
+| 2s after the pointer left | after | 359.96 | 2.778 | 2.900 | 0 | **0** | **0** |
 
-The interval at rest is the same to three decimals. The tilt's own scripting
-is **0.029ms per hovered frame** (31.4ms over 1080), and it is exactly one
+The interval at rest and while sweeping is the same to three decimals, and
+0.010ms apart with the pointer parked. The tilt's own scripting is
+**0.027ms per hovered frame** (29.7ms over 1081), and it is exactly one
 card per frame: the render counter equals the frame count while a card is
 hovered and **does not move at all** when none is. With the pointer off every
 card and no hover yet made, `window.__refractEgTilt` does not exist: the tilt
@@ -437,15 +478,15 @@ each shot carrying its own timestamp from `window.__acts`:
 | ms after the move (theme / canvas) | the theme | canvas after |
 |---|---|---|
 | rest | 83.18 | 82.61 |
-| 155 / 170 | 92.60 | 93.96 |
-| 324 / 295 | 88.48 | 88.81 |
-| 447 / 419 | 86.02 | 86.13 |
-| 571 / 544 | 85.14 | 85.22 |
-| 697 / 668 | 85.14 | 85.22 |
-| 1507 / 1437 | 85.14 | 85.22 |
+| 155 / 184 | 92.60 | 93.96 |
+| 324 / 311 | 88.48 | 88.74 |
+| 447 / 435 | 86.02 | 86.07 |
+| 571 / 560 | 85.14 | 85.22 |
+| 697 / 683 | 85.14 | 85.22 |
+| 1507 / 1463 | 85.14 | 85.22 |
 
-Both are done by about half a second and both then hold. The canvas reads a
-touch ahead at each row because its shots landed 25 to 30ms earlier.
+Both are done by about half a second and both then hold, and the three
+intermediate rows agree to within 0.26 of a grey level at comparable times.
 
 `shots/strip-overlay-fade.png`: the overlay through the hover on the theme,
 this build and the build before, at 4x.
@@ -477,8 +518,8 @@ Everything below was measured on this build, not quoted.
   1440, canvas after against canvas before: **0.00 mean absolute difference
   in dark and 0.00 in light**. Against the DOM both builds read 1.48 dark and
   1.45 light, on the same shot pair.
-- **Document nodes.** 633 on `/studios?perPage=250` at 1440 against
-  entitygrids-inventory's 634, and 604 on `/images?perPage=40` against its
+- **Document nodes.** 630 on `/studios?perPage=250` at 1440 against
+  entitygrids-inventory's 634, and 602 on `/images?perPage=40` against its
   605. The hover adds no nodes and the overlay sprite is not a node.
 - **entitygrids-fixes-4 finding 2, the hand-over between two cards.** A real
   pointer walked x = 280 to 314 at y = 300 in 2px steps: canvas card 0
@@ -526,6 +567,11 @@ Everything below was measured on this build, not quoted.
 
   and the tilt was active on the same card at the same moment, so the clip is
   drawn INTO the tilted card rather than beside it.
+- **Crossing rows of different heights, twelve times.** A real pointer
+  walked three rows of 285.91, 316.12 and 300.02 at 390 four times over, then
+  settled on the middle one: the drawn card is **0.000** mean absolute
+  difference against that same card hovered on its own from a fresh load, and
+  the run reported no console errors. That is section 4's fix under load.
 - **Robustness, one scripted run, real input throughout, zero errors.** Hover
   a card at 1440, resize to 390 under the pointer, re-hover (tilt active,
   drawn box `[16.30, 97.76, 179.04, 297.62]`, which is the 390 card's own
