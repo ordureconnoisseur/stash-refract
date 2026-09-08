@@ -517,3 +517,59 @@ same 192.19 assets panel, the same one-row footer.
 7. **The tab has no backdrop blur.** `--glass-blur-sm` over whatever the card
    is showing under it; a baked texture has no backdrop. The same gap the stat
    pills already record.
+
+
+## 5. After the merge with entity-pages
+
+`entity-pages` moved twice while this lane was building: the grid-tilt lane's
+3D tilt and glare landed on the renderer's hover path, and the grid-hosts
+lane's DOM card hosts landed on the hit layer. Merged at `1d26009`. Both
+conflicts in `renderer.ts` and four of the five in `grid.ts` are additive and
+both sides are kept; two needed a decision.
+
+**The turn takes the transform back from the tilt while it runs.** The tilt
+owns `container.scale` while it holds a card, so `applyTransform` hands it a
+base and returns -- and the flip's foreshortening never reached the card. The
+theme does the same thing for the same reason: `refractDoPerformerFlip` writes
+an inline `transform`, and an inline transform overrides the hover rule the
+tilt is expressed through. The turn releases the claim when it starts and
+gives it back at the end if the pointer is still there.
+
+**The DOM host goes inert with everything else.** A third-party plugin's
+read-out is a CHILD of the DOM performer card, so it is `visibility: hidden`
+with every other child while the card is turned. It was not in this lane's
+inertness list, and the first merged run showed Ascension's rank chip sitting
+on top of the back's third media still, over a photograph it has nothing to do
+with. It is in the list now.
+
+**Re-measured on the merged build**, against `entity-pages` at `efc0f08`
+through the same dev plugin:
+
+| state | changed pixels | where |
+|---|---|---|
+| at rest | **0** of 1,440,000 | -- |
+| hovered | **1,271** of 1,440,000 | x 265..295, y 325..367, the flip tab |
+| selected | **0** of 1,440,000 | -- |
+
+| | efc0f08 | this build |
+|---|---|---|
+| mean frame at rest | 2.78 ms | **2.78 ms** |
+| median / p95 / longest | 2.80 / 2.90 / 2.90 | **2.80 / 2.90 / 2.90** |
+| frames over 20 ms | 0 | **0** |
+| DOM nodes | 902 | **921** |
+| console errors | 0 | **0** |
+
+The turned-card state survives the merge unchanged: `hidden, 3` after the
+flip, after three pointer moves, after two full scroll cycles, and `visible,
+0` after the second click, with 20 hits, 20 flip controls and 0 errors.
+
+**One measurement note the merge added.** With the tilt on the page, a canvas
+card the pointer has left is still slightly tilted and glared two seconds
+later, so a parity shot taken at default motion reads the back through a
+1px offset and a sweep of extra light: the same seventeen windows went from a
+worst MAE of 34 to a worst of 76 with no code change between them. The
+canvas's own numbers above are therefore taken under
+`prefers-reduced-motion: reduce`, where the tilt refuses to bind, and the
+DOM's at default motion, where its own fit runs. The bake is the same texture
+in either mode: measured under reduced motion on the merged build, all
+seventeen windows reproduce the pre-merge table to the hundredth.

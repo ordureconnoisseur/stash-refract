@@ -899,7 +899,13 @@ export class GridController {
     const token = ++lc.flipToken
     const apply = (): void => {
       if (lc.flipToken !== token) return
-      for (const el of [lc.hit, lc.fav, lc.check, ...lc.extra] as HTMLElement[]) {
+      /* `lc.host.el` is in this list because a third-party plugin's
+         read-out is a CHILD of the DOM performer card and goes with every
+         other child when the card is turned over. Found after merging
+         `entity-pages`: with the host left visible, Ascension's rank chip
+         sat on top of the back's media strip, over a still it has nothing
+         to do with. */
+      for (const el of [lc.hit, lc.fav, lc.check, lc.host.el, ...lc.extra] as HTMLElement[]) {
         if (!el) continue
         el.style.visibility = on ? 'hidden' : ''
       }
