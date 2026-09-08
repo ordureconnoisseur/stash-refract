@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
+import { Application, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js'
 import {
   bakeHeart,
   bakePlate,
@@ -25,9 +25,11 @@ import {
   RADIUS,
   SHADOW_PAD,
 } from './frame'
+import { meanLuminance, chinTopFor, type PreviewCard } from './preview'
 import {
   avatarRects,
   bakeScenePlate,
+  PLATE_SCALE,
   readRem as readSceneRem,
   studioRect,
 } from './scene-plate'
@@ -112,6 +114,12 @@ function loadFaces(): Promise<void> {
 interface Entry {
   tex: Texture
   refs: number
+  /* The mean luminance of the baked picture, 0 to 255, or -1 for the kinds
+     that are not judged. The hover preview reads the COVER's, to tell a lit
+     frame from the black lead-in a Stash preview opens on; it rides on the
+     cache entry so it costs one 144-pixel read per cover and nothing per
+     frame. */
+  lum: number
 }
 
 type ImgSink = (img: HTMLImageElement | null) => void
@@ -440,20 +448,21 @@ export class RowRenderer {
     map: Map<string, Entry>,
     key: string,
     make: () => Texture | null,
-    sink: (t: Texture) => void,
+    sink: (t: Texture, lum: number) => void,
+    lum = -1,
   ): void {
     const hit = map.get(key)
     if (hit) {
       hit.refs++
       map.delete(key)
       map.set(key, hit) /* LRU touch */
-      sink(hit.tex)
+      sink(hit.tex, hit.lum)
       return
     }
     const tex = make()
     if (!tex) return
-    map.set(key, { tex, refs: 1 })
-    sink(tex)
+    map.set(key, { tex, refs: 1, lum })
+    sink(tex, lum)
   }
 
   release(which: 'cover' | 'avatar' | 'logo' | 'plate', key: string): void {
@@ -470,20 +479,30 @@ export class RowRenderer {
   }
 
   /** The card cover: one card-sized render texture, cover-fit and rounded. */
-  requestCover(url: string, sink: (t: Texture) => void): void {
+  requestCover(url: string, sink: (t: Texture, lum: number) => void): void {
     const key = url + '|' + Math.round(this.cardW) + 'x' + Math.round(this.cardH)
     const hit = this.covers.get(key)
     if (hit) {
       hit.refs++
-      sink(hit.tex)
+      sink(hit.tex, hit.lum)
       return
     }
     this.wantImage(url, (img) => {
       if (this.destroyed || !img) return
-      this.acquire(this.covers, key, () => this.bakeCover(img), (t) => {
-        this.thumbsDrawn++
-        sink(t)
-      })
+      /* The luminance is read off the SOURCE picture rather than the baked
+         canvas, which is the same 144 pixels either way and needs no second
+         read-back of a texture Pixi has already taken. */
+      const lum = meanLuminance(img)
+      this.acquire(
+        this.covers,
+        key,
+        () => this.bakeCover(img),
+        (t, l) => {
+          this.thumbsDrawn++
+          sink(t, l)
+        },
+        lum,
+      )
     })
   }
 
@@ -525,7 +544,7 @@ export class RowRenderer {
     }
     this.wantImage(url, (img) => {
       if (this.destroyed) return
-      this.acquire(this.avatars, key, () => bakeAvatar(img, size), sink)
+      this.acquire(this.avatars, key, () => bakeAvatar(img, size), (t) => sink(t))
     })
   }
 
@@ -546,13 +565,13 @@ export class RowRenderer {
         this.logos,
         url,
         () => bakeLogo(img),
-        (t) => sink(t, img.naturalWidth / Math.max(1, img.naturalHeight)),
+        (t: Texture) => sink(t, img.naturalWidth / Math.max(1, img.naturalHeight)),
       )
     })
   }
 
   requestPlate(key: string, make: () => Texture, sink: (t: Texture) => void): void {
-    this.acquire(this.plates, key, make, sink)
+    this.acquire(this.plates, key, make, (t) => sink(t))
   }
 
   /* ── cards ────────────────────────────────────────────────────────── */
@@ -667,6 +686,17 @@ abstract class CardHandle {
     this.frame.texture = on ? this.r.hoverFrameTex(this.tier) : this.r.frameTex(this.tier)
   }
 
+  /* Above everything this card has drawn and BELOW its rim, which is where
+     `.hover-scrubber`'s `z-index: 7` sits: over the chin, under the card's
+     own border. The caller owns the layer and removes it. */
+  insertOverPlate(layer: Container): void {
+    if (this.dead) {
+      layer.destroy({ children: true })
+      return
+    }
+    this.container.addChildAt(layer, this.container.getChildIndex(this.frame))
+  }
+
   setSelected(on: boolean): void {
     if (this.dead) return
     if (on && !this.selection) {
@@ -695,7 +725,7 @@ abstract class CardHandle {
   protected abstract releaseTextures(): void
 }
 
-export class SceneCardHandle extends CardHandle {
+export class SceneCardHandle extends CardHandle implements PreviewCard {
   private s: SceneSubject
   private cover: Sprite
   private plate: Sprite
@@ -709,6 +739,17 @@ export class SceneCardHandle extends CardHandle {
      pointer is on one card's logo, not on the row's. */
   private studio: Sprite | null = null
   private studioRest = 1
+  /* THE PLATE IS TWO SPRITES OVER ONE BAKED TEXTURE. `.card-section`, the
+     chin, fades to nothing while the scrubber is hovered, and the rating
+     badge and the count pills do not; a single sprite could only fade all
+     three. Two sub-frame Textures share the plate's own source, so this
+     costs one extra sprite and no extra bake at all. */
+  private chinPlate = new Sprite()
+  private topTex: Texture | null = null
+  private chinTex: Texture | null = null
+  /* How bright this card's cover is, 0 to 255, or -1 while none has landed.
+     The hover preview reads it to tell a picture from an empty lead-in. */
+  coverLum = -1
   /* Keyed by the AVATAR'S OWN INDEX, not by its place in `faces`: a performer
      with no picture gets no sprite but still gets a rect and a link, so the
      two arrays are not the same length the moment one is missing. */
@@ -726,11 +767,12 @@ export class SceneCardHandle extends CardHandle {
     const src = s.paths?.screenshot
     if (src) {
       this.coverKey = r.coverKey(src)
-      r.requestCover(src, (t) => {
+      r.requestCover(src, (t, lum) => {
         if (this.dead) return
         this.cover.texture = t
         this.cover.setSize(this.w, this.h)
         this.cover.visible = true
+        this.coverLum = lum
       })
     }
 
@@ -782,15 +824,15 @@ export class SceneCardHandle extends CardHandle {
     this.plate = new Sprite()
     this.plate.visible = false
     this.container.addChild(this.plate)
+    this.chinPlate.visible = false
+    this.container.addChild(this.chinPlate)
     this.plateKey = s.id + '|' + (this.tier ? this.tier.name : '-')
     r.requestPlate(
       this.plateKey,
       () => bakeScenePlate(s, this.tier, r.cfg, r.accent, r.accentBright, this.w, this.h),
       (t) => {
         if (this.dead) return
-        this.plate.texture = t
-        this.plate.setSize(this.w, this.h)
-        this.plate.visible = true
+        this.applyPlate(t)
       },
     )
 
@@ -799,6 +841,71 @@ export class SceneCardHandle extends CardHandle {
 
   scene(): SceneSubject {
     return this.s
+  }
+
+  /* Splits the baked plate at the chin's own top edge. Both halves are
+     sub-frames of ONE source, so nothing is baked twice and nothing is
+     uploaded twice; a source too small to split keeps the single sprite the
+     card always had. */
+  private applyPlate(t: Texture): void {
+    const src = t.source
+    const sw = src.width
+    const sh = src.height
+    const chinTop = chinTopFor(this.h)
+    const cut = Math.round(chinTop * PLATE_SCALE)
+    if (!(sw > 0 && sh > 0) || cut <= 0 || cut >= sh) {
+      this.plate.texture = t
+      this.plate.position.set(0, 0)
+      this.plate.setSize(this.w, this.h)
+      this.plate.visible = true
+      return
+    }
+    this.dropPlateFrames()
+    this.topTex = new Texture({ source: src, frame: new Rectangle(0, 0, sw, cut) })
+    this.chinTex = new Texture({ source: src, frame: new Rectangle(0, cut, sw, sh - cut) })
+    this.plate.texture = this.topTex
+    this.plate.position.set(0, 0)
+    this.plate.setSize(this.w, chinTop)
+    this.plate.visible = true
+    this.chinPlate.texture = this.chinTex
+    this.chinPlate.position.set(0, chinTop)
+    this.chinPlate.setSize(this.w, this.h - chinTop)
+    this.chinPlate.alpha = 1
+    this.chinPlate.visible = true
+  }
+
+  /* The sub-frames are ours; the SOURCE belongs to the cached plate texture
+     that every card with this key shares, so it is never destroyed here. */
+  private dropPlateFrames(): void {
+    if (this.topTex) {
+      this.topTex.destroy(false)
+      this.topTex = null
+    }
+    if (this.chinTex) {
+      this.chinTex.destroy(false)
+      this.chinTex = null
+    }
+  }
+
+  /* ── what the hover preview and its scrubber need ─────────────────── */
+
+  /* Directly above the cover and below the plate, which is where Stash's own
+     <video> sits: under the chin, the pills and the banner. */
+  insertPreview(layer: Container): void {
+    if (this.dead) {
+      layer.destroy({ children: true })
+      return
+    }
+    this.container.addChildAt(layer, this.container.getChildIndex(this.cover) + 1)
+  }
+
+  insertScrubBar(layer: Container): void {
+    this.insertOverPlate(layer)
+  }
+
+  setChinAlpha(a: number): void {
+    if (this.dead) return
+    this.chinPlate.alpha = a
   }
 
   /* Stash draws the studio overlay at `opacity: 0.75`, so the logo's hover
@@ -838,6 +945,7 @@ export class SceneCardHandle extends CardHandle {
   }
 
   protected releaseTextures(): void {
+    this.dropPlateFrames()
     if (this.coverKey) this.r.release('cover', this.coverKey)
     for (const k of this.avatarKeys) this.r.release('avatar', k)
     if (this.s.studio?.image_path) this.r.release('logo', this.s.studio.image_path)

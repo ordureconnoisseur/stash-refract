@@ -16,6 +16,7 @@ import {
   type RowClass,
   type RowKind,
 } from './settings'
+import { preview } from './preview'
 import { readPerformer, readScene, type Subject } from './subject'
 
 /* The React halves. Two components, both thin: React owns a container and
@@ -579,6 +580,11 @@ export function makeOwnedFront(): FC<{ next: FC<unknown>; inner: unknown }> {
       })
       return () => {
         page.mounted = false
+        /* The preview's video element, frame canvas and texture live as long
+           as the page does, not as long as a row does: they are card-sized
+           rather than card-specific and rebuilding them per hover would throw
+           away the decoder. The page going away is where they are released. */
+        preview.destroy()
         resetBudget()
         resetRowLog()
         try {
