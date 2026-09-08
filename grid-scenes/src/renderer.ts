@@ -1224,8 +1224,17 @@ export class CardHandle {
     }
     /* A floating tier does not take the hover scale, in the picture or on the
        targets, exactly as in CSS: a running keyframe animation's transform
-       beats a plain `:hover` declaration. */
-    const s = floatScale * (this.hovered && !this.tier?.float ? HOVER_SCALE : 1)
+       beats a plain `:hover` declaration.
+
+       AND NEITHER DOES LITE. `15_lite.css` gives `.scene-card:hover` a
+       `transform: none !important` that outranks this host's own hover class,
+       so in lite the TARGETS already do not scale and only the picture did:
+       measured on the build before this line, the hovered host's box was the
+       resting 17, 147.11, 273.19 by 159.55 while the drawn card was 1.04
+       larger, which is the drawn card overhanging its own click area. The
+       tilt refuses lite for the same reason; this is the rest of that rule. */
+    const lift = this.hovered && !this.tier?.float && !this.r.cfg.lite
+    const s = floatScale * (lift ? HOVER_SCALE : 1)
     this.container.position.set(this.cx, this.cy + dy)
     this.container.scale.set(s)
   }
