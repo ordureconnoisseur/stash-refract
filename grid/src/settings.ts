@@ -1,3 +1,5 @@
+import { hostCapability } from './hosts'
+
 /* What the user has configured, read the way Refract itself reads it.
 
    Two sources, deliberately:
@@ -151,7 +153,11 @@ export interface CardConfig {
   hideTier: boolean
   /** the customiser's front-pill slot list, in the order it asks for */
   pills: PillKey[]
-  /** Ascension's rank badge and score; this grid draws neither */
+  /** Whether a DOM performer card on this page carries an Ascension badge.
+      The grid no longer draws or withholds anything on this: Ascension puts
+      its own badge into the DOM host every canvas card carries (`hosts.ts`),
+      so the answer is the plugin's rather than ours. Kept for a reader who
+      wants the document's answer; nothing in this bundle reads it. */
   ascension: boolean
 }
 
@@ -212,26 +218,38 @@ export function unsupportedReason(cfg: CardConfig): string | null {
    strings are copied and this comment says where from. Change one, change
    the other.
 
-   THE ASCENSION CLAUSE IS UNCONDITIONAL NOW, and the reason is measured
-   rather than tidy. `cfg.ascension` asks the document for
-   `.hon-battle-rank-badge`, which only ever exists on a DOM performer card,
-   which is the thing this grid replaces: with the switch on there are no
-   performer cards to find, so the probe read false on every list, the list
-   came back empty and the line was not printed at all. `pages-front` hit the
-   same wall and asks Stash which plugins are enabled instead. Here the
-   switch's own sentence is the answer: it names the rank unconditionally
-   because a settings row cannot know either, and a console line that says
-   the same four things as the switch is the point of this list. `ascension`
-   stays on `CardConfig` for a reader who wants the DOM's answer; nothing
-   reads it. */
+   TWO OF THE FOUR ARE CLOSED, so two of the four are gone from this list and
+   the row's wording is now AHEAD of the code rather than behind it. The
+   Ascension rank is drawn by Ascension itself, into the DOM host every card
+   now carries (`hosts.ts`), so there is no longer a gap to name: where the
+   plugin is installed the badge lands on the canvas card, and where it is not
+   there was never a rank. The hover list behind the tag count is Stash's own
+   `HoverPopover` with a `TagLink` per tag, and the count chips carry Stash's
+   own tooltip, so that clause goes too - but CONDITIONALLY, because those
+   pieces come out of `PluginApi.components` and a host that does not publish
+   them cannot draw the list. That condition is answerable, which is the
+   difference from the `.hon-battle-rank-badge` query this replaces: that one
+   asked the document for a DOM performer card, which is the thing this grid
+   removes, so it read false on every list and the line was never printed.
+
+   The switch's own help in refract.js still names four gaps. It is the
+   source of truth for what a user reads before flipping the switch, this
+   bundle cannot edit it (refract.js is another lane's file and not a module),
+   and a console line that repeats a sentence the code has outgrown is worse
+   than one that disagrees with it: the two closed clauses are recorded in
+   `docs/briefs/grid-hosts/BUILD_LOG.md` for the overseer to strike from the
+   row when the tilt and back lanes close the other two. */
 export function knownGaps(cfg: CardConfig): string[] {
   void cfg
-  return [
+  const gaps = [
     "the card's 3D tilt under the pointer and the glare that sweeps with it",
     'the back of the card',
-    'the Ascension rank',
-    "the hover lists behind a card's counts",
   ]
+  const pieces = hostCapability()
+  if (!pieces.HoverPopover || !pieces.TagLink || !pieces.createPortal) {
+    gaps.push("the hover lists behind a card's counts")
+  }
+  return gaps
 }
 
 /* A signature of everything the baked textures depend on. When it changes,

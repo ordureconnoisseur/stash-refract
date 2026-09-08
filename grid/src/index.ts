@@ -1,6 +1,6 @@
 import './style.css'
 import type { FC, ReactElement } from 'react'
-import { react, readStarPrecision, whenReady } from './pluginApi'
+import { react, readStarPrecision, whenReady, type ExtraCriteria } from './pluginApi'
 import {
   gridEnabled,
   knownGaps,
@@ -155,6 +155,11 @@ export function register(): void {
         selectedIds: props.selectedIds ?? EMPTY_SELECTION,
         zoomIndex: typeof props.zoomIndex === 'number' ? props.zoomIndex : 1,
         onSelectChange: props.onSelectChange,
+        /* Passed straight through to the count links, the way Stash's own
+           card passes it to `PerformerCard.Popovers`. A grid rendered inside
+           a tag's or a studio's page carries the parent as a second criterion
+           and the canvas card dropped it. */
+        extraCriteria: props.extraCriteria as ExtraCriteria | undefined,
       })
     }
 

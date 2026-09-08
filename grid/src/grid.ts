@@ -1,4 +1,12 @@
-import { navUtils } from './pluginApi'
+import { navUtils, type ExtraCriteria } from './pluginApi'
+import {
+  CardHostLayer,
+  hostCapability,
+  type CardHost,
+  type ChipHostView,
+  type CountChipType,
+  type Rect,
+} from './hosts'
 import { cellRect, computeLayout, type GridLayout } from './layout'
 import {
   CardHandle,
@@ -89,6 +97,69 @@ const CANVAS_BLEED_Y = GLOW_PAD
    bug. */
 const TOUCH_MIN = 44
 
+/* THE ROW THE ASCENSION READ-OUT RIDES, when the card draws no country.
+
+   With a caption the row is the caption's own box, which the plate reports as
+   a hit, so nothing here has to guess. Without one, the theme's card puts the
+   badge back into the chin's flex column directly above the stat strip
+   (`refract-chin-with-rank`, `order: -1`), separated from the pills by the
+   chin's own column gap. Measured on the DOM card: 2.8px, the same figure
+   13_plugins.css names beside the rule that removes a dead one.
+
+   The row's HEIGHT is the badge's own: 13_plugins.css sets the badge to
+   `font-size: var(--fs-sm); line-height: 1`, so its box is exactly one
+   `--fs-sm`. Read from the theme's token rather than written here, because a
+   number copied out of a stylesheet is a second reader of it (6.1); 11.2 is
+   only the fallback for a page with no Refract tokens at all, which is the
+   measured value on this instance at the default root size. */
+const CHIN_GAP = 2.8
+const CAPTION_H_FALLBACK = 11.2
+
+/* THE TOKEN IS RESOLVED, NOT PARSED.
+
+   `getComputedStyle(body).getPropertyValue('--fs-sm')` hands back the token's
+   DECLARED text, `0.8rem`, not a length, and the arithmetic that turns that
+   into pixels needs the root size, which on this instance is 14 rather than
+   16: read as `0.8 * 16` the row came out 12.8 against the badge's real 11.2
+   and the read-out sat 0.8px low on every card. So the browser is asked to
+   resolve it, once, on an element that is never painted and never in flow,
+   and the answer is cached until something that could move it changes. */
+let captionH = 0
+
+function resetCaptionRowH(): void {
+  captionH = 0
+}
+
+function captionRowH(): number {
+  if (captionH > 0) return captionH
+  try {
+    const probe = document.createElement('span')
+    probe.style.cssText =
+      'position:absolute;left:-9999px;top:0;visibility:hidden;font-size:var(--fs-sm);line-height:1'
+    document.body.appendChild(probe)
+    const px = parseFloat(getComputedStyle(probe).fontSize)
+    probe.remove()
+    if (isFinite(px) && px > 0) {
+      captionH = px
+      return px
+    }
+  } catch {
+    /* no document to ask: the measured default on this instance */
+  }
+  captionH = CAPTION_H_FALLBACK
+  return captionH
+}
+
+/* Which pill slot is one of Stash's own count chips, and which of its popover
+   types it is. The tag slot is its own kind: Stash gives it a hover LIST and
+   no link, and the other four a tooltip and a link. */
+const COUNT_CHIP: Record<string, CountChipType> = {
+  scenes: 'scene',
+  images: 'image',
+  galleries: 'gallery',
+  groups: 'group',
+}
+
 export interface GridCallbacks {
   /** router push; a path, because the card links to more than one place */
   navigate: (path: string) => void
@@ -99,6 +170,15 @@ export interface GridCallbacks {
   /** Say so when a write fails, through Stash's own toast. A heart that
       silently puts itself back is a heart the user will press again. */
   reportFailure: (message: string) => void
+  /** The chips that want one of Stash's own hover pieces rendered into them.
+      Called only when the SET changes (a card mounts, unmounts or gets its
+      plate), never per frame: this crosses into React and a scroll that
+      re-rendered the tree every frame is the cost this grid exists to remove. */
+  chipsChanged: (chips: ChipHostView[]) => void
+  /** What Stash handed the card grid when it rendered it inside another
+      entity's page. Read through a function because the React half holds the
+      current props and this half must not close over a stale copy. */
+  extraCriteria: () => ExtraCriteria | undefined
 }
 
 interface LiveCard {
@@ -108,6 +188,11 @@ interface LiveCard {
   check: HTMLButtonElement
   /** the anchors laid over the plate's own links, once the plate is baked */
   extra: HTMLElement[]
+  /** the card's DOM host: what a plugin that decorates a performer card
+      finds, and where its element lands */
+  host: CardHost
+  /** the chips on this card that carry one of Stash's own hover pieces */
+  chips: ChipHostView[]
   /* ONE HOVER REGION, NOT THREE.
 
      The favourite button is a SIBLING of the hit anchor rather than a child
@@ -142,6 +227,21 @@ function accessibleName(p: CardSubject): string {
   return dis ? p.name + ' ' + dis : p.name
 }
 
+/* One counter for the whole document, so a chip element made now is never
+   mistaken for the one it replaced. */
+let chipSerial = 0
+
+/* The number Stash's own tooltip says, from the same field its own card reads
+   it from. Zero is not a chip: Stash's card omits the button entirely when
+   the count is zero, and the plate draws a dash rather than a number. */
+function countFor(key: string, p: CardSubject): number {
+  if (key === 'scenes') return p.scene_count ?? 0
+  if (key === 'images') return p.image_count ?? 0
+  if (key === 'galleries') return p.gallery_count ?? 0
+  if (key === 'groups') return p.group_count ?? 0
+  return 0
+}
+
 function subLabel(key: string, p: CardSubject): string {
   if (key === 'country') return 'Performers from ' + (p.country ?? '')
   if (key === 'scenes') return 'Scenes with ' + p.name
@@ -155,6 +255,7 @@ export class GridController {
   private root: HTMLElement
   private canvasWrap: HTMLElement
   private hits: HTMLElement
+  private hosts: CardHostLayer
   private renderer = new GridRenderer()
   private cb: GridCallbacks
 
@@ -190,6 +291,10 @@ export class GridController {
     this.hits = document.createElement('div')
     this.hits.className = 'refract-grid-hits'
     root.appendChild(this.canvasWrap)
+    /* The host layer sits BETWEEN the canvas and the hit layer: a plugin's
+       badge is a picture and belongs under the targets, and the targets are
+       transparent so nothing of it is hidden. */
+    this.hosts = new CardHostLayer(root)
     root.appendChild(this.hits)
   }
 
@@ -282,6 +387,10 @@ export class GridController {
 
   relayout(): void {
     if (!this.ready || !this.layout) return
+    /* The root font size moves with the browser's own zoom, and the badge's
+       row is a token in rem, so the resolved value is thrown away whenever
+       the grid re-measures itself. */
+    resetCaptionRowH()
     this.layout = computeLayout(this.root, this.performers.length, this.zoomIndex)
     this.root.style.height = this.layout.totalH + 'px'
     this.canvasWrap.style.width = this.layout.boxW + CANVAS_BLEED * 2 + 'px'
@@ -318,11 +427,44 @@ export class GridController {
     lc.check.remove()
     for (const el of lc.extra) el.remove()
     lc.extra = []
+    lc.chips = []
+    lc.host.remove()
   }
 
   private clearCards(): void {
     for (const lc of this.live.values()) this.unmount(lc)
     this.live.clear()
+    this.publishChips()
+  }
+
+  /* ── Stash's own hover pieces ─────────────────────────────────────── */
+
+  /* React renders into the chip elements this half made, so the two halves
+     have to agree on which elements exist. They agree by this one list, and
+     it is published only when it CHANGES: a card mounting, a card unmounting
+     and a plate landing are the three events that can change it, and each of
+     them coalesces into one publish on the next frame. A scroll that
+     re-rendered the React tree per frame would be the document-wide churn
+     this rebuild exists to remove. */
+  private chipsDirty = 0
+  private lastChipSig = ''
+
+  private publishChips(): void {
+    window.clearTimeout(this.chipsDirty)
+    this.chipsDirty = window.setTimeout(() => {
+      if (this.stopped) return
+      const out: ChipHostView[] = []
+      for (const lc of this.live.values()) for (const c of lc.chips) out.push(c)
+      /* The serial, not the key alone. Scrolling a virtualised grid unmounts
+         a card and mounts it again with the SAME performer and slot, so a
+         key-only signature reads as unchanged while every element behind it
+         has been replaced, and React would keep portalling into elements that
+         are no longer in the document. */
+      const sig = out.map((c) => c.key + '#' + (c.el.dataset.rfxChip ?? '')).join(',')
+      if (sig === this.lastChipSig) return
+      this.lastChipSig = sig
+      this.cb.chipsChanged(out)
+    }, 0)
   }
 
   /* ── the frame loop ───────────────────────────────────────────────── */
@@ -396,6 +538,10 @@ export class GridController {
       if (this.live.has(i)) continue
       this.live.set(i, this.mount(i))
     }
+    /* A card that left took its chips with it, and one that arrived has none
+       until its plate lands, so this publish is the unmount half. Coalesced,
+       so a scroll that crosses twenty rows still crosses into React once. */
+    this.publishChips()
   }
 
   /* ── one card ─────────────────────────────────────────────────────── */
@@ -412,12 +558,28 @@ export class GridController {
     const isSel = this.selected.has(p.id)
     const isFav = this.favourite(p)
 
+    /* The DOM host is built with the card, before the plate: Ascension's own
+       observer answers a node the moment it is appended, and it takes several
+       seconds to build its rank cache on a cold page. Given the host now, it
+       has the whole of the plate's bake to work in; given it only when the
+       hits arrive, the badge would land a beat after the card every time. The
+       read-out's row is provisional until the plate says where the caption
+       is, and `placePlateHits` moves it once. */
+    const host = this.hosts.create({
+      id: p.id,
+      route: '/performers/',
+      card: { x, y, w: layout.cardW, h: layout.cardH },
+      badgeRow: this.badgeRow([], layout.cardW, layout.cardH),
+    })
+
     const lc: LiveCard = {
       handle: null as unknown as CardHandle,
       hit: null as unknown as HTMLAnchorElement,
       fav: null as unknown as HTMLButtonElement,
       check: null as unknown as HTMLButtonElement,
       extra: [],
+      host,
+      chips: [],
       hover: new Set<string>(),
       index: i,
       cx: x + layout.cardW / 2,
@@ -619,63 +781,164 @@ export class GridController {
   private placePlateHits(lc: LiveCard, hits: PlateHit[], x: number, y: number): void {
     for (const el of lc.extra) el.remove()
     lc.extra = []
-    if (!hits.length) return
+    lc.chips = []
     const p = this.performers[lc.index]
     if (!p) return
+    /* The read-out's row is only knowable once the plate has said where it
+       drew the caption and the strip, so the host is moved onto it here. */
+    lc.host.place({
+      id: p.id,
+      route: '/performers/',
+      card: { x, y, w: this.layout!.cardW, h: this.layout!.cardH },
+      badgeRow: this.badgeRow(hits, this.layout!.cardW, this.layout!.cardH),
+    })
+    if (!hits.length) {
+      this.publishChips()
+      return
+    }
 
-    const linked = hits.filter((h) => {
+    /* A HIT IS INTERACTIVE IF IT GOES SOMEWHERE OR IF IT SAYS SOMETHING.
+
+       Until now that meant "has an href", which left the tag count out: in
+       Stash it is a hover popover rather than a link, so it has no href and
+       got no target, and the canvas drew a number with nothing behind it. It
+       is one of the four gaps the switch names. Now the tag pill is a target
+       too, and it carries Stash's own `HoverPopover` and one `TagLink` per
+       tag, so the list, its hrefs and the theme's `.hover-popover-content`
+       styling are Stash's own rather than a copy. It is deliberately NOT a
+       link: neither Stash's card nor the theme's makes it one. */
+    const tags = (p.tags ?? []) as { id: string; name?: string | null }[]
+    const interactive = hits.filter((h) => {
+      if (h.key === 'tags') return tags.length > 0
       const href = this.hrefFor(h.key, p)
       return !!href && href !== '#'
     })
-    const bands = this.touchBands(linked, this.layout!.cardH)
+    const bands = this.touchBands(interactive, this.layout!.cardH)
 
-    for (let i = 0; i < linked.length; i++) {
-      const h = linked[i]
+    for (let i = 0; i < interactive.length; i++) {
+      const h = interactive[i]
       const band = bands[i]
-      const href = this.hrefFor(h.key, p) as string
-      const a = document.createElement('a')
-      a.className = 'refract-grid-sub'
-      a.href = href
-      a.style.left = x + band.x + 'px'
-      a.style.top = y + band.y + 'px'
-      a.style.width = band.w + 'px'
-      a.style.height = band.h + 'px'
+      const href = h.key === 'tags' ? null : (this.hrefFor(h.key, p) as string)
       const text = subLabel(h.key, p)
-      a.setAttribute('aria-label', text)
-      a.textContent = text
-      a.addEventListener('pointerenter', () => {
+      /* An anchor where there is somewhere to go, so the browser gives us
+         middle-click, ctrl-click, copy link address and the status bar; a
+         button where there is only a list to open, because a link to nowhere
+         is a lie a screen reader reads out. */
+      const el = document.createElement(href ? 'a' : 'button')
+      el.className = 'refract-grid-sub'
+      el.style.left = x + band.x + 'px'
+      el.style.top = y + band.y + 'px'
+      el.style.width = band.w + 'px'
+      el.style.height = band.h + 'px'
+      el.setAttribute('aria-label', text)
+      if (href) {
+        ;(el as HTMLAnchorElement).href = href
+        el.textContent = text
+      } else {
+        ;(el as HTMLButtonElement).type = 'button'
+        el.setAttribute('aria-haspopup', 'true')
+      }
+      el.addEventListener('pointerenter', () => {
         lc.hover.add('sub-' + h.key)
         this.setCardHover(lc, true)
       })
-      a.addEventListener('pointerleave', () => {
+      el.addEventListener('pointerleave', () => {
         lc.hover.delete('sub-' + h.key)
         if (lc.hover.size === 0) this.setCardHover(lc, false)
       })
-      a.addEventListener('click', (e) => {
-        if (e.defaultPrevented) return
-        if (this.cb.isSelecting()) {
+      if (href) {
+        el.addEventListener('click', (ev: Event) => {
+          const e = ev as MouseEvent
+          if (e.defaultPrevented) return
+          if (this.cb.isSelecting()) {
+            e.preventDefault()
+            e.stopPropagation()
+            this.cb.select(p.id, !this.selected.has(p.id), e.shiftKey)
+            return
+          }
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
           e.preventDefault()
           e.stopPropagation()
-          this.cb.select(p.id, !this.selected.has(p.id), e.shiftKey)
-          return
-        }
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-        e.preventDefault()
-        e.stopPropagation()
-        this.cb.navigate(href)
-      })
+          this.cb.navigate(href)
+        })
+      } else {
+        /* The tag chip opens a list and does nothing else, so a click on it
+           must not fall through to the card's own anchor underneath. */
+        el.addEventListener('click', (ev: Event) => {
+          const e = ev as MouseEvent
+          e.preventDefault()
+          e.stopPropagation()
+          if (this.cb.isSelecting()) {
+            this.cb.select(p.id, !this.selected.has(p.id), e.shiftKey)
+          }
+        })
+      }
       /* Inserted after this card's own check button rather than appended,
          so a card's country and Scenes links sit beside it in DOM order and
          Tab reaches them with the card. Appending put every sub-anchor in
          the page after every card's, which is a tab order nobody could
          follow. */
       const at = lc.extra.length ? lc.extra[lc.extra.length - 1] : lc.check
-      this.hits.insertBefore(a, at.nextSibling)
-      lc.extra.push(a)
+      this.hits.insertBefore(el, at.nextSibling)
+      lc.extra.push(el)
+
+      /* The serial tells one mount of a chip from the next. A virtualised
+         grid re-mounts the same performer's same slot with a new element,
+         and React has to be told, or it keeps portalling into the old one. */
+      el.dataset.rfxChip = String(++chipSerial)
+      const type = COUNT_CHIP[h.key]
+      if (h.key === 'tags') {
+        lc.chips.push({ key: p.id + ':tags', el, kind: 'tags', tags })
+      } else if (type) {
+        lc.chips.push({
+          key: p.id + ':' + h.key,
+          el,
+          kind: 'count',
+          type,
+          count: countFor(h.key, p),
+        })
+      }
     }
+    this.publishChips()
     /* the plate lands a few frames after the card mounts, so a pointer that
        is already on the card would leave the new anchors untransformed */
     if (lc.hover.size > 0) this.hoverTargets(lc, true)
+  }
+
+  /* Where the Ascension read-out rides, in the card's own coordinates. The
+     caption's row when the plate drew one, the row directly above the strip
+     when it did not, and the strip's own bottom inset when the card draws
+     neither (a performer with no country and nothing in any pill, on whom
+     the theme's card draws no chin content either). */
+  private badgeRow(hits: PlateHit[], cardW: number, cardH: number): Rect {
+    const h = captionRowH()
+    const country = hits.find((q) => q.key === 'country')
+    /* THE ROW IS THE CAPTION'S OWN LINE, NOT THE CAPTION'S TARGET.
+
+       The plate reports the country as a hit box 1.3 line-heights tall, which
+       is the thing a finger aims at; `a.stash-perf-country` on the DOM card is
+       11.2, one `--fs-sm`, and the badge fills it. Given the taller box and
+       `align-items: center` the read-out landed 0.95px low against the DOM's,
+       every card, which is the whole difference between the two builds. Same
+       top edge, badge's own height. */
+    if (country) return { x: country.x, y: country.y, w: country.w, h }
+    const pills = hits.filter((q) => q.key !== 'country')
+    if (pills.length) {
+      const left = Math.min(...pills.map((q) => q.x))
+      const top = Math.min(...pills.map((q) => q.y))
+      return {
+        x: left,
+        y: Math.max(0, top - CHIN_GAP - h),
+        w: Math.max(0, cardW - left * 2),
+        h,
+      }
+    }
+    /* Nothing drawn in the chin at all. The plate's own bottom inset is not
+       exported and this lane may not edit that file, so the row is placed
+       from the same measurement the DOM card gives: the strip sits one
+       caption's height and one chin gap off the card's bottom edge. */
+    const inset = CHIN_GAP + h
+    return { x: inset, y: Math.max(0, cardH - inset - h), w: Math.max(0, cardW - inset * 2), h }
   }
 
   /* THE HIT LAYER WALKS THE CARD'S HOVER TRANSFORM.
@@ -705,7 +968,11 @@ export class GridController {
      motion the drift is the same 4 to 12px the theme's own floating card has
      against its own hit box. Recorded rather than fixed. */
   private hoverTargets(lc: LiveCard, on: boolean): void {
-    const els: (HTMLElement | null)[] = [lc.hit, lc.fav, lc.check, ...lc.extra]
+    /* The DOM host takes the same scale as the targets do, because it holds
+       a PICTURE: the Ascension read-out is drawn text sitting on the card's
+       own chin line, and a card that grows under a read-out that does not
+       leaves the number floating off the caption it belongs to. */
+    const els: (HTMLElement | null)[] = [lc.hit, lc.fav, lc.check, lc.host.el, ...lc.extra]
     for (const el of els) {
       if (!el) continue
       if (on) {
@@ -795,16 +1062,26 @@ export class GridController {
 
   /* Which drawn things are links, and where they go. The tag count is
      deliberately not one: in Stash it is a hover popover rather than a link,
-     and refract.js draws its pill as a plain readout for the same reason. */
+     and refract.js draws its pill as a plain readout for the same reason.
+
+     THE EXTRA CRITERIA ARE PART OF THE URL. Stash's own card calls
+     `makePerformerScenesUrl(performer, extraCriteria?.performer,
+     extraCriteria?.scenes)`, and a card grid rendered inside another entity's
+     page is handed those. Called with the performer alone, the canvas card's
+     Scenes chip on `/tags/52/performers` dropped the tag and went to a
+     different list from the DOM card's chip beside it. */
   private hrefFor(key: string, p: CardSubject): string | null {
     const nav = navUtils()
     if (!nav) return null
+    const extra = this.cb.extraCriteria() ?? {}
+    const from = extra.performer
     try {
       if (key === 'country') return nav.makePerformersCountryUrl?.(p) ?? null
-      if (key === 'scenes') return nav.makePerformerScenesUrl?.(p) ?? null
-      if (key === 'images') return nav.makePerformerImagesUrl?.(p) ?? null
-      if (key === 'galleries') return nav.makePerformerGalleriesUrl?.(p) ?? null
-      if (key === 'groups') return nav.makePerformerGroupsUrl?.(p) ?? null
+      if (key === 'scenes') return nav.makePerformerScenesUrl?.(p, from, extra.scenes) ?? null
+      if (key === 'images') return nav.makePerformerImagesUrl?.(p, from, extra.images) ?? null
+      if (key === 'galleries')
+        return nav.makePerformerGalleriesUrl?.(p, from, extra.galleries) ?? null
+      if (key === 'groups') return nav.makePerformerGroupsUrl?.(p, from, extra.groups) ?? null
     } catch {
       /* a builder that throws costs one link, not the card */
       return null
@@ -838,6 +1115,24 @@ export class GridController {
          missing unnoticed in the first place. */
       get checkTargets() { return self.hits.querySelectorAll('.refract-grid-check').length },
       get subLinks() { return self.hits.querySelectorAll('.refract-grid-sub').length },
+      /* The DOM host and what landed in it. A canvas has no text to read and
+         a plugin's badge is another author's markup, so without these
+         "did the rank land, on which card, and does it say what the DOM card
+         says" cannot be asked from a probe at all. */
+      get cardHosts() { return self.hosts.el.querySelectorAll('.refract-grid-card-host').length },
+      get chipHosts() { return self.lastChipSig ? self.lastChipSig.split(',').length : 0 },
+      get hostPieces() { return hostCapability() },
+      get badges() {
+        const out: unknown[] = []
+        for (const lc of self.live.values()) {
+          const p = self.performers[lc.index]
+          if (!p) continue
+          const text = lc.host.badgeText()
+          if (text == null) continue
+          out.push({ id: p.id, name: p.name, text, rect: lc.host.badgeRect() })
+        }
+        return out
+      },
       /* What the mounted cards were drawn WITH: the banner line and the stat
          strip, read back through the same two functions the bake reads them
          through. A canvas has no text to query, and both the rating value
@@ -874,11 +1169,18 @@ export class GridController {
     if (this.raf) window.cancelAnimationFrame(this.raf)
     window.clearTimeout(this.scrollIdle)
     window.clearTimeout(this.flagTimer)
+    window.clearTimeout(this.chipsDirty)
+    /* React holds portals into the chip elements, so it is told the list is
+       empty before those elements go: an unmount that pulled the container
+       out from under a live portal leaves React writing into a detached
+       node. */
+    this.cb.chipsChanged([])
     window.removeEventListener('scroll', this.onScroll)
     window.removeEventListener('resize', this.onResize)
     this.clearCards()
     this.renderer.destroy()
     this.canvasWrap.remove()
+    this.hosts.destroy()
     this.hits.remove()
   }
 }
