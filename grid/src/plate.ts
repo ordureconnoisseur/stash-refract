@@ -32,7 +32,7 @@ export function readRem(): void {
     /* keep the default */
   }
 }
-function rem(n: number): number {
+export function rem(n: number): number {
   return n * REM
 }
 
@@ -373,7 +373,12 @@ export function pillsFor(p: PlateSubject, cfg: CardConfig): Pill[] {
   return out
 }
 
-function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+/* Exported for `back.ts`. The card's two faces are baked by two files and
+   both need the same surface, the same tracking call and the same
+   CSS-y-to-baseline arithmetic; a second copy of any of them is the "two
+   readers of one question" 6.1 keeps recording. Nothing about the front's
+   drawing changes by naming them. */
+export function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas')
   c.width = Math.max(1, Math.round(w * R2))
   c.height = Math.max(1, Math.round(h * R2))
@@ -439,7 +444,7 @@ export function scaleShadows(ctx: CanvasRenderingContext2D, scale: number): void
   }
 }
 
-function track(ctx: CanvasRenderingContext2D, px: number): void {
+export function track(ctx: CanvasRenderingContext2D, px: number): void {
   try {
     ctx.letterSpacing = px + 'px'
   } catch {
@@ -452,7 +457,7 @@ function track(ctx: CanvasRenderingContext2D, px: number): void {
    is built from; where it is missing, fall back to the usual 0.8/0.2 split.
    Optical centring (the harness README) is why this is worth doing properly:
    the same y with `textBaseline: top` sits a pixel and a half high. */
-function baselineFor(ctx: CanvasRenderingContext2D, boxTop: number, lineH: number): number {
+export function baselineFor(ctx: CanvasRenderingContext2D, boxTop: number, lineH: number): number {
   const m = ctx.measureText('Hxg')
   const asc = m.fontBoundingBoxAscent || 0
   const desc = m.fontBoundingBoxDescent || 0
@@ -691,7 +696,7 @@ export function bakePlate(
    box is |W sin a| + |H cos a| long and centred on the box, which at 135deg
    is (W + H) / sqrt(2) with the endpoints (W + H) / 4 out from the centre on
    each axis. */
-function css135(
+export function css135(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -704,7 +709,7 @@ function css135(
   return ctx.createLinearGradient(cx - d, cy - d, cx + d, cy + d)
 }
 
-function dropShadowChain(
+export function dropShadowChain(
   ctx: CanvasRenderingContext2D,
   bx: number,
   by: number,
