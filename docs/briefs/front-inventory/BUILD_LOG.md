@@ -474,6 +474,32 @@ with the preview layer sampled every 25 ms throughout.
 
 ---
 
+### The final build, after the last two commits
+
+Every table above was taken on the build its section describes. The finished
+build was swept again at the end:
+
+| | three cold loads, three rows | the eleven-row page |
+|---|---|---|
+| document nodes | 448, 448, 448 | 15,436 |
+| canvases | 3 | 8, on rows 0 to 7 |
+| hit anchors | 24 | 64 |
+| `<video>` elements | 0 | 75, all of them Stash's own in the three fallback rows |
+| horizontal overflow | 0 | 0 |
+| row log lines | 3, in document order | 11, in document order |
+| uncaught errors | 0 | 0 |
+| swallowed writes | 2 | 2 |
+
+448 rather than the 449 of the five-load table is another lane's dev plugin
+changing under this one between sessions; the base-and-candidate pair in that
+table was taken back to back and read 449 for both, which is the invariant.
+The two swallowed writes are stash-tv's `ConfigurePlugin` and refract.js's
+own settings sync, in every run of this lane.
+
+A hover and a scrub on the final build: `scene 199138, drawn true, attached
+true`, strip index 55, marker 0.56, chin 0 while scrubbing and 1 after, and
+0 `<video>` elements in the document throughout.
+
 ## The not-drawn list
 
 Before, the whole line, captured at a 500-character cap because the shared
