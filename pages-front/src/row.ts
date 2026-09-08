@@ -3,6 +3,7 @@ import { RowRenderer, type PerformerCardHandle, type SceneCardHandle } from './r
 import { avatarRects, sceneCardHeight } from './scene-plate'
 import { FAV_BUTTON_RIGHT, FAV_BUTTON_SIZE, FAV_BUTTON_TOP } from '../../grid/src/plate'
 import { setFavorite } from './pluginApi'
+import { preview } from './preview'
 import { configSignature, readFrontConfig, type FrontConfig, type RowKind } from './settings'
 import { isScene, sceneTitle, type PerformerSubject, type Subject } from './subject'
 
@@ -430,6 +431,12 @@ export class RowController {
       if (!dragging) {
         dragging = true
         this.animating = false
+        /* A DRAG IS NOT A HOVER. The gesture crosses every card in the row
+           and each crossing is a `pointerenter`, so without this a flick
+           would queue a preview per card and start whichever one the pointer
+           was over when the 200ms elapsed. The row still scrolls, which is
+           the whole of what the gesture is for. */
+        preview.suspend()
         this.list.classList.add('refract-front-dragging')
         try {
           this.list.setPointerCapture(ev.pointerId)
@@ -447,6 +454,7 @@ export class RowController {
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
       if (!dragging) return
+      preview.resume()
       this.list.classList.remove('refract-front-dragging')
       try {
         this.list.releasePointerCapture(ev.pointerId)
@@ -510,6 +518,9 @@ export class RowController {
 
     const t = performance.now() / 1000
     for (const lc of this.live.values()) lc.handle.tick(t)
+    /* Cheap and self-guarding: with nothing hovered this returns on its first
+       line, so a page at rest pays one comparison per drawn row per frame. */
+    preview.tick()
     this.renderer.pump()
   }
 
@@ -534,6 +545,11 @@ export class RowController {
     for (const [slot, lc] of this.live) {
       if (slot < lo || slot > hi) {
         if (active && (lc.hit === active || lc.extras.indexOf(active) >= 0)) hadFocus = true
+        /* A card that leaves the strip takes the preview with it: the layer
+           lives inside the card's own container, so a card destroyed under it
+           would leave the layer believing it still had a sprite attached for
+           the rest of the session. */
+        preview.cardGone(lc.handle)
         lc.handle.destroy()
         lc.hit.remove()
         for (const el of lc.extras) el.remove()
@@ -615,8 +631,46 @@ export class RowController {
     if (isScene(item)) {
       const sc = this.renderer.createScene(item, x)
       handle = sc
-      hit.addEventListener('pointerenter', () => sc.setHover(true))
-      hit.addEventListener('pointerleave', () => sc.setHover(false))
+      hit.addEventListener('pointerenter', (e) => {
+        sc.setHover(true)
+        /* THE PREVIEW STARTS HERE AND NOWHERE ELSE. Stash mounts a <video>
+           per card and plays it on intersection, so a home page of 75 scene
+           cards decodes 75 streams at rest; this page owns ONE element for
+           the whole document and points it at the card under the pointer,
+           after the same 200ms `transition-delay: 0.2s` the theme's own card
+           waits. */
+        preview.enter(sc, item, this.cardW, this.cardH, this.renderer.accent)
+        /* AND THE POINTER'S POSITION, because entering IS a position.
+           Measured: a pointer that jumps straight from the gutter onto the
+           bottom 20px of a card set `pointerenter` and no usable
+           `pointermove` at all, so the strip stayed asleep until the pointer
+           moved a second time; the vtt then loaded on that second move and
+           the index it named was computed against the 81-sprite default. The
+           enter carries the same `offsetX` and `offsetY` a move does. */
+        this.onCardMove(e, sc, hit)
+      })
+      hit.addEventListener('pointerleave', () => {
+        sc.setHover(false)
+        preview.leave(sc)
+        hit.style.cursor = ''
+      })
+      /* THE SCRUBBER IS READ OFF THE HIT RECT, not off a strip of its own.
+         Stash's `.hover-scrubber` is a 20px box at the bottom of the card and
+         INSIDE the card's link, so a pointer on it is a pointer on the card;
+         a separate element here would take the hover off the card and cost
+         the rim, which is the fault the sub-links below already record. The
+         rect is card-sized and card-positioned, so `offsetX` and `offsetY`
+         are card coordinates and nothing has to be measured. */
+      hit.addEventListener('pointermove', (e) => this.onCardMove(e, sc, hit))
+      /* AND ONCE MORE ON THE CLICK, because Stash's own `onScrubberClick`
+         re-reads the pointer rather than trusting the last move's index:
+         `getActiveIndex(e)` runs again with whatever `totalSprites` is by
+         then. The difference is real and it is the first click on a card:
+         the move that opened the strip was computed against the 81-sprite
+         default and the click lands after the vtt has arrived. Measured on a
+         cold page at the same pixel, the stored index gave t=615.148 where
+         the theme's card gave t=768.935. */
+      hit.addEventListener('mousedown', (e) => this.onCardMove(e, sc, hit))
       /* THE CARD STAYS HOVERED WHILE THE POINTER IS ON A SUB-LINK. Every
          sub-link is a SIBLING of the hit rect rather than a child of it (a
          link inside a link is not a thing HTML has), so the pointer entering
@@ -741,6 +795,16 @@ export class RowController {
     return lc
   }
 
+  /* One pointer position on one scene card: the scrubber's whole input. The
+     cursor is written inline rather than in the stylesheet because it is a
+     property of WHERE the pointer is inside the rect, which no selector can
+     see, and it is written only when the answer changes. */
+  private onCardMove(e: MouseEvent, sc: SceneCardHandle, hit: HTMLElement): void {
+    preview.move(sc, e.offsetX, e.offsetY)
+    const want = preview.onStrip() ? 'col-resize' : ''
+    if (hit.style.cursor !== want) hit.style.cursor = want
+  }
+
   /* The hit rect of the lowest live slot above this one, or null for the end
      of the strip. */
   private firstHitAfter(slot: number): HTMLElement | null {
@@ -766,7 +830,18 @@ export class RowController {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
-    this.cb.navigate(href)
+    this.cb.navigate(this.withScrubStart(href))
+  }
+
+  /* A CLICK ON THE SCRUBBER OPENS THE SCENE AT THAT MOMENT, which is what
+     Stash's own `onScrubberClick` does: `queue.makeLink(id, { start })` puts
+     `t=<seconds>` on the END of the link the card already carries, so the
+     href is the card's own with the timestamp appended. A pointer anywhere
+     else on the card leaves the href alone. */
+  private withScrubStart(href: string): string {
+    const start = preview.scrubStart()
+    if (start == null) return href
+    return href + (href.indexOf('?') >= 0 ? '&' : '?') + 't=' + start
   }
 
   /* Sizing is done ONCE, at mount and on relayout. Only the transform moves
@@ -872,6 +947,7 @@ export class RowController {
 
   private clearCards(): void {
     for (const lc of this.live.values()) {
+      preview.cardGone(lc.handle)
       lc.handle.destroy()
       lc.hit.remove()
       for (const el of lc.extras) el.remove()
@@ -886,6 +962,11 @@ export class RowController {
   private publishDiagnostics(): void {
     const w = window as unknown as { __refractFront?: Record<string, unknown> }
     if (!w.__refractFront) w.__refractFront = { rows: [] }
+    /* The hover preview and its scrubber are one object for the whole page,
+       so they hang off the page's read-out rather than a row's. A canvas has
+       nothing to inspect: without this, "did the frame under the pointer come
+       from THIS card's preview" is unanswerable from a probe. */
+    if (!w.__refractFront.preview) w.__refractFront.preview = () => preview.state()
     const rows = w.__refractFront.rows as unknown[]
     const self = this
     this.diagnostics = {
