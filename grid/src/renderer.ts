@@ -1030,8 +1030,11 @@ export class CardHandle {
        rule 2 wants the states to stay distinguishable. So with motion
        reduced the favourite's heart shows at rest, static and with no
        heartbeat, and the unfavourited card is unchanged. */
+    /* ...and nothing on the front face is visible while the card is turned
+       over: on the DOM every child but the back and the tab goes
+       `visibility: hidden`, and the heart is one of them. */
     this.heart.visible =
-      this.hovered || (this.fav && this.r.cfg.reducedMotion)
+      !this.flipped && (this.hovered || (this.fav && this.r.cfg.reducedMotion))
   }
 
   /* 6.19: the checkbox is invisible until the card is hovered or checked,
@@ -1044,7 +1047,7 @@ export class CardHandle {
     this.check.texture = this.selected
       ? this.r.plainTex('checkOn')
       : this.r.plainTex('check')
-    this.check.visible = this.hovered || this.selected
+    this.check.visible = !this.flipped && (this.hovered || this.selected)
   }
 
   private syncSelection(): void {
@@ -1196,6 +1199,11 @@ export class CardHandle {
      clickable things left. */
   onBackHits: (hits: BackHit[]) => void = () => {}
 
+  /* Called when the library turns out to have no category ratings and the
+     drawn tab therefore goes: the hit layer drops its target too, because a
+     44px target over nothing is worse than no target. */
+  onTabGone: () => void = () => {}
+
   private bakeBackFace(): void {
     if (this.dead) return
     const face = bakeBack({
@@ -1214,34 +1222,51 @@ export class CardHandle {
       data: this.backData,
       anchor: [0.5, 0],
       onPictureReady: () => {
-        if (!this.dead && this.back) this.bakeBackFace()
+        if (!this.dead) this.bakeBackFace()
       },
     })
     this.backTex?.destroy(true)
     this.backTex = face.texture
     this.backHits = face.hits
-    if (!this.back) {
-      const sp = new Sprite(face.texture)
-      sp.visible = this.flipped
-      this.container.addChild(sp)
-      this.back = sp
-      /* the tab is drawn over the back, which is what its z-index says */
-      if (this.tab) this.container.addChild(this.tab)
-    } else {
+    /* THE TEXTURE IS BAKED ON HOVER; THE SPRITE IS ADDED ON THE FLIP.
+
+       Both halves matter and they are not the same half. Baking early is what
+       keeps the turn smooth. Adding the sprite early is what changes the
+       hovered card: measured against `entity-pages`'s build on the same page
+       through the same dev plugin, a hovered card carrying an invisible extra
+       sprite read a mean absolute difference of 2.66 luminance levels across
+       its own box, away from the tab entirely -- Pixi batches a container's
+       children together, and a child that is only `visible = false` still
+       splits the batch. The front is supposed to be untouched, so nothing
+       joins the container until the card is actually turned over. */
+    if (this.back) {
       this.back.texture = face.texture
+      this.back.setSize(this.w, this.h)
+    } else if (this.flipped) {
+      /* the turn got here first: the sprite joins now rather than never */
+      this.attachBack()
     }
-    this.back.setSize(this.w, this.h)
-    this.onBackHits(this.flipped ? this.backHits : [])
+    this.onBackHits(this.flipped && this.back ? this.backHits : [])
+  }
+
+  private attachBack(): void {
+    if (this.back || !this.backTex) return
+    const sp = new Sprite(this.backTex)
+    sp.visible = this.flipped
+    sp.setSize(this.w, this.h)
+    this.container.addChild(sp)
+    this.back = sp
+    /* the tab is drawn over the back, which is what its z-index says */
+    if (this.tab) this.container.addChild(this.tab)
   }
 
   private ensureBack(): void {
-    if (this.back) return
-    loadCategoryOrder(() => {
-      if (!this.dead && this.back) this.bakeBackFace()
-    })
-    this.bakeBackFace()
     if (this.backAsked) return
     this.backAsked = true
+    loadCategoryOrder(() => {
+      if (!this.dead) this.bakeBackFace()
+    })
+    this.bakeBackFace()
     void fetchBack(this.p.id)
       .then((d) => {
         if (this.dead) return
@@ -1253,12 +1278,6 @@ export class CardHandle {
         this.backData = 'error'
         this.bakeBackFace()
       })
-    /* The dossier is drawn optimistically, the way refract.js draws it: if
-       the library turns out to have no category ratings at all, every back
-       built on that answer is the wrong face and goes. */
-    libraryHasCategories((yes) => {
-      if (!yes && !this.dead) this.setFlipped(false, false)
-    })
   }
 
   /* WHICH FRONT PARTS GO. Measured on the live flipped card rather than
@@ -1291,7 +1310,10 @@ export class CardHandle {
      after virtualisation, which must not replay the animation. */
   setFlipped(on: boolean, animate: boolean): void {
     if (this.dead || this.flipped === on) return
-    if (on) this.ensureBack()
+    if (on) {
+      this.ensureBack()
+      this.attachBack()
+    }
     if (!animate || this.r.cfg.reducedMotion) {
       /* Someone who has asked the OS for less motion gets the face, not the
          turn: the state change still happens, instantly. Two frames, because
@@ -1357,6 +1379,23 @@ export class CardHandle {
      rather than at mount, for the same reason the untiered hover rim is. */
   private ensureTab(): void {
     if (this.tab || !this.r.drawsBack()) return
+    /* `libraryHasCategories` answers optimistically, exactly as refract.js's
+       does, because a first flip drawing the dossier is the common case. If
+       the answer comes back no, the theme hands every card to its gallery
+       builder and this bundle draws no back at all -- so the tab and the face
+       both go, and the card is left as it was before the hover. Untested on
+       this instance, whose library does have category ratings. */
+    libraryHasCategories((yes) => {
+      if (yes || this.dead) return
+      this.setFlipped(false, false)
+      this.tab?.destroy()
+      this.tab = null
+      this.back?.destroy()
+      this.back = null
+      this.backTex?.destroy(true)
+      this.backTex = null
+      this.onTabGone()
+    })
     const sp = new Sprite(this.r.flipTab(false))
     sp.anchor.set(0.5)
     sp.setSize(TAB_BOX_W, TAB_BOX_H)
@@ -1370,8 +1409,23 @@ export class CardHandle {
     this.tab = sp
   }
 
+  /* THE BACK IS BUILT ON HOVER, NOT ON THE CLICK, and refract.js says why in
+     as many words: the images load asynchronously, so a back built at the
+     moment the turn starts lands half-painted, in the one moment the feature
+     is selling itself. Here it is worse than half-painted -- the bake is a
+     card-sized 2D canvas and the query lands in the middle of the turn, so
+     both stall the same rAF the turn is driven from. Measured with one
+     screenshot per delay on a cold card, the turn's silhouette went 0.875,
+     0.287, 0.759, 0.675, 0.694 of its resting width at 40, 100, 160, 220 and
+     300 ms: not a turn, a series of freezes. The tab takes 180 ms to slide
+     out and a human takes longer than that to aim at it, so hovering buys the
+     bake and the request a free head start at no cost to anyone who never
+     flips. */
   private setTabShown(on: boolean): void {
-    if (on) this.ensureTab()
+    if (on) {
+      this.ensureTab()
+      if (this.tab) this.ensureBack()
+    }
     this.tabShown = on
     if (this.tab && on) this.tab.visible = true
   }

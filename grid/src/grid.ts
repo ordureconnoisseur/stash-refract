@@ -7,6 +7,7 @@ import {
   CHECK_LEFT,
   CHECK_SIZE,
   CHECK_TOP,
+  FLIP_PHASE,
   GLOW_PAD,
   HOVER_SCALE,
   type CardSubject,
@@ -115,6 +116,8 @@ interface LiveCard {
   flip: HTMLButtonElement | null
   /** the anchors over the back's own media stills, while the card is turned */
   backLinks: HTMLElement[]
+  /** which turn the pending midpoint belongs to */
+  flipToken: number
   /* ONE HOVER REGION, NOT THREE.
 
      The favourite button is a SIBLING of the hit anchor rather than a child
@@ -333,8 +336,11 @@ export class GridController {
     lc.hit.remove()
     lc.fav.remove()
     lc.check.remove()
+    lc.flip?.remove()
     for (const el of lc.extra) el.remove()
+    for (const el of lc.backLinks) el.remove()
     lc.extra = []
+    lc.backLinks = []
   }
 
   private clearCards(): void {
@@ -437,6 +443,7 @@ export class GridController {
       extra: [],
       flip: null,
       backLinks: [],
+      flipToken: 0,
       hover: new Set<string>(),
       index: i,
       cx: x + layout.cardW / 2,
@@ -606,9 +613,14 @@ export class GridController {
     /* THE FLIP CONTROL.
 
        A real button, because it is one on the DOM card: it takes focus, it
-       has an accessible name, and Enter and Space activate it without a
-       keydown handler of our own. The only key handling here is Space's
-       default, which scrolls the page.
+       has an accessible name, and Enter and Space activate it with no key
+       handling here at all. There WAS a keydown handler calling
+       `preventDefault` on Space, on the belief that Space would scroll the
+       page: a focused button's default action for Space IS activation, and
+       cancelling it is what stopped Space from working. Measured, not
+       reasoned: with the handler, a real Space on the focused control left
+       the card face-up and its three targets visible; without it, the card
+       turns and its back's three links appear.
 
        WHERE. The drawn tab is 27 x 40 tucked into the card's right edge at
        mid-height, and polish-3 gave it a 44px band that hangs off the tab's
@@ -638,12 +650,6 @@ export class GridController {
       hoverPart(flip, 'flip')
       flip.addEventListener('pointerenter', () => lc.handle?.setTabHover(true))
       flip.addEventListener('pointerleave', () => lc.handle?.setTabHover(false))
-      flip.addEventListener('keydown', (e) => {
-        /* Space on a focused button activates it AND scrolls the page; the
-           card's own hit anchor takes Space for selection, so the two must
-           not both answer. This is the button's key, so it keeps it. */
-        if (e.key === ' ') e.preventDefault()
-      })
       flip.addEventListener('click', (e) => {
         e.preventDefault()
         e.stopPropagation()
@@ -666,6 +672,11 @@ export class GridController {
        function has returned, so unlike the plate's callback this one cannot
        fire from inside the constructor. */
     lc.handle.onBackHits = (hits) => this.placeBackHits(lc, hits, x, y)
+    lc.handle.onTabGone = () => {
+      lc.flip?.remove()
+      lc.flip = null
+      this.clearBackLinks(lc)
+    }
     /* A card that was turned over before it was virtualised comes back
        turned, and without the animation: replaying a 480ms turn on every
        card the scroll re-mounts is not a state restore, it is a light show. */
@@ -690,11 +701,25 @@ export class GridController {
     if (on) this.flipped.add(p.id)
     else this.flipped.delete(p.id)
     lc.handle?.setFlipped(on, animate)
-    for (const el of [lc.hit, lc.fav, lc.check, ...lc.extra] as HTMLElement[]) {
-      if (!el) continue
-      el.style.visibility = on ? 'hidden' : ''
+    /* THE TARGETS CHANGE AT THE MIDPOINT, NOT AT THE CLICK.
+
+       `refractDoPerformerFlip` adds `refract-show-back` inside its own
+       `setTimeout(235)`, at the invisible edge, so for the first half of the
+       turn the DOM card is still its front and its front's links still work.
+       Doing it on the click instead would make the card unclickable a fifth
+       of a second before it looked it. The token guards a second flip
+       arriving while the first is still turning. */
+    const token = ++lc.flipToken
+    const apply = (): void => {
+      if (lc.flipToken !== token) return
+      for (const el of [lc.hit, lc.fav, lc.check, ...lc.extra] as HTMLElement[]) {
+        if (!el) continue
+        el.style.visibility = on ? 'hidden' : ''
+      }
+      if (!on) this.clearBackLinks(lc)
     }
-    if (!on) this.clearBackLinks(lc)
+    if (!animate || this.cfg.reducedMotion) apply()
+    else window.setTimeout(apply, FLIP_PHASE * 1000)
   }
 
   private clearBackLinks(lc: LiveCard): void {

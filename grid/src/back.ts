@@ -1253,12 +1253,9 @@ export function bakeBack(o: BakeBackOptions): BackFace {
       const numTop = y + SCORE_PAD_Y + 1
       const nb = baselineFor(ctx, numTop, numLine)
       const nw = ctx.measureText(numText).width
-      /* Built per surface rather than once: `dropShadowChain` draws into a
-         scratch context, and a gradient belongs to the context it was made
-         on. Its box is the NUMERAL'S own, because `background-clip: text`
-         paints the background over the element's box and the numeral is its
-         own inline box. */
-      /* `background-size` IS PART OF THE RAMP.
+      /* `background-size` IS PART OF THE RAMP, and the ramp is built per
+         surface: `dropShadowChain` draws into a scratch context and a
+         gradient belongs to the context it was made on.
 
          The numeral's background is 220 per cent wide (240 on legendary, 260
          on perfect) at `background-position: 0% 50%`, so the glyphs show the
@@ -1353,15 +1350,10 @@ export function bakeBack(o: BakeBackOptions): BackFace {
         ctx.fillRect(Math.min(x0, x1), midY - 0.5, SLBL_RULE, 1)
       }
       ctx.restore()
-    } else {
-      ctx.save()
-      ctx.font = font(400, rem(EMPTY_SIZE), SANS)
-      ctx.fillStyle = 'rgba(255,255,255,0.55)'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'alphabetic'
-      ctx.fillText('', gx, y + heroH / 2)
-      ctx.restore()
     }
+    /* No numeral at all until the query lands: `.refract-cb-score-empty` is
+       an empty banner with a 60px floor, which is what the theme shows for
+       the fraction of a second before the record arrives. */
 
     if (p?.favorite) {
       ctx.save()
