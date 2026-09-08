@@ -218,6 +218,26 @@ export class RowController {
       if (!this.stopped) this.renderer.destroy()
       return false
     }
+    /* THE HIT LAYER HAS TO PAINT ABOVE THE CANVAS, and until this lane it did
+       not matter which way round they were: every rect in the layer was
+       transparent, so a canvas painted over it looked exactly the same. The
+       renderer appends its canvas to this same list when `init` resolves,
+       which is after the constructor built the hit layer, so the canvas was
+       the later sibling and won.
+
+       Now the layer carries other people's VISIBLE controls: Ascension's rank
+       badge, Advanced Rating's heart, stash-multiview's add button. Measured
+       before this line: the badge and the heart were in the document, at the
+       right box, with `opacity: 1` and the card reading `:hover` true, and
+       the screenshot showed bare artwork where the DOM card showed both. A
+       DOM read cannot see this and an `elementFromPoint` cannot either,
+       because the canvas is `pointer-events: none` and is skipped by hit
+       testing whether or not it is painted on top.
+
+       Moving the layer rather than giving it a `z-index`: it is one line, it
+       needs no rule in a stylesheet, and DOM order is what decided the answer
+       in the first place. */
+    this.list.appendChild(this.hits)
     this.renderer.setOriginY(STRIP_PAD + CARD_MARGIN)
     this.ready = true
     this.publishDiagnostics()
