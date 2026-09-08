@@ -203,30 +203,24 @@ export function rowUnsupportedReason(cfg: FrontConfig, kind: RowKind): string | 
    fallback reasons because these are gaps in ONE card rather than a look the
    canvas would get wrong, and the caller reports them rather than refusing.
 
-   ASCENSION IS NOT READ OFF THE BODY CLASS HERE. `refract-has-ascension` is
-   set by refract.js only on finding `.performer-card .hon-battle-rank-badge`,
-   and this page renders no performer cards at all, so the class is never set
-   and the one line that would tell the user what they lost was suppressed by
-   the same absence that causes the loss. Measured: the theme's home page body
-   ends `refract-cb-tray-off refract-has-ascension` and the owned page's ends
-   `refract-owned-front refract-cb-tray-off`, and the mount log listed three
-   gaps on an instance where Ascension is installed and the theme's page draws
-   its badge. The caller asks Stash which plugins are enabled instead, which
-   is a question this page can answer honestly. */
-export function knownGaps(cfg: FrontConfig, ascension: boolean): string[] {
-  const out: string[] = []
+   THREE OF THE FOUR ARE CLOSED, and each was closed by giving somebody else's
+   code the element it was looking for rather than by drawing a picture of
+   what it makes:
+
+   - Ascension's rank badge is drawn by Ascension, into the per-card host in
+     `card-hosts.ts`, on exactly the cards the DOM card would carry a rating
+     banner on. Where the plugin is not installed there was never a rank, so
+     there is no line to print either way, and the plugin-list query that used
+     to decide whether to print one went with it.
+   - The performer hover popup and the tag popover on a scene card are
+     refract.js's own, opened by its own delegated listeners on the hit
+     layer's own targets: the same list, the same links and the same body
+     portal as the theme's card.
+
+   What is left is the back of the card, which is a lane of its own. */
+export function knownGaps(cfg: FrontConfig): string[] {
   void cfg
-  if (ascension) out.push("Ascension's rank badge and score")
-  out.push('the performer hover popup on a scene card; the names are on the links')
-  /* The larger of the two absent popovers, and it was the one the list did
-     not name: the theme's tag pill opens a popover of per-tag links (15 chips
-     on the first card of row 0, paged when a scene has more), and here the
-     pill is a number painted on the canvas inside the card's hit rect. The
-     count is still shown and the card still opens; what is gone is the links.
-     A page that tells a user what it costs them has to name the bigger one. */
-  out.push("the tag popover behind a scene card's tag count, whose links are on the tag pages")
-  out.push("the performer card's flip tab")
-  return out
+  return ["the performer card's flip tab"]
 }
 
 /* A signature of everything the baked textures depend on. When it changes,

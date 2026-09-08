@@ -8,6 +8,7 @@ import {
   HEART_RIGHT,
   HEART_SIZE,
   HEART_TOP,
+  type PlateHit,
 } from '../../grid/src/plate'
 import { ALL_TIERS, readAccent, readAccentBright, tierOf, type RGB, type Tier } from '../../grid/src/tiers'
 import {
@@ -574,6 +575,26 @@ export class RowRenderer {
     this.acquire(this.plates, key, make, (t) => sink(t))
   }
 
+  /* WHERE THE SHARED PLATE DREW THE CAPTION AND THE PILLS, kept beside the
+     texture it drew them on.
+
+     `bakePlate` reports its geometry through an out parameter and only runs on
+     a cache MISS, so a card that re-mounts onto a plate the row already has
+     never sees the report. The hits are cached under the plate's own key, so
+     a re-mount reads the same answer the first bake gave without baking
+     again. Performer cards only: the scene plate's geometry is arithmetic the
+     hit layer can repeat from the subject alone (`countRects`), where the
+     performer plate's caption row depends on which pills had a value. */
+  private plateHitCache = new Map<string, PlateHit[]>()
+
+  setPlateHits(key: string, hits: PlateHit[]): void {
+    this.plateHitCache.set(key, hits)
+  }
+
+  plateHits(key: string): PlateHit[] {
+    return this.plateHitCache.get(key) ?? []
+  }
+
   /* ── cards ────────────────────────────────────────────────────────── */
 
   createScene(s: SceneSubject, x: number): SceneCardHandle {
@@ -1007,14 +1028,36 @@ export class PerformerCardHandle extends CardHandle {
     this.plate.visible = false
     this.container.addChild(this.plate)
     this.plateKey = p.id + '|' + (this.tier ? this.tier.name : '-')
+    const key = this.plateKey
     r.requestPlate(
-      this.plateKey,
-      () => bakePlate(p, this.tier, r.cfg, r.accent, r.accentBright, this.w, this.h),
+      key,
+      () => {
+        const hits: PlateHit[] = []
+        const tex = bakePlate(
+          p,
+          this.tier,
+          r.cfg,
+          r.accent,
+          r.accentBright,
+          this.w,
+          this.h,
+          () => {},
+          hits,
+        )
+        r.setPlateHits(key, hits)
+        return tex
+      },
       (t) => {
         if (this.dead) return
         this.plate.texture = t
         this.plate.setSize(this.w, this.h)
         this.plate.visible = true
+        /* The caption's row is only knowable once the plate has said where it
+           drew one, so the card host is moved onto it here rather than at
+           mount. Until then the host stands on the provisional row, which is
+           where the DOM card puts a caption on a performer with nothing in
+           the chin. */
+        this.onPlate?.(r.plateHits(key))
       },
     )
 
@@ -1022,6 +1065,14 @@ export class PerformerCardHandle extends CardHandle {
     this.addFrame()
     this.syncHeart()
     if (selected) this.setSelected(true)
+  }
+
+  /** Called with the plate's own geometry the moment the plate lands. */
+  onPlate: ((hits: PlateHit[]) => void) | null = null
+
+  /** The plate's geometry as it stands now: empty until the plate lands. */
+  plateHits(): PlateHit[] {
+    return this.r.plateHits(this.plateKey)
   }
 
   performer(): PerformerSubject {

@@ -281,6 +281,46 @@ export const OVERLAY_MAX_FRAC = 0.4
 export const OVERLAY_ALPHA = 0.75
 export const OVERLAY_LINES = 3
 
+/* THE OVERLAY FADES OUT UNDER THE POINTER. Stash's own
+   `GridCard/styles.scss` puts `transition: opacity 0.5s` on
+   `.studio-overlay` and takes it to `opacity: 0` inside `.grid-card:hover`,
+   so a hovered gallery or image card shows its picture rather than its
+   studio. The canvas kept drawing it, because the name was baked into the
+   plate: the hovered overlay's region measured 117.78 against the DOM's
+   104.94. The name has its own sprite now, beside the logo form's, and both
+   ramp on this clock.
+
+   A CSS transition with no timing function named is `ease`, which is
+   `cubic-bezier(0.25, 0.1, 0.25, 1)`, and it RETARGETS: a pointer that
+   leaves mid-fade starts a fresh half second from wherever the alpha has
+   got to rather than rewinding. Both are what `OverlayFade` below does.
+
+   `.studio-overlay:hover` holds it at 0.75, so a pointer ON the overlay
+   itself keeps it. The canvas has no target over the overlay - it is drawn,
+   not laid out - so that branch is the DOM's alone and is recorded rather
+   than drawn. */
+export const OVERLAY_FADE_MS = 500
+
+/* CSS `ease`, solved the way the tilt module solves its own beziers: the
+   curve is a cubic in t and x is monotonic, so a bisection on x gives t and
+   t gives y. 24 halvings is a millionth of the interval, well past what a
+   0.5s ramp at 60Hz can show. */
+export function easeInOut(x: number): number {
+  if (x <= 0) return 0
+  if (x >= 1) return 1
+  const cx = (t: number): number => 3 * (1 - t) * (1 - t) * t * 0.25 + 3 * (1 - t) * t * t * 0.25 + t * t * t
+  const cy = (t: number): number => 3 * (1 - t) * (1 - t) * t * 0.1 + 3 * (1 - t) * t * t * 1 + t * t * t
+  let lo = 0
+  let hi = 1
+  let t = x
+  for (let i = 0; i < 24; i++) {
+    if (cx(t) < x) lo = t
+    else hi = t
+    t = (lo + hi) / 2
+  }
+  return cy(t)
+}
+
 /* THE LOGO FORM of the same overlay, which the name form's numbers do not
    describe.
 

@@ -22,6 +22,7 @@ import {
        cardW, cardH,             // one card's drawn size in CSS pixels
        pad: GLOW_PAD,            // how far a card's halo reaches outside it
        radius: RADIUS,           // the card's corner radius, for the glare
+       glare: true,              // false for a card the theme sweeps nothing across
        lite, reducedMotion,      // the two modes the theme turns the tilt off in
      })
 
@@ -70,6 +71,31 @@ import {
    the square is 501.31 across on a 252.66 card, which is 2 x (252.66 - 2).
    `border` below is that border, and dropping it made the sheen 4px too
    wide and pinned a pixel to the left of where the theme pins it.
+
+   SOME CARDS GET NO GLARE, AND THAT IS THE THEME'S OWN CHOICE. `cardTiltBind`
+   builds the overlay only `if (!card.classList.contains("image-card"))`,
+   because the sheen painted over Stash's native lightbox-trigger icon and hid
+   it: `/images` carries 40 tilted cards and zero `.stash-tilt-glare` nodes
+   where `/galleries` carries one per card. `glare: false` is how a caller says
+   that plainly. It bakes no ramp, builds no sprite and no clip, adds nothing
+   to the card, and `readout().glare` then reads zero throughout. The entity
+   grids reached the same end before this option existed, by passing
+   `border: cardW / 2` so that the glare's square comes out zero wide and its
+   clip empty; that still works exactly as it did, so a caller can move to the
+   option whenever it suits.
+
+   RESIZE REBUILDS, IT DOES NOT PATCH. A new card size destroys the mesh, the
+   render texture, the glare sprite, its gradient ramp and its clip mask, and
+   the next claim builds all five at the new size. It has to: `build` used to
+   ADD a second sprite and a second mask to the same layer, and Pixi hides a
+   mask by clearing `includeInBuild` on it, so assigning the new mask put that
+   flag back on the old one and the discarded clip, a card-sized white rounded
+   rectangle, started drawing itself. What that looked like was a SOLID WHITE
+   CARD under the pointer after a zoom change: on `/performers` the hovered
+   card read 252.744 mean grey against its own resting 62.510, with 99.05% of
+   it at or above 240. It leaked a gradient texture per zoom change besides.
+   `stats().glareParts` is how many children the glare layer holds, which is
+   2 with a glare, 0 without one, and never anything else.
 
    ONE CARD AT A TIME, deliberately. There is one render texture and one mesh
    for the whole grid, so the per-frame cost of the tilt is one card's worth
@@ -189,6 +215,10 @@ export interface TiltOptions {
   radius: number
   /** the card's border, which the glare's own box sits inside. Default 1. */
   border?: number
+  /** the sweep of white across a hovered card. Default true; false for a card
+      the theme itself builds no `.stash-tilt-glare` for, which is the image
+      card. */
+  glare?: boolean
   /** body.refract-lite: the theme binds no tilt at all */
   lite: boolean
   /** prefers-reduced-motion: reduce: the theme binds no tilt at all */
@@ -228,8 +258,10 @@ export interface CardTilt {
   destroy(): void
   /** the drawn card's four corners and the glare, for the measuring harness */
   readout(): TiltReadout | null
-  /** how many frames the tilt has drawn and how long it spent drawing them */
-  stats(): { active: boolean; renders: number; ms: number }
+  /** how many frames the tilt has drawn, how long it spent drawing them, and
+      how many children the glare layer holds: 2 with a glare and 0 without,
+      so a leaked sprite or clip is one number rather than a screenshot */
+  stats(): { active: boolean; renders: number; ms: number; glareParts: number }
 }
 
 /* The gradient the glare carries, baked once: one pixel wide and 256 tall,
@@ -252,6 +284,8 @@ function bakeGlareRamp(): Texture {
 class Tilt implements CardTilt {
   readonly enabled: boolean
   private o: TiltOptions
+  /** whether this caller's card carries a glare at all */
+  private wantGlare: boolean
   private stage = new Container()
   private rt: RenderTexture | null = null
   private mesh: PerspectiveMesh | null = null
@@ -289,6 +323,7 @@ class Tilt implements CardTilt {
 
   constructor(o: TiltOptions) {
     this.o = o
+    this.wantGlare = o.glare !== false
     this.enabled = !o.lite && !o.reducedMotion
     this.ra = new Eased(easeTilt, 0)
     this.rb = new Eased(easeTilt, 0)
@@ -306,7 +341,7 @@ class Tilt implements CardTilt {
 
   private build(): void {
     if (this.rt || !this.enabled || this.dead) return
-    const { cardW, cardH, pad, radius, renderer } = this.o
+    const { cardW, cardH, pad, renderer } = this.o
     const w = cardW + pad * 2
     const h = cardH + pad * 2
     /* AT THE RENDERER'S OWN RESOLUTION, which was worth measuring rather
@@ -337,6 +372,19 @@ class Tilt implements CardTilt {
       x3: 0,
       y3: h,
     })
+    this.buildGlare()
+  }
+
+  /* The glare is rebuilt with the mesh rather than patched, and whoever calls
+     this destroys the old one first. `build` adding a second sprite and a
+     second clip to the same layer is what drew a solid white card after a zoom
+     change: Pixi hides a mask by clearing `includeInBuild` on it, and
+     assigning a new mask puts that flag back on the old one, so the discarded
+     card-sized white rounded rectangle starts drawing itself. */
+  private buildGlare(): void {
+    this.destroyGlare()
+    if (!this.wantGlare) return
+    const { cardW, cardH, radius } = this.o
     this.ramp = bakeGlareRamp()
     const glare = new Sprite(this.ramp)
     glare.anchor.set(0.5)
@@ -353,6 +401,20 @@ class Tilt implements CardTilt {
     this.glare = glare
     this.glareMask = mask
     this.layoutGlare()
+  }
+
+  /* Everything `buildGlare` made, unmade: the mask comes off the layer before
+     anything is destroyed, so nothing is left drawing, and the ramp goes with
+     it because `buildGlare` bakes a fresh one each time. */
+  private destroyGlare(): void {
+    this.glareLayer.mask = null
+    this.glareLayer.removeChildren()
+    this.glareMask?.destroy()
+    this.glareMask = null
+    this.glare?.destroy()
+    this.glare = null
+    this.ramp?.destroy(true)
+    this.ramp = null
   }
 
   private layoutGlare(): void {
@@ -437,8 +499,10 @@ class Tilt implements CardTilt {
     card.pivot.set(-this.o.pad, -this.o.pad)
     card.position.set(0, 0)
     card.scale.set(1)
-    card.addChild(this.glareLayer)
-    this.glareLayer.visible = true
+    if (this.glare) {
+      card.addChild(this.glareLayer)
+      this.glareLayer.visible = true
+    }
     const now = performance.now()
     this.enteredAt = now
     this.leaving = false
@@ -603,8 +667,13 @@ class Tilt implements CardTilt {
      `renders` counts the frames it drew, so a run can watch it stand still
      while nothing is hovered; `ms` is the time it spent inside `frame`. Both
      are read by the measuring harness and by nothing else. */
-  stats(): { active: boolean; renders: number; ms: number } {
-    return { active: this.card !== null, renders: this.renders, ms: this.ms }
+  stats(): { active: boolean; renders: number; ms: number; glareParts: number } {
+    return {
+      active: this.card !== null,
+      renders: this.renders,
+      ms: this.ms,
+      glareParts: this.glareLayer.children.length,
+    }
   }
 
   readout(): TiltReadout | null {
@@ -627,11 +696,13 @@ class Tilt implements CardTilt {
       rect: [minX, minY, maxX - minX, maxY - minY],
       at: [this.px, this.py],
       deg: [this.ra.at(now), this.rb.at(now)],
-      glare: {
-        opacity: this.ga.at(now),
-        deg: this.gDeg,
-        size: (this.o.cardW - (this.o.border ?? 1) * 2) * 2,
-      },
+      glare: this.glare
+        ? {
+            opacity: this.ga.at(now),
+            deg: this.gDeg,
+            size: (this.o.cardW - (this.o.border ?? 1) * 2) * 2,
+          }
+        : { opacity: 0, deg: 0, size: 0 },
     }
   }
 
@@ -656,6 +727,10 @@ class Tilt implements CardTilt {
   }
 
   resize(cardW: number, cardH: number): void {
+    /* A relayout that did not move the card size is most of them: a window
+       resize, a look changing under the customiser. Rebuilding for one throws
+       a render texture away to draw the same thing. */
+    if (cardW === this.o.cardW && cardH === this.o.cardH) return
     if (this.card) this.detach()
     this.o.cardW = cardW
     this.o.cardH = cardH
@@ -663,7 +738,9 @@ class Tilt implements CardTilt {
     this.mesh = null
     this.rt?.destroy(true)
     this.rt = null
-    this.layoutGlare()
+    /* AND THE GLARE. Leaving it for `build` to add a second one beside is
+       what drew the white card; see `buildGlare`. */
+    this.destroyGlare()
   }
 
   destroy(): void {
@@ -673,12 +750,8 @@ class Tilt implements CardTilt {
     this.mesh = null
     this.rt?.destroy(true)
     this.rt = null
-    this.glareLayer.mask = null
-    this.glareLayer.destroy({ children: true })
-    this.glare = null
-    this.glareMask = null
-    this.ramp?.destroy(true)
-    this.ramp = null
+    this.destroyGlare()
+    this.glareLayer.destroy()
   }
 }
 
