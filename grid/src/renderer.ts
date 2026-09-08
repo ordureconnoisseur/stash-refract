@@ -13,6 +13,7 @@ import {
   type PlateSubject,
 } from './plate'
 import type { CardConfig } from './settings'
+import { createCardTilt, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 
 /* One WebGL canvas for every expensive visual.
@@ -118,6 +119,10 @@ export class GridRenderer {
   /* The untiered card's hover halo: the accent glow half of
      `.grid-card:hover`'s box-shadow, which the rim swap alone left out. */
   private plainHoverGlow: Texture | null = null
+  /* The 3D tilt under the pointer and the glare that sweeps with it, shared
+     by the whole grid because only one card is ever hovered. Built with the
+     application, because it needs the renderer and the canvas element. */
+  tilt: CardTilt | null = null
   private selectFrame!: Texture
   private checkOff!: Texture
   private checkOn!: Texture
@@ -188,6 +193,29 @@ export class GridRenderer {
       return
     }
     this.bakeAll()
+    this.tilt = createCardTilt({
+      renderer: this.app.renderer,
+      canvas: this.app.canvas as HTMLCanvasElement,
+      world: this.world,
+      cardW,
+      cardH,
+      pad: GLOW_PAD,
+      radius: RADIUS,
+      lite: cfg.lite,
+      reducedMotion: cfg.reducedMotion,
+    })
+    /* The drawn card's four corners and its glare, so a run can compare them
+       against the theme's own `matrix3d` and `.stash-tilt-glare` at the same
+       pointer position. Nothing in the grid reads it. */
+    try {
+      const w = window as unknown as Record<string, unknown>
+      w.__refractGridTilt = (): unknown => ({
+        stats: this.tilt?.stats() ?? null,
+        card: this.tilt?.readout() ?? null,
+      })
+    } catch {
+      /* a page that will not take a global is not a reason to fail */
+    }
   }
 
   /* How many tier glow textures exist. Zero in lite mode, zero with the
@@ -218,6 +246,7 @@ export class GridRenderer {
     this.dropCaches()
     this.dropStatics()
     this.bakeAll()
+    this.tilt?.resize(cardW, cardH)
   }
 
   /* The canvas surface is grown sideways so a halo reaching past the row's
@@ -307,6 +336,11 @@ export class GridRenderer {
      frame rather than per scroll event. */
   pump(): void {
     if (this.destroyed) return
+    /* The tilt is the one thing here that draws rather than queues, and it
+       draws exactly one card. Its own first line returns when no card is
+       hovered, so a resting grid pays a function call for it and nothing
+       more. */
+    this.tilt?.frame(performance.now())
 
     while (this.inflight < FETCH_MAX && this.fetchQ.length) {
       const src = this.fetchQ.shift()!
@@ -618,6 +652,8 @@ export class GridRenderer {
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true
+    this.tilt?.destroy()
+    this.tilt = null
     this.dropCaches()
     this.dropStatics()
     try {
@@ -1014,6 +1050,15 @@ export class CardHandle {
       this.overlay.texture = on ? this.r.plainHoverTex() : this.r.plainTex('frame')
       if (this.hoverGlow) this.hoverGlow.visible = on
     }
+    /* THE TILT. `initCardTilts` binds `cardTiltBind` to `.grid-card`, which
+       is the class Stash puts on this very card, so the theme's own card
+       leans into the pointer and sweeps a glare across itself and the drawn
+       one did neither. The module owns the hover scale while it holds the
+       card, which is why `applyTransform` hands it the resting centre
+       instead of writing one. It refuses the claim in lite mode and under
+       reduced motion, exactly where the theme binds no tilt at all. */
+    if (on) this.r.tilt?.claim(this.container)
+    else this.r.tilt?.release(this.container)
     this.applyTransform()
   }
 
@@ -1028,8 +1073,19 @@ export class CardHandle {
      `container.scale` every frame in `tick`, so a scale set in `setHover`
      would be overwritten on the next one. NOT gated on reduced motion: the
      CSS is not either, and this is a state change rather than an
-     animation. The 3D tilt is NOT ported; see the build log. */
+     animation.
+
+     WHILE THE TILT HOLDS THIS CARD IT OWNS THE SCALE. Its projection is the
+     whole CSS transform, `scale3d(1.04)` included, and the perspective
+     divide happens after that scale rather than before, so applying 1.04
+     here as well would be neither doubled nor right. The card's resting
+     centre and the floating tiers' bob go through instead. */
   private applyTransform(dy = 0, floatScale = 1): void {
+    const tilt = this.r.tilt
+    if (tilt && tilt.holds(this.container)) {
+      tilt.setBase(this.container, this.cx, this.cy + dy, floatScale)
+      return
+    }
     const s = floatScale * (this.hovered ? HOVER_SCALE : 1)
     this.container.position.set(this.cx, this.cy + dy)
     this.container.scale.set(s)
@@ -1071,6 +1127,10 @@ export class CardHandle {
 
   destroy(): void {
     this.dead = true
+    /* A card can scroll out of the grid while the pointer is still on it, or
+       while its reset is still running. The tilt holds the container, so it
+       has to let go before the container is destroyed under it. */
+    this.r.tilt?.forget(this.container)
     if (this.thumbAcquired) this.r.releaseThumb(this.p.image_path ?? '')
     else if (this.p.image_path) this.r.cancelThumb(this.p.image_path, this)
     if (this.plateAcquired) this.r.releasePlate(this.plateKey())
