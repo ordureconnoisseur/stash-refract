@@ -146,23 +146,19 @@ export function register(): void {
           /* Say what is missing rather than letting the user find it. The
              count row's links and labels are back, the rating banner is
              drawn on all four types that carry one, the studio overlay is
-             drawn in BOTH its forms (the name, and the studio's own logo),
-             and an image card's animated preview plays under the pointer.
+             drawn in BOTH its forms (the name, and the studio's own logo)
+             and fades under the pointer the way Stash's does, an image
+             card's animated preview plays under the pointer, and the card
+             now tilts in 3D with a glare sweeping across it, from the same
+             module the performer grid uses.
 
-             TWO THINGS ARE LEFT, and the tilt is first because it is the one
-             a user meets without a screenshot pair. `initCardTilts` binds
-             every `.grid-card`, which is all five of these types: it rotates
-             the card in 3D under the pointer and sweeps a white glare across
-             it, and the canvas draws neither in 1.25.0, by the same ruling
-             the performer grid took. Both it and the popover lists are being
-             built as shared modules for every canvas grid, so neither is
+             ONE THING IS LEFT: the hover popover lists behind a card's
+             counts, which is a shared module for every canvas grid and not
              this bundle's to draw. */
           log(
             kind +
-              ': not drawn: the 3D tilt under the pointer and the glare that' +
-              ' sweeps with it (the card still scales and warms its rim on' +
-              " hover); the count row's hover popover lists (the chips carry" +
-              ' their label and their destination)',
+              ": not drawn: the count row's hover popover lists (the chips" +
+              ' carry their label and their destination)',
           )
         }
       }

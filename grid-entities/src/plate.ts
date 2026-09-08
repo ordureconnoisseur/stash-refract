@@ -13,7 +13,6 @@ import {
   RULE_H,
   SECTION_PAD_BOTTOM,
   SECTION_PAD_TOP,
-  OVERLAY_ALPHA,
   OVERLAY_INSET,
   OVERLAY_LINE,
   OVERLAY_LINES,
@@ -720,7 +719,12 @@ export function bakePlate(
     slack,
   )
 
-  drawStudioOverlay(ctx, d, cardW, theme)
+  /* THE STUDIO OVERLAY IS NOT BAKED IN. Stash fades `.studio-overlay` to
+     opacity 0 over 0.5s while the card is hovered, and a name baked into
+     this texture cannot fade: the whole plate would go with it. It is its
+     own texture and its own sprite now, beside the logo form's, so both
+     forms fade the same way. `bakeStudioName` below draws exactly what this
+     line used to. */
 
   /* the free-text description is the only thing that can reach the box's
      edge, and `textW` is what kept it inside it */
@@ -779,14 +783,15 @@ const OVERLAY_SHADOWS: Array<{ dy: number; blur: number; alpha: number }> = [
    the offset layer travels, rounded up so a descender's halo is never cut. */
 const OVERLAY_HALO = 14
 
-function drawStudioOverlay(
-  ctx: CanvasRenderingContext2D,
-  d: Described,
-  cardW: number,
-  theme: Theme,
-): void {
-  void theme
-  if (!d.studio) return
+export interface StudioNamePlate {
+  tex: Texture
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export function bakeStudioName(name: string, cardW: number): StudioNamePlate | null {
   const inset = OVERLAY_INSET()
   const maxW = cardW * OVERLAY_MAX_FRAC
   const line = OVERLAY_LINE()
@@ -794,9 +799,12 @@ function drawStudioOverlay(
     c.font = font(OVERLAY_SIZE(), 900)
     track(c, OVERLAY_TRACK())
   }
-  setFont(ctx)
-  const lines = wrap(ctx, d.studio, maxW, OVERLAY_LINES)
-  if (lines.length === 0) return
+  /* The measuring context is this bake's own now: the plate's is gone. */
+  const [mcv, mctx] = makeCanvas(1, 1)
+  setFont(mctx)
+  const lines = wrap(mctx, name, maxW, OVERLAY_LINES)
+  void mcv
+  if (lines.length === 0) return null
 
   /* The scratch is sized and placed on WHOLE DEVICE PIXELS and the text
      inside it is moved by the remainder, so compositing it back is a 1:1
@@ -827,10 +835,13 @@ function drawStudioOverlay(
     octx.restore()
   }
 
-  ctx.save()
-  ctx.globalAlpha = OVERLAY_ALPHA
-  ctx.drawImage(cv, 0, 0, cv.width, cv.height, atX, atY, boxW, boxH)
-  ctx.restore()
+  /* `.studio-overlay`'s own `opacity: 0.75` is a GROUP alpha over the whole
+     composite, which is now the sprite's alpha rather than a `globalAlpha`
+     here: the shadow passes still go into this one bitmap at full alpha and
+     it is composited once, and what changed is only WHERE the 0.75 is
+     applied. That is what lets the hover fade run: the sprite ramps its own
+     alpha from 0.75 to 0 over half a second, exactly as the CSS does. */
+  return { tex: Texture.from(cv), x: atX, y: atY, w: boxW, h: boxH }
 }
 
 /* The count row. `justify-content: center` across the card's inner width,
