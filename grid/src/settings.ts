@@ -232,19 +232,23 @@ export function unsupportedReason(cfg: CardConfig): string | null {
    asked the document for a DOM performer card, which is the thing this grid
    removes, so it read false on every list and the line was never printed.
 
+   THE BACK IS DRAWN NOW, BOTH OF IT. The dossier landed first and the
+   gallery look with it, and `back.ts` chooses between them by refract.js's
+   own rule, so every card that has a back on the DOM card has one here and
+   no card that does not has one. That clause therefore goes as well, and
+   only the tilt is left of the original four.
+
    The switch's own help in refract.js still names four gaps. It is the
    source of truth for what a user reads before flipping the switch, this
    bundle cannot edit it (refract.js is another lane's file and not a module),
    and a console line that repeats a sentence the code has outgrown is worse
-   than one that disagrees with it: the two closed clauses are recorded in
-   `docs/briefs/grid-hosts/BUILD_LOG.md` for the overseer to strike from the
-   row when the tilt and back lanes close the other two. */
+   than one that disagrees with it: the three closed clauses are recorded in
+   `docs/briefs/grid-hosts/BUILD_LOG.md` and
+   `docs/briefs/grid-back-2/BUILD_LOG.md` for the overseer to strike from the
+   row when the tilt lane closes the last one. */
 export function knownGaps(cfg: CardConfig): string[] {
   void cfg
-  const gaps = [
-    "the card's 3D tilt under the pointer and the glare that sweeps with it",
-    'the back of the card',
-  ]
+  const gaps = ["the card's 3D tilt under the pointer and the glare that sweeps with it"]
   const pieces = hostCapability()
   if (!pieces.HoverPopover || !pieces.TagLink || !pieces.createPortal) {
     gaps.push("the hover lists behind a card's counts")

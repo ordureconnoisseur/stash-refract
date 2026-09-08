@@ -219,15 +219,29 @@ export function countryName(code: string | null | undefined): string | null {
 
    Returns null where the DOM card draws a dash: a rating that quantises to
    zero is not a rating, which is refract.js's `ratingNum && ratingNum > 0`. */
-export function ratingDisplay(
+/* THE VALUE, on refract's own 0-10 scale, before the display mode halves
+   it. Split out because the gallery back needs the NUMBER and not the
+   string: its edge meter is `rating10 * 10` per cent of the card's width,
+   which is refract.js's own arithmetic, and deriving it back out of the
+   printed string would be a second quantiser. Null exactly where the DOM
+   card draws a dash. */
+export function ratingValue10(
   rating100: number | null | undefined,
   cfg: Pick<CardConfig, 'ratingStars' | 'starPrecision'>,
-): string | null {
+): number | null {
   const r = rating100 ?? 0
   if (!(r > 0)) return null
   const legacy = cfg.ratingStars && cfg.starPrecision === 'full'
   const v10 = legacy ? Math.round(r / 20) * 2 : Math.trunc(r / 5) / 2
-  if (!(v10 > 0)) return null
+  return v10 > 0 ? v10 : null
+}
+
+export function ratingDisplay(
+  rating100: number | null | undefined,
+  cfg: Pick<CardConfig, 'ratingStars' | 'starPrecision'>,
+): string | null {
+  const v10 = ratingValue10(rating100, cfg)
+  if (v10 == null) return null
   const shown = cfg.ratingStars ? Math.round((v10 / 2) * 100) / 100 : v10
   return String(shown)
 }
@@ -249,8 +263,10 @@ function careerLength(
   return a + ' - ' + b
 }
 
-/* refract.js's refractCareerLabel, character for character. */
-function careerLabel(v: string | null): string | null {
+/* refract.js's refractCareerLabel, character for character. Exported for
+   the gallery back's own strip, which reads `career_length` off the flip
+   query rather than rebuilding it from the two prop fields. */
+export function careerLabel(v: string | null): string | null {
   if (!v) return null
   const t = v.trim().replace(/\s+/g, ' ')
   if (!t) return null
@@ -265,7 +281,7 @@ function careerLabel(v: string | null): string | null {
   return t.length <= 9 ? t : null
 }
 
-type IconKind =
+export type IconKind =
   | 'star'
   | 'cake'
   | 'drop'
@@ -284,7 +300,7 @@ type IconKind =
    navigation and the card popovers (6.12). Marks rather than glyphs, for the
    reason the heart already records: the platform substitutes a colour emoji
    for several of these and a colour emoji ignores fillStyle. */
-const PILL_ICON: Record<PillKey, IconKind> = {
+export const PILL_ICON: Record<PillKey, IconKind> = {
   rating: 'star',
   age: 'cake',
   o: 'drop',
@@ -299,7 +315,7 @@ const PILL_ICON: Record<PillKey, IconKind> = {
   tags: 'tags',
 }
 
-interface Pill {
+export interface Pill {
   key: PillKey
   label: string
   value: string
@@ -739,9 +755,14 @@ export function dropShadowChain(
    name floats over the image and its legibility comes from a four-layer
    drop-shadow chain (sharp black drop, white-hot inner, bright colour rim,
    colour gas). The POC had this right; only its sizes were wrong. */
-function drawName(
+/* Exported for the gallery back, whose banner is a CLONE of this very
+   element on the DOM card -- the same markup inside `.refract-card-back`,
+   inheriting the identical rule -- so the two faces cannot be drawn by two
+   functions here either. Nothing about the front's banner changes: the
+   parameter is narrowed to the three fields this always read. */
+export function drawName(
   ctx: CanvasRenderingContext2D,
-  p: PlateSubject,
+  p: Pick<PlateSubject, 'name' | 'gender' | 'disambiguation'>,
   color: RGB,
   bright: RGB,
   w: number,
@@ -890,6 +911,38 @@ function drawName(
   })
 }
 
+/* ONE PILL'S WIDTH, at a badge scale. Exported because the card's two faces
+   are two files and both lay out the same component: the front spreads its
+   pills across the card and the gallery back centres a different selection
+   of them, but a pill is as wide as its widest row either way, and a second
+   copy of that arithmetic is the "two readers of one question" 6.1 records.
+   The front's own numbers are unchanged: this is the body of the closure
+   `drawPills` used to carry, moved out and named. */
+export function pillWidth(
+  ctx: CanvasRenderingContext2D,
+  p: Pill,
+  scale: number,
+): number {
+  ctx.font = '700 ' + rem(LABEL_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
+  track(ctx, rem(LABEL_SIZE) * scale * LABEL_TRACK)
+  const lw = ctx.measureText(p.label.toUpperCase()).width
+  ctx.font = '900 ' + rem(VALUE_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
+  track(ctx, 0)
+  const iw = p.icon ? (rem(ICON_SIZE) + rem(ICON_GAP)) * scale : 0
+  const vw = ctx.measureText(p.value).width + iw
+  /* the padding scales with the badge, the 2px border does not */
+  return Math.max(lw, vw) + PILL_PAD_X * 2 * scale + PILL_BORDER * 2
+}
+
+/* The gap between two pills, which is `rem(PILL_GAP)` scaled by the badge
+   ladder. Measured on the DOM back's own strip, whose stylesheet asks for
+   `gap: 2.6cqw` and loses to the front's rule: at scale 1 the gap between
+   two of its pills is 5.60px and at 0.7 it is 3.92, which is 0.4rem times
+   the scale in both cases. The two strips are one component. */
+export function pillGap(scale: number): number {
+  return rem(PILL_GAP) * scale
+}
+
 /* The stat strip. `justify-content: space-between` across the card's inner
    width, each pill sized to its widest row, the whole strip stepped down the
    badge ladder until it fits. Returns the strip's top edge so the country
@@ -905,18 +958,7 @@ function drawPills(
 ): number {
   const avail = w - STRIP_INSET_X * 2
 
-  const widthAt = (scale: number): number[] =>
-    pills.map((p) => {
-      ctx.font = '700 ' + rem(LABEL_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
-      track(ctx, rem(LABEL_SIZE) * scale * LABEL_TRACK)
-      const lw = ctx.measureText(p.label.toUpperCase()).width
-      ctx.font = '900 ' + rem(VALUE_SIZE) * scale + 'px "Albert Sans", system-ui, sans-serif'
-      track(ctx, 0)
-      const iw = p.icon ? (rem(ICON_SIZE) + rem(ICON_GAP)) * scale : 0
-      const vw = ctx.measureText(p.value).width + iw
-      /* the padding scales with the badge, the 2px border does not */
-      return Math.max(lw, vw) + PILL_PAD_X * 2 * scale + PILL_BORDER * 2
-    })
+  const widthAt = (scale: number): number[] => pills.map((p) => pillWidth(ctx, p, scale))
 
   let scale = 1
   let widths = widthAt(scale)
@@ -945,7 +987,18 @@ function drawPills(
   return y - 5.89
 }
 
-function drawPill(
+/* ONE PILL. Exported for the gallery back, which draws the same component
+   from a different selection of stats in a different place on the card.
+
+   `mids` is the one thing the back has to say for itself: the eyebrow's and
+   the value's centre lines, measured from the pill's own top edge. The
+   front's `LABEL_MID` and `VALUE_MID` are one measurement each, taken on a
+   card whose strip had stepped down to 0.85, and they are multiplied by the
+   scale -- which is exact at 0.85 and drifts either side of it, because the
+   2px border does not scale with the padding. The back's strip lands on 0.7
+   and on 1 as often as on 0.85, so it passes the rows it derived from the
+   CSS box instead. Omit it and the front's constants apply, unchanged. */
+export function drawPill(
   ctx: CanvasRenderingContext2D,
   pill: Pill,
   color: RGB,
@@ -955,7 +1008,10 @@ function drawPill(
   pw: number,
   ph: number,
   scale: number,
+  mids?: { label: number; value: number; border?: number },
 ): void {
+  const labelMid = mids ? mids.label : LABEL_MID * scale
+  const valueMid = mids ? mids.value : VALUE_MID * scale
   const r = ph / 2
 
   const path = (): void => {
@@ -1052,10 +1108,32 @@ function drawPill(
   ctx.fill()
   ctx.restore()
 
+  /* THE BORDER IS DRAWN INSIDE THE BOX, WHICH IS WHERE CSS DRAWS ONE, and
+     it does not scale with the badge.
+
+     The front strokes the box's own outline at `PILL_BORDER * scale`, so
+     half the line falls outside the pill and the line is thinner than the
+     2px the stylesheet asks for. At the 0.85 the front's constants were
+     taken at, 1.7px centred on the edge is close enough to 2px inside it
+     that nothing showed. At the 0.7 the gallery back's strip lands on, it
+     is not: measured row by row through a pill, the canvas's lit top edge
+     sat a pixel above the DOM's and the pill read 7.2 luminance levels and
+     6 points of ink under it, on all four pills at once.
+
+     So a caller that has measured its own box says how wide the border
+     really is and this strokes it inside, as a border-box border. Omit it
+     and the front's own arithmetic applies, unchanged. */
   ctx.save()
   ctx.strokeStyle = rgba(bright, 0.95)
-  ctx.lineWidth = PILL_BORDER * scale
-  path()
+  if (mids?.border != null) {
+    const bwd = mids.border
+    ctx.lineWidth = bwd
+    ctx.beginPath()
+    ctx.roundRect(x + bwd / 2, y + bwd / 2, pw - bwd, ph - bwd, Math.max(0, r - bwd / 2))
+  } else {
+    ctx.lineWidth = PILL_BORDER * scale
+    path()
+  }
   ctx.stroke()
   ctx.restore()
 
@@ -1182,7 +1260,7 @@ function drawPill(
        tall and its centre is the y this bake already draws on. */
     const lfs = rem(LABEL_SIZE) * scale
     const lx = cx - lw / 2
-    const ly = y + LABEL_MID * scale - lfs / 2
+    const ly = y + labelMid - lfs / 2
     dropShadowChain(
       ctx,
       lx - CHAIN_PAD,
@@ -1243,7 +1321,7 @@ function drawPill(
   const col2 = valueW + spare
   const icx = contentX + col1 / 2
   const vx = contentX + col1 + colGap + (col2 - valueW) / 2
-  const vy = y + VALUE_MID * scale
+  const vy = y + valueMid
   /* NO DIM. `pillsFor` marks a pill with no value `empty` and this drew it
      at 0.55, on the strength of a comment in refract.js that says the
      `stash-perf-empty` class it adds is dimmed by CSS. Measured: no
