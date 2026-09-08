@@ -889,14 +889,23 @@ export class SceneCardHandle extends CardHandle implements PreviewCard {
 
   /* ── what the hover preview and its scrubber need ─────────────────── */
 
-  /* Directly above the cover and below the plate, which is where Stash's own
-     <video> sits: under the chin, the pills and the banner. */
-  insertPreview(layer: Container): void {
+  /* Two depths, one layer. `overPlate` false puts it where Stash's <video>
+     is, directly above the cover and under the studio overlay, the avatars,
+     the pills and the banner; true puts it where the scrubber's sprite frame
+     is, above all of those and below the chin alone. The layer is re-parented
+     rather than rebuilt, so a scrub costs no texture and no sprite. */
+  placePreview(layer: Container, overPlate: boolean): void {
     if (this.dead) {
       layer.destroy({ children: true })
       return
     }
-    this.container.addChildAt(layer, this.container.getChildIndex(this.cover) + 1)
+    /* Remove BEFORE reading an index: `addChildAt` removes the child itself
+       and every index above it then shifts by one. */
+    if (layer.parent === this.container) this.container.removeChild(layer)
+    const at = overPlate
+      ? this.container.getChildIndex(this.chinPlate)
+      : this.container.getChildIndex(this.cover) + 1
+    this.container.addChildAt(layer, at)
   }
 
   insertScrubBar(layer: Container): void {

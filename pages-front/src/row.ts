@@ -631,7 +631,7 @@ export class RowController {
     if (isScene(item)) {
       const sc = this.renderer.createScene(item, x)
       handle = sc
-      hit.addEventListener('pointerenter', () => {
+      hit.addEventListener('pointerenter', (e) => {
         sc.setHover(true)
         /* THE PREVIEW STARTS HERE AND NOWHERE ELSE. Stash mounts a <video>
            per card and plays it on intersection, so a home page of 75 scene
@@ -640,6 +640,14 @@ export class RowController {
            after the same 200ms `transition-delay: 0.2s` the theme's own card
            waits. */
         preview.enter(sc, item, this.cardW, this.cardH, this.renderer.accent)
+        /* AND THE POINTER'S POSITION, because entering IS a position.
+           Measured: a pointer that jumps straight from the gutter onto the
+           bottom 20px of a card set `pointerenter` and no usable
+           `pointermove` at all, so the strip stayed asleep until the pointer
+           moved a second time; the vtt then loaded on that second move and
+           the index it named was computed against the 81-sprite default. The
+           enter carries the same `offsetX` and `offsetY` a move does. */
+        this.onCardMove(e, sc, hit)
       })
       hit.addEventListener('pointerleave', () => {
         sc.setHover(false)
@@ -653,11 +661,7 @@ export class RowController {
          the rim, which is the fault the sub-links below already record. The
          rect is card-sized and card-positioned, so `offsetX` and `offsetY`
          are card coordinates and nothing has to be measured. */
-      hit.addEventListener('pointermove', (e) => {
-        preview.move(sc, e.offsetX, e.offsetY)
-        const want = preview.onStrip() ? 'col-resize' : ''
-        if (hit.style.cursor !== want) hit.style.cursor = want
-      })
+      hit.addEventListener('pointermove', (e) => this.onCardMove(e, sc, hit))
       /* THE CARD STAYS HOVERED WHILE THE POINTER IS ON A SUB-LINK. Every
          sub-link is a SIBLING of the hit rect rather than a child of it (a
          link inside a link is not a thing HTML has), so the pointer entering
@@ -780,6 +784,16 @@ export class RowController {
     this.sizeHits(lc, slot)
     this.placeHits(lc, slot)
     return lc
+  }
+
+  /* One pointer position on one scene card: the scrubber's whole input. The
+     cursor is written inline rather than in the stylesheet because it is a
+     property of WHERE the pointer is inside the rect, which no selector can
+     see, and it is written only when the answer changes. */
+  private onCardMove(e: PointerEvent, sc: SceneCardHandle, hit: HTMLElement): void {
+    preview.move(sc, e.offsetX, e.offsetY)
+    const want = preview.onStrip() ? 'col-resize' : ''
+    if (hit.style.cursor !== want) hit.style.cursor = want
   }
 
   /* The hit rect of the lowest live slot above this one, or null for the end

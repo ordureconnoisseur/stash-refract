@@ -167,8 +167,16 @@ export function meanLuminance(src: CanvasImageSource): number {
 export interface PreviewCard {
   /** the card's own cover luminance, 0 to 255, or -1 while none has landed */
   readonly coverLum: number
-  /** put the frame layer directly above the cover, below the plate */
-  insertPreview(layer: Container): void
+  /* Put the frame layer where Stash's own element sits, which is not one
+     depth but two. The <video> is the FIRST child of `.scene-card-preview`,
+     under the studio overlay, the avatars, the pills and the banner. The
+     scrubber's sprite frame is the LAST child of the same box, so it covers
+     every one of them; only the chin escapes it, because the chin is outside
+     `.video-section` altogether, which is why the theme has a rule to fade
+     the chin and no rule for anything else. Measured side by side: on the
+     DOM card mid-scrub the studio logo, the avatars, the count pills and the
+     rating badge are all gone and only the tile and its timestamp show. */
+  placePreview(layer: Container, overPlate: boolean): void
   /** put the scrubber's marker above the plate, where `z-index: 7` puts it */
   insertScrubBar(layer: Container): void
   /** the chin's own opacity, which the theme fades while scrubbing */
@@ -326,6 +334,14 @@ export class PreviewLayer {
   private loadedGen = -1
   /* When `tick()` last did work: see the guard in it. */
   private ticked = 0
+  /* What the last pointer move on the strip actually saw. The index is
+     Stash's own arithmetic over these three, so a disagreement with the DOM
+     card is answerable rather than guessable. */
+  private lastX = -1
+  private lastY = -1
+  private lastN = -1
+  /** whether the attached layer is at the scrub frame's depth */
+  private layerOver = false
   /* the scrubber */
   private scrubIndex: number | null = null
   private scrubDrawn: number | null = null
@@ -521,6 +537,9 @@ export class PreviewLayer {
     const width = p.w - CARD_BORDER * 2
     const n = this.tileCount()
     const i = Math.round(((x - CARD_BORDER) / width) * (n - 1))
+    this.lastX = x
+    this.lastY = y
+    this.lastN = n
     this.setScrub(i < 0 ? 0 : i >= n ? n - 1 : i)
     /* Stash loads the vtt on the first hover of the strip and not before. */
     if (this.pending) sheetFor(this.pending.scene)
@@ -735,8 +754,14 @@ export class PreviewLayer {
          texture it holds at that moment. */
       sp.setSize(bw, bh)
       layer.addChild(sp)
-      p.card.insertPreview(layer)
+      p.card.placePreview(layer, this.scrubIndex !== null)
       this.layer = layer.destroyed ? null : layer
+      this.layerOver = this.scrubIndex !== null
+    } else if (this.layerOver !== (this.scrubIndex !== null)) {
+      /* The mode changed under a layer that is already attached: same sprite,
+         same texture, a different depth. */
+      this.layerOver = this.scrubIndex !== null
+      p.card.placePreview(this.layer, this.layerOver)
     }
   }
 
@@ -806,6 +831,18 @@ export class PreviewLayer {
       const c = new Container()
       const g = new Graphics()
       c.addChild(g)
+      /* THE ROUNDED CORNER CLIPS THE MARKER, and it is visible: the theme's
+         `.video-section` carries `border-radius: var(--radius)` with
+         `overflow: hidden`, so on the DOM card the bar's left end starts at
+         column 6 of the card and not at column 1. Measured at six pointer
+         positions, the right end agreed to the pixel and the left end was
+         five columns out until this mask went in. One Graphics, built once
+         per hover, over the same box the theme rounds. */
+      const clip = new Graphics()
+      clip.roundRect(CARD_BORDER, CARD_BORDER, p.w - CARD_BORDER * 2, p.h - CARD_BORDER * 2, RADIUS)
+      clip.fill({ color: 0xffffff })
+      c.addChild(clip)
+      c.mask = clip
       p.card.insertScrubBar(c)
       this.bar = c.destroyed ? null : c
       this.mark = g
@@ -908,9 +945,13 @@ export class PreviewLayer {
       tiles: e && e.tiles ? e.tiles.length : 0,
       sheet: !!(e && e.sheet),
       markFrac: this.markWidth,
+      lastX: this.lastX,
+      lastY: this.lastY,
+      lastN: this.lastN,
       rise: +this.rise.toFixed(3),
       chin: +this.chin.toFixed(3),
       barOn: !!this.bar && !this.bar.destroyed,
+      layerOver: this.layerOver,
       start: this.scrubStart(),
     }
   }
