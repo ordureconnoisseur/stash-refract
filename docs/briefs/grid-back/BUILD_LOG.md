@@ -241,10 +241,13 @@ clipped by the still. Recorded.
 The grid does not run in light mode: `unsupportedReason` returns "light mode"
 and the page falls back to Stash's own DOM cards, which is where the theme's
 own back is drawn. So in light mode both faces are the DOM's, and parity is
-exact by construction rather than by measurement. Verified: with the switch on
-and `refract-light` set, the console carries
-`[refract-grid] falling back to the DOM grid: light mode` and there is no
-canvas on the page.
+exact by construction rather than by measurement. That fallback is not this
+lane's measurement to claim: grid-fixes-5 measured it on this instance and
+recorded the line the console carries
+(`[refract-grid] falling back to the DOM grid: light mode`, 40 DOM cards, no
+canvas), and 10.3 says light mode cannot honestly be measured by toggling the
+body class from a probe anyway. Nothing in this lane changes
+`unsupportedReason`.
 
 ## 2. The flip, and the control that reaches it
 
