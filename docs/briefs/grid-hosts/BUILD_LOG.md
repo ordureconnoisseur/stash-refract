@@ -24,7 +24,12 @@ based on `entity-pages` at 3c884e2.
   that proxies to the one after it), so a lane whose plugin sorts later still
   gets its turn as long as the earlier lane's gate says off. With this key off
   this copy delegates and the tilt lane's copy draws, which is what makes two
-  grid lanes able to share one instance.
+  grid lanes able to share one instance. Confirmed in the wild: the grid-back
+  lane's `refract-zzzz-gridback-dev` appeared mid-round and sorts AFTER this
+  lane's, so it loaded first for the last several runs, and every one of those
+  runs still reported this lane's own mount, badge and popover numbers, because
+  its gate said off and it handed over. Both dev plugins were removed at the
+  end of their lanes; only the back lane's remained when this one finished.
 - `swap.sh old|new` puts either build in that dev plugin, key-rewritten the
   same way, so before and after are measured through the same door and a
   "before" run is not a run with no plugin. `old` is `grid/dist` exactly as
