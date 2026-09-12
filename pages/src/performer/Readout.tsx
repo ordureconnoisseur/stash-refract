@@ -33,6 +33,24 @@ interface Tile {
     wide?: boolean;
 }
 
+/*
+   The pill names the box; the row prints the id.
+
+   Stash's own `StashIDPill` renders the endpoint's name and then the
+   UUID as the anchor's own text, and the identifier is the one string
+   people copy off a performer page: into a scraper, into a bug report,
+   into a search on the box itself. Both of Refract's renderings had
+   stopped printing it. This band put the host in the anchor and the UUID
+   in a `title`, and the 1.24 page's own rewrite puts "StashDB" in the
+   anchor and the UUID in a `title` too, so on this surface the id was
+   reachable only by hovering it or by reading it out of the href.
+
+   A tooltip is not text: it cannot be selected, it is gone the moment
+   the pointer moves and a touch device never shows it at all. So the
+   value comes back as a sibling of the pill, selectable, the way the
+   owned tag page has printed it since taggroup-fixes-3. The `title`
+   goes with it, because a tooltip that repeats visible text is noise.
+*/
 function stashIdTiles(ids: StashId[]): React.ReactNode {
     return (
         <ul className="refract-pr-sid-list">
@@ -51,10 +69,10 @@ function stashIdTiles(ids: StashId[]): React.ReactNode {
                             href={base + "/performers/" + s.stash_id}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title={s.stash_id}
                         >
                             {host}
                         </a>
+                        <span className="refract-pr-sid-value">{s.stash_id}</span>
                     </li>
                 );
             })}

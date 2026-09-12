@@ -833,6 +833,31 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
     list-style: none;
 }
 
+/* Each entry is the box's pill and the id it stands for, on one line
+   while there is room and on two when there is not. */
+.refract-pr-sid-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-xs);
+    min-width: 0;
+}
+
+/* The identifier itself, selectable. `--fs-sm` at 500 is the rung the
+   band's chips already sit on, so printing the value adds no size and
+   weight pair to the census; tabular figures because it is a machine
+   string, and `break-all` because a 36-character identifier with no
+   spaces in it will otherwise push a 390px band sideways. */
+.refract-pr-sid-value {
+    min-width: 0;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    word-break: break-all;
+}
+
 /* The house chip, same as the alias run: --fs-sm at 500, a hairline rim
    and a pill radius (6.7). It was --fs-xs at 600, which is the eyebrow's
    pair doing a chip's job. */

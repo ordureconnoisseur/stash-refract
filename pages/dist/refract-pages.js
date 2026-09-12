@@ -775,11 +775,10 @@
           className: "refract-pr-sid-pill",
           href: base + "/performers/" + s.stash_id,
           target: "_blank",
-          rel: "noopener noreferrer",
-          title: s.stash_id
+          rel: "noopener noreferrer"
         },
         host2
-      ));
+      ), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-sid-value" }, s.stash_id));
     }));
   }
   function buildTiles(performer) {
