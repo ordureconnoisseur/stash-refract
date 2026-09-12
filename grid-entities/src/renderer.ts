@@ -1,4 +1,10 @@
 import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
+/* THE TILT AND ITS GLARE ARE SHARED, not copied. `grid/src/tilt.ts` is the
+   one implementation of the theme's `cardTiltBind` for every canvas grid;
+   this bundle imports it read-only and the build's pixi alias makes both
+   sides use this folder's pixi. The module owns a hovered card's scale
+   while it holds it, which is the one thing a caller has to know. */
+import { createCardTilt, type CardTilt } from '../../grid/src/tilt'
 import {
   FRAME_PAD,
   HOVER_PAD,
@@ -10,6 +16,7 @@ import {
   bakePlate,
   bakeSelectFrame,
   bakeStudioLogo,
+  bakeStudioName,
   bakeThumb,
   bannerSprite,
   checkSprite,
@@ -20,8 +27,18 @@ import {
   meanLuminance,
   measureCard,
   studioLogoBox,
+  type StudioNamePlate,
 } from './plate'
-import { HOVER_SCALE, OVERLAY_ALPHA, ratingText, type Described, type Kind } from './spec'
+import {
+  HOVER_SCALE,
+  OVERLAY_ALPHA,
+  OVERLAY_FADE_MS,
+  easeInOut,
+  frameFor,
+  ratingText,
+  type Described,
+  type Kind,
+} from './spec'
 import type { RatingOptions } from './spec'
 import type { CardConfig } from './settings'
 import { ratingOptions } from './pluginApi'
@@ -65,6 +82,27 @@ export interface CardBox {
   fitH: number
 }
 
+/* THE GLARE IS NOT DRAWN ON AN IMAGE CARD, and that is the theme's own
+   choice rather than an omission: `cardTiltBind` builds the
+   `.stash-tilt-glare` overlay only when the card is not an `image-card`,
+   because the sheen painted over Stash's native lightbox-trigger icon and
+   hid it. Measured on the live page: `/images` at 1440 carries 40 tilted
+   DOM cards and ZERO `.stash-tilt-glare` nodes, while `/galleries` carries
+   one per card. So the canvas must tilt an image card and sweep nothing
+   across it.
+
+   `createCardTilt` NOW HAS A FLAG FOR THAT. grid-tilt-2 added
+   `glare: boolean` to the shared module, so `border` goes back to meaning
+   the card's own rim on all five types and the image card simply asks for
+   no glare. The workaround it replaces was `border: cardW / 2`, which made
+   the glare's square zero wide and its clip empty: it drew nothing, and it
+   also said the card had a half-card border, which was true of nothing.
+   With the flag the glare layer holds no children at all rather than two
+   empty ones, and `stats().glareParts` says which. */
+function tiltBorder(kind: Kind): number {
+  return frameFor(kind).border
+}
+
 export class GridRenderer {
   app = new Application()
   world = new Container()
@@ -86,6 +124,13 @@ export class GridRenderer {
   private checkOn: Texture | null = null
   private checkOff: Texture | null = null
   private banners = new Map<string, Texture | null>()
+  /* The studio overlay's NAME form, lifted out of the plate so it can fade.
+     Keyed by the name and the card width, which is everything the bake is a
+     function of, so a page of galleries from one studio bakes it once. */
+  private names = new Map<string, StudioNamePlate | null>()
+  /* Cards whose overlay is mid-fade. Empty at rest, at most one deep in
+     practice, and the ramp is torn off the set the frame it settles. */
+  private fading = new Set<CardHandle>()
 
   private wantThumb = new Map<string, Set<CardHandle>>()
   private fetchQ: string[] = []
@@ -95,6 +140,13 @@ export class GridRenderer {
 
   private cacheMax = 150
   private destroyed = false
+
+  /* The card's 3D tilt under the pointer and the glare that sweeps with it.
+     One for the whole grid, because one card is hovered at a time, and it
+     needs the card's drawn size, which only arrives with the first card:
+     built there rather than in `init`, and resized when the box changes. */
+  tilt: CardTilt | null = null
+  private tiltBox = ''
 
   /** how many card thumbnails have reached a sprite */
   thumbsDrawn = 0
@@ -155,6 +207,12 @@ export class GridRenderer {
     }
     this.theme = next
     this.themeSig = sig
+    /* The glare's clip is the card's own rounded rectangle, so the tilt
+       carries a radius from the theme it was built under. A mode flip is a
+       body class and no React render, so nothing else would rebuild it. */
+    this.tilt?.destroy()
+    this.tilt = null
+    this.tiltBox = ''
     this.dropAll()
     return true
   }
@@ -185,6 +243,81 @@ export class GridRenderer {
     favourite: boolean,
   ): CardHandle {
     return new CardHandle(this, d, box, x, y, selected, favourite)
+  }
+
+  /* The tilt is a function of the card's drawn size, and on this grid that
+     is not one number per page: `cardH` is the ROW's height, and a flex line
+     whose tallest card is taller than the next line's stretches every card
+     in it, so two cards on one page can differ by tens of pixels. At 390 on
+     `/studios` that put a card built for one row's height under a pointer on
+     another's and the drawn card came out 8.6px out at the corner, against
+     0.03px at 1440 where every row happens to match.
+
+     So the tilt is synchronised at the CLAIM rather than at the mount: the
+     card about to be tilted names its own box, and a mount does nothing.
+     `resize` is only reached when the pointer crosses to a card of a
+     different height, which costs one render texture.
+
+     `pad` is HOVER_PAD, not FRAME_PAD: the hover's two accent shadows reach
+     108px past the card, and the tilt projects the PADDED box so the halo
+     leans with the card the way a transformed `box-shadow` does.
+
+     A NEW SIZE IS NOW A `resize`, WHICH IT COULD NOT BE BEFORE. The
+     module's `resize` used to drop the mesh and the render texture and let
+     the next `claim` rebuild them, and `build` ADDED a second glare sprite
+     and a second clip mask to the same layer rather than replacing the
+     first; Pixi hides a mask by clearing `includeInBuild` on it, and
+     assigning the new mask put that flag back on the old one, so the
+     discarded clip - a card-sized white rounded rectangle - started drawing
+     itself. What that looked like was a SOLID WHITE CARD under the pointer,
+     measured on `/studios` at 390 as 88.3 mean absolute difference in grey
+     against the same card hovered on its own. This lane's answer was to
+     destroy the tilt and build a new one; grid-tilt-2 fixed the module, so
+     the answer is now the module's own `resize`, which costs one mesh and
+     one render texture instead of those plus a fresh gradient ramp.
+
+     It still matters here far more than on the performer grid, where a
+     resize follows a zoom change and nothing is hovered. On these five
+     surfaces row heights genuinely differ - `/studios` at 390 has six
+     distinct ones over its first twelve rows - so every pointer move from a
+     row to a taller one is a resize. */
+  syncTilt(box: CardBox): void {
+    const key = box.cardW.toFixed(2) + 'x' + box.cardH.toFixed(2)
+    if (key === this.tiltBox) return
+    this.tiltBox = key
+    if (this.tilt) {
+      this.tilt.resize(box.cardW, box.cardH)
+      return
+    }
+    this.tilt = createCardTilt({
+      renderer: this.app.renderer,
+      canvas: this.app.canvas as HTMLCanvasElement,
+      world: this.world,
+      cardW: box.cardW,
+      cardH: box.cardH,
+      pad: HOVER_PAD,
+      radius: this.theme.radius,
+      border: tiltBorder(this.kind),
+      /* The theme builds no `.stash-tilt-glare` on an image card, so nor
+         does this. */
+      glare: this.kind !== 'image',
+      lite: this.cfg.lite,
+      reducedMotion: this.cfg.reducedMotion,
+    })
+    /* The drawn card's four corners and its glare, so a run can compare them
+       against the theme's own `matrix3d` and `.stash-tilt-glare` at the same
+       pointer position. Named for this bundle, not for the performer grid's,
+       so a page carrying both reads the right one. Nothing in the grid reads
+       it. */
+    try {
+      const w = window as unknown as Record<string, unknown>
+      w.__refractEgTilt = (): unknown => ({
+        stats: this.tilt?.stats() ?? null,
+        card: this.tilt?.readout() ?? null,
+      })
+    } catch {
+      /* a page that will not take a global is not a reason to fail */
+    }
   }
 
   /* ── shared textures ───────────────────────────────────────────────── */
@@ -235,6 +368,23 @@ export class GridRenderer {
       this.hovers.set(key, t)
     }
     return t
+  }
+
+  /* The studio overlay's name form. Null when the name wraps to nothing,
+     which is what the plate's early return used to mean. */
+  studioNamePlate(name: string, cardW: number): StudioNamePlate | null {
+    const key = name + '|' + cardW.toFixed(2)
+    let p = this.names.get(key)
+    if (p === undefined) {
+      p = bakeStudioName(name, cardW)
+      this.names.set(key, p)
+    }
+    return p
+  }
+
+  fade(h: CardHandle, on: boolean): void {
+    if (on) this.fading.add(h)
+    else this.fading.delete(h)
   }
 
   heartTex(on: boolean, size: number): Texture {
@@ -335,6 +485,19 @@ export class GridRenderer {
       rather than per scroll event. */
   pump(): void {
     if (this.destroyed) return
+
+    /* The tilt is the one thing here that draws rather than queues, and it
+       draws exactly one card into one texture. Its own first line returns
+       when no card is hovered, so a resting grid pays a function call for
+       the whole feature. The overlay fades ride the same beat and cost
+       nothing when the set is empty. */
+    const now = performance.now()
+    this.tilt?.frame(now)
+    if (this.fading.size) {
+      for (const h of this.fading) {
+        if (!h.tickOverlay(now)) this.fading.delete(h)
+      }
+    }
 
     while (this.inflight < FETCH_MAX && this.fetchQ.length) {
       const key = this.fetchQ.shift()!
@@ -451,6 +614,8 @@ export class GridRenderer {
     this.selects.clear()
     for (const t of this.hovers.values()) t.destroy(true)
     this.hovers.clear()
+    for (const p of this.names.values()) p?.tex.destroy(true)
+    this.names.clear()
     for (const e of this.plates.values()) e.tex.destroy(true)
     this.plates.clear()
     for (const e of this.thumbs.values()) e.tex.destroy(true)
@@ -492,6 +657,9 @@ export class GridRenderer {
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true
+    this.tilt?.destroy()
+    this.tilt = null
+    this.fading.clear()
     this.dropAll()
     try {
       this.app.destroy(true, { children: true, texture: true })
@@ -519,6 +687,35 @@ export class CardHandle {
   private preview: Container | null = null
   private previewMask: Graphics | null = null
   private logo: Sprite | null = null
+  /* The studio overlay, whichever form this card draws: the name's sprite or
+     the logo's. Exactly one is ever set, and the hover fade is the same ramp
+     for both, which is the whole reason the name left the plate. */
+  private overlay: Sprite | null = null
+  /* THE RATING BANNER FADES ON HOVER TOO, and it is the same fade.
+
+     `GridCard/styles.scss` at the released tag v0.31.1:
+
+       .rating-banner { transition: opacity 0.5s }
+       &:hover, &:active { .rating-banner, .studio-overlay { opacity: 0 } }
+
+     One rule, two elements, and nothing in `css/` overrides it: measured on
+     the live card, a rated studio's banner reports computed `opacity` 1 at
+     rest and 0 while hovered. The canvas drew the banner and kept drawing
+     it. The banner is already a sprite, so it needs the ramp and nothing
+     else.
+
+     The two differ only in where they rest - the overlay at 0.75, the
+     banner at 1 - so the clock below is NORMALISED: one 1-to-0 factor for
+     the card, multiplied by each sprite's own resting alpha. The overlay's
+     numbers are unchanged by that change of units (0.75 * (1 - e) is what
+     it computed before), which is what let the existing measurements stand.
+     A transition RETARGETS: a pointer that leaves mid-fade starts a fresh
+     half second from the alpha it had rather than rewinding. */
+  private banner: Sprite | null = null
+  private fadeFrom = 1
+  private fadeTo = 1
+  private fadeT0 = 0
+  private fadeDur = 0
   private headerRect: { x: number; y: number; w: number; h: number }
   private thumbKey: string | null = null
   private logoKey: string | null = null
@@ -595,6 +792,7 @@ export class CardHandle {
         sp.position.set(bs.x, bs.y)
         sp.setSize(bs.size + bs.pad * 2, bs.size + bs.pad * 2)
         this.container.addChild(sp)
+        this.banner = sp
       }
     }
 
@@ -643,6 +841,23 @@ export class CardHandle {
     if (d.studioLogo) {
       this.logoKey = 'logo|' + d.studioLogo + '|' + box.cardW.toFixed(1)
       r.requestThumb(d.studioLogo, this.logoKey, this)
+    }
+    /* THE NAME FORM, no longer part of the plate. It is text and could be
+       baked with the rest of the card, and was; what it could not do there
+       is fade on hover without taking the title and the count row with it.
+       Its own texture, cached across the cards that share a studio, and its
+       own sprite directly above the picture, which is where `z-index: 8`
+       puts it: over the cover and over a playing preview. */
+    if (d.studio) {
+      const np = r.studioNamePlate(d.studio, box.cardW)
+      if (np) {
+        const sp = new Sprite(np.tex)
+        sp.position.set(np.x, np.y)
+        sp.setSize(np.w, np.h)
+        sp.alpha = OVERLAY_ALPHA
+        this.container.addChildAt(sp, this.container.getChildIndex(this.thumb) + 1)
+        this.overlay = sp
+      }
     }
     r.requestPlate(this)
     r.world.addChild(this.container)
@@ -710,12 +925,16 @@ export class CardHandle {
     sp.setSize(b.w, b.h)
     /* `.studio-overlay`'s own `opacity: 0.75` is a group alpha over the
        whole overlay, and for the logo form the group is one picture. */
-    sp.alpha = OVERLAY_ALPHA
+    /* Whatever the hover fade has got to, not the resting 0.75: a logo that
+       lands while its card is already hovered must arrive faded. */
+    sp.alpha = this.fadeK(performance.now()) * OVERLAY_ALPHA
     /* Directly above the card's picture, which is where Stash puts it:
        `z-index: 8` inside the card, over the cover and under nothing this
        grid draws in that corner. */
     this.container.addChildAt(sp, this.container.getChildIndex(this.thumb) + 1)
     this.logo = sp
+    this.overlay = sp
+    if (this.fadeDur > 0) this.r.fade(this, true)
   }
 
   /* The hover preview's own layer, above the card's picture and below the
@@ -855,16 +1074,21 @@ export class CardHandle {
      under lite and under reduced motion alike, so it is not gated here
      either.
 
-     The 3D tilt and the glare sweep that `initCardTilts` writes on the same
-     hover are NOT drawn on canvas, in 1.25.0, by the same ruling the
-     performer grid took: tilt on canvas is a later phase. The console's
-     not-drawn line names them. */
+     THE 3D TILT AND ITS GLARE ARE DRAWN NOW, by the shared module every
+     canvas grid takes: `initCardTilts` binds `cardTiltBind` to `.grid-card`,
+     which is the class Stash puts on all five of these types, so the theme's
+     own card leans into the pointer and sweeps a glare across itself. The
+     module refuses the claim in lite mode and under reduced motion, exactly
+     where the theme binds no tilt at all, and it OWNS THE HOVER SCALE while
+     it holds the card, which is why the scale goes through
+     `applyTransform` rather than being written here. */
   setHover(on: boolean): void {
     if (this.dead || this.hovered === on) return
     this.hovered = on
     if (this.heart) this.heart.visible = this.fav || on
     if (this.check) this.check.visible = this.selected || on
     this.zoomPicture(on)
+    this.fadeChrome(on)
     if (on) {
       const tex = this.r.hoverTex(this.box)
       if (tex && !this.hover) {
@@ -878,14 +1102,82 @@ export class CardHandle {
         this.container.addChildAt(sp, this.container.children.length)
         this.hover = sp
       }
-      if (!this.r.cfg.lite) this.container.scale.set(HOVER_SCALE)
+      this.r.syncTilt(this.box)
+      this.r.tilt?.claim(this.container)
       this.container.zIndex = 1
     } else {
       this.hover?.destroy()
       this.hover = null
-      this.container.scale.set(1)
+      this.r.tilt?.release(this.container)
       this.container.zIndex = 0
     }
+    this.applyTransform()
+  }
+
+  /* One place writes the container's transform, because two would race: the
+     tilt's own projection carries the position, the 1.04 hover scale and the
+     perspective divide together, and the divide happens AFTER the scale, so
+     a 1.04 applied here as well would be neither doubled nor right. While
+     the tilt holds this card it is told where the card rests and nothing
+     else; when it does not - lite, reduced motion, or a card it has let go
+     of - this writes the scale itself, exactly as it did before.
+
+     `release` does not hand the card back at once: the theme eases a leaving
+     card down over 400ms and so does the module, so `holds` stays true
+     through the reset and the container's own scale is restored by the
+     module when it finally lets go. */
+  private applyTransform(): void {
+    const tilt = this.r.tilt
+    if (tilt && tilt.holds(this.container)) {
+      tilt.setBase(this.container, this.cx, this.cy, 1)
+      return
+    }
+    this.container.position.set(this.cx, this.cy)
+    this.container.scale.set(this.hovered && !this.r.cfg.lite ? HOVER_SCALE : 1)
+  }
+
+  /* THE STUDIO OVERLAY'S HOVER FADE. `.grid-card:hover .studio-overlay`
+     is `opacity: 0` under `transition: opacity 0.5s`, and a transition
+     retargets: a pointer that leaves halfway through starts a fresh half
+     second from the alpha it had rather than rewinding to 0.75. */
+  private fadeChrome(on: boolean): void {
+    if (!this.overlay && !this.banner) return
+    const now = performance.now()
+    this.fadeFrom = this.fadeK(now)
+    this.fadeTo = on ? 0 : 1
+    this.fadeT0 = now
+    this.fadeDur = OVERLAY_FADE_MS
+    this.r.fade(this, true)
+  }
+
+  /** How much of its own resting opacity the card's chrome is showing, 1 to
+      0. `easeInOut` is the curve a CSS transition with no timing function
+      named uses, which is `ease`. */
+  private fadeK(now: number): number {
+    if (this.fadeDur <= 0) return this.fadeTo
+    const k = (now - this.fadeT0) / this.fadeDur
+    if (k >= 1) return this.fadeTo
+    return this.fadeFrom + (this.fadeTo - this.fadeFrom) * easeInOut(k)
+  }
+
+  /** The renderer's per-frame call while this card's chrome is ramping.
+      Returns false when it has settled and the card can leave the set. */
+  tickOverlay(now: number): boolean {
+    if (this.dead) return false
+    const ov = this.overlay && !this.overlay.destroyed ? this.overlay : null
+    const bn = this.banner && !this.banner.destroyed ? this.banner : null
+    if (!ov && !bn) return false
+    const k = this.fadeK(now)
+    /* Each sprite against its OWN resting opacity: the studio overlay rests
+       at `.studio-overlay`'s 0.75, the rating banner at the 1 nothing sets
+       it away from. */
+    if (ov) ov.alpha = k * OVERLAY_ALPHA
+    if (bn) bn.alpha = k
+    if (this.fadeDur <= 0 || now - this.fadeT0 >= this.fadeDur) {
+      this.fadeDur = 0
+      return false
+    }
+    return true
   }
 
   /* F9. Refract's DOM card compounds two scales on hover: `scale(1.04)` on
@@ -902,6 +1194,13 @@ export class CardHandle {
 
   destroy(): void {
     this.dead = true
+    /* A card can scroll out of the grid, or be relaid out, while the pointer
+       is still on it or while its reset is still running: the tilt holds the
+       container and has to let go before it is destroyed underneath. */
+    this.r.tilt?.forget(this.container)
+    this.r.fade(this, false)
+    this.overlay = null
+    this.banner = null
     if (this.thumbMask) {
       this.thumb.mask = null
       this.thumbMask = null

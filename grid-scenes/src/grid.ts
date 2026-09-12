@@ -12,7 +12,15 @@ import {
   plateGeometry,
   sceneTitle,
   stripExt,
+  tagPillMetrics,
 } from './plate'
+import {
+  PopoverHold,
+  hostCapability,
+  hostPerformerLink,
+  makeTagHost,
+  themeHoverListsBound,
+} from './hosts'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { PreviewLayer } from './preview'
 
@@ -68,6 +76,10 @@ interface LiveCard {
   hit: HTMLAnchorElement
   check: HTMLElement
   o: HTMLButtonElement | null
+  /* The theme's own tag badge, over the drawn tag pill. Null when the user
+     has the tag count switched off or the scene has no tags, which is when
+     the plate draws no pill either. */
+  tag: HTMLAnchorElement | null
   index: number
 }
 
@@ -99,6 +111,10 @@ export class GridController {
      virtualisation and paging; an entry is dropped once the prop catches up
      with it, so a change made elsewhere in Stash wins. */
   private oOverride = new Map<string, number>()
+  /* One hold for the whole grid, because there is one portal for the whole
+     document: refract.js's tag list is a single body-level element that every
+     badge on the page opens. */
+  private popHold = new PopoverHold()
   private anchorTop = 0
   private viewH = 0
   private canvasTop = -1
@@ -253,7 +269,10 @@ export class GridController {
   }
 
   private clearCards(): void {
-    for (const lc of this.live.values()) unmount(lc)
+    for (const lc of this.live.values()) {
+      this.popHold.dropIf(lc.host)
+      unmount(lc)
+    }
     this.live.clear()
   }
 
@@ -308,6 +327,7 @@ export class GridController {
     for (const [i, lc] of this.live) {
       if (i < first || i >= last) {
         if (this.preview.index === i) this.preview.clear()
+        this.popHold.dropIf(lc.host)
         unmount(lc)
         this.live.delete(i)
       }
@@ -409,6 +429,10 @@ export class GridController {
        and does not start playing. */
     let pointerIn = false
     let focusIn = false
+    /* The pointer is on the hover list this card opened. It is over the card
+       in every ordinary case, because refract.js anchors the list to the
+       badge and puts it above it. */
+    let popIn = false
     /* THE TARGETS WALK THE SAME TRANSFORM THE PICTURE DOES. The canvas card
        scales 1.04 about its centre on hover (HOVER_SCALE, plate.ts) and every
        rect in this host was positioned once at mount, so without this the
@@ -423,17 +447,36 @@ export class GridController {
        targets have to sit over theirs. A floating tier does not take the
        scale, in the picture or here. */
     const sync = (): void => {
-      const on = pointerIn || focusIn
+      const on = pointerIn || focusIn || popIn
       handle.setHover(on)
       host.classList.toggle('is-hovered', on && !handle.floats)
     }
     host.addEventListener('pointerenter', () => {
       pointerIn = true
+      /* Arriving back on the card from its own open list is not a fresh
+         hover: the hold is dropped WITHOUT its release, so the preview that
+         never stopped is not cleared and restarted. */
+      popIn = false
+      this.popHold.release(host)
       sync()
       this.preview.enter(i, s, handle, x, y, layout.cardW, layout.cardH)
     })
-    host.addEventListener('pointerleave', () => {
+    host.addEventListener('pointerleave', (e) => {
       pointerIn = false
+      /* Onto the list this card opened is still on this card. See
+         `PopoverHold` for why `relatedTarget` is read here rather than
+         waiting for the portal's own enter. */
+      if (this.popHold.holds(e.relatedTarget)) {
+        popIn = true
+        this.popHold.hold(host, (to) => {
+          popIn = false
+          if (host.contains(to)) return
+          sync()
+          if (this.preview.index === i) this.preview.clear()
+        })
+        sync()
+        return
+      }
       sync()
       if (this.preview.index === i) this.preview.clear()
     })
@@ -548,6 +591,11 @@ export class GridController {
       o.className = 'refract-scenegrid-o'
       const label = (n: number): string => 'O counter for ' + title + ', ' + n + '. Add one.'
       o.setAttribute('aria-label', label(count))
+      /* The DOM badge carries `title = n + " O"` and shows the browser's own
+         read-out on hover; the canvas pill had none, so the same pointer on
+         the same pill said nothing. The accessible name is on `aria-label`
+         either way, which is what a screen reader reads. */
+      o.title = count + ' O'
       o.style.left = rect.x + 'px'
       o.style.top = rect.y + 'px'
       o.style.width = rect.w + 'px'
@@ -558,10 +606,12 @@ export class GridController {
         const next = this.oCount(s) + 1
         this.oOverride.set(s.id, next)
         o!.setAttribute('aria-label', label(next))
+        o!.title = next + ' O'
         this.repaint(i)
         addO(s.id).catch(() => {
           this.oOverride.set(s.id, next - 1)
           o!.setAttribute('aria-label', label(next - 1))
+          o!.title = next - 1 + ' O'
           this.repaint(i)
         })
       })
@@ -572,8 +622,29 @@ export class GridController {
       host.appendChild(o)
     }
 
+    /* THE TAG PILL'S HOVER LIST. The pill was drawn and nothing was under it:
+       the theme's own `.stash-tag-count` badge opens a portalled list of the
+       scene's tags, each linking to its own page, and the canvas card had no
+       target there at all. This is that badge, transparent, over the drawn
+       pill, so refract.js's own `initTagCountPopover` opens the same list
+       from it. See `hosts.ts` for why it is the theme's list and not
+       Stash's. */
+    let tagEl: HTMLAnchorElement | null = null
+    const tagRect = tagPillMetrics(s, this.cfg, plateGeometry(layout.cardW, layout.cardH, this.cfg))
+    if (tagRect && s.tags?.length) {
+      tagEl = makeTagHost({
+        id: s.id,
+        title,
+        rect: { x: tagRect.x, y: tagRect.y, w: tagRect.w, h: tagRect.h },
+        tags: s.tags.map((t) => ({ id: t.id, name: t.name })),
+      })
+      host.appendChild(tagEl)
+    }
+
     /* Performer circles are links of their own, so a card's cast stays
-       reachable without opening the scene, exactly as on the DOM card. */
+       reachable without opening the scene, exactly as on the DOM card, and
+       each carries the theme's own hover read-out: the performer's name, or
+       the image above the name with `refract-performer-card-hover` on. */
     if (!this.cfg.hidePerformers && s.performers?.length) {
       const g = plateGeometry(layout.cardW, layout.cardH, this.cfg)
       const shown = s.performers.slice(0, MAX_AVATARS)
@@ -582,12 +653,12 @@ export class GridController {
         a.className = 'refract-scenegrid-perf'
         a.href = '/performers/' + shown[k].id
         a.setAttribute('aria-label', shown[k].name)
-        a.title = shown[k].name
         a.style.left = avatarSlotX(g, k) + 'px'
         a.style.top = g.avatarY + 'px'
         a.style.width = AVATAR + 'px'
         a.style.height = AVATAR + 'px'
         a.addEventListener('click', (e) => e.stopPropagation())
+        hostPerformerLink(a, shown[k].name)
         /* Appended in order, so a later circle sits over the one it
            overlaps, which is the order the DOM row paints them in. */
         host.appendChild(a)
@@ -600,7 +671,7 @@ export class GridController {
        Tab walked the visible cards starting at row 8. An O-counter click did
        the same thing to one card. */
     this.insertOrdered(host, i)
-    return { handle, host, hit, check, o, index: i }
+    return { handle, host, hit, check, o, tag: tagEl, index: i }
   }
 
   /* Where this card's host belongs among the ones already mounted: before the
@@ -624,6 +695,7 @@ export class GridController {
     if (!lc) return
     const s = this.scenes[index]
     const patched: CardSubject = { ...s, o_counter: this.oCount(s) }
+    this.popHold.dropIf(lc.host)
     unmount(lc)
     this.live.delete(index)
     this.scenes = this.scenes.slice()
@@ -681,6 +753,21 @@ export class GridController {
         return out
       },
       get preview() { return self.preview.state() },
+      /* The two hover lists. `tagHosts` is how many cards carry the theme's
+         own tag badge; `hoverLists` says refract.js has bound the delegated
+         listeners those badges and circles need; `stashPieces` records which
+         of Stash's OWN popover components are in the registry, because they
+         are available here and are deliberately not the ones used (hosts.ts
+         says why). `popoverHold` is whether a card is being kept hovered by
+         its own open list. */
+      get tagHosts() {
+        let n = 0
+        for (const lc of self.live.values()) if (lc.tag) n++
+        return n
+      },
+      get hoverLists() { return themeHoverListsBound() },
+      get stashPieces() { return hostCapability() },
+      get popoverHold() { return self.popHold.state() },
     }
   }
 
@@ -695,6 +782,7 @@ export class GridController {
     window.clearTimeout(this.scrollIdle)
     window.removeEventListener('scroll', this.onScroll)
     window.removeEventListener('resize', this.onResize)
+    this.popHold.release(null)
     this.preview.destroy()
     this.clearCards()
     this.renderer.destroy()

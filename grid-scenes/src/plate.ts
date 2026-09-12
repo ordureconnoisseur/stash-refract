@@ -503,7 +503,55 @@ export interface PillRect {
   text: string
 }
 
-/* WHERE THE O-COUNT PILL SITS, computed ONCE and read by all three owners.
+export interface CountPillRect extends PillRect {
+  kind: 'o' | 'tag' | 'duration'
+}
+
+/* WHERE EVERY COUNT PILL SITS, computed ONCE and read by all four owners.
+
+   The rule the O pill's own metrics established in scenegrid-fixes-4 is that
+   a layout written out twice is how a hit rect and a picture come apart. The
+   tag pill now needs a hit rect too - it is the anchor the theme's own tag
+   popover opens from - so the cluster's arithmetic moves here whole and the
+   bake, the O sprite, the O hit target and the tag hit target all read the
+   same numbers.
+
+   Card-local coordinates, the same ones `plateGeometry` speaks: the plate
+   draws at them directly and the controller puts a hit rect at them inside a
+   host positioned at the card's own place. */
+export function countPillRects(
+  p: PlateSubject,
+  cfg: CardConfig,
+  g: PlateGeometry,
+): CountPillRect[] {
+  const pills = countPills(p, cfg)
+  if (!pills.length) return []
+  const ctx = measureCtx()
+  const widths = pills.map((pl) => pillWidth(ctx, pl))
+  const total = widths.reduce((s, w) => s + w, 0) + COUNT_GAP * (pills.length - 1)
+  let x = g.countsRight - total
+  const out: CountPillRect[] = []
+  for (let i = 0; i < pills.length; i++) {
+    const pl = pills[i]
+    const dur = pl.kind === 'duration'
+    out.push({
+      kind: pl.kind,
+      x,
+      /* `align-items: center` in a cluster whose height is the tallest pill,
+         so the shorter ones sit half a pixel up from its floor. */
+      y: dur
+        ? g.countsBottom - DUR_PILL_H
+        : g.countsBottom - DUR_PILL_H + (DUR_PILL_H - COUNT_PILL_H) / 2,
+      w: widths[i],
+      h: dur ? DUR_PILL_H : COUNT_PILL_H,
+      text: pl.text,
+    })
+    x += widths[i] + COUNT_GAP
+  }
+  return out
+}
+
+/* WHERE THE O-COUNT PILL SITS.
 
    The pill is drawn as its own sprite rather than baked into the plate,
    because it is the one pill with a hover state of its own and the plate is a
@@ -512,26 +560,27 @@ export interface PillRect {
    same rectangle - the bake, which leaves the slot empty; the renderer, which
    puts the sprite there; and the controller, which puts the hit target there
    - and before this the maths was written out twice, in `bakePlate` and in
-   the controller, with the second copy building a throwaway canvas to do it.
-   Two copies of a layout is how a hit rect and a picture come apart. */
+   the controller, with the second copy building a throwaway canvas to do it. */
 export function oPillMetrics(
   p: PlateSubject,
   cfg: CardConfig,
   g: PlateGeometry,
 ): PillRect | null {
-  const pills = countPills(p, cfg)
-  if (!pills.length || pills[0].kind !== 'o') return null
-  const ctx = measureCtx()
-  const widths = pills.map((pl) => pillWidth(ctx, pl))
-  const total = widths.reduce((s, w) => s + w, 0) + COUNT_GAP * (pills.length - 1)
-  return {
-    x: g.countsRight - total,
-    /* `align-items: center` in a cluster whose height is the tallest pill */
-    y: g.countsBottom - DUR_PILL_H + (DUR_PILL_H - COUNT_PILL_H) / 2,
-    w: widths[0],
-    h: COUNT_PILL_H,
-    text: pills[0].text,
-  }
+  const rects = countPillRects(p, cfg, g)
+  if (!rects.length || rects[0].kind !== 'o') return null
+  return rects[0]
+}
+
+/* The tag pill's rectangle, for the anchor the theme's tag popover opens
+   from. Null when the user has the tag count switched off or the scene has no
+   tags, which is exactly when the plate draws no tag pill either. */
+export function tagPillMetrics(
+  p: PlateSubject,
+  cfg: CardConfig,
+  g: PlateGeometry,
+): PillRect | null {
+  for (const r of countPillRects(p, cfg, g)) if (r.kind === 'tag') return r
+  return null
 }
 
 /* Room for the pill's own glow inside its texture. The hovered glow is
@@ -924,29 +973,19 @@ export function bakePlate(
   }
 
   /* the counts cluster, right-aligned, in the order the DOM lays it out:
-     o-count, tag count, duration. */
-  const pills = countPills(p, cfg)
-  if (pills.length) {
-    const widths = pills.map((pl) => pillWidth(ctx, pl))
-    const total = widths.reduce((s, w) => s + w, 0) + COUNT_GAP * (pills.length - 1)
-    let x = g.countsRight - total
-    for (let i = 0; i < pills.length; i++) {
-      const pl = pills[i]
-      if (pl.kind === 'o') {
-        /* THE O PILL IS NOT ON THE PLATE. It has a hover state of its own and
-           the plate is a content-keyed texture shared between cards, so it
-           gets its own sprite and two textures, the way the checkbox does.
-           Its slot is still counted here, so the pills after it do not move.
-           `oPillMetrics` is the one place that says where it goes. */
-      } else if (pl.kind === 'duration') {
-        drawDurationPill(ctx, pl.text, x, g.countsBottom - DUR_PILL_H, widths[i])
-      } else {
-        /* `align-items: center` inside a cluster whose height is the tallest
-           pill, so the shorter ones sit half a pixel up from its floor. */
-        const y = g.countsBottom - DUR_PILL_H + (DUR_PILL_H - COUNT_PILL_H) / 2
-        drawCountPill(ctx, pl, x, y, widths[i], accent)
-      }
-      x += widths[i] + COUNT_GAP
+     o-count, tag count, duration. Every rectangle comes from
+     `countPillRects`, which the hit targets read too, so the picture and the
+     targets cannot disagree about where a pill is. */
+  for (const r of countPillRects(p, cfg, g)) {
+    if (r.kind === 'o') {
+      /* THE O PILL IS NOT ON THE PLATE. It has a hover state of its own and
+         the plate is a content-keyed texture shared between cards, so it
+         gets its own sprite and two textures, the way the checkbox does.
+         Its slot is still counted here, so the pills after it do not move. */
+    } else if (r.kind === 'duration') {
+      drawDurationPill(ctx, r.text, r.x, r.y, r.w)
+    } else {
+      drawCountPill(ctx, { kind: r.kind, text: r.text }, r.x, r.y, r.w, accent)
     }
   }
 

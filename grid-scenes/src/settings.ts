@@ -140,25 +140,38 @@ export function unsupportedReason(cfg: CardConfig): string | null {
    in refract.js names what is not drawn yet, and this list has to say the same
    thing: a user who reads one and then the other has to be told the same
    thing, not two different things. So the switch's help text and this list
-   change together, and the tilt left both when the scenegrid-tilt lane drew
-   it. What remains is the count popovers.
+   change together, and both are now empty: the Scene list row's help text
+   should carry NO not-drawn sentence at all.
 
-   The list held one entry once, the Advanced Rating plugin's favourite button,
-   and that stopped being true when each card got a real host element carrying
-   `scene-card`: the plugin now finds the canvas cards the same way it finds
-   Stash's own and mounts its button on all of them, 45 of 45 live cards on a
-   250-scene page.
+   THE LIST IS EMPTY, and here is what left it and when.
 
-   THE TILT IS NO LONGER HERE. `initCardTilts` binds every `.grid-card`, which
-   is what Stash's `GridCard` puts on a scene card, and the canvas now draws
-   the same rotation and the same glare out of the shared module in
-   `grid/src/tilt.ts`: worst drawn corner 0.07px from the theme's own
-   transformed box, glare opacity to four decimals. */
+   The Advanced Rating plugin's favourite button went first, when each card got
+   a real host element carrying `scene-card`: the plugin finds the canvas cards
+   the same way it finds Stash's own and mounts its button on all of them, 45
+   of 45 live cards on a 250-scene page (scenegrid-fixes F6).
+
+   THE TILT went next. `initCardTilts` binds every `.grid-card`, which is what
+   Stash's `GridCard` puts on a scene card, and the canvas draws the same
+   rotation and the same glare out of the shared module in `grid/src/tilt.ts`:
+   worst drawn corner 0.07px from the theme's own transformed box, glare
+   opacity to four decimals (scenegrid-tilt).
+
+   THE HOVER LISTS are the last, and they are the theme's own two rather than
+   Stash's: a Refract scene card hides `.card-popovers` outright, so what a
+   pointer opens on one is the tag list refract.js portals from
+   `.stash-tag-count` and the performer read-out it portals from
+   `.stash-performer-link`. Each canvas card now carries both of those
+   elements, so refract.js's own delegated listeners open the same two lists
+   over the drawn pills, item for item and href for href, and from the
+   keyboard as well (`hosts.ts`).
+
+   This is NOT conditional the way the performer grid's clause is. That one
+   asks `hostCapability()` because it depends on Stash's registry filling; this
+   one depends on refract.js, and refract.js is the file that reads this grid's
+   switch. Where the grid is drawn the listeners are bound, and the run reports
+   `hoverLists` off the body's own flags rather than assuming it. */
 export function knownGaps(_cfg: CardConfig): string[] {
-  return [
-    "the hover lists behind a card's counts (the count pills are drawn, the" +
-      ' popover they open is not)',
-  ]
+  return []
 }
 
 /* A signature of everything the baked textures depend on. When it changes,

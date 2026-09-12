@@ -281,6 +281,46 @@ export const OVERLAY_MAX_FRAC = 0.4
 export const OVERLAY_ALPHA = 0.75
 export const OVERLAY_LINES = 3
 
+/* THE OVERLAY FADES OUT UNDER THE POINTER. Stash's own
+   `GridCard/styles.scss` puts `transition: opacity 0.5s` on
+   `.studio-overlay` and takes it to `opacity: 0` inside `.grid-card:hover`,
+   so a hovered gallery or image card shows its picture rather than its
+   studio. The canvas kept drawing it, because the name was baked into the
+   plate: the hovered overlay's region measured 117.78 against the DOM's
+   104.94. The name has its own sprite now, beside the logo form's, and both
+   ramp on this clock.
+
+   A CSS transition with no timing function named is `ease`, which is
+   `cubic-bezier(0.25, 0.1, 0.25, 1)`, and it RETARGETS: a pointer that
+   leaves mid-fade starts a fresh half second from wherever the alpha has
+   got to rather than rewinding. Both are what `OverlayFade` below does.
+
+   `.studio-overlay:hover` holds it at 0.75, so a pointer ON the overlay
+   itself keeps it. The canvas has no target over the overlay - it is drawn,
+   not laid out - so that branch is the DOM's alone and is recorded rather
+   than drawn. */
+export const OVERLAY_FADE_MS = 500
+
+/* CSS `ease`, solved the way the tilt module solves its own beziers: the
+   curve is a cubic in t and x is monotonic, so a bisection on x gives t and
+   t gives y. 24 halvings is a millionth of the interval, well past what a
+   0.5s ramp at 60Hz can show. */
+export function easeInOut(x: number): number {
+  if (x <= 0) return 0
+  if (x >= 1) return 1
+  const cx = (t: number): number => 3 * (1 - t) * (1 - t) * t * 0.25 + 3 * (1 - t) * t * t * 0.25 + t * t * t
+  const cy = (t: number): number => 3 * (1 - t) * (1 - t) * t * 0.1 + 3 * (1 - t) * t * t * 1 + t * t * t
+  let lo = 0
+  let hi = 1
+  let t = x
+  for (let i = 0; i < 24; i++) {
+    if (cx(t) < x) lo = t
+    else hi = t
+    t = (lo + hi) / 2
+  }
+  return cy(t)
+}
+
 /* THE LOGO FORM of the same overlay, which the name form's numbers do not
    describe.
 
@@ -415,7 +455,55 @@ export interface Chip {
       Because the row is centred, either width being wrong moves every other
       mark in it: 20px on an image card, 65px on a studio one. */
   shape?: 'pill' | 'strip'
+  /** The hover LIST behind this chip on the DOM card, where it has one.
+
+      Stash draws two different things in this row and they are not
+      interchangeable. A `PopoverCountButton` is an `OverlayTrigger` with a
+      `Tooltip`: a link with a label, and no list. A `HoverPopover` is a
+      list of real links to the very records the count is counting, and it
+      is the only thing in the row a chip's number cannot stand in for. This
+      field carries the second kind and nothing else; where it is absent the
+      DOM card has no list either, and the chip's `title` is the whole of
+      what Stash says.
+
+      The payload is the record's own array, unmodified, straight off the
+      props Stash handed the grid. Those objects come out of Apollo's cache
+      and are FROZEN; nothing reads them except to build the same links
+      Stash's own card builds from the same array. */
+  popover?: ChipPopover
 }
+
+/* Which hover list a chip opens, per card type, read off Stash's own cards
+   at the released tag v0.31.1 rather than assumed:
+
+   | card    | chip       | Stash's piece                                  |
+   |---------|------------|------------------------------------------------|
+   | studio  | tags       | `HoverPopover` + `TagLink linkType="studio"`    |
+   | tag     | every chip | `PopoverCountButton` only. NO list on this card |
+   | group   | scenes     | `HoverPopover` + `SceneLink`                    |
+   | group   | tags       | `HoverPopover` + `TagLink linkType="group"`     |
+   | group   | groups     | `ContainingGroupsCount` + `GroupTag`            |
+   | gallery | scenes     | `HoverPopover` + `SceneLink`                    |
+   | gallery | tags       | `HoverPopover` + `TagLink linkType="gallery"`   |
+   | gallery | performers | `PerformerPopoverButton linkType="gallery"`     |
+   | image   | tags       | `HoverPopover` + `TagLink linkType="image"`     |
+   | image   | performers | `PerformerPopoverButton linkType="image"`       |
+   | image   | galleries  | `HoverPopover` + `GalleryLink`                  |
+
+   THE GROUP CARD'S ONE CHIP IS TWO OF STASH'S COUNTS. Its
+   `RelatedGroupPopoverButton` draws one button holding both the containing
+   groups (a `HoverPopover` of `GroupTag`) and the sub-group count (a plain
+   tooltip and a link). The canvas draws one chip for the sum, which is a
+   divergence this lane inherited and did not introduce; the list it opens
+   is the containing-groups one, because that is the only list of the two,
+   and a group with no containing groups opens nothing, exactly as the DOM
+   card does not. */
+export type ChipPopover =
+  | { kind: 'tags'; linkType: 'studio' | 'group' | 'gallery' | 'image'; items: Subject[] }
+  | { kind: 'scenes'; items: Subject[] }
+  | { kind: 'galleries'; items: Subject[] }
+  | { kind: 'performers'; linkType: 'gallery' | 'image'; items: Subject[] }
+  | { kind: 'groups'; items: { group: Subject; description?: string }[] }
 
 export interface DetailRow {
   text: string
@@ -579,10 +667,16 @@ function push(
   ctx: DescribeCtx,
   type: string,
   href: string | null,
+  popover?: ChipPopover,
 ): void {
   if (value > 0) {
-    chips.push({ icon, value: String(value), href, title: ctx.label(type, value) })
+    chips.push({ icon, value: String(value), href, title: ctx.label(type, value), popover })
   }
+}
+
+/* The record's own arrays, typed only as far as the link builders need. */
+function subs(v: unknown): Subject[] {
+  return arr(v) as Subject[]
 }
 
 /* The O counter is NOT a PopoverCountButton and does not take that shape.
@@ -713,8 +807,16 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         nav(ctx, 'makeStudioPerformersUrl', o),
       )
       /* The DOM's tag chip is a hover popover listing the tags, with no
-         destination of its own, so it carries a label and no link. */
-      push(chips, 'tag', len(o.tags), ctx, 'tag', null)
+         destination of its own, so it carries a label and no link. The list
+         itself is now on the chip: `TagLink linkType="studio"`, which is
+         what Stash's own `StudioCard` passes and is the difference between
+         a list that filters STUDIOS by the tag and one that filters
+         scenes. */
+      push(chips, 'tag', len(o.tags), ctx, 'tag', null, {
+        kind: 'tags',
+        linkType: 'studio',
+        items: subs(o.tags),
+      })
       pushO(chips, kind, n(o.o_counter), ctx)
       if (o.organized === true) {
         chips.push({ icon: 'organized', value: '', href: null, title: ctx.msg('organized', 'Organised') })
@@ -810,15 +912,37 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
       const syn = s(o.synopsis)
       if (syn) detail.push(description(syn, 3))
       const chips: Chip[] = []
-      push(chips, 'scene', len(o.scenes), ctx, 'scene', null)
-      push(chips, 'tag', len(o.tags), ctx, 'tag', null)
+      push(chips, 'scene', len(o.scenes), ctx, 'scene', null, {
+        kind: 'scenes',
+        items: subs(o.scenes),
+      })
+      push(chips, 'tag', len(o.tags), ctx, 'tag', null, {
+        kind: 'tags',
+        linkType: 'group',
+        items: subs(o.tags),
+      })
+      /* `containing_groups` is `[{ group, description }]`, and the
+         description is what Stash's own `GroupTag` prints in brackets after
+         the name. The sub-group half of the same button carries a tooltip
+         and no list, so a group with sub-groups and no containing groups
+         opens nothing here, exactly as it opens nothing there. */
+      const containing = arr(o.containing_groups) as Subject[]
       push(
         chips,
         'group',
-        n(o.sub_group_count) + len(o.containing_groups),
+        n(o.sub_group_count) + containing.length,
         ctx,
         'sub_group',
         null,
+        containing.length
+          ? {
+              kind: 'groups',
+              items: containing.map((c) => ({
+                group: (c.group ?? {}) as Subject,
+                description: typeof c.description === 'string' ? c.description : undefined,
+              })),
+            }
+          : undefined,
       )
       pushO(chips, kind, n(o.o_counter), ctx)
       return {
@@ -842,9 +966,20 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
       if (det) detail.push(description(det, 3))
       const chips: Chip[] = []
       push(chips, 'image', n(o.image_count), ctx, 'image', nav(ctx, 'makeGalleryImagesUrl', o))
-      push(chips, 'tag', len(o.tags), ctx, 'tag', null)
-      push(chips, 'performer', len(o.performers), ctx, 'performer', null)
-      push(chips, 'scene', len(o.scenes), ctx, 'scene', null)
+      push(chips, 'tag', len(o.tags), ctx, 'tag', null, {
+        kind: 'tags',
+        linkType: 'gallery',
+        items: subs(o.tags),
+      })
+      push(chips, 'performer', len(o.performers), ctx, 'performer', null, {
+        kind: 'performers',
+        linkType: 'gallery',
+        items: subs(o.performers),
+      })
+      push(chips, 'scene', len(o.scenes), ctx, 'scene', null, {
+        kind: 'scenes',
+        items: subs(o.scenes),
+      })
       if (o.organized === true) {
         chips.push({ icon: 'organized', value: '', href: null, title: ctx.msg('organized', 'Organised') })
       }
@@ -870,10 +1005,21 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
       const det = s(o.details)
       if (det) detail.push(description(det, 3))
       const chips: Chip[] = []
-      push(chips, 'tag', len(o.tags), ctx, 'tag', null)
-      push(chips, 'performer', len(o.performers), ctx, 'performer', null)
+      push(chips, 'tag', len(o.tags), ctx, 'tag', null, {
+        kind: 'tags',
+        linkType: 'image',
+        items: subs(o.tags),
+      })
+      push(chips, 'performer', len(o.performers), ctx, 'performer', null, {
+        kind: 'performers',
+        linkType: 'image',
+        items: subs(o.performers),
+      })
       pushO(chips, kind, n(o.o_counter), ctx)
-      push(chips, 'gallery', len(o.galleries), ctx, 'gallery', null)
+      push(chips, 'gallery', len(o.galleries), ctx, 'gallery', null, {
+        kind: 'galleries',
+        items: subs(o.galleries),
+      })
       if (o.organized === true) {
         chips.push({ icon: 'organized', value: '', href: null, title: ctx.msg('organized', 'Organised') })
       }

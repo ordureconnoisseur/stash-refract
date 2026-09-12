@@ -11,7 +11,12 @@
     "verbatimModuleSyntax": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "paths": {
+      "pixi.js": ["./node_modules/pixi.js"],
+      "react": ["./node_modules/@types/react"]
+    }
   },
   "include": ["src"]
 }
