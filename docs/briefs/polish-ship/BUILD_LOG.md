@@ -446,7 +446,7 @@ Four stale rows rewritten, three rows added, one row half closed.
   Chrome at DPR 1.
 - **A full page reload in one session.** `location.reload()` kills the CDP target
   mid-run, so "cold" here means a fresh load through the probe, of which this log
-  carries thirty.
+  carries thirty-nine.
 
 ## Environment notes, not this surface's
 
