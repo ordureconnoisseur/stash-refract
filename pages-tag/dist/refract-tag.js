@@ -921,7 +921,7 @@
     return readSetting(key) === "1";
   }
   function ownTagPageEnabled() {
-    return settingIsOn(OWN_TAG_PAGE_KEY);
+    return readSetting(OWN_TAG_PAGE_KEY) !== "0";
   }
   function devMountEnabled() {
     return settingIsOn(TAG_PAGE_DEV_MOUNT_KEY);

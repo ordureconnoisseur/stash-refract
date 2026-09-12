@@ -1078,11 +1078,8 @@
       return null;
     }
   }
-  function settingIsOn(key) {
-    return readSetting(key) === "1";
-  }
   function ownPerformerPageEnabled() {
-    return settingIsOn(OWN_PERFORMER_PAGE_KEY);
+    return readSetting(OWN_PERFORMER_PAGE_KEY) !== "0";
   }
   const REQUIRED_COMPONENTS = [
     "PerformerCard",

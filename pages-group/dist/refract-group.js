@@ -880,11 +880,8 @@
       return null;
     }
   }
-  function settingIsOn(key) {
-    return readSetting(key) === "1";
-  }
   function ownGroupPageEnabled() {
-    return settingIsOn(OWN_GROUP_PAGE_KEY);
+    return readSetting(OWN_GROUP_PAGE_KEY) !== "0";
   }
   const REQUIRED_COMPONENTS = [
     "RatingSystem",

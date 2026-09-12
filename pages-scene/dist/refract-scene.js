@@ -98,16 +98,13 @@
       return null;
     }
   }
-  function settingIsOn(key) {
-    return readSetting(key) === "1";
-  }
   function settingWithDefault(key, dflt) {
     const v = readSetting(key);
     if (v === null || v === "") return dflt;
     return v === "1";
   }
   function ownScenePageEnabled() {
-    return settingIsOn(OWN_SCENE_PAGE_KEY);
+    return readSetting(OWN_SCENE_PAGE_KEY) !== "0";
   }
   function bodyHasClass(cls) {
     try {

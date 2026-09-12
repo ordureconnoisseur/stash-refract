@@ -40,7 +40,7 @@ export function settingIsOn(key: string): boolean {
 /* Read on every render rather than captured at load, so toggling the
    switch takes effect on the next navigation without a reload. */
 export function ownStudioPageEnabled(): boolean {
-    return settingIsOn(OWN_STUDIO_PAGE_KEY);
+    return readSetting(OWN_STUDIO_PAGE_KEY) !== "0";
 }
 
 /* Body classes are the mode contract (DESIGN_SYSTEM section 5), and
