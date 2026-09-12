@@ -325,8 +325,21 @@ body.refract-lite .refract-pr-blur {
 @media (prefers-reduced-motion: reduce) {
     .refract-pr-icon-btn,
     .refract-pr-name-icons .btn,
-    .refract-pr-name-icons .dropdown-toggle {
+    .refract-pr-name-icons .dropdown-toggle,
+    .refract-pr-pp-flip {
         transition: none;
+    }
+
+    /* The photo flip asks matchMedia and snaps the face on instead of
+       turning it, so these classes are never set under reduced motion.
+       This is the second line: a browser that reports the media feature
+       to CSS and not to script would otherwise spin the picture anyway,
+       and a snap is the defined behaviour (P5). */
+    .refract-pr-card.is-turn-out .thumbnail-section,
+    .refract-pr-card.is-turn-mid .thumbnail-section,
+    .refract-pr-card.is-turn-in .thumbnail-section {
+        transition: none;
+        transform: none;
     }
 }
 

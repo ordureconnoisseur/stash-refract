@@ -75,6 +75,17 @@
   }
   const TRIES = 30;
   const EVERY = 50;
+  const FOCUSABLE = 'a[href],area[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),iframe,object,embed,[tabindex]:not([tabindex="-1"]),[contenteditable="true"]';
+  function topModal() {
+    const modals = document.querySelectorAll(".modal.show");
+    return modals[modals.length - 1] || null;
+  }
+  function focusables(modal) {
+    const all = Array.prototype.slice.call(
+      modal.querySelectorAll(FOCUSABLE)
+    );
+    return all.filter((el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length));
+  }
   function useCancelFocus(open) {
     useEffect(() => {
       if (!open) return void 0;
@@ -86,8 +97,7 @@
           return;
         }
         try {
-          const modals = document.querySelectorAll(".modal.show");
-          const modal = modals[modals.length - 1];
+          const modal = topModal();
           if (!modal) return;
           const buttons = modal.querySelectorAll(".modal-footer button");
           const cancel = buttons[buttons.length - 1];
@@ -98,7 +108,48 @@
           window.clearInterval(t);
         }
       }, EVERY);
-      return () => window.clearInterval(t);
+      const onKeyDown = (e) => {
+        if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+        let modal = null;
+        let stops = [];
+        try {
+          modal = topModal();
+          if (!modal) return;
+          stops = focusables(modal);
+        } catch {
+          return;
+        }
+        if (!stops.length) return;
+        const active = document.activeElement;
+        const inside = !!(active && modal.contains(active));
+        const at = active ? stops.indexOf(active) : -1;
+        if (!inside) {
+          e.preventDefault();
+          modal.focus();
+          return;
+        }
+        if (active === modal) {
+          if (e.shiftKey) {
+            e.preventDefault();
+            stops[stops.length - 1].focus();
+          }
+          return;
+        }
+        if (!e.shiftKey && at === stops.length - 1) {
+          e.preventDefault();
+          modal.focus();
+          return;
+        }
+        if (e.shiftKey && at === 0) {
+          e.preventDefault();
+          modal.focus();
+        }
+      };
+      document.addEventListener("keydown", onKeyDown, true);
+      return () => {
+        window.clearInterval(t);
+        document.removeEventListener("keydown", onKeyDown, true);
+      };
     }, [open]);
   }
   function stashService() {
@@ -283,6 +334,19 @@
     ));
   };
   const HeartIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 512 512", fill: "currentColor", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("path", { d: "M225.8 468.2l-2.5-2.3L48.1 303.2C17.4 274.7 0 234.7 0 192.8l0-3.3c0-70.4 50-130.8 119.2-144 39.1-7.4 79.4 .9 109.4 22.8c12.2 8.9 19.4 18.2 27.4 28.5 8-10.3 15.3-19.6 27.4-28.5 30-21.9 70.3-30.2 109.4-22.8C462 53.5 512 113.9 512 184.3l0 3.5c0 41.9-17.4 81.9-48.1 110.4L289.6 466c-.8 .8-1.7 1.5-2.5 2.3-9.5 8.8-22 13.7-35 13.7s-25.5-4.9-35-13.7z" }));
+  const PhotoFlipIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("rect", { x: "2", y: "5", width: "8", height: "14", rx: "1.5", fill: "currentColor" }), /* @__PURE__ */ R.createElement(
+    "rect",
+    {
+      x: "14",
+      y: "5",
+      width: "8",
+      height: "14",
+      rx: "1.5",
+      stroke: "currentColor",
+      strokeWidth: "1.6",
+      opacity: "0.6"
+    }
+  ), /* @__PURE__ */ R.createElement("path", { d: "M12 3v18", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round" }));
   const FavouriteButton = ({ id, favourite }) => {
     const [updatePerformer] = usePerformerUpdate();
     const toggle = useCallback(() => {
@@ -304,24 +368,122 @@
       /* @__PURE__ */ R.createElement(HeartIcon, null)
     );
   };
-  const PageCard = ({ performer }) => {
-    const slotRef = useRef(null);
-    const [width, setWidth] = useState(void 0);
-    useEffect(() => {
-      const el = slotRef.current;
-      if (!el) return void 0;
-      const measure = () => {
-        const w = Math.round(el.getBoundingClientRect().width);
-        if (w > 0) setWidth((prev) => prev === w ? prev : w);
+  const OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
+  function readSetting(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+  function ownPerformerPageEnabled() {
+    return readSetting(OWN_PERFORMER_PAGE_KEY) !== "0";
+  }
+  const BACK_FIELD = "refract_back";
+  const BACK_SRC_KEY = "refract.cbSrc";
+  function backSourcePref() {
+    const v = readSetting(BACK_SRC_KEY);
+    return v === "portrait" || v === "photo" ? v : "scene";
+  }
+  function backOverride(cf) {
+    try {
+      const raw = cf ? cf[BACK_FIELD] : null;
+      if (!raw) return null;
+      const o = typeof raw === "string" ? JSON.parse(raw) : raw;
+      const path = o && typeof o === "object" ? o.path : null;
+      return typeof path === "string" && path ? path : null;
+    } catch {
+      return null;
+    }
+  }
+  const BACK_QUERY = `
+  query RefractPerformerBackPhoto($id: ID!) {
+    findScenes(
+      scene_filter: { performers: { value: [$id], modifier: INCLUDES } }
+      filter: { per_page: 1, sort: "rating", direction: DESC }
+    ) { scenes { id paths { screenshot } } }
+    findImages(
+      image_filter: { performers: { value: [$id], modifier: INCLUDES } }
+      filter: { per_page: 1, sort: "rating", direction: DESC }
+    ) { images { id paths { thumbnail } } }
+  }
+`;
+  const apollo$1 = (() => {
+    const api = pluginApi();
+    return api && api.libraries && api.libraries.Apollo;
+  })();
+  const backDocument = (() => {
+    try {
+      if (!apollo$1 || !apollo$1.gql) return null;
+      return apollo$1.gql([BACK_QUERY]);
+    } catch {
+      return null;
+    }
+  })();
+  const useApolloQuery$1 = apollo$1 && apollo$1.useQuery;
+  function useBackPhoto(performer, armed) {
+    const portrait = performer.image_path || null;
+    const override = backOverride(performer.custom_fields);
+    const pref = backSourcePref();
+    const needsQuery = !override && pref !== "portrait" && !!backDocument && !!useApolloQuery$1;
+    const result = useApolloQuery$1 ? useApolloQuery$1(backDocument, {
+      variables: { id: performer.id },
+      skip: !needsQuery || !armed
+    }) : void 0;
+    if (override) return { url: override, resolved: true, needsQuery: false };
+    if (!needsQuery) return { url: portrait, resolved: true, needsQuery: false };
+    if (!armed) return { url: null, resolved: false, needsQuery: true };
+    const data = result && result.data;
+    const failed = !!(result && result.error);
+    if (!data && !failed) return { url: null, resolved: false, needsQuery: true };
+    const scene = data && data.findScenes && (data.findScenes.scenes || [])[0];
+    const image = data && data.findImages && (data.findImages.images || [])[0];
+    const shot = scene && scene.paths ? scene.paths.screenshot : null;
+    const thumb = image && image.paths ? image.paths.thumbnail : null;
+    if (pref === "scene" && shot) return { url: shot, resolved: true, needsQuery: true };
+    if (pref === "photo" && thumb) return { url: thumb, resolved: true, needsQuery: true };
+    return { url: portrait, resolved: true, needsQuery: true };
+  }
+  const loaded = {};
+  function preloadPhoto(url) {
+    if (!url) return Promise.resolve();
+    if (loaded[url]) return Promise.resolve();
+    return new Promise((done) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        loaded[url] = true;
+        done();
       };
-      measure();
-      return observeDeferred(el, measure);
-    }, []);
-    const Card = stashComponent(
-      "PerformerCard"
-    );
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-card", ref: slotRef }, Card ? /* @__PURE__ */ R.createElement(Card, { performer, cardWidth: width }) : null);
-  };
+      try {
+        const probe = new Image();
+        probe.onload = finish;
+        probe.onerror = finish;
+        window.setTimeout(finish, 5e3);
+        probe.src = url;
+      } catch {
+        finish();
+      }
+    });
+  }
+  function prefersReducedMotion() {
+    try {
+      return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch {
+      return false;
+    }
+  }
+  function useMounted() {
+    const [ref] = useState(() => ({ current: true }));
+    useEffect(() => {
+      ref.current = true;
+      return () => {
+        ref.current = false;
+      };
+    }, [ref]);
+    return ref;
+  }
   function ageFrom(birthdate, deathDate) {
     if (!birthdate) return null;
     const b = String(birthdate).split("-");
@@ -372,6 +534,164 @@
     if (/[?&]default=true(&|$)/i.test(p)) return null;
     return p;
   }
+  const PHASE_OUT_MS = 235;
+  const PHASE_IN_MS = 250;
+  const PageCard = ({ performer }) => {
+    const slotRef = useRef(null);
+    const [width, setWidth] = useState(void 0);
+    useEffect(() => {
+      const el = slotRef.current;
+      if (!el) return void 0;
+      const measure = () => {
+        const w = Math.round(el.getBoundingClientRect().width);
+        if (w > 0) setWidth((prev) => prev === w ? prev : w);
+      };
+      measure();
+      return observeDeferred(el, measure);
+    }, []);
+    const Card = stashComponent(
+      "PerformerCard"
+    );
+    const LightboxLink = stashComponent("LightboxLink");
+    const portrait = portraitPath(performer.image_path);
+    const [face, setFace] = useState("front");
+    const [phase, setPhase] = useState("");
+    const [armed, setArmed] = useState(false);
+    const [queued, setQueued] = useState(false);
+    const mounted = useMounted();
+    const back = useBackPhoto(performer, armed);
+    const shown = useMemo(
+      () => face === "back" && back.url && back.url !== performer.image_path ? { ...performer, image_path: back.url } : performer,
+      [performer, face, back.url]
+    );
+    const [cardEl, setCardEl] = useState(null);
+    useLayoutEffect(() => {
+      const slot = slotRef.current;
+      const el = slot ? slot.querySelector(".performer-card") : null;
+      setCardEl((prev) => prev === el ? prev : el);
+    });
+    const start = useCallback(
+      (toBack) => {
+        if (prefersReducedMotion()) {
+          setFace(toBack ? "back" : "front");
+          return;
+        }
+        setPhase("out");
+      },
+      []
+    );
+    const turn = useCallback(() => {
+      if (phase) return;
+      const toBack = face === "front";
+      if (!toBack) {
+        start(false);
+        return;
+      }
+      if (!back.resolved) {
+        setArmed(true);
+        setQueued(true);
+        return;
+      }
+      preloadPhoto(back.url).then(() => {
+        if (mounted.current) start(true);
+      });
+    }, [phase, face, back.resolved, back.url, start, mounted]);
+    useEffect(() => {
+      if (!queued || !back.resolved) return void 0;
+      let live = true;
+      preloadPhoto(back.url).then(() => {
+        if (!live || !mounted.current) return;
+        setQueued(false);
+        start(true);
+      });
+      return () => {
+        live = false;
+      };
+    }, [queued, back.resolved, back.url, start, mounted]);
+    useEffect(() => {
+      if (phase === "out") {
+        const t = window.setTimeout(() => {
+          setFace((f) => f === "front" ? "back" : "front");
+          setPhase("mid");
+        }, PHASE_OUT_MS);
+        return () => window.clearTimeout(t);
+      }
+      if (phase === "in") {
+        const t = window.setTimeout(() => setPhase(""), PHASE_IN_MS);
+        return () => window.clearTimeout(t);
+      }
+      return void 0;
+    }, [phase]);
+    useLayoutEffect(() => {
+      if (phase !== "mid") return;
+      const slot = slotRef.current;
+      const picture = slot ? slot.querySelector(".thumbnail-section") : null;
+      if (picture) void picture.offsetWidth;
+      setPhase("in");
+    }, [phase]);
+    const lightboxImages = useMemo(
+      () => portrait ? [{ paths: { thumbnail: portrait, image: portrait } }] : [],
+      [portrait]
+    );
+    const lightboxRef = useRef(null);
+    const openLightbox = useCallback(() => {
+      const host2 = lightboxRef.current;
+      const btn = host2 ? host2.querySelector("button") : null;
+      if (btn) btn.click();
+    }, []);
+    const onCardClickCapture = useCallback(
+      (e) => {
+        if (!portrait || face !== "front" || phase) return;
+        const t = e.target;
+        if (!t || typeof t.closest !== "function") return;
+        if (t.closest("button, .card-section, .card-popovers, .refract-card-back")) return;
+        const card = t.closest(".performer-card");
+        if (card && card.classList.contains("refract-show-back")) return;
+        if (!t.closest(".thumbnail-section")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openLightbox();
+      },
+      [portrait, face, phase, openLightbox]
+    );
+    const label = face === "back" ? "Show front photo" : "Show back photo";
+    const extras = cardEl && portrait ? createPortal(
+      /* @__PURE__ */ R.createElement(R.Fragment, null, LightboxLink && lightboxImages.length ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-lightbox", ref: lightboxRef }, /* @__PURE__ */ R.createElement(LightboxLink, { images: lightboxImages }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-lightbox-label" }, "View the photo at full size"))) : null, /* @__PURE__ */ R.createElement(
+        "button",
+        {
+          type: "button",
+          className: "refract-pr-pp-flip",
+          title: label,
+          "aria-label": label,
+          onPointerEnter: () => setArmed(true),
+          onFocus: () => setArmed(true),
+          onClick: (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            turn();
+          }
+        },
+        /* @__PURE__ */ R.createElement(PhotoFlipIcon, null)
+      )),
+      cardEl
+    ) : null;
+    const phaseClass = phase ? " is-turn-" + phase : "";
+    return /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "refract-pr-card" + phaseClass + (face === "back" ? " is-back" : "") + /* The rail only has two tabs when there is a picture to
+        turn. On a performer with none (775 here) the photo tab
+        is not drawn, and without this the card's own dossier
+        tab would still be standing 44px down the edge making
+        room for a control that is not there. */
+        (portrait ? " has-photo-flip" : ""),
+        ref: slotRef,
+        onClickCapture: onCardClickCapture
+      },
+      Card ? /* @__PURE__ */ R.createElement(Card, { performer: shown, cardWidth: width }) : null,
+      extras
+    );
+  };
   function useTruncationTitle(ref, name, owned) {
     useEffect(() => {
       const el = ref.current;
@@ -455,11 +775,10 @@
           className: "refract-pr-sid-pill",
           href: base + "/performers/" + s.stash_id,
           target: "_blank",
-          rel: "noopener noreferrer",
-          title: s.stash_id
+          rel: "noopener noreferrer"
         },
         host2
-      ));
+      ), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-sid-value" }, s.stash_id));
     }));
   }
   function buildTiles(performer) {
@@ -1069,17 +1388,6 @@
       document.addEventListener("keydown", onKey);
       return () => document.removeEventListener("keydown", onKey);
     }, [active, done]);
-  }
-  const OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
-  function readSetting(key) {
-    try {
-      return window.localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  }
-  function ownPerformerPageEnabled() {
-    return readSetting(OWN_PERFORMER_PAGE_KEY) !== "0";
   }
   const REQUIRED_COMPONENTS = [
     "PerformerCard",

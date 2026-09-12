@@ -553,6 +553,26 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass:has([data-pager-row="float"]) .main.container-fluid {
         padding-bottom: calc(var(--refract-dock-footprint) + var(--gap-md)) !important;
     }
+    /* The scene, image and gallery routes reserve it too. They did not: the
+       two rules that own the page's outer padding on those routes set it with
+       the `padding` SHORTHAND, which zeroes the bottom as a side effect -
+       01_tokens.css:370 (`padding: 1.5rem 0 0 0`) and 12_mobile.css's
+       max-width: 768px twin (`padding: 0`), both (0,5,1) and both !important.
+       The reservation above is (0,3,1), so it lost, `.main.container-fluid`
+       computed 0px on /scenes/<id> against 88px on /scenes and /performers,
+       and the dock covered the whole tab strip on first load: all six tab
+       centres hit-tested to the dock at 740 x 900 and 767 x 900, and a click
+       aimed at Markers navigated to /scenes instead.
+       Doubling the body class makes this (0,6,1), which beats both whatever
+       order they load in, and a longhand beats a shorthand's side effect for
+       this one side only, so the other three sides stay theirs. The selector
+       is the same `:has(> .row > ...)` shape 01_tokens uses, which matches
+       both the theme's panel and the owned one: the owned panel's root keeps
+       `.scene-tabs` and stays a direct child of `.row` on purpose
+       (pages-scene/src/scene/SceneRoute.tsx). */
+    body.stash-liquid-glass.stash-liquid-glass .main.container-fluid:has(> .row > :is(.scene-tabs, .image-tabs)) {
+        padding-bottom: calc(var(--refract-dock-footprint) + var(--gap-md)) !important;
+    }
     /* Floating pager (09_buttons.css pins it at bottom: 1.5rem) rides
        above the dock and follows its contraction; slice 6 folds it into
        the dock on list pages. */

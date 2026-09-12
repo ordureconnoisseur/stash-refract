@@ -413,6 +413,22 @@ body.stash-liquid-glass .main.container-fluid:has(> .row > :is(.scene-tabs, .ima
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
     }
+    /* The playing card's four performer stat badges. The list above names
+       surfaces and never reaches them, so 16_playing_card.css:536 kept
+       blur(6px) on badges whose background is rgba(0, 0, 0, 0) - the blur is
+       the whole effect, so a reader who asked the platform for less
+       transparency still got four frosted badges over the image. This is the
+       other arm of the loss 15_lite.css:41 answers, and the answer is the
+       same shape: repeat the chain the card rule uses rather than add weight
+       to the list above. There is no class to add here, so the body class is
+       doubled, which takes this to (0,5,1) against the card rule's (0,4,1);
+       both are !important, so specificity decides and load order is
+       irrelevant. Do not answer a future loss by growing the surface list:
+       name the rule that beat it, the way this one does. */
+    body.stash-liquid-glass.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-ph-card) .stash-perf-stats > * {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
 }
 
 
