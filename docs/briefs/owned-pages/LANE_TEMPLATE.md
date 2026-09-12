@@ -111,7 +111,10 @@ compose from those two doors and write down which you used.
   list from your sheet onward (a lone `07_scene_details.css` also beats
   `12_mobile.css` and the panel measures 0 x 0 at 390), and its id must
   sort before every other lane's CSS dev plugin or theirs loads last and
-  puts the theme's value back. Remove both dev plugins
+  puts the theme's value back. But when YOUR sheet is the only one you
+  change and other lanes are live, a lone CSS dev plugin carrying only
+  your sheet is right: shipping the whole tail would put stale copies of
+  the other lanes' sheets last in the cascade. Remove both dev plugins
   when you finish. The performer-fixes and scene-fixes build logs have
   the recipe. A newly created dev plugin folder is invisible until
   `mutation { reloadPlugins }` runs; a first run that reads as a stand-down
