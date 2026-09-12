@@ -160,13 +160,20 @@ export interface CardConfig {
   hideTier: boolean
   /** the customiser's front-pill slot list, in the order it asks for */
   pills: PillKey[]
-  /** Whether a DOM performer card on this page carries an Ascension badge.
-      The grid no longer draws or withholds anything on this: Ascension puts
-      its own badge into the DOM host every canvas card carries (`hosts.ts`),
-      so the answer is the plugin's rather than ours. Kept for a reader who
-      wants the document's answer; nothing in this bundle reads it. */
-  ascension: boolean
 }
+
+/* THERE IS NO `ascension` FIELD ANY MORE, and it is worth saying why rather
+   than leaving the next reader to wonder.
+
+   It used to answer `!!document.querySelector('.hon-battle-rank-badge')`: is
+   there a DOM performer card on this page carrying an Ascension badge. Once
+   Ascension draws into the DOM host every canvas card carries (`hosts.ts`) the
+   answer stopped deciding anything, and the query was asking the document for
+   the very thing this grid removes, so on a canvas list it read false whatever
+   the truth was. It was kept "for a reader who wants the document's answer",
+   which is the wrong reason to keep a field: a configuration the bake hashes
+   into its signature should carry only what the bake depends on. Confirmed read
+   nowhere in any bundle before removal. */
 
 export function readCardConfig(): CardConfig {
   let reduced = false
@@ -192,7 +199,6 @@ export function readCardConfig(): CardConfig {
     hideStats: bodyHas('refract-pc-hide-stats'),
     hideTier: bodyHas('refract-pc-hide-tier'),
     pills: readPills(),
-    ascension: !!document.querySelector('.hon-battle-rank-badge'),
   }
 }
 

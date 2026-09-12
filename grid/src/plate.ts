@@ -62,13 +62,51 @@ const DIS_ALPHA = 0.72
 
 /* refract.js steps --pc-badge-scale down this ladder until the strip fits. */
 const BADGE_STEPS = [1, 0.85, 0.7, 0.55, 0.45]
-const STRIP_INSET_X = 8.69
-const STRIP_BOTTOM = 9.39
-const PILL_H = 42.6
+/* Exported because `grid.ts` places the Ascension read-out against the strip
+   and must not keep a second copy of where the strip is (6.1).
+
+   `STRIP_INSET_X` is the chin's own side padding, measured: the DOM card's
+   `a.stash-perf-country` is 255.81 wide on a 273.19 card and 153.73 on a
+   171.09 one, which is the card less this on each side. `STRIP_BOTTOM` is the
+   chin's padding-bottom plus the card's 1px bottom edge: the DOM strip's
+   bottom sits 9.39 above the card's. `STRIP_RULE_H` is the gap between the
+   strip ELEMENT's top and its pills' top, which is the strip's own 1px rule
+   and its padding: measured as a constant 5.89 at both steps of the badge
+   ladder (42.11 - 36.22 at scale 0.85, 47.83 - 41.94 at scale 1). */
+export const STRIP_INSET_X = 8.69
+export const STRIP_BOTTOM = 9.39
+export const STRIP_RULE_H = 5.89
 const PILL_PAD_X = 9.8
 const PILL_BORDER = 2
 const PILL_GAP = 0.4 /* rem, scaled */
 const LABEL_SIZE = 0.6 /* rem, scaled */
+/* THE PILL'S HEIGHT IS NOT LINEAR IN THE BADGE SCALE, and it used to be.
+
+   `PILL_H = 42.6`, multiplied by the scale, was one measurement taken on a card
+   whose strip had stepped down to 0.85 -- the common case, so it looked right.
+   The 2px border does not scale with the padding, so the real height is a
+   constant 4px plus a scaled content box, and a single number cannot be both.
+   Measured on the DOM card at 1440 on `/performers`, where the fit ladder lands
+   on both steps: the pill is **41.94** tall at scale 1 and **36.22** at 0.85,
+   against this bake's 42.60 and 36.21. Right at 0.85 by construction, 0.66 too
+   tall at 1, and 0.74 too SHORT at 0.7.
+
+   The strip is pinned to the chin's bottom edge, so an error in the pill's
+   height moves everything above it: the strip's top, the country caption on the
+   line above that, and the Ascension read-out that rides the same line.
+
+   So it is derived from the stylesheet instead, which is also the only form
+   that stays right if a rem changes. `16_playing_card.css` gives the pill
+   `padding: calc(0.4rem * s) calc(0.7rem * s) calc(0.45rem * s)`,
+   `row-gap: calc(0.16rem * s)`, `border: 2px` and two rows of `line-height: 1`
+   text at `calc(0.6rem * s)` and `calc(1.1rem * s)`. That is
+   0.4 + 0.16 + 0.45 + 0.6 + 1.1 = 2.71rem of scaled box plus 4px of border:
+   37.94 + 4 = 41.94 at scale 1 and 36.25 at 0.85, both of which are the
+   measured numbers. Its `min-height: calc(2.1rem * s)` is 29.4 at scale 1 and
+   never binds, so it is not in the sum. */
+const PILL_PAD_TOP = 0.4 /* rem, scaled */
+const PILL_PAD_BOTTOM = 0.45
+const PILL_ROW_GAP = 0.16
 const LABEL_TRACK = 0.08 /* em */
 const VALUE_SIZE = 1.1 /* rem, scaled */
 /* THE MARK'S OWN BOX AND THE GAP BESIDE IT.
@@ -943,6 +981,16 @@ export function pillGap(scale: number): number {
   return rem(PILL_GAP) * scale
 }
 
+/* The pill's height at a given badge scale: the border, which does not scale,
+   plus the content box, which does. Exported because the gallery back draws the
+   same component and must not re-derive it (6.1). */
+export function pillHeight(scale: number): number {
+  return (
+    PILL_BORDER * 2 +
+    rem(PILL_PAD_TOP + PILL_ROW_GAP + PILL_PAD_BOTTOM + LABEL_SIZE + VALUE_SIZE) * scale
+  )
+}
+
 /* The stat strip. `justify-content: space-between` across the card's inner
    width, each pill sized to its widest row, the whole strip stepped down the
    badge ladder until it fits. Returns the strip's top edge so the country
@@ -969,7 +1017,7 @@ function drawPills(
     if (total <= avail) break
   }
 
-  const pillH = PILL_H * scale
+  const pillH = pillHeight(scale)
   const y = h - STRIP_BOTTOM - pillH
   const total = widths.reduce((s, x) => s + x, 0)
   const slack = Math.max(0, avail - total)
@@ -984,7 +1032,7 @@ function drawPills(
     x += widths[i] + spread
   }
   /* the strip's own top edge: the 1px rule plus its padding, both measured */
-  return y - 5.89
+  return y - STRIP_RULE_H
 }
 
 /* ONE PILL. Exported for the gallery back, which draws the same component

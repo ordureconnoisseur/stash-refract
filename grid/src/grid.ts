@@ -26,6 +26,9 @@ import {
   FAV_BUTTON_RIGHT,
   FAV_BUTTON_SIZE,
   FAV_BUTTON_TOP,
+  STRIP_BOTTOM,
+  STRIP_INSET_X,
+  STRIP_RULE_H,
   type PlateHit,
 } from './plate'
 import { TAB_BAND, type BackHit } from './back'
@@ -71,10 +74,10 @@ const CANVAS_BLEED = GLOW_PAD
 const CANVAS_BLEED_Y = GLOW_PAD
 
 /* WHERE THE ASCENSION READ-OUT RIDES, in the card's own coordinates. The
-   caption's row when the plate drew one, the row directly above the strip when
-   it did not, and the strip's own bottom inset when the card draws neither (a
-   performer with no country and nothing in any pill, on whom the theme's card
-   draws no chin content either).
+   caption's row when the plate drew one, one chin gap above the strip when it
+   did not, and the strip's own place when the card draws neither (a performer
+   with no country and nothing in any pill, on whom the theme's card draws no
+   chin content either). All three are measured below.
 
    THE ROW IS THE CAPTION'S OWN LINE, NOT THE CAPTION'S TARGET. The plate
    reports the country as a hit box 1.3 line-heights tall, which is the thing a
@@ -96,22 +99,39 @@ export function badgeRowFor(hits: PlateHit[], cardW: number, cardH: number): Rec
   const country = hits.find((q) => q.key === 'country')
   if (country) return { x: country.x, y: country.y, w: country.w, h }
   const pills = hits.filter((q) => q.key !== 'country')
+  /* THE ROW IS ONE CHIN GAP ABOVE THE STRIP ELEMENT, NOT ABOVE ITS PILLS.
+
+     `refract-chin-with-rank` makes the badge the row the caption would have
+     had, separated from the strip by the chin's own column gap. The strip
+     ELEMENT's top is `STRIP_RULE_H` above its pills' top, and this used to
+     measure from the pills: measured on `/performers` at 1440, a card with a
+     strip and no country put the row at 349.16 where the DOM card puts it at
+     342.58, 6.58 low, far enough to land the read-out ON the strip. */
   if (pills.length) {
-    const left = Math.min(...pills.map((q) => q.x))
-    const top = Math.min(...pills.map((q) => q.y))
+    const stripTop = Math.min(...pills.map((q) => q.y)) - STRIP_RULE_H
     return {
-      x: left,
-      y: Math.max(0, top - CHIN_GAP - h),
-      w: Math.max(0, cardW - left * 2),
+      x: STRIP_INSET_X,
+      y: Math.max(0, stripTop - CHIN_GAP - h),
+      w: Math.max(0, cardW - STRIP_INSET_X * 2),
       h,
     }
   }
-  /* Nothing drawn in the chin at all. The plate's own bottom inset is not
-     exported, so the row is placed from the same measurement the DOM card
-     gives: the strip sits one caption's height and one chin gap off the card's
-     bottom edge. */
-  const inset = CHIN_GAP + h
-  return { x: inset, y: Math.max(0, cardH - inset - h), w: Math.max(0, cardW - inset * 2), h }
+  /* NOTHING DRAWN IN THE CHIN AT ALL, and then the read-out takes the strip's
+     own place rather than sitting a row above where a strip would have been.
+
+     The chin is an absolutely positioned flex column pinned to the card's
+     bottom edge, so with one child it is that child plus the chin's padding:
+     the read-out's bottom lands exactly where the strip's would, `STRIP_BOTTOM`
+     above the card's bottom. Measured on the sparse performer (775, no image,
+     no rating, no scenes, no country) at 1440: the DOM card's chin would put an
+     11.20 read-out at 388.19 and this put it at 383.62, 4.57 high, which is the
+     front-ship lane's 4.63 on its own surface. */
+  return {
+    x: STRIP_INSET_X,
+    y: Math.max(0, cardH - STRIP_BOTTOM - h),
+    w: Math.max(0, cardW - STRIP_INSET_X * 2),
+    h,
+  }
 }
 
 /* THE CAPTION'S HIT IS TALLER THAN THE CAPTION, AND BY HOW MUCH MATTERS.
@@ -171,9 +191,14 @@ function clamp(v: number, lo: number, hi: number): number {
    With a caption the row is the caption's own box, which the plate reports as
    a hit, so nothing here has to guess. Without one, the theme's card puts the
    badge back into the chin's flex column directly above the stat strip
-   (`refract-chin-with-rank`, `order: -1`), separated from the pills by the
-   chin's own column gap. Measured on the DOM card: 2.8px, the same figure
-   13_plugins.css names beside the rule that removes a dead one.
+   (`refract-chin-with-rank`, `order: -1`), separated from the STRIP by the
+   chin's own column gap, `--gap-2xs`.
+
+   THE GAP IS 3.50, NOT 2.80. Measured on the DOM card at 1440 on
+   `/performers`: the caption row is 342.58 to 353.78 and the strip element's
+   top is 357.28, on every card and at both steps of the badge ladder. 2.80 was
+   0.2rem, read out of 13_plugins.css beside the rule that removes a dead
+   read-out rather than off the chin itself.
 
    The row's HEIGHT is the badge's own: 13_plugins.css sets the badge to
    `font-size: var(--fs-sm); line-height: 1`, so its box is exactly one
@@ -181,7 +206,7 @@ function clamp(v: number, lo: number, hi: number): number {
    number copied out of a stylesheet is a second reader of it (6.1); 11.2 is
    only the fallback for a page with no Refract tokens at all, which is the
    measured value on this instance at the default root size. */
-export const CHIN_GAP = 2.8
+export const CHIN_GAP = 3.5
 const CAPTION_H_FALLBACK = 11.2
 
 /* THE TOKEN IS RESOLVED, NOT PARSED.
