@@ -344,16 +344,21 @@ These reach more than one surface.
   that sweeps with it, the hover lists behind a card's counts, a studio's logo
   on gallery and image cards, and the moving preview on image cards." Measured
   by review4-entitygrids. Rule 6.21.
-- **Hover popovers behind a card's counts** are absent on every canvas grid
-  (performers, scenes, the five entity types). Listed in the settings copy and
-  the console; a build item for a later round. On the entity grids the chips
-  carry their label as a native `title` tooltip: the words arrive after the
-  platform's delay in an unstyled OS bubble where Stash's arrive at once in the
-  themed bootstrap popover 6.8 re-pegs. **The `title` fallback is the entity
-  grids' and not the performer grid's**: on `grid/` the hit-layer elements
-  carry no `title` at all, only `aria-label`, and the two sub links are real
-  links with real names, so nothing there is unreachable and nothing there says
-  the words on hover (review4-grid section 6). On the scene grid the theme's
+- **Hover popovers behind a card's counts** are absent on the scene grid and
+  the five entity grids. **CLOSED on the performer grid** (grid-hosts,
+  confirmed by review5-grid): the tag chip carries Stash's own `HoverPopover`
+  with a `TagLink` per tag, identical to the DOM card's item for item across
+  all 34 items, and the four count chips carry Stash's own `OverlayTrigger`
+  tooltip with `PopoverCountButton.getTitle`'s string. On this surface the
+  clause is now inverted as well: the tag hover list is present on the canvas
+  card and absent on the theme's shipped DOM card, which hides the
+  `.card-popovers` row. On the entity grids the chips carry their label as a
+  native `title` tooltip instead: the words arrive after the platform's delay
+  in an unstyled OS bubble where Stash's arrive at once in the themed bootstrap
+  popover 6.8 re-pegs. **The performer grid's hit layer carries twenty
+  `title` attributes**, all of them "Flip card", which is the DOM flip tab's
+  own `title` reproduced, and its card hosts carry Ascension's seven tooltips,
+  matching the DOM card's seven (review5-grid section 2.6 and finding N4). On the scene grid the theme's
   tag count pill opens a portal listing all ten of a scene's tags as chips, 11
   visible popup nodes, and the same pixels on the canvas have no hit element at
   all and open nothing, the performer circle being the exception because the
