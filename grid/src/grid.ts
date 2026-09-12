@@ -596,7 +596,10 @@ export class GridController {
     }
 
     const t = performance.now() / 1000
-    for (const lc of this.live.values()) lc.handle.tick(t)
+    for (const lc of this.live.values()) {
+      lc.handle.tick(t)
+      this.followFloat(lc)
+    }
     /* One element, and only while a card is actually being drawn tilted. */
     this.applyGrace()
     this.renderer.pump()
@@ -1213,23 +1216,24 @@ export class GridController {
      `z-index: 1000` on a hovered `.grid-card`; without it a later card's
      anchors sit over the grown ones purely by document order.
 
-     THE FLOATING TIERS ARE NOT FOLLOWED HERE. Legendary and Perfect bob and
-     scale every frame in `tick`, and a per-frame write to four inline styles
-     per card is the kind of document-wide churn this rebuild exists to
+     THE FLOATING TIERS ARE NOT FOLLOWED BY THE TARGETS. Legendary and Perfect
+     bob and scale every frame in `tick`, and a per-frame write to four inline
+     styles per card is the kind of document-wide churn this rebuild exists to
      remove. Under reduced motion they do not float at all, and at default
      motion the drift is the same 4 to 12px the theme's own floating card has
-     against its own hit box. Recorded rather than fixed. */
+     against its own hit box. Recorded rather than fixed.
+
+     THE HOST IS THE EXCEPTION, and `followFloat` is why: it holds a PICTURE
+     rather than a target, so a card that floats out from under it leaves
+     Ascension's rank visibly off the caption it belongs to, which is the one
+     case where standing still is worse than moving. One element and one
+     property, so the host is no longer in the list below. */
   private hoverTargets(lc: LiveCard, on: boolean): void {
-    /* The DOM host takes the same scale as the targets do, because it holds
-       a PICTURE: the Ascension read-out is drawn text sitting on the card's
-       own chin line, and a card that grows under a read-out that does not
-       leaves the number floating off the caption it belongs to. */
     const els: (HTMLElement | null)[] = [
       lc.hit,
       lc.fav,
       lc.check,
       lc.flip,
-      lc.host.el,
       ...lc.extra,
       ...lc.backLinks,
     ]
@@ -1262,7 +1266,39 @@ export class GridController {
         el.style.zIndex = ''
       }
     }
+    /* The host's own transform belongs to `followFloat`, which owns it every
+       frame; only its stacking is a hover question. */
+    lc.host.el.style.zIndex = on ? '1' : ''
     if (!on) this.clearGrace(lc)
+  }
+
+  /* THE ASCENSION READ-OUT RIDES THE CARD IT BELONGS TO.
+
+     The host is not a target. It is a stage for another plugin's element, and
+     on a Legendary or Perfect card the drawn card bobs up to 8px and scales to
+     1.04 every frame while the host stood at the resting row: measured on
+     Abella Danger at 1440, the canvas badge read 257.09, 903.55, 24.41 x 11.20
+     against the DOM card's 260.62, 901.83, 25.23 x 11.58, which is 3.53px in
+     x, 1.72px in y and 3.4 per cent in size, entirely because the DOM card was
+     caught mid-bob and the canvas host was not.
+
+     One element per card and ONE property on it, `transform`, which the
+     compositor takes without a layout or a style recalculation of anything
+     else; the four position and size properties the targets would need are
+     what the ruling against following the float was about. The numbers come
+     from the card handle's own `applyTransform`, so the picture and the
+     read-out on it are driven from one place (6.1). A card at rest with no
+     hover and no float writes nothing: the guard is the identity transform,
+     and under reduced motion the tiers do not float, so nothing on this path
+     runs at all. */
+  private followFloat(lc: LiveCard): void {
+    const el = lc.host.el
+    const dy = lc.handle.drawnDy
+    const s = lc.handle.drawnScale
+    /* The host's box IS the card's box, so the card's centre is the element's
+       own centre and `transform-origin` stays at its default. */
+    const want = dy === 0 && s === 1 ? '' : 'translateY(' + dy + 'px) scale(' + s + ')'
+    if (el.style.transform !== want) el.style.transform = want
   }
 
   /* THE GRACE REGION UNDER A TILTED CARD.

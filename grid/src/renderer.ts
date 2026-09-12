@@ -1332,10 +1332,25 @@ export class CardHandle {
      divide happens after that scale rather than before, so applying 1.04
      here as well would be neither doubled nor right. The card's resting
      centre and the floating tiers' bob go through instead. */
+  /* WHAT THE DRAWN CARD'S TRANSFORM IS, for a DOM element that has to ride
+     with it. One writer, so the picture and the read-out on it cannot
+     disagree: whatever this function hands the card, it records here, and the
+     host layer reads it back on the same frame. Identity at rest, so a grid
+     nobody hovers and whose tiers do not float writes nothing at all. */
+  drawnDy = 0
+  drawnScale = 1
+
   private applyTransform(dy = 0, floatScale = 1): void {
     const tilt = this.r.tilt
     if (tilt && tilt.holds(this.container)) {
       tilt.setBase(this.container, this.cx, this.cy + dy, floatScale)
+      /* The tilt's projection IS the whole transform, `scale3d(1.04)`
+         included, so the scale a flat element should take to stay on the card
+         is the lift times the bob rather than the projection, which is not a
+         scale. The hit layer makes the same approximation (`hoverTargets`) and
+         for the same reason: a tilted rectangle is not a rectangle. */
+      this.drawnDy = dy
+      this.drawnScale = floatScale * (this.r.cfg.lite ? 1 : HOVER_SCALE)
       return
     }
     /* LITE MODE DOES NOT LIFT. `15_lite.css` sets
@@ -1349,6 +1364,8 @@ export class CardHandle {
        disagree. */
     const lift = this.hovered && !this.r.cfg.lite ? HOVER_SCALE : 1
     const s = floatScale * lift
+    this.drawnDy = dy
+    this.drawnScale = s
     this.container.position.set(this.cx, this.cy + dy)
     /* The turn's foreshortening rides on top of the lift rather than
        replacing it, exactly as the DOM composes `scale3d` with the flip's
