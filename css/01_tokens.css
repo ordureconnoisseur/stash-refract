@@ -397,10 +397,67 @@ body.stash-liquid-glass .main.container-fluid:has(> .row > :is(.scene-tabs, .ima
     }
 }
 
+/* A reader who asks the platform for less transparency gets the strip lite
+   mode applies: no backdrop-filter anywhere, on any page. Ruled at the 1.25.0
+   release gate, after four rounds of answering it one surface at a time.
+
+   Two mechanisms, because neither half reaches the other's rules.
+
+   1. The blur ladder itself goes to `none` (below). Every blurred surface in
+      the theme reads its blur from one of these twelve tokens - 215
+      declarations, 109 on `backdrop-filter` and 106 on the -webkit- alias, and
+      every !important one among them - so turning the ladder off turns them
+      all off where the custom property is substituted, which is before
+      specificity or !important can argue. That is what keeps this from being
+      an arms race: the theme's 48 !important blur declarations run from
+      (0,2,1) to (0,5,1), and a universal arm written to out-specify them would
+      have to start at (0,6,1) and grow again for the next rule. Eleven
+      declarations, on six surfaces, are written as a literal expression rather
+      than a token, and (2) is for those.
+   2. One universal arm, at the specificity 15_lite.css:24 has, with the body
+      class doubled because a media feature gives nothing to add to the chain.
+      Not one of the literal-expression blurs is !important, so the arm wins on
+      importance alone and never needs weight. Same two declarations lite uses,
+      and no more.
+
+   Do not answer a future loss by naming another surface in the list below: the
+   list is the old, per-surface contract and it is kept only because it
+   documents what this block used to promise. The ladder and the arm cover it.
+   Measured under PROBE_MEDIA="prefers-reduced-transparency:reduce" at 1440
+   dark, elements with a computed backdrop-filter that is not none: 6 to 0
+   inside the settings section and 19 to 0 on that whole route, 13 to 0 on
+   /performers with the canvas grid on, 64 to 0 with it off, 57 to 0 on
+   /scenes, 64 to 0 on /performers/257, 217 to 0 on /scenes/103836 and 9 to 0
+   on the home page, with the generated pseudo-element blur (the toolbar pill)
+   1 to 0 on each list route. The plain-dark counts with the feature off are
+   unchanged on every one of those routes, and on /performers/257 the only
+   computed properties that move anywhere on the page are these twelve tokens
+   and backdrop-filter itself, out of 696, against a noise floor of zero
+   measured from two runs of the same build. */
 @media (prefers-reduced-transparency: reduce) {
     body.stash-liquid-glass {
         --glass-bg: rgba(28, 28, 30, 0.95);
         --glass-bg-strong: rgba(36, 36, 40, 0.97);
+        /* The whole ladder, including the two deprecated aliases and the
+           legacy name, because users' custom CSS reads those too. */
+        --glass-blur: none;
+        --glass-blur-xs: none;
+        --glass-blur-sm: none;
+        --glass-blur-md: none;
+        --glass-blur-xl: none;
+        --glass-blur-2xl: none;
+        --glass-blur-sm-sat: none;
+        --glass-blur-md-sat: none;
+        --glass-blur-xl-sat: none;
+        --glass-blur-2xl-sat: none;
+        --glass-blur-lg: none;
+        --glass-blur-lg-sat: none;
+    }
+    body.stash-liquid-glass.stash-liquid-glass *,
+    body.stash-liquid-glass.stash-liquid-glass *::before,
+    body.stash-liquid-glass.stash-liquid-glass *::after {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
     }
     body.stash-liquid-glass .navbar,
     body.stash-liquid-glass .card,
@@ -424,7 +481,12 @@ body.stash-liquid-glass .main.container-fluid:has(> .row > :is(.scene-tabs, .ima
        doubled, which takes this to (0,5,1) against the card rule's (0,4,1);
        both are !important, so specificity decides and load order is
        irrelevant. Do not answer a future loss by growing the surface list:
-       name the rule that beat it, the way this one does. */
+       name the rule that beat it, the way this one does.
+       Subsumed by the ladder above since the release gate, which takes
+       16_playing_card.css:536 to `none` at substitution time and does not
+       care what this rule weighs. Kept, with the list above it, because the
+       two of them are the record of which surfaces this block used to answer
+       and why each one lost. Neither is load-bearing now. */
     body.stash-liquid-glass.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-ph-card) .stash-perf-stats > * {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
