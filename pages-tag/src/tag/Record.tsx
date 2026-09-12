@@ -54,9 +54,26 @@ export const Description: React.FC<{ text?: string | null }> = ({ text }) => {
         };
         measure();
         if (typeof ResizeObserver === "undefined") return undefined;
-        const ro = new ResizeObserver(measure);
+        /* Deferred out of the observation cycle, for the reason
+           `ChipRun.tsx` carries in full: the answer mounts or unmounts
+           the reveal, which resizes this body and the two chip runs
+           above it, and Chrome reports that as an undelivered
+           notification on the window's `error` event. Same shape as the
+           scene panel's description, same cure. */
+        let pending = 0;
+        const later = () => {
+            if (pending) return;
+            pending = window.requestAnimationFrame(() => {
+                pending = 0;
+                measure();
+            });
+        };
+        const ro = new ResizeObserver(later);
         ro.observe(el);
-        return () => ro.disconnect();
+        return () => {
+            ro.disconnect();
+            if (pending) window.cancelAnimationFrame(pending);
+        };
     }, [body, open]);
 
     if (!body) return null;

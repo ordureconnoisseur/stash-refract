@@ -396,9 +396,20 @@
       };
       measure();
       if (typeof ResizeObserver === "undefined") return void 0;
-      const ro = new ResizeObserver(measure);
+      let pending = 0;
+      const later = () => {
+        if (pending) return;
+        pending = window.requestAnimationFrame(() => {
+          pending = 0;
+          measure();
+        });
+      };
+      const ro = new ResizeObserver(later);
       ro.observe(el);
-      return () => ro.disconnect();
+      return () => {
+        ro.disconnect();
+        if (pending) window.cancelAnimationFrame(pending);
+      };
     }, [count, open]);
     const onListFocus = (e) => {
       const el = listRef.current;
@@ -450,9 +461,20 @@
       };
       measure();
       if (typeof ResizeObserver === "undefined") return void 0;
-      const ro = new ResizeObserver(measure);
+      let pending = 0;
+      const later = () => {
+        if (pending) return;
+        pending = window.requestAnimationFrame(() => {
+          pending = 0;
+          measure();
+        });
+      };
+      const ro = new ResizeObserver(later);
       ro.observe(el);
-      return () => ro.disconnect();
+      return () => {
+        ro.disconnect();
+        if (pending) window.cancelAnimationFrame(pending);
+      };
     }, [body, open]);
     if (!body) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-tr-description" + (open ? " is-open" : "") }, /* @__PURE__ */ R.createElement("span", { className: "refract-tr-label" }, "Description"), /* @__PURE__ */ R.createElement("p", { className: "refract-tr-description-body", ref: bodyRef }, body), clipped || open ? /* @__PURE__ */ R.createElement(

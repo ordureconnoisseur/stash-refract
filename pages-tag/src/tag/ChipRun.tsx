@@ -47,9 +47,32 @@ export const ChipRun: React.FC<{
         };
         measure();
         if (typeof ResizeObserver === "undefined") return undefined;
-        const ro = new ResizeObserver(measure);
+        /* Deferred out of the observation cycle, which is the scene
+           panel's own cure for the same fault (`DetailsPanel.tsx`, the
+           tag fold and the description there). Answering inside the
+           delivery mounts or unmounts the reveal, which resizes the run
+           this observer is watching and the two runs and the description
+           beside it, and Chrome reports that as "ResizeObserver loop
+           completed with undelivered notifications" on the window's
+           `error` event. Measured on tag 3, three cold runs each way:
+           two of those per resize from 390 to 1600 and one back, against
+           zero on a direct load at either size and zero on the theme's
+           own page. A frame later the read is the same read and nothing
+           is still inside the cycle. */
+        let pending = 0;
+        const later = () => {
+            if (pending) return;
+            pending = window.requestAnimationFrame(() => {
+                pending = 0;
+                measure();
+            });
+        };
+        const ro = new ResizeObserver(later);
         ro.observe(el);
-        return () => ro.disconnect();
+        return () => {
+            ro.disconnect();
+            if (pending) window.cancelAnimationFrame(pending);
+        };
     }, [count, open]);
 
     /*
