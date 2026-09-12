@@ -443,6 +443,35 @@
     const p = getPlayer();
     return p && p.abLoopPlugin || null;
   }
+  const THEME_TRANSIENT_CHROME = ".st-op-menu-overlay";
+  const THEME_OP_MENU_ITEM = ".st-op-menu-item";
+  function removeThemeChrome(root) {
+    let n = 0;
+    try {
+      const gone = root.querySelectorAll(THEME_TRANSIENT_CHROME);
+      for (let i = 0; i < gone.length; i += 1) {
+        const el = gone[i];
+        if (el.parentNode) {
+          el.parentNode.removeChild(el);
+          n += 1;
+        }
+      }
+    } catch {
+    }
+    return n;
+  }
+  const MORE_LABEL = "More";
+  const LESS_LABEL = "Less";
+  const TAB_DETAILS = "scene-details-panel";
+  const TAB_QUEUE = "scene-queue-panel";
+  const TAB_MARKERS = "scene-markers-panel";
+  const TAB_GROUP = "scene-group-panel";
+  const TAB_GALLERIES = "scene-galleries-panel";
+  const TAB_FILTER = "scene-video-filter-panel";
+  const TAB_FILE_INFO = "scene-file-info-panel";
+  const TAB_HISTORY = "scene-history-panel";
+  const TAB_EDIT = "scene-edit-panel";
+  const OWNED_BODY_CLASS = "refract-owned-scene";
   const OPERATION_MENU_ID = "operation-menu";
   const ControlStrip = ({ scene, ops, onHandOver }) => {
     const { ui, sfwContentMode } = useStashConfiguration();
@@ -599,6 +628,22 @@
       document.addEventListener("keydown", onKey);
       return () => document.removeEventListener("keydown", onKey);
     }, [open]);
+    useEffect(() => {
+      const onPress = (e) => {
+        const body = document.body;
+        if (!body || !body.classList.contains(OWNED_BODY_CLASS)) return;
+        if (!document.querySelector(THEME_TRANSIENT_CHROME)) return;
+        const t = e.target;
+        if (t && t.closest) {
+          if (t.closest(THEME_OP_MENU_ITEM)) return;
+          if (t.closest("#" + OPERATION_MENU_ID)) return;
+        }
+        removeThemeChrome(document);
+        setOpen(false);
+      };
+      document.addEventListener("click", onPress, true);
+      return () => document.removeEventListener("click", onPress, true);
+    }, []);
     const items = useMemo(() => {
       const list = [];
       if (ops.hasFiles) {
@@ -799,17 +844,6 @@
       }
     ) : null);
   };
-  const MORE_LABEL = "More";
-  const LESS_LABEL = "Less";
-  const TAB_DETAILS = "scene-details-panel";
-  const TAB_QUEUE = "scene-queue-panel";
-  const TAB_MARKERS = "scene-markers-panel";
-  const TAB_GROUP = "scene-group-panel";
-  const TAB_GALLERIES = "scene-galleries-panel";
-  const TAB_FILTER = "scene-video-filter-panel";
-  const TAB_FILE_INFO = "scene-file-info-panel";
-  const TAB_HISTORY = "scene-history-panel";
-  const TAB_EDIT = "scene-edit-panel";
   const STACK = 5;
   const CreditRow = ({ performers, ageFromDate }) => {
     const [open, setOpen] = useState(false);
@@ -1661,7 +1695,6 @@
     "Icon",
     "SweatDrops"
   ];
-  const OWNED_BODY_CLASS = "refract-owned-scene";
   function setBodyClass(on) {
     try {
       if (!document.body) return;
@@ -1691,16 +1724,8 @@
     return capable;
   }
   const STAGE_STANDBY_CLASS = "refract-sp-stage";
-  const STAGE_TRANSIENT_CHROME = ".st-op-menu-overlay";
   function sweepTransientChrome(stage) {
-    try {
-      const gone = stage.querySelectorAll(STAGE_TRANSIENT_CHROME);
-      for (let i = 0; i < gone.length; i += 1) {
-        const el = gone[i];
-        if (el.parentNode) el.parentNode.removeChild(el);
-      }
-    } catch {
-    }
+    removeThemeChrome(stage);
   }
   function useStandbyStage(attached, mounted, className) {
     const host2 = useRef(null);
