@@ -816,7 +816,17 @@ export class RowController {
         a.className = 'refract-front-sub refract-front-tags stash-tag-count'
         a.draggable = false
         a.href = to
-        a.setAttribute('aria-label', tagCount + (tagCount === 1 ? ' tag' : ' tags'))
+        /* THE NAME IS THE SCENE GRID'S, not the "N tags" this row used to say.
+           The DOM badge's own accessible name is its visible text, the bare
+           count; there is no text here to read, so the name has to be written,
+           and a count on its own says nothing about which of eight cards it
+           belongs to. The scene grid settled on "Tags of <title>, N." because
+           its checkbox and its O pill already name the scene, and one
+           surface's tag badge should not be read out differently from
+           another's. `sceneTitle` is Stash's own `objectTitle`, so the title
+           read out is the one the card shows. */
+        a.setAttribute('aria-label', 'Tags of ' + sceneTitle(item) + ', ' + tagCount + '.')
+        a.setAttribute('aria-haspopup', 'true')
         /* Everything `.stash-tag-count` would paint, taken off inline and
            with `important`, because the canvas has already drawn the pill and
            the theme's own rule is what would otherwise draw a second one on
