@@ -365,6 +365,10 @@ const PLURALS: Record<string, [string, string]> = {
   marker: ['marker', 'markers'],
   group: ['group', 'groups'],
   sub_group: ['sub_group', 'sub_groups'],
+  /* The other half of the group card's related-group chip. Both forms are in
+     Stash's catalogue ("Containing Group" / "Containing Groups"), which is
+     what lets the chip be labelled after the list it opens. */
+  containing_group: ['containing_group', 'containing_groups'],
   performer: ['performer', 'performers'],
   studio: ['studio', 'studios'],
   tag: ['tag', 'tags'],

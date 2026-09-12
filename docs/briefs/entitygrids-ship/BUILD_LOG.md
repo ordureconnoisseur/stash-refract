@@ -434,3 +434,137 @@ down the page, and the canvas rows were read in page coordinates after a real
 `stretchAbove` is now true for `gallery` alone, and its comment says which
 type carries the rule, where the rule lives, and what the live image card
 computes instead.
+## N3. The tag chip on a studio or group card
+
+**Ruled**: the tag chip on a studio or group card draws at the DOM's
+57.95 x 29 (fixtured), and the card height follows.
+
+No studio, gallery or group on this library carries a tag, so every number
+here is on `pre-relfx.js`, the read-path fixture the review and the
+entitygrids-hosts lane already use: it rewrites the GraphQL response in the
+browser before Apollo caches it, so Stash's DOM card and the canvas card are
+handed the SAME record. Every run reports how many records it touched
+(`{studios: 250, galleries: 0, groups: 1}`), so a run that measured an
+unfixtured page cannot be mistaken for one that measured a fixtured one.
+
+### The chip, part by part, off the live DOM card at 1440
+
+Stash renders it as `button.minimal.tag-count.btn.btn-primary`, with
+`.tag-count` on the BUTTON, so `08_misc_mid.css`'s compact rule for the count
+row (which targets a `.tag-count` WRAPPER) never reaches it and Bootstrap's
+own button metrics survive:
+
+| part | measured |
+|---|---|
+| button | 57.95 x 29, `inline-block`, `padding: 3px 10.5px`, `border: 1px solid rgba(0,0,0,0)`, `border-radius: 12px`, `font: 600 14px/21px "Albert Sans"`, transparent background, no shadow, no blur |
+| svg | 14 x 14, `margin: 0 7px 0 5.6px` |
+| span | the count at 600 14px, 8.36 wide for one digit |
+
+1 + 10.5 + 5.6 + 14 + 7 + 8.36 + 10.5 + 1 = **57.96**, and
+1 + 3 + 21 + 3 + 1 = **29**, which is where the row's extra 5px and the
+card's come from. The row is `align-items: center`, so the two 24px chips
+beside it sit at +2.5.
+
+### Before and after
+
+| | DOM | canvas before | canvas after | delta after |
+|---|---|---|---|---|
+| tag chip, studio card 0, 1440 dark | 124.64, 373.03, **57.95 x 29** | 23.88 x 24 | **124.63, 373.05, 57.94 x 29** | 0.01, 0.02, 0.01, 0.00 |
+| tag chip, studio card 1 (three chips) | 439.05, 373.03, 57.95 x 29 | 23.88 x 24 | **438.88, 373.05, 57.94 x 29** | 0.17, 0.02, 0.01, 0.00 |
+| the plain chips beside it | 375.53, 24 tall | 375.55 | **375.55, 24 tall** | 0.02 |
+| studio card height, fixtured | **290.89** | 285.91 | **290.91** | 0.02 |
+| studio card height, UNfixtured | 285.89 | 285.91 | **285.91** | 0.02, unchanged |
+| group card height, fixtured | **415.78** | | **415.80** | 0.02 |
+| tag chip, studio card 0, 390 | 76.97, 351.48, 57.95 x 29 | | **76.97, 351.50, 57.94 x 29** | 0.00, 0.02, 0.01, 0.00 |
+| tag chip, studio card 0, 1440 light | 124.64, 373.03, 57.95 x 29 | | **124.63, 373.05, 57.94 x 29** | 0.01, 0.02, 0.01, 0.00 |
+| studio card height, 1440 light | 290.89 | | **290.91** | 0.02 |
+
+The 0.17 on card 1 is the centred row moving: its two plain chips measure
+24.22 and 23.88 on the canvas against the DOM's 24.38 and 24.06, which is
+the text-metric row already on the ledger, and a 0.34 narrower row shifts its
+right-hand chip by 0.17.
+
+At 390 all three chips still fit one line on both builds (120.39 needed in a
+129.11 box), so the taller row does not introduce a wrap the DOM does not
+have.
+
+### The row's height is now the row's tallest chip
+
+`chipsHeight` took a LINE COUNT and multiplied by a constant 24. It now takes
+the lines themselves and sums `chipLineH`, which is the tallest chip in each,
+and every chip is centred in its line. That is what makes the card follow the
+button: a studio card is 5px taller with a tag than without, on both builds.
+
+### The ink is `--accent-ink`, and only light mode says so
+
+The first version drew it in `--accent-bright`, on the strength of a dark
+measurement. In dark the two tokens are the same value (`#c084fc`) and the
+live button reports rgb(192, 132, 252), so either would have passed. In light
+`--accent-ink` is `color-mix(in srgb, #9333ea 55%, #000)` and
+`--accent-bright` is `#a855f7`, and the live button reports
+`color(srgb 0.317059 0.11 0.504706)`, which is `--accent-ink` to the last
+digit. So the button takes the count row's own ink like the plain chips
+beside it, and the stripped O chip stays the one exception.
+
+Pixel check over the chip's box, the two builds side by side:
+
+| mode | DOM mean ink | canvas mean ink | mean absolute difference over the box |
+|---|---|---|---|
+| dark | rgb(136.0, 96.6, 175.2) | rgb(140.3, 99.4, 181.2) | **1.82** |
+| light | rgb(151.6, 120.5, 179.7) | rgb(147.7, 115.3, 177.2) | **2.61** |
+
+("ink" is every pixel in the box more than 18 grey levels from the box's
+median, so the figure is a blend of the glyph and its antialiasing against
+the card; both builds blend the same way, which is what is being compared.)
+
+Shot: `shots/n3-chip-sbs.png`, four strips top to bottom: canvas dark, DOM
+dark, canvas light, DOM light.
+
+### One consequence, for the ledger rather than this fix
+
+On the group card the row is centred and the canvas's third chip is 23.88
+wide where the DOM's `span.related-group-popover-button` is 78.63, so the
+canvas row is 54.75 narrower and its tag chip sits 28.89px to the RIGHT of
+the DOM's (692.61 against 663.72). That is the inherited one-chip-for-two
+divergence entitygrids-hosts records, not this item: the heights and the
+card now agree exactly, and the horizontal offset would close only by
+drawing the two related-group counts separately. Recorded here with the
+number beside it.
+
+## N4. The group card's chip said "1 Sub-Group" and opened a list of containing groups
+
+**Ruled**: the chip labelled "1 Sub-Group" is labelled after the list it
+opens.
+
+Stash's `RelatedGroupPopoverButton` is one button holding a film icon and
+then TWO independent links: `ContainingGroupsCount`, a `HoverPopover` of
+`GroupTag`s over a link to `makeContainingGroupsUrl`, and `SubGroupCount`, a
+plain tooltip over a link to `makeSubGroupsUrl`. The canvas draws one chip
+for the sum, which is inherited; what it also did was name the sum after one
+half of it.
+
+The label is now built from the halves that are actually there, in the order
+the button draws them, each through Stash's own catalogue. All four message
+ids exist in it: `containing_group` "Containing Group",
+`containing_groups` "Containing Groups", `sub_group` "Sub-Group",
+`sub_groups` "Sub-Groups".
+
+Measured on `/groups` at 1440 dark with `pre-relfx.js`, and for the two cases
+the library cannot produce, with `pre-n4both.js` beside it (which sets
+`sub_group_count` and can drop `containing_groups`, on the read path only,
+and reports how many records it touched):
+
+| containing | sub-groups | chip value | label before | label after | opens a list |
+|---|---|---|---|---|---|
+| 1 | 0 | 1 | **"1 Sub-Group"** | **"1 Containing Group"** | yes, the containing group |
+| 1 | 2 | 3 | "3 Sub-Groups" | **"1 Containing Group, 2 Sub-Groups"** | yes, the containing group |
+| 0 | 2 | 2 | "2 Sub-Groups" | **"2 Sub-Groups"** | no, and `aria-haspopup` is absent |
+
+The list behind the chip is unchanged and is still Stash's own: hovering it
+opens `fade hover-popover-content show popover bs-popover-bottom` holding
+`fart (part one)`, with `/groups/1` and
+`/groups?c=(%22type%22:%22containing_groups%22...)&sortby=name`. What has
+changed is that the chip now says what that is.
+
+`title` and `aria-label` carry the same string, so the tooltip a pointer
+raises and the name a screen reader announces cannot disagree.

@@ -378,6 +378,39 @@ export const DESC_MARGIN = () => rem(0.4)
 
 export const RULE_H = 1
 export const POPS_H = 24
+
+/* THE BOOTSTRAP BUTTON A STUDIO OR GROUP CARD'S TAG COUNT ACTUALLY IS.
+
+   Review round 5's N3. Stash renders it as
+   `button.minimal.tag-count.btn.btn-primary`, with `.tag-count` on the
+   BUTTON, so `08_misc_mid.css`'s compact rule for the count row (which
+   targets a `.tag-count` WRAPPER) does not apply and the button keeps
+   Bootstrap's metrics. Every number here is off the live fixtured studio
+   card at 1440, part by part:
+
+     button   57.95 x 29, inline-block, `padding: 3px 10.5px`,
+              `border: 1px solid transparent`, `border-radius: 12px`,
+              `font: 600 14px/21px "Albert Sans"`, `color: rgb(192,132,252)`,
+              transparent background, no shadow and no blur
+     svg      14 x 14, `margin: 0 7px 0 5.6px`
+     span     the count at the same 600 14px, 8.36 wide for one digit
+
+   1 + 10.5 + 5.6 + 14 + 7 + 8.36 + 10.5 + 1 = 57.96, and
+   1 + 3 + 21 + 3 + 1 = 29, which is where the row's extra 5px and the
+   card's come from. The INK is the count row's own `--accent-ink`, and only
+   light mode says so: see `drawChipLine` in plate.ts. */
+export const BTN_H = 29
+export const BTN_BORDER = 1
+export const BTN_PAD_X = 10.5
+export const BTN_SIZE = () => rem(1)
+export const BTN_ICON = () => rem(1)
+export const BTN_ICON_ML = 5.6
+export const BTN_ICON_MR = 7
+
+/** How tall one chip is. Only the `btn` form is not the row's own 24. */
+export function chipH(chip: Chip): number {
+  return chip.shape === 'btn' ? BTN_H : POPS_H
+}
 export const POPS_GAP = () => rem(0.5)
 export const POPS_SIZE = () => rem(0.8)
 export const POPS_ICON = () => rem(0.8) * 0.999
@@ -601,9 +634,22 @@ export interface Chip {
       1em. Measured on a studio card at 1440: 88.55 x 24 for a one-digit
       count, drawn in `--accent-bright`.
 
-      Because the row is centred, either width being wrong moves every other
-      mark in it: 20px on an image card, 65px on a studio one. */
-  shape?: 'pill' | 'strip'
+      `btn` is a THIRD thing and it is not a Refract choice at all: on a
+      studio card and a group card Stash puts `.tag-count` on the BUTTON
+      itself (`button.minimal.tag-count.btn.btn-primary`) rather than on a
+      wrapper, so `08_misc_mid.css`'s compact treatment, which targets the
+      wrapper, never reaches it and Bootstrap's own button metrics survive.
+      Measured on the live fixtured studio card at 1440: 57.95 x 29 against
+      the 24.38 x 24 and 24.06 x 24 of the scene and performer chips beside
+      it, and the card 290.89 tall against 285.89 without it. On a gallery or
+      image card the same count is `DIV.tag-count > BUTTON`, the class lands
+      on the wrapper, the compact treatment applies, and the plain chip is
+      right.
+
+      Because the row is centred, any of these widths being wrong moves
+      every other mark in it: 20px on an image card, 65px on a studio one,
+      34px for the tag button, and the button's height moves the card. */
+  shape?: 'pill' | 'strip' | 'btn'
   /** The hover LIST behind this chip on the DOM card, where it has one.
 
       Stash draws two different things in this row and they are not
@@ -822,9 +868,10 @@ function push(
   type: string,
   href: string | null,
   popover?: ChipPopover,
+  shape?: Chip['shape'],
 ): void {
   if (value > 0) {
-    chips.push({ icon, value: String(value), href, title: ctx.label(type, value), popover })
+    chips.push({ icon, value: String(value), href, title: ctx.label(type, value), popover, shape })
   }
 }
 
@@ -966,11 +1013,18 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
          what Stash's own `StudioCard` passes and is the difference between
          a list that filters STUDIOS by the tag and one that filters
          scenes. */
-      push(chips, 'tag', len(o.tags), ctx, 'tag', null, {
-        kind: 'tags',
-        linkType: 'studio',
-        items: subs(o.tags),
-      })
+      /* `btn`, not the plain chip: Stash puts `.tag-count` on the button
+         here, so the theme's compact rule misses it. See `BTN_H`. */
+      push(
+        chips,
+        'tag',
+        len(o.tags),
+        ctx,
+        'tag',
+        null,
+        { kind: 'tags', linkType: 'studio', items: subs(o.tags) },
+        'btn',
+      )
       pushO(chips, kind, n(o.o_counter), ctx)
       if (o.organized === true) {
         chips.push({ icon: 'organized', value: '', href: null, title: ctx.msg('organized', 'Organised') })
@@ -1072,34 +1126,65 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         kind: 'scenes',
         items: subs(o.scenes),
       })
-      push(chips, 'tag', len(o.tags), ctx, 'tag', null, {
-        kind: 'tags',
-        linkType: 'group',
-        items: subs(o.tags),
-      })
-      /* `containing_groups` is `[{ group, description }]`, and the
-         description is what Stash's own `GroupTag` prints in brackets after
-         the name. The sub-group half of the same button carries a tooltip
-         and no list, so a group with sub-groups and no containing groups
-         opens nothing here, exactly as it opens nothing there. */
-      const containing = arr(o.containing_groups) as Subject[]
+      /* `btn`, for the same reason the studio card's is. */
       push(
         chips,
-        'group',
-        n(o.sub_group_count) + containing.length,
+        'tag',
+        len(o.tags),
         ctx,
-        'sub_group',
+        'tag',
         null,
-        containing.length
-          ? {
-              kind: 'groups',
-              items: containing.map((c) => ({
-                group: (c.group ?? {}) as Subject,
-                description: typeof c.description === 'string' ? c.description : undefined,
-              })),
-            }
-          : undefined,
+        { kind: 'tags', linkType: 'group', items: subs(o.tags) },
+        'btn',
       )
+      /* THE RELATED-GROUP CHIP, AND ITS LABEL NAMES THE LIST IT OPENS.
+
+         Stash's `RelatedGroupPopoverButton` is one button holding a film
+         icon and then TWO independent links: `ContainingGroupsCount`, a
+         `HoverPopover` of `GroupTag`s over a link to
+         `makeContainingGroupsUrl`, and `SubGroupCount`, a plain tooltip over
+         a link to `makeSubGroupsUrl`. The canvas draws ONE chip for the sum,
+         which is a divergence this bundle inherited and entitygrids-hosts
+         records.
+
+         What it must not also do is name the sum after one half of it.
+         Review round 5's N4: with a containing group and no sub-groups the
+         chip read "1 Sub-Group" and the list behind it was the CONTAINING
+         group, `fart (part one)`. `containing_groups` is
+         `[{ group, description }]` and the description is what Stash's own
+         `GroupTag` prints in brackets after the name; the sub-group half
+         carries a tooltip and no list, so a group with sub-groups and no
+         containing groups opens nothing here, exactly as it opens nothing
+         there.
+
+         So the label is built from the halves that are actually there, in
+         the order the button draws them, each through Stash's own catalogue
+         (`containing_group` / `containing_groups` and
+         `sub_group` / `sub_groups` are all four in it). A chip that opens
+         the containing-groups list now says so. */
+      const containing = arr(o.containing_groups) as Subject[]
+      const subCount = n(o.sub_group_count)
+      const related = subCount + containing.length
+      if (related > 0) {
+        const parts: string[] = []
+        if (containing.length) parts.push(ctx.label('containing_group', containing.length))
+        if (subCount) parts.push(ctx.label('sub_group', subCount))
+        chips.push({
+          icon: 'group',
+          value: String(related),
+          href: null,
+          title: parts.join(', '),
+          popover: containing.length
+            ? {
+                kind: 'groups',
+                items: containing.map((c) => ({
+                  group: (c.group ?? {}) as Subject,
+                  description: typeof c.description === 'string' ? c.description : undefined,
+                })),
+              }
+            : undefined,
+        })
+      }
       pushO(chips, kind, n(o.o_counter), ctx)
       return {
         id,
