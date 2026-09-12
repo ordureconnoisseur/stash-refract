@@ -70,6 +70,22 @@ const BUFFER = 500
 const CANVAS_BLEED = GLOW_PAD
 const CANVAS_BLEED_Y = GLOW_PAD
 
+/* THE CAPTION'S HIT IS TALLER THAN THE CAPTION, AND BY HOW MUCH MATTERS.
+
+   `plate.ts` draws the country caption at one line and reports its hit box at
+   1.3 of one (`h: rem(COUNTRY_SIZE) * 1.3`), so 0.3 of a line at the bottom of
+   that box has nothing drawn in it. `badgeRow` above already relies on the same
+   fact, in prose, to put the Ascension read-out on the caption's LINE rather
+   than on the caption's target.
+
+   COPIED RATHER THAN EXPORTED, deliberately. Adding a module-level export to
+   `plate.ts` shifts esbuild's identifier pool and rewrites twelve bytes of
+   `pages-front/dist/refract-front.js` with no behavioural change at all
+   (measured: the only difference is one minified name, `uT` to `dT`), and this
+   lane is not committing another lane's dist for minifier noise during a
+   release gate. If plate.ts's factor moves, this moves with it. */
+const COUNTRY_HIT_LEADING = 1.3
+
 /* THE TOUCH FLOOR, ON THE ONE GRID WHERE IT IS FREE.
 
    6.11 is width-driven and not touch-gated, and `12_mobile.css` turns the
@@ -93,10 +109,13 @@ const CANVAS_BLEED_Y = GLOW_PAD
 
    Two bands may not overlap, because the second one would silently take the
    first one's taps. A pill band and a caption band on the same card are
-   resolved by splitting the gap between the two DRAWN boxes, and neither
-   band is ever clipped inside its own drawn box: a target smaller than 44
-   is a smaller target, a target that no longer covers its own glyph is a
-   bug. */
+   STACKED: the upper band gets its own 44 ending at a cut between the two
+   drawn boxes and the lower band gets its own 44 starting there, so both
+   clear the floor instead of sharing one row's worth of it. Splitting the gap
+   was the first answer and it cost what the floor was for: at 390 six of ten
+   Scenes bands came out 32.30 tall. Neither band is ever clipped inside its
+   own drawn box: a target smaller than 44 is a smaller target, a target that
+   no longer covers its own glyph is a bug. */
 const TOUCH_MIN = 44
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -207,6 +226,13 @@ interface LiveCard {
   host: CardHost
   /** the chips on this card that carry one of Stash's own hover pieces */
   chips: ChipHostView[]
+  /* WHAT THE PLATE DREW AND WHAT THE HIT LAYER PUT OVER IT, card-local, for
+     the harness only. A canvas has no box to query, so "is this band 44 tall
+     because the floor grew it, or did it clip the glyph it covers" could not
+     be asked from a probe at all: the bands are readable off the DOM and the
+     drawn boxes they came from are not. Published through
+     `__refractGrid.touchRows`. */
+  rows: { key: string; drawn: number[]; band: number[] }[]
   /* ONE HOVER REGION, NOT THREE.
 
      The favourite button is a SIBLING of the hit anchor rather than a child
@@ -640,6 +666,7 @@ export class GridController {
       fav: null as unknown as HTMLButtonElement,
       check: null as unknown as HTMLButtonElement,
       extra: [],
+      rows: [],
       flip: null,
       backLinks: [],
       flipToken: 0,
@@ -1029,8 +1056,17 @@ export class GridController {
       const href = this.hrefFor(h.key, p)
       return !!href && href !== '#'
     })
-    const bands = this.touchBands(interactive, this.layout!.cardH)
+    const bands = this.touchBands(
+      interactive,
+      this.layout!.cardH,
+      Math.max(0, this.layout!.pitchY - this.layout!.cardH),
+    )
 
+    lc.rows = interactive.map((h, i) => ({
+      key: h.key,
+      drawn: [+h.x.toFixed(2), +h.y.toFixed(2), +h.w.toFixed(2), +h.h.toFixed(2)],
+      band: [+bands[i].x.toFixed(2), +bands[i].y.toFixed(2), +bands[i].w.toFixed(2), +bands[i].h.toFixed(2)],
+    }))
     for (let i = 0; i < interactive.length; i++) {
       const h = interactive[i]
       const band = bands[i]
@@ -1361,6 +1397,7 @@ export class GridController {
   private touchBands(
     hits: PlateHit[],
     cardH: number,
+    gapY: number,
   ): { x: number; y: number; w: number; h: number }[] {
     const bands = hits.map((h) => ({ x: h.x, y: h.y, w: h.w, h: h.h }))
     if (!this.touchFloor()) return bands
@@ -1379,6 +1416,7 @@ export class GridController {
       bands[i].h = bottom - top
     }
 
+    const need = Math.min(TOUCH_MIN, cardH)
     for (let i = 0; i < bands.length; i++) {
       for (let j = i + 1; j < bands.length; j++) {
         const a = bands[i]
@@ -1395,13 +1433,66 @@ export class GridController {
         /* the midpoint of the clear gap between the two DRAWN boxes, or of
            their centres when the boxes themselves overlap and there is no
            gap to split */
-        const cut =
+        const mid =
           hu.y + hu.h <= hd.y
             ? (hu.y + hu.h + hd.y) / 2
             : (hu.y + hu.h / 2 + hd.y + hd.h / 2) / 2
-        const upBottom = Math.max(Math.min(up.y + up.h, cut), hu.y + hu.h)
+        /* THE CUT IS WHERE BOTH BANDS CAN STILL HAVE 44.
+
+           One cut, four conditions, and the window they leave says whether
+           stacking is possible at all on this card. The cut must clear the
+           upper drawn box and stay inside the lower one, so neither band is
+           clipped inside its own glyph; it must leave `need` above it and
+           `need` below it inside the card; and it must be at least
+           `hd.y + hd.h - need` so the lower band still covers its own glyph
+           when that glyph is taller than the floor. Clamped to the gap's
+           midpoint when the window allows it, which keeps the pair centred on
+           the gap the split used to share.
+
+           THE LOWER BAND MAY REACH THE NEXT CARD'S TOP EDGE AND NOT ONE PIXEL
+           PAST IT, which is where the vertical gutter comes in and why this
+           takes `gapY`. Measured at 390 on `/performers`: the card is 171.09 x
+           255.64, the gutter is 7.00 (`--gap-md` on `12_mobile.css`'s two-column
+           grid), the country caption's drawn box ends 217.15 into the card and
+           the Scenes pill's ends at 252.20. Two 44s and those two glyphs need
+           262.64 from the card's top; the card alone gives 255.64 and the card
+           plus its gutter gives exactly 262.64. So the window is 1.49px wide
+           and both bands get their 44, with the lower one's bottom edge
+           abutting the next card's top edge rather than crossing it: it can
+           never take a tap meant for the neighbour, which is the same rule the
+           tilt's grace region follows.
+
+           The window is never empty at any width measured on this instance,
+           including the 156.10px card of an entity tab at 390, because the ink
+           line below scales with the card. The split below is kept so a
+           narrower card degrades rather than lies. */
+        /* THE UPPER BAND HAS TO COVER THE INK, NOT THE LEADING.
+
+           `plate.ts` draws the country caption at one line and reports its hit
+           box at `COUNTRY_HIT_LEADING` of one, so 0.3 of a line at the bottom
+           of that box has nothing drawn in it. Requiring the band to cover the
+           whole box cost 0.95px at 390, and 0.95px is exactly what two 44s were
+           short of on four of the six cards that draw a country: the country
+           box ends 219.60 into a 255.65px card, the gutter below it is 7.00, and
+           44 + 44 measured from 219.60 needs 263.60 where 262.65 is the next
+           card's top edge. Measured against the ink line, 216.58, it fits with
+           2.07px of window. Every other hit is a drawn pill whose box IS its
+           ink, so this reads the caption's own convention and nothing else's. */
+        const inkBottom = (q: PlateHit): number =>
+          q.key === 'country' ? q.y + q.h / COUNTRY_HIT_LEADING : q.y + q.h
+        const loCut = Math.max(inkBottom(hu), hd.y + hd.h - need, need)
+        const hiCut = Math.min(hd.y, hu.y + need, cardH + gapY - need)
+        if (loCut <= hiCut) {
+          const cut = clamp(mid, loCut, hiCut)
+          up.y = cut - need
+          up.h = need
+          dn.y = cut
+          dn.h = need
+          continue
+        }
+        const upBottom = Math.max(Math.min(up.y + up.h, mid), hu.y + hu.h)
         up.h = upBottom - up.y
-        const dnTop = Math.min(Math.max(dn.y, cut), hd.y)
+        const dnTop = Math.min(Math.max(dn.y, mid), hd.y)
         dn.h = dn.y + dn.h - dnTop
         dn.y = dnTop
       }
@@ -1475,6 +1566,17 @@ export class GridController {
          "did the rank land, on which card, and does it say what the DOM card
          says" cannot be asked from a probe at all. */
       get cardHosts() { return self.hosts.el.querySelectorAll('.refract-grid-card-host').length },
+      /* Per live card, the plate's own drawn boxes beside the bands the touch
+         floor made of them, card-local. The one instrument that can say
+         whether a band covers its glyph. */
+      get touchRows() {
+        const out: unknown[] = []
+        for (const lc of self.live.values()) {
+          const p = self.performers[lc.index]
+          out.push({ id: p ? p.id : null, rows: lc.rows })
+        }
+        return out
+      },
       get chipHosts() { return self.lastChipSig ? self.lastChipSig.split(',').length : 0 },
       get hostPieces() { return hostCapability() },
       get badges() {
