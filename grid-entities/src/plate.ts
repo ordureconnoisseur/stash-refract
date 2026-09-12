@@ -6,10 +6,17 @@ import {
   CAPTION_LINE,
   FONT_STACK,
   STAR_PATH,
+  BTN_BORDER,
+  BTN_ICON,
+  BTN_ICON_ML,
+  BTN_ICON_MR,
+  BTN_PAD_X,
+  BTN_SIZE,
   POPS_GAP,
   POPS_H,
   POPS_ICON,
   POPS_SIZE,
+  chipH,
   RULE_H,
   SECTION_PAD_BOTTOM,
   SECTION_PAD_TOP,
@@ -251,12 +258,13 @@ export function walk(
   v.header?.(y)
   y += headerH
 
-  /* A flex line's spare height, spent where the DOM card spends it. Gallery
-     and image cards carry `margin-top: auto` on `.card-section`, so the
-     slack opens here, between the picture and the text, and everything below
-     lands where the tallest card in the line puts it. The other three keep
-     their content at its natural top and the slack falls out under the count
-     row, which is what this function did for all five. */
+  /* A flex line's spare height, spent where the DOM card spends it. The
+     GALLERY card carries `margin-top: auto` on `.card-section`, so its slack
+     opens here, between the picture and the text, and everything below lands
+     where the tallest card in the line puts it. The other four keep their
+     content at its natural top and the slack falls out under the count row.
+     The image card was in the first group and belongs in the second; see
+     `stretchAbove` in spec.ts for the measurement. */
   if (slack > 0 && f.stretchAbove) y += slack
 
   y += SECTION_PAD_TOP()
@@ -288,7 +296,7 @@ export function walk(
     /* The row wraps, so its height is a function of the box it is in and
        not a constant. Measured against the DOM at 390, where a studio card
        carrying an O counter puts it on a second line and grows by 31. */
-    const lines = chipLines(ctx, d.chips, Math.max(1, cardW - inner * 2)).length
+    const lines = chipLines(ctx, d.chips, Math.max(1, cardW - inner * 2))
     v.chips?.(y)
     y += chipsHeight(lines)
     y += f.popsMarginBottom
@@ -883,6 +891,8 @@ const STRIP_ICON = () => rem(1)
 
 function chipGap(chip: Chip): number {
   if (!chip.value) return 0
+  /* The button form's gap is the icon's own right margin, not a token. */
+  if (chip.shape === 'btn') return BTN_ICON_MR
   /* `--gap-xs`. 03_cards.css sets it on every counter's `.btn`, and
      10_pills_badges.css sets the same value inside the O pill, which the
      strip inherits: measured 4.19 between the two halves. */
@@ -891,11 +901,14 @@ function chipGap(chip: Chip): number {
 
 function chipFont(chip: Chip): [number, number] {
   if (chip.shape === 'strip') return [STRIP_SIZE(), 600]
+  if (chip.shape === 'btn') return [BTN_SIZE(), 600]
   return [POPS_SIZE(), chip.shape === 'pill' ? 600 : 500]
 }
 
 function chipIcon(chip: Chip): number {
-  return chip.shape === 'strip' ? STRIP_ICON() : POPS_ICON()
+  if (chip.shape === 'strip') return STRIP_ICON()
+  if (chip.shape === 'btn') return BTN_ICON()
+  return POPS_ICON()
 }
 
 function chipWidth(ctx: CanvasRenderingContext2D, chip: Chip): number {
@@ -910,6 +923,9 @@ function chipWidth(ctx: CanvasRenderingContext2D, chip: Chip): number {
   }
   if (chip.shape === 'pill') {
     return (PILL_BORDER + PILL_PAD) * 2 + icon + chipGap(chip) + text
+  }
+  if (chip.shape === 'btn') {
+    return (BTN_BORDER + BTN_PAD_X) * 2 + BTN_ICON_ML + icon + chipGap(chip) + text
   }
   return 1 + icon + chipGap(chip) + text + 1
 }
@@ -960,9 +976,24 @@ export function chipLines(
   return out
 }
 
+/** How tall one wrapped LINE of the count row is: its tallest chip. A
+    studio or group card's tag count is a 29px Bootstrap button and the rest
+    are 24, and `.card-popovers` is `align-items: center`, so the line is the
+    button's height and every other chip is centred in it. Measured on the
+    live fixtured studio card: the row box is 29 tall, the button sits at its
+    top and the two plain chips at `+2.5`. */
+export function chipLineH(line: Chip[]): number {
+  let h = POPS_H
+  for (const c of line) h = Math.max(h, chipH(c))
+  return h
+}
+
 /** The height a wrapped count row takes, gaps included. */
-export function chipsHeight(lines: number): number {
-  return lines < 1 ? 0 : lines * POPS_H + (lines - 1) * POPS_GAP()
+export function chipsHeight(lines: Chip[][]): number {
+  if (lines.length < 1) return 0
+  let h = POPS_GAP() * (lines.length - 1)
+  for (const line of lines) h += chipLineH(line)
+  return h
 }
 
 /* Where each drawn chip lands inside the card, for the DOM hit layer that
@@ -1004,14 +1035,19 @@ export function chipHits(
   )
   if (top < 0) return []
   const out: ChipHit[] = []
-  for (const [row, line] of chipLines(ctx, d.chips, boxW).entries()) {
-    const y = top + row * (POPS_H + POPS_GAP())
+  let rowTop = top
+  for (const line of chipLines(ctx, d.chips, boxW)) {
+    const lineH = chipLineH(line)
     let x = inner + Math.max(0, (boxW - chipsWidth(ctx, line)) / 2)
     for (const chip of line) {
       const w = chipWidth(ctx, chip)
-      out.push({ chip, x, y, w, h: POPS_H })
+      const h = chipH(chip)
+      /* Centred in the line, which is what `align-items: center` does to a
+         24px chip beside a 29px button. */
+      out.push({ chip, x, y: rowTop + (lineH - h) / 2, w, h })
       x += w + POPS_GAP()
     }
+    rowTop += lineH + POPS_GAP()
   }
   return out
 }
@@ -1025,8 +1061,11 @@ function drawChips(
   theme: Theme,
 ): void {
   if (chips.length === 0) return
-  for (const [row, line] of chipLines(ctx, chips, boxW).entries()) {
-    drawChipLine(ctx, line, left, top + row * (POPS_H + POPS_GAP()), boxW, theme)
+  let rowTop = top
+  for (const line of chipLines(ctx, chips, boxW)) {
+    const lineH = chipLineH(line)
+    drawChipLine(ctx, line, left, rowTop, lineH, boxW, theme)
+    rowTop += lineH + POPS_GAP()
   }
 }
 
@@ -1035,12 +1074,15 @@ function drawChipLine(
   chips: Chip[],
   left: number,
   top: number,
+  lineH: number,
   boxW: number,
   theme: Theme,
 ): void {
   const total = chipsWidth(ctx, chips)
   let x = left + Math.max(0, (boxW - total) / 2)
-  const midY = top + POPS_H / 2
+  /* Every chip is centred in the line, tall one and short ones alike, which
+     is `align-items: center` on `.card-popovers`. */
+  const midY = top + lineH / 2
   for (const chip of chips) {
     const w = chipWidth(ctx, chip)
     /* F2(b). --accent-bright is 2.28 to 3.96:1 on a light card (3.1 rule 5)
@@ -1057,6 +1099,16 @@ function drawChipLine(
        halves, and it measures rgb(192,132,252) in dark and rgb(168,85,247)
        in light on the live studio card. The pill keeps --text, which
        10_pills_badges.css pins inside it. */
+    /* THE BUTTON FORM'S INK IS THE COUNT ROW'S OWN, NOT THE STRIP'S, and
+       only a light-mode measurement separates the two. In dark
+       `--accent-ink` and `--accent-bright` are both `#c084fc` and the live
+       button reports rgb(192,132,252), so either would have passed. In
+       light `--accent-ink` is
+       `color-mix(in srgb, #9333ea 55%, #000)` and `--accent-bright` is
+       `#a855f7`, and the live button reports
+       `color(srgb 0.317059 0.11 0.504706)`, which is `--accent-ink` to the
+       last digit. So the button takes `countInk` like the plain chips beside
+       it, and the stripped O chip stays the one exception. */
     const accent =
       chip.shape === 'strip'
         ? theme.accentBright
@@ -1069,12 +1121,21 @@ function drawChipLine(
     if (chip.shape === 'strip') {
       ink = x + PILL_PAD + STRIP_PAD()
     }
+    if (chip.shape === 'btn') {
+      /* Nothing is painted behind it: the button's background is
+         `rgba(0, 0, 0, 0)` and its 1px border is transparent on the live
+         card. The 12px radius and the border are real but invisible, so the
+         only thing they buy is the width and the height, which
+         `chipWidth` and `BTN_H` already carry. The glyph starts a border, a
+         pad and the icon's own left margin in. */
+      ink = x + BTN_BORDER + BTN_PAD_X + BTN_ICON_ML
+    }
     if (chip.shape === 'pill') {
       /* The control chip's material, from the 6.7 recipe: accent tint,
          accent rim at 0.28, --radius-pill, no shadow and no blur. */
       const a = theme.accentRgb
       ctx.save()
-      rr(ctx, x + 0.5, top + 0.5, w - 1, POPS_H - 1, POPS_H / 2)
+      rr(ctx, x + 0.5, midY - POPS_H / 2 + 0.5, w - 1, POPS_H - 1, POPS_H / 2)
       ctx.fillStyle = 'rgba(' + a[0] + ',' + a[1] + ',' + a[2] + ',0.12)'
       ctx.fill()
       ctx.lineWidth = PILL_BORDER
@@ -1256,6 +1317,37 @@ export function bakeCheck(checked: boolean, size: number, theme: Theme): Texture
     ctx.stroke()
     ctx.restore()
   }
+  return Texture.from(cv)
+}
+
+/* ── the lightbox control's glyph ──────────────────────────────────────
+   FontAwesome's magnifying glass at `2.2rem` under the theme's own
+   `drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7))`.
+
+   THE INK IS A LITERAL AND NOT A TOKEN, which is measured rather than
+   assumed. `08_misc_mid.css` sets `color: #fff !important` on the button,
+   but Stash's own `.fa-icon { color: $text-color }` is on the SVG itself and
+   wins, so the live element reports `fill: rgb(245, 248, 250)` in both
+   modes. The glyph is read over a photograph in both modes and the DOM does
+   not change it, so neither does this.
+
+   The shadow reaches past the glyph, so the bitmap is padded and the sprite
+   is placed at minus the pad, the way the heart and the checkbox already
+   are. A CSS blur radius and a canvas `shadowBlur` are the same quantity
+   (both are twice the Gaussian's standard deviation), so 6 is 6; the 2px
+   offset goes down and the pad has to clear the larger of the two
+   directions. */
+export const MAG_PAD = 12
+
+const MAG_INK = 'rgb(245,248,250)'
+
+export function bakeMagnifier(size: number): Texture {
+  const S = size + MAG_PAD * 2
+  const [cv, ctx] = makeCanvas(S, S)
+  ctx.save()
+  setShadow(ctx, 'rgba(0,0,0,0.7)', 6, 0, 2)
+  drawGlyph(ctx, 'magnify', MAG_PAD, MAG_PAD, size, MAG_INK)
+  ctx.restore()
   return Texture.from(cv)
 }
 

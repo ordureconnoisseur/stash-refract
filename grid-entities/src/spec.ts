@@ -81,16 +81,35 @@ export interface Frame {
   /** the rule above the count row carries a margin only on gallery cards */
   hrMarginY: number
   popsMarginBottom: number
-  /** WHERE A FLEX LINE'S SPARE HEIGHT GOES, measured rather than assumed.
-      Every card in a line is as tall as the tallest, and the five types do
-      not spend the difference the same way. Studio, tag and group keep their
-      content at its natural top and leave the slack under the count row;
-      gallery and image carry `margin-top: auto` on `.card-section`, so the
-      slack opens as a GAP between the picture and the text and every row
-      below it lands where the tallest card's does. Measured on
-      /galleries?perPage=250 row 3: a one-line-title card computes
-      margin-top 16.09px, exactly its shortfall, and its rule and count row
-      sit at 257.72 and 268.52 like the two-line cards beside it. */
+  /** WHERE A FLEX LINE'S SPARE HEIGHT GOES, measured rather than assumed,
+      and measured PER TYPE because only one of the five spends it above its
+      text.
+
+      Every card in a line is as tall as the tallest. Studio, tag, group and
+      IMAGE keep their content at its natural top and leave the slack under
+      the count row. The GALLERY card is the one that carries
+      `margin-top: auto` on `.card-section`, so its slack opens as a GAP
+      between the picture and the text and every row below it lands where the
+      tallest card's does: measured on /galleries?perPage=250 row 3, a
+      one-line-title card computes margin-top 16.09px, exactly its shortfall,
+      and its rule and count row sit at 257.72 and 268.52 like the two-line
+      cards beside it.
+
+      THE IMAGE CARD DOES NOT, and this said it did, which was review round
+      5's N2. The rule exists once, in
+      `components/Galleries/styles.scss` under `.gallery-card`;
+      `components/Images/styles.scss` has no `.card-section` rule at all and
+      nothing in `css/` adds one. Measured on the live image card, on
+      `/images` filtered to tag 2675 at 1440: all five cards in row 0 are
+      `display: flex; flex-direction: column` and every one of them reports
+      `margin-top: 0px` on its `.card-section`, the four one-line cards
+      included, with the section starting at y 343.53 directly under the
+      picture on all five. The DOM gives each card its own chin
+      (382.31, 382.31, 382.31, 382.31, 398.41) and this bundle gave every
+      card the tallest one's (398.44 five times), so eight of the first ten
+      cards drew their whole chin 16.13px low. Only a MIXED row separates the
+      two, which is why four rounds of measuring /studios and /tags never saw
+      it. */
   stretchAbove: boolean
 }
 
@@ -148,7 +167,10 @@ export function frameFor(kind: Kind): Frame {
         thumbPadX: rem(0.5),
         hrMarginY: 0,
         popsMarginBottom: 10,
-        stretchAbove: true,
+        /* NOT true. See `stretchAbove` above: the image card has no
+           `.card-section` margin at all and the slack falls out below its
+           count row, exactly as a studio card's does. */
+        stretchAbove: false,
       }
   }
 }
@@ -202,6 +224,109 @@ export function checkPlacement(kind: Kind): { x: number; y: number; size: number
   }
 }
 
+/* THE LIGHTBOX CONTROL ON AN IMAGE CARD, which is the one thing on this
+   surface the canvas had no equivalent for at all.
+
+   `ImageCardGrid` hands every unselected card an `onPreview(index, ev)`
+   callback; `ImageCard.Image` renders it as `.preview-button`, a
+   `position: absolute; width: 100%; height: 100%` flex box over the picture
+   holding one icon-only button, and `ImageList.onPreview` opens Stash's
+   Lightbox at that index with the slideshow running. `08_misc_mid.css`
+   strips the button's chrome and ramps the glyph from `opacity: 0` to 1 on
+   `.grid-card:hover`, so the glyph IS the affordance and the whole picture
+   is the target.
+
+   The target really is the whole picture and not the glyph: refract.js's
+   `initImageCardLightbox` is a capture-phase listener on `.image-card img`
+   that calls `preventDefault`, `stopPropagation` and then `.click()` on that
+   card's `.preview-button button`. Measured on the live DOM card at 1440: a
+   real click anywhere on card 5's picture took the document from 0 to 59
+   `Lightbox` nodes with the route unchanged and the carousel centred on
+   card 5's own image. So on the theme's image card a click on the picture
+   opens the lightbox and never navigates, and that is what the canvas card
+   has to do.
+
+   TWO NUMBERS, BOTH MEASURED, AND ONE OF THEM IS NOT WHERE THE DOM DRAWS IT.
+   `.preview-button` carries no `top`, so its static position applies, and
+   its static position is AFTER the picture it is supposed to cover: on the
+   live card the wrapper computes `top: 240px` and the glyph is drawn 240px
+   below the card, over the row beneath. The review recorded that as a CSS
+   lane's bug rather than this bundle's, and it makes the affordance worse
+   rather than better, so the canvas draws the glyph where a correctly
+   resolved `height: 100%` box puts it: centred in the picture's own layout
+   box, which on an image card is `previewHeight` and not `headerH`.
+
+   With that one correction the DOM's own numbers are reproduced exactly.
+   Card 0 at 1440: picture box 24.03, 149.14, 259.19 x 240; glyph 30.80 x
+   30.80 (`width: 2.2rem`) at 138.22, 251.61 on the DOM, which is
+   `left + (259.19 - 30.80) / 2` and `top + (240 - 35.05) / 2`. The 35.05 is
+   the inline line box Stash's `<svg>` sits in (`display: block` button,
+   `line-height: 21px`, `font-size: 14px`, `vertical-align: -0.125em`), so
+   the glyph sits at the TOP of a centred line box and not at the centre of
+   the picture. Measured, not derived: it is a function of the font's own
+   metrics. */
+const MAGNIFY_LINE = 35.05
+
+/** `08_misc_mid.css` gives the glyph `transition: opacity var(--dur-enter)`,
+    which the live element reports as `opacity 0.22s`. */
+export const MAGNIFY_FADE_MS = 220
+
+export function magnifyPlacement(
+  headerW: number,
+  fitH: number,
+): { x: number; y: number; size: number } {
+  const size = rem(2.2)
+  return { x: (headerW - size) / 2, y: (fitH - MAGNIFY_LINE) / 2, size }
+}
+
+/* THE GALLERY CARD'S COVER SCRUBBER, the second thing the review found the
+   canvas had no equivalent for.
+
+   `GalleryCard` wraps the cover in `GalleryPreview`, which renders a
+   `GalleryPreviewScrubber` over it whenever `image_count > 0`. Inside it is
+   Stash's shared `HoverScrubber`: a 20px strip along the bottom of the
+   cover that turns a pointer's x into an index, swaps the cover `<img>` to
+   `${paths.preview}/${index}`, raises a translucent band and fills a marker
+   across it, and on a click pushes `/galleries/<id>/images/<index>`.
+
+   Every number below is measured on the live DOM card at 1440, gallery
+   16484 (61 images), cover 312.11, 149.14, 249.41 x 187.05:
+
+     .preview-scrubber              the whole cover, `top: 0`, pointer-events auto
+     .hover-scrubber                312.11, 316.19, 249.41 x 20, `overflow: hidden`
+     .hover-scrubber-area           the same box, `cursor: col-resize`
+     .hover-scrubber-indicator      20 tall, `background-color: rgba(255, 255, 255, 0.1)`,
+                                    `bottom: -20px` at rest and 0 hovered,
+                                    `transition: bottom 0.2s ease-in-out`
+     .hover-scrubber-indicator-marker  5 tall, bottom-aligned in the indicator,
+                                    `background-color: rgba(255, 0, 0, 0.5)`,
+                                    width `(index + 1) / count`
+
+   The theme recolours the indicator and the marker on a SCENE card only
+   (`08_misc_mid.css` scopes both rules to `.scene-card`), so a gallery card
+   keeps Stash's own grey-and-red and so does this.
+
+   A real pointer walked across the strip in nine steps produced indices 2,
+   9, 15, 22, 28, 35, 42, 48, 55 and marker widths 4.92%, 16.39%, 26.23%,
+   37.70%, 47.54%, 59.02%, 70.49%, 80.33%, 91.80%, which is
+   `(index + 1) / 61` at every step. The chin does NOT fade: the theme's
+   `.card-section` fade is a scene-card rule too. */
+export const SCRUB_H = 20
+export const SCRUB_MARK_H = 5
+export const SCRUB_RISE_MS = 200
+export const SCRUB_BAND = 'rgba(255,255,255,0.1)'
+export const SCRUB_MARK = 'rgba(255,0,0,0.5)'
+
+/** Stash's own `HoverScrubber.getActiveIndex`, reproduced exactly:
+    `round(x / width * (count - 1))`, clamped to `[0, count)`. */
+export function scrubIndexAt(x: number, width: number, count: number): number {
+  if (!(width > 0) || count < 1) return 0
+  const i = Math.round((x / width) * (count - 1))
+  if (i < 0) return 0
+  if (i >= count) return count - 1
+  return i
+}
+
 /** The image card's picture is laid out TALLER than the box it is seen
     through, and the crop is the difference.
 
@@ -253,6 +378,39 @@ export const DESC_MARGIN = () => rem(0.4)
 
 export const RULE_H = 1
 export const POPS_H = 24
+
+/* THE BOOTSTRAP BUTTON A STUDIO OR GROUP CARD'S TAG COUNT ACTUALLY IS.
+
+   Review round 5's N3. Stash renders it as
+   `button.minimal.tag-count.btn.btn-primary`, with `.tag-count` on the
+   BUTTON, so `08_misc_mid.css`'s compact rule for the count row (which
+   targets a `.tag-count` WRAPPER) does not apply and the button keeps
+   Bootstrap's metrics. Every number here is off the live fixtured studio
+   card at 1440, part by part:
+
+     button   57.95 x 29, inline-block, `padding: 3px 10.5px`,
+              `border: 1px solid transparent`, `border-radius: 12px`,
+              `font: 600 14px/21px "Albert Sans"`, `color: rgb(192,132,252)`,
+              transparent background, no shadow and no blur
+     svg      14 x 14, `margin: 0 7px 0 5.6px`
+     span     the count at the same 600 14px, 8.36 wide for one digit
+
+   1 + 10.5 + 5.6 + 14 + 7 + 8.36 + 10.5 + 1 = 57.96, and
+   1 + 3 + 21 + 3 + 1 = 29, which is where the row's extra 5px and the
+   card's come from. The INK is the count row's own `--accent-ink`, and only
+   light mode says so: see `drawChipLine` in plate.ts. */
+export const BTN_H = 29
+export const BTN_BORDER = 1
+export const BTN_PAD_X = 10.5
+export const BTN_SIZE = () => rem(1)
+export const BTN_ICON = () => rem(1)
+export const BTN_ICON_ML = 5.6
+export const BTN_ICON_MR = 7
+
+/** How tall one chip is. Only the `btn` form is not the row's own 24. */
+export function chipH(chip: Chip): number {
+  return chip.shape === 'btn' ? BTN_H : POPS_H
+}
 export const POPS_GAP = () => rem(0.5)
 export const POPS_SIZE = () => rem(0.8)
 export const POPS_ICON = () => rem(0.8) * 0.999
@@ -301,15 +459,17 @@ export const OVERLAY_LINES = 3
    than drawn. */
 export const OVERLAY_FADE_MS = 500
 
-/* CSS `ease`, solved the way the tilt module solves its own beziers: the
-   curve is a cubic in t and x is monotonic, so a bisection on x gives t and
-   t gives y. 24 halvings is a millionth of the interval, well past what a
-   0.5s ramp at 60Hz can show. */
-export function easeInOut(x: number): number {
+/* A CSS cubic-bezier timing function, solved the way the tilt module solves
+   its own: the curve is a cubic in t and x is monotonic, so a bisection on x
+   gives t and t gives y. 24 halvings is a millionth of the interval, well
+   past what a 0.5s ramp at 60Hz can show. */
+function bezier(x: number, x1: number, y1: number, x2: number, y2: number): number {
   if (x <= 0) return 0
   if (x >= 1) return 1
-  const cx = (t: number): number => 3 * (1 - t) * (1 - t) * t * 0.25 + 3 * (1 - t) * t * t * 0.25 + t * t * t
-  const cy = (t: number): number => 3 * (1 - t) * (1 - t) * t * 0.1 + 3 * (1 - t) * t * t * 1 + t * t * t
+  const cx = (t: number): number =>
+    3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t
+  const cy = (t: number): number =>
+    3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t
   let lo = 0
   let hi = 1
   let t = x
@@ -319,6 +479,28 @@ export function easeInOut(x: number): number {
     t = (lo + hi) / 2
   }
   return cy(t)
+}
+
+/* CSS `ease`, which is what a transition with no timing function named
+   takes. The NAME is a historical one and does not describe the curve:
+   `ease` is cubic-bezier(0.25, 0.1, 0.25, 1) and is NOT symmetric. Every
+   ramp in this bundle that reproduces a transition with no timing function
+   uses it. */
+export function easeInOut(x: number): number {
+  return bezier(x, 0.25, 0.1, 0.25, 1)
+}
+
+/* CSS `ease-in-out`, cubic-bezier(0.42, 0, 0.58, 1), which is a DIFFERENT
+   curve and is the one `.hover-scrubber-indicator`'s
+   `transition: bottom 0.2s ease-in-out` names.
+
+   Measured rather than assumed, which is why this exists: the band's rise
+   was first written against `easeInOut` above, and sampled against the DOM's
+   own computed `bottom` every frame the canvas was 0.16 ahead at t = 50ms
+   (0.430 against 0.272) and 0.19 ahead at t = 72ms (0.639 against 0.453).
+   With this curve the two agree to 0.02 across the whole ramp. */
+export function easeInOutSym(x: number): number {
+  return bezier(x, 0.42, 0, 0.58, 1)
 }
 
 /* THE LOGO FORM of the same overlay, which the name form's numbers do not
@@ -452,9 +634,22 @@ export interface Chip {
       1em. Measured on a studio card at 1440: 88.55 x 24 for a one-digit
       count, drawn in `--accent-bright`.
 
-      Because the row is centred, either width being wrong moves every other
-      mark in it: 20px on an image card, 65px on a studio one. */
-  shape?: 'pill' | 'strip'
+      `btn` is a THIRD thing and it is not a Refract choice at all: on a
+      studio card and a group card Stash puts `.tag-count` on the BUTTON
+      itself (`button.minimal.tag-count.btn.btn-primary`) rather than on a
+      wrapper, so `08_misc_mid.css`'s compact treatment, which targets the
+      wrapper, never reaches it and Bootstrap's own button metrics survive.
+      Measured on the live fixtured studio card at 1440: 57.95 x 29 against
+      the 24.38 x 24 and 24.06 x 24 of the scene and performer chips beside
+      it, and the card 290.89 tall against 285.89 without it. On a gallery or
+      image card the same count is `DIV.tag-count > BUTTON`, the class lands
+      on the wrapper, the compact treatment applies, and the plain chip is
+      right.
+
+      Because the row is centred, any of these widths being wrong moves
+      every other mark in it: 20px on an image card, 65px on a studio one,
+      34px for the tag button, and the button's height moves the card. */
+  shape?: 'pill' | 'strip' | 'btn'
   /** The hover LIST behind this chip on the DOM card, where it has one.
 
       Stash draws two different things in this row and they are not
@@ -543,6 +738,11 @@ export interface Described {
       a `<video>` in place of the still whenever `paths.preview` is not
       empty; only images have one. */
   preview: string | null
+  /** A gallery's cover scrubber: the base URL its frames come from and how
+      many there are. Null on the other four types and on a gallery with no
+      images, which is exactly when Stash renders no `GalleryPreviewScrubber`
+      either. */
+  scrub: { preview: string; count: number } | null
 }
 
 /* The props are Apollo cache objects and are FROZEN, so nothing below writes
@@ -668,9 +868,10 @@ function push(
   type: string,
   href: string | null,
   popover?: ChipPopover,
+  shape?: Chip['shape'],
 ): void {
   if (value > 0) {
-    chips.push({ icon, value: String(value), href, title: ctx.label(type, value), popover })
+    chips.push({ icon, value: String(value), href, title: ctx.label(type, value), popover, shape })
   }
 }
 
@@ -812,11 +1013,18 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
          what Stash's own `StudioCard` passes and is the difference between
          a list that filters STUDIOS by the tag and one that filters
          scenes. */
-      push(chips, 'tag', len(o.tags), ctx, 'tag', null, {
-        kind: 'tags',
-        linkType: 'studio',
-        items: subs(o.tags),
-      })
+      /* `btn`, not the plain chip: Stash puts `.tag-count` on the button
+         here, so the theme's compact rule misses it. See `BTN_H`. */
+      push(
+        chips,
+        'tag',
+        len(o.tags),
+        ctx,
+        'tag',
+        null,
+        { kind: 'tags', linkType: 'studio', items: subs(o.tags) },
+        'btn',
+      )
       pushO(chips, kind, n(o.o_counter), ctx)
       if (o.organized === true) {
         chips.push({ icon: 'organized', value: '', href: null, title: ctx.msg('organized', 'Organised') })
@@ -833,6 +1041,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         studio: null,
         studioLogo: null,
         preview: null,
+        scrub: null,
       }
     }
     case 'tag': {
@@ -903,6 +1112,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         studio: null,
         studioLogo: null,
         preview: null,
+        scrub: null,
       }
     }
     case 'group': {
@@ -916,34 +1126,65 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         kind: 'scenes',
         items: subs(o.scenes),
       })
-      push(chips, 'tag', len(o.tags), ctx, 'tag', null, {
-        kind: 'tags',
-        linkType: 'group',
-        items: subs(o.tags),
-      })
-      /* `containing_groups` is `[{ group, description }]`, and the
-         description is what Stash's own `GroupTag` prints in brackets after
-         the name. The sub-group half of the same button carries a tooltip
-         and no list, so a group with sub-groups and no containing groups
-         opens nothing here, exactly as it opens nothing there. */
-      const containing = arr(o.containing_groups) as Subject[]
+      /* `btn`, for the same reason the studio card's is. */
       push(
         chips,
-        'group',
-        n(o.sub_group_count) + containing.length,
+        'tag',
+        len(o.tags),
         ctx,
-        'sub_group',
+        'tag',
         null,
-        containing.length
-          ? {
-              kind: 'groups',
-              items: containing.map((c) => ({
-                group: (c.group ?? {}) as Subject,
-                description: typeof c.description === 'string' ? c.description : undefined,
-              })),
-            }
-          : undefined,
+        { kind: 'tags', linkType: 'group', items: subs(o.tags) },
+        'btn',
       )
+      /* THE RELATED-GROUP CHIP, AND ITS LABEL NAMES THE LIST IT OPENS.
+
+         Stash's `RelatedGroupPopoverButton` is one button holding a film
+         icon and then TWO independent links: `ContainingGroupsCount`, a
+         `HoverPopover` of `GroupTag`s over a link to
+         `makeContainingGroupsUrl`, and `SubGroupCount`, a plain tooltip over
+         a link to `makeSubGroupsUrl`. The canvas draws ONE chip for the sum,
+         which is a divergence this bundle inherited and entitygrids-hosts
+         records.
+
+         What it must not also do is name the sum after one half of it.
+         Review round 5's N4: with a containing group and no sub-groups the
+         chip read "1 Sub-Group" and the list behind it was the CONTAINING
+         group, `fart (part one)`. `containing_groups` is
+         `[{ group, description }]` and the description is what Stash's own
+         `GroupTag` prints in brackets after the name; the sub-group half
+         carries a tooltip and no list, so a group with sub-groups and no
+         containing groups opens nothing here, exactly as it opens nothing
+         there.
+
+         So the label is built from the halves that are actually there, in
+         the order the button draws them, each through Stash's own catalogue
+         (`containing_group` / `containing_groups` and
+         `sub_group` / `sub_groups` are all four in it). A chip that opens
+         the containing-groups list now says so. */
+      const containing = arr(o.containing_groups) as Subject[]
+      const subCount = n(o.sub_group_count)
+      const related = subCount + containing.length
+      if (related > 0) {
+        const parts: string[] = []
+        if (containing.length) parts.push(ctx.label('containing_group', containing.length))
+        if (subCount) parts.push(ctx.label('sub_group', subCount))
+        chips.push({
+          icon: 'group',
+          value: String(related),
+          href: null,
+          title: parts.join(', '),
+          popover: containing.length
+            ? {
+                kind: 'groups',
+                items: containing.map((c) => ({
+                  group: (c.group ?? {}) as Subject,
+                  description: typeof c.description === 'string' ? c.description : undefined,
+                })),
+              }
+            : undefined,
+        })
+      }
       pushO(chips, kind, n(o.o_counter), ctx)
       return {
         id,
@@ -956,6 +1197,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         studio: null,
         studioLogo: null,
         preview: null,
+        scrub: null,
       }
     }
     case 'gallery': {
@@ -985,6 +1227,12 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
       }
       const paths = o.paths as Subject | null | undefined
       const ov = studioOverlay(o, ctx)
+      /* Stash renders the scrubber only when the gallery has images, and
+         builds its frames from `paths.preview`. A gallery with a count and
+         no preview path would ask the server for `/undefined/0`, so both
+         halves are required here. */
+      const count = n(o.image_count)
+      const previewPath = paths ? s(paths.preview) : null
       return {
         id,
         name: galleryTitle(o),
@@ -996,6 +1244,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         studio: ov.name,
         studioLogo: ov.logo,
         preview: null,
+        scrub: count > 0 && previewPath ? { preview: previewPath, count } : null,
       }
     }
     case 'image': {
@@ -1045,6 +1294,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
            BUILT from either way - the preview is drawn over it on hover and
            the still is what a card at rest shows - so both are carried. */
         preview: paths ? s(paths.preview) : null,
+        scrub: null,
       }
     }
   }

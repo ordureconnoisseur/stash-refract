@@ -3,16 +3,19 @@ import { cellRect, computeLayout, rowAt, type GridLayout } from './layout'
 import { chipHits, heartPlacement, measureCard } from './plate'
 import {
   HOVER_SCALE,
+  SCRUB_H,
   ZOOM_WIDTHS,
   checkPlacement,
   describe,
   previewHeight,
+  scrubIndexAt,
   type Described,
   type DescribeCtx,
   type Kind,
   type Subject,
 } from './spec'
 import { PreviewLayer } from './preview'
+import { ScrubLayer } from './scrub'
 import type { ChipHostView } from './chips'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { themeSignature, readTheme } from './theme'
@@ -58,6 +61,10 @@ export interface GridCallbacks {
   /** Push an arbitrary in-app path, for a count chip's own destination. */
   route: (path: string) => void
   isSelecting: () => boolean
+  /** Stash's own `ImageList.onPreview`, which opens the Lightbox at this
+      index with the slideshow running. Null on the four types that have no
+      such control, and on a host that does not hand the grid one. */
+  openPreview: ((index: number, ev: MouseEvent) => void) | null
   setFavourite: (id: string, on: boolean) => Promise<void>
   /** Say so when a write fails, through Stash's own toast. A heart that
       empties itself again with no message is indistinguishable from a
@@ -66,6 +73,10 @@ export interface GridCallbacks {
   /** The popover chips React has to render into. Published only when the
       SET changes; see `publishChips`. */
   chipsChanged: (chips: ChipHostView[]) => void
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v
 }
 
 /* One counter for the whole bundle. A virtualised grid unmounts a card and
@@ -80,6 +91,10 @@ interface LiveCard {
   hit: HTMLAnchorElement
   fav: HTMLButtonElement | null
   check: HTMLButtonElement
+  /** the lightbox target over an image card's picture, where there is one */
+  previewHit: HTMLAnchorElement | null
+  /** the cover scrubber's strip on a gallery card, where there is one */
+  scrubHit: HTMLElement | null
   chips: HTMLElement[]
   /** cancels this card's deferred un-hover, so a card that is unmounted
       mid-crossing does not have one fire into a destroyed handle */
@@ -98,6 +113,7 @@ export class GridController {
   private hits: HTMLElement
   private renderer: GridRenderer
   private preview: PreviewLayer
+  private scrub: ScrubLayer
   private cb: GridCallbacks
 
   private described: Described[] = []
@@ -112,8 +128,17 @@ export class GridController {
 
   private layout: GridLayout | null = null
   private live = new Map<number, LiveCard>()
+  /** Which card the pointer is on, or -1. One place says so, because the
+      tilt's grace region and the harness read-out both have to agree with
+      the drawn card about whose hover it is. */
+  private hoveredIndex = -1
   private favOverride = new Map<string, boolean>()
   private anchorTop = 0
+  /* The root's LEFT edge too, for the tilt's grace region: the tilt reports
+     its box in client coordinates and the hit layer's are the root's own,
+     so the conversion needs both and neither may cost a layout read per
+     frame. */
+  private anchorLeft = 0
   private viewH = 0
   private canvasTop = -1
   private ready = false
@@ -128,6 +153,7 @@ export class GridController {
     this.ctx = ctx
     this.renderer = new GridRenderer(kind)
     this.preview = new PreviewLayer(this.renderer)
+    this.scrub = new ScrubLayer(this.renderer)
     this.cfg = readCardConfig()
     this.sig = configSignature(this.cfg, themeSignature(readTheme()))
 
@@ -197,6 +223,11 @@ export class GridController {
 
   setSelected(selected: Set<string>): void {
     this.selected = selected
+    /* An image card has a lightbox control only while no selection is
+       running, which is Stash's own gate rather than a choice here. Both
+       halves follow it: the drawn glyph through the renderer, the target
+       through `hidden`. */
+    this.renderer.selecting = selected.size > 0
     for (const lc of this.live.values()) {
       const d = this.described[lc.index]
       if (!d) continue
@@ -208,6 +239,8 @@ export class GridController {
         'aria-label',
         (on ? 'Deselect ' : 'Select ') + (d.name || 'this item'),
       )
+      if (lc.previewHit) lc.previewHit.hidden = selected.size > 0
+      lc.handle.syncMagnifier()
     }
   }
 
@@ -257,6 +290,7 @@ export class GridController {
   private refreshAnchor(): void {
     const r = this.root.getBoundingClientRect()
     this.anchorTop = r.top + window.scrollY
+    this.anchorLeft = r.left + window.scrollX
   }
 
   relayout(): void {
@@ -290,6 +324,7 @@ export class GridController {
 
   private clearCards(): void {
     this.preview.clear()
+    this.scrub.clear()
     for (const lc of this.live.values()) this.unmount(lc)
     this.live.clear()
     /* React is told the list is empty BEFORE the elements go, or a live
@@ -298,11 +333,19 @@ export class GridController {
   }
 
   private unmount(lc: LiveCard): void {
+    if (this.hoveredIndex === lc.index) this.hoveredIndex = -1
+    /* The element is going, so there is nothing to restore: drop the
+       reference rather than writing a rest position into a node that is
+       about to be removed. */
+    if (this.graced === lc) this.graced = null
     lc.cancelUnhover()
     lc.handle.destroy()
     lc.hit.remove()
     lc.fav?.remove()
     lc.check.remove()
+    lc.previewHit?.remove()
+    if (this.scrub.index === lc.index) this.scrub.clear()
+    lc.scrubHit?.remove()
     for (const c of lc.chips) c.remove()
     for (const st of lc.stages) st.remove()
     lc.stages = []
@@ -364,6 +407,8 @@ export class GridController {
     }
     this.renderer.pump()
     this.preview.tick()
+    this.scrub.tick(performance.now())
+    this.applyGrace()
   }
 
   private virtualize(): void {
@@ -423,6 +468,8 @@ export class GridController {
     const targets: HTMLElement[] = []
     const raw = (on: boolean): void => {
       handle.setHover(on)
+      if (on) this.hoveredIndex = i
+      else if (this.hoveredIndex === i) this.hoveredIndex = -1
       this.hoverTargets(targets, cell.x + box.cardW / 2, cell.y + box.cardH / 2, on)
       /* THE ANIMATED PREVIEW follows the POINTER and nothing else, which is
          why it is here and not in `virtualize`: a card scrolling into view
@@ -552,6 +599,129 @@ export class GridController {
     this.hits.appendChild(check)
     targets.push(check)
 
+    /* THE LIGHTBOX TARGET, over an image card's picture and nowhere else.
+
+       Stash's own image card is the only one of the five that carries a
+       second gesture on the picture: `ImageCardGrid` hands every unselected
+       card `onPreview(index, ev)` and `ImageList` opens the Lightbox with
+       it. On the theme's DOM card the target is the WHOLE picture, not the
+       glyph: refract.js's `initImageCardLightbox` catches any click on
+       `.image-card img` and forwards it to that card's `.preview-button
+       button`. So this is one rect over the picture's visible window, which
+       is what `.image-card-link`'s `overflow: hidden` leaves of the 240px
+       layout box.
+
+       AN ANCHOR, NOT A BUTTON, for the same reason the card's own hit rect
+       is one: a plain left click opens the lightbox and every modified click
+       is left to the browser, so middle-click, ctrl-click, copy link address
+       and the status bar all still work. The DOM card does not manage that -
+       its capture-phase handler swallows a ctrl-click too and opens the
+       lightbox in place - and this is the one deliberate divergence, in the
+       canvas card's favour, recorded in the build log.
+
+       HIDDEN WHILE A SELECTION IS RUNNING, because Stash's own
+       `.preview-button` is: `onPreview` is passed only while
+       `selectedIds.size < 1`. With this gone the card's own hit rect is what
+       the pointer lands on, and that already toggles the selection. */
+    let previewHit: HTMLAnchorElement | null = null
+    if (this.kind === 'image' && this.cb.openPreview) {
+      const m = measureCard(this.kind, d, box.cardW, box.headerH)
+      const a = document.createElement('a')
+      a.className = 'refract-eg-preview'
+      a.href = href
+      a.setAttribute('aria-label', 'Open ' + (d.name || 'this image') + ' in the lightbox')
+      a.style.left = cell.x + m.headerLeft + 'px'
+      a.style.top = cell.y + m.headerTop + 'px'
+      a.style.width = box.headerW + 'px'
+      a.style.height = box.headerH + 'px'
+      a.hidden = this.selected.size > 0
+      a.addEventListener('pointerenter', () => hover('preview', true))
+      a.addEventListener('pointerleave', () => hover('preview', false))
+      a.addEventListener('click', (e) => {
+        if (e.defaultPrevented) return
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+        const open = this.cb.openPreview
+        if (!open) return
+        e.preventDefault()
+        e.stopPropagation()
+        open(i, e)
+      })
+      this.hits.appendChild(a)
+      targets.push(a)
+      previewHit = a
+    }
+
+    /* THE GALLERY CARD'S COVER SCRUBBER, over the bottom 20px of its cover.
+
+       Stash's `HoverScrubber` is a plain `<div>` with `cursor: col-resize`
+       that listens for `mousemove`, `mouseleave` and `click`, so this is the
+       same thing: a div, not a link, because it has no destination until the
+       pointer names an index and Stash's own does the navigation from the
+       handler.
+
+       POINTER ONLY, exactly as Stash's is, and deliberately so. Stash's
+       `.hover-scrubber-area` is an unlabelled div with no tab stop, and a
+       focusable div carrying a drag gesture and no keyboard model would be
+       worse than none. Nothing is lost: the card's image-count chip is a
+       real link to the gallery's images and is a tab stop on both builds.
+       Recorded in the build log rather than left to look like an oversight.
+
+       The index the strip reports is `scrubIndexAt`, which is Stash's own
+       `round(offsetX / width * (count - 1))`, and `offsetX` is read from the
+       event exactly as Stash reads it. */
+    let scrubHit: HTMLElement | null = null
+    if (this.kind === 'gallery' && d.scrub) {
+      const sc = d.scrub
+      const m = measureCard(this.kind, d, box.cardW, box.headerH)
+      const strip = document.createElement('div')
+      strip.className = 'refract-eg-scrub'
+      strip.style.left = cell.x + m.headerLeft + 'px'
+      strip.style.top = cell.y + m.headerTop + box.headerH - SCRUB_H + 'px'
+      strip.style.width = box.headerW + 'px'
+      strip.style.height = SCRUB_H + 'px'
+      /* THE DIVISOR IS THE TRANSFORMED WIDTH AND THE NUMERATOR IS NOT, AND
+         THAT IS DELIBERATE. `offsetX` is the pointer's position in the
+         element's own UNTRANSFORMED coordinates, while
+         `getBoundingClientRect().width` is the width after the hover scale,
+         so the fraction is compressed by 4% while a card is hovered. That is
+         exactly what Stash's `HoverScrubber.getActiveIndex` does
+         (`e.currentTarget.getBoundingClientRect()` over
+         `e.nativeEvent.offsetX`), and reproducing it is what makes the two
+         builds name the same frame: worked through at x 555 on card 1, the
+         drawn strip spans 307.10 to 566.47, the pointer is 0.9558 along it,
+         `offsetX` is 238.4, and 238.4 / 259.37 * 60 rounds to 55, which is
+         what both builds reported. Dividing by the untransformed 249.39
+         would give 57 and would be the one number in the walk that did not
+         match the theme. P4: the canvas draws what the theme draws. */
+      const frameAt = (e: PointerEvent | MouseEvent): number => {
+        const w = strip.getBoundingClientRect().width || box.headerW
+        return scrubIndexAt(e.offsetX, w, sc.count)
+      }
+      strip.addEventListener('pointerenter', () => hover('scrub', true))
+      strip.addEventListener('pointermove', (e) => {
+        this.scrub.enter(i, frameAt(e), handle, sc.preview, sc.count, box.headerW, box.headerH)
+      })
+      strip.addEventListener('pointerleave', () => {
+        this.scrub.leave(i)
+        hover('scrub', false)
+      })
+      strip.addEventListener('click', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        /* Stash's own `GalleryCard`: while a selection is running the
+           scrubber is `disabled` and the click is left to propagate so the
+           card toggles instead. */
+        if (this.cb.isSelecting()) {
+          this.cb.select(d.id, !this.selected.has(d.id), e.shiftKey)
+          return
+        }
+        this.cb.route('/galleries/' + d.id + '/images/' + frameAt(e))
+      })
+      this.hits.appendChild(strip)
+      targets.push(strip)
+      scrubHit = strip
+    }
+
     /* The count row. Two things were lost with it and they are two fixes:
        the DOM's chips are real anchors to a filtered list, and every one of
        them raises a tooltip naming what the icon means. Both come back here
@@ -614,7 +784,19 @@ export class GridController {
       targets.push(fav)
     }
 
-    return { handle, hit, fav, check, chips, cancelUnhover, stages, views, index: i }
+    return {
+      handle,
+      hit,
+      fav,
+      check,
+      previewHit,
+      scrubHit,
+      chips,
+      cancelUnhover,
+      stages,
+      views,
+      index: i,
+    }
   }
 
   /* Grow this card's targets with the drawn card.
@@ -650,6 +832,112 @@ export class GridController {
       el.style.transform = 'scale(' + HOVER_SCALE + ')'
       el.classList.add('refract-eg-hovering')
     }
+  }
+
+  /* THE GRACE REGION UNDER A TILTED CARD. Relayed from the performer grid,
+     where grid-hosts built it; this is that ruling applied to these five.
+
+     The hit layer stays untilted by entitygrids-fixes-4's ruling, but the
+     drawn card does not stay inside its own rect. Measured on this bundle
+     before this change, `/studios?perPage=250` at 1440 with a real pointer
+     at (25, 150): the drawn card's box was 7.03, 133.11, 288.10 x 301.16 and
+     its hit rect 11.54, 136.42, 284.11 x 297.34, so the picture overhung its
+     own target by 4.51px on the left and 3.31px at the top, and a pointer
+     moved to (9, 150) - inside the drawn card, outside the rect - ended the
+     hover while the DOM card beside it stayed hovered. The review priced it
+     at 4.51 and said it was now reachable, because until this round there
+     was no lean for a pointer to follow into.
+
+     So while the tilt actually holds a card, that card's own hit rect
+     becomes the drawn card's bounding box. It is still a rectangle, which is
+     the ruling; it is just the right rectangle. The tilt's projection
+     already carries `scale3d(1.04)`, so the CSS scale comes off while the
+     grown box is live or the grace would be 1.04 too generous.
+
+     IT MAY NOT CLAIM A NEIGHBOUR. The grown rect may take the whole of the
+     gutter, because nothing is drawn there and the hovered card's own
+     picture reaches into it; it may not reach the neighbour's card, because
+     a card that can be clicked while the pointer is over the one beside it
+     is worse than a hover that ends early. The DOM is more generous than
+     that (a hovered `.grid-card` takes `z-index: 1000` and its transformed
+     box genuinely overlaps its neighbour's), and this is the deliberate
+     half-step grid-hosts settled on.
+
+     ONLY THE CARD'S RECT GROWS. The checkbox, the count chips, the
+     favourite, the lightbox target and the scrubber strip are painted over
+     it and keep their own boxes, so no drawn thing moves inside its own
+     target. */
+  private graced: LiveCard | null = null
+
+  private clearGrace(): void {
+    const lc = this.graced
+    const layout = this.layout
+    this.graced = null
+    if (!lc || !layout) return
+    const cell = cellRect(layout, lc.index)
+    lc.hit.style.left = cell.x + 'px'
+    lc.hit.style.top = cell.y + 'px'
+    lc.hit.style.width = layout.cardW + 'px'
+    lc.hit.style.height = cell.h + 'px'
+    /* The pointer may still be on the card, with the tilt merely resetting,
+       so the hover scale goes back on rather than off. */
+    if (this.hoveredIndex === lc.index && !this.cfg.lite) {
+      lc.hit.style.transformOrigin =
+        layout.cardW / 2 + 'px ' + cell.h / 2 + 'px'
+      lc.hit.style.transform = 'scale(' + HOVER_SCALE + ')'
+    }
+  }
+
+  private applyGrace(): void {
+    const layout = this.layout
+    const lc = this.hoveredIndex >= 0 ? this.live.get(this.hoveredIndex) : null
+    const tilt = this.renderer.tilt
+    if (!lc || !layout || !tilt || !tilt.active) {
+      if (this.graced) this.clearGrace()
+      return
+    }
+    if (this.graced && this.graced !== lc) this.clearGrace()
+    const r = tilt.readout()
+    if (!r) {
+      if (this.graced) this.clearGrace()
+      return
+    }
+    /* THE BOX IS NOT CENTRED ON THE CARD, so its POSITION has to be read and
+       not only its size: a perspective projection moves the near edge
+       outward and the far edge in, so at one corner the drawn card sticks
+       out on two sides and sits INSIDE on the other two. A pad derived from
+       the width alone would be generous on the wrong two sides. */
+    const ox = this.anchorLeft - window.scrollX
+    const oy = this.anchorTop - window.scrollY
+    const cell = cellRect(layout, lc.index)
+    const cardL = cell.x
+    const cardT = cell.y
+    const cardR = cardL + layout.cardW
+    const cardB = cardT + cell.h
+    /* The gutter, and not one pixel more. Rows are not a fixed pitch on this
+       grid, so the vertical gutter is the layout's own `gapY` rather than a
+       pitch minus a height. */
+    const gapX = Math.max(0, layout.pitchX - layout.cardW)
+    const gapY = Math.max(0, layout.gapY)
+    const left = clamp(r.rect[0] - ox, cardL - gapX, cardL)
+    const top = clamp(r.rect[1] - oy, cardT - gapY, cardT)
+    const right = clamp(r.rect[0] + r.rect[2] - ox, cardR, cardR + gapX)
+    const bottom = clamp(r.rect[1] + r.rect[3] - oy, cardB, cardB + gapY)
+    const st = lc.hit.style
+    const wpx = right - left + 'px'
+    const hpx = bottom - top + 'px'
+    if (st.width !== wpx || st.height !== hpx) {
+      st.left = left + 'px'
+      st.top = top + 'px'
+      st.width = wpx
+      st.height = hpx
+    }
+    /* the projection carries `scale3d(1.04)` already */
+    if (st.transform) {
+      st.transform = ''
+      st.transformOrigin = ''
+    }
+    this.graced = lc
   }
 
   /* One hit rect per drawn chip, positioned from the same maths the plate
@@ -838,6 +1126,29 @@ export class GridController {
       get preview() {
         return self.preview.state()
       },
+      get scrub() {
+        return self.scrub.state()
+      },
+      /** Which card the pointer is on, and the box its lightbox glyph is
+          drawn at, in the root's own coordinates. */
+      get hovered() {
+        return self.hoveredIndex
+      },
+      get magnifier() {
+        const lc = self.live.get(self.hoveredIndex) ?? self.live.get(0)
+        if (!lc || !self.layout) return null
+        const box = lc.handle.magBox()
+        if (!box) return null
+        const cell = cellRect(self.layout, lc.index)
+        return {
+          index: lc.index,
+          x: +(cell.x + box.x).toFixed(2),
+          y: +(cell.y + box.y).toFixed(2),
+          w: box.w,
+          h: box.h,
+          alpha: box.alpha,
+        }
+      },
     }
   }
 
@@ -860,6 +1171,7 @@ export class GridController {
     }
     if (this.raf) window.cancelAnimationFrame(this.raf)
     this.preview.destroy()
+    this.scrub.destroy()
     window.clearTimeout(this.scrollIdle)
     window.removeEventListener('scroll', this.onScroll)
     window.removeEventListener('resize', this.onResize)
