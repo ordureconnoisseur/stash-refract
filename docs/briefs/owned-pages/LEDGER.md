@@ -518,8 +518,8 @@ These reach more than one surface.
   empty on all three grids. **What is left is the tilt and its glare**, which
   are the row two above and are ruled as not drawn for this release. Raised by
   review-grid, ruled on by review3-grid, overtaken by `polish-final`.
-- **`prefers-reduced-transparency` strips less than lite mode does, and the gap
-  is now four badges smaller.** review4-settings N2 found lite mode leaving
+- **CLOSED. `prefers-reduced-transparency` strips every blur on every page, and
+  it no longer does it one named surface at a time.** review4-settings N2 found lite mode leaving
   `blur(6px)` on the playing card's four performer stat badges, and polish-4
   closed the lite arm; review5-settings N6 found the other arm of the same
   cascade still open, because the `prefers-reduced-transparency` block in
@@ -537,12 +537,49 @@ These reach more than one surface.
   blur was the whole effect. **Six remain**, where lite reaches 0:
   `span.stash-duration-pill`, `div.stash-performer-popup`, two
   `div.refract-pc-tier-label`, `button.adv-favourite-btn` and
-  `button.refract-card-flip-btn`. Whether reduced transparency should match lite
-  wholesale (one universal strip in the block, the way `15_lite.css:24` does it)
-  is a design ruling nobody has made: the contract as written answers named
-  surfaces, not every blur, and a universal strip is a theme-wide change that
-  wants its own measured round rather than a release-gate edit. Raised by
-  `docs/briefs/review5-settings/REVIEW.md` N6.
+  `button.refract-card-flip-btn`. **The ruling came and `polish-ship-2` closed
+  it**: reduced transparency means no `backdrop-filter` anywhere, and the answer
+  is not another arm. The block now sets the whole blur ladder to `none` (all
+  twelve tokens, the two deprecated aliases and the legacy name included), which
+  neutralises 215 declarations, every `!important` one among them, at
+  substitution time where no cascade can argue; plus ONE universal arm at
+  `15_lite.css:24`'s own specificity for the eleven declarations on six surfaces
+  that are written as a literal `blur()` rather than a token, none of which is
+  `!important`. The eight-surface list and polish-ship's badge arm are kept as
+  the record of what this block used to promise and are no longer load-bearing.
+  Measured at 1440 dark under
+  `PROBE_MEDIA="prefers-reduced-transparency:reduce"`, elements whose computed
+  `backdrop-filter` is not `none`: settings section **6 to 0** and that whole
+  route **19 to 0**, `/performers` **13 to 0** with the canvas grid on and
+  **64 to 0** with it off, `/scenes` **57 to 0**, `/performers/257` **64 to 0**,
+  `/scenes/103836` **217 to 0**, `/` **9 to 0**, and the toolbar pill's
+  generated `::before` **1 to 0** on each list route. Plain dark with the feature
+  off is unchanged on all of them, and a full computed-style census of
+  `/performers/257` (696 properties over 1,317 rendered elements, plus both
+  pseudo scopes) moves in exactly thirteen: the twelve tokens and
+  `backdrop-filter`. **Two things the close turned up, both filed below**: lite
+  mode itself does not reach 0 either, and `DESIGN_SYSTEM.md` 3.2 still describes
+  the old per-surface promise. Raised by
+  `docs/briefs/review5-settings/REVIEW.md` N6, ruled on at the release gate,
+  closed by `docs/briefs/polish-ship-2/BUILD_LOG.md`.
+- **Lite mode leaves two blurred elements on a list route, for the same reason
+  reduced transparency used to leave six.** Measured by `polish-ship-2` on
+  `/performers` at 1440 dark with `refract.liteMode` pinned on
+  `Storage.prototype`: `15_lite.css:24` is (0,2,1) and loses to
+  `09_buttons.css:295` (the sort-by button, (0,5,1) `!important`, `blur(14px)`)
+  and to `09_buttons.css:662` (the floating pager capsule, (0,3,1)
+  `!important`, `blur(24px)`). So "lite strips backdrop-filter everywhere" is
+  two rules short of true, and the lite sheet's own comment says not to answer
+  that by growing the universal rule. The cure is the one reduced transparency
+  now uses and it is two lines: set the ladder to `none` under
+  `body.refract-lite` as well, and keep the universal arm for the literal
+  blurs. Not done here because the ruling was about reduced transparency and a
+  second mode changing at the gate is a second thing to re-measure. For the
+  overseer.
+- **`DESIGN_SYSTEM.md` 3.2 still says reduced transparency drops blur "from the
+  named surface classes".** That sentence is now wrong: the feature drops every
+  blur on every page. One sentence, in the foundations lane's file, so
+  `polish-ship-2` did not touch it. For the overseer or the bible-keeper.
 - **`prefers-reduced-transparency` is unanswered in `pages-front/` and
   unchecked in `grid-entities/`.** Measured on the home rows by
   `docs/briefs/review4-front/REVIEW.md` F12: with the feature emulated the page
