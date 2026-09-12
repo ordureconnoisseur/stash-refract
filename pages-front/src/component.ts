@@ -685,21 +685,25 @@ export function rowResolving(reason: string | null): boolean {
 export function rowBlockReason(props: RowProps): string | null {
   if (!page.mounted) return REASON_NOT_MOUNTED
   if (hasUnsupportedCriteria(props)) return 'the filter carries an unsupported criterion'
-  /* WHAT KIND OF ROW THIS IS COMES BEFORE WHETHER IT HAS LOADED. Six of the
-     eight kinds Stash allows have no cards on this canvas, and the url says
-     which kind a row is on its very first render, so such a row answers at
-     once and answers the same way on every load. Read from the children
-     instead, it could not answer until its own query had landed, and while it
-     could not answer it said nothing at all: a Studios row on a nine-row page
-     produced no line in the log, and on an eleven-row page it took a canvas
-     slot with it. */
+  /* WHAT KIND OF ROW THIS IS is read from the url Stash built for it, which is
+     there on the row's very first render and does not change, so a row of a
+     kind this canvas has no cards for answers the same way on every load. Read
+     from the children instead, it could not answer until its own query had
+     landed, and while it could not answer it said nothing at all: a Studios row
+     on a nine-row page produced no line in the log, and on an eleven-row page
+     it took a canvas slot with it. */
   const cls = rowClassOf(props)
-  if (cls !== 'unknown' && !classDrawn(cls)) return rowKindReason(cls)
   if (props.loading) return REASON_LOADING
-  /* Stash renders NO ROW AT ALL for a filter that matched nothing, so the
-     page is one row shorter than the configuration and this line is the only
-     place that says which entry went. */
+  /* BUT WHETHER THE ROW IS THERE AT ALL COMES FIRST. Stash renders NO ROW for
+     a filter that matched nothing, so the page is one row shorter than the
+     configuration and this line is the only place that says which entry went.
+     It wins over the kind, whatever the kind is, because it is the line that
+     describes what is on screen: an empty Studios row called "Stash's
+     carousel, studio rows are not drawn on the canvas" named a carousel Stash
+     had not drawn. Telling absent apart from handed back is 6.22 rule 2, and
+     the branch order was the whole of the contradiction. */
   if (props.count === 0) return REASON_EMPTY
+  if (cls !== 'unknown' && !classDrawn(cls)) return rowKindReason(cls)
   const kind = readRowKind(props)
   /* A row of a kind we do draw whose cards we cannot read: a card shape this
      build does not know, or a query that answered with a count and no rows.
@@ -823,14 +827,31 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
          actually draws has changed. */
       const look = window.setInterval(() => ctrl.refreshConfig(), 250)
 
+      /* THE RELAYOUT RUNS AFTER THE OBSERVER'S CALLBACK, NOT INSIDE IT.
+         `relayout` writes `--refract-front-h` on the observed element, and at
+         Stash's 576px breakpoint that height genuinely changes, because the
+         performer card is 16rem below it and 20rem above. Written from inside
+         the callback, the box the observer is reporting on changes during the
+         delivery, and Chrome raises `ResizeObserver loop completed with
+         undelivered notifications` on the window's error handler: measured,
+         one per resize step on a walk across the breakpoint, none at all on a
+         walk that does not cross it. It is a benign notice and the row still
+         comes out at the right size, but it is an error event this page did
+         not use to raise, and a frame's delay removes it. */
       let ro: ResizeObserver | null = null
+      let roFrame = 0
       if (typeof ResizeObserver !== 'undefined') {
         let lastW = root.clientWidth
         ro = new ResizeObserver(() => {
           const w = root.clientWidth
           if (Math.abs(w - lastW) < 1) return
           lastW = w
-          ctrl.relayout()
+          if (roFrame) return
+          roFrame = window.requestAnimationFrame(() => {
+            roFrame = 0
+            if (gone) return
+            ctrl.relayout()
+          })
         })
         ro.observe(root)
       }
@@ -838,6 +859,7 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
       return () => {
         gone = true
         window.clearInterval(look)
+        if (roFrame) window.cancelAnimationFrame(roFrame)
         ro?.disconnect()
         ctrl.stop()
         ctrlRef.current = null
