@@ -119,11 +119,18 @@ function bodyHas(cls: string): boolean {
   }
 }
 
+/* AN UNSET SWITCH IS ON, which is the theme's own reader since polish-final:
+   `refract.js` answers `localStorage.getItem(key) !== "0"` for all nine owned
+   surfaces, and every other bundle follows it. So a cold load with no key at
+   all draws the canvas grid, and only an explicit "0" stands it down. The
+   catch branch answers TRUE for the same reason: a browser that refuses
+   localStorage has not asked for the DOM grid, it has said nothing, and
+   saying nothing is now the same as saying yes. */
 export function gridEnabled(): boolean {
   try {
-    return localStorage.getItem(ENABLE_KEY) === '1'
+    return localStorage.getItem(ENABLE_KEY) !== '0'
   } catch {
-    return false
+    return true
   }
 }
 
