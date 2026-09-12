@@ -555,3 +555,208 @@ hit test at the card's centre returns nothing on the canvas, where on the DOM it
 returns the back element itself. Neither carries a click handler there, so a
 click on the back's empty ground does nothing on either build; the three media
 stills are the only clickable things on both.
+
+### A turned card stays turned
+
+`.slick-next` and `.slick-prev` on the third row, four clicks each way, then a
+second full cycle, then a click back. The turned set is kept by PERFORMER ID on
+the row, beside the favourite override and for the same reason: a carousel
+virtualises and an infinite one re-uses slots, so a card kept by slot would come
+back face-up or, worse, a different performer would come back turned.
+
+| step | the card |
+|---|---|
+| after the click | **3 back links, its own link hidden, its tab visible, 4 of 8 host children hidden** |
+| four next clicks (the card is virtualised away) | not mounted, 0 back links anywhere, 16 hosts |
+| four prev clicks | **3 back links, link hidden, tab visible, 4 of 8 hidden** |
+| a second full cycle | **the same** |
+| a second click on the band | 0 back links, link visible, nothing hidden, 820 nodes |
+
+16 flip controls, 0 console errors and 0 `console.error` calls through the whole
+sequence.
+
+## 8. A bug the back found: the orphaned hosts. `b0c5ccd`
+
+The persistence run above is what caught it. `virtualise` removed a departing
+card's rects and its favourite button and left the HOST element itself in the
+strip, empty, for the rest of the session. It paints nothing of its own, which
+is why it survived front-adopt, front-inventory and four rounds of review.
+
+Measured on `entity-pages` through the same dev plugin, the same eight arrow
+clicks on the third row:
+
+| | at rest | after four next | after four prev |
+|---|---|---|---|
+| `entity-pages` hosts | 16 | **28** | **40** |
+| `entity-pages` nodes | 904 | 1,038 | **1,165** |
+| this build's hosts | 16 | **16** | **16** |
+| this build's nodes | 820 | 827 | **820** |
+
+It grows without bound and nothing ever puts it back. The back is what made it
+visible rather than merely wasteful: a turned card's three media links are
+children of the HOST rather than of the hit rect, so an orphan kept three real
+anchors with Stash's own hrefs, in the tab order, over a card that had gone. One
+line, `lc.host.remove()`, which is what `clearCards` has always done.
+
+---
+
+## 9. What did not regress, on the final build
+
+### Determinism
+
+**The three-row page** (the user's own rows), three cold loads at 1440x1520:
+three rows, three canvases, canvas rows `[0, 1, 2]`, no fallback row, log lines
+`0, 1, 2` in order, no duplicate, no mismatch between what drew and what said it
+drew, zero overflow, zero errors, in all three.
+
+**The eleven-row page**, five cold loads: 11 rows, 8 canvases, canvas rows 0-7,
+fallback rows 8, 9, 10, log in order, no duplicates, zero overflow, zero errors,
+in all five.
+
+### The row still moves the same way
+
+| gesture | the canvas row |
+|---|---|
+| drag back 360 | **199307, index 24** |
+| drag forward 360 | **199273, index 3** |
+| next arrow | **199273, index 3** |
+| prev arrow | **199307, index 24** |
+
+The same four answers the theme's own carousel gave in part one's table, and
+zero errors in each run.
+
+### The hover preview
+
+| step | reading |
+|---|---|
+| on the card | **active**, scene 199318, attached, drawn, loaded, **not paused** |
+| on the scrubber strip | still active, still drawn, time 2.99 |
+| off the card | **active false, attached false, drawn false** |
+
+### The tag popover, canvas against the theme's DOM row on the final build
+
+| step | the canvas row | the theme's DOM row |
+|---|---|---|
+| pointer on the card, not the pill | **0 chips inline**, name "Tags of Taboolu Taste... , 12." | 12 chips inline, **no accessible name** |
+| pointer on the pill | **12 chips inline**, `:hover` true | 12, `:hover` true |
+| the portal | `--show`, 12 chips | `--show`, 12 chips |
+| the chips | `/tags/166 Amateur`, `/tags/23 Blowjob`, `/tags/28 Cowgirl`, `/tags/17 Doggy Style`, `/tags/33 Facial`, ... | **identical, all 12** |
+| the portal's box | **329.42, 214.73, 280 x 79.5** | 329.47, 215.22, 280 x 79.5 |
+| `focus()` on another badge | **0 chips to 30, portal shown** | **portal not shown** |
+| chips in the document after two opens | **72** | **1,266** |
+
+### The performer popup
+
+| | the canvas row | the theme's DOM row |
+|---|---|---|
+| portal | `--show`, `--card` | identical |
+| content | `<img src="/performer/1148/image">` plus `Polly Yangs` | **identical, byte for byte** |
+| box | 140 x 211.19 | 140 x 211.19 |
+| x, y | 299.39, 74.44 | 299.39, 74.42 |
+
+### The picture at rest is untouched by the back
+
+1440x1520, reduced motion, the three-row fixture, the final build against the
+SAME build with `drawsBack()` refused, shot back to back:
+
+**0 changed pixels of 2,188,800, bounding box empty.** The tab is drawn only on
+hover and the back's texture is baked only on hover, so a row nobody reaches for
+pays nothing at all.
+
+### The cost at rest is unchanged
+
+1440x1520, the three-row fixture, two runs each, `entity-pages`' committed
+`pages-front/dist` through the SAME dev plugin as the "before":
+
+| | document nodes | hosts | recalc x30, median of four | **rAF median** | rAF p90 |
+|---|---|---|---|---|---|
+| `entity-pages` | 904, 904 | 24 | 149.7, 131.3 ms | **2.8, 2.8 ms** | 2.9, 2.9 ms |
+| this build | **820, 820** | 24 | 141.7, 134.4 ms | **2.8, 2.8 ms** | 2.8, 2.9 ms |
+
+**2.8ms median on both**, against the theme's own DOM rows' 83.3ms on the same
+three rows. The node count is 84 LOWER than the build this lane started from,
+with sixteen flip controls added: the lazy tag chips more than pay for them.
+
+### The widths, lite and light
+
+| | 1440 | 968 | 807 | 600 | 390 | lite 1440 |
+|---|---|---|---|---|---|---|
+| canvases | 3 | 3 | 3 | 3 | 3 | 3 |
+| card rects | 24 | 20 | 18 | 15 | 15 | 24 |
+| sub-targets | 21 | 17 | 17 | 11 | 11 | 18 |
+| favourite buttons | 16 | 14 | 12 | 10 | 10 | 16 |
+| nodes | 824 | 767 | 710 | 636 | 636 | 820 |
+| row heights | 282.8, 509.8, 509.8 | the same | the same | 263.19, 490.19, 490.19 | the same | as 1440 |
+| horizontal overflow | 0 | 0 | 0 | 0 | 0 | 0 |
+| errors | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Lite reads its own signature, `tRl-s...`. **Light mode is unchanged**: the page
+refuses the whole surface there, draws 0 canvases and 0 hit rects, and the
+theme's own 225 DOM cards are what a reader sees.
+
+### The switch's list is empty, and the page prints no line
+
+`knownGaps()` returns `[]`, and the caller only prints when the list has
+something in it. The mount log is now:
+
+```
+[refract-fb] registered on FrontPage
+[refract-fb] registered on FilteredRecommendationRow
+[refract-fb] drawing the owned front page
+[refract-fb] owned front page mounted; card signature tR--s-------------|t|rating,age,o,scenes
+[refract-fb] row 0: drawing on the canvas
+[refract-fb] row 1: drawing on the canvas
+[refract-fb] row 2: drawing on the canvas
+```
+
+The `not drawn yet:` line is gone.
+
+---
+
+## Closing checks
+
+- **No writes escaped.** Every run carried the guard. The only operations
+  swallowed anywhere in this lane were stash-tv's own `ConfigurePlugin` and
+  refract.js's own settings sync; no run touched a mutation path on purpose,
+  because everything this lane draws is a read. `window.__seedBlockedWrites` is
+  empty in every run, so no code path in the bundle asked to write its own key
+  either.
+- **The server UI config is clean.** After the last run
+  `{ configuration { ui } }` holds no `fbFront`, no `own*Page` and no `webgl*`
+  at the top level or under `refract`, and the user's own values are intact.
+- `node --check refract.js` and `bash tools/lint/run.sh refract.js` exit 0
+  before every commit; `tsc --noEmit` clean in `pages-front`; the Vite build
+  clean; `dist` committed with its source; the structural leak check reads zero
+  declarations before the IIFE on every build after `ad9ce5e`.
+- **`pages-front/dist/refract-front.css` is byte-identical to the theme's.**
+  This lane added no CSS rule at all, including for the flip control, whose
+  paint is taken off inline with `important` the way every other target on this
+  row does it.
+- **The dev plugin has been removed** and `mutation { reloadPlugins }` run so
+  the server forgets it. The theme's deploy directory reads the same
+  fingerprint, `9adb44f2c2e2`, as it did on this lane's first run.
+
+## What is left, and what needs the overseer
+
+1. **`FLIP_PHASE`, `FLIP_TAIL` and the two solved CSS easings are copied out of
+   `grid/src/renderer.ts`**, which exports the first two and not the easings.
+   Two lanes now hold the same twenty lines. Their honest home is
+   `grid/src/back.ts`, which both callers already import; that is one line of
+   `export` in a file this lane may not edit.
+2. **Neither surface rebuilds when the BACK's own configuration changes.**
+   `backSignature` exists in `back.ts` and nothing consumes it: the grid's
+   `configSignature` does not carry it and neither does this bundle's, so
+   flipping `refract.pcHideBack` or the card-back style in the customiser leaves
+   both canvases as they were until something else invalidates them. It is the
+   same gap on both surfaces and the fix belongs in the shared signature rather
+   than in one caller.
+3. **The scene card host is still this bundle's and the scene grid's is
+   `grid-scenes`'**, which front-adopt recorded and this lane did not change.
+4. **`captionRowH` and `badgeRow` are still copied out of `grid/src/grid.ts`**,
+   which does not export them.
+5. **The theme's own DOM card still has no keyboard path to either popover**,
+   and the canvas row has one. Unchanged from front-adopt; one change to
+   refract.js's delegated handlers would close it for every card in the theme.
+6. **The canvas is 1.41px taller than `cardHeightFor` on this surface only**,
+   deliberately, and `cardHeightFor` is untouched. If a future lane reads the
+   two numbers side by side and calls it a bug, section 6 is the answer.
