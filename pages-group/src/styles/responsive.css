@@ -200,14 +200,28 @@
        247.8 by 44. This is the one control on this band that WRITES a
        value, so a missed tap has a consequence.
 
-       HEIGHT ONLY, which is the studio lane's own ruling and its reason:
-       five adjacent stars cannot each be 44 wide without either
-       overlapping, so a tap sets the wrong score, or making the control
-       220px on a 390px screen. The glyph does not change; the button
-       pads around it. */
+       BOTH AXES, which corrects the HEIGHT ONLY ruling this block used
+       to carry. That ruling said five adjacent stars cannot each be 44
+       wide without either overlapping, so a tap sets the wrong score, or
+       making the control 220px on a 390px screen. Neither half holds.
+       Adjacent flex items with a 1px gap do not overlap at any width,
+       measured: zero rect overlaps and five separate hit bands on both
+       pages, before and after. And 220px is the width the page this one
+       replaces has always drawn: with the switch off the theme's control
+       measures 247.8 by 44 at 390, starting at x 71.1 and ending at
+       318.9, from `08_misc_mid.css`'s `.detail-header:has(.group-head)
+       .btn`, which sets `min-height` AND `min-width` to 44. The owned
+       band's content box at 390 is 301, so five 44px stars and their
+       four 1px gaps come to 224, and the whole control, the score
+       read-out beside them included, to 279.4 with 21.6 to spare. The
+       glyph does not
+       change; the button pads around it, which is what the block four
+       rules up already does for the action row, the flip and the name
+       icons. */
     #group-page .refract-gr-head .quality-group .rating-stars button,
     #group-page .refract-gr-head .quality-group .rating-stars .btn {
         min-height: 44px;
+        min-width: 44px;
     }
 
     /* The reveal is a control by 6.7's own test: it changes what is on

@@ -1003,13 +1003,27 @@
        band at the narrow steps only. The star itself does not change:
        the glyph is a 17.5 by 14 svg and the button pads around it.
 
-       The WIDTH stays 17.5. Five adjacent stars cannot each be 44 wide
-       without either overlapping (and then a tap sets the wrong score,
-       which is a data-loss shape, not a usability one) or making the
-       control 220px on a 390px screen. Height is the axis that can be
-       fixed without changing what the control is. */
+       THE WIDTH TAKES THE SAME FLOOR, which corrects this block's own
+       earlier ruling. That ruling said five adjacent stars cannot each be
+       44 wide without either overlapping, and then a tap sets the wrong
+       score, or making the control 220px on a 390px screen. Neither half
+       holds. Adjacent flex items with a 1px gap do not overlap at any
+       width: measured at 390 and 600, zero rect overlaps and five
+       separate hit bands, before and after. And 220px is the width the
+       page this one replaces has always drawn: with the switch off the
+       theme's star row measures 249.5 by 44 at 390, five 44px buttons
+       with 1px between them, from `08_misc_mid.css`. The owned band's
+       content box at 390 is 299, so five 44px stars and their four 1px
+       gaps come to 224 and the whole row to 249.5, which is the theme's
+       own figure to the decimal, with 49.5 to spare. The glyph does not
+       change; the
+       button pads around it, which is what the first rule in this block
+       already does for the action row and the name icons. The group page
+       carried the same exemption from here and loses it in the same
+       commit. */
     .refract-sr-quality .rating-stars .btn {
         min-height: 44px;
+        min-width: 44px;
     }
 }
 
