@@ -20,8 +20,16 @@ based on `entity-pages` at 5ee653c. Bundle: `pages-front/` only. Nothing under
   database. Read only: every run carried the write guard (`pre-guard.js`), and
   the only operations any run swallowed were stash-tv's own `ConfigurePlugin`
   and refract.js's own settings sync.
-- The theme's deploy directory was never written to. Every run printed the same
-  deploy fingerprint, `9adb44f2c2e2`.
+- **The theme's deploy directory was never written to by this lane, and it
+  MOVED UNDER IT.** The overseer deployed `entity-pages` at f40134e at 09:40,
+  between part one and part two, and the fingerprint every run prints says so:
+  `9adb44f2c2e2` on every run in part one and `17f0074e7687` on every run in
+  part two. That matters because the harness measures what is deployed rather
+  than what is in the tree, and the theme's own page is the other half of every
+  comparison here. **Every before-and-after pair in this log was taken within
+  ONE deploy**, back to back through the same dev plugin: part one's
+  determinism and gesture runs at 09:27 to 09:39, its node-count and cost pairs
+  at 09:47 to 09:55, and all of part two from 10:17 on.
 - **One dev plugin**, `C:\Users\ethork\.stash\plugins\refract-zzz-fback-dev\`,
   carrying only this lane's `pages-front` bundle. The theme ships this bundle
   from 1.25.0, so two copies of the component are on the page; the id sorts
@@ -733,8 +741,10 @@ The `not drawn yet:` line is gone.
   paint is taken off inline with `important` the way every other target on this
   row does it.
 - **The dev plugin has been removed** and `mutation { reloadPlugins }` run so
-  the server forgets it. The theme's deploy directory reads the same
-  fingerprint, `9adb44f2c2e2`, as it did on this lane's first run.
+  the server forgets it. The theme's deploy directory reads `17f0074e7687`,
+  which is the overseer's own f40134e deploy of 09:40 and not this lane's doing:
+  nothing in the theme's plugin directory was written to at any point, and
+  `refract.js`'s own modification time is that deploy's.
 
 ## What is left, and what needs the overseer
 
