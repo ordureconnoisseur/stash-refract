@@ -280,6 +280,33 @@ rows under Inherited, and the shared modules below.
 
 These reach more than one surface.
 
+- **The card's stat strip rounds a star rating to two decimals where Stash's
+  own star row rounds to one, so one datum reads two ways in one viewport.**
+  `refract.js:12693` computes `Math.round((ratingNum / 2) * 100) / 100` for the
+  grid card's `.stash-perf-rating`, which prints `4.75` for `rating100` 95;
+  Stash's `RatingSystem` prints `4.8` and its button's `title` says `4.8`. The
+  page card the 1.24 performer page draws takes a different path
+  (`refract.js:1196` drops the strip's `data-sig` so the cached record rebuilds)
+  and prints `4.8`, so the two renderings agree there. The owned performer page
+  is where they stop agreeing, because it renders Stash's own `PerformerCard`
+  with the theme's grid strip on it and Stash's star row about 1,100px to the
+  right of it: measured on 257 at 1600 dark, `RATING 4.75` on the card and
+  `4.8` beside the stars. Two more sites share the two-decimal expression and
+  would move with it: `refract.js:9686` (`refractFlipRating`, the card back,
+  which exists specifically so the back and the front agree) and
+  `refract.js:12372`. This is the theme's library-wide card code rather than
+  anything `pages/` wrote, so it is a `refract.js` change in one place or a
+  decision that the grid strip's second decimal is deliberate and Stash's row
+  is the one that is lossy. **Needs the refract.js owner**: the performer-inventory
+  lane does not touch that file. Raised by
+  `docs/briefs/review5-performer/REVIEW.md` N4. Rule P3 and 6.20.
+  Recorded beside it, because it runs the other way and is already right: the
+  owned page's age read-out is correct where the theme's is not. 257 died in
+  2017, the owned card reads `AGE 23` and the read-out says
+  `AGE AT DEATH 23 (1994-08-23)` with `DIED 2017-12-05`, while the 1.24 page
+  reads `AGE 32`, which is an age computed to today from the birthdate of
+  someone who is dead.
+
 - **Canvas shadows are DEVICE pixels, not user units.** Chrome does not apply
   the transform to `shadowBlur` or the shadow offsets, so every shadow baked on
   a 2x context is half the size it asks for. Closed in `grid-entities/plate.ts`,
