@@ -262,6 +262,14 @@ export class ScrubLayer {
   tick(now: number): boolean {
     const live = this.live
     if (!live) return false
+    /* A card destroyed under a live scrub refuses the layer and the band, so
+       without this `attach` would allocate and destroy a container every
+       frame for as long as the pointer stayed put. The controller clears the
+       scrub on unmount, so this is the floor rather than the path. */
+    if (live.handle.isDead()) {
+      this.clear()
+      return false
+    }
     this.attach(live)
     const band = this.band
     if (!band || band.destroyed) return false

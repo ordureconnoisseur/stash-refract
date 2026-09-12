@@ -679,6 +679,20 @@ export class GridController {
       strip.style.top = cell.y + m.headerTop + box.headerH - SCRUB_H + 'px'
       strip.style.width = box.headerW + 'px'
       strip.style.height = SCRUB_H + 'px'
+      /* THE DIVISOR IS THE TRANSFORMED WIDTH AND THE NUMERATOR IS NOT, AND
+         THAT IS DELIBERATE. `offsetX` is the pointer's position in the
+         element's own UNTRANSFORMED coordinates, while
+         `getBoundingClientRect().width` is the width after the hover scale,
+         so the fraction is compressed by 4% while a card is hovered. That is
+         exactly what Stash's `HoverScrubber.getActiveIndex` does
+         (`e.currentTarget.getBoundingClientRect()` over
+         `e.nativeEvent.offsetX`), and reproducing it is what makes the two
+         builds name the same frame: worked through at x 555 on card 1, the
+         drawn strip spans 307.10 to 566.47, the pointer is 0.9558 along it,
+         `offsetX` is 238.4, and 238.4 / 259.37 * 60 rounds to 55, which is
+         what both builds reported. Dividing by the untransformed 249.39
+         would give 57 and would be the one number in the walk that did not
+         match the theme. P4: the canvas draws what the theme draws. */
       const frameAt = (e: PointerEvent | MouseEvent): number => {
         const w = strip.getBoundingClientRect().width || box.headerW
         return scrubIndexAt(e.offsetX, w, sc.count)

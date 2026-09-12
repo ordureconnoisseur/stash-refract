@@ -670,3 +670,236 @@ own target.
 
 The ledger row the review wrote for this (`4.51px of lean outside the hit
 rect`) can be closed rather than carried.
+## N6. The one cold load in seventeen that captured the grid empty
+
+**Ruled**: run thirty cold loads of `/studios?perPage=250` with the console
+capture and report every load's canvas count and any error; if it
+reproduces, find it.
+
+Thirty cold loads, then twelve more, each a fresh Chrome profile, no seed,
+1440 dark, with `pre-errs.js` and `pre-logs.js` capturing the console and a
+screenshot per load. Forty-two loads in total.
+
+### Every load's figures
+
+**Twenty-nine of the first thirty reported, and every one of them is
+identical to two decimal places:**
+
+| | every reporting load |
+|---|---|
+| `.refract-eg-canvas` nodes | **1** |
+| `.refract-eg-hit` | **25** |
+| `.refract-eg-count` | **36** |
+| live cards | **25** |
+| thumbnails drawn | **25** |
+| plate textures | **25** |
+| glass textures | **1** |
+| `totalH` | 14783.476 |
+| grid area (`0, 130, 1440 x 870`) mean, sd | **37.16, 33.61** |
+| whole frame mean, sd | **36.32, 32.07** |
+| uncaught errors | **0** |
+| console lines matching error / fail / exception / context | **0** |
+| `refract.webglEntityGrids` | **null** |
+| patch registrations dropped, kept | **5, 5** |
+| WebGL context available | **true** |
+
+The twelve extra loads, which also recorded the body class, the stylesheet
+count and whether `PluginApi` had arrived, are identical again: themed true,
+1 canvas, 25 hits, **0 DOM cards**, 25 live, 25 thumbs, 18 stylesheets with 1
+from `/plugin/refract`, `PluginApi` present, grid mean 37.16 and sd 33.61,
+zero errors, twelve times over.
+
+**So the review's empty grid did not reproduce in forty-two cold loads**, and
+the spread of the grid area's mean across them is zero, not merely small.
+
+### The one load that did not report, and what it was
+
+Run 22 of the first thirty produced no numbers and no screenshot. The probe
+refused:
+
+    FAIL body.stash-liquid-glass never appeared at
+    http://127.0.0.1:9998/studios?perPage=250.
+
+That is the harness's own guard for a page where the app shell is up but the
+Refract plugin has not run, and it fails hard rather than reporting numbers
+that describe an unthemed Stash. It is **upstream of this bundle**: no body
+class means `refract.js` had not executed after the probe's 30-second wait,
+which is a different failure from a blank canvas over a populated hit layer.
+
+**It is not the plugin transport.** Tested directly rather than assumed:
+`/plugin/refract/javascript` returned **200 with byte-identical 3,641,102
+bytes sixty times out of sixty**, and `/plugin/refract/css` 200 thirty times
+out of thirty.
+
+**What it does contribute to the review's finding** is a measured precedent
+for the mechanism the review could not choose between. The review wrote: "I
+cannot say whether the hit layer was populated behind a blank canvas or the
+capture raced the first frame." A load where this machine took longer than
+thirty seconds to get `refract.js` running is exactly the condition under
+which a capture can race a first frame, and it happened once in forty-two
+here. The probe's own settle is five seconds after readiness, so a run that
+slow would normally still be caught by the readiness wait; the review's run
+carried a screenshot and no hit count, so it got past readiness and the
+capture was early.
+
+**No change was made for this.** There is nothing in the bundle to fix from
+this evidence: forty-one loads that reported were identical, the one that did
+not never reached the grid, and the transport is clean. The honest state is
+recorded rather than a guess acted on.
+## The five parity proofs, re-run on the finished build
+
+The brief required that the tilt, popover, fade, preview and resting-row
+parity proofs still pass. Each was re-run rather than assumed, on the
+committed build, and each is quoted against the DOM control in the same
+conditions.
+
+### Resting-row parity
+
+Whole-frame mean absolute difference over row 1 (`0, 120, 1440 x 340`),
+canvas against DOM, 1440, no seed. The review's own figures are beside them.
+
+| route | dark | review | light | review |
+|---|---|---|---|---|
+| `/studios?perPage=250` | **1.38** | 1.379 | **1.36** | 1.356 |
+| `/tags?perPage=250` | **2.64** | 2.640 | **2.25** | 2.254 |
+| `/groups` | **0.04** | (not given) | **0.00** | (not given) |
+| `/galleries` | **2.71** | 2.707 | **3.12** | 3.115 |
+| `/images` | **4.69** | 4.693 | **4.24** | 4.243 |
+
+Unchanged to two decimal places on all four the review measured. `/images`
+here is the unfiltered list, whose titles are all two lines, which is why N2
+does not move it.
+
+**On the route N2 was about, it moves a long way.** `/images` filtered to tag
+2675, the review's own chin box `17, 340, 274 x 95`:
+
+| | mean absolute difference |
+|---|---|
+| the review's measurement, before | **13.12** |
+| after | **3.80** |
+
+against a whole-row figure of 4.69, so the chin is now no worse than the rest
+of the card. The whole of row 1 on that route reads 2.46 and the chin band
+alone 6.44.
+
+### Tilt
+
+`/studios?perPage=250` at 1440 dark, a real pointer at (25, 150):
+
+| | drawn card |
+|---|---|
+| the DOM card | 7.02, 133.10, 288.11 x 301.16, `matrix3d(1.03495, -0.0101159, -0.101888, 0.000127361, 0, 1.03491, -0.102751, 0.000128438, 0.102389, 0.102251, 1.02988, -0.00128735, 0, 0, 0, 1)`, 250 `.stash-tilt-glare` nodes |
+| the canvas | **7.03, 133.11, 288.09 x 301.16**, rotateX -5.60 rotateY 5.58 |
+
+0.02px on every edge, which is where the earlier rounds left it. What is new
+is that the hit rect now agrees too; see N5.
+
+### Popover
+
+Real pointer onto the chip's own centre, which is the same point on both
+builds because the chips agree to 0.3px. Both builds' popovers compute class
+`fade hover-popover-content show popover bs-popover-bottom`, background
+`rgba(20, 20, 24, 0.97)`, radius 12px, z-index 1060, portalled to `BODY`.
+
+| card | chip | route | canvas box | DOM box | items and hrefs |
+|---|---|---|---|---|---|
+| studio | tags | `/studios?perPage=250` + `pre-relfx.js` | **87, 414, 134 x 203.73** | 87, 415, 134 x 203.73 | 3, identical character for character (`/studios?c=(...tags INCLUDES_ALL...)&sortby=name` x3) |
+| image | tags | `/images` filtered to tag 2675 | **72, 418, 134 x 58.80** | 72, 419, 134 x 58.80 | 1, identical (`/images?c=(...2675 Redgifs...)&sortby=path`) |
+| group | containing groups | `/groups` + `pre-relfx.js` | opens `fart (part one)` with `/groups/1` and `/groups?c=(...containing_groups...)&sortby=name` | the same list | 1 plus its image link |
+
+The image row is now 1px apart where the review measured 16px (435 against
+419): that 16 was N2's chin carrying the chip, and the popover opens the same
+distance under its own chip on both builds.
+
+### Fade
+
+The studio overlay's hover fade, measured in pixels because the canvas's is
+drawn. `/images` filtered to studio 2358 (Instagram) at 1440 dark under
+**lite**, where nothing scales or tilts, so the only thing that changes in
+the box is the overlay itself. Card 1's overlay box on the DOM is
+502.13, 151.94, 61.48 x 20.13; the region measured is `500, 150, 66 x 24`.
+
+| build | overlay's ink at rest | hovered | mean absolute difference |
+|---|---|---|---|
+| DOM | bbox 502, 150, 64 x 20, **463** lit pixels, computed `opacity: 0.75` | bbox 561, 150, 5 x 6, **16** lit, computed `opacity: 0` | **41.06** |
+| canvas | bbox 503, 150, 63 x 20, **435** lit | bbox 560, 150, 6 x 6, **18** lit | **40.85** |
+
+And the control, card 2's overlay, which is hovered on neither build:
+**0.00** mean difference on both, max 0.
+
+So the overlay still goes on hover and comes back, on both builds, to within
+0.2 grey levels of each other. This one mattered: `tickOverlay` is the
+function the magnifier's own ramp was threaded into, and a ramp that never
+settled would have shown up here.
+
+### Preview
+
+`/images` filtered to studio 2358 with `pre-fx.js`, the entitygrids-inventory
+lane's read-path fixture (40 logos and 4 clips rewritten, reported by the
+fixture itself), a real pointer on card 0:
+
+    active true, index 0, src /scene/99308/preview, failed false, error null,
+    ready 4, paused false, vw 640, drawn true, loaded true, attached true,
+    frameLum 140.06 against coverLum 93.24, held 0, inDocument 0
+
+A real frame is decoded, measured brighter than the cover-derived floor, and
+attached to the card under the pointer, and the element is still not in the
+document. `<video>` nodes in the document: **0** on the canvas build against
+the 4 Stash's own cards would mount.
+## The element inventory, after
+
+Against Stash's stock card and the theme's 1.24 card, per type. The two rows
+this lane changed are marked.
+
+| element | studio | tag | group | gallery | image |
+|---|---|---|---|---|---|
+| picture | drawn | drawn | drawn | drawn | drawn |
+| title | drawn | drawn | drawn | drawn | drawn |
+| detail rows | drawn | drawn | drawn | drawn | drawn |
+| count row, links and labels | hit layer | hit layer | hit layer | hit layer | hit layer |
+| count row, hover lists | Stash's own popovers | none on this card | Stash's own popovers | Stash's own popovers | Stash's own popovers |
+| rating banner | drawn, fades | no rating | drawn, fades | drawn, fades | drawn, fades |
+| favourite | drawn, Stash's mutation | drawn, Stash's mutation | no field | no field | no field |
+| selection checkbox | hit layer, 44px | same | same | same | same |
+| studio overlay | n/a | n/a | n/a | drawn, both forms | drawn, both forms |
+| animated preview | n/a | n/a | n/a | n/a | drawn on hover |
+| 3D tilt and glare | drawn | drawn | drawn | drawn | drawn, no glare (nor has the DOM's) |
+| **lightbox control** | n/a | n/a | n/a | n/a | **NEW: drawn glyph plus a target over the picture** |
+| **cover scrubber** | n/a | n/a | n/a | **NEW: drawn band, marker and frame plus a 20px strip** | n/a |
+
+Nothing is behind a switch of its own: both new controls exist exactly where
+Stash's own do and go where Stash's own go (a selection running for the
+lightbox control, a gallery with no images for the scrubber).
+
+## The switch copy
+
+Review round 5's N1 had a second half: if the image card's lightbox were not
+going to be drawn, the switch's "Same cards, same toolbar, same filters"
+would be the only place a user could learn what they had lost, and it says
+nothing. It is drawn, so the sentence is true and `refract.js` needs no
+change. (That file is not this lane's in any case.)
+
+## What the overseer may want to know
+
+- **The group card's related-group chip is still ONE chip for Stash's two
+  counts.** N4 fixed the label; the width did not change, so on a group with
+  a container the canvas's centred count row sits 28.89px to the right of the
+  DOM's. Closing that means drawing the two counts separately, which is a
+  structural change to a card rather than a label fix, and no ruling asked
+  for it. The number is in the N3 section.
+- **The image card's `.preview-button` is drawn 240px below its own card on
+  the DOM**, over the row beneath, because the wrapper carries no `top` and
+  its static position is after the picture. That is a CSS lane's row and the
+  review said so; the canvas draws the glyph where a correctly resolved
+  `height: 100%` box puts it, so the two builds disagree by exactly that
+  240px until the CSS is fixed.
+- **`spec.ts`'s `easeInOut` is CSS `ease`, not `ease-in-out`.** Checked
+  rather than assumed before writing it down: the name appears in no other
+  bundle (`grid/src` and `grid-scenes/src` have no such function, and
+  `pages-front/src/preview.ts` has its own local smoothstep which it
+  correctly documents as an approximation of `ease-in-out` for its own
+  scrubber), so this was a naming trap in one file and nowhere else. Both
+  curves now sit side by side off one bezier solver, each named for the CSS
+  keyword it is, and every existing caller stayed on `easeInOut` because
+  every one of them reproduces a transition with no timing function named,
+  which really is `ease`.
