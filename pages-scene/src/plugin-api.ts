@@ -70,6 +70,21 @@ export function haveComponents(names: readonly string[]): boolean {
     return true;
 }
 
+/* Stash's own strings, so a label this panel shows reads exactly as
+   Stash's does, in the user's own language. Absent on a Stash that does
+   not publish react-intl, and the caller carries the English. Same helper,
+   same shape, as `pages/src/plugin-api.ts`. */
+export function formattedMessage():
+    | React.ComponentType<{ id: string }>
+    | undefined {
+    const api = pluginApi();
+    const intl = api && api.libraries && (api.libraries.Intl as Record<string, unknown>);
+    const fm = intl && intl.FormattedMessage;
+    return typeof fm === "function"
+        ? (fm as React.ComponentType<{ id: string }>)
+        : undefined;
+}
+
 export type Mousetrap = NonNullable<NonNullable<StashPluginApi["libraries"]>["Mousetrap"]>;
 
 export function mousetrap(): Mousetrap | undefined {

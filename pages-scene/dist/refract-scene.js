@@ -46,6 +46,12 @@
     }
     return true;
   }
+  function formattedMessage() {
+    const api = pluginApi();
+    const intl = api && api.libraries && api.libraries.Intl;
+    const fm = intl && intl.FormattedMessage;
+    return typeof fm === "function" ? fm : void 0;
+  }
   function mousetrap() {
     const api = pluginApi();
     return api && api.libraries && api.libraries.Mousetrap || void 0;
@@ -1339,13 +1345,17 @@
     if (!shown) return null;
     const rows = [];
     if (scene.created_at) {
-      rows.push(/* @__PURE__ */ R.createElement(Fact, { key: "created", label: "Added", value: formatDateTime(scene.created_at) }));
+      rows.push(
+        /* @__PURE__ */ R.createElement(Fact, { key: "created", label: /* @__PURE__ */ R.createElement(Label, { id: "created_at" }), value: formatDateTime(scene.created_at) })
+      );
     }
     if (scene.updated_at) {
-      rows.push(/* @__PURE__ */ R.createElement(Fact, { key: "updated", label: "Updated", value: formatDateTime(scene.updated_at) }));
+      rows.push(
+        /* @__PURE__ */ R.createElement(Fact, { key: "updated", label: /* @__PURE__ */ R.createElement(Label, { id: "updated_at" }), value: formatDateTime(scene.updated_at) })
+      );
     }
     if (scene.code) {
-      rows.push(/* @__PURE__ */ R.createElement(Fact, { key: "code", label: "Code", value: scene.code }));
+      rows.push(/* @__PURE__ */ R.createElement(Fact, { key: "code", label: /* @__PURE__ */ R.createElement(Label, { id: "scene_code" }), value: scene.code }));
     }
     if (scene.director) {
       rows.push(
@@ -1353,7 +1363,7 @@
           Fact,
           {
             key: "director",
-            label: "Director",
+            label: /* @__PURE__ */ R.createElement(Label, { id: "director" }),
             value: directorUrl ? /* @__PURE__ */ R.createElement(AppLink, { to: directorUrl }, scene.director) : scene.director
           }
         )
@@ -1361,6 +1371,17 @@
     }
     if (!rows.length) return null;
     return /* @__PURE__ */ R.createElement("dl", { className: "refract-sp-record" }, rows);
+  };
+  const LABEL_FALLBACK = {
+    created_at: "Created At",
+    updated_at: "Updated At",
+    scene_code: "Studio Code",
+    director: "Director"
+  };
+  const Label = ({ id }) => {
+    const FormattedMessage = formattedMessage();
+    if (!FormattedMessage) return /* @__PURE__ */ R.createElement(R.Fragment, null, LABEL_FALLBACK[id] || id);
+    return /* @__PURE__ */ R.createElement(FormattedMessage, { id });
   };
   const Fact = ({ label, value }) => /* @__PURE__ */ R.createElement("div", { className: "refract-sp-fact" }, /* @__PURE__ */ R.createElement("dt", null, label), /* @__PURE__ */ R.createElement("dd", null, value));
   function directorLink(director) {
