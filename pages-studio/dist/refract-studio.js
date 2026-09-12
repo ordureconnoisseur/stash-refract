@@ -141,6 +141,17 @@
   };
   const TRIES = 30;
   const EVERY = 50;
+  const FOCUSABLE = 'a[href],area[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),iframe,object,embed,[tabindex]:not([tabindex="-1"]),[contenteditable="true"]';
+  function topModal() {
+    const modals = document.querySelectorAll(".modal.show");
+    return modals[modals.length - 1] || null;
+  }
+  function focusables(modal) {
+    const all = Array.prototype.slice.call(
+      modal.querySelectorAll(FOCUSABLE)
+    );
+    return all.filter((el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length));
+  }
   function useCancelFocus(open) {
     useEffect(() => {
       if (!open) return void 0;
@@ -152,8 +163,7 @@
           return;
         }
         try {
-          const modals = document.querySelectorAll(".modal.show");
-          const modal = modals[modals.length - 1];
+          const modal = topModal();
           if (!modal) return;
           const buttons = modal.querySelectorAll(".modal-footer button");
           const cancel = buttons[buttons.length - 1];
@@ -164,7 +174,48 @@
           window.clearInterval(t);
         }
       }, EVERY);
-      return () => window.clearInterval(t);
+      const onKeyDown = (e) => {
+        if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+        let modal = null;
+        let stops = [];
+        try {
+          modal = topModal();
+          if (!modal) return;
+          stops = focusables(modal);
+        } catch {
+          return;
+        }
+        if (!stops.length) return;
+        const active = document.activeElement;
+        const inside = !!(active && modal.contains(active));
+        const at = active ? stops.indexOf(active) : -1;
+        if (!inside) {
+          e.preventDefault();
+          modal.focus();
+          return;
+        }
+        if (active === modal) {
+          if (e.shiftKey) {
+            e.preventDefault();
+            stops[stops.length - 1].focus();
+          }
+          return;
+        }
+        if (!e.shiftKey && at === stops.length - 1) {
+          e.preventDefault();
+          modal.focus();
+          return;
+        }
+        if (e.shiftKey && at === 0) {
+          e.preventDefault();
+          modal.focus();
+        }
+      };
+      document.addEventListener("keydown", onKeyDown, true);
+      return () => {
+        window.clearInterval(t);
+        document.removeEventListener("keydown", onKeyDown, true);
+      };
     }, [open]);
   }
   function stashService() {
@@ -729,11 +780,10 @@
         className: "refract-sr-sid-pill",
         href: endpointBase(s.endpoint) + "/studios/" + s.stash_id,
         target: "_blank",
-        rel: "noopener noreferrer",
-        title: s.stash_id
+        rel: "noopener noreferrer"
       },
       endpointHost(s.endpoint)
-    ))));
+    ), /* @__PURE__ */ R.createElement("span", { className: "refract-sr-sid-value" }, s.stash_id))));
   }
   function buildTiles(studio, wide) {
     const t = [];

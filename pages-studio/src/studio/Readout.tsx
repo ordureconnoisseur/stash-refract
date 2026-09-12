@@ -32,6 +32,22 @@ interface Tile {
     wide?: boolean;
 }
 
+/*
+   THE VALUE IS PRINTED, and that is round 5's first finding. The pill
+   shortened `https://stashdb.org/graphql` to `stashdb.org`, which is the
+   right call, and then put the identifier itself in the anchor's `title`
+   and nowhere else. A Stash ID is a string people copy into a scraper, a
+   bug report or a sibling instance's search box; a native tooltip cannot
+   be selected, is unstyled, and arrives after the platform's delay, and
+   the theme's own studio page prints the value as text. P6: moving a
+   value behind a disclosure is legitimate, losing the ability to read it
+   is not. The `title` goes with it, because a tooltip that repeats
+   visible text is noise.
+
+   The owned tag page took this exact shape at taggroup-fixes-3 R4, down
+   to the class names, so the two pills stay one component in two
+   bundles rather than two designs.
+*/
 function stashIdList(ids: StashId[]): React.ReactNode {
     return (
         <ul className="refract-sr-sid-list">
@@ -42,10 +58,10 @@ function stashIdList(ids: StashId[]): React.ReactNode {
                         href={endpointBase(s.endpoint) + "/studios/" + s.stash_id}
                         target="_blank"
                         rel="noopener noreferrer"
-                        title={s.stash_id}
                     >
                         {endpointHost(s.endpoint)}
                     </a>
+                    <span className="refract-sr-sid-value">{s.stash_id}</span>
                 </li>
             ))}
         </ul>

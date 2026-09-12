@@ -200,14 +200,28 @@
        247.8 by 44. This is the one control on this band that WRITES a
        value, so a missed tap has a consequence.
 
-       HEIGHT ONLY, which is the studio lane's own ruling and its reason:
-       five adjacent stars cannot each be 44 wide without either
-       overlapping, so a tap sets the wrong score, or making the control
-       220px on a 390px screen. The glyph does not change; the button
-       pads around it. */
+       BOTH AXES, which corrects the HEIGHT ONLY ruling this block used
+       to carry. That ruling said five adjacent stars cannot each be 44
+       wide without either overlapping, so a tap sets the wrong score, or
+       making the control 220px on a 390px screen. Neither half holds.
+       Adjacent flex items with a 1px gap do not overlap at any width,
+       measured: zero rect overlaps and five separate hit bands on both
+       pages, before and after. And 220px is the width the page this one
+       replaces has always drawn: with the switch off the theme's control
+       measures 247.8 by 44 at 390, starting at x 71.1 and ending at
+       318.9, from `08_misc_mid.css`'s `.detail-header:has(.group-head)
+       .btn`, which sets `min-height` AND `min-width` to 44. The owned
+       band's content box at 390 is 301, so five 44px stars and their
+       four 1px gaps come to 224, and the whole control, the score
+       read-out beside them included, to 279.4 with 21.6 to spare. The
+       glyph does not
+       change; the button pads around it, which is what the block four
+       rules up already does for the action row, the flip and the name
+       icons. */
     #group-page .refract-gr-head .quality-group .rating-stars button,
     #group-page .refract-gr-head .quality-group .rating-stars .btn {
         min-height: 44px;
+        min-width: 44px;
     }
 
     /* The reveal is a control by 6.7's own test: it changes what is on
@@ -325,8 +339,44 @@
         max-height: none;
     }
 
+    /* The name is the one block of the stack that CANNOT be centred by
+       centring its own row, and round 5's N3 is what that looks like:
+       measured on group 1 at 390, the row is centred and reads 0 off the
+       band's axis, and the name inside it reads -62.9, with its two
+       wrapped lines at -63.9 and -89.2 while the alias, the action row
+       and the standing row all read 0.
+
+       The reason is that the name shares its line with the external-link
+       icons. The name is a shrinking flex item and the icons are
+       `flex: none`, so when the name is longer than the room left beside
+       them the pair fills the row exactly, `justify-content` has no free
+       space to distribute, and the name's box is left-anchored with its
+       text ragged against that left edge. Centring the text alone only
+       moves the two lines on to the name box's own axis, which is still
+       31.4px left of the stack's.
+
+       So the icons come off the name's line when the two no longer fit
+       on it, and only then: `flex-wrap` breaks the line, the name takes
+       the full 301 and centres its text on the band's axis, and the
+       icons sit under it centred on the same axis. A short name and its
+       icons still share one line and still read as one cluster, which is
+       what they are and what the 1.24 page draws. `:empty` is for the
+       groups with no URLs at all, where the span is a childless 0 by 0
+       box that would otherwise wrap to a line of its own and spend a row
+       gap on nothing; hiding it also gives those names the whole row,
+       which is what takes group 6 from two lines to one.
+
+       Hiding it, and taking the 0.6rem margin off it, are both in
+       `cascade.css`: `08_misc_mid.css`'s `body.stash-liquid-glass
+       .name-icons` is `display: inline-flex !important` and this span
+       carries Stash's `name-icons` class on purpose, so a rule pitched
+       below it computes `inline-flex` and the measurement reads as if
+       nothing shipped. That margin is also where 8.4 of the 18.9px gap
+       measured here comes from; the flex `gap` is the other 10.5. */
     .refract-gr-title {
+        flex-wrap: wrap;
         justify-content: center;
+        text-align: center;
     }
 
     .refract-gr-alias {
