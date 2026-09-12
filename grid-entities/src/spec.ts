@@ -407,6 +407,65 @@ export const BTN_ICON = () => rem(1)
 export const BTN_ICON_ML = 5.6
 export const BTN_ICON_MR = 7
 
+/* THE RELATED-GROUP BUTTON'S OWN THREE NUMBERS, on the same Bootstrap button
+   the tag count is, measured off a live group card on /groups with the
+   read-path fixture. Every one of them is identical at 1440 and 390 and in
+   both modes, which is what makes them constants:
+
+     the film mark's box        top + 6.75, 17.5 x 14 (`BTN_FA_TOP`)
+     a count's baseline         top + 19 (`BTN_TEXT_BASE`)
+     an arrow's right margin    3.5 (`ARROW_MR`)
+
+   `BTN_FA_TOP` is NOT the row's own centring: a FontAwesome mark carries
+   `vertical-align: -0.125em` against the button's 21px line box, so its box
+   sits 0.75px ABOVE the chip's middle, and the canvas centred it. 0.75px on
+   three marks in one chip.
+
+   `BTN_TEXT_BASE` is read rather than reasoned: the count's own span starts
+   6px below the chip's top and `measureText` reports
+   `fontBoundingBoxAscent: 13` for 600 14px Albert Sans, so the baseline is
+   at 19 and the span's 17px box is that 13 plus a 4px descent. The rest of
+   the row draws its numbers at `midY + 0.5` with `textBaseline: middle`,
+   which puts the same baseline at 19.5.
+
+   `ARROW_MR` is `.related-group-count .fa-icon { margin-right: 0.25rem }`
+   from Stash's own `Groups/styles.scss`, which also zeroes the margin-left
+   the generic `.btn .fa-icon` rule gives it. */
+export const BTN_FA_TOP = 6.75
+export const BTN_TEXT_BASE = 19
+export const ARROW_MR = () => rem(0.25)
+
+/** One half's own box inside the chip, which is the box Stash's
+    `a.related-group-count` reports: 17 tall at `+6`, the inline box of a
+    600 14px Albert Sans run (a 13px ascent and a 4px descent). The target
+    over a half is exactly this and not the whole 29px chip, because that is
+    the link Stash gives and the rest of the chip is the button, which
+    navigates nowhere on either build. Measured identical at 1440 and 390,
+    dark and light, in all three shapes. */
+export const SEG_TOP = 6
+export const SEG_H = 17
+
+/** And the box Stash's popover actually hangs on, which is NOT that one.
+    `ContainingGroupsCount` wraps its link in `HoverPopover`'s own trigger
+    div, `.containing-group-count`, which `Groups/styles.scss` makes
+    `inline-block`: 21 tall at `+4`, the button's whole line box, against the
+    link's 17 at `+6`. Popper places the list ~7px under its reference's
+    bottom, so anchoring the list on the link opened it 6px high. The two
+    boxes are both reproduced: the link's is the target, the trigger's is the
+    reference. Measured on the live card in the containing and the both
+    shapes. */
+export const SEG_WRAP_TOP = 4
+export const SEG_WRAP_H = 21
+
+/** The arrows' colour, and it is NOT a Refract token: Stash's own
+    `.related-group-count .fa-icon { color: $text-muted }` compiles the
+    literal in, and nothing in `css/` repoints it. Measured
+    `rgb(191, 204, 214)` on the live card in dark AND in light, at 1440 and
+    390, which is what `$text-muted` is. The counts beside them are the
+    card's own caption link and the film mark is the count row's ink, so this
+    one chip carries three inks. */
+export const ARROW_INK = '#bfccd6'
+
 /** How tall one chip is. Only the `btn` form is not the row's own 24. */
 export function chipH(chip: Chip): number {
   return chip.shape === 'btn' ? BTN_H : POPS_H
@@ -604,6 +663,10 @@ export type ChipIcon =
   | 'o'
   | 'like'
   | 'organized'
+  /** FontAwesome's own film mark, and the one glyph in the row that is not
+      the theme's: `refractifyCardPopoverIcons` rewrites the eight it can key
+      on a `*-count` class and the related-group button carries none. */
+  | 'film'
 
 export interface Chip {
   icon: ChipIcon
@@ -666,6 +729,43 @@ export interface Chip {
       and are FROZEN; nothing reads them except to build the same links
       Stash's own card builds from the same array. */
   popover?: ChipPopover
+  /** ONE CHIP THAT IS TWO OF STASH'S LINKS. See `ChipSegment`. Where this is
+      present the chip's own `value` is empty: the numbers are the segments'
+      and the chip owns only the mark in front of them. */
+  segments?: ChipSegment[]
+}
+
+/** One half of Stash's related-group button: its own count, its own arrow,
+    its own filtered list to go to, and on the containing-groups half its own
+    hover list.
+
+    Review round 6's finding 1. `RelatedGroupPopoverButton` is one button
+    holding TWO independent `Link`s, and which of them are present follows
+    the data; the canvas drew one chip for the SUM with no destination at
+    all, so on a group with sub-groups and no containing groups a real click
+    did nothing a user could observe, and on a group with both, neither of
+    Stash's two filtered lists was reachable from the card. The chip is now
+    the button it always was and the halves are the links they always were:
+    same hrefs, same labels, same order, one target each. */
+export interface ChipSegment {
+  /** the number Stash's own `Count` prints for this half */
+  value: string
+  /** `arrowUp` on the containing-groups half and `arrowDown` on the
+      sub-groups half, which is both the mark FontAwesome draws and the order
+      the button draws them in */
+  icon: 'arrowUp' | 'arrowDown'
+  /** Stash's own `makeContainingGroupsUrl` / `makeSubGroupsUrl` through
+      `PluginApi.utils.NavUtils`, so the filter is Stash's and cannot drift.
+      Null only where NavUtils is missing, which costs this half its link and
+      not the card. */
+  href: string | null
+  /** Stash's own label for this half: "1 Containing Group", "2 Sub-Groups",
+      through the same catalogue as every other chip's. */
+  title: string
+  /** `ContainingGroupsCount` is a `HoverPopover` of `GroupTag`s and
+      `SubGroupCount` is a plain tooltip, so only the first half carries a
+      list, on this build as on Stash's. */
+  popover?: ChipPopover
 }
 
 /* Which hover list a chip opens, per card type, read off Stash's own cards
@@ -685,14 +785,14 @@ export interface Chip {
    | image   | performers | `PerformerPopoverButton linkType="image"`       |
    | image   | galleries  | `HoverPopover` + `GalleryLink`                  |
 
-   THE GROUP CARD'S ONE CHIP IS TWO OF STASH'S COUNTS. Its
-   `RelatedGroupPopoverButton` draws one button holding both the containing
-   groups (a `HoverPopover` of `GroupTag`) and the sub-group count (a plain
-   tooltip and a link). The canvas draws one chip for the sum, which is a
-   divergence this lane inherited and did not introduce; the list it opens
-   is the containing-groups one, because that is the only list of the two,
-   and a group with no containing groups opens nothing, exactly as the DOM
-   card does not. */
+   THE GROUP CARD'S ONE CHIP IS TWO OF STASH'S LINKS, and it is now drawn as
+   that. Its `RelatedGroupPopoverButton` is one button holding the containing
+   groups (a `HoverPopover` of `GroupTag` over a link) and the sub-group count
+   (a plain tooltip over a link). The chip carries one `ChipSegment` per half,
+   in the button's own order, each with its own count, arrow, label, href and
+   target; the list still belongs to the containing half alone, because that
+   is the only one of the two Stash gives a list, and a group with no
+   containing groups opens nothing here exactly as it opens nothing there. */
 export type ChipPopover =
   | { kind: 'tags'; linkType: 'studio' | 'group' | 'gallery' | 'image'; items: Subject[] }
   | { kind: 'scenes'; items: Subject[] }
@@ -1137,52 +1237,75 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         { kind: 'tags', linkType: 'group', items: subs(o.tags) },
         'btn',
       )
-      /* THE RELATED-GROUP CHIP, AND ITS LABEL NAMES THE LIST IT OPENS.
+      /* THE RELATED-GROUP CHIP, WHICH IS TWO OF STASH'S LINKS IN ONE BUTTON.
 
-         Stash's `RelatedGroupPopoverButton` is one button holding a film
-         icon and then TWO independent links: `ContainingGroupsCount`, a
+         Stash's `RelatedGroupPopoverButton` is one `button.minimal` holding a
+         film mark and then TWO independent links: `ContainingGroupsCount`, a
          `HoverPopover` of `GroupTag`s over a link to
          `makeContainingGroupsUrl`, and `SubGroupCount`, a plain tooltip over
-         a link to `makeSubGroupsUrl`. The canvas draws ONE chip for the sum,
-         which is a divergence this bundle inherited and entitygrids-hosts
-         records.
+         a link to `makeSubGroupsUrl`. Which of the two are present follows
+         the data, and both, either or neither can be.
 
-         What it must not also do is name the sum after one half of it.
-         Review round 5's N4: with a containing group and no sub-groups the
-         chip read "1 Sub-Group" and the list behind it was the CONTAINING
-         group, `fart (part one)`. `containing_groups` is
-         `[{ group, description }]` and the description is what Stash's own
-         `GroupTag` prints in brackets after the name; the sub-group half
-         carries a tooltip and no list, so a group with sub-groups and no
-         containing groups opens nothing here, exactly as it opens nothing
-         there.
+         Review round 6's finding 1: the canvas drew ONE chip for the SUM
+         with `href: null`, so the two filtered lists Stash reaches from this
+         chip were reachable from nothing on the canvas card. With sub-groups
+         and no containing groups a real click left the route alone and
+         opened no popover, which is a control that does nothing a user can
+         observe. It is the one count Stash makes a link on this card type
+         (the scene count and the tag count are hrefless buttons on the DOM
+         too), so it is also the only place on these five cards where the
+         switch's "Same cards" was a click short of true.
 
-         So the label is built from the halves that are actually there, in
-         the order the button draws them, each through Stash's own catalogue
-         (`containing_group` / `containing_groups` and
-         `sub_group` / `sub_groups` are all four in it). A chip that opens
-         the containing-groups list now says so. */
+         Each half is now its own segment: its own count, its own arrow
+         (`arrowUp` then `arrowDown`, the order the button draws them), its
+         own href off Stash's own NavUtils, its own label through Stash's own
+         catalogue (`containing_group` / `containing_groups` and
+         `sub_group` / `sub_groups` are all four in it), and its own target
+         in the hit layer. `containing_groups` is `[{ group, description }]`
+         and the description is what `GroupTag` prints in brackets after the
+         name, so the list is unchanged; the sub-group half carries a tooltip
+         and no list, here as there.
+
+         Review round 5's N4 is still closed by the same code: a chip that
+         opens the containing-groups list says "1 Containing Group", because
+         the label is per half rather than per sum. */
       const containing = arr(o.containing_groups) as Subject[]
       const subCount = n(o.sub_group_count)
-      const related = subCount + containing.length
-      if (related > 0) {
-        const parts: string[] = []
-        if (containing.length) parts.push(ctx.label('containing_group', containing.length))
-        if (subCount) parts.push(ctx.label('sub_group', subCount))
+      if (containing.length > 0 || subCount > 0) {
+        const segments: ChipSegment[] = []
+        if (containing.length > 0) {
+          segments.push({
+            value: String(containing.length),
+            icon: 'arrowUp',
+            href: nav(ctx, 'makeContainingGroupsUrl', o),
+            title: ctx.label('containing_group', containing.length),
+            popover: {
+              kind: 'groups',
+              items: containing.map((c) => ({
+                group: (c.group ?? {}) as Subject,
+                description: typeof c.description === 'string' ? c.description : undefined,
+              })),
+            },
+          })
+        }
+        if (subCount > 0) {
+          segments.push({
+            value: String(subCount),
+            icon: 'arrowDown',
+            href: nav(ctx, 'makeSubGroupsUrl', o),
+            title: ctx.label('sub_group', subCount),
+          })
+        }
         chips.push({
-          icon: 'group',
-          value: String(related),
+          icon: 'film',
+          value: '',
           href: null,
-          title: parts.join(', '),
-          popover: containing.length
-            ? {
-                kind: 'groups',
-                items: containing.map((c) => ({
-                  group: (c.group ?? {}) as Subject,
-                  description: typeof c.description === 'string' ? c.description : undefined,
-                })),
-              }
-            : undefined,
+          /* The button itself is no link on either build. Its title is both
+             halves, in the order they are drawn, so a pointer over the mark
+             still says what the chip is; each half carries its own. */
+          title: segments.map((sg) => sg.title).join(', '),
+          shape: 'btn',
+          segments,
         })
       }
       pushO(chips, kind, n(o.o_counter), ctx)

@@ -12,6 +12,12 @@ import {
   BTN_ICON_MR,
   BTN_PAD_X,
   BTN_SIZE,
+  BTN_FA_TOP,
+  BTN_TEXT_BASE,
+  ARROW_MR,
+  ARROW_INK,
+  SEG_TOP,
+  SEG_H,
   POPS_GAP,
   POPS_H,
   POPS_ICON,
@@ -39,6 +45,7 @@ import {
   contentLeft,
   frameFor,
   type Chip,
+  type ChipSegment,
 
   type Described,
   type Kind,
@@ -911,7 +918,32 @@ function chipIcon(chip: Chip): number {
   return POPS_ICON()
 }
 
+/** One half of the related-group button: its count, its arrow's 1.25em box
+    and the arrow's own right margin. The anchor Stash wraps it in measures
+    exactly this: 4.53 + 17.5 + 3.5 = 25.53 for a one-digit containing count
+    on the live card, and the canvas's own metrics give 25.52. */
+function segmentWidth(ctx: CanvasRenderingContext2D, seg: ChipSegment): number {
+  ctx.font = font(BTN_SIZE(), 600)
+  track(ctx, 0)
+  return (
+    ctx.measureText(seg.value).width + glyphWidth(seg.icon as IconName, BTN_ICON()) + ARROW_MR()
+  )
+}
+
 function chipWidth(ctx: CanvasRenderingContext2D, chip: Chip): number {
+  /* THE SEGMENTED CHIP, which is one button and then one link per half. The
+     button's own padding and its film mark, then every segment. Measured on
+     the live card against all three shapes the data can take: 78.63 with one
+     containing group, 82.42 with two sub-groups, 107.95 with both. */
+  if (chip.segments) {
+    let w =
+      (BTN_BORDER + BTN_PAD_X) * 2 +
+      BTN_ICON_ML +
+      glyphWidth(chip.icon as IconName, BTN_ICON()) +
+      BTN_ICON_MR
+    for (const seg of chip.segments) w += segmentWidth(ctx, seg)
+    return w
+  }
   const [size, weight] = chipFont(chip)
   ctx.font = font(size, weight)
   track(ctx, 0)
@@ -1006,6 +1038,41 @@ export interface ChipHit {
   y: number
   w: number
   h: number
+  /** Present on the hits that are one HALF of a segmented chip, where the
+      box is the DOM anchor's own rather than the whole chip's. The chip
+      itself still gets a hit, so the mark in front of the halves is the
+      same button it is on the DOM: a tab stop that navigates nowhere, and
+      a click that toggles the card while a selection is running. */
+  segment?: ChipSegment
+}
+
+/** Where each half of a segmented chip sits inside the chip's own box. The
+    first starts after the button's padding, its film mark's 1.25em box and
+    that mark's right margin; each one after it follows the last with no gap,
+    which is what two adjacent inline links with no whitespace between them
+    do. The box is 17 tall at `+6`, the inline box of a 14px Albert Sans run,
+    measured identical on the live card at both widths and in both modes. */
+export function segmentHits(
+  ctx: CanvasRenderingContext2D,
+  chip: Chip,
+  chipX: number,
+  chipY: number,
+): ChipHit[] {
+  if (!chip.segments) return []
+  const out: ChipHit[] = []
+  let x =
+    chipX +
+    BTN_BORDER +
+    BTN_PAD_X +
+    BTN_ICON_ML +
+    glyphWidth(chip.icon as IconName, BTN_ICON()) +
+    BTN_ICON_MR
+  for (const seg of chip.segments) {
+    const w = segmentWidth(ctx, seg)
+    out.push({ chip, segment: seg, x, y: chipY + SEG_TOP, w, h: SEG_H })
+    x += w
+  }
+  return out
 }
 
 export function chipHits(
@@ -1044,7 +1111,12 @@ export function chipHits(
       const h = chipH(chip)
       /* Centred in the line, which is what `align-items: center` does to a
          24px chip beside a 29px button. */
-      out.push({ chip, x, y: rowTop + (lineH - h) / 2, w, h })
+      const y = rowTop + (lineH - h) / 2
+      out.push({ chip, x, y, w, h })
+      /* The halves come AFTER the chip, so they sit over it in the hit
+         layer's own document order and take the pointer where they overlap,
+         which is what two links inside a button do. */
+      for (const seg of segmentHits(ctx, chip, x, y)) out.push(seg)
       x += w + POPS_GAP()
     }
     rowTop += lineH + POPS_GAP()
@@ -1085,6 +1157,53 @@ function drawChipLine(
   const midY = top + lineH / 2
   for (const chip of chips) {
     const w = chipWidth(ctx, chip)
+    /* THE SEGMENTED CHIP. One button, one film mark in the count row's own
+       ink, then one half per link: its count in the card's caption-link ink
+       and its arrow in Stash's `$text-muted`. Three inks in one chip, and
+       all three measured on the live card in both modes.
+
+       The marks do NOT take the row's centring: a FontAwesome icon carries
+       `vertical-align: -0.125em` against the button's 21px line box, so
+       every one of them sits at `+6.75` in the 29px chip rather than at
+       `+7.5`. The counts sit on the line box's own baseline at `+19`. */
+    if (chip.segments) {
+      const chipTop = midY - chipH(chip) / 2
+      const size = BTN_ICON()
+      drawGlyph(
+        ctx,
+        chip.icon as IconName,
+        x + BTN_BORDER + BTN_PAD_X + BTN_ICON_ML,
+        chipTop + BTN_FA_TOP,
+        size,
+        theme.countInk,
+      )
+      let sx =
+        x +
+        BTN_BORDER +
+        BTN_PAD_X +
+        BTN_ICON_ML +
+        glyphWidth(chip.icon as IconName, size) +
+        BTN_ICON_MR
+      ctx.save()
+      ctx.font = font(BTN_SIZE(), 600)
+      track(ctx, 0)
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'alphabetic'
+      for (const seg of chip.segments) {
+        ctx.fillStyle = theme.captionLink
+        ctx.fillText(seg.value, sx, chipTop + BTN_TEXT_BASE)
+        const tw = ctx.measureText(seg.value).width
+        drawGlyph(ctx, seg.icon as IconName, sx + tw, chipTop + BTN_FA_TOP, size, ARROW_INK)
+        sx += tw + glyphWidth(seg.icon as IconName, size) + ARROW_MR()
+        /* `drawGlyph` saves and restores, so the font survives it; the
+           colour is re-set per half for the same reason. */
+        ctx.font = font(BTN_SIZE(), 600)
+        track(ctx, 0)
+      }
+      ctx.restore()
+      x += w + POPS_GAP()
+      continue
+    }
     /* F2(b). --accent-bright is 2.28 to 3.96:1 on a light card (3.1 rule 5)
        and this row measured 3.41:1, under the 4.5 floor a count owes as the
        sole carrier of its information. --accent-ink is the token for an

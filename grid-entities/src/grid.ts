@@ -4,6 +4,9 @@ import { chipHits, heartPlacement, measureCard } from './plate'
 import {
   HOVER_SCALE,
   SCRUB_H,
+  SEG_TOP,
+  SEG_WRAP_H,
+  SEG_WRAP_TOP,
   ZOOM_WIDTHS,
   checkPlacement,
   describe,
@@ -940,9 +943,10 @@ export class GridController {
     this.graced = lc
   }
 
-  /* One hit rect per drawn chip, positioned from the same maths the plate
-     baker lays the row out with, so the target is over the mark rather than
-     near it. */
+  /* One hit rect per drawn chip, plus one per HALF of a chip that is two of
+     Stash's links (the group card's related-group button), positioned from
+     the same maths the plate baker lays the row out with, so the target is
+     over the mark rather than near it. */
   private mountChips(
     d: Described,
     cardX: number,
@@ -956,6 +960,19 @@ export class GridController {
     const out: HTMLElement[] = []
     for (const h of hits) {
       const chip = h.chip
+      /* ONE HALF OF A SEGMENTED CHIP, which is one of Stash's two
+         related-group links. The chip's own hit is still made, for the
+         button the two links sit inside: the segments come after it in this
+         loop and so take the pointer where they overlap it. Everything below
+         reads the half's own href, label and list where there is one, and
+         the chip's otherwise, so the element, the tab stop, the ring, the
+         pointer and the popover plumbing are one code path. */
+      const seg = h.segment
+      const href = seg ? seg.href : chip.href
+      const title = seg ? seg.title : chip.title
+      /* A segmented chip's own list belongs to the half that has one, never
+         to the button. */
+      const popover = seg ? seg.popover : chip.segments ? undefined : chip.popover
       /* R5. A chip with no destination was a `<span>`, which no keyboard can
          reach: Stash's own is a `<button>` inside the popover trigger and is
          a tab stop on every card. A button here is the same stop, takes the
@@ -969,13 +986,13 @@ export class GridController {
          anchored on this button, so the pill the user aimed at is the pill
          the list opens under. The button itself is unchanged - same
          element, same tab order, same ring, same click. */
-      const el = document.createElement(chip.href ? 'a' : 'button')
-      if (!chip.href) (el as HTMLButtonElement).type = 'button'
+      const el = document.createElement(href ? 'a' : 'button')
+      if (!href) (el as HTMLButtonElement).type = 'button'
       el.tabIndex = 0
       el.className = 'refract-eg-count'
-      el.title = chip.title
-      if (chip.href) {
-        ;(el as HTMLAnchorElement).href = chip.href
+      el.title = title
+      if (href) {
+        ;(el as HTMLAnchorElement).href = href
         el.addEventListener('click', (e) => {
           const me = e as MouseEvent
           /* A LINKED CHIP FOLLOWS ITS LINK, selection or no selection.
@@ -997,7 +1014,7 @@ export class GridController {
           if (me.metaKey || me.ctrlKey || me.shiftKey || me.altKey || me.button !== 0) return
           e.preventDefault()
           e.stopPropagation()
-          this.cb.route(chip.href!)
+          this.cb.route(href)
         })
       } else {
         el.addEventListener('click', (e) => {
@@ -1007,7 +1024,7 @@ export class GridController {
           e.stopPropagation()
           this.cb.select(d.id, !this.selected.has(d.id), me.shiftKey)
         })
-        el.setAttribute('aria-label', chip.title)
+        el.setAttribute('aria-label', title)
       }
       const key = 'chip' + out.length
       el.addEventListener('pointerenter', () => hover(key, true))
@@ -1027,17 +1044,38 @@ export class GridController {
          and nothing here opts in), so it is invisible to every measurement
          but a node count. The chip forwards its own crossings into it; see
          `chips.ts`. */
-      if (chip.popover) {
+      if (popover) {
         el.setAttribute('aria-haspopup', 'true')
         const stage = document.createElement('div')
         stage.className = 'refract-eg-chip-stage'
         this.hits.appendChild(stage)
         stages.push(stage)
+        /* A HALF'S LIST HANGS ON THE BOX STASH HANGS ITS OWN ON, which is
+           the trigger div `ContainingGroupsCount` wraps its link in and not
+           the link: 21 tall against the link's 17, and Popper reads the
+           reference's bottom, so the link alone put the list 6px high. The
+           stage is already the right element to be that box - it draws
+           nothing and takes no pointer - so it is positioned over the
+           trigger's own rect and passed as the reference. It joins the
+           card's targets below so it grows with the card on hover, exactly
+           as the DOM's trigger does, and a list that did not would drift
+           the moment the card rose. */
+        let target: HTMLElement | undefined
+        if (seg) {
+          stage.style.position = 'absolute'
+          stage.style.left = cardX + h.x + 'px'
+          stage.style.top = cardY + h.y - SEG_TOP + SEG_WRAP_TOP + 'px'
+          stage.style.width = h.w + 'px'
+          stage.style.height = SEG_WRAP_H + 'px'
+          target = stage
+          out.push(stage)
+        }
         views.push({
           key: d.id + ':' + chip.icon + ':' + ++chipSerial,
           el: stage,
           anchor: el,
-          popover: chip.popover,
+          target,
+          popover,
         })
       }
     }
