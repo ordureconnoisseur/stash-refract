@@ -70,6 +70,50 @@ const BUFFER = 500
 const CANVAS_BLEED = GLOW_PAD
 const CANVAS_BLEED_Y = GLOW_PAD
 
+/* WHERE THE ASCENSION READ-OUT RIDES, in the card's own coordinates. The
+   caption's row when the plate drew one, the row directly above the strip when
+   it did not, and the strip's own bottom inset when the card draws neither (a
+   performer with no country and nothing in any pill, on whom the theme's card
+   draws no chin content either).
+
+   THE ROW IS THE CAPTION'S OWN LINE, NOT THE CAPTION'S TARGET. The plate
+   reports the country as a hit box 1.3 line-heights tall, which is the thing a
+   finger aims at; `a.stash-perf-country` on the DOM card is 11.2, one
+   `--fs-sm`, and the badge fills it. Given the taller box and `align-items:
+   center` the read-out landed 0.95px low against the DOM's, every card, which
+   is the whole difference between the two builds. Same top edge, badge's own
+   height.
+
+   EXPORTED, with `captionRowH`, `resetCaptionRowH` and `CHIN_GAP`, because
+   every bundle that stands a card host up needs the same row and the first one
+   that needed it could not import it. `pages-front/src/card-hosts.ts` carries a
+   copy of all four that says so in its own comment, and the copy has drifted:
+   review5-front measured the home row's badge 5.7 to 6.6px from the theme's on
+   3 of 10 cards. One reader of one question (6.1) is the cure, and this is the
+   reader. */
+export function badgeRowFor(hits: PlateHit[], cardW: number, cardH: number): Rect {
+  const h = captionRowH()
+  const country = hits.find((q) => q.key === 'country')
+  if (country) return { x: country.x, y: country.y, w: country.w, h }
+  const pills = hits.filter((q) => q.key !== 'country')
+  if (pills.length) {
+    const left = Math.min(...pills.map((q) => q.x))
+    const top = Math.min(...pills.map((q) => q.y))
+    return {
+      x: left,
+      y: Math.max(0, top - CHIN_GAP - h),
+      w: Math.max(0, cardW - left * 2),
+      h,
+    }
+  }
+  /* Nothing drawn in the chin at all. The plate's own bottom inset is not
+     exported, so the row is placed from the same measurement the DOM card
+     gives: the strip sits one caption's height and one chin gap off the card's
+     bottom edge. */
+  const inset = CHIN_GAP + h
+  return { x: inset, y: Math.max(0, cardH - inset - h), w: Math.max(0, cardW - inset * 2), h }
+}
+
 /* THE CAPTION'S HIT IS TALLER THAN THE CAPTION, AND BY HOW MUCH MATTERS.
 
    `plate.ts` draws the country caption at one line and reports its hit box at
@@ -137,7 +181,7 @@ function clamp(v: number, lo: number, hi: number): number {
    number copied out of a stylesheet is a second reader of it (6.1); 11.2 is
    only the fallback for a page with no Refract tokens at all, which is the
    measured value on this instance at the default root size. */
-const CHIN_GAP = 2.8
+export const CHIN_GAP = 2.8
 const CAPTION_H_FALLBACK = 11.2
 
 /* THE TOKEN IS RESOLVED, NOT PARSED.
@@ -151,11 +195,11 @@ const CAPTION_H_FALLBACK = 11.2
    and the answer is cached until something that could move it changes. */
 let captionH = 0
 
-function resetCaptionRowH(): void {
+export function resetCaptionRowH(): void {
   captionH = 0
 }
 
-function captionRowH(): number {
+export function captionRowH(): number {
   if (captionH > 0) return captionH
   try {
     const probe = document.createElement('span')
@@ -1160,40 +1204,12 @@ export class GridController {
     if (lc.hover.size > 0) this.hoverTargets(lc, true)
   }
 
-  /* Where the Ascension read-out rides, in the card's own coordinates. The
-     caption's row when the plate drew one, the row directly above the strip
-     when it did not, and the strip's own bottom inset when the card draws
-     neither (a performer with no country and nothing in any pill, on whom
-     the theme's card draws no chin content either). */
+  /* Where the Ascension read-out rides, in the card's own coordinates. Kept
+     as a method so the two call sites read the same as they always did; the
+     arithmetic is `badgeRowFor`, which every other bundle with a card host
+     imports rather than copying. */
   private badgeRow(hits: PlateHit[], cardW: number, cardH: number): Rect {
-    const h = captionRowH()
-    const country = hits.find((q) => q.key === 'country')
-    /* THE ROW IS THE CAPTION'S OWN LINE, NOT THE CAPTION'S TARGET.
-
-       The plate reports the country as a hit box 1.3 line-heights tall, which
-       is the thing a finger aims at; `a.stash-perf-country` on the DOM card is
-       11.2, one `--fs-sm`, and the badge fills it. Given the taller box and
-       `align-items: center` the read-out landed 0.95px low against the DOM's,
-       every card, which is the whole difference between the two builds. Same
-       top edge, badge's own height. */
-    if (country) return { x: country.x, y: country.y, w: country.w, h }
-    const pills = hits.filter((q) => q.key !== 'country')
-    if (pills.length) {
-      const left = Math.min(...pills.map((q) => q.x))
-      const top = Math.min(...pills.map((q) => q.y))
-      return {
-        x: left,
-        y: Math.max(0, top - CHIN_GAP - h),
-        w: Math.max(0, cardW - left * 2),
-        h,
-      }
-    }
-    /* Nothing drawn in the chin at all. The plate's own bottom inset is not
-       exported and this lane may not edit that file, so the row is placed
-       from the same measurement the DOM card gives: the strip sits one
-       caption's height and one chin gap off the card's bottom edge. */
-    const inset = CHIN_GAP + h
-    return { x: inset, y: Math.max(0, cardH - inset - h), w: Math.max(0, cardW - inset * 2), h }
+    return badgeRowFor(hits, cardW, cardH)
   }
 
   /* THE HIT LAYER WALKS THE CARD'S HOVER TRANSFORM.
