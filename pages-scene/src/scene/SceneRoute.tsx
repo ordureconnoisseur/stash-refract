@@ -14,10 +14,12 @@ import { Marquee } from "./Marquee";
 import { ControlStrip } from "./ControlStrip";
 import { SceneDialogs, useSceneOperations } from "./operations";
 import { SceneTabs } from "./SceneTabs";
+import { removeThemeChrome } from "./themeChrome";
 import { usePageKeybinds, useRatingKeybinds } from "../keybinds";
 import { getAbLoopPlugin, getPlayerPosition } from "./player";
 import { sceneTitle } from "./format";
 import {
+    OWNED_BODY_CLASS,
     TAB_DETAILS,
     TAB_EDIT,
     TAB_FILE_INFO,
@@ -56,8 +58,6 @@ export const REQUIRED_COMPONENTS = [
     "Icon",
     "SweatDrops",
 ] as const;
-
-export const OWNED_BODY_CLASS = "refract-owned-scene";
 
 /*
    view    ours.
@@ -227,19 +227,13 @@ const STAGE_STANDBY_CLASS = "refract-sp-stage";
    The generalisation belongs in the ledger and not only here: every
    owned page whose stage is a surface `refract.js` also paints into
    wants the same sweep, and this is the only one that has had it.
-*/
-const STAGE_TRANSIENT_CHROME = ".st-op-menu-overlay";
 
+   The list and the removal live in `themeChrome.ts`, because the strip
+   needs the same two facts to answer a press on the overlay (review5
+   N1).
+*/
 function sweepTransientChrome(stage: HTMLElement): void {
-    try {
-        const gone = stage.querySelectorAll(STAGE_TRANSIENT_CHROME);
-        for (let i = 0; i < gone.length; i += 1) {
-            const el = gone[i];
-            if (el.parentNode) el.parentNode.removeChild(el);
-        }
-    } catch {
-        /* ignore */
-    }
+    removeThemeChrome(stage);
 }
 
 function useStandbyStage(

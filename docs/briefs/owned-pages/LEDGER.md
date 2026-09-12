@@ -115,7 +115,16 @@ Nobody may take these unilaterally. Each names the file the answer lands in.
 
 ### Scene panel
 
-Nothing open that belongs to this surface alone after scene-fixes-4. Round 4
+Nothing open that belongs to this surface alone after scene-ship. Round 5's
+release gate raised three (N1 two taps on the kebab at 390 left the panel
+under the theme's scrim on the Markers and History tabs, N2 the tag chips
+printed ungrouped digits, N3 the record row's four labels were English
+literals), and all three are built and measured in
+`docs/briefs/scene-ship/BUILD_LOG.md`. Its N4, the theme's bottom dock
+covering the tab strip at 740 and 767 by 900, is not this bundle's: the
+reservation is written on `.main.container-fluid` by the theme and computes
+0px on a scene route, so it belongs with the dock row rather than with the
+panel. Round 4
 raised three that did (N1 the tab clicked on the way out of Edit was
 discarded, N2 cancelling Merge put the theme's operations-menu overlay back
 over the panel, N3 Escape closed the menu's paint and not its state), and all
@@ -617,6 +626,33 @@ These reach more than one surface.
   answer: grep `refract.js` for what it appends to that page's root, gate or
   sweep each one. Raised by `docs/briefs/review4-scene/REVIEW.md` N2, built for
   the scene panel by `docs/briefs/scene-fixes-4/BUILD_LOG.md`.
+  **The second half of the same row: which presses the theme's transient chrome
+  answers.** Sweeping the stage on the way out says nothing about what happens
+  while the overlay is UP, and `refract.js` dismisses its scrim only when the
+  press lands on the scrim itself (`if (e.target === overlay)` in
+  `buildOperationMenuOverlay`). A press on the card's own face dismisses nothing
+  on ANY panel. It is invisible on the theme's own panel only because of
+  geometry: the card is `calc(100% - 2.5rem)` wide to a 320px maximum and
+  centred, so at 390 its right edge is x 355, and the theme's kebab sits at
+  x 367 while the owned strip's sits at 354.8. Measured at 390 x 844 on 103836,
+  six real taps per tab: on Markers and History, where the pane is short enough
+  for the card to be drawn over the strip, `document.elementFromPoint` at the
+  owned kebab's centre returned `DIV.st-op-menu-card` and the overlay stayed
+  painted from tap 2 to tap 6 with the component reporting closed
+  (`docs/briefs/review5-scene/REVIEW.md` N1). Closed for the scene panel by
+  scene-ship IN THE BUNDLE, not in `refract.js`: a capture-phase click listener
+  on the strip closes the overlay and the menu together unless the press is on
+  an item or on the kebab. The selector and the removal moved to
+  `pages-scene/src/scene/themeChrome.ts` beside the sweep, because they are the
+  same two facts. **The latent fault in `refract.js` is still there** for every
+  other surface it paints that overlay into (`.image-tabs`, `.gallery-tabs`):
+  one line, `e.target === overlay` to "the press is not on an item", would close
+  it everywhere, and it is the overseer's call because it is the theme's file.
+  Until then, any owned page whose stage carries that overlay needs the same
+  listener, and the stage module's "what the stage must shed" parameter wants
+  "which presses it answers" beside it. Raised by
+  `docs/briefs/review5-scene/REVIEW.md` N1, built by
+  `docs/briefs/scene-ship/BUILD_LOG.md`.
 - **A shared confirmation module, and one rule for where the keyboard lands.**
   Three owned pages now behave three ways on the same key. studio-fixes-4 and
   performer-fixes-4 both moved their dialogs' first stop onto Cancel after
@@ -642,7 +678,9 @@ These reach more than one surface.
   `docs/briefs/review4-studio/REVIEW.md` N1, `docs/briefs/scene-fixes-3/BUILD_LOG.md`
   and `docs/briefs/performer-fixes-4/BUILD_LOG.md`.
 - **The action row's labels and the delete question are hardcoded English on
-  all four owned pages, where Stash localises them.**
+  all four owned pages, where Stash localises them. It is FIVE files, not
+  four: the scene panel's record row was the fifth, and scene-ship closed
+  that one.**
   `pages-studio/src/studio/ActionBar.tsx` writes the literals `Edit`,
   `Auto tag&#8230;` and `Delete`, and `"Delete " + studio.name + "?"` for the
   confirmation, where `ui/v2.5/src/components/Shared/DetailsEditNavbar.tsx`
@@ -663,6 +701,24 @@ These reach more than one surface.
   of a fix: studio-fixes-4 owned `pages-studio/` only and a fix in one of the
   four would have made the divergence worse rather than better. Raised by the
   review4-studio reviewer as N4.
+  **The fifth file was `pages-scene/src/scene/DetailsPanel.tsx`**, which wrote
+  `Added`, `Updated`, `Code` and `Director` for four lines Stash's own scene
+  panel carries as `created_at`, `updated_at`, `scene_code` and `director`
+  (`review5-scene/REVIEW.md` N3). scene-ship closed it in that bundle, because
+  the four action rows share a component shape and this row shares nothing with
+  them, so waiting for their pass would have held one panel's five words for a
+  refactor of another surface. What it settled that the four still have to
+  settle: the wording is Stash's, not ours, even where ours is shorter
+  (`scene_code` is "Studio Code"); the fallback is the same catalogue's en-GB
+  text rather than the literal that was there; and `formattedMessage()` was
+  added to `pages-scene/src/plugin-api.ts` as a copy of the other bundles'
+  helper, so the shared pass has a fifth identical copy to fold in rather than a
+  fifth different one. The measured cost is a layout one and belongs with the
+  fix: Stash's longer labels wrap the record row one line further, so the tag
+  fold gives up two chips in the lead row at 1440 and 1600 (21 to 19, the
+  disclosure reading "5 more tags"), and the panel at 390 is 44px taller.
+  Whichever page takes the shared pass next should expect the same, because
+  every one of these labels is longer in Stash's words than in ours.
 - **Rig additions still outstanding after the last sweep of
   `tools/measure/probe.js`.** The shared probe now carries PROBE_HOVER,
   PROBE_MEDIA, autoplay, the `Storage.prototype` seeding, the two-dev-plugin

@@ -26,6 +26,41 @@ export function primaryFile(scene: Pick<SceneData, "files">): SceneFile | undefi
     return scene.files && scene.files.length > 0 ? scene.files[0] : undefined;
 }
 
+/*
+   A count, grouped the way the rest of the application groups one.
+
+   Stash's `Counter` prints every count through react-intl's
+   `intl.formatNumber`, so a tag with 1307 scenes reads `1,307` in Stash's
+   own chips and `1.307` on a German Stash; `refract.js` does the same job
+   with `stGroupDigits` on the panel this one replaces. The owned panel
+   printed the raw number, so the same chip read `1307` on the default and
+   `1,307` on the panel it replaced: measured on 103836 at 1600, 17 of its
+   21 chips.
+
+   `Intl.NumberFormat` is the same choice `formatDateTime` in
+   `DetailsPanel.tsx` already makes for the record row's dates, and for
+   the same reason: it is locale-aware without this bundle having to reach
+   into react-intl for a number. The formatter is built once, because a
+   panel with 138 chips would otherwise build 138 of them, and a browser
+   with no `Intl` at all falls back to the digits rather than to nothing.
+*/
+let counter: { format: (n: number) => string } | null | undefined;
+
+export function formatCount(n: number): string {
+    if (counter === undefined) {
+        try {
+            counter = new Intl.NumberFormat(undefined);
+        } catch {
+            counter = null;
+        }
+    }
+    try {
+        return counter ? counter.format(n) : String(n);
+    } catch {
+        return String(n);
+    }
+}
+
 /* Stash's TextUtils.resolution, the same ladder, so the subheader reads
    the same word Stash's does. */
 export function resolutionLabel(width?: number | null, height?: number | null): string {

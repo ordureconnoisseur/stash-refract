@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { pluginApi, stashComponent } from "../plugin-api";
+import { formattedMessage, pluginApi, stashComponent } from "../plugin-api";
 import { onBodyClassChange, sceneMetaHidden } from "../settings";
 import { AppLink } from "./Link";
 import { CreditRow } from "./CreditRow";
@@ -309,19 +309,23 @@ const MetaStrip: React.FC<{ scene: SceneData }> = ({ scene }) => {
 
     const rows: React.ReactNode[] = [];
     if (scene.created_at) {
-        rows.push(<Fact key="created" label="Added" value={formatDateTime(scene.created_at)} />);
+        rows.push(
+            <Fact key="created" label={<Label id="created_at" />} value={formatDateTime(scene.created_at)} />
+        );
     }
     if (scene.updated_at) {
-        rows.push(<Fact key="updated" label="Updated" value={formatDateTime(scene.updated_at)} />);
+        rows.push(
+            <Fact key="updated" label={<Label id="updated_at" />} value={formatDateTime(scene.updated_at)} />
+        );
     }
     if (scene.code) {
-        rows.push(<Fact key="code" label="Code" value={scene.code} />);
+        rows.push(<Fact key="code" label={<Label id="scene_code" />} value={scene.code} />);
     }
     if (scene.director) {
         rows.push(
             <Fact
                 key="director"
-                label="Director"
+                label={<Label id="director" />}
                 value={
                     directorUrl ? (
                         <AppLink to={directorUrl}>{scene.director}</AppLink>
@@ -338,7 +342,34 @@ const MetaStrip: React.FC<{ scene: SceneData }> = ({ scene }) => {
     return <dl className="refract-sp-record">{rows}</dl>;
 };
 
-const Fact: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
+/*
+   A record label, in Stash's words.
+
+   All four of these lines exist in Stash's own scene panel and carry a
+   message id there (`SceneDetailPanel.tsx` at v0.31.1: `created_at`,
+   `updated_at`, `scene_code`, `director`), so the owned panel reads them
+   out of Stash's catalogue rather than writing English of its own. That
+   settles the wording question too: `scene_code` is "Studio Code", and
+   `Code` on a panel whose eyebrow is the studio's name read as the
+   scene's code when the field is the studio's.
+
+   The English fallback is the same catalogue's en-GB text, for a Stash
+   that does not publish react-intl.
+*/
+const LABEL_FALLBACK: Record<string, string> = {
+    created_at: "Created At",
+    updated_at: "Updated At",
+    scene_code: "Studio Code",
+    director: "Director",
+};
+
+const Label: React.FC<{ id: string }> = ({ id }) => {
+    const FormattedMessage = formattedMessage();
+    if (!FormattedMessage) return <>{LABEL_FALLBACK[id] || id}</>;
+    return <FormattedMessage id={id} />;
+};
+
+const Fact: React.FC<{ label: React.ReactNode; value: React.ReactNode }> = ({ label, value }) => (
     <div className="refract-sp-fact">
         <dt>{label}</dt>
         <dd>{value}</dd>

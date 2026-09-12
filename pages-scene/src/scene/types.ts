@@ -205,3 +205,8 @@ export const TAB_FILTER = "scene-video-filter-panel";
 export const TAB_FILE_INFO = "scene-file-info-panel";
 export const TAB_HISTORY = "scene-history-panel";
 export const TAB_EDIT = "scene-edit-panel";
+
+/* The class the route writes on `body` while this panel owns the page.
+   Shared, because the strip reads it to decide whether a press on the
+   theme's overlay is this panel's to answer. */
+export const OWNED_BODY_CLASS = "refract-owned-scene";

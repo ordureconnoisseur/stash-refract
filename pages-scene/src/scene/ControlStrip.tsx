@@ -7,6 +7,12 @@ import { ratingDisplay, tierFor } from "./format";
 import { getPlayerPosition } from "./player";
 import type { SceneOps } from "./operations";
 import type { HandOverIntent } from "./SceneRoute";
+import {
+    removeThemeChrome,
+    THEME_OP_MENU_ITEM,
+    THEME_TRANSIENT_CHROME,
+} from "./themeChrome";
+import { OWNED_BODY_CLASS } from "./types";
 import type { SceneData } from "./types";
 
 /*
@@ -333,6 +339,61 @@ const OperationsMenu: React.FC<{
         document.addEventListener("keydown", onKey);
         return () => document.removeEventListener("keydown", onKey);
     }, [open]);
+
+    /*
+       A press that is not on an item dismisses the theme's overlay.
+
+       `refract.js` replaces this dropdown with a scrim that fills the
+       whole panel and a card centred in it, and it dismisses that scrim
+       only when the press lands on the scrim ITSELF
+       (`if (e.target === overlay)`). The card's own face dismisses
+       nothing, and the card covers the kebab whenever the panel is short
+       enough for the two to meet.
+
+       Measured on 103836 at 390 x 844, dark, six real taps on the kebab,
+       on the Markers tab: the card is drawn at `35, 305.3, 320, 285.8`,
+       the kebab's centre is `354.8, 401.1`, and
+       `document.elementFromPoint` there returns `DIV.st-op-menu-card`. So
+       tap 2 landed on the card, nothing dismissed it, the blur closed
+       THIS component, and taps 3 to 6 read `ov 1, items 7, ddShow 0,
+       aria false` every time: seven menu items painted over a panel whose
+       menu is closed, with no gesture left that clears them. On the
+       Details tab the same panel is tall, the card is drawn at
+       `35, 647.7` and the kebab's point is scrim, so the same six taps
+       alternate 1, 0, 1, 0, 1, 0. It is the geometry that decides, which
+       is why the answer is not a geometric one.
+
+       So the panel answers the press the theme does not claim. The
+       listener runs in the CAPTURE phase, before the theme's own, and
+       leaves two presses alone: an item, which is an operation and
+       belongs to the theme's own handler; and the kebab itself, which is
+       the theme's trigger and which the theme's delegate already
+       dismisses (pressing it while the overlay is up is how the overlay
+       is meant to close). Everything else closes the overlay and this
+       component together, so the paint and the state agree.
+
+       Bound for the life of the strip rather than only while `open`: the
+       blur that closes this component fires on the mousedown, so on a tap
+       held longer than 150ms the component is already closed by the time
+       the click arrives, and a listener bound to `open` would have been
+       removed half way through the gesture that needs it.
+    */
+    useEffect(() => {
+        const onPress = (e: MouseEvent) => {
+            const body = document.body;
+            if (!body || !body.classList.contains(OWNED_BODY_CLASS)) return;
+            if (!document.querySelector(THEME_TRANSIENT_CHROME)) return;
+            const t = e.target as Element | null;
+            if (t && t.closest) {
+                if (t.closest(THEME_OP_MENU_ITEM)) return;
+                if (t.closest("#" + OPERATION_MENU_ID)) return;
+            }
+            removeThemeChrome(document);
+            setOpen(false);
+        };
+        document.addEventListener("click", onPress, true);
+        return () => document.removeEventListener("click", onPress, true);
+    }, []);
 
     const items = useMemo(() => {
         const list: Array<{ key: string; label: string; run: () => void }> = [];

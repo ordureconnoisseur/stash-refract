@@ -46,6 +46,12 @@
     }
     return true;
   }
+  function formattedMessage() {
+    const api = pluginApi();
+    const intl = api && api.libraries && api.libraries.Intl;
+    const fm = intl && intl.FormattedMessage;
+    return typeof fm === "function" ? fm : void 0;
+  }
   function mousetrap() {
     const api = pluginApi();
     return api && api.libraries && api.libraries.Mousetrap || void 0;
@@ -172,6 +178,21 @@
   }
   function primaryFile(scene) {
     return scene.files && scene.files.length > 0 ? scene.files[0] : void 0;
+  }
+  let counter;
+  function formatCount(n) {
+    if (counter === void 0) {
+      try {
+        counter = new Intl.NumberFormat(void 0);
+      } catch {
+        counter = null;
+      }
+    }
+    try {
+      return counter ? counter.format(n) : String(n);
+    } catch {
+      return String(n);
+    }
   }
   function resolutionLabel(width, height) {
     if (!width || !height) return "";
@@ -443,6 +464,35 @@
     const p = getPlayer();
     return p && p.abLoopPlugin || null;
   }
+  const THEME_TRANSIENT_CHROME = ".st-op-menu-overlay";
+  const THEME_OP_MENU_ITEM = ".st-op-menu-item";
+  function removeThemeChrome(root) {
+    let n = 0;
+    try {
+      const gone = root.querySelectorAll(THEME_TRANSIENT_CHROME);
+      for (let i = 0; i < gone.length; i += 1) {
+        const el = gone[i];
+        if (el.parentNode) {
+          el.parentNode.removeChild(el);
+          n += 1;
+        }
+      }
+    } catch {
+    }
+    return n;
+  }
+  const MORE_LABEL = "More";
+  const LESS_LABEL = "Less";
+  const TAB_DETAILS = "scene-details-panel";
+  const TAB_QUEUE = "scene-queue-panel";
+  const TAB_MARKERS = "scene-markers-panel";
+  const TAB_GROUP = "scene-group-panel";
+  const TAB_GALLERIES = "scene-galleries-panel";
+  const TAB_FILTER = "scene-video-filter-panel";
+  const TAB_FILE_INFO = "scene-file-info-panel";
+  const TAB_HISTORY = "scene-history-panel";
+  const TAB_EDIT = "scene-edit-panel";
+  const OWNED_BODY_CLASS = "refract-owned-scene";
   const OPERATION_MENU_ID = "operation-menu";
   const ControlStrip = ({ scene, ops, onHandOver }) => {
     const { ui, sfwContentMode } = useStashConfiguration();
@@ -599,6 +649,22 @@
       document.addEventListener("keydown", onKey);
       return () => document.removeEventListener("keydown", onKey);
     }, [open]);
+    useEffect(() => {
+      const onPress = (e) => {
+        const body = document.body;
+        if (!body || !body.classList.contains(OWNED_BODY_CLASS)) return;
+        if (!document.querySelector(THEME_TRANSIENT_CHROME)) return;
+        const t = e.target;
+        if (t && t.closest) {
+          if (t.closest(THEME_OP_MENU_ITEM)) return;
+          if (t.closest("#" + OPERATION_MENU_ID)) return;
+        }
+        removeThemeChrome(document);
+        setOpen(false);
+      };
+      document.addEventListener("click", onPress, true);
+      return () => document.removeEventListener("click", onPress, true);
+    }, []);
     const items = useMemo(() => {
       const list = [];
       if (ops.hasFiles) {
@@ -799,17 +865,6 @@
       }
     ) : null);
   };
-  const MORE_LABEL = "More";
-  const LESS_LABEL = "Less";
-  const TAB_DETAILS = "scene-details-panel";
-  const TAB_QUEUE = "scene-queue-panel";
-  const TAB_MARKERS = "scene-markers-panel";
-  const TAB_GROUP = "scene-group-panel";
-  const TAB_GALLERIES = "scene-galleries-panel";
-  const TAB_FILTER = "scene-video-filter-panel";
-  const TAB_FILE_INFO = "scene-file-info-panel";
-  const TAB_HISTORY = "scene-history-panel";
-  const TAB_EDIT = "scene-edit-panel";
   const STACK = 5;
   const CreditRow = ({ performers, ageFromDate }) => {
     const [open, setOpen] = useState(false);
@@ -1057,7 +1112,7 @@
     if (!sorted.length) return null;
     const lead = leadCount === null ? sorted : sorted.slice(0, leadCount);
     const rest = leadCount === null ? [] : sorted.slice(leadCount);
-    return /* @__PURE__ */ R.createElement("section", { className: "refract-sp-tags" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-sp-label" }, sorted.length === 1 ? "Tag" : "Tags", /* @__PURE__ */ R.createElement("span", { className: "refract-sp-count" }, sorted.length)), /* @__PURE__ */ R.createElement("div", { className: "refract-sp-tag-row", ref: rowRef }, lead.map((tag) => /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag", key: tag.id }, TagLink ? /* @__PURE__ */ R.createElement(TagLink, { tag, linkType: "scene" }) : tag.name, typeof counts[tag.id] === "number" ? /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag-n" }, counts[tag.id]) : null))), rest.length ? /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("section", { className: "refract-sp-tags" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-sp-label" }, sorted.length === 1 ? "Tag" : "Tags", /* @__PURE__ */ R.createElement("span", { className: "refract-sp-count" }, sorted.length)), /* @__PURE__ */ R.createElement("div", { className: "refract-sp-tag-row", ref: rowRef }, lead.map((tag) => /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag", key: tag.id }, TagLink ? /* @__PURE__ */ R.createElement(TagLink, { tag, linkType: "scene" }) : tag.name, typeof counts[tag.id] === "number" ? /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag-n" }, formatCount(counts[tag.id])) : null))), rest.length ? /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(
       "button",
       {
         type: "button",
@@ -1290,13 +1345,17 @@
     if (!shown) return null;
     const rows = [];
     if (scene.created_at) {
-      rows.push(/* @__PURE__ */ R.createElement(Fact, { key: "created", label: "Added", value: formatDateTime(scene.created_at) }));
+      rows.push(
+        /* @__PURE__ */ R.createElement(Fact, { key: "created", label: /* @__PURE__ */ R.createElement(Label, { id: "created_at" }), value: formatDateTime(scene.created_at) })
+      );
     }
     if (scene.updated_at) {
-      rows.push(/* @__PURE__ */ R.createElement(Fact, { key: "updated", label: "Updated", value: formatDateTime(scene.updated_at) }));
+      rows.push(
+        /* @__PURE__ */ R.createElement(Fact, { key: "updated", label: /* @__PURE__ */ R.createElement(Label, { id: "updated_at" }), value: formatDateTime(scene.updated_at) })
+      );
     }
     if (scene.code) {
-      rows.push(/* @__PURE__ */ R.createElement(Fact, { key: "code", label: "Code", value: scene.code }));
+      rows.push(/* @__PURE__ */ R.createElement(Fact, { key: "code", label: /* @__PURE__ */ R.createElement(Label, { id: "scene_code" }), value: scene.code }));
     }
     if (scene.director) {
       rows.push(
@@ -1304,7 +1363,7 @@
           Fact,
           {
             key: "director",
-            label: "Director",
+            label: /* @__PURE__ */ R.createElement(Label, { id: "director" }),
             value: directorUrl ? /* @__PURE__ */ R.createElement(AppLink, { to: directorUrl }, scene.director) : scene.director
           }
         )
@@ -1312,6 +1371,17 @@
     }
     if (!rows.length) return null;
     return /* @__PURE__ */ R.createElement("dl", { className: "refract-sp-record" }, rows);
+  };
+  const LABEL_FALLBACK = {
+    created_at: "Created At",
+    updated_at: "Updated At",
+    scene_code: "Studio Code",
+    director: "Director"
+  };
+  const Label = ({ id }) => {
+    const FormattedMessage = formattedMessage();
+    if (!FormattedMessage) return /* @__PURE__ */ R.createElement(R.Fragment, null, LABEL_FALLBACK[id] || id);
+    return /* @__PURE__ */ R.createElement(FormattedMessage, { id });
   };
   const Fact = ({ label, value }) => /* @__PURE__ */ R.createElement("div", { className: "refract-sp-fact" }, /* @__PURE__ */ R.createElement("dt", null, label), /* @__PURE__ */ R.createElement("dd", null, value));
   function directorLink(director) {
@@ -1661,7 +1731,6 @@
     "Icon",
     "SweatDrops"
   ];
-  const OWNED_BODY_CLASS = "refract-owned-scene";
   function setBodyClass(on) {
     try {
       if (!document.body) return;
@@ -1691,16 +1760,8 @@
     return capable;
   }
   const STAGE_STANDBY_CLASS = "refract-sp-stage";
-  const STAGE_TRANSIENT_CHROME = ".st-op-menu-overlay";
   function sweepTransientChrome(stage) {
-    try {
-      const gone = stage.querySelectorAll(STAGE_TRANSIENT_CHROME);
-      for (let i = 0; i < gone.length; i += 1) {
-        const el = gone[i];
-        if (el.parentNode) el.parentNode.removeChild(el);
-      }
-    } catch {
-    }
+    removeThemeChrome(stage);
   }
   function useStandbyStage(attached, mounted, className) {
     const host2 = useRef(null);
