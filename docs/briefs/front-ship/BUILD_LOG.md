@@ -390,6 +390,22 @@ differs between two runs of either build and is not a comparison. The resting
 card's left inset is 5 on the canvas and 6 on slick, which is slick rounding its
 own translate after a drag and is what it was before this change.
 
+### The hover preview still runs, at the phone width
+
+`PROBE_ACTIONS` at 390: a real pointer off the row, onto the first scene card,
+down onto its scrubber strip, then off.
+
+| step | reading |
+|---|---|
+| on the card | **active**, scene 199138, `/scene/199138/preview` |
+| attached / drawn / loaded / paused | true / true / true / **false**, time 2.72 |
+| on the scrubber strip | still active, still drawn, time 3.93 |
+| off the card | **active false, attached false, drawn false** |
+
+0 uncaught errors. The scene card is the one this fix did not resize; the
+preview is here because it is on the list of things that had to still pass at
+the width the fix changed.
+
 ### The badge lands where the theme's does at 390, card by card
 
 The ruling asked for the badge as well as the box. The canvas host's
@@ -676,3 +692,34 @@ right.
 7. `PROBE_WAIT` defaults to `.refract-ph`, which the owned front page never
    renders, so every run in this log carries one `WARN .refract-ph never
    appeared`. It is the default selector, not the page.
+
+---
+
+## Nothing reached the database
+
+After the last run, the server's `{ configuration { ui } }` holds ten top-level
+keys and 52 under `refract`, **none of them an `own*`, `webgl*` or `fsFront`
+key**; the string `fsFront` does not appear anywhere in the response.
+`frontPageContent` still has its three entries and `ratingSystemOptions` is
+still `{starPrecision: tenth, type: stars}`. `window.__seedBlockedWrites` was
+empty on every run, which is the bundle saying from its own side that it never
+wrote either key. The write guard swallowed stash-tv's own `ConfigurePlugin` and
+refract.js's settings sync and nothing else. The theme's deploy directory was
+never written to; the only plugin folder this lane created is
+`refract-zzz-fship-dev`, and it was removed when the lane finished.
+
+## What is left
+
+- **N4**, for the two reasons its own section gives: the export it was staged
+  behind is not on `entity-pages`, and the cause the measurement finds is in
+  `grid/src/plate.ts` and `css/16_playing_card.css` rather than in this bundle.
+- **`__refractFrontGates().config.ascension`**, the dead field round 5's ledger
+  asked to remove. It is declared at `grid/src/settings.ts:168` and set at line
+  195, and it is read nowhere in `grid/`, `grid-scenes/`, `grid-entities/` or
+  `pages-front/` (re-checked on this tree). `grid/src/` is not this lane's to
+  edit, so the one-line removal belongs to the grid plate's owner.
+- **The round-4 and round-5 harness asks**, still outstanding and still not
+  this lane's file: `PROBE_MODS` and `PROBE_TARGETS`, the `scroll` step using
+  `Input.synthesizeScrollGesture`, and `PROBE_MEDIA` being applied before the
+  settle rather than after.
+
