@@ -47,9 +47,44 @@ const STRIP_PAD = 14
 const CARD_MARGIN = 5
 /* Stash pins `.recommendation-row .card.zoom-1 { width: 320px }`; the
    performer card is `width: 20rem`. Both are fixed, not container-derived,
-   which is why a home-page card does not change size with the window. */
+   which is why a home-page card does not change size with the window.
+
+   EXCEPT ON A PHONE, where Stash narrows the carousel's cards and the two
+   cards narrow differently. `FrontPage/styles.scss`:
+
+     @media (max-width: 576px) {
+       .slick-list .scene-card.card, .slick-list .studio-card.card,
+       .slick-list .gallery-card.card, .slick-list .image-card.card
+         { width: 20rem }
+       .slick-list .group-card.card     { width: 16rem }
+       .slick-list .performer-card.card { width: 16rem }
+     }
+
+   The scene card does not move, because the file's last rule,
+   `.recommendation-row .card.zoom-1 { width: 320px }`, ties that selector on
+   specificity and wins on order; a home-page scene card carries `zoom-1` and a
+   home-page performer card carries no zoom class at all, so only the performer
+   card takes the 16rem. Measured on the theme's rows at 390, 480, 540, 575 and
+   576: the performer card is 224 x 338.09 at every one of them and 280 x
+   420.41 from 577 up, with the scene card 320 wide throughout. The canvas was
+   drawing 280 at every width, so every phone performer row stood 84px taller
+   than the theme's and pushed the next row down by it. */
 const SCENE_CARD_W = 320
 const PERFORMER_CARD_REM = 20
+const PERFORMER_CARD_REM_PHONE = 16
+/* Stash's own breakpoint, read as a media query rather than compared against
+   `innerWidth`, because that is the question the stylesheet is asking and the
+   two answers part company under browser zoom. */
+const PHONE_CARD_MQ = '(max-width: 576px)'
+
+function phoneCards(): boolean {
+  try {
+    if (typeof window.matchMedia === 'function') return window.matchMedia(PHONE_CARD_MQ).matches
+  } catch {
+    /* fall through to the width */
+  }
+  return window.innerWidth <= 576
+}
 
 /* STASH TAKES EVERY CAROUSEL CARD TO 98% OF ITS SLIDE, and that rule is the
    whole of the 1.41px the front-adopt review measured on the performer card.
@@ -336,9 +371,14 @@ export class RowController {
          (320.00 x 191.953, and 320 x 3/5 is 192.0), so the rule is already in
          the number. */
       this.kind === 'scene' ? sceneCardHeight(w) : slideCardHeight(cardHeightFor(w))
-    this.cardW = this.kind === 'scene' ? SCENE_CARD_W : PERFORMER_CARD_REM * this.rem()
-    /* Phones: Refract's own rule takes the card to `width: 100%` below 576px,
-       so one card fills the strip. */
+    /* The performer card's 20rem becomes 16rem at Stash's own phone
+       breakpoint; the scene card's 320px does not move, for the reason written
+       over `PERFORMER_CARD_REM_PHONE`. */
+    const perfRem = phoneCards() ? PERFORMER_CARD_REM_PHONE : PERFORMER_CARD_REM
+    this.cardW = this.kind === 'scene' ? SCENE_CARD_W : perfRem * this.rem()
+    /* A strip too narrow for even one card and its margins: the card takes
+       what there is. Reached by a window narrower than any phone rather than by
+       the breakpoint above, which leaves 366px of strip for a 224px card. */
     if (boxW > 0 && this.cardW + CARD_MARGIN * 2 > boxW) {
       this.cardW = Math.max(120, boxW - CARD_MARGIN * 2)
     }
