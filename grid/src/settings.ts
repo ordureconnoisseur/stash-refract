@@ -119,11 +119,18 @@ function bodyHas(cls: string): boolean {
   }
 }
 
+/* AN UNSET SWITCH IS ON, which is the theme's own reader since polish-final:
+   `refract.js` answers `localStorage.getItem(key) !== "0"` for all nine owned
+   surfaces, and every other bundle follows it. So a cold load with no key at
+   all draws the canvas grid, and only an explicit "0" stands it down. The
+   catch branch answers TRUE for the same reason: a browser that refuses
+   localStorage has not asked for the DOM grid, it has said nothing, and
+   saying nothing is now the same as saying yes. */
 export function gridEnabled(): boolean {
   try {
-    return localStorage.getItem(ENABLE_KEY) === '1'
+    return localStorage.getItem(ENABLE_KEY) !== '0'
   } catch {
-    return false
+    return true
   }
 }
 
@@ -232,19 +239,34 @@ export function unsupportedReason(cfg: CardConfig): string | null {
    asked the document for a DOM performer card, which is the thing this grid
    removes, so it read false on every list and the line was never printed.
 
-   The switch's own help in refract.js still names four gaps. It is the
-   source of truth for what a user reads before flipping the switch, this
-   bundle cannot edit it (refract.js is another lane's file and not a module),
-   and a console line that repeats a sentence the code has outgrown is worse
-   than one that disagrees with it: the two closed clauses are recorded in
-   `docs/briefs/grid-hosts/BUILD_LOG.md` for the overseer to strike from the
-   row when the tilt and back lanes close the other two. */
+   THE BACK IS DRAWN NOW, BOTH OF IT. The dossier landed first and the
+   gallery look with it, and `back.ts` chooses between them by refract.js's
+   own rule, so every card that has a back on the DOM card has one here and
+   no card that does not has one. That clause therefore goes as well.
+
+   AND SO IS THE TILT, which is the fourth. `grid-tilt` put the card under
+   the pointer on `renderer.ts`'s hover path and `grid-tilt-2` gave the
+   shared module its glare option and its resize; what is left on that
+   surface is the hit layer not leaning with the card it covers, and lite
+   mode lifting the canvas card 1.04 where the theme does not, both recorded
+   in `docs/briefs/grid-tilt/BUILD_LOG.md`. Neither is "the tilt is not
+   drawn", and a console line saying it is would be wrong rather than
+   cautious.
+
+   So the performer grid now prints NO not-drawn line at all on a host that
+   publishes the three pieces the count hovers need. The switch's own help in
+   refract.js still names four gaps. It is the source of truth for what a
+   user reads before flipping the switch, this bundle cannot edit it
+   (refract.js is another lane's file and not a module), and a console line
+   that repeats a sentence the code has outgrown is worse than one that
+   disagrees with it: the closed clauses are recorded in
+   `docs/briefs/grid-hosts/BUILD_LOG.md`,
+   `docs/briefs/grid-tilt/BUILD_LOG.md` and
+   `docs/briefs/grid-back-2/BUILD_LOG.md`, the last of which carries the
+   sentence the row should now read, for the overseer to put in. */
 export function knownGaps(cfg: CardConfig): string[] {
   void cfg
-  const gaps = [
-    "the card's 3D tilt under the pointer and the glare that sweeps with it",
-    'the back of the card',
-  ]
+  const gaps: string[] = []
   const pieces = hostCapability()
   if (!pieces.HoverPopover || !pieces.TagLink || !pieces.createPortal) {
     gaps.push("the hover lists behind a card's counts")

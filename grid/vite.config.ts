@@ -17,7 +17,28 @@ export default defineConfig({
     emptyOutDir: false,
     cssCodeSplit: false,
     minify: 'esbuild',
-    target: 'es2020',
+    /* es2022, NOT es2020, and the difference is a cross-plugin bug rather
+       than a taste. At es2020 esbuild lowers class fields and Vite emits the
+       helpers it needs OUTSIDE the IIFE, as plain `var`s at true global
+       scope:
+
+         var Wy = Object.defineProperty
+         var Vy = (o, k, v) => k in o ? Wy(o, k, {...value: v}) : o[k] = v
+         var C  = (o, k, v) => Vy(o, typeof k != "symbol" ? k + "" : k, v)
+
+       Stash loads every plugin's javascript into ONE document, so those
+       minified names are shared with every other bundle that ships the same
+       helpers. A later-loading bundle's `var Vy = ...` lands on top of an
+       earlier one's, and the earlier bundle's `C` starts calling
+       `Object.defineProperty(this, "kind", undefined)` on its first class
+       field. The entity grids lane lost an hour to exactly that: every grid
+       rendered nothing on all five routes, with one
+       `TypeError: Property description must be an object: undefined`, on a
+       build whose only difference was which two-letter names the minifier
+       picked. At es2022 class fields are native, esbuild emits no helpers,
+       and the built file leaks nothing into the global scope. Every browser
+       Stash's own UI already needs has had native class fields for years. */
+    target: 'es2022',
     sourcemap: false,
     lib: {
       entry: 'src/index.ts',

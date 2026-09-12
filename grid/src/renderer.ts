@@ -319,6 +319,8 @@ export class GridRenderer {
     this.backCfg = readBackConfig()
     for (const t of this.backFrameTex.values()) t.destroy(true)
     this.backFrameTex.clear()
+    for (const t of this.sashTex.values()) t.destroy(true)
+    this.sashTex.clear()
     this.tabTex?.destroy(true)
     this.tabHoverTex?.destroy(true)
     this.tabTex = null
@@ -698,13 +700,58 @@ export class GridRenderer {
      card signature changes, the same life the front's `cfg` has. */
   backCfg: BackConfig = readBackConfig()
 
-  /* Does this grid draw a back at all. `refract-pc-hide-back` takes the flip
-     tab off every card, and the gallery look is a second anatomy this bundle
-     does not bake, so both answer no and the canvas card then has exactly
-     what the DOM card has: no flip tab. */
+  /* Does this grid draw a back at all. Both anatomies are baked, so the only
+     card without one is the card the DOM has no flip tab on either:
+     `refract-pc-hide-back` takes the tab off every card and leaves a plain
+     picture. */
   drawsBack(): boolean {
-    if (this.backCfg.hideBack) return false
-    return effectiveBackStyle(this.backCfg) === 'dossier'
+    return !this.backCfg.hideBack
+  }
+
+  /* Does the face this grid turns to carry the tier sash. The gallery back
+     does, because it is the front's own shell; the dossier does not. */
+  backSash(): boolean {
+    return effectiveBackStyle(this.backCfg) === 'gallery' && !this.backCfg.hideMbTier
+  }
+
+  /* THE GALLERY BACK KEEPS THE SASH AND THE DOSSIER DOES NOT, and on this
+     surface the frame and the sash are one texture.
+
+     On the DOM card the back's sash is a CLONE of the front's
+     `.refract-pc-tier-label`, carried INSIDE `.refract-card-back`, so it
+     survives the `visibility: hidden` every other child of a turned card
+     takes and it sits OVER the back's own picture. The dossier has no sash
+     at all -- its tier is a chip in its title bar. So the gallery back gets
+     a sash of its own, above the back sprite; the front's copy stays where
+     it is, under it, along with the tier bleed, which is what the DOM does
+     too (an inset box-shadow paints under a child).
+
+     It is baked rather than borrowed from the front's overlay for two
+     reasons. It has to be over the back and the overlay is under it. And it
+     has its own hide gate: `refract-pc-hide-tier` carries
+     `:not(.refract-mb-sash)`, so a reader can turn the ribbon off on the
+     picture side and keep it on the back, and in that arrangement the
+     front's overlay carries no sash to borrow.
+
+     Perfect's letters cycle on their own tinted sprite where the front has
+     one, and are drawn INTO this bake where it does not -- which is what
+     reduced motion already does with them: P5 lets the movement go, not the
+     colour. */
+  private sashTex = new Map<string, Texture>()
+
+  sashOnly(tier: Tier): Texture {
+    const hit = this.sashTex.get(tier.name)
+    if (hit) return hit
+    const tex = bakeOverlay(
+      tier,
+      this.cardW,
+      this.cardH,
+      !this.labelTex.has(tier.name),
+      this.cfg.reducedMotion,
+      false,
+    )
+    this.sashTex.set(tier.name, tex)
+    return tex
   }
 
   dropPlateCache(): void {
@@ -791,6 +838,8 @@ export class CardHandle {
   private overlay: Sprite
   private selection: Sprite | null = null
   private ribbonLabel: Sprite | null = null
+  /* the gallery back's copy of the tier sash, over the face */
+  private backSashSprite: Sprite | null = null
   /* Hover: the tiered card's rim, over the tier frame rather than instead
      of it, and the untiered card's accent halo, under the card. */
   private hoverRim: Sprite | null = null
@@ -1273,7 +1322,12 @@ export class CardHandle {
   private bakeBackFace(): void {
     if (this.dead) return
     const face = bakeBack({
-      subject: { id: this.p.id, name: this.p.name, gender: this.p.gender },
+      subject: {
+        id: this.p.id,
+        name: this.p.name,
+        gender: this.p.gender,
+        disambiguation: this.p.disambiguation,
+      },
       tier: this.tier,
       cfg: this.r.cfg,
       back: this.r.backCfg,
@@ -1322,6 +1376,18 @@ export class CardHandle {
     sp.setSize(this.w, this.h)
     this.container.addChild(sp)
     this.back = sp
+    /* The gallery back's own sash, over the face rather than under it,
+       because on the DOM card it is a child of the back. */
+    if (this.tier && this.r.backSash()) {
+      const sash = new Sprite(this.r.sashOnly(this.tier))
+      sash.setSize(this.w, this.h)
+      sash.visible = this.flipped
+      this.container.addChild(sash)
+      this.backSashSprite = sash
+      /* and Perfect's letters over that, where they cycle on their own
+         sprite: they ride the sash and would otherwise sit under the face */
+      if (this.ribbonLabel) this.container.addChild(this.ribbonLabel)
+    }
     /* the tab is drawn over the back, which is what its z-index says */
     if (this.tab) this.container.addChild(this.tab)
   }
@@ -1360,7 +1426,6 @@ export class CardHandle {
     if (this.thumbAcquired) this.thumb.visible = front
     if (this.plateAcquired) this.plate.visible = front
     if (this.particleLayer) this.particleLayer.visible = front
-    if (this.ribbonLabel) this.ribbonLabel.visible = front
     if (this.back) this.back.visible = this.flipped
     this.syncHeart()
     this.syncCheck()
@@ -1368,6 +1433,12 @@ export class CardHandle {
       this.overlay.texture = this.flipped
         ? this.r.backFrame(this.tier)
         : (this.r.texFor('overlay', this.tier) ?? this.r.plainTex('frame'))
+    }
+    if (this.backSashSprite) this.backSashSprite.visible = this.flipped
+    /* Perfect's cycling letters ride the sash, so they go and come back with
+       it rather than with the front. */
+    if (this.ribbonLabel) {
+      this.ribbonLabel.visible = front || !!this.backSashSprite
     }
     this.onBackHits(this.flipped && this.back ? this.backHits : [])
   }
@@ -1419,8 +1490,19 @@ export class CardHandle {
          `transform`, and an inline transform overrides the hover rule the
          tilt is expressed through. Without this the tilt still holds the
          container while the card is turning, `applyTransform` hands it a
-         base and returns, and the foreshortening never reaches the card. */
-      this.r.tilt?.release(this.container)
+         base and returns, and the foreshortening never reaches the card.
+
+         `forget`, NOT `release`, AND THE DIFFERENCE IS THE WHOLE TURN.
+         `release` starts the tilt's 400ms reset and keeps the card until it
+         has run, so `holds()` stays true and `applyTransform` goes on
+         handing the tilt a base for longer than the turn itself lasts.
+         Measured with `release` at 140, 190 and 240 ms after a real click,
+         the card's drawn width was 0.967, 0.967 and 0.967 of its resting
+         width: not a turn, a swap. With `forget` the same three delays read
+         0.707, 0.336 and 0.281. `forget` drops the claim on
+         the spot, which is what an inline transform does on the DOM, and
+         the pointer gets it back at the end of the turn. */
+      this.r.tilt?.forget(this.container)
     }
     const t = tSec - this.flipStart
     if (t < FLIP_PHASE) {
@@ -1455,21 +1537,14 @@ export class CardHandle {
   private ensureTab(): void {
     if (this.tab || !this.r.drawsBack()) return
     /* `libraryHasCategories` answers optimistically, exactly as refract.js's
-       does, because a first flip drawing the dossier is the common case. If
-       the answer comes back no, the theme hands every card to its gallery
-       builder and this bundle draws no back at all -- so the tab and the face
-       both go, and the card is left as it was before the hover. Untested on
-       this instance, whose library does have category ratings. */
-    libraryHasCategories((yes) => {
-      if (yes || this.dead) return
-      this.setFlipped(false, false)
-      this.tab?.destroy()
-      this.tab = null
-      this.back?.destroy()
-      this.back = null
-      this.backTex?.destroy(true)
-      this.backTex = null
-      this.onTabGone()
+       does, because a first flip drawing the dossier is the common case. The
+       answer used to decide whether there was a back at all; now it decides
+       which ANATOMY, so a "no" re-bakes the face as the gallery instead of
+       taking the tab away, and the card keeps the control the DOM card has.
+       The re-bake reads `effectiveBackStyle` again, which is where the
+       settled answer lives. */
+    libraryHasCategories(() => {
+      if (!this.dead && this.backAsked) this.bakeBackFace()
     })
     const sp = new Sprite(this.r.flipTab(false))
     sp.anchor.set(0.5)
@@ -2020,12 +2095,20 @@ function innerBleed(ctx: CanvasRenderingContext2D, tier: Tier, w: number, h: num
    centre, clipped by the card's rounded rect into the cut-corner sash. The
    label is painted on ::after with gradient text-clip, so the whole thing
    bakes into one texture per tier. */
+/* `rim` is false for the gallery back's own copy of the sash, which is a
+   SASH AND NOTHING ELSE. The card's rim and its tier bleed are painted by
+   the card and covered by the back the moment it is shown, exactly as the
+   DOM's inset box-shadow is covered by a child at `z-index: 8`; the sash is
+   a clone INSIDE that child and sits over it. One bake either way, because
+   the corner cut is the card's own rounded clip and the sash has no meaning
+   without it. */
 function bakeOverlay(
   tier: Tier,
   w: number,
   h: number,
   drawLabel: boolean,
   still: boolean,
+  rim = true,
 ): Texture {
   const [cv, ctx] = makeCanvas(w, h)
   rr(ctx, 0, 0, w, h, RADIUS)
@@ -2033,8 +2116,10 @@ function bakeOverlay(
 
   /* The sash stays under the mode: it is a `.rating-banner`, not an
      animation, and the theme's own block only takes its animation away. */
-  if (still) restingRim(ctx, w, h)
-  else innerBleed(ctx, tier, w, h)
+  if (rim) {
+    if (still) restingRim(ctx, w, h)
+    else innerBleed(ctx, tier, w, h)
+  }
 
   const REM = 14
   const barW = 11 * REM

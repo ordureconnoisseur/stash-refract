@@ -6,18 +6,20 @@
    builder: it is a different anatomy, not a different arrangement of the
    front's.
 
-   WHICH BACK. The theme ships two looks. The DOSSIER is the default
-   (`backStylePref()` returns "dossier" when nothing is stored) and is what a
-   library with `Category: N` tags gets: a title bar, a hero row pairing the
-   portrait with the score banner, the category ratings as the body, a 3-up
-   media strip and a collector footer. The GALLERY look is the front's own
-   shell around a media tray, and it is chosen automatically for a library
-   with no category ratings at all. This file bakes the DOSSIER. A card whose
-   effective look is the gallery reports no back at all, which is exactly the
-   state `refract-pc-hide-back` puts every card in, so the canvas never draws
-   a face that is not the theme's. That gap is recorded in the build log; it
-   is the one thing here that is a subset of the DOM card rather than a match
-   for it.
+   WHICH BACK. The theme ships two looks and this file bakes both, because
+   `refract.js` chooses between them per reader and a canvas that draws only
+   one of them offers a flip to some libraries and not to others. The DOSSIER
+   is the default (`backStylePref()` returns "dossier" when nothing is
+   stored) and is what a library with `Category: N` tags gets: a title bar, a
+   hero row pairing the portrait with the score banner, the category ratings
+   as the body, a 3-up media strip and a collector footer. The GALLERY look
+   is the front's own shell -- its name banner, its tier sash and its stat
+   strip -- around a middle the front cannot hold: a tray of this performer's
+   top-rated media, over two scrims on the back's own picture, with an edge
+   meter for the rating. It is what a reader gets who chose it, and what a
+   library with no category ratings at all gets whatever it chose, because an
+   empty dossier is a worse default than a picture. `effectiveBackStyle`
+   is that choice, and it is refract.js's own rule.
 
    EVERY NUMBER IS MEASURED OFF THE LIVE BACK, not read out of the
    stylesheet, at 1440 and at 390, on a rich performer (Abella Danger: a
@@ -34,7 +36,24 @@
    records the discrepancy and the numbers on both sides of it. */
 
 import { Texture } from 'pixi.js'
-import { baselineFor, css135, dropShadowChain, DROP, makeCanvas, rem, track } from './plate'
+import {
+  baselineFor,
+  careerLabel,
+  css135,
+  drawName,
+  drawPill,
+  dropShadowChain,
+  DROP,
+  makeCanvas,
+  PILL_ICON,
+  pillGap,
+  pillWidth,
+  ratingDisplay,
+  ratingValue10,
+  rem,
+  track,
+  type Pill,
+} from './plate'
 import { gql } from './pluginApi'
 import type { CardConfig } from './settings'
 import { rgba, type RGB, type Tier } from './tiers'
@@ -80,6 +99,20 @@ export function sealFor(tier: Tier | null, cfg: CardConfig, accent: RGB): Seal {
 
 const STYLE_KEY = 'refract.cbStyle'
 const FOOT_KEY = 'refract.cbFoot'
+/* The gallery look's own keys. Three of the six have a body class and are
+   read off the body instead, per settings.ts's rule; these three do not.
+   `refract.cbPills` is the strip's slot list, parsed refract.js's way (an
+   unknown key dropped, a repeat dropped, capped at six because seven pills
+   wrap to a second row and the strip stops reading as a strip). */
+const PILLS_KEY = 'refract.cbPills'
+const PILLS_MAX = 6
+const PILLS_DEFAULT: FootKey[] = ['rating', 'height', 'career', 'scenes']
+const TRAY_PHOTOS_KEY = 'refract.cbTrayPhotos'
+const TRAY_ROWS_KEY = 'refract.cbTrayRows'
+/* Where the rating is drawn on the gallery face: a pill in the strip, or a
+   3px meter along the bottom edge. `refract.js` migrates the retired "sash"
+   value onto the pill, and so does this. */
+const RATING_DISP_KEY = 'refract.cbRating'
 /* refract.js holds the explicit label set back from release outright:
    `REFRACT_CARDBACK_EXPLICIT_ENABLED` is false and `isCardBackExplicit()`
    returns false whatever the key says. So the second label set exists here
@@ -155,6 +188,24 @@ export interface BackConfig {
   hideFoot: boolean
   /** refract-pc-hide-back: no flip tab and no back at all */
   hideBack: boolean
+  /* ── the gallery look ────────────────────────────────────────────────
+     The dossier's five panels are one set of switches and the gallery's
+     three elements are another; refract.js keeps them apart in CARD_ELEMS
+     with `dossier: true` and `gallery: true`, and so does this. */
+  /** the gallery strip's slot list, in the order it asks for */
+  pills: FootKey[]
+  /** refract-cb-tray-off: the media tray, which is why the face exists */
+  tray: boolean
+  trayPhotos: boolean
+  /** two rows of three, or one */
+  trayRows: 1 | 2
+  ratingDisp: 'pill' | 'edge'
+  /** refract-mb-hide-tier: the back's own copy of the tier sash */
+  hideMbTier: boolean
+  /** refract-mb-hide-name: the back's own copy of the name banner */
+  hideMbName: boolean
+  /** refract-mb-hide-stats: the back's stat strip */
+  hideMbStats: boolean
 }
 
 export function readBackConfig(): BackConfig {
@@ -169,6 +220,17 @@ export function readBackConfig(): BackConfig {
     }
     foot = foot.slice(0, FOOT_MAX)
   }
+  const rawPills = ls(PILLS_KEY)
+  let pills: FootKey[]
+  if (rawPills == null) pills = PILLS_DEFAULT.slice()
+  else {
+    pills = []
+    for (const part of String(rawPills).split(',')) {
+      const k = part.trim()
+      if (k && isFootKey(k) && pills.indexOf(k) === -1) pills.push(k)
+    }
+    pills = pills.slice(0, PILLS_MAX)
+  }
   const stored = ls(STYLE_KEY)
   return {
     style: stored === 'gallery' ? 'gallery' : 'dossier',
@@ -179,20 +241,47 @@ export function readBackConfig(): BackConfig {
     hideMedia: bodyHas('refract-cb-hide-media'),
     hideFoot: bodyHas('refract-cb-hide-foot'),
     hideBack: bodyHas('refract-pc-hide-back'),
+    pills,
+    /* The tray is on unless turned off, and the class refract.js writes for
+       it says so the other way round. */
+    tray: !bodyHas('refract-cb-tray-off'),
+    trayPhotos: ls(TRAY_PHOTOS_KEY) !== '0',
+    trayRows: ls(TRAY_ROWS_KEY) === '1' ? 1 : 2,
+    ratingDisp: ls(RATING_DISP_KEY) === 'edge' ? 'edge' : 'pill',
+    hideMbTier: bodyHas('refract-mb-hide-tier'),
+    hideMbName: bodyHas('refract-mb-hide-name'),
+    hideMbStats: bodyHas('refract-mb-hide-stats'),
   }
 }
 
 export function backSignature(b: BackConfig): string {
-  return [
-    b.style[0],
-    b.explicit ? 'x' : '-',
-    b.hideHead ? 'H' : '-',
-    b.hideHero ? 'E' : '-',
-    b.hideMedia ? 'M' : '-',
-    b.hideFoot ? 'F' : '-',
-  ]
-    .join('')
-    .concat('|', b.foot.join(','))
+  return (
+    [
+      b.style[0],
+      b.explicit ? 'x' : '-',
+      b.hideHead ? 'H' : '-',
+      b.hideHero ? 'E' : '-',
+      b.hideMedia ? 'M' : '-',
+      b.hideFoot ? 'F' : '-',
+    ]
+      .join('')
+      .concat('|', b.foot.join(','))
+      /* Appended, never inserted: the six leading positions and the foot
+         list are quoted in the grid-back build log, so a reader comparing
+         signatures across it still can. */
+      .concat(
+        '|',
+        b.pills.join(','),
+        '|',
+        b.tray ? 't' : '-',
+        b.trayPhotos ? 'p' : '-',
+        String(b.trayRows),
+        b.ratingDisp[0],
+        b.hideMbTier ? 'T' : '-',
+        b.hideMbName ? 'N' : '-',
+        b.hideMbStats ? 'S' : '-',
+      )
+  )
 }
 
 /* ── does the library have category ratings ──────────────────────────────
@@ -339,12 +428,17 @@ export interface BackData {
   performer: BackPerformer | null
   scenes: { id: string; title?: string | null; rating100?: number | null; screenshot: string | null }[]
   images: { id: string; thumbnail: string | null }[]
+  /* The LIBRARY totals, not the tray's own count: the gallery tray shows a
+     sample of six and its heading says how much they were drawn from, which
+     is the part that means something. The query already asked for both. */
+  sceneCount: number
+  imageCount: number
 }
 
 interface FlipResponse {
   findPerformer?: BackPerformer | null
-  findScenes?: { scenes?: { id: string; title?: string | null; rating100?: number | null; paths?: { screenshot?: string | null } }[] }
-  findImages?: { images?: { id: string; paths?: { thumbnail?: string | null } }[] }
+  findScenes?: { count?: number; scenes?: { id: string; title?: string | null; rating100?: number | null; paths?: { screenshot?: string | null } }[] }
+  findImages?: { count?: number; images?: { id: string; paths?: { thumbnail?: string | null } }[] }
 }
 
 const dataCache = new Map<string, BackData>()
@@ -372,6 +466,8 @@ export function fetchBack(id: string): Promise<BackData> {
         id: i.id,
         thumbnail: i.paths?.thumbnail ?? null,
       })),
+      sceneCount: d.findScenes?.count ?? 0,
+      imageCount: d.findImages?.count ?? 0,
     }))
   const p = run(withCustomFields)
     .catch((e: unknown) => {
@@ -694,6 +790,10 @@ export interface BackSubject {
   id: string
   name: string
   gender?: string | null
+  /* The gallery back's banner is a CLONE of the front's, qualifier and all:
+     two performers with the same name are otherwise the same card on either
+     face. */
+  disambiguation?: string | null
 }
 
 function font(weight: number, px: number, face: string): string {
@@ -941,7 +1041,474 @@ export interface BakeBackOptions {
   onPictureReady: () => void
 }
 
+
+/* == THE GALLERY FACE =====================================================
+   THE FRONT'S OWN SHELL AROUND A TRAY. Every number below was read off the
+   live DOM back at 1440 and at 390, not out of the stylesheet.
+
+   THE GEOMETRY IS IN TWO UNITS AND THEY ARE NOT INTERCHANGEABLE. The tray,
+   the scrims, the edge meter and the strip's placement are `cqw` against
+   `.refract-mirror-back`'s own inline size, which is the card less its 1px
+   border, so they scale with the zoom slider. The banner and the stat pills
+   are `rem` and the badge ladder, because they are the FRONT's components
+   and the front sizes them that way.
+
+   THE STRIP'S OWN STYLESHEET ASKS FOR `gap: 2.6cqw` AND LOSES. Measured on
+   the live back, the gap between two of its pills is 5.60px at scale 1 and
+   3.92 at 0.7, which is the front's `0.4rem` times the badge scale in both
+   cases; the more specific front rule wins. The two strips are one
+   component and one gap, which is `pillGap`.
+
+   WHAT IS NOT DRAWN HERE. The tier sash is the FRONT's own element, cloned
+   into the back on the DOM card. On the canvas the frame and the sash are
+   one texture, so the renderer keeps the sashed overlay while a gallery
+   back is showing rather than swapping to the sashless one the dossier
+   wants. And the tray's cells are SPANS on the DOM card, not anchors, so
+   this face reports no hits at all: a flipped gallery card has exactly one
+   target, the flip tab, which is what the DOM card has. */
+
+/* cqw, against the back's own inline size */
+const G_INSET = 3.5
+const G_SCRIM_TOP = 33.7
+const G_SCRIM_BOT = 40
+const G_TRAY_BOTTOM = 25.3
+const G_TRAY_PAD = 2.8
+const G_TRAY_RADIUS = 3.5
+const G_TRAY_BORDER = 0.35
+const G_TRAY_GAP = 2.1
+const G_TITLE_SIZE = 3
+const G_TITLE_TRACK = 0.18 /* em */
+const G_COUNT_SIZE = 2.8
+const G_COUNT_TRACK = 0.06 /* em, --track-label */
+const G_CELL_H = 14.7
+const G_CELL_H_THIN = 17
+const G_CELL_RADIUS = 2.1
+const G_CELL_BORDER = 0.35
+const G_TAG_SIZE = 2.6
+const G_TAG_TRACK = 0.1 /* em, --track-eyebrow */
+const G_TAG_LEFT = 1.4
+const G_TAG_BOTTOM = 0.9
+const G_SHADOW_Y = 0.35
+const G_SHADOW_BLUR = 1
+const G_STRIP_BOTTOM = 4.9
+const G_EDGE_H = 1.05
+const G_LINE = 1.5
+
+/* refract.js's own three steps for this strip, which are not the front's
+   five: the back drops trailing pills rather than shrinking past 0.7. */
+const GALLERY_STEPS = [1, 0.85, 0.7]
+
+/* THE PILL'S OWN BOX, FROM THE CSS RATHER THAN FROM ONE MEASUREMENT OF IT.
+
+   `.stash-perf-stats > *` is `padding: 5.6px 9.8px 6.3px` with a 2px border
+   and two rows -- an 8.4px eyebrow, a 2.24px row gap and a 15.4px value,
+   each at `line-height: 1` -- and the padding and the type scale with the
+   badge while the border does not. So a pill is `37.94 * scale + 4` tall,
+   which reproduces the live back at every step of its ladder: 41.94
+   measured at scale 1, 36.22 at 0.85 and 30.53 at 0.7, against 41.94, 36.25
+   and 30.56 here.
+
+   `plate.ts`'s own PILL_H is 42.6 multiplied by the scale, which is the
+   same number at 0.85 and 0.66px out at 1 -- one measurement, taken on a
+   card whose strip happened to have stepped down to 0.85, generalised by
+   multiplication. That is the front's constant and the front is not this
+   lane's to move; it is recorded in the build log. */
+const PILL_PAD_TOP = 5.6
+const PILL_PAD_BOT = 6.3
+const PILL_LABEL_H = 8.4
+const PILL_ROW_GAP = 2.24
+const PILL_VALUE_H = 15.4
+const PILL_BORDER_W = 2
+const PILL_CONTENT = PILL_PAD_TOP + PILL_LABEL_H + PILL_ROW_GAP + PILL_VALUE_H + PILL_PAD_BOT
+
+function pillBox(scale: number): { h: number; labelMid: number; valueMid: number } {
+  return {
+    h: PILL_CONTENT * scale + PILL_BORDER_W * 2,
+    labelMid: PILL_BORDER_W + (PILL_PAD_TOP + PILL_LABEL_H / 2) * scale,
+    valueMid:
+      PILL_BORDER_W + (PILL_PAD_TOP + PILL_LABEL_H + PILL_ROW_GAP + PILL_VALUE_H / 2) * scale,
+  }
+}
+
+/* refract.js's BACK_STATS labels. The eight are the front catalogue's first
+   eight in the back's own order and the labels are the same words, so the
+   two strips differ by WHICH stats they carry rather than by how a stat is
+   named. "Stats" rather than "Measurements" because the longer word does
+   not fit a pill. */
+const PILL_LABEL: Record<FootKey, string> = {
+  rating: 'Rating',
+  age: 'Age',
+  height: 'Height',
+  career: 'Career',
+  measure: 'Stats',
+  weight: 'Weight',
+  o: 'O Count',
+  scenes: 'Scenes',
+}
+
+/* WHAT THE DOM BACK'S PAINT PASS WRITES INTO EACH PILL, which is not what
+   the collector footer writes into its cells. Four of the eight differ: the
+   strip prints "160 cm" and "55 kg" where the footer prints "160CM" and
+   "55KG"; it shows an O count and a scene count of ZERO where the footer
+   shows nothing; and its career runs through refract.js's own
+   refractCareerLabel rather than the footer's year arithmetic. Read off
+   `refractPaintBack`, line for line, rather than assumed to be `footValue`
+   with different capitals. */
+function galleryValue(
+  p: BackPerformer | null,
+  key: FootKey,
+  cfg: CardConfig,
+  ratingDisp: 'pill' | 'edge',
+): string | null {
+  if (!p) return null
+  switch (key) {
+    case 'rating':
+      /* One of two places the rating can live, so the pill fills only when
+         it is the one in force. */
+      return ratingDisp === 'pill' ? ratingDisplay(p.rating100, cfg) : null
+    case 'age':
+      return ageFrom(p.birthdate) || null
+    case 'height':
+      return p.height_cm ? p.height_cm + ' cm' : null
+    case 'career':
+      return careerLabel(p.career_length ?? null)
+    case 'measure':
+      return p.measurements || null
+    case 'weight':
+      return p.weight ? p.weight + ' kg' : null
+    case 'o':
+      return p.o_counter != null ? String(p.o_counter) : null
+    case 'scenes':
+      return p.scene_count != null ? String(p.scene_count) : null
+  }
+}
+
+interface TrayCell {
+  url: string
+  tag: 'SC' | 'PH'
+}
+
+/* refract.js's refractPaintTray, in its own order: the top-rated scenes,
+   then the top-rated photos INTERLEAVED with them rather than concatenated
+   after them, because six scene stills followed by nothing is the same
+   filmstrip the front already implies. */
+function trayCells(d: BackData | null, b: BackConfig): TrayCell[] {
+  if (!d) return []
+  let pool: TrayCell[] = []
+  for (const sc of d.scenes) if (sc.screenshot) pool.push({ url: sc.screenshot, tag: 'SC' })
+  if (b.trayPhotos) {
+    const photos: TrayCell[] = []
+    for (const im of d.images) if (im.thumbnail) photos.push({ url: im.thumbnail, tag: 'PH' })
+    const mixed: TrayCell[] = []
+    const n = Math.max(pool.length, photos.length)
+    for (let i = 0; i < n; i++) {
+      if (pool[i]) mixed.push(pool[i])
+      if (photos[i]) mixed.push(photos[i])
+    }
+    pool = mixed
+  }
+  return pool.slice(0, b.trayRows === 1 ? 3 : 6)
+}
+
+function bakeGalleryBack(o: BakeBackOptions): BackFace {
+  const { w, h, cfg, back, accent, tier } = o
+  const [cv, ctx] = makeCanvas(w, h)
+  const data = o.data === 'error' ? null : o.data
+  const p = data?.performer ?? null
+
+  /* The face's own box, which is also the container the `cqw` units resolve
+     against: `.refract-card-back` is `inset: 0` inside the card's padding
+     box, so it is the card less its 1px border. */
+  const bx = CARD_BORDER
+  const by = CARD_BORDER
+  const bw = w - CARD_BORDER * 2
+  const bh = h - CARD_BORDER * 2
+  const q = bw / 100
+
+  /* The FRONT's tier palette, which is what the banner, the pills and the
+     edge meter all read. Not the dossier's `--seal`: that is a second set of
+     colours for a second anatomy, and this face is the front's. */
+  const colour: RGB = tier && cfg.tiers ? tier.color : accent
+  const bright: RGB = tier && cfg.tiers ? tier.bright : [255, 255, 255]
+
+  ctx.save()
+  rr(ctx, bx, by, bw, bh, CB_RADIUS)
+  ctx.clip()
+
+  /* -- the picture ------------------------------------------------------
+     `.refract-mb-img`: the whole face, `cover`, anchored where the FRONT's
+     <img> is anchored, over `#15151a`. No blur and no frost -- on this face
+     the picture IS the subject, which is also why lite mode loses nothing
+     here. WHICH picture is `backImageUrl`'s answer, the same resolver the
+     dossier uses, so a reader who set the back's picture to a top scene
+     gets one on either look. */
+  ctx.fillStyle = '#15151a'
+  ctx.fillRect(bx, by, bw, bh)
+  const pic = picture(backImageUrl(o.portrait ?? '', data), o.onPictureReady)
+  if (pic) drawCover(ctx, pic, bx, by, bw, bh, o.anchor[0], o.anchor[1])
+
+  /* -- the two scrims ---------------------------------------------------
+     Scrims, not blur, so the type over them reads on any photograph and
+     lite mode loses nothing here. */
+  const topH = G_SCRIM_TOP * q
+  const gTop = ctx.createLinearGradient(0, by, 0, by + topH)
+  gTop.addColorStop(0, 'rgba(6,6,8,0.9)')
+  gTop.addColorStop(1, 'rgba(6,6,8,0)')
+  ctx.fillStyle = gTop
+  ctx.fillRect(bx, by, bw, topH)
+
+  const botH = G_SCRIM_BOT * q
+  const botY = by + bh - botH
+  const gBot = ctx.createLinearGradient(0, by + bh, 0, botY)
+  gBot.addColorStop(0, 'rgba(6,6,8,0.92)')
+  gBot.addColorStop(1, 'rgba(6,6,8,0)')
+  ctx.fillStyle = gBot
+  ctx.fillRect(bx, botY, bw, botH)
+
+  /* -- the name banner --------------------------------------------------
+     The FRONT's element, cloned into the back on the DOM card, so it is the
+     front's own drawing here too: the same ladder, the same gender glyph in
+     the same slot, the same four-layer chain, the same qualifier. Its gate
+     is the BACK's -- `refract-pc-hide-name` carries `:not(.refract-mb-name)`
+     for exactly this reason, so a reader can have the name on the picture
+     side and the numbers alone on the back, or the reverse. */
+  if (!back.hideMbName) drawName(ctx, o.subject, colour, bright, w)
+
+  /* -- the tray ---------------------------------------------------------
+     The middle the front cannot hold, and the reason the flip is worth
+     making. Drawn before the query lands as an empty panel with its
+     heading, which is what the DOM shows in that moment; removed outright
+     once the query says there is nothing rated, which lands the card on
+     exactly the Mirror look. The degraded state is a designed state. */
+  const cells = trayCells(data, back)
+  if (back.tray && (cells.length > 0 || data == null)) {
+    const border = G_TRAY_BORDER * q
+    const pad = G_TRAY_PAD * q
+    const gap = G_TRAY_GAP * q
+    const trayW = bw - G_INSET * q * 2
+    const inner = trayW - (border + pad) * 2
+    const cellH = (cells.length > 0 && cells.length < 3 ? G_CELL_H_THIN : G_CELL_H) * q
+    const cellW = (inner - gap * 2) / 3
+    const rows = cells.length ? Math.ceil(cells.length / 3) : 0
+    const gridH = rows ? rows * cellH + (rows - 1) * gap : 0
+
+    /* The head is a title and a count on ONE baseline, which is what
+       `align-items: baseline` puts them on: the two runs are different
+       sizes, so their boxes start at different heights and the taller one
+       decides where the row begins. */
+    const titleSize = G_TITLE_SIZE * q
+    const countSize = G_COUNT_SIZE * q
+    const titleLine = titleSize * G_LINE
+    const countLine = countSize * G_LINE
+    ctx.font = font(600, titleSize, SANS)
+    track(ctx, titleSize * G_TITLE_TRACK)
+    const tOff = baselineFor(ctx, 0, titleLine)
+    ctx.font = font(600, countSize, SANS)
+    track(ctx, countSize * G_COUNT_TRACK)
+    const cOff = baselineFor(ctx, 0, countLine)
+    const baseOff = Math.max(tOff, cOff)
+    const headH = baseOff + Math.max(titleLine - tOff, countLine - cOff)
+
+    const trayH = border * 2 + pad * 2 + headH + gap + gridH
+    const trayX = bx + G_INSET * q
+    const trayY = by + bh - G_TRAY_BOTTOM * q - trayH
+
+    ctx.save()
+    ctx.fillStyle = 'rgba(8,8,10,0.62)'
+    rr(ctx, trayX, trayY, trayW, trayH, G_TRAY_RADIUS * q)
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(255,255,255,0.09)'
+    ctx.lineWidth = border
+    rr(
+      ctx,
+      trayX + border / 2,
+      trayY + border / 2,
+      trayW - border,
+      trayH - border,
+      G_TRAY_RADIUS * q,
+    )
+    ctx.stroke()
+    ctx.restore()
+
+    const inX = trayX + border + pad
+    const inY = trayY + border + pad
+    const baseline = inY + baseOff
+
+    /* WHAT THE HEADING SAYS depends on whether the tray is MIXED, and a
+       cell is tagged only when it is. Six cells each labelled "SC" is the
+       clearest tell of an unedited design: repeating a label on every
+       member of a homogeneous set says nothing six times. */
+    let hasSC = false
+    let hasPH = false
+    for (const c of cells) {
+      if (c.tag === 'SC') hasSC = true
+      else hasPH = true
+    }
+    const mixed = hasSC && hasPH
+    ctx.save()
+    ctx.font = font(600, titleSize, SANS)
+    track(ctx, titleSize * G_TITLE_TRACK)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = 'rgba(233,233,242,0.72)'
+    ctx.fillText(
+      (mixed ? 'Top rated' : hasPH ? 'Top rated photos' : 'Top rated scenes').toUpperCase(),
+      inX,
+      baseline,
+    )
+    ctx.restore()
+
+    /* The LIBRARY totals, not the tray's own count: the six are a sample,
+       and saying how much they were drawn from is the part that means
+       something. A zero drops out of the line rather than printing as
+       though it meant something, and the text carries its own grounding
+       because the panel behind it is translucent by design. Nothing before
+       the query, because there is no total to print yet. */
+    if (data) {
+      const ns = data.sceneCount
+      const ni = data.imageCount
+      ctx.save()
+      ctx.font = font(600, countSize, SANS)
+      track(ctx, countSize * G_COUNT_TRACK)
+      ctx.textAlign = 'right'
+      ctx.textBaseline = 'alphabetic'
+      ctx.shadowColor = 'rgba(0,0,0,0.85)'
+      ctx.shadowBlur = G_SHADOW_BLUR * q
+      ctx.shadowOffsetY = G_SHADOW_Y * q
+      ctx.fillStyle = 'rgba(236,236,245,0.78)'
+      ctx.fillText(
+        back.trayPhotos && ni > 0 ? ns + ' SC / ' + ni + ' PH' : ns + ' SC',
+        inX + inner,
+        baseline,
+      )
+      ctx.restore()
+    }
+
+    const gridY = inY + headH + gap
+    const cr = G_CELL_RADIUS * q
+    const cb = G_CELL_BORDER * q
+    for (let i = 0; i < cells.length; i++) {
+      const cellX = inX + (i % 3) * (cellW + gap)
+      const cellY = gridY + Math.floor(i / 3) * (cellH + gap)
+      ctx.save()
+      rr(ctx, cellX, cellY, cellW, cellH, cr)
+      ctx.clip()
+      ctx.fillStyle = '#24242a'
+      ctx.fillRect(cellX, cellY, cellW, cellH)
+      const img = picture(cells[i].url, o.onPictureReady)
+      if (img) drawCover(ctx, img, cellX, cellY, cellW, cellH, 0.5, 0.5)
+      ctx.restore()
+      ctx.save()
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)'
+      ctx.lineWidth = cb
+      rr(ctx, cellX + cb / 2, cellY + cb / 2, cellW - cb, cellH - cb, cr)
+      ctx.stroke()
+      ctx.restore()
+
+      if (mixed) {
+        const ts = G_TAG_SIZE * q
+        ctx.save()
+        ctx.font = font(600, ts, SANS)
+        track(ctx, ts * G_TAG_TRACK)
+        ctx.textAlign = 'left'
+        ctx.textBaseline = 'alphabetic'
+        ctx.shadowColor = 'rgba(0,0,0,0.9)'
+        ctx.shadowBlur = G_SHADOW_BLUR * q
+        ctx.shadowOffsetY = G_SHADOW_Y * q
+        ctx.fillStyle = 'rgba(240,240,248,0.82)'
+        ctx.fillText(cells[i].tag, cellX + G_TAG_LEFT * q, cellY + cellH - G_TAG_BOTTOM * q)
+        ctx.restore()
+      }
+    }
+  }
+
+  /* -- the edge meter ---------------------------------------------------
+     The rating's other form: a fill along the bottom edge, echoing the
+     scene card's resume bar, which survives lite mode and scans across a
+     whole grid at a glance. A DARK track, not a pale one: the back's
+     picture is whatever the reader chose, and on a bright photograph a
+     white-on-white track and fill both vanish. */
+  const rating10 = ratingValue10(p?.rating100, cfg)
+  if (back.ratingDisp === 'edge' && rating10 != null) {
+    const eh = G_EDGE_H * q
+    const ey = by + bh - eh
+    ctx.save()
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'
+    ctx.shadowBlur = 1.4 * q
+    ctx.shadowOffsetY = -G_SHADOW_Y * q
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'
+    ctx.fillRect(bx, ey, bw, eh)
+    ctx.restore()
+    const fw = (bw * Math.max(0, Math.min(100, rating10 * 10))) / 100
+    if (fw > 0) {
+      const g = ctx.createLinearGradient(bx, 0, bx + fw, 0)
+      g.addColorStop(0, rgba(colour, 1))
+      g.addColorStop(1, rgba(bright, 1))
+      ctx.fillStyle = g
+      ctx.fillRect(bx, ey, fw, eh)
+    }
+  }
+
+  /* -- the stat strip ---------------------------------------------------
+     The SAME component the front carries, in a different place with a
+     different selection: centred rather than spread, inset from the BACK's
+     box rather than the card's, and fitted by refract.js's own three-step
+     ladder rather than the front's five-step one. A pill with no value is
+     not drawn at all -- the back is a chosen selection of stats, not a form
+     with blanks -- which is why `refract-mb-empty` is a `display: none` on
+     the DOM where the front draws a dim dash. */
+  if (!back.hideMbStats) {
+    const pills: Pill[] = []
+    for (const key of back.pills) {
+      const value = galleryValue(p, key, cfg, back.ratingDisp)
+      if (!value) continue
+      pills.push({ key, label: PILL_LABEL[key], value, icon: PILL_ICON[key], empty: false })
+    }
+    if (pills.length) {
+      const avail = bw - G_INSET * q * 2
+      let scale = 1
+      let widths: number[] = []
+      let total = 0
+      for (const step of GALLERY_STEPS) {
+        scale = step
+        widths = pills.map((pl) => pillWidth(ctx, pl, scale))
+        total = widths.reduce((a, b) => a + b, 0) + pillGap(scale) * (pills.length - 1)
+        if (total <= avail) break
+      }
+      /* Still too wide at the smallest step: DROP trailing pills rather
+         than shrink further, because below about 7px a letterspaced
+         uppercase label is texture and four readable stats beat six
+         unreadable ones. */
+      let n = pills.length
+      while (n > 1 && total > avail) {
+        n -= 1
+        total = widths.slice(0, n).reduce((a, b) => a + b, 0) + pillGap(scale) * (n - 1)
+      }
+
+      const box = pillBox(scale)
+      const py = by + bh - G_STRIP_BOTTOM * q - box.h
+      let px = bx + G_INSET * q + (avail - total) / 2
+      for (let i = 0; i < n; i++) {
+        drawPill(ctx, pills[i], colour, bright, px, py, widths[i], box.h, scale, {
+          label: box.labelMid,
+          value: box.valueMid,
+          border: PILL_BORDER_W,
+        })
+        px += widths[i] + pillGap(scale)
+      }
+    }
+  }
+
+  ctx.restore()
+  return { texture: Texture.from(cv), hits: [] }
+}
+
+/* Which anatomy this card turns over to. `refract.js` asks the same question
+   in `refractBuildPerformerBack` and hands the card to one builder or the
+   other outright, rather than folding the two into one that would have to
+   ignore most of itself; this does the same. */
 export function bakeBack(o: BakeBackOptions): BackFace {
+  if (effectiveBackStyle(o.back) === 'gallery') return bakeGalleryBack(o)
   const { w, h, cfg, back, accent, tier } = o
   const seal = sealFor(tier, cfg, accent)
   const S = seal.c
