@@ -22,11 +22,26 @@ export function bodyHas(cls: string): boolean {
   }
 }
 
+/* ABSENT IS NOT THE SAME STATEMENT AS OFF (component law 6.1). 1.25.0 ships
+   every surface Refract draws itself on by default, and `refract.js` reads all
+   nine switches through one reader, `refractOwnedSurfaceOn`, which is
+   `getItem(key) !== "0"` with `true` on a throwing accessor. This bundle has
+   to agree with it or the two halves of one switch answer differently: the
+   theme would step out of the way for a page that then stood down, and the
+   home page would be the theme's rows with none of its injectors on them.
+
+   The catch branch returns TRUE for the same reason the theme's does: a reader
+   whose browser blocks site data cannot have expressed a preference, so they
+   get the default rather than a stand-down they never asked for.
+
+   This bundle never writes the key. Only the switch in the settings panel
+   does, and it writes the explicit value, so a reader who has turned the page
+   off keeps it off. */
 export function frontPageEnabled(): boolean {
   try {
-    return localStorage.getItem(ENABLE_KEY) === '1'
+    return localStorage.getItem(ENABLE_KEY) !== '0'
   } catch {
-    return false
+    return true
   }
 }
 
