@@ -188,6 +188,49 @@ rows under Inherited, and the shared modules below.
   because a per-frame write to four inline styles per card is the churn the
   rebuild exists to remove, and under reduced motion the tiers do not float at
   all. This is the remainder of the hover-transform row the same lane closed.
+  **Narrowed to the hit layer by grid-ship**: the DOM HOST does follow it now,
+  because it carries another plugin's picture rather than a target and a card
+  that floats out from under the Ascension read-out leaves the number off the
+  caption it belongs to. One property on one element, so the cost the ruling was
+  about does not arise. Measured on Abella Danger at 1440 over a full 7s float
+  cycle: the badge's range matches the DOM card's to 0.03px in x and 0.05px in y
+  and its width and height ranges are identical, where it had held one point
+  while the card moved 1.92px around it. The targets are unchanged.
+- **The canvas grids' strip height, the chin gap and the read-out's fallback
+  rows were all one measurement generalised.** Closed by grid-ship on `grid/`:
+  the stat pill's height is a constant 4px border plus `2.71rem * scale` rather
+  than `42.6 * scale`, which was right only at the 0.85 step (41.94 against
+  42.60 at scale 1, 30.56 against 29.82 at 0.7); the chin's column gap is 3.50
+  and not 2.80; the read-out's row above a strip is a gap above the STRIP and not
+  above its pills (6.58px); and a chin with nothing in it gives the read-out the
+  strip's own place (4.57px). All three card shapes on `/performers` at 1440 now
+  land within 0.02px. **Open on `pages-front/`**, which carries its own copy of
+  `badgeRowFor`, `captionRowH`, `CHIN_GAP` and `resetCaptionRowH` and says so:
+  all four are exported from `grid/src/grid.ts` now, for that lane to import.
+- **The canvas's badge-ladder step disagrees with the theme's on some cards.**
+  Measured by grid-ship on `/performers` at 1440: on 3 of 20 cards the canvas
+  steps the strip to 0.85 where the DOM keeps it at 1, which puts their strip top
+  and their read-out's row 5.70px below the theme's. The pill-width formula
+  matches the stylesheet term for term, so what differs is a 2D canvas
+  `measureText` against the browser's own text layout, over four pills against
+  255.81px of room. None of the three is badged on that page. A text-measurement
+  parity pass, not a constant.
+- **The drawn country caption's ink is 0.57 to 1.13px above the theme's, and the
+  theme has two answers.** The DOM caption row is 11.20 tall on a card Ascension
+  badged and 10.08 on one it did not, sharing a bottom edge, so the caption text
+  sits at 343.14 or 343.70; the canvas draws it at 342.57 either way, because the
+  plate cannot know whether the plugin will badge a card. The same constant
+  produces the hit box that `badgeRowFor` reads as the row, which lands the BADGE
+  within 0.02px, so moving it to suit the ink would move the badge. Separating
+  them (keep the row, drop the ink 0.84 so it is within 0.29px of both shapes) is
+  one line and a ruling about which the drawn caption should follow. Measured by
+  grid-ship.
+- **`LABEL_MID` and `VALUE_MID` in `grid/src/plate.ts` are single measurements
+  taken at badge scale 0.85 and multiplied**, which is the non-linearity the pill
+  height had. Derived from the box they are 11.80 and 25.94 at scale 1 against
+  the constants' 12.14 and 26.26, so the eyebrow and the value sit 0.34 and 0.32
+  low inside a scale-1 pill and are exact at 0.85. `grid/src/back.ts` already
+  computes its own from the box for this reason. Logged by grid-ship.
 
 ### Scene grid
 
