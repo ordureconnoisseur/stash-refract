@@ -369,3 +369,68 @@ for the CSS keyword it is, with the reason written beside them.
 
 Shot: `shots/n1b-scrub-sbs.png`, canvas left and DOM right, card 1 mid-scrub
 at the same pointer position.
+## N2. The image card's title and count row, 16.1px low in a mixed row
+
+**Ruled**: `spec.ts` gives the image frame `stretchAbove` from a `margin-top:
+auto` the live card computes as 0px; fix it and measure the chin against the
+DOM on the first ten cards of a real route.
+
+The route is the review's own: `/images` filtered to tag 2675 (Redgifs),
+1440, dark, no seed, no fixture. Five columns, row 0 holding four one-line
+titles and one two-line, row 1 the same shape the other way round.
+
+### The cause, on the live card rather than in the source
+
+Every one of the five cards in row 0 is `display: flex; flex-direction:
+column`, and every one of them, the four with 16.09px of slack included,
+reports **`margin-top: 0px`** on its `.card-section`, with the section
+starting at y 343.53 directly under the picture on all five. The rule the
+comment cited exists once, in `components/Galleries/styles.scss` under
+`.gallery-card`; `components/Images/styles.scss` has no `.card-section` rule
+at all and nothing in `css/` adds one.
+
+### Before and after, the first ten cards
+
+| card | title lines | DOM `.card-popovers` y | canvas first chip y, before | delta | canvas after | delta |
+|---|---|---|---|---|---|---|
+| 0 | 1 | 382.31 | 398.44 | **+16.13** | **382.33** | +0.02 |
+| 1 | 1 | 382.31 | 398.44 | **+16.13** | **382.33** | +0.02 |
+| 2 | 1 | 382.31 | 398.44 | **+16.13** | **382.33** | +0.02 |
+| 3 | 1 | 382.31 | 398.44 | **+16.13** | **382.33** | +0.02 |
+| 4 | 2 | 398.41 | 398.44 | +0.03 | **398.44** | +0.03 |
+| 5 | 2 | 698.67 | 698.73 | +0.06 | **698.73** | +0.06 |
+| 6 | 1 | 682.58 | 698.73 | **+16.15** | **682.64** | +0.06 |
+| 7 | 1 | 682.58 | 698.73 | **+16.15** | **682.64** | +0.06 |
+| 8 | 1 | 682.58 | 698.73 | **+16.15** | **682.64** | +0.06 |
+| 9 | 1 | 682.58 | 698.73 | **+16.15** | **682.64** | +0.06 |
+
+Eight of ten were 16.13 to 16.15px low; all ten are now within 0.06px.
+
+### The two routes that hid it still agree
+
+| route | canvas chin, first five cards | DOM |
+|---|---|---|
+| `/images?perPage=40` (every title two lines) | 398.44 x5 | 398.41 |
+| `/images?sortby=title` (every title one line) | 382.33 x5 | 382.31 |
+
+### The gallery half of the same ruling is SOUND, and is now measured on a mixed row
+
+The review said it "may well be sound". It is, and the check is the one the
+image card failed. `/galleries?perPage=250` at 1440, rows 2, 3 and 4 are
+mixed:
+
+| row | DOM: one-line cards' `margin-top` | DOM `.card-popovers` y, all five | canvas first chip y, all five | delta |
+|---|---|---|---|---|
+| 2 | **16.0938px** | 1011.50 | **1011.58** | 0.08 |
+| 3 | **16.0938px** | 1328.02 | **1328.14** | 0.12 |
+| 4 | **16.0938px** | 1644.53 | **1644.69** | 0.16 |
+
+So the gallery card really does open the slack above its text and put every
+card's chin on the tallest one's line, and the canvas does the same. The
+deltas grow by about 0.04px a row, which is row-height rounding accumulating
+down the page, and the canvas rows were read in page coordinates after a real
+900px scroll.
+
+`stretchAbove` is now true for `gallery` alone, and its comment says which
+type carries the rule, where the rule lives, and what the live image card
+computes instead.

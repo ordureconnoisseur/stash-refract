@@ -81,16 +81,35 @@ export interface Frame {
   /** the rule above the count row carries a margin only on gallery cards */
   hrMarginY: number
   popsMarginBottom: number
-  /** WHERE A FLEX LINE'S SPARE HEIGHT GOES, measured rather than assumed.
-      Every card in a line is as tall as the tallest, and the five types do
-      not spend the difference the same way. Studio, tag and group keep their
-      content at its natural top and leave the slack under the count row;
-      gallery and image carry `margin-top: auto` on `.card-section`, so the
-      slack opens as a GAP between the picture and the text and every row
-      below it lands where the tallest card's does. Measured on
-      /galleries?perPage=250 row 3: a one-line-title card computes
-      margin-top 16.09px, exactly its shortfall, and its rule and count row
-      sit at 257.72 and 268.52 like the two-line cards beside it. */
+  /** WHERE A FLEX LINE'S SPARE HEIGHT GOES, measured rather than assumed,
+      and measured PER TYPE because only one of the five spends it above its
+      text.
+
+      Every card in a line is as tall as the tallest. Studio, tag, group and
+      IMAGE keep their content at its natural top and leave the slack under
+      the count row. The GALLERY card is the one that carries
+      `margin-top: auto` on `.card-section`, so its slack opens as a GAP
+      between the picture and the text and every row below it lands where the
+      tallest card's does: measured on /galleries?perPage=250 row 3, a
+      one-line-title card computes margin-top 16.09px, exactly its shortfall,
+      and its rule and count row sit at 257.72 and 268.52 like the two-line
+      cards beside it.
+
+      THE IMAGE CARD DOES NOT, and this said it did, which was review round
+      5's N2. The rule exists once, in
+      `components/Galleries/styles.scss` under `.gallery-card`;
+      `components/Images/styles.scss` has no `.card-section` rule at all and
+      nothing in `css/` adds one. Measured on the live image card, on
+      `/images` filtered to tag 2675 at 1440: all five cards in row 0 are
+      `display: flex; flex-direction: column` and every one of them reports
+      `margin-top: 0px` on its `.card-section`, the four one-line cards
+      included, with the section starting at y 343.53 directly under the
+      picture on all five. The DOM gives each card its own chin
+      (382.31, 382.31, 382.31, 382.31, 398.41) and this bundle gave every
+      card the tallest one's (398.44 five times), so eight of the first ten
+      cards drew their whole chin 16.13px low. Only a MIXED row separates the
+      two, which is why four rounds of measuring /studios and /tags never saw
+      it. */
   stretchAbove: boolean
 }
 
@@ -148,7 +167,10 @@ export function frameFor(kind: Kind): Frame {
         thumbPadX: rem(0.5),
         hrMarginY: 0,
         popsMarginBottom: 10,
-        stretchAbove: true,
+        /* NOT true. See `stretchAbove` above: the image card has no
+           `.card-section` margin at all and the slack falls out below its
+           count row, exactly as a studio card's does. */
+        stretchAbove: false,
       }
   }
 }

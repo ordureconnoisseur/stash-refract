@@ -251,12 +251,13 @@ export function walk(
   v.header?.(y)
   y += headerH
 
-  /* A flex line's spare height, spent where the DOM card spends it. Gallery
-     and image cards carry `margin-top: auto` on `.card-section`, so the
-     slack opens here, between the picture and the text, and everything below
-     lands where the tallest card in the line puts it. The other three keep
-     their content at its natural top and the slack falls out under the count
-     row, which is what this function did for all five. */
+  /* A flex line's spare height, spent where the DOM card spends it. The
+     GALLERY card carries `margin-top: auto` on `.card-section`, so its slack
+     opens here, between the picture and the text, and everything below lands
+     where the tallest card in the line puts it. The other four keep their
+     content at its natural top and the slack falls out under the count row.
+     The image card was in the first group and belongs in the second; see
+     `stretchAbove` in spec.ts for the measurement. */
   if (slack > 0 && f.stretchAbove) y += slack
 
   y += SECTION_PAD_TOP()
