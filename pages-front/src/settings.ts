@@ -231,11 +231,18 @@ export function rowUnsupportedReason(cfg: FrontConfig, kind: RowKind): string | 
      refract.js's own, opened by its own delegated listeners on the hit
      layer's own targets: the same list, the same links and the same body
      portal as the theme's card.
+   - The performer card's flip tab and both of its back faces are drawn, the
+     dossier and the gallery alike, chosen by `effectiveBackStyle`, which is
+     the rule refract.js chooses by. The tab goes only where the DOM card's
+     goes, which is everywhere except a reader who has set
+     `refract-pc-hide-back`.
 
-   What is left is the back of the card, which is a lane of its own. */
+   THE LIST IS NOW EMPTY, and it stays a function rather than becoming a
+   constant: the page prints nothing when it is empty, and the next thing
+   somebody finds missing belongs here rather than in a comment. */
 export function knownGaps(cfg: FrontConfig): string[] {
   void cfg
-  return ["the performer card's flip tab"]
+  return []
 }
 
 /* A signature of everything the baked textures depend on. When it changes,

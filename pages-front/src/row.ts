@@ -1,3 +1,4 @@
+import { TAB_BAND, type BackHit } from '../../grid/src/back'
 import { cardHeightFor } from '../../grid/src/layout'
 import {
   badgeRowFor,
@@ -102,6 +103,9 @@ function slickPreferred(windowWidth: number): number {
 }
 
 const SLIDE_MS = 300
+/* The flip's invisible midpoint, where the DOM card adds `refract-show-back`
+   inside its own `setTimeout(235)`. `FLIP_PHASE` is seconds in the renderer. */
+const FLIP_PHASE_MS = 235
 const WHEEL_THRESHOLD = 40
 /* THE SAME 24px refract.js USES (`SLICK_DRAG_MIN`), and it is one number
    doing two jobs on purpose, because it does both on the theme's rows too.
@@ -136,6 +140,14 @@ interface LiveCard {
      walked by index and a slot that may or may not exist is how that walk
      goes wrong. */
   tag: HTMLAnchorElement | null
+  /* The flip control. Null on a scene card, and on a performer card when the
+     theme draws no tab: `refract-pc-hide-back` takes it off the DOM card
+     outright, and a 44px target over nothing is worse than no target. */
+  flip: HTMLButtonElement | null
+  /** the anchors over the back's own media stills, while the card is turned */
+  backLinks: HTMLElement[]
+  /** guards a second flip arriving while the first is still turning */
+  flipToken: number
   slot: number
 }
 
@@ -177,6 +189,13 @@ export class RowController {
 
   private live = new Map<number, LiveCard>()
   private favOverride = new Map<string, boolean>()
+  /* WHICH CARDS ARE TURNED OVER, BY PERFORMER ID AND NOT BY SLOT. A carousel
+     virtualises and an infinite one re-uses slots, so the card the reader
+     turned over is destroyed by a slide and rebuilt by the next one; kept by
+     slot it would come back face-up, or worse, a different performer would come
+     back turned. Beside `favOverride` and for the same reason: a row that
+     quietly undid what the reader did is a row they stop trusting. */
+  private flipped = new Set<string>()
   private raf = 0
   private stopped = false
   private visible = true
@@ -250,6 +269,7 @@ export class RowController {
         this.kind,
         this.cardW,
         this.cardH,
+        this.naturalH,
         this.viewW,
         this.stripHeight(),
         this.cfg,
@@ -370,7 +390,7 @@ export class RowController {
          lot. It is the one genuinely expensive operation here, which is why
          it is on relayout and never on the frame. */
       this.clearCards()
-      this.renderer.rebake(this.cfg, this.cardW, this.cardH)
+      this.renderer.rebake(this.cfg, this.cardW, this.cardH, this.naturalH)
     }
     if (!this.infinite) this.offset = Math.min(this.offset, this.maxOffset())
     this.clearCards()
@@ -404,7 +424,7 @@ export class RowController {
     this.cfg = next
     this.cfgSig = sig
     this.clearCards()
-    this.renderer.rebake(this.cfg, this.cardW, this.cardH)
+    this.renderer.rebake(this.cfg, this.cardW, this.cardH, this.naturalH)
     this.lastDrawnOffset = Number.NaN
     return true
   }
@@ -727,6 +747,7 @@ export class RowController {
 
     const extras: HTMLElement[] = []
     let tagEl: HTMLAnchorElement | null = null
+    let flipEl: HTMLButtonElement | null = null
     let handle: SceneCardHandle | PerformerCardHandle
     let host: SceneCardHost | CardHost
 
@@ -990,6 +1011,51 @@ export class RowController {
         setFavorite(p.id, nextOn).catch(() => apply(!nextOn))
       })
       extras.push(btn)
+
+      /* THE FLIP CONTROL.
+
+         A real button, because it is one on the DOM card: it takes focus, it
+         has an accessible name, and Enter and Space activate it with no key
+         handling of ours at all. grid-back measured what happens when a keydown
+         handler calls `preventDefault` on Space on the belief that Space would
+         scroll the page -- a focused button's default action for Space IS
+         activation, and cancelling it is what stopped Space from working. So
+         there is no key handling here.
+
+         INSIDE THE HOST, not beside it, which is this page's own rule rather
+         than the grid's: every one of a card's rects lives in the host so that
+         `.performer-card:hover` is true while the pointer is on any of them,
+         and on the DOM card the tab is a child of the card too.
+
+         WHERE. The drawn tab is 27 x 40 tucked into the card's right edge at
+         mid-height, and polish-3 gave it a 44px band that hangs off the tab's
+         own right edge and reaches inward, centred on the card's mid-height:
+         `.refract-card-flip-btn::after` is 44 x 44 at `top: 50%; right: 0` with
+         a -50% translate, which resolves against the button's padding box. The
+         band is a target and not a drawn thing; the canvas draws the 27px tab.
+
+         Its paint is taken off inline with `important`, the way every other
+         target on this row does it, so this bundle still adds no CSS rule. */
+      if (this.renderer.drawsBack()) {
+        const fb = document.createElement('button')
+        fb.type = 'button'
+        fb.className = 'refract-front-flip'
+        /* the theme's own name, on both faces: `title` and `aria-label` are
+           both "Flip card" and neither changes when the card turns */
+        fb.title = 'Flip card'
+        fb.setAttribute('aria-label', 'Flip card')
+        neutraliseTarget(fb, '11px 0 0 11px')
+        fb.addEventListener('pointerenter', () => pc.setTabHover(true))
+        fb.addEventListener('pointerleave', () => pc.setTabHover(false))
+        fb.addEventListener('click', (e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          const lc = this.liveFor(pc)
+          if (lc) this.setFlip(lc, !this.flipped.has(p.id), true)
+        })
+        flipEl = fb
+        extras.push(fb)
+      }
     }
 
     /* Inserted in SLOT order, not appended. The tab order is the DOM order,
@@ -1007,10 +1073,121 @@ export class RowController {
     into.appendChild(hit)
     for (const el of extras) into.appendChild(el)
     this.hits.insertBefore(host.el, this.firstHostAfter(slot))
-    const lc: LiveCard = { handle, host, hit, extras, tag: tagEl, slot }
+    const lc: LiveCard = {
+      handle,
+      host,
+      hit,
+      extras,
+      tag: tagEl,
+      flip: flipEl,
+      backLinks: [],
+      flipToken: 0,
+      slot,
+    }
     this.sizeHits(lc, slot)
     this.placeHits(lc, slot)
+    if (!isScene(item)) {
+      const pc = handle as PerformerCardHandle
+      /* The back is only ever built by a hover, which is always after this
+         function has returned, so unlike the plate's callback this one cannot
+         fire from inside the constructor. */
+      pc.onBackHits = (hits) => this.placeBackHits(lc, hits)
+      /* A card that was turned over before it was virtualised comes back
+         turned, and WITHOUT the animation: replaying a 485ms turn on every card
+         a slide re-mounts is a light show rather than a state restore. */
+      if (this.flipped.has((item as PerformerSubject).id)) this.setFlip(lc, true, false)
+    }
     return lc
+  }
+
+  /* The live card a handle belongs to. The flip button is built before the
+     `LiveCard` exists, so its click handler asks for it rather than closing over
+     it; a card that has been virtualised away answers null and the click does
+     nothing, which is what a click on a removed element should do. */
+  private liveFor(handle: PerformerCardHandle | SceneCardHandle): LiveCard | null {
+    for (const lc of this.live.values()) if (lc.handle === handle) return lc
+    return null
+  }
+
+  /* ── the turn ──────────────────────────────────────────────────────────
+     One place that says a card is turned over, so the drawn card, its targets
+     and the remembered set cannot disagree.
+
+     WHAT GOES INERT. On the DOM every child of a flipped card except the back
+     and the tab is `visibility: hidden`, which takes it out of hit testing and
+     out of the tab order at once. Here the HOST is the card, so the rule is
+     written as the DOM states it: every child of the host goes, except the flip
+     control and the back's own links. That covers the card's link, its
+     favourite button and a third-party plugin's read-out in one sentence, and
+     the read-out matters -- grid-back found Ascension's rank chip sitting on top
+     of the back's media strip, over a photograph it has nothing to do with,
+     because the host had been left visible. */
+  private setFlip(lc: LiveCard, on: boolean, animate: boolean): void {
+    const item = this.items[mod(lc.slot, this.items.length)]
+    if (isScene(item)) return
+    const id = (item as PerformerSubject).id
+    if (on) this.flipped.add(id)
+    else this.flipped.delete(id)
+    ;(lc.handle as PerformerCardHandle).setFlipped(on, animate)
+
+    /* THE TARGETS CHANGE AT THE MIDPOINT, NOT AT THE CLICK.
+       `refractDoPerformerFlip` adds `refract-show-back` inside its own
+       `setTimeout(235)`, at the invisible edge, so for the first half of the
+       turn the DOM card is still its front and its front's links still work.
+       Doing it on the click instead would make the card unclickable a fifth of a
+       second before it looked it. The token guards a second flip arriving while
+       the first is still turning. */
+    const token = ++lc.flipToken
+    const apply = (): void => {
+      if (lc.flipToken !== token) return
+      this.syncFlippedTargets(lc, on)
+      if (!on) this.clearBackLinks(lc)
+    }
+    if (!animate || this.cfg.reducedMotion) apply()
+    else window.setTimeout(apply, FLIP_PHASE_MS)
+  }
+
+  private syncFlippedTargets(lc: LiveCard, on: boolean): void {
+    const keep = new Set<Element>(lc.backLinks)
+    if (lc.flip) keep.add(lc.flip)
+    for (const el of Array.from(lc.host.el.children) as HTMLElement[]) {
+      if (keep.has(el)) continue
+      el.style.visibility = on ? 'hidden' : ''
+    }
+  }
+
+  private clearBackLinks(lc: LiveCard): void {
+    for (const el of lc.backLinks) el.remove()
+    lc.backLinks = []
+  }
+
+  /* The back's media stills, given back their clicks. Real anchors with
+     Stash's own hrefs, in the card's own coordinates inside the host, appended
+     after the card's own controls so Tab reaches them with the card. */
+  private placeBackHits(lc: LiveCard, hits: BackHit[]): void {
+    this.clearBackLinks(lc)
+    if (!hits.length) return
+    for (const h of hits) {
+      const a = document.createElement('a')
+      a.className = 'refract-front-sub refract-front-backlink'
+      a.draggable = false
+      a.href = h.href
+      neutraliseTarget(a, '8px')
+      a.style.width = h.w + 'px'
+      a.style.height = h.h + 'px'
+      a.style.transform = 'translate3d(' + h.x + 'px,' + h.y + 'px,0)'
+      a.setAttribute('aria-label', h.label)
+      a.addEventListener('pointerenter', () => lc.handle.setHover(true))
+      a.addEventListener('pointerleave', () => lc.handle.setHover(false))
+      a.addEventListener('click', (e) => this.onCardClick(e, h.href))
+      lc.host.el.appendChild(a)
+      lc.backLinks.push(a)
+    }
+    /* A back built while the card is already turned over arrives after
+       `syncFlippedTargets` has run, so the links it just made would be hidden
+       with everything else. State the answer again rather than guessing the
+       order. */
+    if ((lc.handle as PerformerCardHandle).isFlipped()) this.syncFlippedTargets(lc, true)
   }
 
   /* One pointer position on one scene card: the scrubber's whole input. The
@@ -1123,6 +1300,18 @@ export class RowController {
           FAV_BUTTON_SIZE,
         )
       }
+      if (lc.flip) {
+        /* `.refract-card-flip-btn::after` measured on the live DOM card: 44 x 44
+           with its right edge on the card's inner right edge and its centre on
+           the card's own middle. */
+        put(
+          lc.flip,
+          this.cardW - 1 - TAB_BAND,
+          this.cardH / 2 - TAB_BAND / 2,
+          TAB_BAND,
+          TAB_BAND,
+        )
+      }
     }
   }
 
@@ -1155,6 +1344,11 @@ export class RowController {
        layout back out of the document. */
     const b = lc.host instanceof SceneCardHost ? HOST_BORDER : 0
     for (const el of lc.extras) {
+      this.setTab(el, x + b + this.localX(el), parseFloat(el.style.width) || 0)
+    }
+    /* The back's own links come and go with the turn, so they are not in
+       `extras`, but a clipped one is exactly the tab stop nobody can see. */
+    for (const el of lc.backLinks) {
       this.setTab(el, x + b + this.localX(el), parseFloat(el.style.width) || 0)
     }
   }
