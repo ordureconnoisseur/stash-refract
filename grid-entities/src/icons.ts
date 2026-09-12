@@ -30,6 +30,7 @@ export type IconName =
   | 'o'
   | 'organized'
   | 'like'
+  | 'magnify'
 
 interface Part {
   path: Path2D
@@ -99,8 +100,21 @@ const FA_THUMBS_UP =
   '56.5-37.7zM32 192l64 0c17.7 0 32 14.3 32 32l0 224c0 17.7-14.3 32-32 32l-64 ' +
   '0c-17.7 0-32-14.3-32-32l0-224c0-17.7 14.3-32 32-32z'
 
+/* FontAwesome solid `magnifying-glass`, which Stash's `ImageCard` draws
+   inside `.preview-button`, the control that opens the lightbox. Read off
+   the live card rather than off a package: `08_misc_mid.css` strips the
+   button's chrome and leaves the glyph as the whole affordance, and the
+   element reports `class="svg-inline--fa fa-magnifying-glass fa-icon"`,
+   `viewBox="0 0 512 512"`, `fill: rgb(245, 248, 250)` and 30.80 x 30.80 at
+   `width: 2.2rem`. This is that element's own `d`. */
+const FA_MAGNIFYING_GLASS =
+  'M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 ' +
+  '45.3s-32.8 12.5-45.3 0L330.7 376C296.3 401.1 253.9 416 208 416 93.1 416 ' +
+  '0 322.9 0 208S93.1 0 208 0 416 93.1 416 208zM208 352a144 144 0 1 0 ' +
+  '0-288 144 144 0 1 0 0 288z'
+
 /** Built once. Path2D is immutable in use and the same object draws every
-    card, so ten glyphs cost ten objects for the life of the page. */
+    card, so eleven glyphs cost eleven objects for the life of the page. */
 export const GLYPHS: Record<IconName, Glyph> = {
   /* refract.js MOBILE_NAV_ICONS.scenes */
   scene: {
@@ -193,6 +207,12 @@ export const GLYPHS: Record<IconName, Glyph> = {
   o: { w: 36, h: 36, stroke: 0, clip: true, parts: [{ path: p(SWEAT_DROPS), fill: true }] },
   like: { w: 512, h: 512, stroke: 0, parts: [{ path: p(FA_THUMBS_UP), fill: true }] },
   organized: { w: 448, h: 512, stroke: 0, parts: [{ path: p(FA_BOX), fill: true }] },
+  magnify: {
+    w: 512,
+    h: 512,
+    stroke: 0,
+    parts: [{ path: p(FA_MAGNIFYING_GLASS), fill: true }],
+  },
 }
 
 /** The glyph's rendered width when its height is `size`, which is how the

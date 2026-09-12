@@ -13,6 +13,7 @@ import {
   bakeFrame,
   bakeHeart,
   bakeHoverFrame,
+  bakeMagnifier,
   bakePlate,
   bakeSelectFrame,
   bakeStudioLogo,
@@ -24,6 +25,7 @@ import {
   heartPlacement,
   hoverSize,
   loadFaces,
+  MAG_PAD,
   meanLuminance,
   measureCard,
   studioLogoBox,
@@ -31,10 +33,12 @@ import {
 } from './plate'
 import {
   HOVER_SCALE,
+  MAGNIFY_FADE_MS,
   OVERLAY_ALPHA,
   OVERLAY_FADE_MS,
   easeInOut,
   frameFor,
+  magnifyPlacement,
   ratingText,
   type Described,
   type Kind,
@@ -123,6 +127,14 @@ export class GridRenderer {
   private heartOff: Texture | null = null
   private checkOn: Texture | null = null
   private checkOff: Texture | null = null
+  /* One bitmap for the whole page: the lightbox glyph is 2.2rem whatever the
+     card and whatever the zoom, so there is one size to bake. */
+  private magnify: Texture | null = null
+  /* WHETHER A SELECTION IS RUNNING, which decides whether an image card has
+     a lightbox control at all. `ImageCardGrid` passes `onPreview` only while
+     `selectedIds.size < 1`, so Stash's own card loses its `.preview-button`
+     the moment a first card is ticked, and so does this one. */
+  selecting = false
   private banners = new Map<string, Texture | null>()
   /* The studio overlay's NAME form, lifted out of the plate so it can fade.
      Keyed by the name and the card width, which is everything the bake is a
@@ -396,6 +408,11 @@ export class GridRenderer {
     return this.heartOff
   }
 
+  magnifyTex(size: number): Texture {
+    if (!this.magnify) this.magnify = bakeMagnifier(size)
+    return this.magnify
+  }
+
   checkTex(on: boolean, size: number): Texture {
     if (on) {
       if (!this.checkOn) this.checkOn = bakeCheck(true, size, this.theme)
@@ -637,6 +654,8 @@ export class GridRenderer {
     this.checkOff?.destroy(true)
     this.checkOn = null
     this.checkOff = null
+    this.magnify?.destroy(true)
+    this.magnify = null
     for (const t of this.banners.values()) t?.destroy(true)
     this.banners.clear()
   }
@@ -712,6 +731,16 @@ export class CardHandle {
      A transition RETARGETS: a pointer that leaves mid-fade starts a fresh
      half second from the alpha it had rather than rewinding. */
   private banner: Sprite | null = null
+  /* THE LIGHTBOX CONTROL'S GLYPH, on an image card only. It fades the other
+     way from the overlay and the banner (0 to 1 on hover, not 1 to 0) over
+     its own shorter transition, so it gets its own clock rather than sharing
+     theirs. See spec.ts's `magnifyPlacement` for where it sits and why that
+     is not where the DOM draws it. */
+  private mag: Sprite | null = null
+  private magFrom = 0
+  private magTo = 0
+  private magT0 = 0
+  private magDur = 0
   private fadeFrom = 1
   private fadeTo = 1
   private fadeT0 = 0
@@ -816,6 +845,23 @@ export class CardHandle {
       heart.visible = favourite
       this.container.addChild(heart)
       this.heart = heart
+    }
+
+    /* THE LIGHTBOX CONTROL. Above the picture and above a playing preview,
+       which is what the DOM does: `.preview-button` is the LAST child of
+       `.image-card-preview` and the `<video>` the first. Below the plate,
+       the studio overlay, the rating banner and the checkbox, none of which
+       it overlaps anyway - it is centred on the picture and they are at its
+       corners or under it. */
+    if (r.kind === 'image') {
+      const mp = magnifyPlacement(box.headerW, box.fitH)
+      const sp = new Sprite(r.magnifyTex(mp.size))
+      sp.position.set(m.headerLeft + mp.x - MAG_PAD, m.headerTop + mp.y - MAG_PAD)
+      sp.setSize(mp.size + MAG_PAD * 2, mp.size + MAG_PAD * 2)
+      sp.alpha = 0
+      sp.visible = false
+      this.container.addChild(sp)
+      this.mag = sp
     }
 
     this.syncSelection()
@@ -1089,6 +1135,7 @@ export class CardHandle {
     if (this.check) this.check.visible = this.selected || on
     this.zoomPicture(on)
     this.fadeChrome(on)
+    this.fadeMagnifier(on)
     if (on) {
       const tex = this.r.hoverTex(this.box)
       if (tex && !this.hover) {
@@ -1150,6 +1197,54 @@ export class CardHandle {
     this.r.fade(this, true)
   }
 
+  /* THE LIGHTBOX GLYPH'S OWN RAMP. `opacity: 0` at rest, 1 while the card is
+     hovered, `transition: opacity 0.22s`, and nothing at all while a
+     selection is running because Stash's own card has no `.preview-button`
+     then. Retargets the way the other ramp does: a pointer that leaves
+     mid-fade starts a fresh 0.22s from the alpha it had. */
+  private fadeMagnifier(on: boolean): void {
+    const sp = this.mag
+    if (!sp || sp.destroyed) return
+    const want = on && !this.r.selecting ? 1 : 0
+    const now = performance.now()
+    this.magFrom = this.magK(now)
+    this.magTo = want
+    this.magT0 = now
+    this.magDur = MAGNIFY_FADE_MS
+    if (want > 0) sp.visible = true
+    this.r.fade(this, true)
+  }
+
+  /* THE DRAWN GLYPH'S OWN BOX, for the harness. There is nothing to inspect
+     in a canvas, and "is the lightbox glyph where the DOM's is" is otherwise
+     unanswerable from a probe (10.1). Card-local coordinates, the GLYPH's
+     box rather than the padded bitmap's, and the alpha it is drawn at. */
+  magBox(): { x: number; y: number; w: number; h: number; alpha: number } | null {
+    const sp = this.mag
+    if (!sp || sp.destroyed) return null
+    return {
+      x: +(sp.x + MAG_PAD).toFixed(2),
+      y: +(sp.y + MAG_PAD).toFixed(2),
+      w: +(sp.width - MAG_PAD * 2).toFixed(2),
+      h: +(sp.height - MAG_PAD * 2).toFixed(2),
+      alpha: +sp.alpha.toFixed(3),
+    }
+  }
+
+  /** The selection started or ended while the pointer was where it was, so
+      the glyph appears or goes without a pointer event to hang it on. */
+  syncMagnifier(): void {
+    if (!this.mag) return
+    this.fadeMagnifier(this.hovered)
+  }
+
+  private magK(now: number): number {
+    if (this.magDur <= 0) return this.magTo
+    const k = (now - this.magT0) / this.magDur
+    if (k >= 1) return this.magTo
+    return this.magFrom + (this.magTo - this.magFrom) * easeInOut(k)
+  }
+
   /** How much of its own resting opacity the card's chrome is showing, 1 to
       0. `easeInOut` is the curve a CSS transition with no timing function
       named uses, which is `ease`. */
@@ -1164,9 +1259,18 @@ export class CardHandle {
       Returns false when it has settled and the card can leave the set. */
   tickOverlay(now: number): boolean {
     if (this.dead) return false
+    let more = false
+    const mg = this.mag && !this.mag.destroyed ? this.mag : null
+    if (mg) {
+      const mk = this.magK(now)
+      mg.alpha = mk
+      mg.visible = mk > 0
+      if (this.magDur > 0 && now - this.magT0 < this.magDur) more = true
+      else this.magDur = 0
+    }
     const ov = this.overlay && !this.overlay.destroyed ? this.overlay : null
     const bn = this.banner && !this.banner.destroyed ? this.banner : null
-    if (!ov && !bn) return false
+    if (!ov && !bn) return more
     const k = this.fadeK(now)
     /* Each sprite against its OWN resting opacity: the studio overlay rests
        at `.studio-overlay`'s 0.75, the rating banner at the 1 nothing sets
@@ -1175,7 +1279,7 @@ export class CardHandle {
     if (bn) bn.alpha = k
     if (this.fadeDur <= 0 || now - this.fadeT0 >= this.fadeDur) {
       this.fadeDur = 0
-      return false
+      return more
     }
     return true
   }
@@ -1201,6 +1305,7 @@ export class CardHandle {
     this.r.fade(this, false)
     this.overlay = null
     this.banner = null
+    this.mag = null
     if (this.thumbMask) {
       this.thumb.mask = null
       this.thumbMask = null

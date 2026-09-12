@@ -1259,6 +1259,37 @@ export function bakeCheck(checked: boolean, size: number, theme: Theme): Texture
   return Texture.from(cv)
 }
 
+/* ── the lightbox control's glyph ──────────────────────────────────────
+   FontAwesome's magnifying glass at `2.2rem` under the theme's own
+   `drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7))`.
+
+   THE INK IS A LITERAL AND NOT A TOKEN, which is measured rather than
+   assumed. `08_misc_mid.css` sets `color: #fff !important` on the button,
+   but Stash's own `.fa-icon { color: $text-color }` is on the SVG itself and
+   wins, so the live element reports `fill: rgb(245, 248, 250)` in both
+   modes. The glyph is read over a photograph in both modes and the DOM does
+   not change it, so neither does this.
+
+   The shadow reaches past the glyph, so the bitmap is padded and the sprite
+   is placed at minus the pad, the way the heart and the checkbox already
+   are. A CSS blur radius and a canvas `shadowBlur` are the same quantity
+   (both are twice the Gaussian's standard deviation), so 6 is 6; the 2px
+   offset goes down and the pad has to clear the larger of the two
+   directions. */
+export const MAG_PAD = 12
+
+const MAG_INK = 'rgb(245,248,250)'
+
+export function bakeMagnifier(size: number): Texture {
+  const S = size + MAG_PAD * 2
+  const [cv, ctx] = makeCanvas(S, S)
+  ctx.save()
+  setShadow(ctx, 'rgba(0,0,0,0.7)', 6, 0, 2)
+  drawGlyph(ctx, 'magnify', MAG_PAD, MAG_PAD, size, MAG_INK)
+  ctx.restore()
+  return Texture.from(cv)
+}
+
 /** Where the checkbox texture's top-left goes, in card coordinates. */
 export function checkSprite(kind: Kind): { x: number; y: number; size: number; pad: number } {
   const c = checkPlacement(kind)

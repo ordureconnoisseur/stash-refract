@@ -202,6 +202,61 @@ export function checkPlacement(kind: Kind): { x: number; y: number; size: number
   }
 }
 
+/* THE LIGHTBOX CONTROL ON AN IMAGE CARD, which is the one thing on this
+   surface the canvas had no equivalent for at all.
+
+   `ImageCardGrid` hands every unselected card an `onPreview(index, ev)`
+   callback; `ImageCard.Image` renders it as `.preview-button`, a
+   `position: absolute; width: 100%; height: 100%` flex box over the picture
+   holding one icon-only button, and `ImageList.onPreview` opens Stash's
+   Lightbox at that index with the slideshow running. `08_misc_mid.css`
+   strips the button's chrome and ramps the glyph from `opacity: 0` to 1 on
+   `.grid-card:hover`, so the glyph IS the affordance and the whole picture
+   is the target.
+
+   The target really is the whole picture and not the glyph: refract.js's
+   `initImageCardLightbox` is a capture-phase listener on `.image-card img`
+   that calls `preventDefault`, `stopPropagation` and then `.click()` on that
+   card's `.preview-button button`. Measured on the live DOM card at 1440: a
+   real click anywhere on card 5's picture took the document from 0 to 59
+   `Lightbox` nodes with the route unchanged and the carousel centred on
+   card 5's own image. So on the theme's image card a click on the picture
+   opens the lightbox and never navigates, and that is what the canvas card
+   has to do.
+
+   TWO NUMBERS, BOTH MEASURED, AND ONE OF THEM IS NOT WHERE THE DOM DRAWS IT.
+   `.preview-button` carries no `top`, so its static position applies, and
+   its static position is AFTER the picture it is supposed to cover: on the
+   live card the wrapper computes `top: 240px` and the glyph is drawn 240px
+   below the card, over the row beneath. The review recorded that as a CSS
+   lane's bug rather than this bundle's, and it makes the affordance worse
+   rather than better, so the canvas draws the glyph where a correctly
+   resolved `height: 100%` box puts it: centred in the picture's own layout
+   box, which on an image card is `previewHeight` and not `headerH`.
+
+   With that one correction the DOM's own numbers are reproduced exactly.
+   Card 0 at 1440: picture box 24.03, 149.14, 259.19 x 240; glyph 30.80 x
+   30.80 (`width: 2.2rem`) at 138.22, 251.61 on the DOM, which is
+   `left + (259.19 - 30.80) / 2` and `top + (240 - 35.05) / 2`. The 35.05 is
+   the inline line box Stash's `<svg>` sits in (`display: block` button,
+   `line-height: 21px`, `font-size: 14px`, `vertical-align: -0.125em`), so
+   the glyph sits at the TOP of a centred line box and not at the centre of
+   the picture. Measured, not derived: it is a function of the font's own
+   metrics. */
+const MAGNIFY_LINE = 35.05
+
+/** `08_misc_mid.css` gives the glyph `transition: opacity var(--dur-enter)`,
+    which the live element reports as `opacity 0.22s`. */
+export const MAGNIFY_FADE_MS = 220
+
+export function magnifyPlacement(
+  headerW: number,
+  fitH: number,
+): { x: number; y: number; size: number } {
+  const size = rem(2.2)
+  return { x: (headerW - size) / 2, y: (fitH - MAGNIFY_LINE) / 2, size }
+}
+
 /** The image card's picture is laid out TALLER than the box it is seen
     through, and the crop is the difference.
 

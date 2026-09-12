@@ -58,6 +58,10 @@ export interface GridCallbacks {
   /** Push an arbitrary in-app path, for a count chip's own destination. */
   route: (path: string) => void
   isSelecting: () => boolean
+  /** Stash's own `ImageList.onPreview`, which opens the Lightbox at this
+      index with the slideshow running. Null on the four types that have no
+      such control, and on a host that does not hand the grid one. */
+  openPreview: ((index: number, ev: MouseEvent) => void) | null
   setFavourite: (id: string, on: boolean) => Promise<void>
   /** Say so when a write fails, through Stash's own toast. A heart that
       empties itself again with no message is indistinguishable from a
@@ -80,6 +84,8 @@ interface LiveCard {
   hit: HTMLAnchorElement
   fav: HTMLButtonElement | null
   check: HTMLButtonElement
+  /** the lightbox target over an image card's picture, where there is one */
+  previewHit: HTMLAnchorElement | null
   chips: HTMLElement[]
   /** cancels this card's deferred un-hover, so a card that is unmounted
       mid-crossing does not have one fire into a destroyed handle */
@@ -112,6 +118,10 @@ export class GridController {
 
   private layout: GridLayout | null = null
   private live = new Map<number, LiveCard>()
+  /** Which card the pointer is on, or -1. One place says so, because the
+      tilt's grace region and the harness read-out both have to agree with
+      the drawn card about whose hover it is. */
+  private hoveredIndex = -1
   private favOverride = new Map<string, boolean>()
   private anchorTop = 0
   private viewH = 0
@@ -197,6 +207,11 @@ export class GridController {
 
   setSelected(selected: Set<string>): void {
     this.selected = selected
+    /* An image card has a lightbox control only while no selection is
+       running, which is Stash's own gate rather than a choice here. Both
+       halves follow it: the drawn glyph through the renderer, the target
+       through `hidden`. */
+    this.renderer.selecting = selected.size > 0
     for (const lc of this.live.values()) {
       const d = this.described[lc.index]
       if (!d) continue
@@ -208,6 +223,8 @@ export class GridController {
         'aria-label',
         (on ? 'Deselect ' : 'Select ') + (d.name || 'this item'),
       )
+      if (lc.previewHit) lc.previewHit.hidden = selected.size > 0
+      lc.handle.syncMagnifier()
     }
   }
 
@@ -298,11 +315,13 @@ export class GridController {
   }
 
   private unmount(lc: LiveCard): void {
+    if (this.hoveredIndex === lc.index) this.hoveredIndex = -1
     lc.cancelUnhover()
     lc.handle.destroy()
     lc.hit.remove()
     lc.fav?.remove()
     lc.check.remove()
+    lc.previewHit?.remove()
     for (const c of lc.chips) c.remove()
     for (const st of lc.stages) st.remove()
     lc.stages = []
@@ -423,6 +442,8 @@ export class GridController {
     const targets: HTMLElement[] = []
     const raw = (on: boolean): void => {
       handle.setHover(on)
+      if (on) this.hoveredIndex = i
+      else if (this.hoveredIndex === i) this.hoveredIndex = -1
       this.hoverTargets(targets, cell.x + box.cardW / 2, cell.y + box.cardH / 2, on)
       /* THE ANIMATED PREVIEW follows the POINTER and nothing else, which is
          why it is here and not in `virtualize`: a card scrolling into view
@@ -552,6 +573,58 @@ export class GridController {
     this.hits.appendChild(check)
     targets.push(check)
 
+    /* THE LIGHTBOX TARGET, over an image card's picture and nowhere else.
+
+       Stash's own image card is the only one of the five that carries a
+       second gesture on the picture: `ImageCardGrid` hands every unselected
+       card `onPreview(index, ev)` and `ImageList` opens the Lightbox with
+       it. On the theme's DOM card the target is the WHOLE picture, not the
+       glyph: refract.js's `initImageCardLightbox` catches any click on
+       `.image-card img` and forwards it to that card's `.preview-button
+       button`. So this is one rect over the picture's visible window, which
+       is what `.image-card-link`'s `overflow: hidden` leaves of the 240px
+       layout box.
+
+       AN ANCHOR, NOT A BUTTON, for the same reason the card's own hit rect
+       is one: a plain left click opens the lightbox and every modified click
+       is left to the browser, so middle-click, ctrl-click, copy link address
+       and the status bar all still work. The DOM card does not manage that -
+       its capture-phase handler swallows a ctrl-click too and opens the
+       lightbox in place - and this is the one deliberate divergence, in the
+       canvas card's favour, recorded in the build log.
+
+       HIDDEN WHILE A SELECTION IS RUNNING, because Stash's own
+       `.preview-button` is: `onPreview` is passed only while
+       `selectedIds.size < 1`. With this gone the card's own hit rect is what
+       the pointer lands on, and that already toggles the selection. */
+    let previewHit: HTMLAnchorElement | null = null
+    if (this.kind === 'image' && this.cb.openPreview) {
+      const m = measureCard(this.kind, d, box.cardW, box.headerH)
+      const a = document.createElement('a')
+      a.className = 'refract-eg-preview'
+      a.href = href
+      a.setAttribute('aria-label', 'Open ' + (d.name || 'this image') + ' in the lightbox')
+      a.style.left = cell.x + m.headerLeft + 'px'
+      a.style.top = cell.y + m.headerTop + 'px'
+      a.style.width = box.headerW + 'px'
+      a.style.height = box.headerH + 'px'
+      a.hidden = this.selected.size > 0
+      a.addEventListener('pointerenter', () => hover('preview', true))
+      a.addEventListener('pointerleave', () => hover('preview', false))
+      a.addEventListener('click', (e) => {
+        if (e.defaultPrevented) return
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+        const open = this.cb.openPreview
+        if (!open) return
+        e.preventDefault()
+        e.stopPropagation()
+        open(i, e)
+      })
+      this.hits.appendChild(a)
+      targets.push(a)
+      previewHit = a
+    }
+
     /* The count row. Two things were lost with it and they are two fixes:
        the DOM's chips are real anchors to a filtered list, and every one of
        them raises a tooltip naming what the icon means. Both come back here
@@ -614,7 +687,18 @@ export class GridController {
       targets.push(fav)
     }
 
-    return { handle, hit, fav, check, chips, cancelUnhover, stages, views, index: i }
+    return {
+      handle,
+      hit,
+      fav,
+      check,
+      previewHit,
+      chips,
+      cancelUnhover,
+      stages,
+      views,
+      index: i,
+    }
   }
 
   /* Grow this card's targets with the drawn card.
@@ -837,6 +921,26 @@ export class GridController {
          unanswerable from a probe. */
       get preview() {
         return self.preview.state()
+      },
+      /** Which card the pointer is on, and the box its lightbox glyph is
+          drawn at, in the root's own coordinates. */
+      get hovered() {
+        return self.hoveredIndex
+      },
+      get magnifier() {
+        const lc = self.live.get(self.hoveredIndex) ?? self.live.get(0)
+        if (!lc || !self.layout) return null
+        const box = lc.handle.magBox()
+        if (!box) return null
+        const cell = cellRect(self.layout, lc.index)
+        return {
+          index: lc.index,
+          x: +(cell.x + box.x).toFixed(2),
+          y: +(cell.y + box.y).toFixed(2),
+          w: box.w,
+          h: box.h,
+          alpha: box.alpha,
+        }
       },
     }
   }

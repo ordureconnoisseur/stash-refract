@@ -31,6 +31,10 @@ export interface InsteadProps {
   selectedIds?: Set<string>
   zoomIndex?: number
   onSelectChange?: (id: string, selected: boolean, shiftKey: boolean) => void
+  /** `ImageCardGrid` only: opens Stash's Lightbox at that index. It arrives
+      in the props Stash computed, which is why the canvas can give the image
+      card its lightbox back without reaching for a new mechanism. */
+  onPreview?: (index: number, ev: MouseEvent) => void
   [key: string]: unknown
 }
 
@@ -186,6 +190,7 @@ export function register(): void {
         selectedIds: props.selectedIds ?? EMPTY_SELECTION,
         zoomIndex: typeof props.zoomIndex === 'number' ? props.zoomIndex : 1,
         onSelectChange: props.onSelectChange,
+        onPreview: typeof props.onPreview === 'function' ? props.onPreview : undefined,
       })
     }
 

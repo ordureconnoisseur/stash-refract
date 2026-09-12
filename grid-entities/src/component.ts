@@ -29,6 +29,9 @@ export interface EntityGridProps {
   selectedIds: Set<string>
   zoomIndex: number
   onSelectChange?: (id: string, selected: boolean, shiftKey: boolean) => void
+  /** Stash's own `ImageList.onPreview`, which opens the Lightbox at this
+      index. Only `ImageCardGrid` is handed one. */
+  onPreview?: (index: number, ev: MouseEvent) => void
 }
 
 /* N9. THE FAVOURITE GOES THROUGH STASH'S OWN MUTATION.
@@ -128,6 +131,12 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
           propsRef.current.onSelectChange?.(id, selected, shiftKey)
         },
         isSelecting: () => propsRef.current.selectedIds.size > 0,
+        /* Null where the host hands the grid no such callback, which is the
+           four types that have no lightbox and any host that stops passing
+           it. The controller draws no glyph and mounts no target then. */
+        openPreview: propsRef.current.onPreview
+          ? (index, ev) => propsRef.current.onPreview?.(index, ev)
+          : null,
         setFavourite: (id, on) => setFavourite(kind, mutateRef.current, id, on),
         reportFailure: (message) => {
           const t = toastRef.current
