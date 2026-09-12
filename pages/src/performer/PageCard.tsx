@@ -321,6 +321,17 @@ export const PageCard: React.FC<{ performer: PerformerData }> = ({ performer }) 
        alone, and so is the back photo, which the 1.24 page's stage also
        leaves inert, and the dossier face, where the picture is not on
        screen at all.
+
+       AND ONLY THE PICTURE ITSELF. Being somewhere inside the thumbnail
+       section is not the same test: Stash's GridCard wraps the image in
+       the card's own self-link, so the chain from the image reads IMG,
+       then the anchor, then `.thumbnail-section`. A keyboard Enter on
+       that anchor synthesises a click whose target is the ANCHOR, which
+       was inside the section and so was taken too, and the card's first
+       tab stop opened the lightbox instead of navigating. The pointer
+       lands on the image, or on the section's own 1px frame around it;
+       the anchor as a target means the keyboard, and the keyboard's
+       Enter on a link belongs to the link.
     */
     const onCardClickCapture = useCallback(
         (e: React.MouseEvent) => {
@@ -330,7 +341,9 @@ export const PageCard: React.FC<{ performer: PerformerData }> = ({ performer }) 
             if (t.closest("button, .card-section, .card-popovers, .refract-card-back")) return;
             const card = t.closest(".performer-card");
             if (card && card.classList.contains("refract-show-back")) return;
-            if (!t.closest(".thumbnail-section")) return;
+            const picture = t.closest(".thumbnail-section");
+            if (!picture) return;
+            if (t !== picture && t.tagName !== "IMG") return;
             e.preventDefault();
             e.stopPropagation();
             openLightbox();

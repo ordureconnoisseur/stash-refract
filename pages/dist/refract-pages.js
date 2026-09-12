@@ -675,7 +675,9 @@
         if (t.closest("button, .card-section, .card-popovers, .refract-card-back")) return;
         const card = t.closest(".performer-card");
         if (card && card.classList.contains("refract-show-back")) return;
-        if (!t.closest(".thumbnail-section")) return;
+        const picture = t.closest(".thumbnail-section");
+        if (!picture) return;
+        if (t !== picture && t.tagName !== "IMG") return;
         e.preventDefault();
         e.stopPropagation();
         openLightbox();
