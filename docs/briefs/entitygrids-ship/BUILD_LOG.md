@@ -903,3 +903,58 @@ change. (That file is not this lane's in any case.)
   keyword it is, and every existing caller stayed on `easeInOut` because
   every one of them reproduces a transition with no timing function named,
   which really is `ease`.
+## The build every number above describes
+
+The committed `dist/`, the build `npm run build` reproduces, and the copy the
+dev plugin served during the measurements are byte-identical:
+
+| file | sha256, first 12 |
+|---|---|
+| `grid-entities/dist/refract-entitygrids.js` | **ff6981aea856** |
+| `grid-entities/dist/refract-entitygrids.css` | **aa2b6ab88d78** |
+
+checked three ways: the file in the tree, the file in the dev plugin, and the
+git blob with `\r` stripped. The final three headline behaviours were re-run
+against that exact build:
+
+- a real click on image card 1: 0 to **59** Lightbox nodes, header
+  **2 / 40**, route unchanged, a real Escape back to **0**, zero errors
+- a real click in gallery card 1's strip at x 435: frame **28**, landing on
+  **`/images/156229`**, which is where the DOM lands from the same point
+- a real pointer at (25, 150) on `/studios?perPage=250`: drawn card
+  7.03, 133.11, 288.10 x 301.16 against a hit rect of
+  **7.02, 133.13, 288.09 x 301.16**, **zero** sides outside
+
+## Clean-up
+
+- Both dev plugins removed (`refract-zzzz-egship-dev`,
+  `aa-egship-css-dev`) and `mutation { reloadPlugins }` run afterwards.
+- **The theme's own deploy directory was never written.** Verified after the
+  fact: `C:\Users\ethork\.stash\plugins\refract\grid-entities\dist\` still
+  holds `e8a41946e289` and `ed9d53f6cbd9`, the e95e56f candidate's build, and
+  the last line of `DEPLOYED_FROM.txt` is still the overseer's 10:33 entry.
+- No stray Chrome left on port 9257.
+- `{ configuration { ui } }` after every run: **52** refract keys, no `own*`
+  key, no `webgl*` key, and `lightMode`, `liteMode` and `accent` all absent,
+  which is where the last four lanes left it.
+- Nothing was written to the library. No studio, tag, group, gallery or
+  image was written; no image, thumbnail or preview was generated. Both
+  fixtures (`pre-relfx.js`, `pre-fx.js`) and this lane's own
+  `pre-n4both.js` are on the READ path only, and each reports how many
+  records it touched so an unfixtured run cannot be mistaken for a fixtured
+  one.
+
+## What this template got wrong for this bundle
+
+- **"A CSS dev plugin must ship the whole tail of the theme's stylesheet
+  list."** That is the right default and it was wrong here. Three other ship
+  lanes were running against the same server, and shipping stale copies of
+  `grid-scenes`' and `pages-studio`' live sheets would have put an old build
+  of THEIR CSS last in the cascade for the duration of this lane. The
+  condition the rule exists for is a tie, and there was none to lose:
+  `refract-eg-` appears in exactly one of the 43 deployed stylesheets. Check
+  for the tie before shipping the tail.
+- **`spec.ts`'s `easeInOut` is CSS `ease`.** Any lane reproducing a
+  transition that names `ease-in-out` and reaching for the function whose
+  name matches will be 0.19 out at the middle of its ramp and will not see it
+  unless it samples against the DOM every frame.
