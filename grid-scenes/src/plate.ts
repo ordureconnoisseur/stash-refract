@@ -60,7 +60,7 @@ export function readRem(): void {
     /* keep the default */
   }
 }
-function rem(n: number): number {
+export function rem(n: number): number {
   return n * REM
 }
 
@@ -118,7 +118,21 @@ const BANNER_FONT = 1 /* rem */
 const BANNER_TRACK = -0.01 /* em */
 const BANNER_PAD_T = 5.74
 
-const PROGRESS_H = 4
+export const PROGRESS_H = 4
+
+/* Whether this scene draws a watched-progress bar at the foot of the plate.
+   The hover scrubber needs the answer, because the bar is the one thing in the
+   chin band that the theme does NOT fade while the strip is being scrubbed:
+   `.progress-bar` is a sibling of `.card-section` at z-index 6, not a child of
+   it, so the chin's gradient and its title go and the bar stays. The condition
+   is the bake's own, one place, so the picture and the split cannot disagree
+   about whether a bar is there. */
+export function hasProgressBar(p: PlateSubject): boolean {
+  const f = p.files && p.files.length ? p.files[0] : null
+  const dur = f?.duration ?? 0
+  const resume = p.resume_time ?? 0
+  return resume > 0 && dur > resume
+}
 
 /* THE HOVERED CARD SCALES 1.04 ABOUT ITS OWN CENTRE, and does not lift.
 

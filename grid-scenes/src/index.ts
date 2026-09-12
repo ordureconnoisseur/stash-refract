@@ -16,7 +16,7 @@ import type { CardSubject } from './renderer'
    node to hide. */
 
 interface SceneQueue {
-  makeLink?: (id: string, opts: { sceneIndex?: number; continue?: boolean }) => string
+  makeLink?: (id: string, opts: { sceneIndex?: number; continue?: boolean; start?: number }) => string
 }
 
 export interface InsteadProps {
@@ -149,11 +149,16 @@ export function register(): void {
            setting is what makes the two links identical. */
         makeLink:
           queue && typeof queue.makeLink === 'function'
-            ? (id: string, index: number) => {
+            ? (id: string, index: number, start?: number) => {
                 try {
+                  /* `start` rides with the rest rather than being appended by
+                     hand, so the order of the parameters is Stash's own:
+                     `onScrubberClick` passes it to the same `makeLink`, which
+                     puts `t=` last, after `continue`. */
                   return queue.makeLink!(id, {
                     sceneIndex: index,
                     continue: continuePlaylistDefault(),
+                    start,
                   })
                 } catch {
                   return null

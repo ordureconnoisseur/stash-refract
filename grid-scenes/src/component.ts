@@ -20,7 +20,9 @@ export interface GridProps {
   zoomIndex: number
   onSelectChange?: (id: string, selected: boolean, shiftKey: boolean) => void
   /** Stash's own queue, so a card opens into the same playlist Stash would */
-  makeLink?: (id: string, index: number) => string | null
+  /** `start` is the scrubbed moment in seconds, which goes on the end of the
+      link as `t=`, after `continue`, exactly where Stash's queue puts it. */
+  makeLink?: (id: string, index: number, start?: number) => string | null
 }
 
 /* The link for one card, queue and all, or the bare scene path when this list
@@ -28,9 +30,13 @@ export interface GridProps {
    push, so the two can never say different things: the href was the bare path
    while the click handler pushed the queue link, and middle-click, ctrl-click
    and copy-link-address all silently lost the playlist. */
-function linkFor(p: GridProps, id: string, index: number): string {
+function linkFor(p: GridProps, id: string, index: number, start?: number): string {
   const idx = index >= 0 ? index : p.scenes.findIndex((s) => s.id === id)
-  return (p.makeLink && p.makeLink(id, idx >= 0 ? idx : 0)) || '/scenes/' + id
+  const made = p.makeLink && p.makeLink(id, idx >= 0 ? idx : 0, start)
+  if (made) return made
+  /* No queue on this list: Stash's own card falls back to the bare path, with
+     the scrubbed moment appended when there is one. */
+  return '/scenes/' + id + (start === undefined ? '' : '?t=' + start)
 }
 
 export const SceneGrid: FC<GridProps> = (props) => {
@@ -53,8 +59,8 @@ export const SceneGrid: FC<GridProps> = (props) => {
     const root = rootRef.current
     if (!root) return
     const ctrl = new GridController(root, {
-      navigate: (id) => {
-        const link = linkFor(propsRef.current, id, -1)
+      navigate: (id, start) => {
+        const link = linkFor(propsRef.current, id, -1, start)
         const h = historyRef.current
         if (h && typeof h.push === 'function') h.push(link)
         else window.location.assign(link)
