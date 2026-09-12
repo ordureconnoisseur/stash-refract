@@ -47,6 +47,7 @@ import {
   makeCanvas,
   PILL_ICON,
   pillGap,
+  pillHeight,
   pillWidth,
   ratingDisplay,
   ratingValue10,
@@ -1108,22 +1109,22 @@ const GALLERY_STEPS = [1, 0.85, 0.7]
    measured at scale 1, 36.22 at 0.85 and 30.53 at 0.7, against 41.94, 36.25
    and 30.56 here.
 
-   `plate.ts`'s own PILL_H is 42.6 multiplied by the scale, which is the
-   same number at 0.85 and 0.66px out at 1 -- one measurement, taken on a
-   card whose strip happened to have stepped down to 0.85, generalised by
-   multiplication. That is the front's constant and the front is not this
-   lane's to move; it is recorded in the build log. */
+   The front used to disagree: `plate.ts`'s `PILL_H` was 42.6 multiplied by the
+   scale, the same number at 0.85 and 0.66px out at 1, which grid-back recorded
+   and could not fix from here. It is fixed, and the HEIGHT is now imported from
+   it rather than derived a second time, so the two strips cannot drift apart
+   again (6.1). The two mid-lines stay here, because they are the back's own
+   answer to a question the front solves with a pair of constants taken at 0.85:
+   this strip lands on 0.7 and on 1 as often, so it computes them from the box. */
 const PILL_PAD_TOP = 5.6
-const PILL_PAD_BOT = 6.3
 const PILL_LABEL_H = 8.4
 const PILL_ROW_GAP = 2.24
 const PILL_VALUE_H = 15.4
 const PILL_BORDER_W = 2
-const PILL_CONTENT = PILL_PAD_TOP + PILL_LABEL_H + PILL_ROW_GAP + PILL_VALUE_H + PILL_PAD_BOT
 
 function pillBox(scale: number): { h: number; labelMid: number; valueMid: number } {
   return {
-    h: PILL_CONTENT * scale + PILL_BORDER_W * 2,
+    h: pillHeight(scale),
     labelMid: PILL_BORDER_W + (PILL_PAD_TOP + PILL_LABEL_H / 2) * scale,
     valueMid:
       PILL_BORDER_W + (PILL_PAD_TOP + PILL_LABEL_H + PILL_ROW_GAP + PILL_VALUE_H / 2) * scale,

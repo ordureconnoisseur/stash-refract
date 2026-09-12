@@ -160,13 +160,20 @@ export interface CardConfig {
   hideTier: boolean
   /** the customiser's front-pill slot list, in the order it asks for */
   pills: PillKey[]
-  /** Whether a DOM performer card on this page carries an Ascension badge.
-      The grid no longer draws or withholds anything on this: Ascension puts
-      its own badge into the DOM host every canvas card carries (`hosts.ts`),
-      so the answer is the plugin's rather than ours. Kept for a reader who
-      wants the document's answer; nothing in this bundle reads it. */
-  ascension: boolean
 }
+
+/* THERE IS NO `ascension` FIELD ANY MORE, and it is worth saying why rather
+   than leaving the next reader to wonder.
+
+   It used to answer `!!document.querySelector('.hon-battle-rank-badge')`: is
+   there a DOM performer card on this page carrying an Ascension badge. Once
+   Ascension draws into the DOM host every canvas card carries (`hosts.ts`) the
+   answer stopped deciding anything, and the query was asking the document for
+   the very thing this grid removes, so on a canvas list it read false whatever
+   the truth was. It was kept "for a reader who wants the document's answer",
+   which is the wrong reason to keep a field: a configuration the bake hashes
+   into its signature should carry only what the bake depends on. Confirmed read
+   nowhere in any bundle before removal. */
 
 export function readCardConfig(): CardConfig {
   let reduced = false
@@ -192,7 +199,6 @@ export function readCardConfig(): CardConfig {
     hideStats: bodyHas('refract-pc-hide-stats'),
     hideTier: bodyHas('refract-pc-hide-tier'),
     pills: readPills(),
-    ascension: !!document.querySelector('.hon-battle-rank-badge'),
   }
 }
 
@@ -213,57 +219,36 @@ export function unsupportedReason(cfg: CardConfig): string | null {
    canvas would get wrong, and the caller reports them rather than refusing.
    Anything that would make the card actively wrong belongs above.
 
-   THE WORDS ARE THE SWITCH'S, VERBATIM. `refract.js`'s "Performer list"
-   row names four gaps ("the card's 3D tilt under the pointer and the glare
-   that sweeps with it, the back of the card, the Ascension rank, and the
-   hover lists behind a card's counts") and this list named one of them, so
-   a user who read the switch and then the console got two different
-   answers about the same card. The row is the source of truth because it
-   is what a user reads before flipping the switch; this file cannot import
-   it (refract.js is not a module and the row's text exists only inside a
-   React element that is built when the settings panel is open), so the
-   strings are copied and this comment says where from. Change one, change
-   the other.
+   THE LIST IS EMPTY ON THIS INSTANCE, AND THE SWITCH AGREES WITH IT.
 
-   TWO OF THE FOUR ARE CLOSED, so two of the four are gone from this list and
-   the row's wording is now AHEAD of the code rather than behind it. The
-   Ascension rank is drawn by Ascension itself, into the DOM host every card
-   now carries (`hosts.ts`), so there is no longer a gap to name: where the
-   plugin is installed the badge lands on the canvas card, and where it is not
-   there was never a rank. The hover list behind the tag count is Stash's own
-   `HoverPopover` with a `TagLink` per tag, and the count chips carry Stash's
-   own tooltip, so that clause goes too - but CONDITIONALLY, because those
-   pieces come out of `PluginApi.components` and a host that does not publish
-   them cannot draw the list. That condition is answerable, which is the
-   difference from the `.hon-battle-rank-badge` query this replaces: that one
-   asked the document for a DOM performer card, which is the thing this grid
-   removes, so it read false on every list and the line was never printed.
+   This comment used to quote four clauses out of refract.js's "Performer
+   list" row as the source of truth, naming the card's 3D tilt and its glare,
+   the back of the card, the Ascension rank and the hover lists behind a
+   card's counts. All four are drawn now, and the row in refract.js names
+   none of them either, so the quotation was the only place left on this
+   surface still saying the canvas card is missing them. The history is in
+   `docs/briefs/grid-tilt/BUILD_LOG.md` (the tilt and its glare),
+   `docs/briefs/grid-back-2/BUILD_LOG.md` (both back anatomies),
+   `docs/briefs/grid-hosts/BUILD_LOG.md` (the rank and the hover lists) and
+   `docs/briefs/review5-grid/REVIEW.md`, which measured all four on the live
+   page and ruled the switch safe to default on.
 
-   THE BACK IS DRAWN NOW, BOTH OF IT. The dossier landed first and the
-   gallery look with it, and `back.ts` chooses between them by refract.js's
-   own rule, so every card that has a back on the DOM card has one here and
-   no card that does not has one. That clause therefore goes as well.
+   ONE CONDITIONAL CLAUSE REMAINS, and it is about the host rather than about
+   this bundle. The hover list behind the tag count is Stash's own
+   `HoverPopover` with a `TagLink` per tag, portalled through
+   `createPortal`; all three come out of `PluginApi.components`, and a server
+   that does not publish them cannot draw the list. That is answerable, which
+   is the whole difference from the `.hon-battle-rank-badge` query this
+   replaced: that one asked the document for a DOM performer card, which is
+   the thing this grid removes, so it read false on every list and the line
+   was never printed.
 
-   AND SO IS THE TILT, which is the fourth. `grid-tilt` put the card under
-   the pointer on `renderer.ts`'s hover path and `grid-tilt-2` gave the
-   shared module its glare option and its resize; what is left on that
-   surface is the hit layer not leaning with the card it covers, and lite
-   mode lifting the canvas card 1.04 where the theme does not, both recorded
-   in `docs/briefs/grid-tilt/BUILD_LOG.md`. Neither is "the tilt is not
-   drawn", and a console line saying it is would be wrong rather than
-   cautious.
-
-   So the performer grid now prints NO not-drawn line at all on a host that
-   publishes the three pieces the count hovers need. The switch's own help in
-   refract.js still names four gaps. It is the source of truth for what a
-   user reads before flipping the switch, this bundle cannot edit it
-   (refract.js is another lane's file and not a module), and a console line
-   that repeats a sentence the code has outgrown is worse than one that
-   disagrees with it: the closed clauses are recorded in
-   `docs/briefs/grid-hosts/BUILD_LOG.md`,
-   `docs/briefs/grid-tilt/BUILD_LOG.md` and
-   `docs/briefs/grid-back-2/BUILD_LOG.md`, the last of which carries the
-   sentence the row should now read, for the overseer to put in. */
+   If a clause is ever added back here, the row in refract.js is still what a
+   user reads before flipping the switch and the two have to say the same
+   thing. This file cannot import it (refract.js is not a module and the
+   row's text exists only inside a React element built when the settings
+   panel is open), so they are kept in step by hand: change one, change the
+   other. */
 export function knownGaps(cfg: CardConfig): string[] {
   void cfg
   const gaps: string[] = []

@@ -15,6 +15,7 @@ import {
 import {
   bakeBack,
   bakeFlipTab,
+  backSignature,
   effectiveBackStyle,
   fetchBack,
   libraryHasCategories,
@@ -316,11 +317,8 @@ export class GridRenderer {
     this.accentBright = readAccentBright()
     this.dropCaches()
     this.dropStatics()
-    this.backCfg = readBackConfig()
-    for (const t of this.backFrameTex.values()) t.destroy(true)
-    this.backFrameTex.clear()
-    for (const t of this.sashTex.values()) t.destroy(true)
-    this.sashTex.clear()
+    this.readBack()
+    this.dropBackStatics()
     this.tabTex?.destroy(true)
     this.tabHoverTex?.destroy(true)
     this.tabTex = null
@@ -696,9 +694,75 @@ export class GridRenderer {
     return this.tabTex
   }
 
-  /* The back's configuration, read once per grid and re-read whenever the
-     card signature changes, the same life the front's `cfg` has. */
+  /* The back's configuration, and a signature of it, read together so the
+     two can never disagree about which preferences the baked faces carry. */
   backCfg: BackConfig = readBackConfig()
+  private backSig: string = backSignature(this.backCfg)
+
+  private readBack(): void {
+    this.backCfg = readBackConfig()
+    this.backSig = backSignature(this.backCfg)
+  }
+
+  /** The signature the baked back faces were drawn with, for the harness. */
+  backSignature(): string {
+    return this.backSig
+  }
+
+  private dropBackStatics(): void {
+    for (const t of this.backFrameTex.values()) t.destroy(true)
+    this.backFrameTex.clear()
+    for (const t of this.sashTex.values()) t.destroy(true)
+    this.sashTex.clear()
+  }
+
+  /* THE BACK'S PREFERENCES ARE READ LIVE, NOT ONCE AT CONSTRUCTION.
+
+     `readBackConfig` used to run exactly twice: in this field's initialiser
+     and in `setCardSize`. That is one pass too early for the one switch on it
+     that refract.js publishes LATE. The card-element classes
+     (`refract-cb-hide-media`, `refract-pc-hide-back` and the rest) go on the
+     body in `applyCardElemClasses` at `refractInit`, so a grid constructed
+     after boot reads them correctly; `refract-cb-tray-off` is written by
+     `applyBackClasses`, whose only boot-time caller is the consolidated
+     mutation watcher's debounced `runAll()`. So the grid was constructed,
+     read "tray on", baked the gallery face with a tray, and never looked
+     again: the reader who had turned the tray off got it anyway, and the face
+     was pixel-identical with the switch either way. The repair that proved
+     the diagnosis was a zoom change, because that is the one thing that
+     called `setCardSize`.
+
+     So the answer is the same one the front already has: a signature,
+     compared on the same 250ms poll `refreshConfig` runs on, which is how
+     every other body class the customiser can flip reaches the drawing. Two
+     grades of change, because they cost differently:
+
+     - `face`: everything the baked face carries. Each card that has actually
+       baked a back bakes it again; nothing is dropped from a cache, and the
+       fronts, the thumbnails and the targets are untouched. A full relayout
+       here would drop every thumbnail and re-fetch it, which at boot is a
+       visible blank-and-fill for a preference that changed nothing on the
+       front. The tier frame and the sash are deliberately NOT dropped: both
+       are baked from the tier, the card size and `reducedMotion` and read no
+       back preference at all, and dropping them took out textures that live
+       sprites were still holding. Measured: the flipped card went from mean
+       luminance 127.84 to 15.53 and the console carried one
+       `Cannot read properties of null (reading 'alphaMode')`, which is Pixi
+       being handed a destroyed texture.
+     - `layout`: `hideBack` takes the flip control and its 44px target off
+       every card, and `hideMbTier` adds or removes a sprite in the back's
+       stack rather than repainting one. Both change what is built rather than
+       what is drawn, so both go through the relayout that already builds it. */
+  refreshBackConfig(): 'same' | 'face' | 'layout' {
+    const next = readBackConfig()
+    const sig = backSignature(next)
+    if (sig === this.backSig) return 'same'
+    const structural =
+      next.hideBack !== this.backCfg.hideBack || next.hideMbTier !== this.backCfg.hideMbTier
+    this.backCfg = next
+    this.backSig = sig
+    return structural ? 'layout' : 'face'
+  }
 
   /* Does this grid draw a back at all. Both anatomies are baked, so the only
      card without one is the card the DOM has no flip tab on either:
@@ -1268,10 +1332,25 @@ export class CardHandle {
      divide happens after that scale rather than before, so applying 1.04
      here as well would be neither doubled nor right. The card's resting
      centre and the floating tiers' bob go through instead. */
+  /* WHAT THE DRAWN CARD'S TRANSFORM IS, for a DOM element that has to ride
+     with it. One writer, so the picture and the read-out on it cannot
+     disagree: whatever this function hands the card, it records here, and the
+     host layer reads it back on the same frame. Identity at rest, so a grid
+     nobody hovers and whose tiers do not float writes nothing at all. */
+  drawnDy = 0
+  drawnScale = 1
+
   private applyTransform(dy = 0, floatScale = 1): void {
     const tilt = this.r.tilt
     if (tilt && tilt.holds(this.container)) {
       tilt.setBase(this.container, this.cx, this.cy + dy, floatScale)
+      /* The tilt's projection IS the whole transform, `scale3d(1.04)`
+         included, so the scale a flat element should take to stay on the card
+         is the lift times the bob rather than the projection, which is not a
+         scale. The hit layer makes the same approximation (`hoverTargets`) and
+         for the same reason: a tilted rectangle is not a rectangle. */
+      this.drawnDy = dy
+      this.drawnScale = floatScale * (this.r.cfg.lite ? 1 : HOVER_SCALE)
       return
     }
     /* LITE MODE DOES NOT LIFT. `15_lite.css` sets
@@ -1285,6 +1364,8 @@ export class CardHandle {
        disagree. */
     const lift = this.hovered && !this.r.cfg.lite ? HOVER_SCALE : 1
     const s = floatScale * lift
+    this.drawnDy = dy
+    this.drawnScale = s
     this.container.position.set(this.cx, this.cy + dy)
     /* The turn's foreshortening rides on top of the lift rather than
        replacing it, exactly as the DOM composes `scale3d` with the flip's
@@ -1318,6 +1399,15 @@ export class CardHandle {
      drawn tab therefore goes: the hit layer drops its target too, because a
      44px target over nothing is worse than no target. */
   onTabGone: () => void = () => {}
+
+  /* The back's preferences changed while this card was on screen. Only the
+     face is re-baked: the sprite is already in the stack (or is not, and the
+     next flip attaches it), the hit rects come back out of the bake, and
+     nothing on the front is touched. */
+  rebakeBack(): void {
+    if (this.dead || !this.backAsked) return
+    this.bakeBackFace()
+  }
 
   private bakeBackFace(): void {
     if (this.dead) return

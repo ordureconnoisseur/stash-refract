@@ -26,6 +26,9 @@ import {
   FAV_BUTTON_RIGHT,
   FAV_BUTTON_SIZE,
   FAV_BUTTON_TOP,
+  STRIP_BOTTOM,
+  STRIP_INSET_X,
+  STRIP_RULE_H,
   type PlateHit,
 } from './plate'
 import { TAB_BAND, type BackHit } from './back'
@@ -70,6 +73,83 @@ const BUFFER = 500
 const CANVAS_BLEED = GLOW_PAD
 const CANVAS_BLEED_Y = GLOW_PAD
 
+/* WHERE THE ASCENSION READ-OUT RIDES, in the card's own coordinates. The
+   caption's row when the plate drew one, one chin gap above the strip when it
+   did not, and the strip's own place when the card draws neither (a performer
+   with no country and nothing in any pill, on whom the theme's card draws no
+   chin content either). All three are measured below.
+
+   THE ROW IS THE CAPTION'S OWN LINE, NOT THE CAPTION'S TARGET. The plate
+   reports the country as a hit box 1.3 line-heights tall, which is the thing a
+   finger aims at; `a.stash-perf-country` on the DOM card is 11.2, one
+   `--fs-sm`, and the badge fills it. Given the taller box and `align-items:
+   center` the read-out landed 0.95px low against the DOM's, every card, which
+   is the whole difference between the two builds. Same top edge, badge's own
+   height.
+
+   EXPORTED, with `captionRowH`, `resetCaptionRowH` and `CHIN_GAP`, because
+   every bundle that stands a card host up needs the same row and the first one
+   that needed it could not import it. `pages-front/src/card-hosts.ts` carries a
+   copy of all four that says so in its own comment, and the copy has drifted:
+   review5-front measured the home row's badge 5.7 to 6.6px from the theme's on
+   3 of 10 cards. One reader of one question (6.1) is the cure, and this is the
+   reader. */
+export function badgeRowFor(hits: PlateHit[], cardW: number, cardH: number): Rect {
+  const h = captionRowH()
+  const country = hits.find((q) => q.key === 'country')
+  if (country) return { x: country.x, y: country.y, w: country.w, h }
+  const pills = hits.filter((q) => q.key !== 'country')
+  /* THE ROW IS ONE CHIN GAP ABOVE THE STRIP ELEMENT, NOT ABOVE ITS PILLS.
+
+     `refract-chin-with-rank` makes the badge the row the caption would have
+     had, separated from the strip by the chin's own column gap. The strip
+     ELEMENT's top is `STRIP_RULE_H` above its pills' top, and this used to
+     measure from the pills: measured on `/performers` at 1440, a card with a
+     strip and no country put the row at 349.16 where the DOM card puts it at
+     342.58, 6.58 low, far enough to land the read-out ON the strip. */
+  if (pills.length) {
+    const stripTop = Math.min(...pills.map((q) => q.y)) - STRIP_RULE_H
+    return {
+      x: STRIP_INSET_X,
+      y: Math.max(0, stripTop - CHIN_GAP - h),
+      w: Math.max(0, cardW - STRIP_INSET_X * 2),
+      h,
+    }
+  }
+  /* NOTHING DRAWN IN THE CHIN AT ALL, and then the read-out takes the strip's
+     own place rather than sitting a row above where a strip would have been.
+
+     The chin is an absolutely positioned flex column pinned to the card's
+     bottom edge, so with one child it is that child plus the chin's padding:
+     the read-out's bottom lands exactly where the strip's would, `STRIP_BOTTOM`
+     above the card's bottom. Measured on the sparse performer (775, no image,
+     no rating, no scenes, no country) at 1440: the DOM card's chin would put an
+     11.20 read-out at 388.19 and this put it at 383.62, 4.57 high, which is the
+     front-ship lane's 4.63 on its own surface. */
+  return {
+    x: STRIP_INSET_X,
+    y: Math.max(0, cardH - STRIP_BOTTOM - h),
+    w: Math.max(0, cardW - STRIP_INSET_X * 2),
+    h,
+  }
+}
+
+/* THE CAPTION'S HIT IS TALLER THAN THE CAPTION, AND BY HOW MUCH MATTERS.
+
+   `plate.ts` draws the country caption at one line and reports its hit box at
+   1.3 of one (`h: rem(COUNTRY_SIZE) * 1.3`), so 0.3 of a line at the bottom of
+   that box has nothing drawn in it. `badgeRow` above already relies on the same
+   fact, in prose, to put the Ascension read-out on the caption's LINE rather
+   than on the caption's target.
+
+   COPIED RATHER THAN EXPORTED, deliberately. Adding a module-level export to
+   `plate.ts` shifts esbuild's identifier pool and rewrites twelve bytes of
+   `pages-front/dist/refract-front.js` with no behavioural change at all
+   (measured: the only difference is one minified name, `uT` to `dT`), and this
+   lane is not committing another lane's dist for minifier noise during a
+   release gate. If plate.ts's factor moves, this moves with it. */
+const COUNTRY_HIT_LEADING = 1.3
+
 /* THE TOUCH FLOOR, ON THE ONE GRID WHERE IT IS FREE.
 
    6.11 is width-driven and not touch-gated, and `12_mobile.css` turns the
@@ -93,10 +173,13 @@ const CANVAS_BLEED_Y = GLOW_PAD
 
    Two bands may not overlap, because the second one would silently take the
    first one's taps. A pill band and a caption band on the same card are
-   resolved by splitting the gap between the two DRAWN boxes, and neither
-   band is ever clipped inside its own drawn box: a target smaller than 44
-   is a smaller target, a target that no longer covers its own glyph is a
-   bug. */
+   STACKED: the upper band gets its own 44 ending at a cut between the two
+   drawn boxes and the lower band gets its own 44 starting there, so both
+   clear the floor instead of sharing one row's worth of it. Splitting the gap
+   was the first answer and it cost what the floor was for: at 390 six of ten
+   Scenes bands came out 32.30 tall. Neither band is ever clipped inside its
+   own drawn box: a target smaller than 44 is a smaller target, a target that
+   no longer covers its own glyph is a bug. */
 const TOUCH_MIN = 44
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -108,9 +191,14 @@ function clamp(v: number, lo: number, hi: number): number {
    With a caption the row is the caption's own box, which the plate reports as
    a hit, so nothing here has to guess. Without one, the theme's card puts the
    badge back into the chin's flex column directly above the stat strip
-   (`refract-chin-with-rank`, `order: -1`), separated from the pills by the
-   chin's own column gap. Measured on the DOM card: 2.8px, the same figure
-   13_plugins.css names beside the rule that removes a dead one.
+   (`refract-chin-with-rank`, `order: -1`), separated from the STRIP by the
+   chin's own column gap, `--gap-2xs`.
+
+   THE GAP IS 3.50, NOT 2.80. Measured on the DOM card at 1440 on
+   `/performers`: the caption row is 342.58 to 353.78 and the strip element's
+   top is 357.28, on every card and at both steps of the badge ladder. 2.80 was
+   0.2rem, read out of 13_plugins.css beside the rule that removes a dead
+   read-out rather than off the chin itself.
 
    The row's HEIGHT is the badge's own: 13_plugins.css sets the badge to
    `font-size: var(--fs-sm); line-height: 1`, so its box is exactly one
@@ -118,7 +206,7 @@ function clamp(v: number, lo: number, hi: number): number {
    number copied out of a stylesheet is a second reader of it (6.1); 11.2 is
    only the fallback for a page with no Refract tokens at all, which is the
    measured value on this instance at the default root size. */
-const CHIN_GAP = 2.8
+export const CHIN_GAP = 3.5
 const CAPTION_H_FALLBACK = 11.2
 
 /* THE TOKEN IS RESOLVED, NOT PARSED.
@@ -132,11 +220,11 @@ const CAPTION_H_FALLBACK = 11.2
    and the answer is cached until something that could move it changes. */
 let captionH = 0
 
-function resetCaptionRowH(): void {
+export function resetCaptionRowH(): void {
   captionH = 0
 }
 
-function captionRowH(): number {
+export function captionRowH(): number {
   if (captionH > 0) return captionH
   try {
     const probe = document.createElement('span')
@@ -207,6 +295,13 @@ interface LiveCard {
   host: CardHost
   /** the chips on this card that carry one of Stash's own hover pieces */
   chips: ChipHostView[]
+  /* WHAT THE PLATE DREW AND WHAT THE HIT LAYER PUT OVER IT, card-local, for
+     the harness only. A canvas has no box to query, so "is this band 44 tall
+     because the floor grew it, or did it clip the glyph it covers" could not
+     be asked from a probe at all: the bands are readable off the DOM and the
+     drawn boxes they came from are not. Published through
+     `__refractGrid.touchRows`. */
+  rows: { key: string; drawn: number[]; band: number[] }[]
   /* ONE HOVER REGION, NOT THREE.
 
      The favourite button is a SIBLING of the hit anchor rather than a child
@@ -400,13 +495,27 @@ export class GridController {
   refreshConfig(): boolean {
     const next = readCardConfig()
     const sig = configSignature(next)
-    if (sig === this.cfgSig) {
+    if (sig !== this.cfgSig) {
       this.cfg = next
-      return false
+      this.cfgSig = sig
+      this.relayout()
+      return true
     }
     this.cfg = next
-    this.cfgSig = sig
-    this.relayout()
+    /* AND THE BACK'S OWN PREFERENCES, on the same poll.
+
+       The back reads a second set of switches, and one of them
+       (`refract-cb-tray-off`) is written by refract.js a debounced mutation
+       pass after boot rather than at `refractInit`, so a configuration read
+       once when the renderer was constructed missed it every time. The
+       renderer says which grade of change it was; see `refreshBackConfig`. */
+    const back = this.renderer.refreshBackConfig()
+    if (back === 'same') return false
+    if (back === 'layout') {
+      this.relayout()
+      return true
+    }
+    for (const lc of this.live.values()) lc.handle.rebakeBack()
     return true
   }
 
@@ -556,7 +665,10 @@ export class GridController {
     }
 
     const t = performance.now() / 1000
-    for (const lc of this.live.values()) lc.handle.tick(t)
+    for (const lc of this.live.values()) {
+      lc.handle.tick(t)
+      this.followFloat(lc)
+    }
     /* One element, and only while a card is actually being drawn tilted. */
     this.applyGrace()
     this.renderer.pump()
@@ -626,6 +738,7 @@ export class GridController {
       fav: null as unknown as HTMLButtonElement,
       check: null as unknown as HTMLButtonElement,
       extra: [],
+      rows: [],
       flip: null,
       backLinks: [],
       flipToken: 0,
@@ -1015,8 +1128,17 @@ export class GridController {
       const href = this.hrefFor(h.key, p)
       return !!href && href !== '#'
     })
-    const bands = this.touchBands(interactive, this.layout!.cardH)
+    const bands = this.touchBands(
+      interactive,
+      this.layout!.cardH,
+      Math.max(0, this.layout!.pitchY - this.layout!.cardH),
+    )
 
+    lc.rows = interactive.map((h, i) => ({
+      key: h.key,
+      drawn: [+h.x.toFixed(2), +h.y.toFixed(2), +h.w.toFixed(2), +h.h.toFixed(2)],
+      band: [+bands[i].x.toFixed(2), +bands[i].y.toFixed(2), +bands[i].w.toFixed(2), +bands[i].h.toFixed(2)],
+    }))
     for (let i = 0; i < interactive.length; i++) {
       const h = interactive[i]
       const band = bands[i]
@@ -1107,40 +1229,12 @@ export class GridController {
     if (lc.hover.size > 0) this.hoverTargets(lc, true)
   }
 
-  /* Where the Ascension read-out rides, in the card's own coordinates. The
-     caption's row when the plate drew one, the row directly above the strip
-     when it did not, and the strip's own bottom inset when the card draws
-     neither (a performer with no country and nothing in any pill, on whom
-     the theme's card draws no chin content either). */
+  /* Where the Ascension read-out rides, in the card's own coordinates. Kept
+     as a method so the two call sites read the same as they always did; the
+     arithmetic is `badgeRowFor`, which every other bundle with a card host
+     imports rather than copying. */
   private badgeRow(hits: PlateHit[], cardW: number, cardH: number): Rect {
-    const h = captionRowH()
-    const country = hits.find((q) => q.key === 'country')
-    /* THE ROW IS THE CAPTION'S OWN LINE, NOT THE CAPTION'S TARGET.
-
-       The plate reports the country as a hit box 1.3 line-heights tall, which
-       is the thing a finger aims at; `a.stash-perf-country` on the DOM card is
-       11.2, one `--fs-sm`, and the badge fills it. Given the taller box and
-       `align-items: center` the read-out landed 0.95px low against the DOM's,
-       every card, which is the whole difference between the two builds. Same
-       top edge, badge's own height. */
-    if (country) return { x: country.x, y: country.y, w: country.w, h }
-    const pills = hits.filter((q) => q.key !== 'country')
-    if (pills.length) {
-      const left = Math.min(...pills.map((q) => q.x))
-      const top = Math.min(...pills.map((q) => q.y))
-      return {
-        x: left,
-        y: Math.max(0, top - CHIN_GAP - h),
-        w: Math.max(0, cardW - left * 2),
-        h,
-      }
-    }
-    /* Nothing drawn in the chin at all. The plate's own bottom inset is not
-       exported and this lane may not edit that file, so the row is placed
-       from the same measurement the DOM card gives: the strip sits one
-       caption's height and one chin gap off the card's bottom edge. */
-    const inset = CHIN_GAP + h
-    return { x: inset, y: Math.max(0, cardH - inset - h), w: Math.max(0, cardW - inset * 2), h }
+    return badgeRowFor(hits, cardW, cardH)
   }
 
   /* THE HIT LAYER WALKS THE CARD'S HOVER TRANSFORM.
@@ -1163,23 +1257,24 @@ export class GridController {
      `z-index: 1000` on a hovered `.grid-card`; without it a later card's
      anchors sit over the grown ones purely by document order.
 
-     THE FLOATING TIERS ARE NOT FOLLOWED HERE. Legendary and Perfect bob and
-     scale every frame in `tick`, and a per-frame write to four inline styles
-     per card is the kind of document-wide churn this rebuild exists to
+     THE FLOATING TIERS ARE NOT FOLLOWED BY THE TARGETS. Legendary and Perfect
+     bob and scale every frame in `tick`, and a per-frame write to four inline
+     styles per card is the kind of document-wide churn this rebuild exists to
      remove. Under reduced motion they do not float at all, and at default
      motion the drift is the same 4 to 12px the theme's own floating card has
-     against its own hit box. Recorded rather than fixed. */
+     against its own hit box. Recorded rather than fixed.
+
+     THE HOST IS THE EXCEPTION, and `followFloat` is why: it holds a PICTURE
+     rather than a target, so a card that floats out from under it leaves
+     Ascension's rank visibly off the caption it belongs to, which is the one
+     case where standing still is worse than moving. One element and one
+     property, so the host is no longer in the list below. */
   private hoverTargets(lc: LiveCard, on: boolean): void {
-    /* The DOM host takes the same scale as the targets do, because it holds
-       a PICTURE: the Ascension read-out is drawn text sitting on the card's
-       own chin line, and a card that grows under a read-out that does not
-       leaves the number floating off the caption it belongs to. */
     const els: (HTMLElement | null)[] = [
       lc.hit,
       lc.fav,
       lc.check,
       lc.flip,
-      lc.host.el,
       ...lc.extra,
       ...lc.backLinks,
     ]
@@ -1212,7 +1307,39 @@ export class GridController {
         el.style.zIndex = ''
       }
     }
+    /* The host's own transform belongs to `followFloat`, which owns it every
+       frame; only its stacking is a hover question. */
+    lc.host.el.style.zIndex = on ? '1' : ''
     if (!on) this.clearGrace(lc)
+  }
+
+  /* THE ASCENSION READ-OUT RIDES THE CARD IT BELONGS TO.
+
+     The host is not a target. It is a stage for another plugin's element, and
+     on a Legendary or Perfect card the drawn card bobs up to 8px and scales to
+     1.04 every frame while the host stood at the resting row: measured on
+     Abella Danger at 1440, the canvas badge read 257.09, 903.55, 24.41 x 11.20
+     against the DOM card's 260.62, 901.83, 25.23 x 11.58, which is 3.53px in
+     x, 1.72px in y and 3.4 per cent in size, entirely because the DOM card was
+     caught mid-bob and the canvas host was not.
+
+     One element per card and ONE property on it, `transform`, which the
+     compositor takes without a layout or a style recalculation of anything
+     else; the four position and size properties the targets would need are
+     what the ruling against following the float was about. The numbers come
+     from the card handle's own `applyTransform`, so the picture and the
+     read-out on it are driven from one place (6.1). A card at rest with no
+     hover and no float writes nothing: the guard is the identity transform,
+     and under reduced motion the tiers do not float, so nothing on this path
+     runs at all. */
+  private followFloat(lc: LiveCard): void {
+    const el = lc.host.el
+    const dy = lc.handle.drawnDy
+    const s = lc.handle.drawnScale
+    /* The host's box IS the card's box, so the card's centre is the element's
+       own centre and `transform-origin` stays at its default. */
+    const want = dy === 0 && s === 1 ? '' : 'translateY(' + dy + 'px) scale(' + s + ')'
+    if (el.style.transform !== want) el.style.transform = want
   }
 
   /* THE GRACE REGION UNDER A TILTED CARD.
@@ -1347,6 +1474,7 @@ export class GridController {
   private touchBands(
     hits: PlateHit[],
     cardH: number,
+    gapY: number,
   ): { x: number; y: number; w: number; h: number }[] {
     const bands = hits.map((h) => ({ x: h.x, y: h.y, w: h.w, h: h.h }))
     if (!this.touchFloor()) return bands
@@ -1365,6 +1493,7 @@ export class GridController {
       bands[i].h = bottom - top
     }
 
+    const need = Math.min(TOUCH_MIN, cardH)
     for (let i = 0; i < bands.length; i++) {
       for (let j = i + 1; j < bands.length; j++) {
         const a = bands[i]
@@ -1381,13 +1510,66 @@ export class GridController {
         /* the midpoint of the clear gap between the two DRAWN boxes, or of
            their centres when the boxes themselves overlap and there is no
            gap to split */
-        const cut =
+        const mid =
           hu.y + hu.h <= hd.y
             ? (hu.y + hu.h + hd.y) / 2
             : (hu.y + hu.h / 2 + hd.y + hd.h / 2) / 2
-        const upBottom = Math.max(Math.min(up.y + up.h, cut), hu.y + hu.h)
+        /* THE CUT IS WHERE BOTH BANDS CAN STILL HAVE 44.
+
+           One cut, four conditions, and the window they leave says whether
+           stacking is possible at all on this card. The cut must clear the
+           upper drawn box and stay inside the lower one, so neither band is
+           clipped inside its own glyph; it must leave `need` above it and
+           `need` below it inside the card; and it must be at least
+           `hd.y + hd.h - need` so the lower band still covers its own glyph
+           when that glyph is taller than the floor. Clamped to the gap's
+           midpoint when the window allows it, which keeps the pair centred on
+           the gap the split used to share.
+
+           THE LOWER BAND MAY REACH THE NEXT CARD'S TOP EDGE AND NOT ONE PIXEL
+           PAST IT, which is where the vertical gutter comes in and why this
+           takes `gapY`. Measured at 390 on `/performers`: the card is 171.09 x
+           255.64, the gutter is 7.00 (`--gap-md` on `12_mobile.css`'s two-column
+           grid), the country caption's drawn box ends 217.15 into the card and
+           the Scenes pill's ends at 252.20. Two 44s and those two glyphs need
+           262.64 from the card's top; the card alone gives 255.64 and the card
+           plus its gutter gives exactly 262.64. So the window is 1.49px wide
+           and both bands get their 44, with the lower one's bottom edge
+           abutting the next card's top edge rather than crossing it: it can
+           never take a tap meant for the neighbour, which is the same rule the
+           tilt's grace region follows.
+
+           The window is never empty at any width measured on this instance,
+           including the 156.10px card of an entity tab at 390, because the ink
+           line below scales with the card. The split below is kept so a
+           narrower card degrades rather than lies. */
+        /* THE UPPER BAND HAS TO COVER THE INK, NOT THE LEADING.
+
+           `plate.ts` draws the country caption at one line and reports its hit
+           box at `COUNTRY_HIT_LEADING` of one, so 0.3 of a line at the bottom
+           of that box has nothing drawn in it. Requiring the band to cover the
+           whole box cost 0.95px at 390, and 0.95px is exactly what two 44s were
+           short of on four of the six cards that draw a country: the country
+           box ends 219.60 into a 255.65px card, the gutter below it is 7.00, and
+           44 + 44 measured from 219.60 needs 263.60 where 262.65 is the next
+           card's top edge. Measured against the ink line, 216.58, it fits with
+           2.07px of window. Every other hit is a drawn pill whose box IS its
+           ink, so this reads the caption's own convention and nothing else's. */
+        const inkBottom = (q: PlateHit): number =>
+          q.key === 'country' ? q.y + q.h / COUNTRY_HIT_LEADING : q.y + q.h
+        const loCut = Math.max(inkBottom(hu), hd.y + hd.h - need, need)
+        const hiCut = Math.min(hd.y, hu.y + need, cardH + gapY - need)
+        if (loCut <= hiCut) {
+          const cut = clamp(mid, loCut, hiCut)
+          up.y = cut - need
+          up.h = need
+          dn.y = cut
+          dn.h = need
+          continue
+        }
+        const upBottom = Math.max(Math.min(up.y + up.h, mid), hu.y + hu.h)
         up.h = upBottom - up.y
-        const dnTop = Math.min(Math.max(dn.y, cut), hd.y)
+        const dnTop = Math.min(Math.max(dn.y, mid), hd.y)
         dn.h = dn.y + dn.h - dnTop
         dn.y = dnTop
       }
@@ -1441,6 +1623,12 @@ export class GridController {
       get zoomIndex() { return self.zoomIndex },
       get config() { return self.cfg },
       get signature() { return self.cfgSig },
+      /* The back's own configuration and signature. A canvas face cannot be
+         read back, so "is the tray drawn because the reader asked for it"
+         could only be answered by a pixel comparison against the theme's
+         card; now it can be asked directly. */
+      get backConfig() { return self.renderer.backCfg },
+      get backSignature() { return self.renderer.backSignature() },
       get canvasTop() { return self.canvasTop },
       get glowing() { return self.renderer.glowCount() },
       get thumbsDrawn() { return self.renderer.thumbsDrawn },
@@ -1455,6 +1643,17 @@ export class GridController {
          "did the rank land, on which card, and does it say what the DOM card
          says" cannot be asked from a probe at all. */
       get cardHosts() { return self.hosts.el.querySelectorAll('.refract-grid-card-host').length },
+      /* Per live card, the plate's own drawn boxes beside the bands the touch
+         floor made of them, card-local. The one instrument that can say
+         whether a band covers its glyph. */
+      get touchRows() {
+        const out: unknown[] = []
+        for (const lc of self.live.values()) {
+          const p = self.performers[lc.index]
+          out.push({ id: p ? p.id : null, rows: lc.rows })
+        }
+        return out
+      },
       get chipHosts() { return self.lastChipSig ? self.lastChipSig.split(',').length : 0 },
       get hostPieces() { return hostCapability() },
       get badges() {
