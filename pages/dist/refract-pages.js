@@ -62,7 +62,7 @@
     announced[what] = true;
     try {
       console.info("[refract-pages] " + what);
-    } catch (e) {
+    } catch {
     }
   }
   function warnOnce(what, err) {
@@ -70,7 +70,7 @@
     announced["warn:" + what] = true;
     try {
       console.warn("[refract-pages] " + what, err);
-    } catch (e) {
+    } catch {
     }
   }
   const TRIES = 30;
@@ -94,7 +94,7 @@
           if (!cancel) return;
           cancel.focus();
           if (document.activeElement === cancel) window.clearInterval(t);
-        } catch (e) {
+        } catch {
           window.clearInterval(t);
         }
       }, EVERY);
@@ -345,14 +345,14 @@
       try {
         const DN = Intl.DisplayNames;
         regionNames = DN ? new DN(["en"], { type: "region" }) : null;
-      } catch (e) {
+      } catch {
         regionNames = null;
       }
     }
     if (!regionNames) return code;
     try {
       return regionNames.of(code.toUpperCase()) || code;
-    } catch (e) {
+    } catch {
       return code;
     }
   }
@@ -417,7 +417,7 @@
   function hasCustomFields(values) {
     try {
       return !!values && Object.keys(values).length > 0;
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -428,7 +428,7 @@
     const signature = useMemo(() => {
       try {
         return JSON.stringify(values);
-      } catch (e) {
+      } catch {
         return "";
       }
     }, [values]);
@@ -446,7 +446,7 @@
       let host2 = s.endpoint;
       try {
         host2 = new URL(s.endpoint).hostname.replace(/^www\./, "");
-      } catch (e) {
+      } catch {
       }
       const base = s.endpoint.replace(/\/graphql\/?$/, "");
       return /* @__PURE__ */ R.createElement("li", { key: s.endpoint + s.stash_id }, /* @__PURE__ */ R.createElement(
@@ -674,7 +674,7 @@
     try {
       if (document.body && document.body.classList.contains("modal-open")) return true;
       return !!document.querySelector(".modal.show");
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -684,7 +684,7 @@
     for (const key of keys) {
       try {
         mt.unbind(key);
-      } catch (e) {
+      } catch {
       }
     }
   }
@@ -871,7 +871,7 @@
     let el = null;
     try {
       el = document.querySelector(BADGE_SELECTOR);
-    } catch (e) {
+    } catch {
       return null;
     }
     if (!el) return null;
@@ -911,7 +911,7 @@
     try {
       if (!apollo || !apollo.gql) return null;
       return apollo.gql([RANK_QUERY]);
-    } catch (e) {
+    } catch {
       return null;
     }
   })();
@@ -1003,7 +1003,7 @@
       if (this.props.onTrip) {
         try {
           this.props.onTrip();
-        } catch (e) {
+        } catch {
         }
       }
     }
@@ -1016,7 +1016,7 @@
   function inEditMode() {
     try {
       return !!document.querySelector(EDIT_SELECTOR);
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -1062,7 +1062,7 @@
           const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
           if (tag === "input" || tag === "textarea" || tag === "select") return;
           if (t && t.isContentEditable) return;
-        } catch (e2) {
+        } catch {
         }
         done();
       };
@@ -1074,7 +1074,7 @@
   function readSetting(key) {
     try {
       return window.localStorage.getItem(key);
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -1102,7 +1102,7 @@
     try {
       if (!document.body) return;
       document.body.classList.toggle(OWNED_BODY_CLASS, on);
-    } catch (e) {
+    } catch {
     }
   }
   function useCapability() {
@@ -1170,7 +1170,7 @@
       if (!mt) return;
       try {
         mt.trigger("e");
-      } catch (e) {
+      } catch {
       }
     }, [mode]);
     const startEdit = useCallback(() => setMode("edit"), []);

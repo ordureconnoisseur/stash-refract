@@ -62,7 +62,7 @@
     announced[what] = true;
     try {
       console.info("[refract-studio] " + what);
-    } catch (e) {
+    } catch {
     }
   }
   function warnOnce(what, err) {
@@ -71,7 +71,7 @@
     try {
       if (err === void 0) console.warn("[refract-studio] " + what);
       else console.warn("[refract-studio] " + what, err);
-    } catch (e) {
+    } catch {
     }
   }
   const HOST_CLASS = "refract-sr-host";
@@ -79,7 +79,7 @@
   function pageRoot() {
     try {
       return document.querySelector("#studio-page");
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -117,12 +117,12 @@
       if (!on) return void 0;
       try {
         if (document.body) document.body.classList.add(cls);
-      } catch (e) {
+      } catch {
       }
       return () => {
         try {
           if (document.body) document.body.classList.remove(cls);
-        } catch (e) {
+        } catch {
         }
       };
     }, [cls, on]);
@@ -160,7 +160,7 @@
           if (!cancel) return;
           cancel.focus();
           if (document.activeElement === cancel) window.clearInterval(t);
-        } catch (e) {
+        } catch {
           window.clearInterval(t);
         }
       }, EVERY);
@@ -283,7 +283,7 @@
     try {
       if (document.body && document.body.classList.contains("modal-open")) return true;
       return !!document.querySelector(".modal.show");
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -293,7 +293,7 @@
     for (const key of keys) {
       try {
         mt.unbind(key);
-      } catch (e) {
+      } catch {
       }
     }
   }
@@ -583,7 +583,7 @@
     const v = n || 0;
     try {
       return v.toLocaleString();
-    } catch (e) {
+    } catch {
       return String(v);
     }
   }
@@ -601,7 +601,7 @@
     }
     try {
       return count.toLocaleString(void 0, { maximumFractionDigits: digits }) + COUNT_UNITS[unit];
-    } catch (e) {
+    } catch {
       return String(Math.round(count)) + COUNT_UNITS[unit];
     }
   }
@@ -612,7 +612,7 @@
   function endpointHost(endpoint) {
     try {
       return new URL(endpoint).hostname.replace(/^www\./, "");
-    } catch (e) {
+    } catch {
       return endpoint;
     }
   }
@@ -661,7 +661,7 @@
     try {
       if (!apollo || !apollo.gql) return null;
       return apollo.gql([QUERY]);
-    } catch (e) {
+    } catch {
       return null;
     }
   })();
@@ -686,14 +686,11 @@
       acc[r.id] = r.scene_count || 0;
       return acc;
     }, {}) : null);
-    const kin = children.map((c) => {
-      var _a;
-      return {
-        id: c.id,
-        name: c.name || "Untitled",
-        count: counts ? (_a = counts[c.id]) != null ? _a : 0 : null
-      };
-    });
+    const kin = children.map((c) => ({
+      id: c.id,
+      name: c.name || "Untitled",
+      count: counts ? counts[c.id] ?? 0 : null
+    }));
     if (counts) {
       kin.sort((a, b) => (b.count || 0) - (a.count || 0));
     }
@@ -739,7 +736,6 @@
     ))));
   }
   function buildTiles(studio, wide) {
-    var _a;
     const t = [];
     const push = (key, label, value, wide2) => {
       if (value === null || value === void 0 || value === "") return;
@@ -759,7 +755,7 @@
         )
       );
     }
-    const o = wide ? (_a = studio.o_counter_all) != null ? _a : studio.o_counter : studio.o_counter;
+    const o = wide ? studio.o_counter_all ?? studio.o_counter : studio.o_counter;
     if (o) push("o_counter", "O count", num(o));
     if (studio.scene_marker_count) {
       push("markers", "Markers", num(studio.scene_marker_count));
@@ -834,7 +830,7 @@
     const signature = useMemo(() => {
       try {
         return JSON.stringify(values);
-      } catch (e) {
+      } catch {
         return "";
       }
     }, [values]);
@@ -854,14 +850,14 @@
       if (!drawn) return void 0;
       try {
         if (document.body) document.body.classList.add("refract-sr-has-scope");
-      } catch (e) {
+      } catch {
       }
       return () => {
         try {
           if (document.body) {
             document.body.classList.remove("refract-sr-has-scope");
           }
-        } catch (e) {
+        } catch {
         }
       };
     }, [drawn]);
@@ -924,10 +920,7 @@
   const StudioTabs = ({ studio, tabKey, wide, abbreviateCounter }) => {
     const history = useHistory();
     const TabTitleCounter = stashComponent("TabTitleCounter");
-    const pick = (own, all) => {
-      var _a;
-      return (_a = wide ? all != null ? all : own : own) != null ? _a : 0;
-    };
+    const pick = (own, all) => (wide ? all ?? own : own) ?? 0;
     const counts = {
       scenes: pick(studio.scene_count, studio.scene_count_all),
       galleries: pick(studio.gallery_count, studio.gallery_count_all),
@@ -1018,7 +1011,7 @@
     try {
       const el = document.querySelector(SWITCH);
       return el ? !!el.checked : null;
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -1062,7 +1055,7 @@
           if (!el) return;
           if (el.checked !== v) el.click();
           setLocal(v);
-        } catch (e) {
+        } catch {
         }
       },
       [ownTabs]
@@ -1080,7 +1073,7 @@
             setLocal(v);
             return;
           }
-        } catch (e) {
+        } catch {
         }
         setPending(v);
       },
@@ -1094,7 +1087,7 @@
         let el = null;
         try {
           el = document.querySelector(SWITCH);
-        } catch (e) {
+        } catch {
           el = null;
         }
         if (el) {
@@ -1124,7 +1117,7 @@
       if (this.props.onTrip) {
         try {
           this.props.onTrip();
-        } catch (e) {
+        } catch {
         }
       }
     }
@@ -1137,7 +1130,7 @@
   function readSetting(key) {
     try {
       return window.localStorage.getItem(key);
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -1227,36 +1220,30 @@
     }, [updateStudio, studio.id, studio.favorite]);
     usePageKeybinds({ e: onEdit, f: toggleFavourite });
     const scopeCounts = useMemo(
-      () => {
-        var _a, _b;
-        return {
-          own: studio.scene_count || 0,
-          all: (_b = (_a = studio.scene_count_all) != null ? _a : studio.scene_count) != null ? _b : 0,
-          children: (studio.child_studios || []).length
-        };
-      },
+      () => ({
+        own: studio.scene_count || 0,
+        all: studio.scene_count_all ?? studio.scene_count ?? 0,
+        children: (studio.child_studios || []).length
+      }),
       [studio]
     );
     const tabCounts = useMemo(
-      () => {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
-        return {
-          narrow: {
-            scenes: studio.scene_count || 0,
-            galleries: studio.gallery_count || 0,
-            images: studio.image_count || 0,
-            performers: studio.performer_count || 0,
-            groups: studio.group_count || 0
-          },
-          wide: {
-            scenes: (_b = (_a = studio.scene_count_all) != null ? _a : studio.scene_count) != null ? _b : 0,
-            galleries: (_d = (_c = studio.gallery_count_all) != null ? _c : studio.gallery_count) != null ? _d : 0,
-            images: (_f = (_e = studio.image_count_all) != null ? _e : studio.image_count) != null ? _f : 0,
-            performers: (_h = (_g = studio.performer_count_all) != null ? _g : studio.performer_count) != null ? _h : 0,
-            groups: (_j = (_i = studio.group_count_all) != null ? _i : studio.group_count) != null ? _j : 0
-          }
-        };
-      },
+      () => ({
+        narrow: {
+          scenes: studio.scene_count || 0,
+          galleries: studio.gallery_count || 0,
+          images: studio.image_count || 0,
+          performers: studio.performer_count || 0,
+          groups: studio.group_count || 0
+        },
+        wide: {
+          scenes: studio.scene_count_all ?? studio.scene_count ?? 0,
+          galleries: studio.gallery_count_all ?? studio.gallery_count ?? 0,
+          images: studio.image_count_all ?? studio.image_count ?? 0,
+          performers: studio.performer_count_all ?? studio.performer_count ?? 0,
+          groups: studio.group_count_all ?? studio.group_count ?? 0
+        }
+      }),
       [studio]
     );
     const strandedWide = useMemo(() => {
@@ -1270,7 +1257,7 @@
       if (tabKey && tabKey !== "default" && VALID_TABS.indexOf(tabKey) >= 0) {
         return tabKey;
       }
-      const pick = (own, all) => (scope.wide ? all != null ? all : own : own) || 0;
+      const pick = (own, all) => (scope.wide ? all ?? own : own) || 0;
       return defaultTab({
         scenes: pick(studio.scene_count, studio.scene_count_all),
         galleries: pick(studio.gallery_count, studio.gallery_count_all),
@@ -1331,7 +1318,7 @@
   function inEditMode() {
     try {
       return !!document.querySelector(EDIT_SELECTOR);
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -1370,7 +1357,7 @@
       return document.querySelector(
         "#studio-page .detail-header .details-edit .btn.edit"
       );
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -1438,12 +1425,12 @@
       if (!active) return void 0;
       try {
         if (document.body) document.body.classList.add(OWNED_BODY_CLASS);
-      } catch (e) {
+      } catch {
       }
       return () => {
         try {
           if (document.body) document.body.classList.remove(OWNED_BODY_CLASS);
-        } catch (e) {
+        } catch {
         }
       };
     }, [active]);
@@ -1494,7 +1481,7 @@
     if (ev && typeof ev.addEventListener === "function") {
       try {
         ev.addEventListener("stash:location", checkDoors);
-      } catch (e) {
+      } catch {
       }
     }
     checkDoors();

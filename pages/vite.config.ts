@@ -26,7 +26,21 @@ export default defineConfig({
         jsxFragment: "React.Fragment",
     },
     build: {
-        target: "es2018",
+        /* ES2022, not es2018. At a lower target esbuild lowers class fields
+           and emits the helpers it needs OUTSIDE the IIFE, as plain `var`s at
+           true global scope (__publicField and the two it is built from).
+           Stash loads every plugin's javascript into ONE document, so those
+           names are shared with every other bundle that ships the same
+           helpers under its own minified names, and a later-loading bundle's
+           copy landing on an earlier one's makes the earlier bundle call
+           Object.defineProperty with an undefined descriptor on its first
+           class field. grid-entities measured exactly that: every grid drew
+           nothing, from one TypeError, on a build whose only sin was that the
+           minifier picked different two-letter names. At es2022 class fields
+           are native, esbuild emits no helpers, and the file leaks nothing.
+           Every browser Stash's own UI already requires has had native class
+           fields for years. */
+        target: "es2022",
         outDir: "dist",
         emptyOutDir: true,
         cssCodeSplit: false,

@@ -56,7 +56,7 @@
     announced[what] = true;
     try {
       console.info("[refract-scene] " + what);
-    } catch (e) {
+    } catch {
     }
   }
   function warnOnce(what, err) {
@@ -64,7 +64,7 @@
     announced["warn:" + what] = true;
     try {
       console.warn("[refract-scene] " + what, err);
-    } catch (e) {
+    } catch {
     }
   }
   class RefractErrorBoundary extends R.Component {
@@ -80,7 +80,7 @@
       if (this.props.onTrip) {
         try {
           this.props.onTrip();
-        } catch (e) {
+        } catch {
         }
       }
     }
@@ -94,7 +94,7 @@
   function readSetting(key) {
     try {
       return window.localStorage.getItem(key);
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -112,7 +112,7 @@
   function bodyHasClass(cls) {
     try {
       return !!document.body && document.body.classList.contains(cls);
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -133,7 +133,7 @@
           attributes: true,
           attributeFilter: ["class"]
         });
-      } catch (e) {
+      } catch {
         classObserver = null;
       }
     }
@@ -331,7 +331,7 @@
         month: "short",
         day: "numeric"
       }).format(d);
-    } catch (e) {
+    } catch {
       return value;
     }
   }
@@ -423,7 +423,7 @@
       }
       const el = document.getElementById(PLAYER_ID);
       if (el && el.player) return el.player;
-    } catch (e) {
+    } catch {
     }
     return void 0;
   }
@@ -438,7 +438,7 @@
         "#" + PLAYER_ID + " video"
       );
       if (v && isFinite(v.currentTime)) return v.currentTime;
-    } catch (e) {
+    } catch {
     }
     return void 0;
   }
@@ -465,7 +465,7 @@
             const panelOpen = !!(panel && panel.classList.contains("open"));
             if (panelOpen !== next) trigger.click();
           }
-        } catch (e) {
+        } catch {
         }
         return next;
       });
@@ -715,7 +715,7 @@
         if (mergedID !== void 0 && mergedID !== scene.id) {
           try {
             window.location.assign("/scenes/" + mergedID);
-          } catch (e) {
+          } catch {
           }
         }
       },
@@ -906,7 +906,7 @@
     if (!apollo || !apollo.gql) return void 0;
     try {
       return apollo.gql(["query RefractSceneTagCountsNone { version { version } }"]);
-    } catch (e) {
+    } catch {
       return void 0;
     }
   })();
@@ -1324,7 +1324,7 @@
     if (!nav || typeof nav.makeDirectorScenesUrl !== "function") return void 0;
     try {
       return nav.makeDirectorScenesUrl(director);
-    } catch (e) {
+    } catch {
       return void 0;
     }
   }
@@ -1339,7 +1339,7 @@
         hour: "2-digit",
         minute: "2-digit"
       }).format(d);
-    } catch (e) {
+    } catch {
       return value;
     }
   }
@@ -1501,7 +1501,7 @@
     try {
       if (document.body && document.body.classList.contains("modal-open")) return true;
       return !!document.querySelector(".modal.show");
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -1511,7 +1511,7 @@
     for (const key of keys) {
       try {
         mt.unbind(key);
-      } catch (e) {
+      } catch {
       }
     }
   }
@@ -1603,7 +1603,7 @@
   function inEditMode() {
     try {
       return !!document.querySelector(EDIT_SELECTOR);
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -1649,7 +1649,7 @@
           const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
           if (tag === "input" || tag === "textarea" || tag === "select") return;
           if (t && t.isContentEditable) return;
-        } catch (e2) {
+        } catch {
         }
         done();
       };
@@ -1669,7 +1669,7 @@
     try {
       if (!document.body) return;
       document.body.classList.toggle(OWNED_BODY_CLASS, on);
-    } catch (e) {
+    } catch {
     }
   }
   function useCapability() {
@@ -1702,7 +1702,7 @@
         const el = gone[i];
         if (el.parentNode) el.parentNode.removeChild(el);
       }
-    } catch (e) {
+    } catch {
     }
   }
   function useStandbyStage(attached, mounted, className) {
@@ -1753,7 +1753,7 @@
       const key = link && link.getAttribute("data-rb-event-key");
       if (!key || key === TAB_EDIT) return void 0;
       return key;
-    } catch (e) {
+    } catch {
       return void 0;
     }
   }
@@ -1789,7 +1789,7 @@
       if (!mt) return;
       try {
         mt.trigger("e");
-      } catch (e) {
+      } catch {
       }
     }, [mode]);
     useEffect(() => {
