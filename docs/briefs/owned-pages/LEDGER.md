@@ -128,6 +128,36 @@ touch misses at 968 and 390 on the deliberately overlapping avatars, were
 both accepted rather than filed
 (`docs/briefs/scene-fixes-3/BUILD_LOG.md`).
 
+**The dock's content reservation is now applied on the scene route, and that is
+not what was covering the tab strip.** Two facts, which round 5 read as one.
+review5-scene N4 measured `.main.container-fluid`'s `padding-bottom` at **0px on
+`/scenes/<id>` against 88px on `/scenes` and `/performers`** at 767 x 900, on
+both builds, so the last 81px of every scene page (the dock's 58px capsule plus
+its 23px inset) sat under fixed chrome and could not be scrolled clear. Cause:
+the two rules that own the page's outer padding on that route set it with the
+`padding` SHORTHAND, which zeroes the bottom as a side effect, and both are
+(0,5,1) against the reservation's (0,3,1) (`01_tokens.css`'s
+`:has(> .row > :is(.scene-tabs, .image-tabs))` and `12_mobile.css`'s
+`max-width: 768px` twin). **Closed by polish-ship** with one longhand at (0,6,1)
+in `12_mobile.css`'s dock block: 0px to 88px at 767, 740, 600 and 390 on both
+builds, the document growing by exactly 88 in each, `/scenes` and `/performers`
+unchanged at 88, and 1440 unchanged at 0px because the block is inside
+`max-width: 900px`. **What the reservation does NOT do is move the tab strip**,
+and the review's hit test reads the same before and after: at 740 x 900 and
+767 x 900 on first load all six tab centres hit `.refract-mobile-dock` on the
+owned panel (strip centre y 836 and 851 against the dock's fixed band 819 to
+877) and none of them does on the theme's (781 and 796). The strip's y is the
+player's height plus the panel header above it (at 767: player 49 to 622, panel
+from 622, the strip at 829 to 873), and bottom padding cannot change either. So
+the residue is a separate thing: **the dock is fixed chrome over the viewport's
+bottom 81px, and at a 900px-tall window the scene panel's tab strip lands in
+that band at some widths on both builds** (the owned panel at 740 and 767, the
+theme's at 790 and 807, from the review's own table). One 60px scroll cures it
+and nothing is unreachable. Curing it outright means either the dock yielding on
+the scene route or the strip becoming sticky, which is a design ruling and not a
+cascade fix. Raised by `docs/briefs/review5-scene/REVIEW.md` N4, the reservation
+built and the residue separated by `docs/briefs/polish-ship/BUILD_LOG.md`.
+
 The scene-fixes-3 log's closing fingerprint for
 `pages-scene/dist/refract-scene.css` is wrong: it reads `f9981251fa98` and
 the file hashes to `f609bab866da` with `\r` stripped, at that lane's own
@@ -336,17 +366,21 @@ These reach more than one surface.
   mean absolute difference 0.000 against the DOM's own 5.914. Tilt on canvas is
   a later phase, the same ruling the performer grid took. It is now named in
   all three consoles (entitygrids-fixes-4, scenegrid-fixes-4 commit `68cbd36`,
-  grid-fixes-5 commit `ce5de6a`) and in the performer and scene grid switch
-  help (polish-4 item 10). **What is left is the entity grids' switch help text
-  in `refract.js`, which still says three things.** entitygrids-fixes-4 may not
-  edit that file and left the replacement sentence for the overseer: "Four
-  things are not drawn yet: the card's 3D tilt under the pointer and the glare
-  that sweeps with it, the hover lists behind a card's counts, a studio's logo
-  on gallery and image cards, and the moving preview on image cards." Measured
-  by review4-entitygrids. Rule 6.21.
+  grid-fixes-5 commit `ce5de6a`). **The settings copy no longer names it**:
+  polish-4 put the tilt in all three switch help texts and `polish-final`'s
+  ruling 2 then struck every not-drawn clause from the three list rows, on the
+  ground that the host lanes had closed the gaps the clauses listed. So the
+  three consoles say it and the panel does not, which is deliberate and is the
+  answer to the hand-over entitygrids-fixes-4 left for the overseer (the "four
+  things" sentence it drafted was never needed). Measured by
+  review4-entitygrids; the copy's current state read back from the live panel by
+  polish-ship. Rule 6.21.
 - **Hover popovers behind a card's counts** are absent on every canvas grid
-  (performers, scenes, the five entity types). Listed in the settings copy and
-  the console; a build item for a later round. On the entity grids the chips
+  (performers, scenes, the five entity types). **Named in neither the settings
+  copy nor the console**: `polish-final`'s ruling 2 struck the clause from the
+  three list rows, and `knownGaps()` returns empty on all three grids, so no
+  route prints a gap line either (review5-settings re-measured both). A build
+  item for a later round. On the entity grids the chips
   carry their label as a native `title` tooltip: the words arrive after the
   platform's delay in an unstyled OS bubble where Stash's arrive at once in the
   themed bootstrap popover 6.8 re-pegs. **The `title` fallback is the entity
@@ -367,17 +401,46 @@ These reach more than one surface.
   remaining difference being the canvas collapsing the header and title into
   one hit and the O counter's two buttons into one target. `grid/` and
   `grid-scenes/` have not been checked for the same span.
-- **The canvas grids ship as PREVIEWS in 1.25.0, with three things a user can
-  do on the DOM card that a canvas card does not draw**: the card's back,
-  Ascension's rank badge and score, and the hover popovers behind a card's
-  counts. Every switch is opt-in and defaults off, and the gap is the reason it
-  stays that way rather than becoming the default. Round 3 re-raised it as
-  review3-grid R1 and the ruling was that the preview answer stands for this
-  release: the flip, the rank and the popovers are not built this round.
-  review4-entitygrids notes that the row, the switch help and the console line
-  all say three and that the tilt makes it four on that surface. Raised by
-  review-grid, re-raised and ruled on by review3-grid, still true at
-  `docs/briefs/review4-grid/REVIEW.md` section 6.
+- **The canvas grids ship ON by default in 1.25.0, and the three gaps that kept
+  them opt-in are closed.** This row said the opposite for four rounds: three
+  things a user could do on the DOM card and not on a canvas one (the card's
+  back, Ascension's rank badge and score, and the hover popovers behind a
+  card's counts), every switch opt-in and defaulting off, and the gap as the
+  reason it stayed that way. `polish-final`'s ruling 1 flipped all nine
+  switches to default on and `polish-final`'s ruling 2 struck the not-drawn
+  clauses, because `grid-hosts`, `grid-back`, `scenegrid-hosts` and
+  `entitygrids-hosts` closed the back, the rank and the popovers. Re-measured on
+  the deployed candidate by review5-settings: nine rows render checked from an
+  absent key on five consecutive cold loads, `/performers` draws 20 flip
+  controls and 34 Ascension nodes with a "Flip card" hit, and `knownGaps()` is
+  empty on all three grids. **What is left is the tilt and its glare**, which
+  are the row two above and are ruled as not drawn for this release. Raised by
+  review-grid, ruled on by review3-grid, overtaken by `polish-final`.
+- **`prefers-reduced-transparency` strips less than lite mode does, and the gap
+  is now four badges smaller.** review4-settings N2 found lite mode leaving
+  `blur(6px)` on the playing card's four performer stat badges, and polish-4
+  closed the lite arm; review5-settings N6 found the other arm of the same
+  cascade still open, because the `prefers-reduced-transparency` block in
+  `01_tokens.css` names eight glass SURFACES (`.navbar`, `.card`, `.grid-card`,
+  `.dropdown-menu`, `.modal-content`, `.toast`, `.detail-header`,
+  `.detail-group`) and never reaches the badges, so `16_playing_card.css:536` won
+  there for the reason it won in lite. **Closed for the badges by polish-ship**,
+  with the same selector arm the lite sheet uses and the body class doubled to
+  reach (0,5,1), since a media feature gives nothing to add to the chain.
+  Measured inside `#refract-settings-section` at 1440 dark under
+  `PROBE_MEDIA="prefers-reduced-transparency:reduce"`: elements whose computed
+  `backdrop-filter` is not `none` go **10 to 6**, and the four that go are
+  `.stash-perf-rating`, `.stash-perf-age`, `.stash-perf-ocount` and
+  `.stash-perf-scenes`, whose `background-color` is `rgba(0, 0, 0, 0)` so the
+  blur was the whole effect. **Six remain**, where lite reaches 0:
+  `span.stash-duration-pill`, `div.stash-performer-popup`, two
+  `div.refract-pc-tier-label`, `button.adv-favourite-btn` and
+  `button.refract-card-flip-btn`. Whether reduced transparency should match lite
+  wholesale (one universal strip in the block, the way `15_lite.css:24` does it)
+  is a design ruling nobody has made: the contract as written answers named
+  surfaces, not every blur, and a universal strip is a theme-wide change that
+  wants its own measured round rather than a release-gate edit. Raised by
+  `docs/briefs/review5-settings/REVIEW.md` N6.
 - **`prefers-reduced-transparency` is unanswered in `pages-front/` and
   unchecked in `grid-entities/`.** Measured on the home rows by
   `docs/briefs/review4-front/REVIEW.md` F12: with the feature emulated the page
@@ -487,6 +550,21 @@ These reach more than one surface.
   acceptance itself may belong to that module rather than to one page. Raised by
   the review3-performer reviewer, built on the performer and scene pages,
   extended by review4-performer N2 and by studio-fixes-4 N2 and N3.
+- **The theme is its own first plugin, and its view minimiser does not come back
+  from an Edit hand-back on either build.** The row above, read one level out.
+  Measured by review5-studio finding 3 on studio 47: loaded, the page holds one
+  `.stash-view-wrap` and one `.stash-view-trigger`; a real Edit then a real
+  Cancel takes both to **zero** and they are still zero 6s and 14s later, at
+  259 nodes down to 251. **Identical with `refract.ownStudioPage = "0"`**
+  (264 down to 256), so it is `refract.js`'s own injection and its own
+  re-injection path, not the owned page's hand-back, and the theme's restyled
+  studio page loses the control the same way. Eight nodes go each time:
+  `div.stash-view-wrap`, `div.stash-view-panel`, `button.stash-view-trigger`,
+  `button.stash-view-active-ind` and two `svg` with their `path`. Filed here
+  rather than on a lane's list because the mechanism is the one this row already
+  describes and the victim is the theme; the cure is the same shared standby
+  contract, or `refract.js` re-polling on a signal a hand-over actually fires.
+  Raised by `docs/briefs/review5-studio/REVIEW.md` finding 3.
 - **A hand-over stage must be SWEPT of the theme's transient chrome before it
   leaves the document, and only the scene panel has been.** `refract.js` paints
   proxies and overlays INTO the surfaces the owned pages now own, and it
@@ -585,18 +663,20 @@ rows are drafted for DESIGN_SYSTEM section 9, which is the drift ledger proper;
 that file belongs to the foundations lane, so the rows wait here for it rather
 than being written into someone else's file.
 
-- **The settings switch's touch target is 41 to 43 by 25 to 26** (2026-09-07).
-  Hit-tested with `elementFromPoint` at every pixel around the control, on a
-  live row and an inert one, at 1440 and at 390, before and after
-  settings-fixes-2's alignment change: 43 x 25, 43 x 26, 42 x 26 and 42 x 25
-  across the twelve readings, the 1px spread being subpixel rounding of a
-  2.95rem by 1.72rem track. Round 3 read 41 on the short side and asked for the
-  range to start there; round 4 re-hit-tested three rows at three widths and
-  read **41 x 25** on Studio and Tag at 1440 and Studio at 968, 43 x 25 and
-  43 x 26 on Lite mode, and 42 x 25 on all three at 390, with the drawn
-  `::before` 41.30 by 24.08px at every width. Corrected by polish-4 to the range
-  both rounds measured. The 44px floor is missed on the short axis at every one
-  of them. This is Bootstrap's `custom-switch` as Stash ships it, shared with
+- **The settings switch's touch target is 41 to 43 by 24 to 26** (2026-09-07,
+  short axis corrected 2026-09-12). Hit-tested with `elementFromPoint` at every
+  pixel around the control, on a live row and an inert one, at 1440 and at 390,
+  before and after settings-fixes-2's alignment change: 43 x 25, 43 x 26,
+  42 x 26 and 42 x 25 across the twelve readings, the 1px spread being subpixel
+  rounding of a 2.95rem by 1.72rem track. Round 3 read 41 on the short side and
+  asked for the range to start there; round 4 re-hit-tested three rows at three
+  widths and read **41 x 25** on Studio and Tag at 1440 and Studio at 968,
+  43 x 25 and 43 x 26 on Lite mode, and 42 x 25 on all three at 390, with the
+  drawn `::before` 41.30 by 24.08px at every width. polish-4 corrected the long
+  axis to start at 41; round 5 hit-tested **41 x 24** at 1440 on five rows and
+  41 x 25 on the same five at 390, which is the reading the `::before`'s
+  24.0781px predicts at the design width, so the short axis starts at 24.
+  The 44px floor is missed on the short axis at every one of them. This is Bootstrap's `custom-switch` as Stash ships it, shared with
   every Stash setting on the page, and the `::before` that paints the track is
   what receives the click (the input is `position: absolute; opacity: 0;
   z-index: -1` and is never hit). Growing it is a change to every switch in
@@ -716,6 +796,21 @@ This Stash's plugins and the rig, so a reviewer does not re-find them.
   scenegrid-fixes-2.
 - **`stash-tv` writes `ConfigurePlugin` app-state on every page load**; the
   write guard swallows it, which is the "swallowed: 1" every smoke run reports.
+- **`[refract-fs] registered on FrontPage` is a lane's dev plugin, not a shipped
+  file.** review5-scene found the pair `[refract-fs] registered on FrontPage` and
+  `[refract-fs] registered on FilteredRecommendationRow` on every scene load,
+  beside the `[refract-front]` pair, and read it as two names registering on the
+  same two components on every route. Traced on 2026-09-12: the string
+  `refract-fs` appears in exactly one file under
+  `C:\Users\ethork\.stash\plugins\`, and it is
+  `refract-zzz-fship-dev/refract-front.js`, the `front-ship` lane's dev build. It
+  is in **no** deployed file: not in `refract/refract.js` and not in
+  `refract/pages-front/dist/refract-front.js`. The duplicate registration on the
+  home page's two patch points is the dev plugin loading beside the theme's own
+  copy of the same bundle, which is the row above about dev plugins, and it goes
+  when the overseer clears them. The condition the ruling set for this row (the
+  name being gone from the plugin list) is **not** met at the time of writing:
+  the dev plugin is still installed. Confirmed by polish-ship.
 - **Lanes' dev plugins load beside the theme on every probe run, and one of
   them was not inert.** settings-fixes-2 found six on 2026-09-07
   (`refract-studio-dev`, `aaa-refract-studio-dev-css`, `refract-scenefix2-dev`,
@@ -730,8 +825,25 @@ This Stash's plugins and the rig, so a reviewer does not re-find them.
   reading: those six are gone, `refract.ownStudioPage` is unset on a cold load,
   and **two remain from the scene lane** (`refract-scenefix3-dev` and
   `aaa-refract-scenefix3-dev-css`), neither of which styles the panel nor
-  writes a settings key, plus `refract-cards`, the known card-conflict plugin.
-  The overseer should still clear all of them at release.
+  writes a settings key. review5-settings then read the directory empty.
+  **The count is not monotonic and a reading goes stale in hours**: on
+  2026-09-12, with the round-5 ship lanes running, the directory holds five JS
+  dev plugins again (`refract-zz-perfinv-dev`, `refract-zzz-fship-dev`,
+  `refract-zzzz-egship-dev`, `refract-zzzzz-gridship-dev`,
+  `refract-zzzzzz-sgship-dev`) plus two CSS halves (`aa-perfinv-css-dev`,
+  `aa-egship-css-dev`). Read from the manifests: none of the seven lists
+  `refract.js` or any theme stylesheet, so each can only take its own bundle's
+  patch point or win ties for its own bundle's sheet, and none reaches the
+  settings panel or a theme stylesheet. **The overseer must clear all of them at
+  release and must re-read the directory at that moment rather than trusting
+  any count in this file.** Confirmed by polish-ship.
+  The **`refract-cards` half of this row closes.** It is installed, it is the
+  known card-conflict plugin, and review5-settings measured it inert with
+  respect to the settings panel: no match for `refract-settings-section`,
+  `plugin-refract-`, `refract-setting-` or `refract-accent-` in its JS or its
+  CSS, and the only keys it names are `refract.apiKey`,
+  `refract.ratingSystemType` and five `refractCards.*`, none of the nine. It is
+  a card-conflict note, not a measurement hazard.
 - **The probe does not clean up after itself, and it filled `C:` mid-campaign.**
   `probe.js` leaves a `refract-probe-<pid>` Chrome profile in `%TEMP%` on every
   run, about 60 MB each. polish-4 found 4,788 of them with the drive at zero
