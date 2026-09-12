@@ -36,8 +36,10 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
+    /* The floor only. The tracks are equal by `grid-template-columns`
+       in `studio.css`; `flex: 1 1 auto` used to live here and did not
+       make them equal, which is the finding. */
     .refract-sr-scope-seg {
-        flex: 1 1 auto;
         min-width: 9rem;
     }
 }

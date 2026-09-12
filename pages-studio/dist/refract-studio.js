@@ -729,11 +729,10 @@
         className: "refract-sr-sid-pill",
         href: endpointBase(s.endpoint) + "/studios/" + s.stash_id,
         target: "_blank",
-        rel: "noopener noreferrer",
-        title: s.stash_id
+        rel: "noopener noreferrer"
       },
       endpointHost(s.endpoint)
-    ))));
+    ), /* @__PURE__ */ R.createElement("span", { className: "refract-sr-sid-value" }, s.stash_id))));
   }
   function buildTiles(studio, wide) {
     const t = [];

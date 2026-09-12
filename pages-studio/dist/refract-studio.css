@@ -365,10 +365,20 @@
    own consequence before it is made. Three type levels in the bar and no
    more: the name at --fs-2xl, the figure at --fs-lg, the label at the
    house eyebrow. */
+/* EQUAL TRACKS, not content sizing, which is round 5's second finding:
+   the two halves of a two-state chooser have to be the same size or the
+   shape stops reading as one control with two states (6.23). Sized by
+   content they were 126 and 135.3 at 968 and 807 and 129.6 and 162.4 at
+   390 on this fixture's largest network, with the wider label taking the
+   wider half, and a flex `flex: 1 1 auto` does not fix that: growth is
+   shared equally, so the difference in base size survives it. Two `1fr`
+   tracks answer the question the control is asking, and the segments'
+   own `min-width` rungs still set the floor. There are always exactly
+   two segments (ScopeControl.tsx builds them). */
 .refract-sr-scope {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
-    flex-wrap: wrap;
     align-self: flex-start;
     gap: var(--gap-md);
     margin-top: var(--gap-md);
@@ -540,6 +550,32 @@
     margin: 0;
     padding: 0;
     list-style: none;
+}
+
+/* Each entry is the pill and the value it stands for, on one line while
+   there is room and on two when there is not. The owned tag page's list
+   is the same three rules. */
+.refract-sr-sid-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-xs);
+    min-width: 0;
+}
+
+/* The identifier itself, selectable. `--fs-sm` at 500 is the rung the
+   band's chips already sit on, so printing the value adds no size and
+   weight pair to the census; tabular figures because it is a machine
+   string, and `break-all` because a 36-character identifier with no
+   spaces in it will otherwise push a 336px band sideways. */
+.refract-sr-sid-value {
+    min-width: 0;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    word-break: break-all;
 }
 
 .refract-sr-sid-pill {
@@ -890,8 +926,10 @@
         grid-template-columns: minmax(0, 1fr);
     }
 
+    /* The floor only. The tracks are equal by `grid-template-columns`
+       in `studio.css`; `flex: 1 1 auto` used to live here and did not
+       make them equal, which is the finding. */
     .refract-sr-scope-seg {
-        flex: 1 1 auto;
         min-width: 9rem;
     }
 }
