@@ -358,8 +358,16 @@ export interface ChipHostView {
       is what a pointer is actually over. */
   el: HTMLElement
   /** the chip button itself, which owns the pointer, the tab stop and the
-      focus ring, and which the popover anchors on */
+      focus ring, and which the popover anchors on unless `target` says
+      otherwise */
   anchor: HTMLElement
+  /** THE BOX THE LIST HANGS ON, where Stash's own is not the control's.
+      `ContainingGroupsCount` wraps its link in `HoverPopover`'s trigger
+      div, which is 21 tall against the link's 17, and Popper measures the
+      reference's bottom: anchoring on the link alone opened the list 6px
+      high. Absent means the anchor is the reference, which is every other
+      chip on these five cards. */
+  target?: HTMLElement
   popover: ChipPopover
 }
 
@@ -439,7 +447,10 @@ const OneChip: FC<{ view: ChipHostView }> = ({ view }) => {
 
   /* `target` is Stash's own prop on `HoverPopover` and it takes a ref. The
      object is rebuilt per render on purpose: it is read during render and
-     never stored, and the chip element is fixed for this view's life. */
+     never stored, and the chip element is fixed for this view's life. The
+     REFERENCE is `view.target` where the DOM hangs its list on a box that is
+     not the control (the group card's containing-groups half; see
+     `ChipHostView`), and the anchor everywhere else. */
   return p(
     R.createElement(
       HoverPopover,
@@ -449,7 +460,7 @@ const OneChip: FC<{ view: ChipHostView }> = ({ view }) => {
            on. */
         placement: 'bottom',
         content,
-        target: { current: view.anchor },
+        target: { current: view.target ?? view.anchor },
         className: 'refract-eg-chip-trigger',
       },
       R.createElement('span', { className: 'refract-eg-chip-face', ref: faceRef }),

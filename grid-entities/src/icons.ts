@@ -31,6 +31,9 @@ export type IconName =
   | 'organized'
   | 'like'
   | 'magnify'
+  | 'film'
+  | 'arrowUp'
+  | 'arrowDown'
 
 interface Part {
   path: Path2D
@@ -45,6 +48,19 @@ export interface Glyph {
   /** user-space box, from the source viewBox */
   w: number
   h: number
+  /** THE ELEMENT'S OWN WIDTH IN EM, where the stylesheet makes the box wider
+      than the viewBox's aspect and the path is letterboxed inside it
+      (`xMidYMid meet`, the SVG default). Absent means the box IS the
+      viewBox's aspect, which is every glyph refract.js rewrites in place:
+      those carry an inline `width: 1em; height: 1em`.
+
+      Measured, because it is an advance and not only a look: the three
+      FontAwesome marks inside the related-group button each report
+      17.5 x 14 on a 14px row for two different viewBox aspects (0.875 and
+      0.625), which is 1.25em x 1em both times. A film mark advanced at its
+      ink width of 12.25 would put every mark after it 5.25px left of the
+      DOM's. */
+  em?: number
   /** stroke width in user units; 0 for a fill-only glyph */
   stroke: number
   /** Clip to the viewBox. An `<svg>` clips to its viewport by default, and
@@ -112,6 +128,53 @@ const FA_MAGNIFYING_GLASS =
   '45.3s-32.8 12.5-45.3 0L330.7 376C296.3 401.1 253.9 416 208 416 93.1 416 ' +
   '0 322.9 0 208S93.1 0 208 0 416 93.1 416 208zM208 352a144 144 0 1 0 ' +
   '0-288 144 144 0 1 0 0 288z'
+
+/* THE THREE MARKS IN STASH'S RELATED-GROUP BUTTON, which are FontAwesome's
+   where the other eight in the count row are the theme's.
+   `refractifyCardPopoverIcons` keys on the chip's own `*-count` class and
+   `RelatedGroupPopoverButton` renders `button.minimal.btn.btn-primary`
+   carrying none, so nothing rewrites these: the `d` below is each live
+   element's own, read off a group card on /groups rather than off a package.
+
+   THE ARROWS CARRY A TRANSFORM AND IT IS PART OF THE GLYPH. Stash draws them
+   with FontAwesome's `transform="shrink-4"`, which renders as a path at
+   `translate(-160 -256)` inside a `g` at `scale(0.75)` inside a `g` at
+   `translate(160 256)`, read off the live elements with `getScreenCTM`. That
+   composes to `0.75x + 40, 0.75y + 64`, and it is baked into the Path2D
+   below so the draw path has no special case: the live path's CTM scale is
+   0.0205078125 against the svg's own 0.02734375, which is that 0.75 to the
+   digit. Without it the arrow draws a third too large. */
+const FA_FILM =
+  'M0 96C0 60.7 28.7 32 64 32l320 0c35.3 0 64 28.7 64 64l0 320c0 35.3-28.7 ' +
+  '64-64 64L64 480c-35.3 0-64-28.7-64-64L0 96zM48 368l0 32c0 8.8 7.2 16 16 ' +
+  '16l32 0c8.8 0 16-7.2 16-16l0-32c0-8.8-7.2-16-16-16l-32 0c-8.8 0-16 7.2-16 ' +
+  '16zm304-16c-8.8 0-16 7.2-16 16l0 32c0 8.8 7.2 16 16 16l32 0c8.8 0 ' +
+  '16-7.2 16-16l0-32c0-8.8-7.2-16-16-16l-32 0zM48 240l0 32c0 8.8 7.2 16 16 ' +
+  '16l32 0c8.8 0 16-7.2 16-16l0-32c0-8.8-7.2-16-16-16l-32 0c-8.8 0-16 7.2-16 ' +
+  '16zm304-16c-8.8 0-16 7.2-16 16l0 32c0 8.8 7.2 16 16 16l32 0c8.8 0 ' +
+  '16-7.2 16-16l0-32c0-8.8-7.2-16-16-16l-32 0zM48 112l0 32c0 8.8 7.2 16 16 ' +
+  '16l32 0c8.8 0 16-7.2 16-16l0-32c0-8.8-7.2-16-16-16L64 96c-8.8 0-16 7.2-16 ' +
+  '16zM352 96c-8.8 0-16 7.2-16 16l0 32c0 8.8 7.2 16 16 16l32 0c8.8 0 ' +
+  '16-7.2 16-16l0-32c0-8.8-7.2-16-16-16l-32 0z'
+
+const FA_ARROW_UP_LONG =
+  'M182.6-22.6c-12.5-12.5-32.8-12.5-45.3 0l-128 128c-12.5 12.5-12.5 32.8 0 ' +
+  '45.3s32.8 12.5 45.3 0L128 77.3 128 512c0 17.7 14.3 32 32 32s32-14.3 ' +
+  '32-32l0-434.7 73.4 73.4c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-128-128z'
+
+const FA_ARROW_DOWN_LONG =
+  'M137.4 534.6c12.5 12.5 32.8 12.5 45.3 0l128-128c12.5-12.5 12.5-32.8 ' +
+  '0-45.3s-32.8-12.5-45.3 0L192 434.7 192 0c0-17.7-14.3-32-32-32S128-17.7 128 ' +
+  '0l0 434.7-73.4-73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l128 128z'
+
+/** FontAwesome's `shrink-4`, as a matrix, applied once at build time. */
+const SHRINK_4: DOMMatrix2DInit = { a: 0.75, b: 0, c: 0, d: 0.75, e: 40, f: 64 }
+
+function transformed(d: string, m: DOMMatrix2DInit): Path2D {
+  const out = new Path2D()
+  out.addPath(p(d), m)
+  return out
+}
 
 /** Built once. Path2D is immutable in use and the same object draws every
     card, so eleven glyphs cost eleven objects for the life of the page. */
@@ -213,13 +276,31 @@ export const GLYPHS: Record<IconName, Glyph> = {
     stroke: 0,
     parts: [{ path: p(FA_MAGNIFYING_GLASS), fill: true }],
   },
+  /* The related-group button's three. Measured ink, with the glyph drawn at
+     a 14px box: film 12.25 x 12.25 at +2.62, +0.87 inside its 17.5 x 14
+     element, each arrow 6.57 x 11.81 at +5.47, +1.09 inside its own. */
+  film: { w: 448, h: 512, em: 1.25, stroke: 0, parts: [{ path: p(FA_FILM), fill: true }] },
+  arrowUp: {
+    w: 320,
+    h: 512,
+    em: 1.25,
+    stroke: 0,
+    parts: [{ path: transformed(FA_ARROW_UP_LONG, SHRINK_4), fill: true }],
+  },
+  arrowDown: {
+    w: 320,
+    h: 512,
+    em: 1.25,
+    stroke: 0,
+    parts: [{ path: transformed(FA_ARROW_DOWN_LONG, SHRINK_4), fill: true }],
+  },
 }
 
 /** The glyph's rendered width when its height is `size`, which is how the
     DOM sizes an inline SVG: 1em tall, aspect from the viewBox. */
 export function glyphWidth(name: IconName, size: number): number {
   const g = GLYPHS[name]
-  return (size * g.w) / g.h
+  return g.em === undefined ? (size * g.w) / g.h : size * g.em
 }
 
 /** Draw one glyph with its top-left at (x, y) in a `size`-tall box. */
@@ -235,6 +316,10 @@ export function drawGlyph(
   const k = size / g.h
   ctx.save()
   ctx.translate(x, y)
+  /* A box wider than the viewBox's aspect centres the content in it, which
+     is `preserveAspectRatio="xMidYMid meet"`, the SVG default. Height-bound
+     in both cases here, because 1.25em is wider than either aspect. */
+  if (g.em !== undefined) ctx.translate((size * g.em - (size * g.w) / g.h) / 2, 0)
   ctx.scale(k, k)
   if (g.clip) {
     ctx.beginPath()
