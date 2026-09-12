@@ -68,6 +68,16 @@ are real pointer events.
 operation on any run that touched no destructive control is stash-tv's
 `ConfigurePlugin`, which the ledger already records ("swallowed: 1" throughout).
 
+**The theme deploy changed under this lane once, and it changed nothing this
+lane measured.** `DEPLOYED_FROM.txt` records a full-tree deploy of `a61dd15` at
+16:23 ("v1.25.0 candidate, round-6 fixes; performer lane pending"), between the
+base readings and the fixed ones. The harness fingerprint of `refract.js` plus
+every `css/*.css` read `a52bc6fe1390` before that deploy and after it, and every
+run in this log printed that same value, so no measurement here straddles two
+theme builds. The deployed `pages/dist/refract-pages.js` and
+`refract-pages.css` also still hash `22dabe778f8a` and `4a3274abb4aa`, which is
+this branch's base, so the copies the dev plugins overrode never moved either.
+
 ---
 
 ## N1. The way back was covered by the header photograph it sits over
