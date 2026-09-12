@@ -257,6 +257,54 @@ export function magnifyPlacement(
   return { x: (headerW - size) / 2, y: (fitH - MAGNIFY_LINE) / 2, size }
 }
 
+/* THE GALLERY CARD'S COVER SCRUBBER, the second thing the review found the
+   canvas had no equivalent for.
+
+   `GalleryCard` wraps the cover in `GalleryPreview`, which renders a
+   `GalleryPreviewScrubber` over it whenever `image_count > 0`. Inside it is
+   Stash's shared `HoverScrubber`: a 20px strip along the bottom of the
+   cover that turns a pointer's x into an index, swaps the cover `<img>` to
+   `${paths.preview}/${index}`, raises a translucent band and fills a marker
+   across it, and on a click pushes `/galleries/<id>/images/<index>`.
+
+   Every number below is measured on the live DOM card at 1440, gallery
+   16484 (61 images), cover 312.11, 149.14, 249.41 x 187.05:
+
+     .preview-scrubber              the whole cover, `top: 0`, pointer-events auto
+     .hover-scrubber                312.11, 316.19, 249.41 x 20, `overflow: hidden`
+     .hover-scrubber-area           the same box, `cursor: col-resize`
+     .hover-scrubber-indicator      20 tall, `background-color: rgba(255, 255, 255, 0.1)`,
+                                    `bottom: -20px` at rest and 0 hovered,
+                                    `transition: bottom 0.2s ease-in-out`
+     .hover-scrubber-indicator-marker  5 tall, bottom-aligned in the indicator,
+                                    `background-color: rgba(255, 0, 0, 0.5)`,
+                                    width `(index + 1) / count`
+
+   The theme recolours the indicator and the marker on a SCENE card only
+   (`08_misc_mid.css` scopes both rules to `.scene-card`), so a gallery card
+   keeps Stash's own grey-and-red and so does this.
+
+   A real pointer walked across the strip in nine steps produced indices 2,
+   9, 15, 22, 28, 35, 42, 48, 55 and marker widths 4.92%, 16.39%, 26.23%,
+   37.70%, 47.54%, 59.02%, 70.49%, 80.33%, 91.80%, which is
+   `(index + 1) / 61` at every step. The chin does NOT fade: the theme's
+   `.card-section` fade is a scene-card rule too. */
+export const SCRUB_H = 20
+export const SCRUB_MARK_H = 5
+export const SCRUB_RISE_MS = 200
+export const SCRUB_BAND = 'rgba(255,255,255,0.1)'
+export const SCRUB_MARK = 'rgba(255,0,0,0.5)'
+
+/** Stash's own `HoverScrubber.getActiveIndex`, reproduced exactly:
+    `round(x / width * (count - 1))`, clamped to `[0, count)`. */
+export function scrubIndexAt(x: number, width: number, count: number): number {
+  if (!(width > 0) || count < 1) return 0
+  const i = Math.round((x / width) * (count - 1))
+  if (i < 0) return 0
+  if (i >= count) return count - 1
+  return i
+}
+
 /** The image card's picture is laid out TALLER than the box it is seen
     through, and the crop is the difference.
 
@@ -356,15 +404,17 @@ export const OVERLAY_LINES = 3
    than drawn. */
 export const OVERLAY_FADE_MS = 500
 
-/* CSS `ease`, solved the way the tilt module solves its own beziers: the
-   curve is a cubic in t and x is monotonic, so a bisection on x gives t and
-   t gives y. 24 halvings is a millionth of the interval, well past what a
-   0.5s ramp at 60Hz can show. */
-export function easeInOut(x: number): number {
+/* A CSS cubic-bezier timing function, solved the way the tilt module solves
+   its own: the curve is a cubic in t and x is monotonic, so a bisection on x
+   gives t and t gives y. 24 halvings is a millionth of the interval, well
+   past what a 0.5s ramp at 60Hz can show. */
+function bezier(x: number, x1: number, y1: number, x2: number, y2: number): number {
   if (x <= 0) return 0
   if (x >= 1) return 1
-  const cx = (t: number): number => 3 * (1 - t) * (1 - t) * t * 0.25 + 3 * (1 - t) * t * t * 0.25 + t * t * t
-  const cy = (t: number): number => 3 * (1 - t) * (1 - t) * t * 0.1 + 3 * (1 - t) * t * t * 1 + t * t * t
+  const cx = (t: number): number =>
+    3 * (1 - t) * (1 - t) * t * x1 + 3 * (1 - t) * t * t * x2 + t * t * t
+  const cy = (t: number): number =>
+    3 * (1 - t) * (1 - t) * t * y1 + 3 * (1 - t) * t * t * y2 + t * t * t
   let lo = 0
   let hi = 1
   let t = x
@@ -374,6 +424,28 @@ export function easeInOut(x: number): number {
     t = (lo + hi) / 2
   }
   return cy(t)
+}
+
+/* CSS `ease`, which is what a transition with no timing function named
+   takes. The NAME is a historical one and does not describe the curve:
+   `ease` is cubic-bezier(0.25, 0.1, 0.25, 1) and is NOT symmetric. Every
+   ramp in this bundle that reproduces a transition with no timing function
+   uses it. */
+export function easeInOut(x: number): number {
+  return bezier(x, 0.25, 0.1, 0.25, 1)
+}
+
+/* CSS `ease-in-out`, cubic-bezier(0.42, 0, 0.58, 1), which is a DIFFERENT
+   curve and is the one `.hover-scrubber-indicator`'s
+   `transition: bottom 0.2s ease-in-out` names.
+
+   Measured rather than assumed, which is why this exists: the band's rise
+   was first written against `easeInOut` above, and sampled against the DOM's
+   own computed `bottom` every frame the canvas was 0.16 ahead at t = 50ms
+   (0.430 against 0.272) and 0.19 ahead at t = 72ms (0.639 against 0.453).
+   With this curve the two agree to 0.02 across the whole ramp. */
+export function easeInOutSym(x: number): number {
+  return bezier(x, 0.42, 0, 0.58, 1)
 }
 
 /* THE LOGO FORM of the same overlay, which the name form's numbers do not
@@ -598,6 +670,11 @@ export interface Described {
       a `<video>` in place of the still whenever `paths.preview` is not
       empty; only images have one. */
   preview: string | null
+  /** A gallery's cover scrubber: the base URL its frames come from and how
+      many there are. Null on the other four types and on a gallery with no
+      images, which is exactly when Stash renders no `GalleryPreviewScrubber`
+      either. */
+  scrub: { preview: string; count: number } | null
 }
 
 /* The props are Apollo cache objects and are FROZEN, so nothing below writes
@@ -888,6 +965,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         studio: null,
         studioLogo: null,
         preview: null,
+        scrub: null,
       }
     }
     case 'tag': {
@@ -958,6 +1036,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         studio: null,
         studioLogo: null,
         preview: null,
+        scrub: null,
       }
     }
     case 'group': {
@@ -1011,6 +1090,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         studio: null,
         studioLogo: null,
         preview: null,
+        scrub: null,
       }
     }
     case 'gallery': {
@@ -1040,6 +1120,12 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
       }
       const paths = o.paths as Subject | null | undefined
       const ov = studioOverlay(o, ctx)
+      /* Stash renders the scrubber only when the gallery has images, and
+         builds its frames from `paths.preview`. A gallery with a count and
+         no preview path would ask the server for `/undefined/0`, so both
+         halves are required here. */
+      const count = n(o.image_count)
+      const previewPath = paths ? s(paths.preview) : null
       return {
         id,
         name: galleryTitle(o),
@@ -1051,6 +1137,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         studio: ov.name,
         studioLogo: ov.logo,
         preview: null,
+        scrub: count > 0 && previewPath ? { preview: previewPath, count } : null,
       }
     }
     case 'image': {
@@ -1100,6 +1187,7 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
            BUILT from either way - the preview is drawn over it on hover and
            the still is what a card at rest shows - so both are carried. */
         preview: paths ? s(paths.preview) : null,
+        scrub: null,
       }
     }
   }

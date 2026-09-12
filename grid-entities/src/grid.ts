@@ -3,16 +3,19 @@ import { cellRect, computeLayout, rowAt, type GridLayout } from './layout'
 import { chipHits, heartPlacement, measureCard } from './plate'
 import {
   HOVER_SCALE,
+  SCRUB_H,
   ZOOM_WIDTHS,
   checkPlacement,
   describe,
   previewHeight,
+  scrubIndexAt,
   type Described,
   type DescribeCtx,
   type Kind,
   type Subject,
 } from './spec'
 import { PreviewLayer } from './preview'
+import { ScrubLayer } from './scrub'
 import type { ChipHostView } from './chips'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { themeSignature, readTheme } from './theme'
@@ -86,6 +89,8 @@ interface LiveCard {
   check: HTMLButtonElement
   /** the lightbox target over an image card's picture, where there is one */
   previewHit: HTMLAnchorElement | null
+  /** the cover scrubber's strip on a gallery card, where there is one */
+  scrubHit: HTMLElement | null
   chips: HTMLElement[]
   /** cancels this card's deferred un-hover, so a card that is unmounted
       mid-crossing does not have one fire into a destroyed handle */
@@ -104,6 +109,7 @@ export class GridController {
   private hits: HTMLElement
   private renderer: GridRenderer
   private preview: PreviewLayer
+  private scrub: ScrubLayer
   private cb: GridCallbacks
 
   private described: Described[] = []
@@ -138,6 +144,7 @@ export class GridController {
     this.ctx = ctx
     this.renderer = new GridRenderer(kind)
     this.preview = new PreviewLayer(this.renderer)
+    this.scrub = new ScrubLayer(this.renderer)
     this.cfg = readCardConfig()
     this.sig = configSignature(this.cfg, themeSignature(readTheme()))
 
@@ -307,6 +314,7 @@ export class GridController {
 
   private clearCards(): void {
     this.preview.clear()
+    this.scrub.clear()
     for (const lc of this.live.values()) this.unmount(lc)
     this.live.clear()
     /* React is told the list is empty BEFORE the elements go, or a live
@@ -322,6 +330,8 @@ export class GridController {
     lc.fav?.remove()
     lc.check.remove()
     lc.previewHit?.remove()
+    if (this.scrub.index === lc.index) this.scrub.clear()
+    lc.scrubHit?.remove()
     for (const c of lc.chips) c.remove()
     for (const st of lc.stages) st.remove()
     lc.stages = []
@@ -383,6 +393,7 @@ export class GridController {
     }
     this.renderer.pump()
     this.preview.tick()
+    this.scrub.tick(performance.now())
   }
 
   private virtualize(): void {
@@ -625,6 +636,63 @@ export class GridController {
       previewHit = a
     }
 
+    /* THE GALLERY CARD'S COVER SCRUBBER, over the bottom 20px of its cover.
+
+       Stash's `HoverScrubber` is a plain `<div>` with `cursor: col-resize`
+       that listens for `mousemove`, `mouseleave` and `click`, so this is the
+       same thing: a div, not a link, because it has no destination until the
+       pointer names an index and Stash's own does the navigation from the
+       handler.
+
+       POINTER ONLY, exactly as Stash's is, and deliberately so. Stash's
+       `.hover-scrubber-area` is an unlabelled div with no tab stop, and a
+       focusable div carrying a drag gesture and no keyboard model would be
+       worse than none. Nothing is lost: the card's image-count chip is a
+       real link to the gallery's images and is a tab stop on both builds.
+       Recorded in the build log rather than left to look like an oversight.
+
+       The index the strip reports is `scrubIndexAt`, which is Stash's own
+       `round(offsetX / width * (count - 1))`, and `offsetX` is read from the
+       event exactly as Stash reads it. */
+    let scrubHit: HTMLElement | null = null
+    if (this.kind === 'gallery' && d.scrub) {
+      const sc = d.scrub
+      const m = measureCard(this.kind, d, box.cardW, box.headerH)
+      const strip = document.createElement('div')
+      strip.className = 'refract-eg-scrub'
+      strip.style.left = cell.x + m.headerLeft + 'px'
+      strip.style.top = cell.y + m.headerTop + box.headerH - SCRUB_H + 'px'
+      strip.style.width = box.headerW + 'px'
+      strip.style.height = SCRUB_H + 'px'
+      const frameAt = (e: PointerEvent | MouseEvent): number => {
+        const w = strip.getBoundingClientRect().width || box.headerW
+        return scrubIndexAt(e.offsetX, w, sc.count)
+      }
+      strip.addEventListener('pointerenter', () => hover('scrub', true))
+      strip.addEventListener('pointermove', (e) => {
+        this.scrub.enter(i, frameAt(e), handle, sc.preview, sc.count, box.headerW, box.headerH)
+      })
+      strip.addEventListener('pointerleave', () => {
+        this.scrub.leave(i)
+        hover('scrub', false)
+      })
+      strip.addEventListener('click', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        /* Stash's own `GalleryCard`: while a selection is running the
+           scrubber is `disabled` and the click is left to propagate so the
+           card toggles instead. */
+        if (this.cb.isSelecting()) {
+          this.cb.select(d.id, !this.selected.has(d.id), e.shiftKey)
+          return
+        }
+        this.cb.route('/galleries/' + d.id + '/images/' + frameAt(e))
+      })
+      this.hits.appendChild(strip)
+      targets.push(strip)
+      scrubHit = strip
+    }
+
     /* The count row. Two things were lost with it and they are two fixes:
        the DOM's chips are real anchors to a filtered list, and every one of
        them raises a tooltip naming what the icon means. Both come back here
@@ -693,6 +761,7 @@ export class GridController {
       fav,
       check,
       previewHit,
+      scrubHit,
       chips,
       cancelUnhover,
       stages,
@@ -922,6 +991,9 @@ export class GridController {
       get preview() {
         return self.preview.state()
       },
+      get scrub() {
+        return self.scrub.state()
+      },
       /** Which card the pointer is on, and the box its lightbox glyph is
           drawn at, in the root's own coordinates. */
       get hovered() {
@@ -964,6 +1036,7 @@ export class GridController {
     }
     if (this.raf) window.cancelAnimationFrame(this.raf)
     this.preview.destroy()
+    this.scrub.destroy()
     window.clearTimeout(this.scrollIdle)
     window.removeEventListener('scroll', this.onScroll)
     window.removeEventListener('resize', this.onResize)

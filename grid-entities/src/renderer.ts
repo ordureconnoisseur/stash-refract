@@ -705,6 +705,10 @@ export class CardHandle {
   private thumbMask: Graphics | null = null
   private preview: Container | null = null
   private previewMask: Graphics | null = null
+  /* The band's own object while a scrub is live, held so a card destroyed
+     mid-scrub can say it has gone rather than leaving the layer holding a
+     destroyed container. */
+  private scrubBar: Container | null = null
   private logo: Sprite | null = null
   /* The studio overlay, whichever form this card draws: the name's sprite or
      the logo's. Exactly one is ever set, and the hover fade is the same ramp
@@ -1000,6 +1004,41 @@ export class CardHandle {
        lands DURING a hover from drawing at the resting size over a card that
        has already grown. */
     this.placePicture(this.preview, this.hovered)
+  }
+
+  /* THE COVER SCRUBBER'S BAND AND MARKER, which are NOT part of the
+     picture and may not be put inside the preview layer.
+
+     Measured, after putting them there first: on the DOM card the
+     `.hover-scrubber` is a SIBLING of the `<img>` inside
+     `.gallery-card-cover`, so it takes the CARD's hover scale and not the
+     picture's extra one, and nothing clips it. Inside the preview layer it
+     took F9's compound zoom and the picture's own rounded mask, and the
+     mask ate 3.74px of a 5px marker: a pixel scan of the drawn strip found
+     the marker's red signature on two rows where the DOM's was on five.
+
+     So it is its own Graphics on the card's container, in card
+     coordinates, above everything else, which is where `z-index: 7` puts
+     the DOM's. The 20px window's `overflow: hidden` is drawn rather than
+     masked; see `scrub.ts`. */
+  insertScrubBar(g: Container): void {
+    if (this.dead) {
+      g.destroy({ children: true })
+      return
+    }
+    g.position.set(this.headerRect.x, this.headerRect.y)
+    this.container.addChild(g)
+    this.scrubBar = g
+  }
+
+  /** The band is going away; the caller destroys it. */
+  removeScrubBar(): void {
+    this.scrubBar = null
+  }
+
+  /** Whether a band is attached to this card, for the harness. */
+  hasScrubBar(): boolean {
+    return !!this.scrubBar && !this.scrubBar.destroyed
   }
 
   /** The preview layer is going away; the caller destroys it. */
@@ -1315,6 +1354,7 @@ export class CardHandle {
       this.preview = null
       this.previewMask = null
     }
+    this.scrubBar = null
     if (this.thumbKey) {
       if (this.thumbAcquired) this.r.releaseThumb(this.thumbKey)
       else this.r.cancelThumb(this.thumbKey, this)

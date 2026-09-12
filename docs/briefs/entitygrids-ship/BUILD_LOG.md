@@ -186,3 +186,186 @@ recorded as an observation rather than a claim.
 Shot: `shots/n1a-canvas-dark.png` (card 0 hovered, the glyph over its
 picture), `shots/n1a-canvas-light.png`, `shots/n1a-dom-dark.png`.
 
+## N1b. The gallery card's cover scrubber
+
+**Ruled**: measure what the DOM control does first, then draw and wire the
+same on the canvas with the front and scene grids' scrubber pattern, measured
+against the DOM.
+
+### What the DOM control does, measured first
+
+The review could prove the control existed (39 `.preview-scrubber` nodes on a
+40-card page) but not what it did: "a real pointer walked across card 1's
+cover in ten 20px steps left the displayed image unchanged on the DOM build
+too". It does change, and the reason the review's walk saw nothing is that
+the pointer has to be in the bottom **20px** of the cover: `.preview-scrubber`
+covers the whole cover and takes the pointer, but only `.hover-scrubber-area`
+at its foot carries the listeners.
+
+`/galleries?perPage=40`, 1440, dark, switch `0`. Card 1, gallery 16484, 61
+images, cover 312.11, 149.14, 249.41 x 187.05:
+
+| | DOM |
+|---|---|
+| `.preview-scrubber` | the whole cover, `top: 0`, `pointer-events: auto` |
+| `.hover-scrubber` | 312.11, 316.19, 249.41 x **20**, `overflow: hidden` |
+| `.hover-scrubber-area` | the same box, `cursor: col-resize` |
+| `.hover-scrubber-indicator` | 20 tall, `rgba(255, 255, 255, 0.1)`, `bottom` **-20px** at rest and **0px** hovered, `transition: bottom 0.2s ease-in-out` |
+| `.hover-scrubber-indicator-marker` | **5px** tall, `rgba(255, 0, 0, 0.5)`, bottom-aligned, width `(index + 1) / count` |
+| the chin while scrubbing | `opacity: 1`, it does NOT fade (the theme's fade rule is `.scene-card` only) |
+
+A real pointer walked along the strip in nine 30px steps, reading the cover's
+`src` and the marker's style at each:
+
+| pointer x | DOM frame | DOM marker width |
+|---|---|---|
+| 315 | 2 | 4.918% |
+| 345 | 9 | 16.393% |
+| 375 | 15 | 26.230% |
+| 405 | 22 | 37.705% |
+| 435 | 28 | 47.541% |
+| 465 | 35 | 59.016% |
+| 495 | 42 | 70.492% |
+| 525 | 48 | 80.328% |
+| 555 | 55 | 91.803% |
+
+That is `(index + 1) / 61` at every step, and the cover's `src` was
+`/gallery/16484/preview/<index>` at every step. A real click in the strip
+pushes `/galleries/<id>/images/<index>`, which Stash resolves to the image's
+own page: at x 315 the DOM landed on `/images/156203` and at x 435 on
+`/images/156229`.
+
+The endpoint is real on this server, checked by query and by request before
+anything was built: `paths.preview` is `/gallery/<id>/preview` on every
+gallery, and `/gallery/474/preview/0` and `/preview/30` both return 200
+`image/jpeg` at different sizes. So this is not a fixture item.
+
+### After, on the canvas
+
+| | DOM | canvas | delta |
+|---|---|---|---|
+| strip, card 1, 1440 | 312.11, 316.19, 249.41 x 20 | **312.09, 316.19, 249.39 x 20** | 0.02, 0.00, 0.02, 0.00 |
+| strip, card 2, 1440 | 595.30, 316.19, 249.41 x 20 | **595.30, 316.19, 249.39 x 20** | 0.00, 0.00, 0.02, 0.00 |
+| strip, card 3, 1440 | 878.48, 316.19, 249.41 x 20 | **878.50, 316.19, 249.39 x 20** | 0.02, 0.00, 0.02, 0.00 |
+| strip, 390 | 210.39, 201.98, 147.33 x 20 | **210.39, 201.97, 147.30 x 20** | 0.00, 0.01, 0.03, 0.00 |
+| strip, 968 | 343.56, 374.80, 280.88 x 20 | **343.56, 374.78, 280.86 x 20** | 0.00, 0.02, 0.02, 0.00 |
+| strips on a 40-card page | 39 of 40 | 24 of 25 live | the one gallery with no images has none on either |
+| `cursor` | col-resize | col-resize | |
+
+The same nine-step walk, canvas:
+
+| pointer x | DOM frame | canvas frame | DOM marker | canvas marker |
+|---|---|---|---|---|
+| 315 | 2 | **2** | 4.918% | **4.92%** |
+| 345 | 9 | **8** | 16.393% | **14.75%** |
+| 375 | 15 | **15** | 26.230% | **26.23%** |
+| 405 | 22 | **22** | 37.705% | **37.70%** |
+| 435 | 28 | **28** | 47.541% | **47.54%** |
+| 465 | 35 | **35** | 59.016% | **59.02%** |
+| 495 | 42 | **42** | 70.492% | **70.49%** |
+| 525 | 48 | **48** | 80.328% | **80.33%** |
+| 555 | 55 | **55** | 91.803% | **91.80%** |
+
+**Eight of the nine agree exactly and the ninth is one frame in 61.** The
+cause is measured rather than guessed: the DOM's strip is inside a card the
+theme TILTS in 3D while it is hovered, so the `offsetX` Stash's own
+`getActiveIndex` divides by comes off the projected box; the canvas's hit
+layer is untilted by entitygrids-fixes-4's ruling. At x 345 that is worth
+1.6% of the strip, which rounds across one index boundary. The arithmetic is
+the same function either way: `scrubIndexAt` in `spec.ts` is Stash's own
+`round(offsetX / width * (count - 1))`, clamped.
+
+**The click lands on the same page.** Canvas at x 315 gives frame 2 and
+`/images/156203`; the DOM at x 315 gives `/images/156203`. Canvas at x 435
+gives frame 28 and `/images/156229`; the DOM gives `/images/156229`.
+
+**The picture really is replaced.** Screenshots of card 1 hovered on the
+cover (no scrub) against hovered on the strip, differenced over the cover box
+312, 150, 249 x 186: canvas mean absolute difference **53.85** grey levels,
+DOM **55.63**. The readout says which frame is drawn: `frame 28, drawn 28,
+src .../preview/28, failed 0`.
+
+**The band and the marker are drawn where the DOM's are, to the row.** A
+pixel scan of the strip, redness (R minus the mean of G and B) left of the
+marker's edge minus right of it, row by row:
+
+| row | canvas at rest | canvas scrubbing | DOM scrubbing |
+|---|---|---|---|
+| 331 | 11.4 | -1.0 | -15.5 |
+| 332 | 10.0 | -0.8 | 8.1 |
+| **333** | 8.8 | **100.8** | **102.0** |
+| **334** | 3.9 | **112.8** | **106.2** |
+| **335** | -2.7 | **112.3** | **110.8** |
+| **336** | -6.6 | **110.9** | **112.4** |
+| **337** | -6.2 | **108.3** | **110.8** |
+| 338 | 0.0 | 34.3 | 5.0 |
+
+Five rows, the same five rows, the same magnitude. The marker's right edge
+sits at x 429.5 on the canvas (frame 28) against 434.5 on the DOM (frame 29
+in that run); one frame is worth 4.25px at this width, so the residual is
+0.75px.
+
+**THE FIRST VERSION OF THIS WAS WRONG AND THE PIXEL SCAN IS WHAT CAUGHT IT.**
+The band was put inside the picture's own layer, which takes F9's compound
+hover zoom and the picture's rounded mask. The mask ate 3.74px of the 5px
+marker: the same scan found the signature on **two** rows (337 and 338)
+against the DOM's five, with every other number reading correct. On the DOM
+the `.hover-scrubber` is a SIBLING of the `<img>` inside
+`.gallery-card-cover`, so it takes the card's scale and not the picture's,
+and nothing clips it. It is now its own object on the card's container
+(`insertScrubBar` in `renderer.ts`).
+
+**The rise is the same curve over the same duration.** Both builds sampled
+every animation frame from the moment the band starts to move, then each
+sample inverted through `cubic-bezier(0.42, 0, 0.58, 1)` over 200ms to get
+the time it implies:
+
+| build | implied clock offset | spread (sd) | samples |
+|---|---|---|---|
+| DOM (`getComputedStyle(indicator).bottom`) | 22.4 ms | **0.39 ms** | 26 |
+| canvas (the layer's own `rise`) | 0.7 ms | **0.26 ms** | 12 |
+
+Both fit `ease-in-out` over 200ms to better than half a millisecond. The
+offsets differ because the DOM sampler can only start once `bottom` has left
+`-20px`, which is already 22ms into the transition.
+
+**AND THIS PROOF CAUGHT THE SECOND BUG.** The ramp was first written against
+`spec.ts`'s `easeInOut`, whose name is misleading: it is CSS `ease`
+(cubic-bezier 0.25, 0.1, 0.25, 1), not `ease-in-out`. Sampled against the DOM
+the canvas ran ahead by 0.16 at t = 50ms (0.430 against 0.272) and by 0.19 at
+t = 72ms. `spec.ts` now carries both curves off one bezier solver, each named
+for the CSS keyword it is, with the reason written beside them.
+
+### Decisions
+
+- **No throttle.** Stash wraps `setActiveIndex` in `useThrottle(..., 50)`
+  because every change is a React render of the whole card. Here it is an
+  index and one image load, already gated by a generation counter, so a 50ms
+  floor would only add latency to the thing the user is dragging. The index
+  is Stash's own arithmetic either way.
+- **The cover is never replaced by nothing.** The frame sprite is attached
+  only once a frame has decoded, so the card keeps its cover until then.
+  Stash's own card swaps the `src` at once and shows the browser's
+  broken-image state while the new frame loads.
+- **Pointer only, exactly as Stash's is.** `.hover-scrubber-area` is an
+  unlabelled div with no tab stop; a focusable div carrying a drag gesture
+  and no keyboard model would be worse than none. Nothing is lost: the card's
+  image-count chip is a real link to the gallery's images and is a tab stop
+  on both builds. The strip is 20px at 390 too, which is under 10.3's 44px
+  floor and is Stash's own number; growing it would put a tap on the card's
+  title into the scrubber.
+- **One `<img>` for the whole page**, never appended to the document, so a
+  grid at rest fetches nothing. `inDocument` reports 0 on every run.
+
+### The conditions, canvas, no seed, no errors anywhere
+
+| route | width | mode | cols | hits | preview targets | scrub strips | overflowX | errors |
+|---|---|---|---|---|---|---|---|---|
+| /galleries | 1440 | flex | 5 | 25 | 0 | 24 | no | 0 |
+| /galleries | 968 | flex | 3 | 15 | 0 | 14 | no | 0 |
+| /galleries | 390 | grid | 2 | 12 | 0 | 11 | no | 0 |
+| /images | 1440 | flex | 5 | 25 | 25 | 0 | no | 0 |
+| /images | 390 | grid | 2 | 12 | 12 | 0 | no | 0 |
+
+Shot: `shots/n1b-scrub-sbs.png`, canvas left and DOM right, card 1 mid-scrub
+at the same pointer position.

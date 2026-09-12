@@ -173,6 +173,21 @@ a.refract-eg-count {
   border-radius: 10px;
 }
 
+/* THE GALLERY CARD'S COVER SCRUBBER. The bottom 20px of the cover, with
+   Stash's own `cursor: col-resize` so the gesture reads as a drag along a
+   strip. Everything it draws is on the canvas. */
+.refract-eg-scrub {
+  position: absolute;
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  pointer-events: auto;
+  z-index: 2;
+}
+
 /* The hovered card's targets, while they carry the hover transform. The
    drawn card is on top of its neighbours (the renderer raises its container,
    and the DOM grid's own hovered `.grid-card` takes `z-index: 1000`), so the
@@ -188,6 +203,7 @@ a.refract-eg-count {
 
 .refract-eg-check.refract-eg-hovering,
 .refract-eg-count.refract-eg-hovering,
-.refract-eg-fav.refract-eg-hovering {
+.refract-eg-fav.refract-eg-hovering,
+.refract-eg-scrub.refract-eg-hovering {
   z-index: 5;
 }
