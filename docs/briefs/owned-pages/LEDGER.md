@@ -841,6 +841,17 @@ These reach more than one surface.
   is the fifth round in which additions have been written privately rather than
   shared.
 
+### Round 6 residues, all 1.25.x
+
+- **Scene grid scrubber tile index** differs from the DOM's by one tile of 81 at some pointer positions (Math.floor on a fractional offsetX; the tilted DOM divisor wobbles). Canvas is the more precise; low harm. Raised by review6-scenegrid.
+- **Performer read-out gap after the avatar pop**: canvas 5.82 against the theme's own 0.70, because refract.js reads the link rect before its transform lands; the theme is the one that is wrong. Raised by review6-scenegrid.
+- **Fit ladder step parity** on 2 of 12 shared cards at 1440 (caption row 5.69px below the theme's), a text-measurement question in grid/src/plate.ts; and the stripless card's country caption 4.63px high. Raised by review6-front.
+- **The DOM image card's `.preview-button` is drawn 240px below its card** (top: auto displacement), a theme CSS row; the canvas glyph sits where the theme means it. Raised by review6-entitygrids.
+- **FontAwesome marks 0.75px low on non-segmented chips** (`BTN_FA_TOP` exists in grid-entities); the organized chip's letterboxed width; the count-row wrap width (`cardW - 2 x SECTION_PAD_X` against the DOM's `cardW - 2`). Raised by entitygrids-ship-2.
+- **The flip tab's glyph reads 1.93:1 in light** on both the owned and the 1.24 performer page (the theme's own recipe). Raised by review6-performer.
+- **The return bar's stacking rule and the 576px card-width crossing** fixed on the performer page (performer-ship) are general to the scene, studio, tag and group owned pages, which ship the same return bar and hand cardWidth to a Stash card across the same line; their round-5 and round-6 resize sweeps read no divergence, so this is a code-hygiene port, not a measured fault. Raised by performer-ship.
+- **Lite mode still leaves two blurs** (09_buttons.css: the sort-by button and the floating pager capsule); reduced transparency now leaves none. DESIGN_SYSTEM 3.2's blur sentence is stale. Raised by polish-ship-2.
+
 ## Inherited from Stash
 
 Drift Refract did not introduce and does not currently own, kept here because a
