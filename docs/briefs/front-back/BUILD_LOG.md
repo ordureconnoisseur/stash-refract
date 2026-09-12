@@ -325,3 +325,233 @@ refuses the whole surface there (`pageUnsupportedReason`), and at 1440x1520
 light it draws 0 canvases and 0 hit rects, the body carries `refract-light` and
 NOT `refract-owned-front`, and the theme's own 225 DOM cards are what a user
 sees. Zero errors, zero overflow.
+
+---
+
+# Part two: the back of the card
+
+`entity-pages` moved to f40134e while this lane ran, with the grid-back-2 lane's
+gallery face on it, and is merged in at `3d120c8` (the only conflict was
+`pages-front/dist/refract-front.js`, which was rebuilt rather than merged as
+text). Two more commits:
+
+| what | commit |
+|---|---|
+| the performer card is 98% of its slide, as Stash makes it | `018d31a` |
+| the home rows draw the performer card's back | `998519d` |
+
+## 6. The 1.41px is Stash's own rule, and it is not `cardHeightFor`
+
+`front-adopt` measured the canvas performer card at 419.00 against the theme's
+DOM card's 420.41 and recorded it as `cardHeightFor`'s. grid-back-2 measured the
+function itself exact on every list grid and found the real owner:
+`ui/v2.5/src/components/FrontPage/styles.scss` makes every slide `height: auto`
+and then takes every card in one to 98% of it. The overseer ruled that the home
+row's canvas card takes the same 98%.
+
+### The DOM card, measured at 1440 dark under reduced motion
+
+The mode matters: the top-rated performers are Legendary and Perfect tier and
+the theme floats and scales them every frame, so the same card read at default
+motion is 289.13 wide and every number with it is wrong. Read on a card whose
+box is exactly 280:
+
+| | reading |
+|---|---|
+| the card | **280 x 420.406**, declared height `420.406px`, `border-box`, 1px border all round, 16px radius |
+| the slide | 290 x 429, computed height `429px` |
+| 429 x 0.98 | 420.42, which is 26906/64 in Chrome's sixty-fourths, **420.40625** |
+| the card's only in-flow child | `.thumbnail-section`, local **(1, 1) 278 x 417**, and 278 x 1.5 is 417 |
+| below the picture | **1.406px** of the card's content box, then the 1px border |
+| what covers that band | `.card-section`, `position: absolute; bottom: 0`, **76.54px tall** |
+
+**So the sliver shows the chin.** The band is not background a reader ever sees;
+it is the bottom of a chin anchored to the card's bottom edge and fifty times
+taller than it. The card grows, everything the plate anchors to the bottom moves
+down with it, and that is what the DOM card does.
+
+**The picture does NOT grow with it**, which is the half that had to be measured
+rather than assumed. The first build baked the portrait at the card's new height,
+and against the DOM card the front's mean absolute difference went the wrong way:
+
+| the canvas card's front, against the theme's own | whole card | top | picture | chin top | chin bottom |
+|---|---|---|---|---|---|
+| `entity-pages` | 6.40 | 10.39 | **4.39** | 8.88 | 15.03 |
+| the card grown AND the picture with it | 7.49 | 10.71 | **5.21** | 9.50 | 12.14 |
+| the card grown, the picture left alone | **6.11** | 10.39 | **4.39** | 8.93 | **11.95** |
+
+The picture band comes back to `entity-pages`' own number to the hundredth and
+the chin band moves 3.08 closer to the DOM's. Two things were needed for that,
+not one: the sprite's box AND the texture's bake, because `bakeCover` clips and
+cover-crops into a card-sized canvas, and baking at 420.406 to draw into 419
+squashes the photograph by 1.57 mean levels on its own.
+
+### What the row keeps, and what it does not
+
+`cardHeightFor` is untouched. The strip is built on the card's NATURAL height,
+because a slide is `height: auto` and measures the card before the 98% resolves
+against it; built on the drawn height the row would grow by 1.41px. Measured at
+1440: slick list **457 on both builds**, row height **509.8 on both**. The scene
+card takes no 98% either, because `SCENE_ASPECT` was measured off the finished
+DOM card (320.00 x 191.953, and 320 x 3/5 is 192.0) and the rule is already in
+the number.
+
+### Ascension's rank badge, re-measured
+
+The 1.40px front-adopt recorded on the y axis was this and nothing else. All five
+badged cards on the three-row page at 1440 dark, reduced motion:
+
+| performer | card height | badge y in the card | y from the card's bottom | badge width | rank |
+|---|---|---|---|---|---|
+| 946 | 420.406 on both | **354.20 on both** | **66.20 on both** | 24.89 on both | 2 |
+| 786 | 420.406 on both | **354.20 on both** | **66.20 on both** | 22.17 on both | 1 |
+| 5 | 420.406 on both | **354.20 on both** | **66.20 on both** | 24.41 on both | 7 |
+| 192 | 420.406 on both | **354.20 on both** | **66.20 on both** | 25.28 on both | 8 |
+| 201 | 420.406 on both | **354.20 on both** | **66.20 on both** | 39.77 on both | 340 |
+
+x agrees within 0.02px on all five, and the ranks and Ascended scores are
+identical. The y difference is gone.
+
+## 7. The back. `998519d`
+
+`grid/src/back.ts` imported, not copied: `bakeBack` bakes whichever face
+`effectiveBackStyle` chooses, which is refract.js's own rule, so the dossier and
+the gallery are the grid's own faces rather than a second copy of either.
+`bakeFlipTab`, `TAB_BOX_W`, `TAB_BOX_H`, `TAB_W` and `TAB_BAND` come from the
+same module. What this bundle adds is the control, the turn, the inertness and
+the state.
+
+**Four things are copied rather than imported**, and the copy is said out loud in
+the file: `FLIP_PHASE`, `FLIP_TAIL` and the two solved CSS easings live in
+`grid/src/renderer.ts`, which exports the first two and not the easings, and
+importing from it would pull the whole `GridRenderer` and its Pixi application
+into this bundle for four constants. Their honest home is `back.ts`, which both
+callers already import. One line of `export`, in a file this lane may not edit.
+
+### The control
+
+| | the theme's DOM card | the canvas card |
+|---|---|---|
+| element | `button[type=button]` | **`button[type=button]`** |
+| accessible name | "Flip card" | **"Flip card"** |
+| `title` | "Flip card" | **"Flip card"** |
+| the band, card-local at 1440 | 44 x 44 at `cardW - 1 - 44`, `cardH / 2 - 22` | **44 x 44 at 235, 188.203** |
+| what the browser's own hit test returns at its centre | the control | **the control** |
+| focus ring | `rgb(192, 132, 252)` 2px solid | **the same** |
+| tab index | 0 | **0** |
+
+It lives INSIDE the host rather than beside it, which is this page's rule rather
+than the grid's: every rect of a card lives in the host so that
+`.performer-card:hover` is true while the pointer is on any of them, and on the
+DOM card the tab is a child of the card too. Its paint is taken off inline with
+`important`, so this bundle still adds no CSS rule and the shipped
+`refract-front.css` is still byte-identical to the theme's.
+
+### The keyboard, with `PROBE_KEYBOARD=1` and real key presses
+
+| keys | back links on the card | the card's own link |
+|---|---|---|
+| Enter | **3** | **hidden** |
+| Enter, then Space | **0** | **visible** |
+
+Both keys activate it, with no key handling in this bundle at all: it is a
+button, and a focused button's default action for Space IS activation. That is
+grid-back's finding, inherited rather than rediscovered.
+
+### The face, against the theme's own back
+
+Performer 201 on both builds, 1440 dark, default motion, a real pointer onto the
+card and a real click on the band. Bronze tier deliberately: no holo sweep and
+`animation: none` on the numeral, so both pictures are static.
+
+| | reading |
+|---|---|
+| best alignment of the two crops | **dx 0, dy 0** (searched -2..2 on both axes) |
+| mean absolute difference, whole card | **6.37** |
+| head, name and tier chip | 10.80 |
+| hero, portrait and score banner | 9.16 |
+| assets panel | 5.22 |
+| media strip | 8.53 |
+| footer | 9.67 |
+| flip tab | 9.21 |
+
+`shots/back-canvas.png` and `shots/back-dom.png` are the pair. Both draw the name
+in Concert One with the gender glyph, the BRONZE chip, the portrait cell, the
+score banner reading 50, the ratings panel with its empty state, the 3-up media
+strip and the collector footer reading 66 scenes, 3 o-count, 34D-24-36, 168cm,
+58kg, 10 yrs. The residual is text antialiasing and the bake-resolution
+difference grid-back already records: the plate bakes at 2x and the probe runs at
+device pixel ratio 1.
+
+### The turn
+
+One run per delay, so the delay is the delay rather than a series whose captures
+stall the same main thread the turn is drawn from. A 400 x 60 band across the
+card and its neighbours; the card's own width at each instant is the run of
+columns through the card's centre that differ from the page behind it,
+normalised by the same run's own resting frame. `model` is cos of the eased angle
+the renderer computes.
+
+| delay | drawn | model | width |
+|---|---|---|---|
+| 40 ms | 0.993 | 0.997 | 278 of 280 |
+| 90 ms | 0.921 | 0.951 | 258 |
+| 140 ms | 0.750 | 0.786 | 210 |
+| 190 ms | 0.286 | 0.449 | 80 |
+| 240 ms | **0.257** | 0.053 | 72 |
+| 300 ms | 0.700 | 0.577 | 196 |
+| 360 ms | 0.900 | 0.880 | 252 |
+| 430 ms | **1.000** | 0.993 | 280 |
+| 500 ms | 1.000 | 1.000 | 280 |
+
+Monotone down through the edge at 240ms, which is the theme's own 235ms
+midpoint, and monotone back, face-on by 430. The drawn width lags the model while
+the card is closing and leads it while it opens, which is one capture latency
+with the sign the arithmetic gives it, and it is the same reading grid-back took
+on the grid.
+
+### Reduced motion
+
+The theme's own branch: the face, not the turn. Four captures fired back to back
+straight after a real click, on a 400 x 60 band through the card, under
+`prefers-reduced-motion: reduce`:
+
+| frame | lit width | mean luminance |
+|---|---|---|
+| at rest (the front) | 280 | 148.35 |
+| first capture after the click | **280** | **36.82** |
+| second, third, fourth | 280 | 36.82 |
+
+The face changes between the rest frame and the first capture and the card never
+narrows: no intermediate width appears in any frame.
+
+### What goes inert, and what comes in
+
+A real click on the band, measured on the card:
+
+| | before | after |
+|---|---|---|
+| the card's own link | visible | **hidden** |
+| the favourite button | visible | **hidden** |
+| the flip control | visible | **visible** |
+| host children hidden | 0 of 8 | **4 of 8** |
+| the back's media links | 0 | **3** |
+| their hrefs | | `/scenes/103863`, `/images/161351`, `/images/240612` |
+| a second click | | everything back, 0 back links |
+
+The rule is written as the DOM states it rather than as a list of our own
+elements: every child of the host goes except the flip control and the back's own
+links. That covers the card's link, its favourite button AND a third party's
+read-out in one sentence, which matters because grid-back found Ascension's rank
+chip sitting on top of the back's media strip when the host was left visible.
+
+The change happens at the turn's MIDPOINT rather than at the click, because
+`refractDoPerformerFlip` adds `refract-show-back` inside its own
+`setTimeout(235)`: for the first half of the turn the DOM card is still its front
+and its front's links still work.
+
+**One difference from the DOM worth stating.** With the card turned, the browser
+hit test at the card's centre returns nothing on the canvas, where on the DOM it
+returns the back element itself. Neither carries a click handler there, so a
+click on the back's empty ground does nothing on either build; the three media
+stills are the only clickable things on both.
