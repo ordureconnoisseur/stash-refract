@@ -599,10 +599,32 @@ only while a pointer is on a card.
    measuring a DOM card that still has the theme's 3D tilt bound to it. This
    lane's `pre-rm-early.js` is the cure and belongs in the shared prescripts if
    another lane needs it.
+5. **And a second one, from a wrong answer this lane caught.** A `PROBE_ACTIONS`
+   file names its screenshot paths INSIDE itself, so two runs of the same
+   actions file under different conditions overwrite each other's shots while
+   both print perfectly good numbers. Running this lane's DOM comparison once
+   under reduced motion and once in lite left the lite picture in the
+   reduced-motion file, and the next pixel comparison read **54.79** where the
+   truth was 7.52. The tell was not in any number: it was that the two cards in
+   the side-by-side showed different timestamps. Screenshot paths want the
+   condition in the name, and a side-by-side is worth looking at before
+   believing a MAD.
+
+## The base, and the merge
+
+This branch is off `entity-pages` at `9be2c89`. The branch moved to `99cf8a1`
+while this lane ran (performer-inventory, scene-ship, front-ship and a template
+line), and `git diff --name-only 9be2c89 entity-pages -- grid-scenes/ grid/src/`
+is **empty**, so nothing this bundle owns or imports changed underneath it and
+`grid-scenes/dist` needs no rebuild after a merge. The whole footprint of this
+lane against its base is `grid-scenes/src`, `grid-scenes/dist` and this
+directory; `grid-scenes/src/layout.ts`, `refract.js`, `css/` and `grid/src` were
+not touched.
 
 ## The commits
 
 | commit | what |
 |---|---|
 | `dc5bd47` | N1's hover scrubber, N3's reduced-motion tier edge, N4's avatar pop, and `grid-scenes/dist` rebuilt |
-| this file | the log and its four screenshots |
+| `695f9fe` | the log and its four screenshots |
+| `HEAD` | two notes for the next lane on this rig |
