@@ -55,7 +55,9 @@ const CANVAS_BLEED = 24
 const CANVAS_BLEED_Y = 60
 
 export interface GridCallbacks {
-  navigate: (id: string) => void
+  /** `start` is the scrubbed moment in seconds, which Stash's own card puts on
+      the end of the link as `t=`; omitted for a click anywhere but the strip. */
+  navigate: (id: string, start?: number) => void
   /* The href the DOM card's own anchor carries for this scene, queue and
      all. A plain left click is handled by `navigate`, but middle-click,
      ctrl-click and copy-link-address are the browser's, and they read the
@@ -492,10 +494,48 @@ export class GridController {
       focusIn = false
       sync()
     })
+    /* ONE POINTER POSITION ON ONE CARD IS THE SCRUBBER'S WHOLE INPUT. Bound on
+       the HIT rather than the host, because `offsetX` is relative to the event's
+       own target: a move that arrives by way of a performer circle would be
+       measured against the circle. The hit covers the whole card, the strip is
+       the bottom 20px of it, and nothing else on the card is down there, so the
+       hit is the strip's own element in every sense that matters.
+
+       The cursor is written inline rather than in the stylesheet because it is a
+       property of WHERE the pointer is inside the rect, which no selector can
+       see, and it is written only when the answer changes. */
+    hit.addEventListener('pointermove', (e) => {
+      /* The rect is read here because Stash reads it: `getActiveIndex` divides
+         `offsetX` by `getBoundingClientRect().width` on every move of its own.
+         One rect on one element, and only while a pointer is on a card. */
+      this.preview.move(handle, e.offsetX, e.offsetY, hit.getBoundingClientRect().width)
+      const want = this.preview.onStrip() ? 'col-resize' : ''
+      if (hit.style.cursor !== want) hit.style.cursor = want
+    })
+    /* Leaving the hit without leaving the card is the pointer arriving on a
+       circle, a pill, the checkbox or a control a plugin appended. Stash's
+       `.hover-scrubber-area` answers its own `onMouseLeave` the same way. */
+    hit.addEventListener('pointerleave', () => {
+      this.preview.offStrip(handle)
+      if (hit.style.cursor) hit.style.cursor = ''
+    })
+    /* Stash's `onScrubberClick` calls `getActiveIndex(e)` AGAIN at click time
+       rather than trusting what the last move stored, and the difference is
+       real on a cold strip: the move that happened before the vtt landed
+       computed its index against the 81-sprite default, so the stored answer
+       was a second or two out. Read the pointer again here and the two builds
+       agree to the millisecond. */
+    hit.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return
+      this.preview.move(handle, e.offsetX, e.offsetY, hit.getBoundingClientRect().width)
+    })
     hit.addEventListener('click', (e) => {
       if (e.defaultPrevented) return
       /* Stash's own GridCard: while a selection is running, a click on the
-         card toggles it instead of navigating. */
+         card toggles it instead of navigating. Its scrubber takes the same
+         branch: `onScrubberClick` returns early while `selecting`, and
+         `HoverScrubber` lets the click propagate so the selection still
+         works. */
       if (this.cb.isSelecting()) {
         e.preventDefault()
         e.stopPropagation()
@@ -506,7 +546,14 @@ export class GridController {
          an anchor and not a div. */
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
       e.preventDefault()
-      this.cb.navigate(s.id)
+      /* A CLICK ON THE STRIP OPENS THE SCENE AT THAT MOMENT, which is what
+         Stash's own card does: `queue.makeLink(id, { start })` puts `t=` on the
+         end of the link the card already carries. A pointer anywhere else on
+         the card passes no start and the link is unchanged. The anchor's own
+         href stays without it, as the DOM card's does, so copy-link-address
+         and a middle click give the list's plain link. */
+      const start = this.preview.index === i ? this.preview.scrubStart() : null
+      this.cb.navigate(s.id, start ?? undefined)
     })
     hit.addEventListener('keydown', (e) => {
       /* Space is the selection key on a grid item; Enter is the link. */
@@ -659,6 +706,33 @@ export class GridController {
         a.style.height = AVATAR + 'px'
         a.addEventListener('click', (e) => e.stopPropagation())
         hostPerformerLink(a, shown[k].name)
+        /* THE POP, ON THE PICTURE AND ON THE TARGET, FROM ONE PLACE.
+           `.stash-performer-link:hover` is `transform: scale(1.18)
+           translateY(-2px)` with `z-index: 20`, and `hosts.ts` neutralises it
+           the moment the class goes on this anchor, because a hit rect that
+           grew while the drawn circle did not is the bug scenegrid-fixes-4
+           exists to have closed. So both halves are written here, together:
+           the renderer draws the pop and the anchor takes the same declaration
+           inline, which is the one thing in the cascade the neutralising
+           `important` cannot outrank being itself. */
+        const pop = (on: boolean): void => {
+          handle.setFaceHover(k, on)
+          if (on) {
+            a.style.setProperty('transform', 'scale(1.18) translateY(-2px)', 'important')
+            a.style.setProperty('z-index', '20', 'important')
+          } else {
+            a.style.setProperty('transform', 'none', 'important')
+            a.style.setProperty('z-index', 'auto', 'important')
+          }
+        }
+        a.addEventListener('pointerenter', () => pop(true))
+        a.addEventListener('pointerleave', () => pop(false))
+        /* A keyboard arrival is the same state: the DOM's `:hover` is a pointer
+           rule, but the read-out this circle opens is already bound to focus
+           here (hosts.ts), and a focused circle that does not move while its
+           read-out is up reads as the wrong circle. */
+        a.addEventListener('focus', () => pop(true))
+        a.addEventListener('blur', () => pop(false))
         /* Appended in order, so a later circle sits over the one it
            overlaps, which is the order the DOM row paints them in. */
         host.appendChild(a)
@@ -753,6 +827,28 @@ export class GridController {
         return out
       },
       get preview() { return self.preview.state() },
+      /* The performer circle the pointer is on, and the drawn box of every
+         circle on that card, in the card's own coordinates. A canvas has
+         nothing to inspect, so "is the avatar's 1.18 pop drawn" was a pixel
+         question over a picture a running preview keeps changing. */
+      get faceHover() {
+        for (const [i, lc] of self.live) {
+          const k = lc.handle.faceHoverIndex
+          if (k >= 0) return { card: i, face: k, box: lc.handle.faceBox(k) }
+        }
+        return null
+      },
+      faceBoxes(card: number) {
+        const lc = self.live.get(card)
+        if (!lc) return null
+        const out: ([number, number, number, number] | null)[] = []
+        for (let k = 0; k < MAX_AVATARS; k++) {
+          const b = lc.handle.faceBox(k)
+          if (!b) break
+          out.push(b)
+        }
+        return out
+      },
       /* The two hover lists. `tagHosts` is how many cards carry the theme's
          own tag badge; `hoverLists` says refract.js has bound the delegated
          listeners those badges and circles need; `stashPieces` records which

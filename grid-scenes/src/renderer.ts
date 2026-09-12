@@ -3,6 +3,7 @@ import {
   AVATAR,
   AVATAR_PAD,
   BANNER_PAD,
+  CARD_BORDER,
   BANNER_SIZE,
   CHECK_SIZE,
   CHECK_TEX_OFFSET,
@@ -10,6 +11,7 @@ import {
   CHECK_Y,
   HOVER_SCALE,
   MAX_AVATARS,
+  PROGRESS_H,
   RADIUS,
   avatarSlotX,
   bakeAvatar,
@@ -18,6 +20,7 @@ import {
   bakeOPill,
   bakePlate,
   formatRating,
+  hasProgressBar,
   bakeStudio,
   bakeTwinkleHearts,
   bakeStudioText,
@@ -66,6 +69,13 @@ const PLATE_BAKES_PER_FRAME = 3
 
 const RING_PHASES = 12
 
+/* `.stash-performer-link:hover { transform: scale(1.18) translateY(-2px) }`
+   (08_misc_mid.css:3864). CSS applies the functions right to left about the
+   element's own centre, so the circle grows 1.18 about its centre and that
+   centre rises by 1.18 * 2px. */
+const AVATAR_POP = 1.18
+const AVATAR_POP_Y = 2
+
 /* The faces the card is drawn in. Both are already loaded by the theme, so
    this resolves immediately in the normal case; the timeout is for the case
    where the theme is not installed at all and the promise would never
@@ -95,7 +105,11 @@ export interface SceneFile {
 
 export interface CardSubject extends PlateSubject {
   files?: SceneFile[] | null
-  paths?: { screenshot?: string | null; preview?: string | null } | null
+  /* `vtt` is the sprite-sheet cue file the hover scrubber reads. It is in
+     Stash's own `SlimSceneDataFragment`, so it arrives with the prop and
+     nothing is fetched for it; a scene that has none has no strip, which is
+     what `PreviewScrubber` does with the same answer. */
+  paths?: { screenshot?: string | null; preview?: string | null; vtt?: string | null } | null
 }
 
 interface ImageEntry {
@@ -593,10 +607,20 @@ export class GridRenderer {
     this.sparkleTex = bakeSparkles(w - 2, h - 2)
     this.twinkleTex = bakeTwinkleHearts()
     if (this.cfg.tiers) {
+      /* NO TIER HALO UNDER REDUCED MOTION, and no tier keyline either, because
+         neither exists on the theme's own card there: both live inside the
+         breathe keyframes, `03_cards.css:1606` stops the animation, and the
+         rule below it hands the card back `--glass-border`, the rim every other
+         card has. The canvas was keeping the halo at full strength and the
+         keyline with it, which is round-5's N3; `grid-fixes-4` closed the same
+         divergence on the performer grid and this is its other half. Lite drops
+         the halo for its own reason (section 5) and keeps the keyline, which is
+         what `15_lite.css` does. */
+      const still = this.cfg.reducedMotion
       for (const t of ALL_TIERS) {
-        if (!this.cfg.lite) this.glowTex.set(t.name, bakeGlow(t, w, h))
+        if (!this.cfg.lite && !still) this.glowTex.set(t.name, bakeGlow(t, w, h))
         this.baseTex.set(t.name, bakeBase(t, w, h))
-        this.tierFrame.set(t.name, bakeTierFrame(t, w, h))
+        this.tierFrame.set(t.name, bakeTierFrame(t, w, h, still))
         if (!this.cfg.hideTier) this.ribbonTex.set(t.name, bakeRibbon(t, w, h, this.cfg))
         if (t.sheenSec && !this.cfg.lite) this.sheenSrc.set(t.name, bakeSheen(t, w - 2, h - 2))
       }
@@ -706,8 +730,36 @@ export class CardHandle {
   private glow: Sprite | null = null
   private cover: Sprite
   private plate: Sprite
+  /* The plate, split. `plate` is everything above the chin (the count pills and
+     the overflow chip), `chinPlate` is the chin itself (its scrim and its
+     title), and `footPlate` is the watched-progress bar when the scene has one.
+     All three are sub-frames of ONE baked source, so the split costs no second
+     bake and no second upload; a source too small to cut keeps the single
+     sprite the card always had.
+
+     WHY THE CHIN IS ITS OWN SPRITE. The hover scrubber fades exactly
+     `.card-section` and nothing else beside it, and the sprite frame it draws
+     covers everything else in the picture. Both need the chin to be separable,
+     and the progress bar needs to be separable from the chin in turn: it is a
+     sibling of `.card-section` at z-index 6, so it neither fades with the chin
+     nor is covered by the frame. */
+  private chinPlate = new Sprite()
+  private footPlate = new Sprite()
+  private topTex: Texture | null = null
+  private chinTex: Texture | null = null
+  private footTex: Texture | null = null
+  /** whether the chin is currently raised above the scrub frame's depth */
+  private chinRaised = false
   private studio: Sprite | null = null
+  /* The avatars live in a group of their own so that the hovered one can be
+     brought to the front of the row without disturbing anything else on the
+     card: `.stash-performer-link:hover` takes z-index 20 over its overlapping
+     neighbours, and a `setChildIndex` on the card's own container would move
+     the circle above the overlay and the checkbox too. */
+  private faceGroup: Container | null = null
   private avatars: Sprite[] = []
+  private faceRest: { x: number; y: number; size: number }[] = []
+  private faceHovered = -1
   private overlay: Sprite
   private hoverRim: Sprite | null = null
   private selection: Sprite | null = null
@@ -825,6 +877,14 @@ export class CardHandle {
     this.plate = new Sprite()
     this.plate.visible = false
     this.container.addChild(this.plate)
+    /* The chin and the foot sit directly above the plate's own half AT REST,
+       which is exactly where the single plate sprite used to be, so a card
+       nobody is scrubbing draws the same pixels in the same order it always
+       did. A scrub raises them; `placePreview` is the only thing that does. */
+    this.chinPlate.visible = false
+    this.container.addChild(this.chinPlate)
+    this.footPlate.visible = false
+    this.container.addChild(this.footPlate)
 
     /* The O pill, above the plate and below the studio logo, which is where
        the plate itself drew it. Its texture carries its own glow, so the
@@ -866,12 +926,20 @@ export class CardHandle {
     if (!r.cfg.hidePerformers && p.performers?.length) {
       const g = plateGeometry(w, h, r.cfg)
       const shown = p.performers.slice(0, MAX_AVATARS)
+      const group = new Container()
+      this.container.addChild(group)
+      this.faceGroup = group
       for (let i = 0; i < shown.length; i++) {
         const sp = new Sprite()
-        sp.position.set(avatarSlotX(g, i) - AVATAR_PAD, g.avatarY - AVATAR_PAD)
+        const x = avatarSlotX(g, i) - AVATAR_PAD
+        const y = g.avatarY - AVATAR_PAD
+        sp.position.set(x, y)
         sp.visible = false
-        this.container.addChild(sp)
+        group.addChild(sp)
         this.avatars.push(sp)
+        /* The resting box, kept so the hover pop is a pure function of it and
+           so leaving restores the measured value rather than a recomputed one. */
+        this.faceRest.push({ x, y, size: AVATAR + AVATAR_PAD * 2 })
         if (shown[i].image_path) r.requestImage(shown[i].image_path!, 'avatar', false, this)
       }
     }
@@ -1011,21 +1079,10 @@ export class CardHandle {
     return this.p.id
   }
 
-  /* The hover preview goes directly above the cover and below the plate,
-     which is where Stash's own <video> sits: under the chin, the pills and
-     the banner. The layer belongs to PreviewLayer, which removes it. */
   /* How bright this card's cover is, 0 to 255, or -1 while no cover has
      landed. The hover preview reads it to decide whether the frame it holds
      is a picture or an empty lead-in. */
   coverLum = -1
-
-  insertPreview(layer: Container): void {
-    if (this.dead) {
-      layer.destroy({ children: true })
-      return
-    }
-    this.container.addChildAt(layer, this.container.getChildIndex(this.cover) + 1)
-  }
 
   /* The plate is a function of the scene AND of everything that changes how
      it is drawn, so the key carries both or a settings change would serve a
@@ -1047,6 +1104,29 @@ export class CardHandle {
 
   isDead(): boolean {
     return this.dead
+  }
+
+  /** Which performer circle is drawn popped, or -1. For the harness. */
+  get faceHoverIndex(): number {
+    return this.faceHovered
+  }
+
+  /** The drawn box of one performer circle's PICTURE, in card coordinates, so
+      a run can put the canvas's pop beside the DOM's without reading pixels.
+      The baked avatar carries AVATAR_PAD of ring and halo on every side, so the
+      circle itself is that box inset by the pad at the drawn scale. */
+  faceBox(i: number): [number, number, number, number] | null {
+    const sp = this.avatars[i]
+    const rest = this.faceRest[i]
+    if (!sp || !rest) return null
+    const scale = sp.width / rest.size
+    const pad = AVATAR_PAD * scale
+    return [
+      +(sp.x + pad).toFixed(2),
+      +(sp.y + pad).toFixed(2),
+      +(sp.width - pad * 2).toFixed(2),
+      +(sp.height - pad * 2).toFixed(2),
+    ]
   }
 
   bakeOwnPlate(): Texture {
@@ -1088,7 +1168,13 @@ export class CardHandle {
       if (this.avatars[i].visible) continue
       if ('avatar|' + shown[i]?.image_path === key) {
         this.avatars[i].texture = tex
-        this.avatars[i].setSize(AVATAR + AVATAR_PAD * 2, AVATAR + AVATAR_PAD * 2)
+        /* A picture that lands while this circle is the hovered one is sized to
+           its POPPED box, not its resting one: sizing to rest here would undo
+           the pop under the pointer and leave the drawn circle smaller than its
+           own target until the pointer moved. */
+        const base = this.faceRest[i]?.size ?? AVATAR + AVATAR_PAD * 2
+        const size = this.faceHovered === i ? base * AVATAR_POP : base
+        this.avatars[i].setSize(size, size)
         this.avatars[i].visible = true
         return
       }
@@ -1101,9 +1187,207 @@ export class CardHandle {
       return
     }
     this.plateAcquired = true
-    this.plate.texture = tex
-    this.plate.setSize(this.w, this.h)
+    this.applyPlate(tex)
+    this.r.markDirty()
+  }
+
+  /* Splits the baked plate at the chin's own top edge, and again at the
+     progress bar's when the scene draws one. Both cuts are sub-frames of the
+     SAME source, so nothing is baked twice and nothing is uploaded twice; a
+     source too small to cut keeps the single sprite the card always had.
+
+     The bake is at R2 (2x), so a card coordinate is twice a source pixel. */
+  private applyPlate(tex: Texture): void {
+    /* A plate can land while a scrub is already running, because the bake queue
+       is spread across frames and a pointer does not wait. The depth is
+       re-stated after the split rather than assumed, or that card would scrub
+       with its chin underneath the frame for the rest of the hover. */
+    const raised = this.chinRaised
+    this.chinRaised = false
+    const src = tex.source
+    const sw = src.width
+    const sh = src.height
+    const g = plateGeometry(this.w, this.h, this.r.cfg)
+    this.dropPlateFrames()
+    /* THE PIECES SIT ON THE SINGLE SPRITE'S OWN LINEAR MAP, which is the whole
+       of why this is arithmetic rather than three `position.set(chinTop)`
+       calls. One sprite mapped source row r to card y r * h / sh; a piece cut
+       at source row `r` therefore belongs at exactly that y and must be
+       exactly that tall, or it is resampled against the pixels it came from.
+       Measured at 390 with the first cut placed at the geometry's own `chinTop`
+       instead: the chin sub-frame was 29.5 source-derived pixels drawn into
+       29.58, a 0.08px stretch, and two otherwise identical frames of the card
+       at REST differed by 0.44 mean channel levels where two frames of the
+       same build differ by 0.03. Nothing was visibly wrong and the claim
+       "nothing at rest changed" was false. */
+    const row = (y: number): number => Math.round((y * sh) / this.h)
+    const yOf = (r: number): number => (r * this.h) / sh
+    const cut = row(g.chinTop)
+    /* The watched-progress bar is the bottom PROGRESS_H of the inner box. It
+       is only cut out when the scene actually draws one: without a bar those
+       rows are chin scrim like the rest of the chin and belong to the half
+       that fades. */
+    const footCut = hasProgressBar(this.p) ? row(this.h - CARD_BORDER - PROGRESS_H) : sh
+    if (!(sw > 0 && sh > 0) || cut <= 0 || cut >= sh) {
+      this.plate.texture = tex
+      this.plate.position.set(0, 0)
+      this.plate.setSize(this.w, this.h)
+      this.plate.visible = true
+      this.chinPlate.visible = false
+      this.footPlate.visible = false
+      return
+    }
+    const chinEnd = footCut > cut && footCut < sh ? footCut : sh
+    this.topTex = new Texture({ source: src, frame: new Rectangle(0, 0, sw, cut) })
+    this.chinTex = new Texture({ source: src, frame: new Rectangle(0, cut, sw, chinEnd - cut) })
+    this.plate.texture = this.topTex
+    this.plate.position.set(0, 0)
+    this.plate.setSize(this.w, yOf(cut))
     this.plate.visible = true
+    this.chinPlate.texture = this.chinTex
+    this.chinPlate.position.set(0, yOf(cut))
+    this.chinPlate.setSize(this.w, yOf(chinEnd) - yOf(cut))
+    this.chinPlate.alpha = 1
+    this.chinPlate.visible = true
+    if (chinEnd < sh) {
+      this.footTex = new Texture({
+        source: src,
+        frame: new Rectangle(0, chinEnd, sw, sh - chinEnd),
+      })
+      this.footPlate.texture = this.footTex
+      this.footPlate.position.set(0, yOf(chinEnd))
+      this.footPlate.setSize(this.w, this.h - yOf(chinEnd))
+      this.footPlate.alpha = 1
+      this.footPlate.visible = true
+    } else {
+      this.footPlate.visible = false
+    }
+    if (raised) this.setScrubDepth(true)
+  }
+
+  /* The sub-frames are ours; the SOURCE belongs to the cached plate texture
+     that every card with this key shares, so it is never destroyed here. */
+  private dropPlateFrames(): void {
+    for (const t of [this.topTex, this.chinTex, this.footTex]) {
+      if (t) t.destroy(false)
+    }
+    this.topTex = null
+    this.chinTex = null
+    this.footTex = null
+  }
+
+  /* ── what the hover preview and its scrubber need ───────────────────── */
+
+  /* Two depths, one layer. `overPlate` false puts it where Stash's own <video>
+     is, directly above the cover and under the plate, the pills, the studio
+     logo and the avatars; true puts it where the scrubber's sprite frame is,
+     above all of those and below the chin, the progress bar and the checkbox
+     alone. The layer is re-parented rather than rebuilt, so a scrub costs no
+     texture and no sprite. */
+  placePreview(layer: Container, overPlate: boolean): void {
+    if (this.dead) {
+      layer.destroy({ children: true })
+      return
+    }
+    /* Remove BEFORE reading an index: `addChildAt` removes the child itself and
+       every index above it then shifts by one. */
+    if (layer.parent === this.container) this.container.removeChild(layer)
+    const at = overPlate
+      ? this.container.getChildIndex(this.chinPlate)
+      : this.container.getChildIndex(this.cover) + 1
+    this.container.addChildAt(layer, at)
+  }
+
+  /* The marker bar goes ABOVE the chin, where `.hover-scrubber`'s z-index 7
+     sits over the chin's 4 and the progress bar's 6. It is the one piece of the
+     scrubber that is not in the frame texture. */
+  insertScrubBar(layer: Container): void {
+    if (this.dead) {
+      layer.destroy({ children: true })
+      return
+    }
+    if (layer.parent === this.container) this.container.removeChild(layer)
+    const anchor = this.footPlate.visible ? this.footPlate : this.chinPlate
+    this.container.addChildAt(layer, this.container.getChildIndex(anchor) + 1)
+  }
+
+  /* The chin and the progress bar are raised above the scrub frame's depth for
+     the length of a scrub and put back after it, rather than living up there,
+     so a card at rest draws its tier's inner bleed over the chin exactly as it
+     did before this existed. Moving two sprites is two `addChildAt` calls and
+     no texture work.
+
+     This is driven by the SCRUB, not by the preview layer, because a scene
+     with no preview file still has a strip: a depth change that rode on the
+     frame layer's own re-parenting would leave the chin raised on exactly the
+     cards whose video never starts. */
+  setScrubDepth(on: boolean): void {
+    if (this.dead || this.chinRaised === on || !this.chinPlate.visible) return
+    this.chinRaised = on
+    const c = this.container
+    /* Removed BEFORE any index is read: `addChildAt` removes the child itself,
+       and every index above it then shifts by one, so an index read first puts
+       the sprite one place too high. */
+    if (this.chinPlate.parent === c) c.removeChild(this.chinPlate)
+    if (this.footPlate.parent === c) c.removeChild(this.footPlate)
+    if (on) {
+      /* Under the checkbox, which the DOM keeps at z-index 10 above the
+         scrubber's 7. */
+      c.addChildAt(this.chinPlate, c.getChildIndex(this.check))
+      if (this.footPlate.visible) {
+        c.addChildAt(this.footPlate, c.getChildIndex(this.check))
+      }
+    } else {
+      c.addChildAt(this.chinPlate, c.getChildIndex(this.plate) + 1)
+      if (this.footPlate.visible) {
+        c.addChildAt(this.footPlate, c.getChildIndex(this.chinPlate) + 1)
+      }
+    }
+    this.r.markDirty()
+  }
+
+  /* The chin's own opacity, which the theme fades to 0 over 0.18s while the
+     strip is being scrubbed (`08_misc_mid.css`: `.scene-card:has(.hover-
+     scrubber:hover) .card-section { opacity: 0 }`). The progress bar is NOT
+     faded: it is a sibling of the chin, not a child of it. */
+  setChinAlpha(a: number): void {
+    if (this.dead || !this.chinPlate.visible) return
+    this.chinPlate.alpha = a
+  }
+
+  /* THE AVATAR'S HOVER POP. `.stash-performer-link:hover` is
+     `transform: scale(1.18) translateY(-2px)` with `z-index: 20`, and the
+     canvas drew none of it: round-5's N4. CSS applies the functions
+     right to left about the element's own centre, so the circle grows 1.18
+     about its centre and that centre rises by 1.18 * 2 = 2.36px. The hit
+     anchor carries the same declaration inline, so the picture and the target
+     move together; `hosts.ts` neutralises the stylesheet's copy of it, which
+     is why this is written rather than inherited. */
+  setFaceHover(i: number, on: boolean): void {
+    if (this.dead) return
+    if (!on && this.faceHovered !== i) return
+    this.faceHovered = on ? i : -1
+    const group = this.faceGroup
+    const sp = this.avatars[i]
+    const rest = this.faceRest[i]
+    if (!group || !sp || !rest) return
+    if (on) {
+      const size = rest.size * AVATAR_POP
+      sp.position.set(
+        rest.x - (size - rest.size) / 2,
+        rest.y - (size - rest.size) / 2 - AVATAR_POP_Y * AVATAR_POP,
+      )
+      if (sp.visible) sp.setSize(size, size)
+      /* z-index 20 over the circles it overlaps. */
+      group.setChildIndex(sp, group.children.length - 1)
+    } else {
+      sp.position.set(rest.x, rest.y)
+      if (sp.visible) sp.setSize(rest.size, rest.size)
+      /* Back to the order the row paints in: a later circle over the one it
+         overlaps, which is the order they were added in. */
+      const slot = this.avatars.indexOf(sp)
+      if (slot >= 0 && slot < group.children.length) group.setChildIndex(sp, slot)
+    }
     this.r.markDirty()
   }
 
@@ -1289,8 +1573,14 @@ export class CardHandle {
     if (!tier) return
     if (this.glow) {
       /* refractCardBreathe runs its alphas from 0.7 to 1.0 and back. The
-         texture is baked at the 50% peak, so the pulse is one alpha write. */
-      const breathe = reduced ? 0.85 : 0.85 + 0.15 * Math.sin((TAU * tSec) / tier.breatheSec + this.phase)
+         texture is baked at the 50% peak, so the pulse is one alpha write.
+
+         There is no still branch here any more: the halo is not baked at all
+         under reduced motion or in lite, so a sprite existing means the
+         animation is allowed. Freezing it at 0.85 instead is what the canvas
+         used to do, and it was matching the theme's own reduced-motion block
+         from before polish-3 fixed it. */
+      const breathe = 0.85 + 0.15 * Math.sin((TAU * tSec) / tier.breatheSec + this.phase)
       this.glow.alpha = this.hovered ? Math.max(breathe, 0.98) : breathe
     }
     if (this.sheen && tier.sheenSec && !reduced) {
@@ -1356,6 +1646,9 @@ export class CardHandle {
       if (!this.acquired.has(key)) this.r.cancelImage(key, this)
     }
     if (this.plateAcquired) this.r.releasePlate(this.plateKey())
+    /* The sub-frames are ours and have to go; the source belongs to the cached
+       plate texture released above. */
+    this.dropPlateFrames()
     this.container.destroy({ children: true })
   }
 }
@@ -1529,11 +1822,28 @@ function bakePlainFrame(w: number, h: number): Texture {
    lit-from-within bleed, not a rim. A spread inset is a stroke of twice the
    spread carrying the blur, drawn inside a clip so only the interior half
    survives. */
-function bakeTierFrame(tier: Tier, w: number, h: number): Texture {
+function bakeTierFrame(tier: Tier, w: number, h: number, still = false): Texture {
   const [cv, ctx] = makeCanvas(w, h)
   ctx.save()
   rr(ctx, 0, 0, w, h, RADIUS)
   ctx.clip()
+  /* UNDER REDUCED MOTION A TIER CARD IS AN UNRATED CARD'S EDGE.
+
+     The inner bleed and the white keyline below both live inside the breathe
+     keyframes, so `animation: none` takes both away, and `03_cards.css` then
+     hands the card back the rim every other card has: `--glass-border`,
+     rgba(255,255,255,0.12) in dark. The light sheet says
+     rgba(var(--accent-rgb),0.18), which this bake never has to draw because
+     light mode falls back to the DOM grid. The sash stays: a `.rating-banner`
+     is not an animation and the theme's block only takes its animation away. */
+  if (still) {
+    rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)'
+    ctx.lineWidth = 1
+    ctx.stroke()
+    ctx.restore()
+    return Texture.from(cv)
+  }
   ctx.strokeStyle = rgba(tier.bright, 0.45)
   ctx.lineWidth = 4
   ctx.shadowColor = rgba(tier.bright, 0.45)
