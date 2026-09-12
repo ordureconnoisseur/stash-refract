@@ -50,6 +50,46 @@ const CARD_MARGIN = 5
 const SCENE_CARD_W = 320
 const PERFORMER_CARD_REM = 20
 
+/* STASH TAKES EVERY CAROUSEL CARD TO 98% OF ITS SLIDE, and that rule is the
+   whole of the 1.41px the front-adopt review measured on the performer card.
+   `FrontPage/styles.scss`:
+
+     .container-fluid .slick-slide { display: flex; height: auto; }
+     .slick-slide .card { height: 98%; }
+
+   The slide is `height: auto` and lands on the card's own height plus its two
+   5px margins, 429.0 at 1440, and the card is then 98% of that. Measured on
+   the live DOM card at 1440 under reduced motion (the top-rated performers are
+   Legendary and Perfect tier and the theme floats and scales them every frame,
+   so a card read at default motion is 289.13 wide rather than 280 and every
+   number with it is off):
+
+     card   280 x 420.406, declared height 420.406px, border-box, 1px border
+     slide  290 x 429, computed height 429px
+
+   429 x 0.98 is 420.42, which in Chrome's sixty-fourths is 26906/64, exactly
+   the 420.40625 the card reads. `cardHeightFor` is not short: it lays out
+   every list grid and grid-back-2 measured it exact there to a hundredth, so
+   the 98% belongs here, on the one surface whose cards are carousel slides.
+
+   WHAT THE EXTRA 1.41px SHOWS, measured rather than assumed: nothing the
+   reader can see. The card's only in-flow child is `.thumbnail-section`, local
+   (1, 1) 278 x 417, so 1.406px of the card's content box sits below the
+   picture and the 1px bottom border below that -- and `.card-section`, the
+   chin, is `position: absolute; bottom: 0` and 76.54px tall, so it covers that
+   band completely. The band is chin, not background. So the card grows and
+   everything the plate anchors to its bottom edge moves down with it, which is
+   what the DOM card does; the portrait sprite covers 1.41px more than the
+   DOM's picture does, under the chin, where no pixel of it is visible. */
+const SLIDE_CARD_HEIGHT = 0.98
+
+/* Chrome lays out in sixty-fourths of a pixel, so a percentage height comes
+   back floored to 1/64. Matching that is the difference between 420.42 and the
+   420.40625 the DOM card actually reads. */
+function slideCardHeight(naturalH: number): number {
+  return Math.floor((naturalH + CARD_MARGIN * 2) * SLIDE_CARD_HEIGHT * 64) / 64
+}
+
 /* How far one arrow click moves, from `core/recommendations.ts`. slick picks
    the first breakpoint at or above the window width, so these are max-widths
    read upwards. */
@@ -120,6 +160,9 @@ export class RowController {
 
   private cardW = 0
   private cardH = 0
+  /* The card's height before Stash's `.slick-slide .card { height: 98% }`
+     resolves: what the slide measures, and what the strip is built on. */
+  private naturalH = 0
   private pitch = 0
   private viewW = 0
   private infinite = false
@@ -260,19 +303,27 @@ export class RowController {
   private measure(): void {
     const boxW = this.list.clientWidth || this.root.clientWidth || 1
     this.viewW = boxW
-    if (this.kind === 'scene') {
-      this.cardW = SCENE_CARD_W
-      this.cardH = sceneCardHeight(this.cardW)
-    } else {
-      this.cardW = PERFORMER_CARD_REM * this.rem()
-      this.cardH = cardHeightFor(this.cardW)
-    }
+    /* THE CARD'S NATURAL HEIGHT AND ITS DRAWN HEIGHT ARE TWO NUMBERS on a
+       carousel, and the strip needs the first one. The slide is `height: auto`
+       and measures the card's natural height plus its margins; only then does
+       Stash's 98% rule resolve against the slide it has already sized. Keeping
+       the natural height is what holds the row's own box on slick's 457. */
+    const natural = (w: number): number =>
+      this.kind === 'scene' ? sceneCardHeight(w) : cardHeightFor(w)
+    const drawn = (w: number): number =>
+      /* The scene card needs no 98%: Stash lets the cover's own aspect drive
+         its height, and `SCENE_ASPECT` was measured off the finished card
+         (320.00 x 191.953, and 320 x 3/5 is 192.0), so the rule is already in
+         the number. */
+      this.kind === 'scene' ? sceneCardHeight(w) : slideCardHeight(cardHeightFor(w))
+    this.cardW = this.kind === 'scene' ? SCENE_CARD_W : PERFORMER_CARD_REM * this.rem()
     /* Phones: Refract's own rule takes the card to `width: 100%` below 576px,
        so one card fills the strip. */
     if (boxW > 0 && this.cardW + CARD_MARGIN * 2 > boxW) {
       this.cardW = Math.max(120, boxW - CARD_MARGIN * 2)
-      this.cardH = this.kind === 'scene' ? sceneCardHeight(this.cardW) : cardHeightFor(this.cardW)
     }
+    this.naturalH = natural(this.cardW)
+    this.cardH = drawn(this.cardW)
     this.pitch = this.cardW + CARD_MARGIN * 2
     const preferred = slickPreferred(window.innerWidth)
     this.step = Math.min(this.items.length, preferred)
@@ -288,7 +339,11 @@ export class RowController {
      is 191.95 tall with a 5px margin all round and slick's list gives it
      195.88. Reported rather than reproduced. */
   private stripHeight(): number {
-    return this.cardH + CARD_MARGIN * 2 + STRIP_PAD * 2
+    /* The NATURAL height, not the drawn one: the slide sizes itself from the
+       card's own height before Stash's 98% resolves against it, so a strip
+       built on the drawn height would be 1.41px taller than slick's 457 and
+       the row would grow by it. */
+    return this.naturalH + CARD_MARGIN * 2 + STRIP_PAD * 2
   }
 
   private contentW(): number {
