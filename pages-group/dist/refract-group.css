@@ -1198,8 +1198,44 @@ body.stash-liquid-glass.refract-light {
         max-height: none;
     }
 
+    /* The name is the one block of the stack that CANNOT be centred by
+       centring its own row, and round 5's N3 is what that looks like:
+       measured on group 1 at 390, the row is centred and reads 0 off the
+       band's axis, and the name inside it reads -62.9, with its two
+       wrapped lines at -63.9 and -89.2 while the alias, the action row
+       and the standing row all read 0.
+
+       The reason is that the name shares its line with the external-link
+       icons. The name is a shrinking flex item and the icons are
+       `flex: none`, so when the name is longer than the room left beside
+       them the pair fills the row exactly, `justify-content` has no free
+       space to distribute, and the name's box is left-anchored with its
+       text ragged against that left edge. Centring the text alone only
+       moves the two lines on to the name box's own axis, which is still
+       31.4px left of the stack's.
+
+       So the icons come off the name's line when the two no longer fit
+       on it, and only then: `flex-wrap` breaks the line, the name takes
+       the full 301 and centres its text on the band's axis, and the
+       icons sit under it centred on the same axis. A short name and its
+       icons still share one line and still read as one cluster, which is
+       what they are and what the 1.24 page draws. `:empty` is for the
+       groups with no URLs at all, where the span is a childless 0 by 0
+       box that would otherwise wrap to a line of its own and spend a row
+       gap on nothing; hiding it also gives those names the whole row,
+       which is what takes group 6 from two lines to one.
+
+       Hiding it, and taking the 0.6rem margin off it, are both in
+       `cascade.css`: `08_misc_mid.css`'s `body.stash-liquid-glass
+       .name-icons` is `display: inline-flex !important` and this span
+       carries Stash's `name-icons` class on purpose, so a rule pitched
+       below it computes `inline-flex` and the measurement reads as if
+       nothing shipped. That margin is also where 8.4 of the 18.9px gap
+       measured here comes from; the flex `gap` is the other 10.5. */
     .refract-gr-title {
+        flex-wrap: wrap;
         justify-content: center;
+        text-align: center;
     }
 
     .refract-gr-alias {
@@ -1474,6 +1510,31 @@ body.refract-lite .refract-gr-fill {
     align-self: stretch;
     padding: 0 10px;
     cursor: pointer;
+}
+
+/* -- The centred stack, at 600 and under ------------------------- */
+
+/* Two declarations the centred identity stack needs and cannot have from
+   `responsive.css`, because the icons span carries Stash's own
+   `name-icons` class so plugins written against it keep matching, and
+   `08_misc_mid.css` claims that class with
+   `display: inline-flex !important` plus `margin-left: 0.6rem`.
+
+   Measured before these two: the `:empty` rule in `responsive.css`
+   computed `inline-flex` on groups 2 and 6, whose span has no children at
+   all, so a childless 0 by 0 box still spent 18.9px of the row and the
+   name read 18.9 off the band's axis instead of 0. And on group 1, whose
+   icons do wrap to a line of their own, that 8.4px margin put the
+   centred line 4.2px right of the axis every other block in the stack
+   sits on. */
+@media (max-width: 600px) {
+    #group-page .refract-gr-title .refract-gr-name-icons:empty {
+        display: none !important;
+    }
+
+    #group-page .refract-gr-title .refract-gr-name-icons {
+        margin-left: 0 !important;
+    }
 }
 
 /* -- Light ------------------------------------------------------- */

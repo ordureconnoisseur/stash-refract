@@ -163,6 +163,31 @@
     cursor: pointer;
 }
 
+/* -- The centred stack, at 600 and under ------------------------- */
+
+/* Two declarations the centred identity stack needs and cannot have from
+   `responsive.css`, because the icons span carries Stash's own
+   `name-icons` class so plugins written against it keep matching, and
+   `08_misc_mid.css` claims that class with
+   `display: inline-flex !important` plus `margin-left: 0.6rem`.
+
+   Measured before these two: the `:empty` rule in `responsive.css`
+   computed `inline-flex` on groups 2 and 6, whose span has no children at
+   all, so a childless 0 by 0 box still spent 18.9px of the row and the
+   name read 18.9 off the band's axis instead of 0. And on group 1, whose
+   icons do wrap to a line of their own, that 8.4px margin put the
+   centred line 4.2px right of the axis every other block in the stack
+   sits on. */
+@media (max-width: 600px) {
+    #group-page .refract-gr-title .refract-gr-name-icons:empty {
+        display: none !important;
+    }
+
+    #group-page .refract-gr-title .refract-gr-name-icons {
+        margin-left: 0 !important;
+    }
+}
+
 /* -- Light ------------------------------------------------------- */
 
 /* The half-black base is the right argument with the wrong sign in light
