@@ -827,14 +827,31 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
          actually draws has changed. */
       const look = window.setInterval(() => ctrl.refreshConfig(), 250)
 
+      /* THE RELAYOUT RUNS AFTER THE OBSERVER'S CALLBACK, NOT INSIDE IT.
+         `relayout` writes `--refract-front-h` on the observed element, and at
+         Stash's 576px breakpoint that height genuinely changes, because the
+         performer card is 16rem below it and 20rem above. Written from inside
+         the callback, the box the observer is reporting on changes during the
+         delivery, and Chrome raises `ResizeObserver loop completed with
+         undelivered notifications` on the window's error handler: measured,
+         one per resize step on a walk across the breakpoint, none at all on a
+         walk that does not cross it. It is a benign notice and the row still
+         comes out at the right size, but it is an error event this page did
+         not use to raise, and a frame's delay removes it. */
       let ro: ResizeObserver | null = null
+      let roFrame = 0
       if (typeof ResizeObserver !== 'undefined') {
         let lastW = root.clientWidth
         ro = new ResizeObserver(() => {
           const w = root.clientWidth
           if (Math.abs(w - lastW) < 1) return
           lastW = w
-          ctrl.relayout()
+          if (roFrame) return
+          roFrame = window.requestAnimationFrame(() => {
+            roFrame = 0
+            if (gone) return
+            ctrl.relayout()
+          })
         })
         ro.observe(root)
       }
@@ -842,6 +859,7 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
       return () => {
         gone = true
         window.clearInterval(look)
+        if (roFrame) window.cancelAnimationFrame(roFrame)
         ro?.disconnect()
         ctrl.stop()
         ctrlRef.current = null
