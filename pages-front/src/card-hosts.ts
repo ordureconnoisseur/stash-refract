@@ -36,81 +36,31 @@
 
    The performer host is `grid/src/hosts.ts` unchanged, imported rather than
    copied: it already carries the DOM performer card's class anatomy and the
-   three idempotence flags that keep refract.js's own card passes off it. Two
-   small functions from `grid/src/grid.ts` are NOT exported there and are
-   reproduced below with that said out loud. */
+   three idempotence flags that keep refract.js's own card passes off it. The
+   row the Ascension read-out rides comes from `grid/src/grid.ts` the same way,
+   for the same reason. */
 
 import { CardHost, type CardHostSpec, type Rect } from '../../grid/src/hosts'
-import type { PlateHit } from '../../grid/src/plate'
 
 export type { Rect, CardHostSpec }
 export { CardHost }
 
-/* ── the caption's row ─────────────────────────────────────────────────
-   COPIED, NOT IMPORTED, and the copy is the smaller wrong. `CHIN_GAP`,
-   `captionRowH` and `badgeRow` live in `grid/src/grid.ts`, which does not
-   export them and which this lane may not edit. The numbers and the reasoning
-   are that file's; the comments are shortened. */
-
-/* The chin's own column gap, measured on the DOM card. */
-const CHIN_GAP = 2.8
-/* The measured `--fs-sm` on this instance at the default root size, for a
-   page with no Refract tokens at all. */
-const CAPTION_H_FALLBACK = 11.2
-
-let captionH = 0
-
-export function resetCaptionRowH(): void {
-  captionH = 0
-}
-
-/* THE TOKEN IS RESOLVED, NOT PARSED. `getComputedStyle(body).getPropertyValue`
-   hands back `0.8rem`, and the root size on this instance is 14 rather than
-   16; read as `0.8 * 16` the row comes out 12.8 against the badge's real 11.2
-   and the read-out sits 0.8px low on every card. A never-painted probe span
-   is asked instead, once, and the answer is thrown away on a relayout because
-   the root size moves with the browser's zoom. */
-export function captionRowH(): number {
-  if (captionH > 0) return captionH
-  try {
-    const probe = document.createElement('span')
-    probe.style.cssText =
-      'position:absolute;left:-9999px;top:0;visibility:hidden;font-size:var(--fs-sm);line-height:1'
-    document.body.appendChild(probe)
-    const px = parseFloat(getComputedStyle(probe).fontSize)
-    probe.remove()
-    if (isFinite(px) && px > 0) {
-      captionH = px
-      return px
-    }
-  } catch {
-    /* no document to ask */
-  }
-  captionH = CAPTION_H_FALLBACK
-  return captionH
-}
-
-/* Where the Ascension read-out rides, in the card's own coordinates: the
-   caption's row when the plate drew one, the row above the strip when it did
-   not, and the strip's own bottom inset when the card draws neither.
-
-   THE ROW IS THE CAPTION'S LINE, NOT THE CAPTION'S TARGET. The plate reports
-   the country as a hit box 1.3 line-heights tall, which is what a finger aims
-   at; `a.stash-perf-country` on the DOM card is one `--fs-sm` and the badge
-   fills it. Same top edge, the badge's own height. */
-export function badgeRowFor(hits: PlateHit[], cardW: number, cardH: number): Rect {
-  const h = captionRowH()
-  const country = hits.find((q) => q.key === 'country')
-  if (country) return { x: country.x, y: country.y, w: country.w, h }
-  const pills = hits.filter((q) => q.key !== 'country')
-  if (pills.length) {
-    const left = Math.min(...pills.map((q) => q.x))
-    const top = Math.min(...pills.map((q) => q.y))
-    return { x: left, y: Math.max(0, top - CHIN_GAP - h), w: Math.max(0, cardW - left * 2), h }
-  }
-  const inset = CHIN_GAP + h
-  return { x: inset, y: Math.max(0, cardH - inset - h), w: Math.max(0, cardW - inset * 2), h }
-}
+/* ── the caption's row ──────────────────────────────────
+   IMPORTED, and the copy that used to be here is gone. `CHIN_GAP`,
+   `captionRowH`, `resetCaptionRowH` and `badgeRowFor` are `grid/src/grid.ts`'s,
+   exported by the grid-ship lane for this consumer after the copy drifted: the
+   copy put the row above the PILLS' top with a 2.8 gap where the theme's chin
+   puts it above the STRIP ELEMENT's top with a 3.5 one, so a performer with no
+   country recorded had Ascension's rank read-out 6.57px above the line the
+   theme gives it, and 12.29 on a card where the fit ladder also stepped. One
+   reader of one question (6.1), and the question is another author's read-out
+   landing on the caption it belongs to (6.20). */
+export {
+  badgeRowFor,
+  captionRowH,
+  resetCaptionRowH,
+  CHIN_GAP,
+} from '../../grid/src/grid'
 
 /* ── the scene card's host ─────────────────────────────────────────────── */
 
