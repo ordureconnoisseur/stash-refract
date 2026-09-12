@@ -75,6 +75,10 @@ export interface GridCallbacks {
   chipsChanged: (chips: ChipHostView[]) => void
 }
 
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v
+}
+
 /* One counter for the whole bundle. A virtualised grid unmounts a card and
    mounts it again with the SAME subject in the SAME slot, so a key built
    from the id and the slot alone reads as unchanged while every element
@@ -130,6 +134,11 @@ export class GridController {
   private hoveredIndex = -1
   private favOverride = new Map<string, boolean>()
   private anchorTop = 0
+  /* The root's LEFT edge too, for the tilt's grace region: the tilt reports
+     its box in client coordinates and the hit layer's are the root's own,
+     so the conversion needs both and neither may cost a layout read per
+     frame. */
+  private anchorLeft = 0
   private viewH = 0
   private canvasTop = -1
   private ready = false
@@ -281,6 +290,7 @@ export class GridController {
   private refreshAnchor(): void {
     const r = this.root.getBoundingClientRect()
     this.anchorTop = r.top + window.scrollY
+    this.anchorLeft = r.left + window.scrollX
   }
 
   relayout(): void {
@@ -324,6 +334,10 @@ export class GridController {
 
   private unmount(lc: LiveCard): void {
     if (this.hoveredIndex === lc.index) this.hoveredIndex = -1
+    /* The element is going, so there is nothing to restore: drop the
+       reference rather than writing a rest position into a node that is
+       about to be removed. */
+    if (this.graced === lc) this.graced = null
     lc.cancelUnhover()
     lc.handle.destroy()
     lc.hit.remove()
@@ -394,6 +408,7 @@ export class GridController {
     this.renderer.pump()
     this.preview.tick()
     this.scrub.tick(performance.now())
+    this.applyGrace()
   }
 
   private virtualize(): void {
@@ -803,6 +818,112 @@ export class GridController {
       el.style.transform = 'scale(' + HOVER_SCALE + ')'
       el.classList.add('refract-eg-hovering')
     }
+  }
+
+  /* THE GRACE REGION UNDER A TILTED CARD. Relayed from the performer grid,
+     where grid-hosts built it; this is that ruling applied to these five.
+
+     The hit layer stays untilted by entitygrids-fixes-4's ruling, but the
+     drawn card does not stay inside its own rect. Measured on this bundle
+     before this change, `/studios?perPage=250` at 1440 with a real pointer
+     at (25, 150): the drawn card's box was 7.03, 133.11, 288.10 x 301.16 and
+     its hit rect 11.54, 136.42, 284.11 x 297.34, so the picture overhung its
+     own target by 4.51px on the left and 3.31px at the top, and a pointer
+     moved to (9, 150) - inside the drawn card, outside the rect - ended the
+     hover while the DOM card beside it stayed hovered. The review priced it
+     at 4.51 and said it was now reachable, because until this round there
+     was no lean for a pointer to follow into.
+
+     So while the tilt actually holds a card, that card's own hit rect
+     becomes the drawn card's bounding box. It is still a rectangle, which is
+     the ruling; it is just the right rectangle. The tilt's projection
+     already carries `scale3d(1.04)`, so the CSS scale comes off while the
+     grown box is live or the grace would be 1.04 too generous.
+
+     IT MAY NOT CLAIM A NEIGHBOUR. The grown rect may take the whole of the
+     gutter, because nothing is drawn there and the hovered card's own
+     picture reaches into it; it may not reach the neighbour's card, because
+     a card that can be clicked while the pointer is over the one beside it
+     is worse than a hover that ends early. The DOM is more generous than
+     that (a hovered `.grid-card` takes `z-index: 1000` and its transformed
+     box genuinely overlaps its neighbour's), and this is the deliberate
+     half-step grid-hosts settled on.
+
+     ONLY THE CARD'S RECT GROWS. The checkbox, the count chips, the
+     favourite, the lightbox target and the scrubber strip are painted over
+     it and keep their own boxes, so no drawn thing moves inside its own
+     target. */
+  private graced: LiveCard | null = null
+
+  private clearGrace(): void {
+    const lc = this.graced
+    const layout = this.layout
+    this.graced = null
+    if (!lc || !layout) return
+    const cell = cellRect(layout, lc.index)
+    lc.hit.style.left = cell.x + 'px'
+    lc.hit.style.top = cell.y + 'px'
+    lc.hit.style.width = layout.cardW + 'px'
+    lc.hit.style.height = cell.h + 'px'
+    /* The pointer may still be on the card, with the tilt merely resetting,
+       so the hover scale goes back on rather than off. */
+    if (this.hoveredIndex === lc.index && !this.cfg.lite) {
+      lc.hit.style.transformOrigin =
+        layout.cardW / 2 + 'px ' + cell.h / 2 + 'px'
+      lc.hit.style.transform = 'scale(' + HOVER_SCALE + ')'
+    }
+  }
+
+  private applyGrace(): void {
+    const layout = this.layout
+    const lc = this.hoveredIndex >= 0 ? this.live.get(this.hoveredIndex) : null
+    const tilt = this.renderer.tilt
+    if (!lc || !layout || !tilt || !tilt.active) {
+      if (this.graced) this.clearGrace()
+      return
+    }
+    if (this.graced && this.graced !== lc) this.clearGrace()
+    const r = tilt.readout()
+    if (!r) {
+      if (this.graced) this.clearGrace()
+      return
+    }
+    /* THE BOX IS NOT CENTRED ON THE CARD, so its POSITION has to be read and
+       not only its size: a perspective projection moves the near edge
+       outward and the far edge in, so at one corner the drawn card sticks
+       out on two sides and sits INSIDE on the other two. A pad derived from
+       the width alone would be generous on the wrong two sides. */
+    const ox = this.anchorLeft - window.scrollX
+    const oy = this.anchorTop - window.scrollY
+    const cell = cellRect(layout, lc.index)
+    const cardL = cell.x
+    const cardT = cell.y
+    const cardR = cardL + layout.cardW
+    const cardB = cardT + cell.h
+    /* The gutter, and not one pixel more. Rows are not a fixed pitch on this
+       grid, so the vertical gutter is the layout's own `gapY` rather than a
+       pitch minus a height. */
+    const gapX = Math.max(0, layout.pitchX - layout.cardW)
+    const gapY = Math.max(0, layout.gapY)
+    const left = clamp(r.rect[0] - ox, cardL - gapX, cardL)
+    const top = clamp(r.rect[1] - oy, cardT - gapY, cardT)
+    const right = clamp(r.rect[0] + r.rect[2] - ox, cardR, cardR + gapX)
+    const bottom = clamp(r.rect[1] + r.rect[3] - oy, cardB, cardB + gapY)
+    const st = lc.hit.style
+    const wpx = right - left + 'px'
+    const hpx = bottom - top + 'px'
+    if (st.width !== wpx || st.height !== hpx) {
+      st.left = left + 'px'
+      st.top = top + 'px'
+      st.width = wpx
+      st.height = hpx
+    }
+    /* the projection carries `scale3d(1.04)` already */
+    if (st.transform) {
+      st.transform = ''
+      st.transformOrigin = ''
+    }
+    this.graced = lc
   }
 
   /* One hit rect per drawn chip, positioned from the same maths the plate

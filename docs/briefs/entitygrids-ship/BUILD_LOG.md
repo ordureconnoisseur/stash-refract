@@ -568,3 +568,105 @@ changed is that the chip now says what that is.
 
 `title` and `aria-label` carry the same string, so the tooltip a pointer
 raises and the name a screen reader announces cannot disagree.
+## N5. The hovered card's hit rect takes the tilt's grace
+
+**Ruled**: the hovered card's hit rect takes the tilt grace the performer grid
+added (grid-hosts: the hit rect grows to the tilted card's extent, clamped to
+the gutter) so a pointer at a leaning corner keeps the hover; measure the
+hand-over between neighbours with a real pointer walk.
+
+Relayed from `grid/src/grid.ts`, where grid-hosts built it. The hit layer
+stays untilted by entitygrids-fixes-4's ruling; while the tilt actually holds
+a card, that card's own hit rect becomes the drawn card's bounding box,
+clamped to the gutter on every edge so a grown rect can never cover a
+neighbour's card. Rows are not a fixed pitch on this grid, so the vertical
+gutter is the layout's own `gapY` rather than a pitch minus a height.
+
+### The four corners, `/studios?perPage=250` at 1440 dark, a real pointer held at each
+
+| pointer | rotateX, rotateY | drawn card | hit rect, BEFORE | drawn outside the rect (L, T, R, B) | sides outside |
+|---|---|---|---|---|---|
+| top left (25, 150) | -5.60, 5.58 | 7.03, 133.11, 288.09 x 301.16 | 11.54, 136.42, 284.11 x 297.34 | **4.51, 3.31, -0.53, 0.51** | **3** |
+| top right (275, 150) | -5.60, -5.27 | 11.87, 133.18, 288.23 x 300.87 | the same | **-0.33, 3.24, 4.45, 0.29** | **3** |
+| bottom left (25, 420) | 5.60, 5.58 | 7.03, 135.93, 288.09 x 301.16 | the same | **4.51, 0.49, -0.53, 3.33** | **3** |
+| bottom right (275, 420) | 5.59, -5.27 | 11.87, 136.14, 288.22 x 300.87 | the same | **-0.33, 0.28, 4.44, 3.25** | **3** |
+
+After, the same corners:
+
+| pointer | drawn card | hit rect, AFTER | drawn outside the rect (L, T, R, B) | sides outside |
+|---|---|---|---|---|
+| top left | 7.03, 133.11, 288.09 x 301.16 | **7.03, 133.13, 288.08 x 301.14** | 0.00, 0.02, 0.01, 0.00 | **0** |
+| top right | 11.87, 133.18, 288.23 x 300.87 | **11.86, 133.19, 288.22 x 300.86** | -0.01, 0.01, 0.02, 0.00 | **0** |
+| bottom left | 7.03, 135.93, 288.09 x 301.16 | **7.03, 135.94, 288.08 x 301.14** | 0.00, 0.01, 0.01, 0.01 | **0** |
+| bottom right | 11.86, 136.14, 288.23 x 300.86 | **11.86, 136.16, 288.22 x 300.86** | 0.00, 0.02, 0.01, -0.02 | **0** |
+
+Zero sides outside at any corner, and the rect tracks the drawn card to
+0.02px. The clamp never binds on this grid: the gutter is 10px on both axes
+at 1440 and the drawn card reaches at most 3.3px past its own edge, where the
+performer grid's tighter row gutter left 3.2 to 3.3px on the vertical axis.
+
+### The review's own pair
+
+| pointer | | before | after | the DOM |
+|---|---|---|---|---|
+| (25, 150) | which card is hovered | 0 | **0** | 0 |
+| | drawn card's left edge | 7.18 | 7.19 | 7.02 |
+| | hit rect's left edge | 11.54 | **7.17** | (the card IS the target) |
+| (9, 150) | which card is hovered | **none** | **0** | **0** |
+| | tilt active | **false** | **true** | (250 glare nodes) |
+
+At (9, 150) the pointer is on the drawn card and outside its old rect. Before,
+the canvas ended the hover and dropped the tilt while the DOM card beside it
+stayed hovered; now it keeps it, as the DOM does.
+
+### The hand-over, a real pointer walked across the gutter at 3px steps
+
+`/studios?perPage=250` at 1440, y = 280, card 0 spanning x 17 to 290.19 and
+card 1 starting at 300.19.
+
+| x | canvas BEFORE: hovered | canvas AFTER: hovered | DOM: hovered |
+|---|---|---|---|
+| 282 | 0 | **0** | 0 |
+| 285 | 0 | **0** | 0 |
+| 288 | 0 | **0** | 0 |
+| 291 | 0 | **0** | 0 |
+| 294 | 0 | **0** | 0 |
+| **297** | **none** | **0** | **0** |
+| 300 | 1 | **1** | 1 |
+| 303 | 1 | **1** | 1 |
+| 306 | 1 | **1** | 1 |
+
+Before, at x 297 the pointer sat on card 0's visible pixels (its drawn right
+edge was 297.62) and nothing at all was hovered. After, the walk is
+monotonic - 0 then 1, with no step that belongs to neither - and matches the
+DOM's step for step.
+
+**Neither card's grace ever covers a pixel of the other's card**, which is
+what the clamp is for:
+
+| | canvas AFTER | the neighbour's card |
+|---|---|---|
+| card 0's grown rect, furthest right | **297.63** | card 1's card begins at 300.19 |
+| card 1's grown rect, furthest left | **292.77** | card 0's card ends at 290.19 |
+
+And the rect tracks the drawn card through the whole walk: c0 hit 14.41 to
+297.52 against drawn 14.42 to 297.54 at x 282, 14.77 to 297.63 against 14.78
+to 297.65 at x 297, and card 1's 292.77 to 575.67 against 292.77 to 575.69 at
+x 300.
+
+### The conditions where there is no lean, so no grace
+
+| condition | tilt active | hit rect | transform |
+|---|---|---|---|
+| lite | **false** | 17, 142.14, 273.19 x 285.91, its rest box | none, which `15_lite.css` is |
+| reduced motion | **false** | 11.54, 136.42, 284.11 x 297.34 | `scale(1.04)`, and the drawn card scales without tilting, so the two agree |
+| 390 | true | 16.22, 97.66, 179.05 x 297.81 against drawn 16.23, 97.65, 179.06 x 297.83 | none, 0 sides outside |
+| 1440 light | true | 7.03, 133.13, 288.08 x 301.14 against drawn 7.03, 133.11, 288.09 x 301.16 | none, 0 sides outside |
+
+**Only the card's rect grows.** The checkbox, the count chips, the favourite,
+the image card's lightbox target and the gallery card's scrubber strip are
+painted over it and keep their own boxes, so no drawn thing moves inside its
+own target.
+
+The ledger row the review wrote for this (`4.51px of lean outside the hit
+rect`) can be closed rather than carried.
