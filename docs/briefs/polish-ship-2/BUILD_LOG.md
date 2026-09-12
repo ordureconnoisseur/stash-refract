@@ -255,7 +255,29 @@ both and agree.)
   tokened, so the ladder reaches it, and that is a reading of the sheet rather
   than a measurement.
 - **A real touch device and a headed browser.** Headless Chrome at DPR 1
-  throughout, 62 runs (58 of them kept as files under this lane's scratch).
+  throughout, 66 runs (62 of them kept as files under this lane's scratch).
+
+## The deploy changed mid-lane, and what was re-measured because of it
+
+At 13:58 the overseer deployed `entity-pages` at `e2e9c0a`, which replaced the
+deploy directory's `01_tokens.css` with this branch's base and brought eleven
+bundle dist files forward. The swap proxy reads the deployed bytes on every
+request and fails the request with a 500 when they are not found exactly once,
+so a stale override cannot be served silently, and every run here either matched
+or did not happen. Three things were still re-measured rather than argued about,
+because the change landed between the census runs:
+
+- The whole computed-style census again, four runs, entirely after the redeploy
+  and on the final bytes: base against base 0 of 696 in all three scopes, after
+  against after 0, and both base-against-after pairs the same thirteen.
+  Section 4's numbers are those runs.
+- `/scenes` and `/performers/257` under the feature on the base build again:
+  **57** + 1 pseudo and **64** + 1 pseudo, identical to the pre-deploy reading.
+- The three bundle stylesheets the proxy does NOT override and the deploy moved
+  (`grid-entities`, `pages-group`, `pages-studio`). None of them contains a blur
+  declaration at all in the deployed copy: two `backdrop-filter: none
+  !important`, two `none`, and three comments. So nothing a newer bundle did
+  could have removed a blur this change is being credited with.
 
 ## Server state
 
