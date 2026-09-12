@@ -89,6 +89,33 @@
     display: contents !important;
 }
 
+/* The lightbox opener is a Bootstrap `.btn.btn-link` Stash renders, and
+   the theme's button recipe is `!important` throughout, so every one of
+   these declarations loses from the bundle's own sheet. The button is not
+   a button to look at: it is the picture's box, transparent, carrying
+   nothing but a focus ring and an accessible name. */
+#performer-page .refract-pr-lightbox .btn {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: inherit !important;
+    background: none !important;
+    box-shadow: none !important;
+    text-decoration: none !important;
+    color: inherit !important;
+}
+
+#performer-page .refract-pr-lightbox .btn:focus-visible {
+    outline: none !important;
+    box-shadow: inset 0 0 0 2px var(--accent-bright),
+        inset 0 0 0 4px rgba(0, 0, 0, 0.6) !important;
+}
+
 /* ── Light ─────────────────────────────────────────────────────── */
 
 /* The half-black base is the right argument with the wrong sign in light

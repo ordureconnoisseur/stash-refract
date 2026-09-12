@@ -1,6 +1,22 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { observeDeferred } from "../deferredResize";
 import { stashComponent } from "../plugin-api";
+import {
+    preloadPhoto,
+    prefersReducedMotion,
+    useBackPhoto,
+    useMounted,
+} from "./backPhoto";
+import { portraitPath } from "./format";
+import { PhotoFlipIcon } from "./icons";
 import type { PerformerData } from "./types";
 
 /*
@@ -10,21 +26,48 @@ import type { PerformerData } from "./types";
    PerformerCard from the component registry. Everything the theme and
    the customiser do to a performer card then applies here unchanged and
    by construction: the tier frame, the playing-card layout, the neon
-   stat strip, every refract-pc-hide-* body class, the tilt, the flip,
-   and any third-party patch on PerformerCard or its five sub-points.
-   There is no second implementation to keep in step, which is the whole
-   argument for owning the page rather than patching it.
-
-   The one thing this costs, recorded rather than hidden: PerformerCard
-   wraps itself in a GridCard whose surface links to /performers/:id, so
-   on the performer page the card is a self-link, and clicking the
-   portrait no longer opens Stash's lightbox. The band offers the picture
-   another way instead.
+   stat strip, every refract-pc-hide-* body class, the tilt, the card's
+   own flip to its dossier, and any third-party patch on PerformerCard or
+   its five sub-points. There is no second implementation to keep in
+   step, which is the whole argument for owning the page rather than
+   patching it.
 
    cardWidth is measured from the slot rather than assumed, because the
    slot is a grid track that changes at every breakpoint and GridCard
    takes a number, not a length.
+
+   TWO THINGS THE CARD DOES NOT BRING WITH IT, and both are built here.
+
+   1. The photo flip. The 1.24 page turns the portrait over onto a SECOND
+      PICTURE, and the card's own flip turns onto its dossier, which is a
+      different thing that stays as it is. So the page carries both: an
+      always-visible tab at the picture's right edge for the photo, and
+      the card's hover tab for the dossier, 44px below it. See the turn
+      below and the rail note in pages.css.
+
+   2. The lightbox. PerformerCard wraps itself in a GridCard whose whole
+      surface links to /performers/:id, so the portrait's click is the
+      card's self-link and Stash's lightbox never opens. The picture is
+      the one thing on this page you click to see larger, so the click is
+      taken back: Stash's own LightboxLink is rendered over the card,
+      pointer-transparent, and a capture-phase handler on the slot turns
+      a pointer click on the picture into a click on that button. Stash's
+      component owns the lightbox; this owns nothing but which element
+      the click reaches (P4, and the same forwarding the 1.24 page's
+      stage does from its front copy).
 */
+
+/* The two phases of the turn, and the hidden frame between them. Copied
+   from refract.js's card flip so the page and the grid turn alike: spin
+   to the edge (-90deg, where the picture foreshortens to an invisible
+   line), swap the picture at that hidden midpoint, teleport across to
+   the mirror edge with transitions off, then finish the turn to face-on.
+   Both faces come to rest at rotateY(0), so nothing is ever mirrored. */
+const PHASE_OUT_MS = 235;
+const PHASE_IN_MS = 250;
+
+type Phase = "" | "out" | "mid" | "in";
+
 export const PageCard: React.FC<{ performer: PerformerData }> = ({ performer }) => {
     const slotRef = useRef<HTMLDivElement | null>(null);
     const [width, setWidth] = useState<number | undefined>(undefined);
@@ -43,10 +86,262 @@ export const PageCard: React.FC<{ performer: PerformerData }> = ({ performer }) 
     const Card = stashComponent<{ performer: PerformerData; cardWidth?: number }>(
         "PerformerCard"
     );
+    const LightboxLink = stashComponent<{
+        images?: Array<{ paths: { thumbnail?: string | null; image?: string | null } }>;
+        children?: React.ReactNode;
+    }>("LightboxLink");
+
+    /* A performer Stash is answering with its shared silhouette has no
+       picture, so there is nothing to enlarge and nothing to turn over.
+       The 1.24 page draws neither control there either: Stash renders no
+       header image at all, so its stage is never built. */
+    const portrait = portraitPath(performer.image_path);
+
+    const [face, setFace] = useState<"front" | "back">("front");
+    const [phase, setPhase] = useState<Phase>("");
+    /* The query is armed by going near the tab, not by mounting. */
+    const [armed, setArmed] = useState(false);
+    /* A click that arrived before the answer did. */
+    const [queued, setQueued] = useState(false);
+    const mounted = useMounted();
+    const back = useBackPhoto(performer, armed);
+
+    /* The picture the card paints. PerformerCard reads `image_path` in
+       exactly one place (PerformerCard.Image on v0.31.1), so handing it
+       a performer whose image_path is the back photo turns the picture
+       over inside the card's own frame, at the card's own crop, with
+       every other thing on the card untouched. Memoised on the URL: a
+       fresh object every render would re-render the card for nothing. */
+    const shown = useMemo(
+        () =>
+            face === "back" && back.url && back.url !== performer.image_path
+                ? { ...performer, image_path: back.url }
+                : performer,
+        [performer, face, back.url]
+    );
+
+    /* Where the two extra controls live: INSIDE Stash's card element.
+
+       The card is scaled at rest and tilted on hover (the theme's card
+       physics), so anything positioned in the slot beside it drifts out
+       of register with the picture the moment the pointer arrives:
+       measured, the card paints 348.9 x 522.3 in a 340 x 509 slot at
+       rest and 362.5 x 542.7 under the pointer. A child of the card
+       scales and tilts with it for free, which is where the theme puts
+       its own flip tab and why.
+
+       Appending to this element is the established pattern rather than a
+       new risk: refract.js already appends the flip tab, the dossier,
+       the name banner, the tier label, the tilt glare and the heart
+       layer to it, and React reconciles only the children it rendered
+       itself. A portal keeps these two ours, so they are reconciled
+       normally and go away with the page. */
+    const [cardEl, setCardEl] = useState<HTMLElement | null>(null);
+    useLayoutEffect(() => {
+        const slot = slotRef.current;
+        const el = slot
+            ? (slot.querySelector(".performer-card") as HTMLElement | null)
+            : null;
+        setCardEl((prev) => (prev === el ? prev : el));
+    });
+
+    const start = useCallback(
+        (toBack: boolean) => {
+            /* Someone who has asked the OS for less motion gets the face,
+               not the turn. The state change still happens, instantly:
+               the flip is feedback, not decoration. */
+            if (prefersReducedMotion()) {
+                setFace(toBack ? "back" : "front");
+                return;
+            }
+            setPhase("out");
+        },
+        []
+    );
+
+    const turn = useCallback(() => {
+        if (phase) return;
+        const toBack = face === "front";
+        if (!toBack) {
+            start(false);
+            return;
+        }
+        /* Going to the back for the first time: arm the query if it has
+           not been armed, and wait for the picture to be in cache before
+           the turn starts. */
+        if (!back.resolved) {
+            setArmed(true);
+            setQueued(true);
+            return;
+        }
+        preloadPhoto(back.url).then(() => {
+            if (mounted.current) start(true);
+        });
+    }, [phase, face, back.resolved, back.url, start, mounted]);
+
+    /*
+       The click that outran the query.
+
+       The flag is cleared INSIDE the callback rather than before the
+       wait, and that ordering is the whole of it: clearing it first
+       re-runs this effect with `queued` false, whose cleanup cancels the
+       wait that is still in flight, so the turn never starts and the tab
+       reads as a control that ignores its first click. Measured exactly
+       that way: the first real click on a cold page did nothing and the
+       second one turned the picture.
+    */
+    useEffect(() => {
+        if (!queued || !back.resolved) return undefined;
+        let live = true;
+        preloadPhoto(back.url).then(() => {
+            if (!live || !mounted.current) return;
+            setQueued(false);
+            start(true);
+        });
+        return () => {
+            live = false;
+        };
+    }, [queued, back.resolved, back.url, start, mounted]);
+
+    /* Phase one ends by swapping the picture at the hidden edge; phase
+       two ends by taking the transform off again. */
+    useEffect(() => {
+        if (phase === "out") {
+            const t = window.setTimeout(() => {
+                setFace((f) => (f === "front" ? "back" : "front"));
+                setPhase("mid");
+            }, PHASE_OUT_MS);
+            return () => window.clearTimeout(t);
+        }
+        if (phase === "in") {
+            const t = window.setTimeout(() => setPhase(""), PHASE_IN_MS);
+            return () => window.clearTimeout(t);
+        }
+        return undefined;
+    }, [phase]);
+
+    /* The teleport. At the mirror edge the transition is off, and the
+       90deg value has to be COMMITTED before the ease-out is armed or
+       the browser interpolates from the old -90deg and the turn reads as
+       a bounce. Reading a layout property is what commits it; this is
+       refract.js's `void card.offsetWidth` in the one place React gives
+       us to put it, between the DOM write and the paint. */
+    useLayoutEffect(() => {
+        if (phase !== "mid") return;
+        const slot = slotRef.current;
+        const picture = slot
+            ? (slot.querySelector(".thumbnail-section") as HTMLElement | null)
+            : null;
+        if (picture) void picture.offsetWidth;
+        setPhase("in");
+    }, [phase]);
+
+    /* Stash's lightbox, on Stash's own terms: the same one-image list
+       Performer.tsx builds for its own LightboxLink, so the picture that
+       opens is the master image rather than a card thumbnail. */
+    const lightboxImages = useMemo(
+        () => (portrait ? [{ paths: { thumbnail: portrait, image: portrait } }] : []),
+        [portrait]
+    );
+
+    const lightboxRef = useRef<HTMLDivElement | null>(null);
+    /* LightboxLink renders Stash's own react-bootstrap Button and takes
+       no props of ours, so the one thing this has to do to the rendered
+       node it does here: the button is pointer-transparent and is not
+       the pointer's route to the lightbox, but it IS the keyboard's, so
+       it stays in the tab order and keeps its accessible name. */
+    const openLightbox = useCallback(() => {
+        const host = lightboxRef.current;
+        const btn = host ? host.querySelector("button") : null;
+        if (btn) (btn as HTMLButtonElement).click();
+    }, []);
+
+    /*
+       The picture's click, taken back from the card's self-link.
+
+       Capture phase on our own slot, which React runs from the root
+       before the event reaches the anchor, so preventDefault here stops
+       the navigation the browser would otherwise perform after
+       propagation finishes.
+
+       It takes the click only when it is unambiguously the picture: any
+       button (the favourite heart, either flip tab), any other link (the
+       chin's country, the count popovers) and the chin itself are left
+       alone, and so is the back photo, which the 1.24 page's stage also
+       leaves inert, and the dossier face, where the picture is not on
+       screen at all.
+    */
+    const onCardClickCapture = useCallback(
+        (e: React.MouseEvent) => {
+            if (!portrait || face !== "front" || phase) return;
+            const t = e.target as HTMLElement | null;
+            if (!t || typeof t.closest !== "function") return;
+            if (t.closest("button, .card-section, .card-popovers, .refract-card-back")) return;
+            const card = t.closest(".performer-card");
+            if (card && card.classList.contains("refract-show-back")) return;
+            if (!t.closest(".thumbnail-section")) return;
+            e.preventDefault();
+            e.stopPropagation();
+            openLightbox();
+        },
+        [portrait, face, phase, openLightbox]
+    );
+
+    const label = face === "back" ? "Show front photo" : "Show back photo";
+
+    const extras =
+        cardEl && portrait
+            ? createPortal(
+                  <>
+                      {LightboxLink && lightboxImages.length ? (
+                          <div className="refract-pr-lightbox" ref={lightboxRef}>
+                              <LightboxLink images={lightboxImages}>
+                                  <span className="refract-pr-lightbox-label">
+                                      View the photo at full size
+                                  </span>
+                              </LightboxLink>
+                          </div>
+                      ) : null}
+                      <button
+                          type="button"
+                          className="refract-pr-pp-flip"
+                          title={label}
+                          aria-label={label}
+                          onPointerEnter={() => setArmed(true)}
+                          onFocus={() => setArmed(true)}
+                          onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              turn();
+                          }}
+                      >
+                          <PhotoFlipIcon />
+                      </button>
+                  </>,
+                  cardEl
+              )
+            : null;
+
+    const phaseClass = phase ? " is-turn-" + phase : "";
 
     return (
-        <div className="refract-pr-card" ref={slotRef}>
-            {Card ? <Card performer={performer} cardWidth={width} /> : null}
+        <div
+            className={
+                "refract-pr-card" +
+                phaseClass +
+                (face === "back" ? " is-back" : "") +
+                /* The rail only has two tabs when there is a picture to
+                   turn. On a performer with none (775 here) the photo tab
+                   is not drawn, and without this the card's own dossier
+                   tab would still be standing 44px down the edge making
+                   room for a control that is not there. */
+                (portrait ? " has-photo-flip" : "")
+            }
+            ref={slotRef}
+            onClickCapture={onCardClickCapture}
+        >
+            {Card ? <Card performer={shown} cardWidth={width} /> : null}
+            {extras}
         </div>
     );
 };

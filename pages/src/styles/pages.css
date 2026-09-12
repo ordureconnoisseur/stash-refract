@@ -170,6 +170,165 @@
     margin: 0;
 }
 
+/* ── The picture's other side ──────────────────────────────────── */
+
+/*
+   The rail: two tabs on the picture's right edge, because the page's
+   picture has two other sides and they are different things.
+
+   The photo tab is the top one and it is the 1.24 page's tab, at the
+   1.24 page's place: flush with the picture's right edge, centred on its
+   mid-height, 27 x 40, the same plate and the same 0.85 at rest. It is
+   always visible because it is the only route to the second picture and
+   this is one card on a page rather than a dense grid.
+
+   The card's own tab, which turns the card onto its dossier, moves 44px
+   down so the two 44px targets do not overlap. That is the only thing
+   this page changes about it: it still appears on hover, still looks the
+   same and still flips the same face. Before this the two controls were
+   one on top of the other and reaching the lower one was luck.
+
+   Both live INSIDE Stash's card element, not in the slot beside it,
+   because the card is scaled at rest and tilted under the pointer and a
+   tab in the slot drifts out of register with the picture it belongs to
+   (measured: the card paints 348.9 x 522.3 in a 340 x 509 slot at rest
+   and 362.5 x 542.7 under the pointer).
+*/
+#performer-page .refract-pr-card.has-photo-flip .performer-card .refract-card-flip-btn {
+    top: calc(50% + 44px);
+}
+
+.refract-pr-pp-flip {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    z-index: 9;
+    width: 27px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 11px 0 0 11px;
+    background: rgba(10, 10, 12, 0.62);
+    border: 1px solid var(--glass-border);
+    border-right: none;
+    -webkit-backdrop-filter: var(--glass-blur-sm);
+    backdrop-filter: var(--glass-blur-sm);
+    color: var(--text);
+    cursor: pointer;
+    opacity: 0.85;
+    transform: translateY(-50%);
+    transition: opacity var(--dur-move) ease, background var(--dur-move) ease,
+        color var(--dur-move) ease, border-color var(--dur-move) ease;
+}
+
+.refract-pr-pp-flip:hover {
+    opacity: 1;
+    background: rgba(var(--accent-rgb), 0.9);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+.refract-pr-pp-flip:focus-visible {
+    outline: none;
+    opacity: 1;
+    border-color: var(--accent-glow);
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.45);
+}
+
+.refract-pr-pp-flip svg {
+    width: 15px;
+    height: 15px;
+}
+
+/* The drawn tab is 27 x 40 and stays 27 x 40; the TARGET is a separate
+   thing and reaches the 44px floor, hanging off the tab's own right edge
+   and reaching inward, exactly as the theme's tab does. */
+.refract-pr-pp-flip::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    transform: translateY(-50%);
+}
+
+/* The customiser's "Flip tab" switch takes the whole back off a card.
+   The page's photo tab answers to it too, because the 1.24 page's tab
+   does: 08_misc_mid.css hides `.refract-ph-card .refract-card-flip-btn`
+   under the same class. The class is doubled to match the specificity
+   the originals use. */
+body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
+    display: none;
+}
+
+/*
+   The turn. refract.js's two-phase card flip, applied to the picture
+   rather than to the whole card: the name banner, the tier label and the
+   chin stay put, which is what the 1.24 page's stage does. The picture
+   spins to its edge, the photo is swapped at the hidden midpoint, the
+   frame teleports to the mirror edge with transitions off and finishes
+   the turn, so both faces rest at rotateY(0) and neither is mirrored.
+*/
+.refract-pr-card.is-turn-out .thumbnail-section {
+    transition: transform 0.24s ease-in;
+    transform: perspective(1200px) rotateY(-90deg);
+}
+
+.refract-pr-card.is-turn-mid .thumbnail-section {
+    transition: none;
+    transform: perspective(1200px) rotateY(90deg);
+}
+
+.refract-pr-card.is-turn-in .thumbnail-section {
+    transition: transform 0.24s ease-out;
+    transform: perspective(1200px) rotateY(0deg);
+}
+
+/*
+   The picture's route to Stash's lightbox.
+
+   Stash's own LightboxLink, rendered over the card and pointer-
+   transparent: the pointer's click is taken in the slot's capture
+   handler and forwarded to this button, so the heart, both tabs, the
+   chin's links and the card's own anchor all keep their clicks. What the
+   button is for is the KEYBOARD, which is why it is a real control with
+   a real name rather than a hidden proxy: Tab reaches it, Enter opens
+   the picture, and the card's anchor to the performer's own page keeps
+   its own place in the tab order beside it.
+
+   The ring is inset rather than an outline because the card clips to its
+   own radius and an outline on a child filling it would be cut off.
+*/
+.refract-pr-lightbox {
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    pointer-events: none;
+}
+
+/* The button itself is Bootstrap's and the theme's button recipe is
+   `!important` throughout, so everything this page has to say about it
+   is in cascade.css, including the ring. The ring sits on a PHOTOGRAPH,
+   which is the one ground the house ring cannot be trusted on: 6.6's
+   pair is a border-colour change plus a 2px shadow at 0.15, and this
+   control has neither a border nor a ground of its own, so it is two
+   tones, the accent over a dark hairline. */
+
+/* The name the button announces, and nothing the page draws. */
+.refract-pr-lightbox-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
 /* ── The head ──────────────────────────────────────────────────── */
 
 /* Sections down the page, and a top line that holds three things side
@@ -657,6 +816,31 @@
     margin: 0;
     padding: 0;
     list-style: none;
+}
+
+/* Each entry is the box's pill and the id it stands for, on one line
+   while there is room and on two when there is not. */
+.refract-pr-sid-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-xs);
+    min-width: 0;
+}
+
+/* The identifier itself, selectable. `--fs-sm` at 500 is the rung the
+   band's chips already sit on, so printing the value adds no size and
+   weight pair to the census; tabular figures because it is a machine
+   string, and `break-all` because a 36-character identifier with no
+   spaces in it will otherwise push a 390px band sideways. */
+.refract-pr-sid-value {
+    min-width: 0;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    word-break: break-all;
 }
 
 /* The house chip, same as the alias run: --fs-sm at 500, a hairline rim
