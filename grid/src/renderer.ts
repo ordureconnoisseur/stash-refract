@@ -1490,8 +1490,19 @@ export class CardHandle {
          `transform`, and an inline transform overrides the hover rule the
          tilt is expressed through. Without this the tilt still holds the
          container while the card is turning, `applyTransform` hands it a
-         base and returns, and the foreshortening never reaches the card. */
-      this.r.tilt?.release(this.container)
+         base and returns, and the foreshortening never reaches the card.
+
+         `forget`, NOT `release`, AND THE DIFFERENCE IS THE WHOLE TURN.
+         `release` starts the tilt's 400ms reset and keeps the card until it
+         has run, so `holds()` stays true and `applyTransform` goes on
+         handing the tilt a base for longer than the turn itself lasts.
+         Measured with `release` at 140, 190 and 240 ms after a real click,
+         the card's drawn width was 0.967, 0.967 and 0.967 of its resting
+         width: not a turn, a swap. With `forget` the same three delays read
+         0.707, 0.336 and 0.281. `forget` drops the claim on
+         the spot, which is what an inline transform does on the DOM, and
+         the pointer gets it back at the end of the turn. */
+      this.r.tilt?.forget(this.container)
     }
     const t = tSec - this.flipStart
     if (t < FLIP_PHASE) {
