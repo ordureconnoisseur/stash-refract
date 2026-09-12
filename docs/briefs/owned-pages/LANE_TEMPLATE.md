@@ -146,7 +146,11 @@ compose from those two doors and write down which you used.
   and sweeps dead ones on start (4,788 leftovers once filled the system
   drive); if you stop a lane's background probe task, the Chrome it
   launched survives and the next run hangs on your port, so kill it by
-  its `--remote-debugging-port=<yours>` command line. End every prescript
+  its `--remote-debugging-port=<yours>` command line; and a hung probe of
+  YOUR OWN makes the next run attach to its browser, so two action scripts
+  interleave in one document while the stamp, mode and route all agree
+  (one plausible run carried a foreign tab click): before each run, check
+  nothing of yours is still listening on your port. End every prescript
   with `;`,
   because two prescripts are concatenated and `})()` followed by `(` is a
   call. The write guard records swallowed bodies in `window.__swallowedOps`.
