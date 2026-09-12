@@ -13,6 +13,7 @@ under `grid/`, `pages/`, `css/` or `refract.js` was touched.
 |---|---|---|
 | N1, the phone performer card | `8164b1c` | the canvas drew 280 where Stash narrows the carousel's performer card to 16rem at 576px and under |
 | N3, the empty row of an undrawn kind | `8baf335` | the kind branch answered before the empty branch, so a row Stash never drew was called Stash's carousel |
+| N1, follow-up: the relayout leaves the observer's callback | `518f4a2` | a resize across the breakpoint raised one benign `ResizeObserver` notice per step, which the base build never did |
 
 ## Environment
 
@@ -291,9 +292,12 @@ run the card size had never had: everything above is a cold load at one width.
 
 | run | sizes walked | performer `cardW` at the end |
 |---|---|---|
-| `rz-up` | 390, then 1600 | **280** |
-| `rz-down` | 1600, then 390 | **224** |
-| `rz-loop` | 390, 1600, 390, 1600 | **280** |
+| up | 390, then 1600 | **280** |
+| down | 1600, then 390 | **224** |
+| loop | 390, 1600, 390, 1600 | **280** |
+
+Six runs, three before the `requestAnimationFrame` below and three after, all
+six the same card size at the end.
 
 The row rebakes because `cardW` changed, which before this fix only happened in
 a window narrower than one card. It costs nothing on the frame and it is the
@@ -329,32 +333,39 @@ front-back recorded: the third row is a saved filter whose order is not stable
 between loads, so its content is not the same three cards twice. Every
 structural invariant is identical.
 
+A fourth cold load, taken after the `requestAnimationFrame` change below, reads
+the same: 3 rows, 3 canvases on 0, 1, 2, row heights 282.80 / 509.80 / 509.80,
+24 hit anchors, 16 flips, 16 favourites, 3 log lines in order, the same card
+signature, 0 PixiJS warnings, 0 errors, 0 overflow, 741 nodes.
+
 ### Determinism, the eleven-row page
 
 1440 by 1520, `pre-rows11studio.js`, three cold loads:
 
-| | run 1 | run 2 | run 3 |
-|---|---|---|---|
-| rows | 11 | 11 | 11 |
-| canvases | 8 | 8 | 8 |
-| canvas rows | 0, 1, 2, 4, 5, 6, 7, 8 | the same | the same |
-| rows handed back | 3, 9, 10 | 3, 9, 10 | 3, 9, 10 |
-| row heights | 282.80, 509.80, 509.80, 376.69, 282.80, 509.80, 509.80, 282.80, 282.80, 509.80, 500 | the same | the same |
-| log lines, indices, order | 11, 0-10, in order | the same | the same |
-| duplicates / mismatches / empty rows | none / none / none | none / none / none | none / none / none |
-| budget, drawable rows | 8, 10 of 11 | 8, 10 of 11 | 8, 10 of 11 |
-| PixiJS warnings / contexts refused | 0 / 0 | 0 / 0 | 0 / 0 |
-| document nodes | 13,960 | 13,958 | 13,937 |
+| | run 1 | run 2 | run 3 | run 4 |
+|---|---|---|---|---|
+| rows | 11 | 11 | 11 | 11 |
+| canvases | 8 | 8 | 8 | 8 |
+| canvas rows | 0, 1, 2, 4, 5, 6, 7, 8 | the same | the same | the same |
+| rows handed back | 3, 9, 10 | 3, 9, 10 | 3, 9, 10 | 3, 9, 10 |
+| row heights | 282.80, 509.80, 509.80, 376.69, 282.80, 509.80, 509.80, 282.80, 282.80, 509.80, 500 | the same | the same | the same |
+| log lines, indices, order | 11, 0-10, in order | the same | the same | the same |
+| duplicates / mismatches / empty rows | none / none / none | none / none / none | none / none / none | none / none / none |
+| budget, drawable rows | 8, 10 of 11 | 8, 10 of 11 | 8, 10 of 11 | 8, 10 of 11 |
+| PixiJS warnings / uncaught errors / contexts refused | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| document nodes | 13,960 | 13,958 | 13,958 | 13,926 |
 
-**Two runs were thrown away and re-taken, and why.** A third eleven-row run read
+Run 3 is a re-take and run 4 is a fourth sample; the paragraph below says why.
+
+**One run was thrown away and re-taken, and why.** A third eleven-row run read
 24 log lines with duplicate indices, five mismatches and
 `Uncaught SyntaxError: Identifier 'StatsEnhancer' has already been declared
 @plugin/stats_enhancer/javascript` beside the same for Ascension's `TIER_GATES`.
 That is Stash re-injecting every plugin's script into an open document, which
 another lane's `reloadPlugins` does while six ship lanes share one server: the
-page mounted twice and the log holds both mounts. The run above is the re-take
-on a quiet server, and the two mounts are worth writing down because a lane that
-meets this will read it as its own non-determinism.
+page mounted twice and the log holds both mounts. Run 3 in the table is the
+re-take, and the two mounts are worth writing down because a lane that meets
+this will read it as its own non-determinism.
 
 Some runs also record one or two `rej Invariant Violation: An error occurred!`
 rejections. That is the write guard answering stash-tv's `ConfigurePlugin` with
@@ -362,11 +373,306 @@ rejections. That is the write guard answering stash-tv's `ConfigurePlugin` with
 ledger row seen from the rejection side rather than the `console.error` side. It
 is the rig, and it appears on both builds.
 
-### The `ResizeObserver` notice a resize run records
+### The row still moves the same way, at the phone width
 
-A `PROBE_RESIZE` run records one `ResizeObserver loop completed with undelivered
-notifications` per resize step on the window's `error` handler: two on a
-two-step walk, four on a four-step walk. It is Chrome's own benign notice for an
-observer callback that dirtied layout, not an exception from the bundle: no
-`console.error` accompanies it and the row comes out at the right size. Every
-cold load in this log records zero.
+`PROBE_DRAG`, a real pointer press, move and release of 360px in 24 steps, on
+the first performer row at 390, canvas against the theme's carousel. The row was
+the one whose card size changed, so this is the gesture on the narrow card.
+
+| gesture | the canvas row | the theme's carousel |
+|---|---|---|
+| drag forward 360 | **performer 1765** | performer 1765 |
+| drag back 360 | **performer 1739** | performer 1739 |
+
+The undragged scene row above reads the same scene on both builds. The third row
+is the saved filter whose order is not stable between loads, so its resting card
+differs between two runs of either build and is not a comparison. The resting
+card's left inset is 5 on the canvas and 6 on slick, which is slick rounding its
+own translate after a drag and is what it was before this change.
+
+### The badge lands where the theme's does at 390, card by card
+
+The ruling asked for the badge as well as the box. The canvas host's
+`.card-section` IS the badge's row, so its y is where a badge lands whether
+Ascension badged that card or not. Every card with a caption on both builds at
+390, matched by performer id, one run each:
+
+| performer | canvas badge row y | theme caption y | out by | the theme card's stat strip |
+|---|---|---|---|---|
+| 1739 | 278.28 | 278.70 | **-0.42** | 36.42 |
+| 1764 | 278.28 | 278.70 | **-0.42** | 36.42 |
+| 1765 | 278.28 | 278.70 | **-0.42** | 36.42 |
+| 1766 | 278.28 | 278.70 | **-0.42** | 36.42 |
+| 191 | 278.28 | 277.58 | **+0.70** | 36.42 |
+| 267 | 284.67 | 283.27 | **+1.40** | 30.73 |
+| 1763 | 314.00 | 318.63 | -4.63 | **no strip at all** |
+
+Six of the seven are within 1.40px and four of those within half a pixel. The
+seventh is the one card on the page with nothing in its stat strip, and it is
+out by the same -4.63 at 1440, so it is not a phone number: it is finding N4,
+which section N4 below measures and does not fix.
+
+A separate run measured Ascension's own badge rather than the row it rides, and
+the two performers that run badged on both builds read **+0.70** (performer 164)
+and **+7.30** (performer 911). Different ids, because each build badges only the
+cards in its own slide window and Ascension badges the canvas's 3 against the
+theme's 39 at this width; same finding, which is N4's.
+
+### The popovers still open in the same place, at the phone width
+
+`PROBE_ACTIONS`, a real pointer off the row, onto the first scene card's
+performer avatar, off again, then onto its tag pill. 390, the canvas row against
+the theme's DOM row.
+
+| | the canvas row | the theme's DOM row |
+|---|---|---|
+| performer portal | `--card --show` | **identical** |
+| its content | `<img src="/performer/702/image">` plus `Asteria Jade` | **identical, byte for byte** |
+| its box | 8, 239.08, 140 x 211.19 | 8, **239.06**, 140 x 211.19 |
+| tag portal | `--show` | **identical** |
+| its box | 8, 108.38, 280 x 102 | 8, **108.86**, 280 x 102 |
+| its chips | 12, from `/tags/58 Big Dick` | **identical list** |
+| uncaught errors | 0 | 0 |
+
+The performer portal is within 0.02px and the tag portal within 0.48px, on the
+same card, with the same content and the same chips. Both open off the SCENE
+row, whose card this fix did not touch; they are here because they are on the
+list of things that had to still pass at the width the fix changed.
+
+### The back still turns on the narrow card
+
+`PROBE_ACTIONS` at 390: a real pointer onto the first performer card, a shot of
+its face clipped to the card's own box, a real click on the flip control, a shot
+of the back, a second click, a shot of the face again.
+`shots/n1-390-back-face.png`, `shots/n1-390-back-turned.png` and
+`shots/n1-390-back-returned.png` are the three frames, all 224 by 339, and the
+card turns, draws its back inside the narrow card and comes back to the same
+face. Ten hosts on the page, 0 uncaught errors.
+
+### A `ResizeObserver` notice the resize run found, and the frame that removes it
+
+The resize runs above recorded something the cold loads never had: one
+`ResizeObserver loop completed with undelivered notifications` per resize step
+on the window's `error` handler, two on a two-step walk and four on a four-step
+walk. The same walks on the base build record **zero**, so it was this change's,
+and the cause is that this change gives the strip a second height. `relayout`
+writes `--refract-front-h` on the very element the observer is reporting on;
+below 576 that value is 373 and above it 457, so the box changes during the
+delivery and Chrome raises the notice. Above the breakpoint, where the height
+never moved, the write was a no-op and nothing was raised.
+
+It is benign, the row still comes out at the right size, and no `console.error`
+goes with it. It is also an error event this page did not use to raise, so the
+relayout moved out of the observer's callback into one `requestAnimationFrame`,
+coalesced so a burst of notifications costs one relayout, and cancelled on
+unmount.
+
+| | base build | this lane, before the frame | this lane, after the frame |
+|---|---|---|---|
+| 390 then 1600, error events | 0 | **2** | **0** |
+| 1600 then 390, error events | 0 | **2** | **0** |
+| 390, 1600, 390, 1600, error events | not run | **4** | **0** |
+| performer `cardW` at the end of each | 280 then 280 | 280, 224, 280 | 280, 224, 280 |
+| console errors, any of them | 0 | 0 | 0 |
+
+---
+
+## N4: Ascension's badge, and what the measurement says the cause is
+
+**Not shipped.** The ruling staged this behind the grid-ship lane exporting
+`badgeRow` and `captionRowH` from `grid/src/grid.ts` and the overseer saying so.
+At the time of writing `entity-pages` is at 385be52 and `grid/src/grid.ts` there
+still exports neither, and no message has come. Nothing here changed a line of
+code; what follows is the measurement taken while waiting, because it does not
+agree with the review's proposed cause and the next lane should not start from
+the wrong end.
+
+### What the review found
+
+Ten badged cards matched by performer id across four runs: seven agreed on the
+badge's y at 354.20 and three did not, by 5.72 or 6.60px. The theme showed two
+positions, 354.20 and 348.48; the canvas showed 354.20 and 360.80. The proposed
+cause was the copied `badgeRow` and `captionRowH` in `pages-front/src/card-hosts.ts`
+drifting from `grid/src/grid.ts`.
+
+### The two copies are identical, and the divergence is not in them
+
+`captionRowH` and `badgeRowFor` in `card-hosts.ts` are line-for-line the same
+computation as `captionRowH` and `badgeRow` in `grid/src/grid.ts`, comments
+aside. Exporting them is still right, for the reason front-adopt and front-back
+both gave, but it will not move a pixel: the two copies cannot have drifted,
+because they have not diverged.
+
+### What the DOM card's own numbers say
+
+1440 by 1520, dark, reduced motion, the theme's own rows, all 105 badged cards
+(35 distinct performers, each cloned by slick):
+
+| theme badge y | cards | that card's `.stash-perf-stats` height | that card's `.card-section` height |
+|---|---|---|---|
+| 354.20 | 93 | **42.11** | 73.59 |
+| 348.48 | 12 (4 distinct) | **47.83** | 79.31 |
+
+47.83 minus 42.11 is **5.72**, which is the divergence exactly. The chin is a
+bottom-anchored flex column, so a taller stat strip pushes the caption's line,
+and the badge on it, up by the strip's own extra height. Neither `badgeRow` nor
+`captionRowH` is a function of the strip's height on the DOM side at all: the
+DOM badge simply rides `.stash-perf-country`, wherever the chin puts it.
+
+The strip's height is the theme's own per-card pill scale
+(`--pc-badge-scale`, `16_playing_card.css`): a card whose pills fit at full size
+keeps 47.83 and a card whose pills have to step down lands on 42.11.
+
+### And the canvas's
+
+The canvas's caption line is `plate.ts`'s, and it is the same function of the
+same thing:
+
+    stripTop = drawPills(...)          // = h - STRIP_BOTTOM - PILL_H * scale - 5.89
+    baseline = stripTop - COUNTRY_BOTTOM_GAP + rem(COUNTRY_SIZE)
+    country hit y = baseline - rem(COUNTRY_SIZE) = stripTop - COUNTRY_BOTTOM_GAP
+
+so the canvas's caption line moves with `scale` exactly as the DOM's moves with
+`--pc-badge-scale`. `badgeRowFor` takes that hit's `y` unchanged, which means
+the shim is a faithful report of where the canvas drew its own caption. **The
+two builds disagree about the pill scale on some cards, and the badge is where
+that shows.** That is `drawPills` in `grid/src/plate.ts` against
+`16_playing_card.css`, and neither is this bundle's.
+
+### Measured, per performer id, on the cards both builds badge
+
+Every badged card on both builds, matched by id, one run each:
+
+| width | shared badged ids | badge y, canvas against theme |
+|---|---|---|
+| 1440 | 168, 504, 55 | **0.00, 0.00, 0.00**; x within 0.02, width identical |
+| 390 | 164, 911 | **+0.70**, **+7.30** |
+
+At 1440 every shared card agrees to the hundredth, which is what "seven of ten
+agree" looks like when the three that do not are not in the canvas's slide
+window. At 390 the two builds still split into two positions each, and they are
+not the same two: the theme's are 277.58 (34 cards) and 283.27 (5), and the
+canvas's are 278.28 and 284.88. The 0.70 between the two majorities is a
+constant at the 224px card and is zero at the 280px one, so it is the two pill
+scales parting company at the narrow card rather than anything the phone fix
+introduced: before the fix the canvas card at 390 was 280 wide and there was no
+comparison to make.
+
+### Every card's caption line, not just the badged ones
+
+The canvas host's chin IS the badge row, so its `.card-section` y is where a
+badge would land on every card whether Ascension badged it or not. 1440, one
+run, all sixteen hosts on the page:
+
+| canvas caption line | cards |
+|---|---|
+| 347.81 | 1 (performer 704) |
+| **354.20** | **13** |
+| 360.80 | 1 (performer 911) |
+| 396.31 | 1 (performer 1763) |
+
+Four positions, not two, and they line up with the theme's own two in the way
+the mechanism predicts rather than the way a drifted constant would:
+
+- **704 is in the theme's raised group too** (348.48 against the canvas's
+  347.81, **0.67px**), so on that card the two builds agree that the caption
+  rides higher and disagree only about the last two thirds of a pixel.
+- **911 is in the theme's 354.20 group** and the canvas puts it at 360.80,
+  which is the +6.60.
+- **1763 at 396.31** is 42px below the rest, which is the branch that runs when
+  no pill in the strip has a value: `stripTop` stays `h - STRIP_BOTTOM` because
+  `drawPills` is never called, so the caption sits where the strip would have
+  been. A card with nothing in its strip is the one case the review could not
+  find on screen, and it is on screen here.
+
+A drifted copy of `badgeRow` would move every card by the same amount. These
+move by four different amounts, in both directions, and agree with the theme on
+the majority. That is two strip heights disagreeing, not two copies of one
+function.
+
+### And the two builds' caption lines, matched by performer id
+
+The same expression on both builds, 1440, one run each, every card on the page
+with a caption. Ten performers appear on both:
+
+| performer | canvas caption y | theme caption y | out by | the theme card's stat strip |
+|---|---|---|---|---|
+| 165 | 354.20 | 354.20 | **0.00** | 42.11 |
+| 267 | 354.20 | 354.20 | **0.00** | 42.11 |
+| 1739 | 354.20 | 355.33 | -1.13 | 42.11 |
+| 1759 | 354.20 | 355.33 | -1.13 | 42.11 |
+| 1760 | 354.20 | 355.33 | -1.13 | 42.11 |
+| 1764 | 354.20 | 355.33 | -1.13 | 42.11 |
+| 1766 | 354.20 | 355.33 | -1.13 | 42.11 |
+| 1762 | 354.20 | 349.61 | **+4.59** | **47.83** |
+| 1765 | 354.20 | 349.61 | **+4.59** | **47.83** |
+| 1763 | 396.31 | 400.94 | **-4.63** | **no strip at all** |
+
+Read down the last two columns together. Every card whose theme strip is 42.11
+is within 1.13px. Both cards whose theme strip is 47.83 are out by the same
++4.59. The card with no strip is out by -4.63 in the other direction. The error
+is a function of the strip, card by card, which is the claim; it is not a
+constant, which is what a drifted copy would give.
+
+The residual 1.13px on five of the seven 42.11 cards is a second and smaller
+disagreement of the same kind, inside the caption's own line rather than the
+strip below it, and it is the one the copied `captionRowH` could plausibly be
+part of: the canvas asks the browser to resolve `--fs-sm` (11.2) while the
+theme's caption is set in `--fs-xs` (10.08) with `line-height: 1`. That is
+worth a look when the export lands. It is not the 5.7 to 6.6 the review saw.
+
+### What the next lane needs
+
+1. The export, which is right and is still owed.
+2. A ruling on the real cause, which is one pill-strip height computed in
+   `grid/src/plate.ts` (`drawPills`, `BADGE_STEPS`, `PILL_H`, `STRIP_BOTTOM`)
+   and another computed by `refract.js` and `css/16_playing_card.css`
+   (`--pc-badge-scale`). Both are outside `pages-front/` and outside this
+   lane's bundle. Closing the badge to 0.1px means making those two agree, or
+   giving the canvas host a strip height it did not compute itself.
+3. The smaller 1.13px, which IS inside the copied code and can be looked at
+   with the export: `captionRowH` resolves `--fs-sm` (11.2) where the theme's
+   caption is `--fs-xs` (10.08) at `line-height: 1`. Whether that is the 1.13
+   needs measuring rather than asserting, which is why it is a question here
+   and not a fix.
+
+**What this lane did NOT do, deliberately.** It did not edit `grid/src/`, it
+did not consume an export that does not exist, and it did not change
+`badgeRowFor` on a hypothesis. A fix to a number whose cause is in another
+lane's file, measured wrong, would have to be un-picked by whoever measures it
+right.
+
+---
+
+## Notes for the template, and for the next lane here
+
+1. **`row.ts`'s phone comment named the wrong stylesheet.** It said the card's
+   `width: 100%` below 576px was "Refract's own rule". There is no Refract rule
+   for it; it is Stash's `FrontPage/styles.scss`, and the two cards narrow
+   differently there for a specificity reason the comment now carries. A
+   measurement that starts from a comment starts in the wrong file.
+2. **Reduced motion is not optional when measuring a theme card's box.** The
+   theme animates its Legendary and Perfect tier cards, so a width sweep at
+   default motion reports four card sizes where there are two, and the extra
+   ones look exactly like a second breakpoint.
+3. **A `ResizeObserver` callback that writes a custom property back onto the
+   observed element raises a window error on Chrome** as soon as that property
+   genuinely changes the box. It cost nothing for as long as the value never
+   moved. One `requestAnimationFrame` is the whole remedy; the lane template's
+   measure list should count error EVENTS as well as `console.error`, because
+   this one raised no console error at all.
+4. **Two of this lane's own background runs raced for port 9255 and each other's
+   retries.** The template's warning is about other lanes; a lane that queues
+   its own suites behind an `until` loop can collide with itself just as well.
+   One queue per port.
+5. **A concurrent `reloadPlugins` from another lane re-injects every plugin's
+   script into an open document**, which mounts the page a second time and puts
+   two full row logs in one console. It reads exactly like non-determinism. The
+   tell is `Uncaught SyntaxError: Identifier '<something>' has already been
+   declared @plugin/<name>/javascript`.
+6. **`__refractFront` is an object, not a function**, while
+   `__refractFrontGates` is a function. An expression that calls the first gets
+   `null` and a probe that reports `preview: null` looks like a broken preview.
+7. `PROBE_WAIT` defaults to `.refract-ph`, which the owned front page never
+   renders, so every run in this log carries one `WARN .refract-ph never
+   appeared`. It is the default selector, not the page.
