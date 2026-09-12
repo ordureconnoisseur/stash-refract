@@ -292,10 +292,19 @@ leaves inert.
 
 **The card's link to the performer's own page is not lost for keyboard users**,
 and that is the reason the opener is a real named control rather than a hidden
-proxy. The anchor is untouched: it is still the FIRST tab stop inside the card
-and `Enter` on it still navigates. The lightbox opener is a second tab stop with
-its own accessible name, and `Enter` on it opens the picture. Measured tab stops
-inside the card, before and after:
+proxy. The anchor is untouched: it is still the FIRST tab stop inside the card.
+The lightbox opener is a second tab stop with its own accessible name, and
+`Enter` on it opens the picture. Measured tab stops inside the card, before and
+after:
+
+**Correction, round 6 N3.** This section claimed that `Enter` on the anchor
+still navigates, and on the build this lane shipped it did not: the test was
+"inside `.thumbnail-section`", and Stash's GridCard wraps the image in the
+card's own self-link, so a keyboard `Enter` on that anchor synthesised a click
+whose target was the anchor, which is a child of the section, and the handler
+took it and opened the lightbox. The `performer-ship` lane scoped the test to
+the picture itself (the image, or the section's own frame around it), so the
+anchor's `Enter` navigates. See `docs/briefs/performer-ship/BUILD_LOG.md`.
 
 | | before | after |
 |---|---|---|

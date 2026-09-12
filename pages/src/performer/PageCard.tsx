@@ -66,11 +66,62 @@ import type { PerformerData } from "./types";
 const PHASE_OUT_MS = 235;
 const PHASE_IN_MS = 250;
 
+/*
+   Stash's own card breakpoint, quoted from `ScreenUtils.isMobile`
+   (`utils/screen.ts` on v0.31.1). GridCard applies the width it was
+   handed only when this query does NOT match, and it samples the query
+   at render time: nothing in Stash re-renders a card when the viewport
+   crosses it.
+
+   That is what made a width reached by WIDENING the window different
+   from the same width loaded cold. Measured on 513 going 390 to 600: at
+   390 the query matches, so the card carried no inline width and the
+   theme's phone rule filled the 200px slot; on the way up to 600 the
+   query stopped matching, no render followed, the mobile branch's empty
+   style stayed, and Stash's card fell back to its stock 280 inside a 200
+   slot, 80px wider than the frame it sits in and 120px taller than the
+   cold load, pushing the whole head down with it.
+
+   This page owns when that card renders, so it subscribes to the query
+   the card samples and hands the width across the same boundary Stash
+   honours it on. Below the breakpoint the card sizes itself, which is
+   what Stash means by ignoring the number.
+*/
+const CARD_MOBILE_QUERY = "only screen and (max-width: 576px)";
+
+function useStashCardMobile(): boolean {
+    const read = () =>
+        typeof window.matchMedia === "function"
+            ? window.matchMedia(CARD_MOBILE_QUERY).matches
+            : false;
+    const [isMobile, setIsMobile] = useState(read);
+
+    useEffect(() => {
+        if (typeof window.matchMedia !== "function") return undefined;
+        const mql = window.matchMedia(CARD_MOBILE_QUERY);
+        const onChange = () => setIsMobile(mql.matches);
+        /* The first render read the query before the effect ran, and a
+           resize can land between the two. */
+        onChange();
+        /* Safari before 14 has only the deprecated pair, and Stash still
+           supports it. */
+        if (typeof mql.addEventListener === "function") {
+            mql.addEventListener("change", onChange);
+            return () => mql.removeEventListener("change", onChange);
+        }
+        mql.addListener(onChange);
+        return () => mql.removeListener(onChange);
+    }, []);
+
+    return isMobile;
+}
+
 type Phase = "" | "out" | "mid" | "in";
 
 export const PageCard: React.FC<{ performer: PerformerData }> = ({ performer }) => {
     const slotRef = useRef<HTMLDivElement | null>(null);
     const [width, setWidth] = useState<number | undefined>(undefined);
+    const cardMobile = useStashCardMobile();
 
     useEffect(() => {
         const el = slotRef.current;
@@ -270,6 +321,17 @@ export const PageCard: React.FC<{ performer: PerformerData }> = ({ performer }) 
        alone, and so is the back photo, which the 1.24 page's stage also
        leaves inert, and the dossier face, where the picture is not on
        screen at all.
+
+       AND ONLY THE PICTURE ITSELF. Being somewhere inside the thumbnail
+       section is not the same test: Stash's GridCard wraps the image in
+       the card's own self-link, so the chain from the image reads IMG,
+       then the anchor, then `.thumbnail-section`. A keyboard Enter on
+       that anchor synthesises a click whose target is the ANCHOR, which
+       was inside the section and so was taken too, and the card's first
+       tab stop opened the lightbox instead of navigating. The pointer
+       lands on the image, or on the section's own 1px frame around it;
+       the anchor as a target means the keyboard, and the keyboard's
+       Enter on a link belongs to the link.
     */
     const onCardClickCapture = useCallback(
         (e: React.MouseEvent) => {
@@ -279,7 +341,9 @@ export const PageCard: React.FC<{ performer: PerformerData }> = ({ performer }) 
             if (t.closest("button, .card-section, .card-popovers, .refract-card-back")) return;
             const card = t.closest(".performer-card");
             if (card && card.classList.contains("refract-show-back")) return;
-            if (!t.closest(".thumbnail-section")) return;
+            const picture = t.closest(".thumbnail-section");
+            if (!picture) return;
+            if (t !== picture && t.tagName !== "IMG") return;
             e.preventDefault();
             e.stopPropagation();
             openLightbox();
@@ -340,7 +404,9 @@ export const PageCard: React.FC<{ performer: PerformerData }> = ({ performer }) 
             ref={slotRef}
             onClickCapture={onCardClickCapture}
         >
-            {Card ? <Card performer={shown} cardWidth={width} /> : null}
+            {Card ? (
+                <Card performer={shown} cardWidth={cardMobile ? undefined : width} />
+            ) : null}
             {extras}
         </div>
     );

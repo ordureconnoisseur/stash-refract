@@ -313,13 +313,22 @@
     const listRef = useRef(null);
     useLayoutEffect(() => {
       const el = listRef.current;
-      if (!el) return void 0;
+      const row = el ? el.parentElement : null;
+      if (!el || !row) return void 0;
       const measure = () => {
-        const next = el.scrollHeight - el.clientHeight > 1;
+        const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+        let needed = 0;
+        for (let i = 0; i < el.children.length; i++) {
+          needed += el.children[i].getBoundingClientRect().width;
+          if (i) needed += gap;
+        }
+        const rcs = getComputedStyle(row);
+        const avail = row.getBoundingClientRect().width - (parseFloat(rcs.paddingLeft) || 0) - (parseFloat(rcs.paddingRight) || 0);
+        const next = needed - avail > 1;
         setClipped((prev) => prev === next ? prev : next);
       };
       measure();
-      return observeDeferred(el, measure);
+      return observeDeferred(row, measure);
     }, [aliases, open]);
     if (!aliases.length) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-alias" + (open ? " is-open" : "") }, /* @__PURE__ */ R.createElement("div", { className: "refract-pr-alias-list", ref: listRef }, aliases.map((a) => /* @__PURE__ */ R.createElement("span", { className: "refract-pr-alias-chip", key: a }, a))), (clipped || open) && /* @__PURE__ */ R.createElement(
@@ -536,9 +545,28 @@
   }
   const PHASE_OUT_MS = 235;
   const PHASE_IN_MS = 250;
+  const CARD_MOBILE_QUERY = "only screen and (max-width: 576px)";
+  function useStashCardMobile() {
+    const read = () => typeof window.matchMedia === "function" ? window.matchMedia(CARD_MOBILE_QUERY).matches : false;
+    const [isMobile, setIsMobile] = useState(read);
+    useEffect(() => {
+      if (typeof window.matchMedia !== "function") return void 0;
+      const mql = window.matchMedia(CARD_MOBILE_QUERY);
+      const onChange = () => setIsMobile(mql.matches);
+      onChange();
+      if (typeof mql.addEventListener === "function") {
+        mql.addEventListener("change", onChange);
+        return () => mql.removeEventListener("change", onChange);
+      }
+      mql.addListener(onChange);
+      return () => mql.removeListener(onChange);
+    }, []);
+    return isMobile;
+  }
   const PageCard = ({ performer }) => {
     const slotRef = useRef(null);
     const [width, setWidth] = useState(void 0);
+    const cardMobile = useStashCardMobile();
     useEffect(() => {
       const el = slotRef.current;
       if (!el) return void 0;
@@ -647,7 +675,9 @@
         if (t.closest("button, .card-section, .card-popovers, .refract-card-back")) return;
         const card = t.closest(".performer-card");
         if (card && card.classList.contains("refract-show-back")) return;
-        if (!t.closest(".thumbnail-section")) return;
+        const picture = t.closest(".thumbnail-section");
+        if (!picture) return;
+        if (t !== picture && t.tagName !== "IMG") return;
         e.preventDefault();
         e.stopPropagation();
         openLightbox();
@@ -688,7 +718,7 @@
         ref: slotRef,
         onClickCapture: onCardClickCapture
       },
-      Card ? /* @__PURE__ */ R.createElement(Card, { performer: shown, cardWidth: width }) : null,
+      Card ? /* @__PURE__ */ R.createElement(Card, { performer: shown, cardWidth: cardMobile ? void 0 : width }) : null,
       extras
     );
   };

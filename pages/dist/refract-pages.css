@@ -1010,6 +1010,56 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
     padding: 0.5rem 27px 0;
 }
 
+/*
+   Why the control is lifted, and why 90.
+
+   The note above said "rendered above Stash's own page" and nothing in
+   the rule made it so: the bar was `position: static` with `z-index:
+   auto`, which is above nothing. During a hand-over the theme re-patches
+   Stash's header, and on a performer whose header does not take
+   `refract-ph-hang` the tier ladder lifts that header to z 60 for a
+   legendary card and 70 for a perfect one (`03_cards.css`), carrying its
+   photo stage straight over this control. Measured on 257 at 1600 dark,
+   a 420-point grid across the control's whole face: 148 points reached
+   it, 250 landed on `.refract-pp-front`, 14 on `.detail-container` and 8
+   on the bar's own corner, and a real click at the centre opened the
+   header photograph's lightbox over a page that was still handed over.
+
+   So the control takes a stacking position of its own, at the foot of
+   the floating-chrome band (3.8), which the tier ladder's fixed 20 to 70
+   cannot reach. The CONTROL is lifted and not the bar around it: the bar
+   spans the page's full width, and lifting that would make a 1576px
+   strip of Stash's own header inert for the sake of a 140px button. The
+   tie with the sticky list toolbar is wanted: the toolbar comes later in
+   the document, so it still passes over this control as the page
+   scrolls.
+*/
+.refract-pr-return .refract-pr-more {
+    position: relative;
+    z-index: 90;
+}
+
+/*
+   The 44px floor, as a band rather than a box.
+
+   This is a text control, so growing its box would turn a 140 x 22
+   label into a 140 x 44 hover plate. The floor arrives the way the Stash
+   ID pill's and the tag chips' does (see the band note in
+   responsive.css): a pseudo-element carries the hit and the ink stays
+   where it is. It grows UPWARD, into the page's own gutter, because the
+   room below the control belongs to Stash's header photograph and that
+   picture is a target too. At 600 and under the control already takes
+   the floor as a box and the band lies exactly on it.
+*/
+.refract-pr-return .refract-pr-more::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 44px;
+}
+
 /* ── The tabs ──────────────────────────────────────────────────── */
 
 /* The band no longer hangs its card past its own foot, so the 9rem the
