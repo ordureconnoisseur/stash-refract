@@ -400,13 +400,27 @@ export class GridController {
   refreshConfig(): boolean {
     const next = readCardConfig()
     const sig = configSignature(next)
-    if (sig === this.cfgSig) {
+    if (sig !== this.cfgSig) {
       this.cfg = next
-      return false
+      this.cfgSig = sig
+      this.relayout()
+      return true
     }
     this.cfg = next
-    this.cfgSig = sig
-    this.relayout()
+    /* AND THE BACK'S OWN PREFERENCES, on the same poll.
+
+       The back reads a second set of switches, and one of them
+       (`refract-cb-tray-off`) is written by refract.js a debounced mutation
+       pass after boot rather than at `refractInit`, so a configuration read
+       once when the renderer was constructed missed it every time. The
+       renderer says which grade of change it was; see `refreshBackConfig`. */
+    const back = this.renderer.refreshBackConfig()
+    if (back === 'same') return false
+    if (back === 'layout') {
+      this.relayout()
+      return true
+    }
+    for (const lc of this.live.values()) lc.handle.rebakeBack()
     return true
   }
 
@@ -1441,6 +1455,12 @@ export class GridController {
       get zoomIndex() { return self.zoomIndex },
       get config() { return self.cfg },
       get signature() { return self.cfgSig },
+      /* The back's own configuration and signature. A canvas face cannot be
+         read back, so "is the tray drawn because the reader asked for it"
+         could only be answered by a pixel comparison against the theme's
+         card; now it can be asked directly. */
+      get backConfig() { return self.renderer.backCfg },
+      get backSignature() { return self.renderer.backSignature() },
       get canvasTop() { return self.canvasTop },
       get glowing() { return self.renderer.glowCount() },
       get thumbsDrawn() { return self.renderer.thumbsDrawn },
