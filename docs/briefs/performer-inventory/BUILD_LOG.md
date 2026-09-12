@@ -224,20 +224,24 @@ performer here gets, and that is the path measured everywhere else in this log.
 Three performers, two widths, both modes, cold loads, no seed. `dRight` and
 `dMidY` are the tab against the picture.
 
-| entity | width | mode | tab box | dRight | dMidY | dossier dMidY | lightbox covers picture | errors | overflow |
-|---|---|---|---|---|---|---|---|---|---|
-| 257 | 1440 | dark | `[375.3, 350.1, 27.9, 41.4]` | 0.0 | 0.0 | +45.5 | yes | 0 | 0 |
-| 257 | 1440 | light | `[375.4, 350.1, 27.9, 41.4]` | 0.0 | 0.0 | +45.5 | yes | 0 | 0 |
-| 257 | 390 | dark | `[269.5, 151.9, 27.9, 41.4]` | 0.0 | 0.0 | +45.5 | yes | 0 | 0 |
-| 257 | 390 | light | `[269.5, 151.9, 27.9, 41.4]` | 0.0 | 0.0 | +45.5 | yes | 0 | 0 |
-| 265 | 1440 | dark | `[370.5, 357.3, 27, 40]` | 0.0 | 0.0 | +44.0 | yes | 0 | 0 |
-| 265 | 1440 | light | `[370.5, 357.3, 27, 40]` | 0.0 | 0.0 | +44.0 | yes | 0 | 0 |
-| 265 | 390 | dark | `[267, 159, 27, 40]` | 0.0 | 0.0 | +44.0 | yes | 0 | 0 |
-| 265 | 390 | light | `[267, 159, 27, 40]` | 0.0 | 0.0 | +44.0 | yes | 0 | 0 |
-| 775 | 1440 | dark | **none** | | | **0.0** | **none** | 0 | 0 |
-| 775 | 1440 | light | **none** | | | **0.0** | **none** | 0 | 0 |
-| 775 | 390 | dark | **none** | | | **0.0** | **none** | 0 | 0 |
-| 775 | 390 | light | **none** | | | **0.0** | **none** | 0 | 0 |
+| entity | width | mode | tab box | dRight | dMidY | dossier dMidY | lightbox covers picture | errors | overflow | nodes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 257 | 1440 | dark | `[375.4, 350.1, 27.9, 41.4]` | 0.0 | 0.1 | +45.6 | yes | 0 | 0 | 1493 |
+| 257 | 1440 | light | `[375.3, 350.1, 27.9, 41.4]` | 0.0 | 0.0 | +45.5 | yes | 0 | 0 | 4423 |
+| 257 | 390 | dark | `[269.1, 153.2, 27.8, 41.2]` | 0.0 | -0.1 | +45.2 | yes | 0 | 0 | 1352 |
+| 257 | 390 | light | `[269.4, 151.9, 27.9, 41.4]` | 0.0 | -0.1 | +45.4 | yes | 0 | 0 | 4423 |
+| 265 | 1440 | dark | `[370.5, 357.3, 27, 40]` | 0.0 | 0.0 | +44.0 | yes | 0 | 0 | 885 |
+| 265 | 1440 | light | `[370.5, 357.3, 27, 40]` | 0.0 | 0.0 | +44.0 | yes | 0 | 0 | 1025 |
+| 265 | 390 | dark | `[267, 159, 27, 40]` | 0.0 | 0.0 | +44.0 | yes | 0 | 0 | 885 |
+| 265 | 390 | light | `[267, 159, 27, 40]` | 0.0 | 0.0 | +44.0 | yes | 0 | 0 | 1025 |
+| 775 | 1440 | dark | **none** | | | **0.0** | **none** | 0 | 0 | 655 |
+| 775 | 1440 | light | **none** | | | **0.0** | **none** | 0 | 0 | 655 |
+| 775 | 390 | dark | **none** | | | **0.0** | **none** | 0 | 0 | 655 |
+| 775 | 390 | light | **none** | | | **0.0** | **none** | 0 | 0 | 655 |
+
+`dropped` was 1 and `owned` true on all twelve. The light rows run a higher node
+count because `pre-light.js` genuinely turns the mode on rather than toggling a
+class (10.3), which loads more of the app; it is not the band.
 
 257 is a tiered card, so its drawn tab takes the card's resting scale and
 measures 27.9 x 41.4 rather than the 27 x 40 the rule asks for; 265 has no tier
@@ -327,14 +331,33 @@ itself is one node on both pages. performerSource reports 257's master as
 `naturalWidth` is 1600 on the 1.24 page too: the two pages open the same URL and
 get the same bytes.
 
-The opener's focus ring is two tones, because the ground it sits on is a
-photograph and 6.6's pair needs a border and a ground of its own:
-`inset 0 0 0 2px var(--accent-bright), inset 0 0 0 4px rgba(0,0,0,0.6)`,
-measured `rgba(168, 85, 247, 0.28) 0 0 0 2px inset, rgba(168, 85, 247, 0.18)
-0 0 0 6px inset` before the strengthening and
-`rgb(192, 132, 252) 0 0 0 2px inset,
-rgba(0, 0, 0, 0.6) 0 0 0 4px inset` after it. An outline would be clipped by the card's own
+### The opener's focus ring
+
+It is two tones, because the ground it sits on is a PHOTOGRAPH, which is the
+one ground the house ring cannot be trusted on: 6.6's pair is a border-colour
+change plus a 2px shadow at 0.15, and this control has neither a border nor a
+ground of its own. The first build took that pair anyway and measured
+`rgba(168, 85, 247, 0.28) 0 0 0 2px inset, rgba(168, 85, 247, 0.18) 0 0 0 6px
+inset`, which is 1.25:1 against a bright portrait. It is now
+`rgb(192, 132, 252) 0 0 0 2px inset, rgba(0, 0, 0, 0.6) 0 0 0 4px inset`: the
+accent line with a dark hairline just inside it, so one of the two always has
+something to read against. An outline would be clipped by the card's own
 radius, which is why it is inset.
+
+Sampled from rendered pixels down the card's left edge, focused, 13 rows 40px
+apart on 257 at 1600 dark. Focus emulation on, a real `Tab` pressed first, the
+ring read after a settle:
+
+| | worst | best | at 3:1 or better |
+|---|---|---|---|
+| the accent line against its own dark hairline | **3.46:1** | 5.85:1 | 13 of 13 |
+| the dark hairline against the photograph | 2.05:1 | 7.76:1 | 10 of 13 |
+| better of the two, per row | **3.50:1** | | **13 of 13** |
+
+The accent line alone reads 1.25:1 against the skin at the row where the
+photograph is brightest, and the dark hairline reads 2.05:1 where the
+photograph is darkest; there is no row where both fail, which is the point of
+a two-tone ring and the reason the single-tone one was not kept.
 
 On 775, where Stash answers its silhouette, there is no opener and no
 `LightboxLink`, which is what the 1.24 page does there.
