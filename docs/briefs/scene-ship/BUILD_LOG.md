@@ -449,11 +449,26 @@ lane.
    the shared localisation pass the ledger holds for the four
    `ActionBar.tsx` files: every one of those labels is longer in Stash's
    words too. Worth expecting rather than discovering.
-4. **N4 from the review is not in this lane.** The bottom dock covering the
-   tab strip at 740 and 767 by 900 is the theme's reservation on
-   `.main.container-fluid`, which computes 0px on a scene route; it is the
-   dock's row in the ledger, not this bundle's.
-5. **The rig fault above is the lane's most transferable finding.** A hung
+4. **N4 from the review is not in this lane, and is already answered
+   elsewhere.** The bottom dock covering the tab strip at 740 and 767 by 900
+   is the theme's reservation on `.main.container-fluid`, which computes 0px
+   on a scene route. `entity-pages` has moved from this lane's base
+   `d8c85ee` to `385be52a` while this lane ran, and that range carries a
+   `css/12_mobile.css` rule doubling the body class to win the reservation
+   back on the scene, image and gallery routes, written against the same
+   `:has(> .row > ...)` shape and naming the owned panel's root. So N4 is
+   another lane's, it is built, and this lane changed nothing that touches
+   it.
+
+5. **What this lane measured, and what has moved since.** Every number here
+   is against the DEPLOYED candidate (`refract.js` `1dfcb951511c`,
+   `css/12_mobile.css` `b6e29423b18f`), which is the tree at this lane's
+   base. `refract.js`, `css/01_tokens.css` and `css/12_mobile.css` have all
+   moved on `entity-pages` since, and two of the three are files this
+   surface loads; nobody has touched `pages-scene/`, so this branch merges
+   clean, but the panel's geometry at 740 and 767 will be the dock rule's
+   once the theme redeploys.
+6. **The rig fault above is the lane's most transferable finding.** A hung
    probe of your OWN makes the next run attach to its browser, and the
    output looks like a plausible measurement of a panel that has gone mad.
    `mine-clear.ps1` and the `CONTAMINATED` check in `summarise.py` are five
