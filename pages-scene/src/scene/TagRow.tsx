@@ -7,6 +7,7 @@ import React, {
     useState,
 } from "react";
 import { stashComponent } from "../plugin-api";
+import { formatCount } from "./format";
 import { useTagCounts } from "./useTagCounts";
 import { LESS_LABEL, MORE_LABEL } from "./types";
 import type { SlimTag } from "./types";
@@ -380,7 +381,9 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
                     <span className="refract-sp-tag" key={tag.id}>
                         {TagLink ? <TagLink tag={tag} linkType="scene" /> : tag.name}
                         {typeof counts[tag.id] === "number" ? (
-                            <span className="refract-sp-tag-n">{counts[tag.id]}</span>
+                            <span className="refract-sp-tag-n">
+                                {formatCount(counts[tag.id])}
+                            </span>
                         ) : null}
                     </span>
                 ))}

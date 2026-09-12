@@ -173,6 +173,21 @@
   function primaryFile(scene) {
     return scene.files && scene.files.length > 0 ? scene.files[0] : void 0;
   }
+  let counter;
+  function formatCount(n) {
+    if (counter === void 0) {
+      try {
+        counter = new Intl.NumberFormat(void 0);
+      } catch {
+        counter = null;
+      }
+    }
+    try {
+      return counter ? counter.format(n) : String(n);
+    } catch {
+      return String(n);
+    }
+  }
   function resolutionLabel(width, height) {
     if (!width || !height) return "";
     const shortest = Math.min(width, height);
@@ -1091,7 +1106,7 @@
     if (!sorted.length) return null;
     const lead = leadCount === null ? sorted : sorted.slice(0, leadCount);
     const rest = leadCount === null ? [] : sorted.slice(leadCount);
-    return /* @__PURE__ */ R.createElement("section", { className: "refract-sp-tags" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-sp-label" }, sorted.length === 1 ? "Tag" : "Tags", /* @__PURE__ */ R.createElement("span", { className: "refract-sp-count" }, sorted.length)), /* @__PURE__ */ R.createElement("div", { className: "refract-sp-tag-row", ref: rowRef }, lead.map((tag) => /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag", key: tag.id }, TagLink ? /* @__PURE__ */ R.createElement(TagLink, { tag, linkType: "scene" }) : tag.name, typeof counts[tag.id] === "number" ? /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag-n" }, counts[tag.id]) : null))), rest.length ? /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("section", { className: "refract-sp-tags" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-sp-label" }, sorted.length === 1 ? "Tag" : "Tags", /* @__PURE__ */ R.createElement("span", { className: "refract-sp-count" }, sorted.length)), /* @__PURE__ */ R.createElement("div", { className: "refract-sp-tag-row", ref: rowRef }, lead.map((tag) => /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag", key: tag.id }, TagLink ? /* @__PURE__ */ R.createElement(TagLink, { tag, linkType: "scene" }) : tag.name, typeof counts[tag.id] === "number" ? /* @__PURE__ */ R.createElement("span", { className: "refract-sp-tag-n" }, formatCount(counts[tag.id])) : null))), rest.length ? /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement(
       "button",
       {
         type: "button",
