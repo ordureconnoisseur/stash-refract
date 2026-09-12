@@ -66,7 +66,7 @@ them could not put the old value back either.
 |---|---|
 | `22acf6f` | items 1 to 5: `refract.js`, five strings and the drawer default |
 | `73f2dd3` | items 6 and 7: the reduced-transparency arm and the scene route's dock reservation |
-| `ddc85a2` | the ledger and this log |
+| `7629371` | the ledger and this log |
 
 ---
 
