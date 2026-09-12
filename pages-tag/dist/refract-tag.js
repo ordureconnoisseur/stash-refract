@@ -44,7 +44,7 @@
           if (!cancel) return;
           cancel.focus();
           if (document.activeElement === cancel) window.clearInterval(t);
-        } catch (e) {
+        } catch {
           window.clearInterval(t);
         }
       }, EVERY);
@@ -82,7 +82,7 @@
     announced[what] = true;
     try {
       console.info("[refract-tag] " + what);
-    } catch (e) {
+    } catch {
     }
   }
   function warnOnce(what, err) {
@@ -94,7 +94,7 @@
       } else {
         console.warn("[refract-tag] " + what, err);
       }
-    } catch (e) {
+    } catch {
     }
   }
   function stashService() {
@@ -314,7 +314,7 @@
     try {
       if (document.body && document.body.classList.contains("modal-open")) return true;
       return !!document.querySelector(".modal.show");
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -324,7 +324,7 @@
     for (const key of keys) {
       try {
         mt.unbind(key);
-      } catch (e) {
+      } catch {
       }
     }
   }
@@ -432,7 +432,7 @@
   function num(n) {
     try {
       return Number(n).toLocaleString();
-    } catch (e) {
+    } catch {
       return String(n);
     }
   }
@@ -511,7 +511,7 @@
       let host2 = s.endpoint;
       try {
         host2 = new URL(s.endpoint).hostname.replace(/^www\./, "");
-      } catch (e) {
+      } catch {
       }
       const base = s.endpoint.replace(/\/graphql\/?$/, "");
       return /* @__PURE__ */ R.createElement("li", { key: s.endpoint + s.stash_id }, /* @__PURE__ */ R.createElement(
@@ -533,7 +533,7 @@
     const signature = useMemo(() => {
       try {
         return JSON.stringify(values);
-      } catch (e) {
+      } catch {
         return "";
       }
     }, [values]);
@@ -832,7 +832,7 @@
   function inEditMode() {
     try {
       return !!document.querySelector(EDIT_SELECTOR);
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -878,7 +878,7 @@
           const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
           if (tag === "input" || tag === "textarea" || tag === "select") return;
           if (t && t.isContentEditable) return;
-        } catch (e2) {
+        } catch {
         }
         done();
       };
@@ -899,7 +899,7 @@
       if (this.props.onTrip) {
         try {
           this.props.onTrip();
-        } catch (e) {
+        } catch {
         }
       }
     }
@@ -913,7 +913,7 @@
   function readSetting(key) {
     try {
       return window.localStorage.getItem(key);
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -921,7 +921,7 @@
     return readSetting(key) === "1";
   }
   function ownTagPageEnabled() {
-    return settingIsOn(OWN_TAG_PAGE_KEY);
+    return readSetting(OWN_TAG_PAGE_KEY) !== "0";
   }
   function devMountEnabled() {
     return settingIsOn(TAG_PAGE_DEV_MOUNT_KEY);
@@ -932,7 +932,7 @@
     try {
       if (!document.body) return;
       document.body.classList.toggle(OWNED_BODY_CLASS, on);
-    } catch (e) {
+    } catch {
     }
   }
   function useCapability() {
@@ -975,7 +975,7 @@
       if (!mt) return;
       try {
         mt.trigger("e");
-      } catch (e) {
+      } catch {
       }
     }, [mode]);
     const startEdit = useCallback(() => setMode("edit"), []);

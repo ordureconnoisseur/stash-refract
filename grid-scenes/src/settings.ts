@@ -25,9 +25,9 @@ function bodyHas(cls: string): boolean {
 
 export function gridEnabled(): boolean {
   try {
-    return localStorage.getItem(ENABLE_KEY) === '1'
+    return localStorage.getItem(ENABLE_KEY) !== '0'
   } catch {
-    return false
+    return true
   }
 }
 

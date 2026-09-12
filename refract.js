@@ -3350,7 +3350,7 @@
                         })
                     )
                 ),
-                /* ── Previews ───────────────────────────────────────────────
+                /* ── Pages and lists Refract draws ─────────────────────────
                    A drawer of its own, beside the Suggestion Box rather than
                    inside it, because these are not taste. Nine switches that
                    were scattered through the taste drawer, split down the
@@ -3364,16 +3364,27 @@
                    in one piece. Home page rows belongs to the second, not the
                    first, which is what "Owned home page" hid: it is a row
                    treatment, and unlike the five pages it stops none of
-                   Stash's own settings applying. */
+                   Stash's own settings applying.
+
+                   It was called "Previews" while every switch was off until
+                   you found it. From 1.25.0 all nine are on, so the drawer is
+                   named for what it holds rather than for its status, and the
+                   summary states the default and the way back instead of
+                   inviting an opt-in. The not-drawn clauses are gone from the
+                   three list rows because the canvas draws everything the
+                   theme's own cards do (scenegrid-hosts, grid-hosts,
+                   entitygrids-hosts and grid-back closed the last of them);
+                   what is left on a row is a fallback condition, which is a
+                   statement about this library rather than about the code. */
                 R.createElement("details", {
                     className: "refract-suggestion-box refract-previews-box",
                     open: previewsOpen,
                     onToggle: rememberDrawer(PREVIEWS_OPEN_KEY, previewsOpen, setPreviewsOpen)
                 },
                     R.createElement("summary", { className: "refract-suggestion-summary" },
-                        R.createElement("h3", null, "Previews"),
+                        R.createElement("h3", null, "Pages and lists Refract draws"),
                         R.createElement("div", { className: "sub-heading" },
-                            "Parts of Refract being rebuilt. Each one is off until you turn it on, and falls back to what you have now when it meets something it cannot draw. None of them changes your settings or your library on its own; the pages keep the same rating, favourite and delete controls Stash has. Editing always uses Stash's own forms. The rating and edit keys work on these pages too.")
+                            "Refract draws these pages and lists itself instead of restyling Stash's. They are all on. Turn one off and its 1.24 page or list comes back, and each one falls back there by itself when it meets something it cannot draw. None of them changes your settings or your library; the pages keep the same rating, favourite and delete controls Stash has. Editing always uses Stash's own forms. The rating and edit keys work on these pages too.")
                     ),
                     R.createElement("div", { className: "refract-suggestion-body" },
                         R.createElement("div", { className: "refract-preview-band" },
@@ -3436,7 +3447,7 @@
                             rowId: "plugin-refract-webgl-scenegrid",
                             toggleId: "refract-webgl-scenegrid-toggle",
                             label: "Scene list",
-                            help: "Draw the scene list in one piece instead of a card at a time, with one hover preview at a time instead of a video for every card on screen. Same cards, same toolbar, same filters. Two things are not drawn yet: the card's 3D tilt under the pointer and the glare that sweeps with it, and the hover lists behind a card's counts. Falls back to the list you have now on the Classic scene card and in light mode. Takes effect the next time a scene list loads.",
+                            help: "Draw the scene list in one piece instead of a card at a time, with one hover preview at a time instead of a video for every card on screen. Same cards, same toolbar, same filters. Falls back to the 1.24 list on the Classic scene card and in light mode. Takes effect the next time a scene list loads.",
                             checked: webglSceneGridOn,
                             onChange: toggleWebglSceneGrid
                         }),
@@ -3444,7 +3455,7 @@
                             rowId: "plugin-refract-webgl-grid",
                             toggleId: "refract-webgl-grid-toggle",
                             label: "Performer list",
-                            help: "Draw the performer list in one piece instead of a card at a time. Same cards, same toolbar, same filters. Four things are not drawn yet: the card's 3D tilt under the pointer and the glare that sweeps with it, the back of the card, the Ascension rank, and the hover lists behind a card's counts. Falls back to the list you have now on a card look it cannot draw yet. Takes effect the next time a performer list loads.",
+                            help: "Draw the performer list in one piece instead of a card at a time. Same cards, same toolbar, same filters. Falls back to the 1.24 list on the Classic performer card and in light mode. Takes effect the next time a performer list loads.",
                             checked: webglGridOn,
                             onChange: toggleWebglGrid
                         }),
@@ -3452,7 +3463,7 @@
                             rowId: "plugin-refract-webgl-entity-grids",
                             toggleId: "refract-webgl-entity-grids-toggle",
                             label: "Studio, tag, group, gallery and image lists",
-                            help: "Draw those five lists in one piece instead of a card at a time. Same cards, same toolbar, same filters. Four things are not drawn yet: the card's 3D tilt under the pointer and the glare that sweeps with it, the hover lists behind a card's counts, a studio's logo on gallery and image cards, and the moving preview on image cards. Takes effect the next time one of those lists loads.",
+                            help: "Draw those five lists in one piece instead of a card at a time. Same cards, same toolbar, same filters. Takes effect the next time one of those lists loads.",
                             checked: webglEntityOn,
                             onChange: toggleWebglEntityGrids
                         })
@@ -3689,8 +3700,9 @@
        that draws it ships separately (grid/dist/refract-grid.js) and reads
        this key off localStorage; refract.js owns the switch and the server
        mirror, so the preference travels with every other Refract setting.
-       Opt-in, default off, and it falls back to Stash's grid whenever the
-       card look is one the canvas does not draw. */
+       On by default from 1.25.0 (an unset key reads as on, "0" turns it
+       off), and it falls back to Stash's grid whenever the card look is one
+       the canvas does not draw. */
     var WEBGL_PERFORMER_GRID_KEY = "refract.webglPerformerGrid";
     /* The WebGL studio, tag, group, gallery and image grids: the same
        component, on Stash's own StudioCardGrid, TagCardGrid, GroupCardGrid,
@@ -3700,14 +3712,16 @@
        describe one decision. The bundle that draws them ships separately
        (grid-entities/dist/refract-entitygrids.js) and reads this key off
        localStorage; refract.js owns the switch and the server mirror, so the
-       preference travels with every other Refract setting. Opt-in, default
-       off, and each grid falls back to Stash's own cards on its own. */
+       preference travels with every other Refract setting. On by default
+       from 1.25.0, and each grid falls back to Stash's own cards on its
+       own. */
     var WEBGL_ENTITY_GRIDS_KEY = "refract.webglEntityGrids";
     /* The WebGL scene grid, the same arrangement one patch point along:
        Stash's `SceneCardGrid`, drawn by grid-scenes/dist/refract-scenegrid.js,
        which reads this key off localStorage. refract.js owns the switch and
-       the server mirror only. Opt-in, default off, and it falls back to
-       Stash's grid whenever the card look is one the canvas does not draw. */
+       the server mirror only. On by default from 1.25.0, and it falls back
+       to Stash's grid whenever the card look is one the canvas does not
+       draw. */
     var WEBGL_SCENE_GRID_KEY = "refract.webglSceneGrid";
     /* Settings → Plugins list: float disabled plugins to the bottom (the
        pre-v1.15 behaviour) instead of one flat A→Z run. Opt-in; default off. */
@@ -3729,8 +3743,8 @@
        itself lives in the separate refract-pages bundle, which reads this
        key on every render; refract.js only owns the switch and the sync,
        and steps out of the way (the initPerformerHeader family early-return
-       on body.refract-owned-performer) while that page is mounted. Opt-in;
-       default off. */
+       on body.refract-owned-performer) while that page is mounted. On by
+       default from 1.25.0. */
     var OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
     /* Scene page: the same arrangement for the panel beside the player.
        The panel lives in the separate refract-scene bundle, which reads
@@ -3740,14 +3754,14 @@
        injectors that ADD a capability to markup the owned panel keeps
        (the o-counter long press, the operations overlay, the tab-strip
        wheel scroll, the activity badge) are deliberately NOT gated: they
-       still find their anchors and still work. Opt-in; default off. */
+       still find their anchors and still work. On by default from 1.25.0. */
     var OWN_SCENE_PAGE_KEY = "refract.ownScenePage";
     /* Tag page: the same arrangement one surface along. The page lives in
        the separate refract-tag bundle, which reads this key on every
        render; refract.js owns the switch and the sync, and steps out of
        the way (refractEpContext returns null for a tag while
        body.refract-owned-tag is set, which takes the scope control, the
-       band and the sub-tag cap with it). Opt-in; default off. */
+       band and the sub-tag cap with it). On by default from 1.25.0. */
     var OWN_TAG_PAGE_KEY = "refract.ownTagPage";
     /* Group page: the same arrangement for /groups/:id, in the separate
        refract-group bundle. Nothing in refract.js draws a group header
@@ -3755,8 +3769,8 @@
        scoped to `.detail-header:has(.group-head)`, which the owned page
        never renders), so there is no injector to stand down here: the
        body class `refract-owned-group` exists as a contract for plugins
-       and for any future rule that needs to know. Opt-in; default off.
-       The override point itself only exists on a Stash newer than
+       and for any future rule that needs to know. On by default from
+       1.25.0. The override point itself only exists on a Stash newer than
        v0.31.1. */
     var OWN_GROUP_PAGE_KEY = "refract.ownGroupPage";
     /* Home page: render the recommendation rows as Refract's own component
@@ -3765,14 +3779,14 @@
        page lives in the separate refract-front bundle, which reads this key
        on every render; refract.js only owns the switch and the sync. Rows for
        types the bundle does not draw keep Stash's own carousel, so the page is
-       never worse than today. Opt-in; default off. */
+       never worse than today. On by default from 1.25.0. */
     var OWN_FRONT_PAGE_KEY = "refract.ownFrontPage";
     /* Studio page: the same arrangement for /studios/:id. The page lives
        in the separate refract-studio bundle, which reads this key on
        every render; refract.js only owns the switch and the sync, and
        stands its own entity-page injectors down (refractEpContext
        early-returns on body.refract-owned-studio) while that page is
-       mounted. Opt-in; default off. */
+       mounted. On by default from 1.25.0. */
     var OWN_STUDIO_PAGE_KEY = "refract.ownStudioPage";
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
@@ -5407,16 +5421,29 @@
     }
     refractInit(function () { applyPerformerCardHoverClass(isPerformerCardHover()); });
 
+    /* Every owned surface's switch answers one question, so they share one
+       reader. From 1.25.0 an UNSET key is ON: the pages and lists Refract
+       draws itself are what you get out of the box, and only an explicit "0"
+       stands one down. A throwing accessor (site data blocked) takes the
+       default too, because a reader who cannot store a preference cannot have
+       expressed one. Nothing here writes: the key stays absent until someone
+       flips the switch, and from then on it carries the explicit value, which
+       is what keeps an off choice off. The nine bundles that draw these
+       surfaces read the same keys off localStorage and apply the same rule. */
+    function refractOwnedSurfaceOn(key) {
+        try {
+            return localStorage.getItem(key) !== "0";
+        } catch (e) { return true; }
+    }
+
     /* WebGL performer grid. There is no body class and no apply step here on
        purpose: nothing in refract.js reads this. The grid bundle registers
        itself on Stash's `PerformerCardGrid` patch point and reads the key at
        render time, so switching it re-draws the next time a performer list
        renders. refract.js owns the key only so the preference syncs to the
-       server with every other one. Defaults OFF. */
+       server with every other one. Defaults ON (refractOwnedSurfaceOn). */
     function isWebglPerformerGrid() {
-        try {
-            return localStorage.getItem(WEBGL_PERFORMER_GRID_KEY) === "1";
-        } catch (e) { return false; }
+        return refractOwnedSurfaceOn(WEBGL_PERFORMER_GRID_KEY);
     }
 
     /* WebGL entity grids. Same shape as the performer grid above and for the
@@ -5425,21 +5452,17 @@
        card-grid patch points and reads the key at render time, so switching
        it re-draws the next time one of those lists renders. refract.js owns
        the key only so the preference syncs to the server with every other
-       one. Defaults OFF. */
+       one. Defaults ON (refractOwnedSurfaceOn). */
     function isWebglEntityGrids() {
-        try {
-            return localStorage.getItem(WEBGL_ENTITY_GRIDS_KEY) === "1";
-        } catch (e) { return false; }
+        return refractOwnedSurfaceOn(WEBGL_ENTITY_GRIDS_KEY);
     }
 
     /* WebGL scene grid. Same contract as the performer one above: no body
        class, no apply step, nothing in refract.js reads it. The scene grid
        bundle registers itself on Stash's `SceneCardGrid` patch point and
-       reads the key at render time. Defaults OFF. */
+       reads the key at render time. Defaults ON (refractOwnedSurfaceOn). */
     function isWebglSceneGrid() {
-        try {
-            return localStorage.getItem(WEBGL_SCENE_GRID_KEY) === "1";
-        } catch (e) { return false; }
+        return refractOwnedSurfaceOn(WEBGL_SCENE_GRID_KEY);
     }
 
     /* Scene-player center controls hide. Refract overlays back-10 /
@@ -5471,19 +5494,13 @@
         } catch (e) { return false; }
     }
     function isOwnPerformerPage() {
-        try {
-            return localStorage.getItem(OWN_PERFORMER_PAGE_KEY) === "1";
-        } catch (e) { return false; }
+        return refractOwnedSurfaceOn(OWN_PERFORMER_PAGE_KEY);
     }
     function isOwnTagPage() {
-        try {
-            return localStorage.getItem(OWN_TAG_PAGE_KEY) === "1";
-        } catch (e) { return false; }
+        return refractOwnedSurfaceOn(OWN_TAG_PAGE_KEY);
     }
     function isOwnGroupPage() {
-        try {
-            return localStorage.getItem(OWN_GROUP_PAGE_KEY) === "1";
-        } catch (e) { return false; }
+        return refractOwnedSurfaceOn(OWN_GROUP_PAGE_KEY);
     }
 
     /* Nothing in refract.js reads this one and there is no body class to
@@ -5491,9 +5508,7 @@
        `refract-owned-front` itself while its page is mounted. refract.js owns
        the key so the preference syncs to the server with every other one. */
     function isOwnFrontPage() {
-        try {
-            return localStorage.getItem(OWN_FRONT_PAGE_KEY) === "1";
-        } catch (e) { return false; }
+        return refractOwnedSurfaceOn(OWN_FRONT_PAGE_KEY);
     }
     /* True while the owned performer page is mounted. The page adds the
        class on mount and drops it on unmount and on hand-over to Stash's
@@ -5505,9 +5520,7 @@
         } catch (e) { return false; }
     }
     function isOwnScenePage() {
-        try {
-            return localStorage.getItem(OWN_SCENE_PAGE_KEY) === "1";
-        } catch (e) { return false; }
+        return refractOwnedSurfaceOn(OWN_SCENE_PAGE_KEY);
     }
     /* True while the owned scene panel is mounted. Same contract as the
        performer one: the panel adds the class on mount and drops it on
@@ -5520,9 +5533,7 @@
     }
 
     function isOwnStudioPage() {
-        try {
-            return localStorage.getItem(OWN_STUDIO_PAGE_KEY) === "1";
-        } catch (e) { return false; }
+        return refractOwnedSurfaceOn(OWN_STUDIO_PAGE_KEY);
     }
     /* True while the owned studio page is mounted. The page adds the
        class on mount and drops it on unmount and while Stash's edit form
@@ -8152,9 +8163,22 @@
         }
         /* Someone who has asked the OS for less motion gets the face, not the
            turn. The flip is feedback, not decoration, so the state change still
-           happens -- instantly. */
+           happens -- instantly.
+
+           The fit below is LAYOUT, not motion, and it has to happen on this
+           path too. Without it a reader who asked for less motion got a back
+           that never fitted itself: measured at 1440 on a performer with eight
+           category rows, eight rows were laid out inside a grid box 129px tall,
+           the overflow was silently clipped and "+N more" stayed hidden, while
+           the same card at default motion showed four rows and "+4 more". The
+           animated path calls the fitter at the turn's midpoint; here the class
+           is already on, so the back has its box and can be measured now. */
         if (refractPrefersReducedMotion()) {
             card.classList.toggle("refract-show-back", toBack);
+            if (toBack) {
+                var still = card.querySelector(".refract-card-back");
+                if (still) { refractFitBackStats(still); }
+            }
             return;
         }
         card._rfxFlipBusy = true;

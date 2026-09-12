@@ -39,7 +39,7 @@ export function settingIsOn(key: string): boolean {
 /* Read on every render rather than captured at load, so toggling the
    switch takes effect on the next navigation without a reload. */
 export function ownTagPageEnabled(): boolean {
-    return settingIsOn(OWN_TAG_PAGE_KEY);
+    return readSetting(OWN_TAG_PAGE_KEY) !== "0";
 }
 
 export function devMountEnabled(): boolean {
