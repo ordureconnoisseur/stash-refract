@@ -27,7 +27,19 @@ export default defineConfig({
     emptyOutDir: false,
     cssCodeSplit: false,
     minify: 'esbuild',
-    target: 'es2020',
+    /* es2022 IS NOT A LANGUAGE CHOICE, IT IS A COLLISION FIX. Below es2022
+       esbuild lowers class fields and emits the helpers it needs OUTSIDE the
+       IIFE, as plain `var`s at true global scope. Stash loads every plugin's
+       javascript into ONE document, so a later-loading bundle's `var C = ...`
+       lands on an earlier one's and the earlier bundle starts calling
+       `Object.defineProperty(this, "kind", undefined)` on its first class
+       field. `grid-entities` measured exactly that: every entity grid drew
+       nothing, from one TypeError, on a build whose only sin was that the
+       minifier picked different two-letter names.
+
+       At es2020 this bundle leaked `$v`, `Xv` and `C`, and `grid` leaks one
+       called `C` too, which is the same collision one minifier reroll away. */
+    target: 'es2022',
     sourcemap: false,
     lib: {
       entry: 'src/index.ts',
