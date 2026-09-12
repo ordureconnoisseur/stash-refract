@@ -1,7 +1,7 @@
 import './style.css'
 import type { FC, ReactElement } from 'react'
 import { componentReady, log, react, whenReady } from './pluginApi'
-import { frontPageEnabled, pageUnsupportedReason, readFrontConfig } from './settings'
+import { readFrontConfig } from './settings'
 import {
   announceRow,
   budgetLimits,
@@ -10,11 +10,15 @@ import {
   loadContinueDefault,
   makeCarouselRow,
   makeOwnedFront,
+  noteSwitchChange,
+  pageGateReason,
+  releaseSwitch,
   rowGateReason,
   rowLogLine,
   rowOrder,
   rowResolving,
   setPageFacts,
+  switchReport,
   type RowProps,
 } from './component'
 
@@ -64,11 +68,6 @@ function webglAvailable(): boolean {
   }
 }
 
-function pageGateReason(): string | null {
-  if (!frontPageEnabled()) return 'setting off'
-  return pageUnsupportedReason(readFrontConfig())
-}
-
 export function register(): void {
   void whenReady().then(async (api) => {
     if (!api) {
@@ -112,13 +111,25 @@ export function register(): void {
       R.useEffect(() => {
         let seen = pageGateReason()
         const t = window.setInterval(() => {
+          /* The key is latched for this visit, so a change to it is reported
+             here rather than acted on. The gate below still polls, because
+             light mode is not latched and lands after this page's first
+             render. */
+          noteSwitchChange()
           const now = pageGateReason()
           if (now !== seen) {
             seen = now
             tick[1]((n) => n + 1)
           }
         }, 400)
-        return () => window.clearInterval(t)
+        /* THE LATCH IS THE ROUTE'S, and this effect is the route's lifetime:
+           `FrontPage` unmounts on a navigation away and mounts again on the
+           way back, which is exactly when the help text says the switch takes
+           effect. */
+        return () => {
+          window.clearInterval(t)
+          releaseSwitch()
+        }
       }, [])
       const reason = hasGL ? pageGateReason() : 'no WebGL context'
       if (reason !== lastPageReason) {
@@ -138,6 +149,14 @@ export function register(): void {
     let nextGateId = 0
     ;(window as unknown as { __refractFrontGates?: () => unknown }).__refractFrontGates = () => ({
       config: readFrontConfig(),
+      /* THE PAGE'S OWN GATE, and the latch behind it. Without these three the
+         only evidence that a change to the switch was deferred rather than
+         half-applied is the page looking right, and 10.1's rule is that an
+         unmeasurable claim is an unproven one. `stored` is what the key says
+         now, `latched` is what this visit committed to, and `deferred` is
+         whether the log has said so. */
+      page: pageGateReason(),
+      switch: switchReport(),
       /* What the budget IS, and what it was spent against. The per-row report
          below says which rows got one; without this there is no way to say
          why the number was eight rather than seven, which is the difference
@@ -178,11 +197,23 @@ export function register(): void {
          rendered decision beside the live one. */
       const propsRef = R.useRef(p.inner)
       propsRef.current = p.inner
+      /* WHAT THIS ROW LAST RENDERED, which is what the poll is for. The poll
+         used to compare the gate against the gate's own previous answer, and a
+         row whose render had already decided one thing while the effect's
+         first read saw another then agreed with itself forever and never
+         re-rendered: that is how two canvas rows survived the page handing
+         back. The question the poll exists to ask is "does the gate still
+         agree with what is on screen", so it asks that. */
+      const renderedRef = R.useRef<string | null>(null)
       R.useEffect(() => {
         const mine = id.current
         let seen = rowGateReason(mine, propsRef.current)
         const t = window.setInterval(() => {
           const now = rowGateReason(mine, propsRef.current)
+          /* The log's own baseline is separate, and stays the gate's previous
+             answer: a row announces a CHANGE of outcome, and a re-render it
+             did not need is not one. */
+          if (now !== renderedRef.current) tick[1]((n) => n + 1)
           if (now !== seen) {
             seen = now
             /* THE ROW INDEX IS THE DOCUMENT'S, NOT THIS GATE'S. The id is the
@@ -203,7 +234,6 @@ export function register(): void {
                and `Stash's carousel` is the outcome the user is looking at.
                `announceRow` holds it until the rows above it have spoken. */
             if (now !== null && !rowResolving(now)) announceRow(rowOrder(mine), rowLogLine(now))
-            tick[1]((n) => n + 1)
           }
         }, 400)
         return () => {
@@ -217,6 +247,7 @@ export function register(): void {
       const onFail = R.useRef<() => void>(() => {})
       onFail.current = () => tick[1]((n) => n + 1)
       const reason = rowGateReason(id.current, p.inner)
+      renderedRef.current = reason
       gates.set(id.current, { props: p.inner, rendered: reason })
       if (reason) return R.createElement(NativeRow, p)
       return R.createElement(CarouselRow, {

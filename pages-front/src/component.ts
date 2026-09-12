@@ -6,8 +6,10 @@ import { setRatingPrecision } from '../../grid/src/settings'
 import {
   classDrawn,
   configSignature,
+  frontPageEnabled,
   knownGaps,
   modeClass,
+  pageUnsupportedReason,
   readFrontConfig,
   REASON_EMPTY,
   rowKindReason,
@@ -34,6 +36,73 @@ export const BODY_CLASS = 'refract-owned-front'
 export const page = {
   mounted: false,
   canvasRows: 0,
+}
+
+/* ── the page's own gate, and why the switch is read once a visit ──────
+   ONE READER, AND THE ROWS ASK IT TOO. The page gate used to live in
+   `index.ts` and the rows inferred it from `page.mounted`, which is written in
+   an effect and therefore lags one commit behind the render that stood the
+   page down. Measured at 1440 with `/` on screen: the page handed back, the
+   body class came off, and two rows of the NEW Stash tree had already rendered
+   against a `page.mounted` that was still true, so one home page held two
+   canvas rows and one carousel of 120 DOM cards, for as long as the page
+   stayed on that route. A row now asks the page's gate directly, in the same
+   render pass, so a page that stands down takes every row with it.
+
+   THE SWITCH IS READ ONCE PER VISIT TO THE PAGE, because that is what its help
+   text promises: "Takes effect the next time you open the home page." A change
+   while `/` is open is therefore not applied and not half-applied; it is
+   noted, once, in the log, and the next mount reads the key again. The latch
+   is released when the route unmounts.
+
+   LIGHT MODE IS NOT LATCHED, deliberately, and the two are not the same
+   question. The key is a deliberate act by a reader who is looking at the
+   page; `refract-light` is a body class refract.js writes at boot and rewrites
+   when the server copy of the settings lands, which is AFTER this page's first
+   render (`initSettingsSync` reconciles over GraphQL). Latching it would leave
+   a light-mode reader looking at plates baked from the dark palette until they
+   navigated. It stays live, and the row gate above is what makes that
+   handover whole rather than half. */
+let switchLatch: boolean | null = null
+let switchDeferred = false
+
+/** The switch, read the way this page is allowed to read it: once a visit. */
+function switchOn(): boolean {
+  if (switchLatch === null) switchLatch = frontPageEnabled()
+  return switchLatch
+}
+
+/** The route left. The next visit reads the key again. */
+export function releaseSwitch(): void {
+  switchLatch = null
+  switchDeferred = false
+}
+
+/* SAID OUT LOUD, ONCE. A latch nobody is told about is indistinguishable from
+   a switch that does not work, which is the other half of the fault this
+   replaces: the old build logged "falling back to the theme front page" over a
+   page that was still two thirds canvas. */
+export function noteSwitchChange(): void {
+  if (switchLatch === null || switchDeferred) return
+  const stored = frontPageEnabled()
+  if (stored === switchLatch) return
+  switchDeferred = true
+  log(
+    'the home page rows switch was turned ' +
+      (stored ? 'on' : 'off') +
+      ' while the home page is open; it takes effect the next time you open the home page',
+  )
+}
+
+/** Whether the canvas draws this page at all, and if not, why. */
+export function pageGateReason(): string | null {
+  if (!switchOn()) return 'setting off'
+  return pageUnsupportedReason(readFrontConfig())
+}
+
+/** The latch, for the harness: an unmeasurable claim is an unproven one. */
+export function switchReport(): { latched: boolean | null; stored: boolean; deferred: boolean } {
+  return { latched: switchLatch, stored: frontPageEnabled(), deferred: switchDeferred }
 }
 
 /* ── the canvas budget ─────────────────────────────────────────────────
@@ -683,7 +752,13 @@ export function rowResolving(reason: string | null): boolean {
 }
 
 export function rowBlockReason(props: RowProps): string | null {
-  if (!page.mounted) return REASON_NOT_MOUNTED
+  /* THE PAGE'S GATE, NOT A MOUNT FLAG. `page.mounted` answers "has the page's
+     effect run", which on the commit that stands the page down is still true
+     while the replacement tree renders. `pageGateReason` answers "is this page
+     ours", in the render pass that decided it. Both are asked: the flag keeps
+     a recommendation row rendered anywhere other than this page out, and the
+     gate keeps a row from drawing into a page that has just handed back. */
+  if (!page.mounted || pageGateReason() !== null) return REASON_NOT_MOUNTED
   if (hasUnsupportedCriteria(props)) return 'the filter carries an unsupported criterion'
   /* WHAT KIND OF ROW THIS IS is read from the url Stash built for it, which is
      there on the row's very first render and does not change, so a row of a
