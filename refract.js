@@ -594,7 +594,7 @@
             var suggestOpenState = R.useState(isDrawerOpen(SUGGESTIONS_OPEN_KEY));
             var suggestOpen = suggestOpenState[0];
             var setSuggestOpen = suggestOpenState[1];
-            var previewsOpenState = R.useState(isDrawerOpen(PREVIEWS_OPEN_KEY));
+            var previewsOpenState = R.useState(isDrawerOpen(PREVIEWS_OPEN_KEY, true));
             var previewsOpen = previewsOpenState[0];
             var setPreviewsOpen = previewsOpenState[1];
             /* One handler shape for both, and `open` CONTROLLED for both, for the
@@ -3368,9 +3368,11 @@
 
                    It was called "Previews" while every switch was off until
                    you found it. From 1.25.0 all nine are on, so the drawer is
-                   named for what it holds rather than for its status, and the
+                   named for what it holds rather than for its status, the
                    summary states the default and the way back instead of
-                   inviting an opt-in. The not-drawn clauses are gone from the
+                   inviting an opt-in, and it opens on a first visit because it
+                   is the block that says what changed (isDrawerOpen's second
+                   argument). The not-drawn clauses are gone from the
                    three list rows because the canvas draws everything the
                    theme's own cards do (scenegrid-hosts, grid-hosts,
                    entitygrids-hosts and grid-back closed the last of them);
@@ -3384,7 +3386,7 @@
                     R.createElement("summary", { className: "refract-suggestion-summary" },
                         R.createElement("h3", null, "Pages and lists Refract draws"),
                         R.createElement("div", { className: "sub-heading" },
-                            "Refract draws these pages and lists itself instead of restyling Stash's. They are all on. Turn one off and its 1.24 page or list comes back, and each one falls back there by itself when it meets something it cannot draw. None of them changes your settings or your library; the pages keep the same rating, favourite and delete controls Stash has. Editing always uses Stash's own forms. The rating and edit keys work on these pages too.")
+                            "Refract draws these pages and lists itself instead of restyling Stash's. They are all on where your Stash supports them. Turn one off and the theme's own page or list comes back, and each one falls back there by itself when it meets something it cannot draw. None of them changes your settings or your library; the pages keep the same rating, favourite and delete controls Stash has. Editing always uses Stash's own forms. The rating and edit keys work on these pages too.")
                     ),
                     R.createElement("div", { className: "refract-suggestion-body" },
                         R.createElement("div", { className: "refract-preview-band" },
@@ -3417,7 +3419,7 @@
                             rowId: "plugin-refract-own-tag-page",
                             toggleId: "refract-own-tag-page-toggle",
                             label: "Tag page",
-                            help: "Refract draws the tag page instead of restyling Stash's: parent tags move above the name, and the two counts follow whichever tab is open. Your Stash cannot hand the tag page over yet, so there is nothing for this switch to change until a later Stash release adds it.",
+                            help: "Your Stash cannot hand the tag page over yet, so there is nothing for this switch to change until a later Stash release adds it. When it does, Refract will draw the tag page instead of restyling Stash's: parent tags move above the name, and the two counts follow whichever tab is open.",
                             checked: ownTagPageOn,
                             onChange: toggleOwnTagPage,
                             disabled: !tagPointReady,
@@ -3427,7 +3429,7 @@
                             rowId: "plugin-refract-own-group-page",
                             toggleId: "refract-own-group-page-toggle",
                             label: "Group page",
-                            help: "Refract draws the group page instead of restyling Stash's: the covers become one sleeve you can turn over, and the running time, release date and scene count are stated once at the top. Stash's own details collapse, its compact variant and its blurred background image stop applying here. Your Stash cannot hand the group page over yet, so there is nothing for this switch to change until a later Stash release adds it.",
+                            help: "Your Stash cannot hand the group page over yet, so there is nothing for this switch to change until a later Stash release adds it. When it does, Refract will draw the group page instead of restyling Stash's: the covers become one sleeve you can turn over, and the running time, release date and scene count are stated once at the top. Stash's own details collapse, its compact variant and its blurred background image stop applying here.",
                             checked: ownGroupPageOn,
                             onChange: toggleOwnGroupPage,
                             disabled: !groupPointReady,
@@ -3439,7 +3441,7 @@
                             rowId: "plugin-refract-own-front-page",
                             toggleId: "refract-own-front-page-toggle",
                             label: "Home page rows",
-                            help: "Draw each row of the home page in one piece instead of a card at a time, so a long row scrolls smoothly. Scene and performer rows only; every other row stays exactly as it is. Takes effect the next time you open the home page.",
+                            help: "Draw each row of the home page in one piece instead of a card at a time, so a long row scrolls smoothly. Scene and performer rows only; every other row stays exactly as it is. Falls back to the theme's own rows in light mode, and one row at a time on the Classic scene card or the Classic performer layout. Takes effect the next time you open the home page.",
                             checked: ownFrontPageOn,
                             onChange: toggleOwnFrontPage
                         }),
@@ -3447,7 +3449,7 @@
                             rowId: "plugin-refract-webgl-scenegrid",
                             toggleId: "refract-webgl-scenegrid-toggle",
                             label: "Scene list",
-                            help: "Draw the scene list in one piece instead of a card at a time, with one hover preview at a time instead of a video for every card on screen. Same cards, same toolbar, same filters. Falls back to the 1.24 list on the Classic scene card and in light mode. Takes effect the next time a scene list loads.",
+                            help: "Draw the scene list in one piece instead of a card at a time, with one hover preview at a time instead of a video for every card on screen. Same cards, same toolbar, same filters. Falls back to the theme's own list on the Classic scene card and in light mode. Takes effect the next time a scene list loads.",
                             checked: webglSceneGridOn,
                             onChange: toggleWebglSceneGrid
                         }),
@@ -3455,7 +3457,7 @@
                             rowId: "plugin-refract-webgl-grid",
                             toggleId: "refract-webgl-grid-toggle",
                             label: "Performer list",
-                            help: "Draw the performer list in one piece instead of a card at a time. Same cards, same toolbar, same filters. Falls back to the 1.24 list on the Classic performer card and in light mode. Takes effect the next time a performer list loads.",
+                            help: "Draw the performer list in one piece instead of a card at a time. Same cards, same toolbar, same filters. Falls back to the theme's own list on the Classic performer card and in light mode. Takes effect the next time a performer list loads.",
                             checked: webglGridOn,
                             onChange: toggleWebglGrid
                         }),
@@ -5615,16 +5617,25 @@
         catch (e) { return true; }
     }
     /* The Suggestion Box and Previews drawers: the same contract as the
-       customiser, and the opposite default, because those two stay shut until
-       they are asked for. They used to forget every time you left the page,
-       and every one of the nine preview rows ends "takes effect the next time
-       you open a scene", so following the instruction closed the drawer you
-       were working in. Local only, outside REFRACT_SYNC_KEYS for the reason
-       the customiser's own key states: whether a panel is expanded is
-       per-device convenience, not part of how the theme looks. */
-    function isDrawerOpen(key) {
-        try { return localStorage.getItem(key) === "1"; }
-        catch (e) { return false; }
+       customiser. They used to forget every time you left the page, and every
+       one of the nine preview rows ends "takes effect the next time you open a
+       scene", so following the instruction closed the drawer you were working
+       in. Local only, outside REFRACT_SYNC_KEYS for the reason the
+       customiser's own key states: whether a panel is expanded is per-device
+       convenience, not part of how the theme looks.
+
+       The default differs between the two. The Suggestion Box stays shut until
+       it is asked for. The Previews drawer opens on a first visit, because it
+       is the one block that says what Refract now draws and how to turn any of
+       it off, and it was the last block on the panel and shut: measured 1.63
+       screens below the top of the tab at 1440 and 3.73 at 390. A stored "0"
+       still keeps it closed, so a reader who shuts it is obeyed from then on. */
+    function isDrawerOpen(key, dflt) {
+        try {
+            var v = localStorage.getItem(key);
+            if (v === null) { return !!dflt; }
+            return v === "1";
+        } catch (e) { return !!dflt; }
     }
     /* Defaults are REFRACT and EXTRAVAGANT. They were Classic and Minimal,
        which on a fresh install hid the entire back/flip story -- the customiser
