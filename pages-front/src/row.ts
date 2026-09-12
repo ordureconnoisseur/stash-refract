@@ -823,17 +823,38 @@ export class RowController {
            top of it. `position` is in the set for the reason the host's is. */
         neutraliseTarget(a, '999px')
         a.addEventListener('click', (e) => this.onCardClick(e, to))
-        openOnFocus(a)
         const pop = document.createElement('div')
         pop.className = 'stash-tag-popup'
-        for (const t of item.tags ?? []) {
-          const chip = document.createElement('a')
-          chip.className = 'stash-tag-popup-chip'
-          chip.href = '/tags/' + t.id
-          chip.textContent = (t as { name?: string | null }).name ?? ''
-          pop.appendChild(chip)
-        }
         a.appendChild(pop)
+        /* BUILT ON THE FIRST CROSSING, NOT AT MOUNT, which is the scene
+           grid's measurement rather than a preference: filled at mount the
+           chips are a list of elements nobody has opened, on the surface
+           whose whole reason for existing is that a DOM card's node count is
+           the cost. On the deterministic three-row page here that is 133
+           chips of 943 nodes.
+
+           `mouseover` ON THE ANCHOR is what fills it, because refract.js's
+           `initTagCountPopover` is delegated on `document.body` in the bubble
+           phase: the target phase on this element always runs first, whatever
+           the pointer did to get here, so the list is complete before the
+           theme's listener reads it. The focus route fills it itself before
+           dispatching its own crossing, which is why `openOnFocus` is bound
+           after this listener rather than before. */
+        let filled = false
+        const fill = (): void => {
+          if (filled) return
+          filled = true
+          for (const t of item.tags ?? []) {
+            const chip = document.createElement('a')
+            chip.className = 'stash-tag-popup-chip'
+            chip.href = '/tags/' + t.id
+            chip.textContent = (t as { name?: string | null }).name ?? ''
+            pop.appendChild(chip)
+          }
+        }
+        a.addEventListener('mouseover', fill)
+        a.addEventListener('focus', fill)
+        openOnFocus(a)
         tagEl = a
         extras.push(a)
       }
