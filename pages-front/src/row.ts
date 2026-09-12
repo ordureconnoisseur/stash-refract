@@ -671,8 +671,23 @@ export class RowController {
            the rest of the session. */
         preview.cardGone(lc.handle)
         lc.handle.destroy()
+        /* THE HOST GOES TOO, and it did not before this lane. A slide removed
+           the card's own rects and left the host element itself in the strip,
+           empty, for the rest of the session: measured on a four-arrow round
+           trip of the third row, the page went from 16 hosts to 28 and the
+           orphans were still there after the row came back. Nothing painted,
+           which is why it survived: the host draws no pixel of its own.
+
+           The back is what made it visible. A turned card's media links are
+           the host's children rather than `extras`, so an orphaned host kept
+           three real anchors with Stash's own hrefs, in the tab order, over a
+           card that had gone. Removing the host takes its whole subtree with
+           it, the rects and anything a third party appended to the card
+           alike, which is what `clearCards` has always done. */
+        lc.host.remove()
         lc.hit.remove()
         for (const el of lc.extras) el.remove()
+        this.clearBackLinks(lc)
         this.live.delete(slot)
       }
     }
