@@ -2167,6 +2167,10 @@ body.stash-liquid-glass .refract-pb-empty {
 body.stash-liquid-glass .refract-pb-pop {
     z-index: 1055;
     min-width: 12.5rem;
+    /* A ceiling, because the menu now holds a sentence and a shrink-to-fit box
+       around a long one grew to 393px on a 390px phone. The entries do not
+       wrap and are the floor; the sentence wraps inside whatever is left. */
+    max-width: min(20rem, calc(100vw - 1.5rem));
 }
 body.stash-liquid-glass .refract-pb-pop .popover-body > div {
     margin-bottom: 0.25rem;
@@ -2192,6 +2196,43 @@ body.stash-liquid-glass .refract-pb-pop .btn[disabled] {
     color: var(--text-muted) !important;
     cursor: default;
 }
+/* The menu's own answer. Choosing a picture used to close the menu and change
+   nothing on screen, so a save that worked, a save that failed and a file the
+   browser could not read were one appearance: silence. Resolving, done and
+   failed are three states (6.22) and the tints are 6.9's, layered onto the
+   popover's glass rather than replacing it. Absent is the fourth and stays
+   absent: an empty line takes no room. */
+body.stash-liquid-glass .refract-pb-say {
+    /* The menu's width is set by its widest entry, which does not wrap. The
+       strip takes that width rather than one of its own, so it reads as the
+       menu's own last row instead of a note dropped inside it. */
+    margin-top: 0.45rem;
+    padding: 0.3rem 0.45rem;
+    border: 1px solid transparent;
+    /* 0.4rem, the radius every other part of this menu takes, not the theme's
+       --radius-sm: the strip belongs to the menu's family, not to a panel. */
+    border-radius: 0.4rem;
+    font-size: var(--fs-xs);
+    line-height: 1.35;
+    color: var(--text);
+}
+body.stash-liquid-glass .refract-pb-say:empty {
+    display: none;
+}
+body.stash-liquid-glass .refract-pb-say.is-work {
+    border-color: var(--glass-border);
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-muted);
+}
+body.stash-liquid-glass .refract-pb-say.is-done {
+    border-color: rgba(46, 125, 91, 0.45);
+    background: rgba(46, 125, 91, 0.22);
+}
+body.stash-liquid-glass .refract-pb-say.is-fail {
+    border-color: rgba(var(--danger-rgb), 0.5);
+    background: rgba(var(--danger-rgb), 0.22);
+}
+
 body.stash-liquid-glass .refract-pb-filelbl {
     margin: 0;
     cursor: pointer;

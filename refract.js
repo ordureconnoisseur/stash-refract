@@ -8343,14 +8343,66 @@
                 "  performerUpdate(input: { id: $id, custom_fields: $cf }) { id }" +
                 "}";
         var cf;
-        if (val) {
+        var raw = val ? JSON.stringify(val) : null;
+        if (raw !== null) {
             var partial = {};
-            partial[BACK_OVERRIDE_FIELD] = JSON.stringify(val);
+            partial[BACK_OVERRIDE_FIELD] = raw;
             cf = { partial: partial };
         } else {
             cf = { remove: [BACK_OVERRIDE_FIELD] };
         }
-        return gqlWithVars(m, { id: String(pid), cf: cf });
+        return gqlWithVars(m, { id: String(pid), cf: cf }).then(function (res) {
+            /* gqlXhr rejects only when the server sent NO data at all. A
+               resolver that fails on a nullable mutation field answers
+               `{"data":{"performerUpdate":null},"errors":[...]}`, which has
+               data, so it resolved and the menu reported a save that had not
+               happened. The id coming back is the only thing that says the row
+               was written; anything else is a failure and says so. */
+            var out = res && res.data && res.data.performerUpdate;
+            if (!out || !out.id) {
+                throw new Error(
+                    (res && res.errors && res.errors.length && res.errors[0].message) ||
+                    "the server did not confirm the change");
+            }
+            refractSyncBackOverrideCache(pid, raw);
+            return res;
+        });
+    }
+
+    /* Stash's own copy of this performer. The write goes out on refract.js's
+       plain XHR, which Apollo knows nothing about, so Stash's cached
+       `Performer:<id>` kept the custom fields it was fetched with, and every
+       reader downstream of it went on painting the picture that had just been
+       replaced. Measured: choose a file on the owned performer page, close the
+       edit form, open "Show back photo", and the old back is still there.
+       `getClient` is Stash's own published door
+       (`PluginApi.utils.StashService`); a server without it leaves the cache
+       alone and the new picture appears on the next load, which is exactly
+       what happened before this. */
+    function refractSyncBackOverrideCache(pid, raw) {
+        try {
+            var svc = window.PluginApi && window.PluginApi.utils && window.PluginApi.utils.StashService;
+            var client = (svc && svc.getClient && svc.getClient()) || window.__APOLLO_CLIENT__;
+            if (!client || !client.cache || !client.cache.modify) { return; }
+            client.cache.modify({
+                id: client.cache.identify({ __typename: "Performer", id: String(pid) }),
+                fields: {
+                    /* Merged into whatever Apollo holds rather than replaced
+                       wholesale: other plugins keep their own keys in this map
+                       and a write that replaced it would drop them, which is
+                       the same fault `partial` exists to avoid on the server. */
+                    custom_fields: function (existing) {
+                        var next = {}, k;
+                        for (k in (existing || {})) {
+                            if (Object.prototype.hasOwnProperty.call(existing, k)) { next[k] = existing[k]; }
+                        }
+                        if (raw === null) { delete next[BACK_OVERRIDE_FIELD]; }
+                        else { next[BACK_OVERRIDE_FIELD] = raw; }
+                        return next;
+                    }
+                }
+            });
+        } catch (e) { /* the next load carries it either way */ }
     }
 
     /* == The two photos on the performer page ==================================
@@ -8569,8 +8621,11 @@
             flipBtn.setAttribute("aria-label", t);
         }
 
-        function flip() {
-            if (busy) { return; }
+        /* `done` fires when the turn has finished and the face it landed on is
+           at rest. Choosing a back photo waits on it, so the menu does not say
+           "set" over a picture that is still mid-turn. */
+        function flip(done) {
+            if (busy) { if (done) { done(); } return; }
             var toBack = face === "front";
             busy = true;
             var go = function () {
@@ -8579,6 +8634,7 @@
                     stage.classList.toggle("is-back", toBack);
                     busy = false;
                     labelFlip();
+                    if (done) { done(); }
                     return;
                 }
                 stage.style.transition = "transform 0.24s ease-in";
@@ -8596,6 +8652,7 @@
                         stage.style.transition = "";
                         stage.style.transform = "";
                         busy = false;
+                        if (done) { done(); }
                     }, 250);
                 }, 235);
             };
@@ -8607,21 +8664,50 @@
             e.preventDefault(); e.stopPropagation(); flip();
         });
 
-        /* Writes the override (or clears it), then re-resolves the back photo
-           here and drops any built back for this performer elsewhere. Returns
-           the write, so the toolbar can say "Saving…" honestly. */
+        /* Writes the override (or clears it) and then SHOWS what it wrote. The
+           picture is the answer to "did that work": the page turns to the back
+           so the chosen photo is on screen, in the frame and at the crop the
+           card will give it. Resolves once that picture is at rest, rejects
+           with the server's own words if nothing was written. */
         function chooseBack(val) {
-            over = val;
-            var p = refractSetBackOverride(pid, val);
-            /* This performer's back, wherever it is built, is stale. */
-            var built = document.querySelectorAll('.performer-card a[href$="/performers/' + pid + '"]');
-            for (var i = 0; i < built.length; i++) {
-                var c = built[i].closest ? built[i].closest(".performer-card") : null;
-                var b = c && c.querySelector(".refract-card-back");
-                if (b && b.parentNode) { b.parentNode.removeChild(b); }
-            }
-            if (face === "back") { buildBack(); }
-            return p;
+            var p0 = d.findPerformer || (d.findPerformer = {});
+            var cf = p0.custom_fields || (p0.custom_fields = {});
+            var hadRaw = Object.prototype.hasOwnProperty.call(cf, BACK_OVERRIDE_FIELD);
+            var prevRaw = cf[BACK_OVERRIDE_FIELD];
+            var prevOver = over;
+            /* `refractBackImageUrl` -- the one rule both faces and every card
+               read -- answers out of THIS snapshot, not out of `over`. Setting
+               `over` alone wrote the new picture to the database and then went
+               on showing the one it replaced, here and on this page's card,
+               until a reload. That is the whole of "nothing happened". */
+            var put = function (v) {
+                over = v;
+                if (v) { cf[BACK_OVERRIDE_FIELD] = JSON.stringify(v); }
+                else { delete cf[BACK_OVERRIDE_FIELD]; }
+            };
+            var undo = function () {
+                over = prevOver;
+                if (hadRaw) { cf[BACK_OVERRIDE_FIELD] = prevRaw; }
+                else { delete cf[BACK_OVERRIDE_FIELD]; }
+            };
+            put(val);
+            return refractSetBackOverride(pid, val).then(function (res) {
+                /* This performer's back, wherever it is built, is stale. */
+                var built = document.querySelectorAll('.performer-card a[href$="/performers/' + pid + '"]');
+                for (var i = 0; i < built.length; i++) {
+                    var c = built[i].closest ? built[i].closest(".performer-card") : null;
+                    var b = c && c.querySelector(".refract-card-back");
+                    if (b && b.parentNode) { b.parentNode.removeChild(b); }
+                }
+                return new Promise(function (resolve) {
+                    if (face === "back") { buildBack(resolve); } else { flip(resolve); }
+                }).then(function () { return res; });
+            }, function (err) {
+                /* Nothing was written, so nothing here may look as though it
+                   was: the snapshot goes back to what the server still holds. */
+                undo();
+                throw err;
+            });
         }
 
         /* Their own media, in a dialog: the top scenes and photos, portrait
@@ -8712,13 +8798,13 @@
     function refractShrinkImageFile(file, maxEdge, quality) {
         return new Promise(function (resolve, reject) {
             var fr = new FileReader();
-            fr.onerror = function () { reject(new Error("could not read the file")); };
+            fr.onerror = function () { reject(new Error("that file could not be read")); };
             fr.onload = function () {
                 var im = new Image();
                 im.onload = function () {
                     try {
                         var w = im.naturalWidth, h = im.naturalHeight;
-                        if (!w || !h) { reject(new Error("not an image")); return; }
+                        if (!w || !h) { reject(new Error("that file is not a picture this browser can open")); return; }
                         var k = Math.min(1, maxEdge / Math.max(w, h));
                         var cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
                         var cv = document.createElement("canvas");
@@ -8734,7 +8820,7 @@
                         resolve(cv.toDataURL("image/jpeg", quality));
                     } catch (e) { reject(e); }
                 };
-                im.onerror = function () { reject(new Error("not an image")); };
+                im.onerror = function () { reject(new Error("that file is not a picture this browser can open")); };
                 im.src = String(fr.result);
             };
             fr.readAsDataURL(file);
@@ -8827,9 +8913,16 @@
             '<div class="popover-body">' +
             '  <div><button type="button" class="minimal btn btn-primary" data-act="media">' + REFRACT_PB_ICONS.media + '<span>From their scenes and photos…</span></button></div>' +
             '  <div><label class="image-input form-label refract-pb-filelbl"><button type="button" class="btn btn-secondary" data-act="filebtn">' + REFRACT_PB_ICONS.file + '<span>From file…</span></button>' +
-            '    <input type="file" class="form-control-file" accept=".jpg,.jpeg,.png,.webp,.gif" data-act="file"></label></div>' +
+            /* Five extensions used to be the whole filter, so the file dialog
+               greyed out every picture the browser can decode that is not one
+               of them (a .avif, a .bmp, a Windows .jfif) and the reader was
+               told, by the dialog, that they had no image to choose. The list
+               is the browser's own now, and a file it turns out not to be able
+               to decode gets an answer in words rather than a locked dialog. */
+            '    <input type="file" class="form-control-file" accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.gif,.avif,.bmp,.tif,.tiff" data-act="file"></label></div>' +
             '  <div><button type="button" class="minimal btn btn-primary" data-act="url">' + REFRACT_PB_ICONS.link + '<span>From URL…</span></button></div>' +
             '  <div><button type="button" class="minimal btn btn-primary" data-act="default"' + (hasOver ? '' : ' disabled title="The back already uses the default"') + '>' + REFRACT_PB_ICONS.undo + '<span>Use default</span></button></div>' +
+            '  <div class="refract-pb-say" role="status" aria-live="polite"></div>' +
             '</div>';
         document.body.appendChild(pop);
 
@@ -8838,7 +8931,17 @@
             var pw = pop.offsetWidth, ph = pop.offsetHeight;
             var left = b.left + window.scrollX + b.width / 2 - pw / 2;
             left = Math.max(8, Math.min(left, window.scrollX + document.documentElement.clientWidth - pw - 8));
-            var top = b.top + window.scrollY - ph - 10;
+            /* Above the button when there is room above, below it when there is
+               not. The menu's height is no longer fixed -- it grows by a line or
+               three when it has something to say -- and the toolbar it hangs off
+               sits near the top of the page, so a menu that answered a long
+               failure by pushing its own first entry off the top of the window
+               would be reporting two failures. */
+            var above = b.top >= ph + 12;
+            var top = above ? (b.top + window.scrollY - ph - 10) : (b.bottom + window.scrollY + 10);
+            refractSetClass(pop, "bs-popover-top", above);
+            refractSetClass(pop, "bs-popover-bottom", !above);
+            pop.setAttribute("x-placement", above ? "top" : "bottom");
             pop.style.position = "absolute";
             pop.style.left = left + "px";
             pop.style.top = top + "px";
@@ -8847,12 +8950,23 @@
         };
         place();
 
+        /* The picker dialog is this menu's own child in everything but the DOM,
+           so a click or an Escape inside it is not a click away from the menu.
+           Without these two the menu tore itself down the moment the picker it
+           had just opened was touched, and its answer went with it. */
+        var pickerOpen = function (t) {
+            if (document.querySelector(".refract-pb-backdrop")) { return true; }
+            return !!(t && t.closest && t.closest(".refract-pb-backdrop"));
+        };
         var onDoc = function (e) {
             if (pop.contains(e.target) || btn.contains(e.target)) { return; }
+            if (pickerOpen(e.target)) { return; }
             close();
         };
-        var onKey = function (e) { if (e.key === "Escape") { close(); } };
+        var onKey = function (e) { if (e.key === "Escape" && !pickerOpen(null)) { close(); } };
+        var closing = null;
         var close = function () {
+            if (closing) { clearTimeout(closing); closing = null; }
             document.removeEventListener("mousedown", onDoc, true);
             document.removeEventListener("keydown", onKey);
             window.removeEventListener("resize", place);
@@ -8863,20 +8977,50 @@
         document.addEventListener("keydown", onKey);
         window.addEventListener("resize", place);
 
-        /* The button says what is happening: "Saving…", then back to its
-           name; "Could not save" for a moment if the write failed. */
-        var report = function (p) {
+        /* The menu says what happened, in the menu (6.22). It used to say it on
+           the toolbar button, in a swap that was over in well under a second on
+           a fast server, while the picture on the page did not change; the
+           reader's whole evidence that anything had occurred was a menu that
+           vanished. Resolving, done and failed are three states here and they
+           look like three. */
+        var entries = pop.querySelectorAll(".popover-body [data-act]");
+        var say = pop.querySelector(".refract-pb-say");
+        var syncDefault = function () {
+            var dflt = pop.querySelector('[data-act="default"]');
+            if (!dflt) { return; }
+            if (rfx.hasOverride()) {
+                dflt.removeAttribute("disabled");
+                dflt.removeAttribute("title");
+            } else {
+                dflt.setAttribute("disabled", "disabled");
+                dflt.setAttribute("title", "The back already uses the default");
+            }
+        };
+        var state = function (kind, text) {
+            if (closing) { clearTimeout(closing); closing = null; }
+            say.textContent = text || "";
+            say.className = "refract-pb-say" + (kind ? " is-" + kind : "");
+            for (var i = 0; i < entries.length; i++) {
+                if (kind === "work") { entries[i].setAttribute("disabled", "disabled"); }
+                else { entries[i].removeAttribute("disabled"); }
+            }
+            if (kind !== "work") { syncDefault(); }
+            /* The line changes the menu's height, and the menu is placed from
+               its own height above a button near the bottom of the toolbar. */
+            place();
+        };
+        /* `working` while the write is out, `won` once it has landed. A failure
+           holds the menu open: the control you want after one is the one you
+           just used. */
+        var report = function (p, working, won) {
             if (!p || !p.then) { return; }
-            var was = btn.textContent;
-            btn.textContent = "Saving…";
-            btn.disabled = true;
+            state("work", working);
             p.then(function () {
-                btn.textContent = was; btn.disabled = false;
-            }).catch(function (err) {
-                btn.textContent = "Could not save"; btn.disabled = false;
-                /* The reason rides on the tooltip; a bare failure is a puzzle. */
-                btn.setAttribute("title", "Could not save the back image: " + String((err && err.message) || err || "unknown error"));
-                setTimeout(function () { btn.textContent = was; }, 2200);
+                state("done", won);
+                closing = setTimeout(close, 1600);
+            })["catch"](function (err) {
+                state("fail", "Could not save the back photo: " +
+                    String((err && err.message) || err || "unknown error"));
             });
         };
 
@@ -8899,24 +9043,47 @@
                 return;
             }
             e.preventDefault();
-            if (act === "media") { close(); rfx.openPicker(report); return; }
-            if (act === "default") { close(); report(rfx.chooseBack(null)); return; }
+            if (act === "media") {
+                /* The menu stays behind the picker so it is still here to carry
+                   the answer when the picker closes. */
+                rfx.openPicker(function (p) { report(p, "Saving the back photo…", "Back photo set."); });
+                return;
+            }
+            if (act === "default") {
+                report(rfx.chooseBack(null), "Clearing the back photo…", "The back uses the default again.");
+                return;
+            }
             if (act === "url") {
-                close();
                 var u = window.prompt("Image URL for the back of " + "this performer's card:", "");
-                if (!u) { return; }
+                if (u === null) { return; }
                 u = String(u).trim();
-                if (!/^https?:\/\//i.test(u) && !/^\//.test(u)) { return; }
-                report(rfx.chooseBack({ kind: "url", path: refractRelPath(u) }));
+                if (!u) { state("fail", "No address was given, so nothing changed."); return; }
+                /* A bad address used to be answered with silence, which is the
+                   same silence as a save that worked. */
+                if (!/^https?:\/\//i.test(u) && !/^\//.test(u)) {
+                    state("fail", "That is not an image address. Use one starting with http, https or a slash.");
+                    return;
+                }
+                report(rfx.chooseBack({ kind: "url", path: refractRelPath(u) }), "Saving the back photo…", "Back photo set.");
             }
         });
         pop.querySelector('input[data-act="file"]').addEventListener("change", function (e) {
-            var f = e.target.files && e.target.files[0];
-            close();
+            var inp = e.target;
+            var f = inp.files && inp.files[0];
+            /* Cleared as soon as the file is in hand. A file input fires
+               `change` only when its value CHANGES, so picking the same file
+               twice in a row -- which is exactly what a reader does after a
+               failure -- used to be answered with nothing at all. */
+            inp.value = "";
             if (!f) { return; }
-            report(refractShrinkImageFile(f, 900, 0.82).then(function (dataUri) {
-                return rfx.chooseBack({ kind: "file", name: f.name, path: dataUri });
-            }));
+            report(
+                refractShrinkImageFile(f, 900, 0.82).then(function (dataUri) {
+                    state("work", "Saving the back photo…");
+                    return rfx.chooseBack({ kind: "file", name: f.name, path: dataUri });
+                }),
+                "Fitting the picture…",
+                "Back photo set."
+            );
         });
     }
 
