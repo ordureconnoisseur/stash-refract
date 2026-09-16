@@ -2047,6 +2047,30 @@ body.stash-liquid-glass .refract-mobile-drawer {
         text-align: left !important;
         line-height: 14px !important;
     }
+    /* The count, once. refract.js stamps `refract-scene-stats` on any
+       `.paginationIndex` that carries a `.scenes-stats` node and appends
+       its own one-line `.refract-stats-overlay` beside it;
+       `04_filters.css:1604` collapses the native "1-40 of N" text node
+       with `font-size: 0 !important` so only the overlay reads. The rule
+       above restores a size on the whole span at (0,8,1) against that
+       rule's (0,3,2), so from 390 to 900 BOTH lines showed and the
+       caption read "1-40 of 456456 scenes - 2D 16h 11m - 43.5 GiB":
+       measured on the owned performer page 46 and on the theme's own
+       page for the same performer, at 390, 480, 530, 570, 620, 700,
+       767, 807 and 900, `font-size` 11.2px on the span at every one. It
+       is not a /scenes fault because that route is excluded above and
+       04 re-asserts the caption there itself; it is every OTHER list
+       that carries a scenes-stats node, which is the scenes tab of the
+       performer, studio, tag and group pages, owned and theme alike.
+
+       The span goes back to 0 and the overlay keeps the caption size
+       from 04's own `> .refract-stats-overlay` rule. `!important`
+       because the declaration it beats has it; the selector carries the
+       same four classes as that rule plus `.refract-scene-stats`, so it
+       wins at (0,9,1) rather than on source order alone. */
+    body.stash-liquid-glass:not(.stash-route-scenes) .pagination-index-container[data-pager-row="hide"] .filter-container.text-muted.paginationIndex.center-text.refract-scene-stats {
+        font-size: 0 !important;
+    }
     body.stash-liquid-glass .pagination-index-container[data-pager-row="hide"][data-per-page]::after {
         content: attr(data-per-page);
         font-size: var(--fs-sm);

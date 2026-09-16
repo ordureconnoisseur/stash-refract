@@ -1262,29 +1262,51 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
         min-height: 44px;
         min-width: 44px;
     }
+}
 
-    /* The other two controls this page draws, and the only two that were
-       outside the floor: the Stash ID pill (78.8 x 22 at every step) and
-       each tag chip (51.8 x 19.7). Both are links, so both are tapped.
+/* The other two controls this page draws, and the only two that were
+   outside the floor: the Stash ID pill (78.8 x 22 at every step) and
+   each tag chip (24 x 24 once the chip recipe owns it). Both are
+   links, so both are tapped.
 
-       They take the floor as a BAND rather than as a box. A chip is a
-       read-out first (6.7) and inflating one to 44px turns a dense run
-       into a column of lozenges; the band leaves the ink where it is and
-       gives the finger the room, which is the same answer the mobile
-       chrome already uses. The pseudo-element belongs to the link, so
-       the hit it takes is the link's.
+   They take the floor as a BAND rather than as a box. A chip is a
+   read-out first (6.7) and inflating one to 44px turns a dense run
+   into a column of lozenges; the band leaves the ink where it is and
+   gives the finger the room, which is the same answer the mobile
+   chrome already uses. The pseudo-element belongs to the link, so
+   the hit it takes is the link's.
 
-       The row gaps go up with them. A band is only a target while it is
-       the only thing under the finger, and at the sheet's own 4.2px and
-       5.6px two rows of bands overlap by about 9 and 12 pixels, which
-       hands part of every row to the row below it. The gaps below are
-       the smallest that keep a row pitch of 44. */
+   The row gaps go up with them. A band is only a target while it is
+   the only thing under the finger, and at the sheet's own 4.2px and
+   5.6px two rows of bands overlap, which hands part of every row to
+   the row below it. 22 on a 22px pill and 20 on a 24px chip are the
+   smallest that keep a row pitch of 44.
+
+   ON A FINGER ONLY. This whole block was `@media (max-width: 820px)`
+   alone, so a narrow DESKTOP window paid for a touch target it has
+   no use for: measured on performer 46 at 390, 480, 530, 570, 620,
+   700 and 807 with a mouse, the tag row ran a 61 to 62px pitch on a
+   26.6px chip and the Stash ID row 44 to 64 on a 22px pill, against
+   the 42 and 26 the same page reads at 900 and above. The author saw
+   it at 570 as "large vertical gaps between rows". It is the rule
+   `12_mobile.css` already follows for the tab strip's scrollbar, one
+   tier down: the layout is width-driven, the target is input-driven.
+   The buttons above keep their floor at every pointer, because a
+   44px button costs nothing but 44px of its own box, while a 44px
+   band on a 24px chip costs 20px of every row gap on the page (P7).
+
+   `(pointer: coarse)` rather than the strip's inverted
+   `(hover: hover) and (pointer: fine)`: this is the branch that
+   ADDS, so it states the condition it needs rather than the
+   condition it is not. Both branches were checked live, `matchMedia`
+   true for fine-and-hover and false for coarse on this rig. */
+@media (max-width: 820px) and (pointer: coarse) {
     .refract-pr-sid-list {
         row-gap: 22px;
     }
 
     .refract-pr-tag-list {
-        row-gap: 25px;
+        row-gap: 20px;
     }
 
     .refract-pr-sid-pill,
@@ -1293,8 +1315,7 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
     }
 
     /* Centred on both axes so a chip narrower than the floor grows its
-       band evenly instead of overhanging one neighbour. None on this
-       instance is: the narrowest measured 51.8. */
+       band evenly instead of overhanging one neighbour. */
     .refract-pr-sid-pill::after,
     .refract-pr-tag-list a::after {
         content: "";
@@ -1518,6 +1539,39 @@ body.refract-light .refract-pr-veil {
    which is a white that light mode does not flip. */
 #performer-page .refract-pr-sid-pill {
     color: var(--accent-ink) !important;
+}
+
+/* The band's tag chips: the ink, and the whole pill.
+
+   Both halves are the owned group band's, verbatim, because the markup
+   is the same markup. Stash renders a `<span class="tag-item">` holding
+   an `<a>`, so the chip's own `color` cannot reach the text and the
+   theme's link colour is a white light mode does not flip. And the
+   recipe's 10px side band belongs to the chip while the anchor sits
+   inside it: measured on performer 46 at 570, the pill reported
+   `cursor: auto` while its anchor reported `pointer` and covered 57.6
+   per cent of the pill's area, so two fifths of every chip looked like
+   a link and did nothing. Moving the recipe's own padding on to the
+   anchor keeps the pill exactly the size the recipe gives it and makes
+   all of it the target. Nothing about the material changes;
+   `10_pills_badges.css` still owns every colour. */
+#performer-page .refract-pr-tag-list .tag-item > a,
+#performer-page .refract-pr-tag-list .tag-item > a:hover {
+    color: var(--text) !important;
+    text-decoration: none !important;
+}
+
+#performer-page .refract-pr-tag-list .tag-item {
+    padding: 0;
+    cursor: pointer;
+}
+
+#performer-page .refract-pr-tag-list .tag-item > a {
+    display: inline-flex;
+    align-items: center;
+    align-self: stretch;
+    padding: 0 10px;
+    cursor: pointer;
 }
 
 /* The action row's extension point.

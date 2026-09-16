@@ -14241,21 +14241,46 @@
         });
     }
 
-    /* ── Tab-strip wheel scroll ─────────────────────────────────────────
-       Stash's scene/gallery .nav-tabs and .scene-toolbar strips use
-       overflow-x: auto with hidden scrollbars. Trackpad users can
-       side-swipe natively; mouse users with vertical-only wheels have
-       no way to scroll horizontally. This handler converts vertical
-       wheel deltas into horizontal scroll on those strips. Native
-       horizontal-axis events (trackpad horizontal swipe, shift+wheel)
-       pass through untouched. */
+    /* ── Tab-strip wheel scroll, and the tab the row opens on ─────────
+       Stash's .nav-tabs and .scene-toolbar strips use overflow-x: auto.
+       Trackpad users can side-swipe natively; mouse users with
+       vertical-only wheels have no way to scroll horizontally. This
+       handler converts vertical wheel deltas into horizontal scroll on
+       those strips. Native horizontal-axis events (trackpad horizontal
+       swipe, shift+wheel) pass through untouched.
+
+       The ENTITY strips are on the list now. They were not, and below
+       900px they are the same horizontal scroller the scene strip is:
+       measured on the owned performer page 46 at 570 with six tabs,
+       scrollWidth 554 against clientWidth 501, a real wheel of +300 over
+       the strip's centre left scrollLeft at 0 and scrolled the PAGE by
+       1400 instead (performer-narrow-fixes measured the same thing at
+       390). 12_mobile.css gives the row a 6px accent scrollbar on a fine
+       pointer, which is the affordance; this is the gesture that goes
+       with it. It runs on the owned pages as well as the theme's: it
+       adds no node and moves nothing of React's, so the owned-page
+       stand-down the DOM injectors take does not apply here.
+
+       And the row opens on the tab that is open. Landing on
+       /performers/46/appearswith at 570 left the strip at scrollLeft 0
+       with the active tab off the right edge, which is the ledger row
+       performer-narrow-fixes raised. scrollLeft is set directly rather
+       than through scrollIntoView, because scrollIntoView on a tab also
+       scrolls the PAGE down to the strip and the page is supposed to
+       open at the top. 12px of the neighbouring tab is left showing so
+       the row still says there is more of it. Keyed on the active tab's
+       own id, so switching tabs reveals again and a user who has
+       scrolled the row by hand is not fought on every mutation. */
+
+    var REFRACT_TAB_STRIPS =
+        ":is(.scene-tabs, .gallery-tabs, .image-tabs, .performer-tabs," +
+        " .studio-tabs, .tag-tabs, .group-tabs, .movie-tabs) .nav-tabs";
 
     function initTabScrollChevrons() {
         var path = refractPathFromLocation();
-        if (!/^\/scenes\/[^/]/.test(path) && !/^\/galleries\/[^/]/.test(path)) return;
+        if (!/^\/(scenes|galleries|images|performers|studios|tags|groups|movies)\/[^/]/.test(path)) return;
         var strips = document.querySelectorAll(
-            ".scene-tabs .nav-tabs:not([data-refract-wheel-scroll])," +
-            ".gallery-tabs .nav-tabs:not([data-refract-wheel-scroll])," +
+            REFRACT_TAB_STRIPS + ":not([data-refract-wheel-scroll])," +
             ".scene-tabs .scene-toolbar:not([data-refract-wheel-scroll])"
         );
         strips.forEach(function (strip) {
@@ -14266,6 +14291,27 @@
                 e.preventDefault();
                 strip.scrollLeft += e.deltaY;
             }, { passive: false });
+        });
+        revealActiveTab();
+    }
+
+    function revealActiveTab() {
+        document.querySelectorAll(REFRACT_TAB_STRIPS).forEach(function (strip) {
+            /* Nothing is hidden, so there is nothing to reveal. */
+            if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
+            var active = strip.querySelector(".nav-link.active");
+            if (!active) { return; }
+            var key = active.id || active.textContent || "active";
+            if (strip.getAttribute("data-refract-tab-shown") === key) { return; }
+            strip.setAttribute("data-refract-tab-shown", key);
+            var sr = strip.getBoundingClientRect();
+            var ar = active.getBoundingClientRect();
+            if (ar.left >= sr.left - 1 && ar.right <= sr.right + 1) { return; }
+            if (ar.left < sr.left) {
+                strip.scrollLeft += (ar.left - sr.left) - 12;
+            } else {
+                strip.scrollLeft += (ar.right - sr.right) + 12;
+            }
         });
     }
 

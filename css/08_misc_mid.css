@@ -2277,9 +2277,12 @@ body.stash-liquid-glass .spinner-grow {
    review's T8. It came again for the owned group band's tag chips, which
    were the same defect one page over and were measured at the same 0.08
    fill. Both bands are named, in one `:not()` so the exclusion costs no
-   weight, and nothing else is. The owned studio band is the third. */
-body.stash-liquid-glass .badge:not(.nav-link .badge):not(.refract-tr *, .refract-gr *, .refract-sr-band *),
-body.stash-liquid-glass .bg-secondary.badge:not(.nav-link .badge):not(.refract-tr *, .refract-gr *, .refract-sr-band *) {
+   weight, and nothing else is. The owned studio band is the third, and
+   the owned performer band's tag list is the fourth: measured on
+   performer 46 at 570 its chips read this rule's --fill-4 0.08 while
+   the alias chips beside them sat at the recipe's --fill-3. */
+body.stash-liquid-glass .badge:not(.nav-link .badge):not(.refract-tr *, .refract-gr *, .refract-sr-band *, .refract-pr-tag-list *),
+body.stash-liquid-glass .bg-secondary.badge:not(.nav-link .badge):not(.refract-tr *, .refract-gr *, .refract-sr-band *, .refract-pr-tag-list *) {
     background: var(--fill-4) !important;
     color: var(--text) !important;
     border: 1px solid var(--glass-border) !important;

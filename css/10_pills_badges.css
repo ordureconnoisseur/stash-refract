@@ -152,7 +152,25 @@ body.stash-liquid-glass :is(
        scoping to the root would have reached every chip in every list
        below. Measured on the fixture, zero `.tag-item` sit between the
        two, but a selector should be the size of its claim. */
-    :where(.refract-sr-band) .tag-item
+    :where(.refract-sr-band) .tag-item,
+
+    /* owned performer page -- read-out: the band's tag row, Stash's own
+       TagLink badge, the fourth of the same object and the last owned
+       band that was not here. Measured on performer 46 at 570 before
+       joining: 26.6 tall on 04_filters' 0.22em by 0.7em padding and a
+       1.4 line-height, carrying Stash's own `margin: 5px`, against the
+       alias chips 860px above it at 24 tall on `--fill-3` with 0 10px.
+       Two vocabularies in one band again, and the margin is what put
+       15.6px of column gap and 10px of row pitch into a list that
+       declares `gap: var(--gap-sm)`. The chip's anchor covered 57.6 per
+       cent of the pill with `cursor: pointer` while the pill itself
+       reported `auto`, which is the group band's defect to the decimal;
+       the anchor pays the recipe's padding in the bundle's own
+       `cascade.css`, the way the group and tag pages do. The list class
+       rather than the page id: the owned band is the only thing under
+       `#performer-page` that may take this, and the tab panels below it
+       are full of other people's `.tag-item`. */
+    :where(.refract-pr-tag-list) .tag-item
 ) {
     display: inline-flex;
     align-items: center;
@@ -192,7 +210,8 @@ body.stash-liquid-glass :is(
     :where(#performer-page .refract-ph-tags) .tag-item,
     :where(#tag-page.refract-tr) .tag-item,
     :where(.refract-sr-band) .tag-item,
-    :where(#group-page.refract-gr) .tag-item
+    :where(#group-page.refract-gr) .tag-item,
+    :where(.refract-pr-tag-list) .tag-item
 ):hover {
     border-color: var(--glass-border-bright);
     background: var(--fill-4);
