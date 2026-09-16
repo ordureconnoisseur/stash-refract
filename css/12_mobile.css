@@ -2499,8 +2499,22 @@ body.stash-liquid-glass .refract-cols-toggle {
    above.
 
    The open tab follows it: 16px below the sheet's top, which is 12px
-   here rather than the toolbar's line. Its `left` is unchanged, because
-   the sheet's own `left: 12px` and 250px width are.
+   here rather than the toolbar's line. Its left margin is unchanged,
+   because the sheet's own `left: 12px` and 250px width are.
+
+   The negative top margin is what makes the open tab land on 28 down
+   here at all. `04_filters.css` places the open tab with the sticky
+   clamp, which renders a sticky box at `max(its flow position, its own
+   top)` and so can only push it DOWN. Measured on this build, the
+   toggle's container has its top at 60.8 at 617 and 19 at 390, so at
+   617 the tab's flow position is 64.9, which is 36.9px BELOW the 28 the
+   sheet's line asks for, and the clamp would leave it there. Lifting
+   the flow position by 40px puts it at 20.7 at 617 and -21 at 390, both
+   above the line, so the clamp binds and both read exactly 28. 40 is
+   the 36.9 the measurement demands plus 3px of headroom. It
+   interpolates with `top` and `margin-left` on the tab's own
+   transition, so the tab travels rather than jumping: measured at 617,
+   64.9 to 28 with no intermediate step outside that span.
    ─────────────────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
     body.stash-liquid-glass .sidebar-pane .sidebar {
@@ -2509,5 +2523,6 @@ body.stash-liquid-glass .refract-cols-toggle {
     }
     body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button {
         top: 28px !important;
+        margin-top: -40px !important;
     }
 }

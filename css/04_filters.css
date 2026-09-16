@@ -1035,7 +1035,8 @@ body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .
                 border-color var(--dur-fast) ease,
                 color var(--dur-fast) ease,
                 margin-left var(--dur-enter) var(--ease-glide),
-                left var(--dur-enter) var(--ease-glide) !important;
+                margin-top var(--dur-enter) var(--ease-glide),
+                top var(--dur-enter) var(--ease-glide) !important;
 }
 /* The word. Sentence case in the source (6.21); the tab's own
    `text-transform` is what makes it an eyebrow (6.13). */
@@ -1070,35 +1071,106 @@ body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .
 /* Open, every width. `.sidebar-pane` carries `hide-sidebar` and the
    button is a descendant, so the state is selectable with no JS.
 
-   The tab rides the sheet's right edge, flush to it, 16px below the
-   sheet's top so it clears the sheet's 16px corner radius. The sheet is
-   at `left: 12px` and is 250px wide, so the tab's left is 262px at
-   every width; the `top` is the sheet's own top plus 16
-   (`12_mobile.css` restates it below 768, where the sheet starts at the
-   page's top padding instead of on the toolbar's line).
+   The tab rides the sheet's right edge and OVERLAPS it by 1px, 16px
+   below the sheet's top so it clears the sheet's 16px corner radius.
 
-   `position: fixed`, not the sticky of the closed state: the handle's
+   `position: sticky !important`, restated rather than inherited,
+   because this is the line the lane exists to fix. The tab used to be
+   `position: fixed` here. `position` cannot interpolate, so the tab
+   teleported to the sheet's settled edge on the first frame while the
+   sheet's own 0.22s `margin-left` slide caught up 220ms later:
+   measured 120ms after the click, the sheet's right edge was at 143
+   and the tab's left at 262, 119px out over the card grid. The author
+   read that as "the tab button is disconnected and floating in the
+   middle of the screen". Same on the way out, in reverse.
+
+   The reason for `fixed` was real and is now gone. The handle's
    container is absolutely positioned inside `.sidebar-pane-content`,
-   and the pane content MOVES right by the whole reserve when the sheet
-   opens, so anything measured from it lands past the sheet (measured by
-   the filter-sidebar lane: x 494.4 for a sheet ending at 262). The
-   sheet is `position: fixed`, so a fixed tab is the only thing that
-   stays locked to it. The position swap is discrete, so the travel does
-   not tween; the sheet's own 0.22s slide carries the moment.
+   and the pane content used to MOVE right by the whole 271px reserve
+   when the sheet opened, so anything measured from it landed past the
+   sheet (the filter-sidebar lane measured x 494.4 for a sheet ending
+   at 262). The `sheet-float` lane deleted the reserve: measured on
+   this build, the container is at x 12 open AND closed at every width,
+   so the tab can be placed from it again.
+
+   What is left is the vertical, and the sticky clamp answers it. A
+   sticky box renders at `max(its flow position, its own top)`, so an
+   open `top` on the sheet's line pins the tab to that line at every
+   scroll position exactly as `fixed` did, PROVIDED its flow position
+   is above the line. Measured on this build, the container's top is
+   83.8 at 1440 and 1100 and 60.8 at 900, 807 and 617, against an open
+   line of 84.6: the clamp binds at every width, with 0.8px of headroom
+   at 1440. `12_mobile.css` carries the below-768 pair, where the line
+   is 28 and the container's top is 60.8 at 617, so the flow position
+   has to be lifted by a negative margin there.
+
+   Three properties carry the travel and all three interpolate:
+   `margin-left` 0.2rem-with--12px to 249px, `margin-top`, and `top`
+   from the toolbar's stuck line to the sheet's. The tab's own
+   transition (the closed block above) runs them at
+   `var(--dur-enter) var(--ease-glide)`, which is the sheet's own
+   duration and easing, so the two edges move as one: measured at 1440
+   the tab's left tracks the sheet's right edge to within 1px at 0, 40,
+   80, 120, 160, 220 and 700ms, opening and closing.
+
+   `margin-left: 249px` is the 1px overlap. The container's content
+   edge is at x 12, the sheet's right edge at 262, so 12 + 249 = 261
+   puts the tab's left edge ON the sheet's 1px `--glass-border`. The
+   tab has `border-left: none`, so its fill covers that border and the
+   two surfaces meet with no line between them, the way a folder tab
+   meets its folder. Measured across x 258 to 266 at the tab's
+   mid-height: no dark column anywhere in the span.
+
+   The fill is the SHEET's, not the closed tab's: `--surface-rgb` at
+   0.72 and the sheet's own `--glass-blur-xl-sat`, with `--accent-tint`
+   composited over it as a flat gradient layer. The closed tab is a
+   thing welded to the window (0.92 over the page, plain blur); the
+   open tab is part of the sheet, and 0.92-over-0.12 beside a 0.72
+   sheet read as a sticker stuck next to the panel rather than a tab of
+   it. The gradient layer is the composite the `filters-tab` ledger
+   asked for by name: it keeps the accent hue that says OPEN while the
+   surface underneath matches the sheet exactly. Resolved alpha is
+   0.754 against the sheet's 0.720.
+
+   The shadow is the sheet's `--shadow-2xl` rather than the closed
+   tab's own `4px 0 16px`. That literal is thrown sideways off the
+   window edge, which is the right story for a tab welded to the
+   window and the wrong one for a tab on a floating sheet: it painted
+   a second edge INTO the seam. `--shadow-2xl` has no horizontal
+   offset, so nothing lands in the seam, and light quiets it through
+   the token (3.3) instead of through this block's own light partner
+   above.
 
    z-index 101 is one over the sheet's 100. Measured open at 617 before
    the filter-sidebar lane, the handle was at z 91 underneath the sheet,
    and between 576 and 767 that left no visible way to close the panel
    at all (Stash's "Show N results" footer only appears below 576). */
 body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button {
-    position: fixed !important;
-    left: calc(12px + 250px) !important;
+    position: sticky !important;
+    left: auto !important;
     top: calc(var(--nav-btn-size) + 2.5rem + 16px) !important;
-    margin: 0 !important;
-    background: var(--accent-tint) !important;
+    margin: 0 0 0 249px !important;
+    background: linear-gradient(var(--accent-tint), var(--accent-tint)),
+                rgba(var(--surface-rgb), 0.72) !important;
     border-color: var(--accent-glow) !important;
     color: var(--accent-ink) !important;
+    box-shadow: var(--shadow-2xl) !important;
+    -webkit-backdrop-filter: var(--glass-blur-xl-sat) !important;
+    backdrop-filter: var(--glass-blur-xl-sat) !important;
     z-index: 101 !important;
+}
+/* The tab is back in flow when the sheet is open, so its container
+   shrink-to-fits around it AND around its 249px left margin: 267.9px
+   wide over a document-height absolute box, which would sit above the
+   grid (positioned beats in-flow) and swallow every click on the left
+   third of the page. Pinned to 0, which is what the container measured
+   open on the build before this lane, when the tab was out of flow.
+   The tab overflows it and hit-tests on its own box, as it already
+   does closed, where the container is 6.9px wide against an 18.9px
+   tab. Measured open at 1440: `elementFromPoint` at (150, 400) returns
+   a card's own hit target, not the container. */
+body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container {
+    width: 0 !important;
 }
 /* P5: reduced motion keeps the colour change and drops the movement
    (3.7 rule 3). */
