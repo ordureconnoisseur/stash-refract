@@ -211,6 +211,40 @@ rows under Inherited, and the shared modules below.
 
 ### Performer grid
 
+- **The canvas grid's plain scroll is lumpier than the DOM's**, though it is
+  faster on average. Measured by perf-scroll on
+  `/performers?sortby=name&perPage=100` at 1440, dark, lite on, a scripted
+  3000px wheel with the pointer OFF the grid so nothing is hovered: the DOM
+  produces **1** frame over 32ms per scroll [1..5 across three runs] and the
+  canvas 10 to 13, while the canvas serves more frames overall (531 against
+  466) at a similar p95. The cost is `virtualize` mounting and unmounting
+  `CardHandle`s as rows cross the buffer and the plate and thumbnail bakes
+  those queue: `PLATE_BAKES_PER_FRAME` is 3 and `THUMB_BAKES_PER_FRAME` is 2,
+  both spent on every frame of a scroll, and `drawImage` still reads 21ms of
+  self time in a CPU profile of that gesture with nothing hovered. Present on
+  `15d8d6d` and `f2c1c60` alike and untouched by perf-scroll's own fix, which
+  was about the hover path. `grid-scenes/` and `grid-entities/` queue the same
+  way and have not been measured. Closing it means a scroll-aware budget, or
+  baking a plate at lower priority while the page is moving, which is a change
+  to the thing the rebuild exists for and wants the overseer.
+  `docs/briefs/perf-scroll/BUILD_LOG.md` section 5.
+- **The first hover claim in a canvas grid costs 150 to 190ms where the DOM's
+  costs 75 to 86.** Measured by perf-scroll at 1440, lite on, in six runs on
+  `f2c1c60` (150, 156, 169, 169, 172, 192) and five on `15d8d6d` (144, 145,
+  164, 181, 203), always 176 to 271ms into the gesture, which is the frame the
+  pointer arrives. perf-scroll took the CARD BACK out of the per-row case, so
+  a scroll no longer pays this per row, but the arrival still carries the
+  first back plus `libraryHasCategories`, `loadCategoryOrder`, the lazy
+  `bakeHoverFrame` and the flip tab's two textures on one frame. Pre-warming
+  the two library queries and the tab textures at grid mount or on an idle
+  callback is the obvious shape and was not taken unreviewed.
+  `docs/briefs/perf-scroll/BUILD_LOG.md` section 5.
+- **`longtask` never fires on this surface.** Chrome 153 headless reports
+  `longtask` in `PerformanceObserver.supportedEntryTypes` and then emits zero
+  entries through runs whose worst main-thread block was 190ms, measured by
+  perf-scroll across every cell of its sweep. Any later lane planning to gate
+  on long tasks should check that it fires before trusting a zero.
+
 - **The favourite vignette under reduced motion, and where the static hearts
   land.** `03_cards.css` keeps the vignette static; grid-fixes-2 shows the heart
   at rest instead. The heart at rest is the ruled house answer for canvas (see
