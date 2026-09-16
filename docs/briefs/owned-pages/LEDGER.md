@@ -1100,6 +1100,20 @@ than being written into someone else's file.
 
 This Stash's plugins and the rig, so a reviewer does not re-find them.
 
+- **A transitioned property cannot be read in the tick that changed it, and it
+  looks exactly like a cascade defeat.** filters-tab toggled `refract-lite` and
+  read `getComputedStyle` in the same synchronous block: the tab's
+  `backdrop-filter` read `none` (lite's rule winning) while its `background`
+  read the pre-lite value, because `background` is in that element's
+  `transition` list and `backdrop-filter` is not, so one property reported the
+  START of a 0.15s interpolation and the other the settled value. An hour went
+  into a specificity hunt that proved the lite rule matched, was `!important`
+  and was (0,5,1) against the tab's (0,4,1). Injecting a synthetic
+  `background: red !important` rule and reading it straight back reproduces it
+  in seconds and is the cheapest way to name it. Settle 800ms after any class
+  flip before reading a transitioned property, and suspect timing before
+  specificity whenever the property is one the element transitions.
+
 - **The probe's first Chrome launches after a profile sweep can report one
   unhandled `NotReadableError: Data lost due to missing file` rejection**
   (an IndexedDB message from Chrome itself: no plugin and nothing in
@@ -1380,33 +1394,22 @@ One line each, with the lane that closed it and the round.
 ### filter-sidebar lane, 2026-09-16
 
 - **The filter sidebar's toggle is not in the toolbar pill above 900, and a
-  ruling is wanted.** Below 900 the `performer-narrow-fixes` lane put it at the
-  head of the list toolbar row and that is kept. Above 900 the pill is
-  `width: fit-content` with auto margins, so its left edge is a different number
-  on every route (392.6 on `/performers`, 375.6 on `/scenes`, 454.4 on
-  `/groups`) and the toggle lives in an absolutely positioned sibling container.
-  CSS cannot derive a centred sibling's offset. **Shipped:** the toggle is a
-  round glass button in the navbar's own size pair at the page's 12px gutter, on
-  the toolbar's line, sticky so it tracks the toolbar at every scroll position,
-  and it moves into the sheet's top-right corner when the sheet is open. **The
-  alternative** is the proxy pattern CLAUDE.md sanctions: hide Stash's button and
-  inject a copy inside the pill that forwards clicks, which buys the pill's first
-  slot at the price of two DOM controls for one job, a change to the shared
-  `refract.js`, and a new failure mode whenever the toolbar re-renders.
-  **Recommendation: keep what shipped.** The gutter button reads as the list
-  band's leading control, it lines up under the navbar's brand orb, and it is
-  pure CSS. Revisit only if the author wants the two filter doors (funnel and
-  sliders) adjacent. Rule 6.18 and P4.
-- **Stash's sidebar toggle carries no `aria-pressed` and no `aria-expanded`.**
-  Measured: its only attributes are `title`, `type` and `class`, so a screen
-  reader announces "Toggle sidebar, button" and never says whether the panel is
-  open. CSS cannot add an attribute and this lane shipped no `refract.js` change,
-  so the gap is still open. **Recommendation:** a JS lane mirrors
-  `.sidebar-pane`'s `hide-sidebar` onto the button as `aria-expanded` in the
-  consolidated mutation watcher, about eight lines. It is a read of state Stash
-  already holds in the DOM, not the theme owning state, so P4 allows it. The
-  visual open state needs nothing: it is already selectable from
-  `.sidebar-pane:not(.hide-sidebar)`. Rule 6.6 and 10.3.
+  ruling was wanted. CLOSED by filters-tab** (2026-09-16,
+  `docs/briefs/filters-tab/BUILD_LOG.md`): the author ruled by designing. The
+  toggle is neither in the pill nor a round button at the gutter; it is a
+  vertical edge tab reading Filters, welded to the window edge, lifted whole
+  from `13_plugins.css`'s `.tag-sidebar__toggle`. Measured `0, 86.5, 18.9 x 66`
+  closed and `262, 84.6, 18.9 x 66` open, identical on all seven list routes in
+  both modes at six widths. The proxy-inside-the-pill alternative is not needed
+  and is not taken.
+- **Stash's sidebar toggle carries no `aria-pressed` and no `aria-expanded`.
+  CLOSED by filters-tab** (2026-09-16): `mirrorSidebarExpanded()` in
+  `refract.js`, twelve lines, registered in the consolidated watcher, mirrors
+  `.sidebar-pane`'s `hide-sidebar` onto the button as `aria-expanded`, which is
+  exactly what this row recommended. It reads a fact Stash already holds in the
+  DOM (P4), and the equality guard stops the write feeding itself another pass.
+  Measured `false` closed and `true` open at six widths in both modes across
+  fourteen sweeps. `node --check` and `tools/lint/run.sh` exit 0.
 - **Escape does nothing while focus is in the sidebar's search field.** Stash
   binds Mousetrap `esc` to close the sidebar at every width, and Stash also
   focuses the search field the moment the sidebar opens, so the very first
@@ -1434,14 +1437,75 @@ One line each, with the lane that closed it and the round.
   **Recommendation:** a foundations pass re-points those five to the surface
   family and measures light-plus-lite, per 3.2's "near-opaque overlays use the
   surface family". Rule 3.2 and P5.
-- **The filter sheet's handle is 33.6px above 900, not 44px.** The narrow
-  lane's 44px touch floor is kept unchanged at 900 and below. Above it the
-  handle takes `--nav-btn-size` (33.6 at 1440, 37.8 at 1441, 42 at 1921, 47.6
-  at 2561), which is the theme's own size for a standalone round icon button
-  and puts it in the same class as the navbar orbs directly above it. 44px
-  there would make it the largest control on the page, half again the size of
-  those orbs and of the toolbar's 30px controls, and the floor that binds a
-  mouse is WCAG 2.2 AA's 24 x 24. **Recommendation: keep 33.6.** Raise it only
-  if the author wants one size for the handle at every width, in which case
-  the navbar orbs should move with it rather than the handle alone. Rule 6.11
-  and 3.6.
+- **The filter sheet's handle is 33.6px above 900, not 44px. CLOSED by
+  filters-tab** (2026-09-16): there is no round handle any more, and the size
+  question goes with it. What replaces it is a new question about the edge tab's
+  short axis, in the filters-tab rows below. The same lane corrected this row's
+  sticky derivation while it was there: `calc(var(--nav-btn-size) + 2.4rem)`
+  assumed a sticky offset clamps the MARGIN box, and **Chrome clamps the border
+  box**, so the round handle sat 2.8px above the toolbar whenever the page was
+  scrolled. Measured with real wheel events: handle 67.2 against the toolbar's
+  70.0. The tab takes the toolbar's own `+ 2.6rem` and both read 70.0 stuck and
+  86.5 resting.
+
+### filters-tab lane, 2026-09-16
+
+- **The filters tab's short axis is 18.9px on a coarse pointer, under both
+  floors.** The edge tab measures 18.9 x 66 at every width. Its long axis clears
+  by 22px the 44px touch floor `12_mobile.css` sets for the list tier; its short
+  axis is under that and under WCAG 2.2 AA's 24 x 24 as well. This is a listed
+  exemption with its reason (3.9), not an oversight: an edge tab whose brief is
+  minimal protrusion onto the screen cannot be 44px wide, and taking the
+  horizontal padding from 0.28rem to 0.5rem to clear 24 would put the tab at
+  25.1px and overlap the narrow toolbar's pill by 2.6px, so the toolbar would
+  have to move as well. The alternative is the `performer-narrow-fixes` 44px
+  pill in the toolbar row, which the author rejected by name.
+  **Recommendation: keep the tab.** Revisit only with a real tap test on a
+  phone; if it misses, the answer is a wider tab below 900 plus a toolbar inset,
+  measured together. Rule 6.11 and 3.9.
+- **The filters tab's travel between states does not tween.** The rule carries
+  `margin-left` and `left` on `var(--dur-enter) var(--ease-glide)`, as the
+  design asks, and the colours do tween at `--dur-fast`. But the tab is
+  `position: sticky` closed (so it tracks the toolbar at every scroll position)
+  and `position: fixed` open (so it stays locked to the fixed sheet), and CSS
+  cannot interpolate across a `position` change, so it arrives in one step while
+  the sheet's own 0.22s slide carries the moment. The filter-sidebar lane hit
+  the same wall for the same reason. A tweening version exists on paper: keep
+  the tab sticky when open and drive it by `margin-left: -1.5rem` (the 271px
+  reserve minus the sheet's right edge cancels to exactly that), at the price of
+  the open tab riding the toolbar instead of the sheet, which measured 14.6px
+  off the sheet's line at 1500px of scroll. **Recommendation: leave it.** Rule
+  3.7.
+- **The filters tab is flush to the window on list routes, and inset by the page
+  gutter elsewhere.** `margin-left: -12px` is the page gutter, and the toggle's
+  container sits at `.sidebar-pane-content`'s left edge, which on a list route
+  IS the gutter, so the tab lands at x 0. On a detail page's list tab (a
+  performer's Scenes tab) the pane content is inset further, so the tab lands at
+  that inset minus 12 rather than at 0. Measured on the seven list routes only,
+  which is what the brief covers. **Recommendation:** measure a detail page's
+  list tab and, if the inset is a stable number, add one scoped rule with the
+  measurement in its comment; CSS cannot derive a container's own offset. Rule
+  3.6.
+- **The filters tab's accessible name arrives uppercase.** Chrome computes the
+  name from generated content AFTER `text-transform`, so the tree reports
+  `FILTERS` rather than `Filters`. Stash's `title` survives as the description,
+  so the announcement is FILTERS, button, Toggle sidebar. Some screen readers
+  spell an all-caps token letter by letter. CSS cannot supply a cased name, and
+  an `aria-label` written from `refract.js` would be the theme owning the label
+  rather than mirroring state, which is a different thing from the
+  `aria-expanded` mirror this lane shipped. **Recommendation:** leave unless a
+  reader is heard spelling it; the eyebrow treatment (6.13) is the same
+  everywhere in the theme and this is the first place it lands in an accessible
+  name. Rule 6.21 and 10.3.
+- **Open, the filters tab loses its accent tint in lite and under reduced
+  transparency.** The round handle sat INSIDE the sheet's top-right corner, on
+  the sheet's own opaque fill, so a 0.12 accent tint with no blur had nothing to
+  read as a film over; the edge tab rides the sheet's OUTER edge with the card
+  grid behind it, so it does. Both conditions pin it to the same opaque surface
+  as the closed tab (measured `rgba(20,20,24,0.96)` in lite and
+  `rgba(20,20,24,0.97)` under the query, white in light), and the accent rim and
+  the accent ink carry the open state instead. An opaque composite of the tint
+  over the surface would keep the hue (`color-mix`, or a flat gradient layer
+  over a colour), at the cost of a construction the theme does not use anywhere
+  else. **Recommendation: leave it**, and revisit if a foundations pass gives
+  the theme a composited-tint idiom. Rule 3.2 and P5.

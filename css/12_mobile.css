@@ -2443,143 +2443,71 @@ body.stash-liquid-glass .refract-cols-toggle {
 }
 
 /* ───────────────────────────────────────────────────────────────────
-   Stash's filter-sidebar toggle joins the list tier.
+   Stash's filter-sidebar toggle below 900: the same edge tab.
 
-   The 44px tier above was drawn as search + the filter/sort group and
-   nothing else, but every filtered list renders one more control before
-   the toolbar: Stash's `SidebarPaneContent` puts a
-   `.sidebar-toggle-button-container` (absolute, full height) with a
-   sticky sliders button in it, ahead of the list. It was never given a
-   place in the tier, so it kept its desktop geometry and landed on top
-   of the search field.
+   Two earlier answers lived here. The `performer-narrow-fixes` lane put
+   the toggle at the head of the list toolbar row as a 44px `--fill-2`
+   pill, because the desktop toggle's own geometry landed it on top of
+   the search field (measured overlap 14 x 29.5 on six surfaces, and
+   x -3 on the list routes). The `filter-sidebar` lane kept that pill
+   and moved it into the open sheet's top-right corner. Both are gone:
+   the tab in `04_filters.css` is one design at every width, and a
+   second silhouette below 900 would make the file read as two.
 
-   Measured before, dark, unscrolled, every one of them a real overlap of
-   14 x 29.5 px between the toggle and the search pill:
+   The tab does not need a place in the row, because it is not in the
+   row. Measured at 807 and 617 on a list route, the narrow toolbar's
+   own box is at x 22.5 (`width: calc(100% - 1.5rem)` with auto margins
+   inside a pane content at x 12) and its `::before` plate is flush with
+   it, so a tab occupying x 0 to 18.9 clears the pill by 3.6px with
+   nothing moved. The 52px lead-in the pill needed is reclaimed by
+   deleting the rule that set it: the row gets 43.6px back.
 
-     owned performer 864   617  toggle 12,1344.2 39.5x33.5   search x 37.5
-     owned performer 864   807  toggle 12,1034.7 39.5x33.5   search x 37.5
-     owned performer 864   390  toggle 12,1602.9 39.5x33.5   search x 37.5
-     owned studio 2359     617  toggle 12,393.1  39.5x33.5   search x 37.5
-     tag 350               617  toggle 12,537.6  39.5x33.5   search x 37.5
-     group 1               617  toggle 12,354.1  39.5x33.5   search x 37.5
-     /scenes               617  toggle -3,60.8   39.5x33.5   search x 22.5
-     /performers           617  toggle -3,60.8   39.5x33.5   search x 22.5
+   Only two numbers change from the desktop tab, and both are the
+   narrow toolbar tier's own: it pins at `top: calc(12px + safe area)`
+   rather than under the floating navbar, which is retired below 768,
+   and its top margin is 0.3rem rather than 0.2rem. A sticky offset
+   clamps the MARGIN box, so taking both puts the tab's top edge on the
+   toolbar's top edge resting and stuck alike.
 
-   On the list pages it was half off the left edge of the window as well
-   (x -3). Its hit box was 39.5 x 33.5 against the tier's own 44.
-
-   The fix gives it the first 44px of the row and nothing else moves. The
-   toggle's container and the toolbar are siblings in
-   `.sidebar-pane-content`, so both measure from the same content edge:
-   the toolbar is `width: calc(100% - 1.5rem)` with auto side margins,
-   which is exactly 0.75rem of inset, and `margin-left: 0.75rem` on the
-   button puts it on the toolbar's own left edge at every width and on
-   both page shapes (27 + 10.5 = 37.5 on a detail page, 12 + 10.5 = 22.5
-   on a list page). `margin-top` and the sticky `top` are copied from the
-   tier so the two stay on one line stuck and unstuck alike.
-
-   Material is the tier's, not the sidebar's: the desktop toggle is a
-   glass button with two square corners because it hugs the sidebar's
-   edge (04_filters), and in the row it is one of the row's controls, so
-   it takes `--fill-2` with a `--glass-border` rim, no blur and no
-   shadow, like the search field and the filter/sort group beside it.
-
-   z-index 91 puts it over the toolbar's own 90: the stuck plate paints
-   from -6px inside the toolbar's stacking context and would otherwise
-   cover the button the moment the row stuck.
-
-   Every declaration is `!important` because the rules it has to beat are
-   (04_filters' toggle block, 08_misc_mid's sidebar block, and the tier's
-   own `padding: 0`).
+   The hit box is 18.9 x 74.7. That clears the 44px touch floor this
+   file sets for the list tier on its long axis and deliberately does
+   not on its short one: an edge tab whose whole point is minimal
+   protrusion cannot be 44px wide, and the alternative is the pill,
+   which the design rejected. The ledger carries it.
    ─────────────────────────────────────────────────────────────────── */
 @media (max-width: 900px) {
-    /* 44 for the control plus the tier's own 8px gap, the same gap the
-       search field carries on its right. */
-    body.stash-liquid-glass .sidebar-pane-content .filtered-list-toolbar {
-        padding-left: 52px !important;
-    }
     body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
-        margin: 4px 0 0 0.75rem !important;
-        width: 44px !important;
-        min-width: 44px !important;
-        height: 44px !important;
-        padding: 0 !important;
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        border: 1px solid var(--glass-border) !important;
-        border-radius: var(--radius-pill) !important;
-        background: var(--fill-2) !important;
-        box-shadow: none !important;
-        -webkit-backdrop-filter: none !important;
-        backdrop-filter: none !important;
-        color: var(--text) !important;
         top: calc(12px + env(safe-area-inset-top, 0px)) !important;
-        z-index: 91 !important;
-    }
-    body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button:hover {
-        background: var(--fill-3) !important;
-        border-color: var(--glass-border-bright) !important;
-    }
-    /* The icon reads at the tier's scale; 04_filters sizes toolbar icons
-       to 0.95rem and this one arrives at Bootstrap's default. */
-    body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button svg {
-        width: 18px !important;
-        height: 18px !important;
+        margin: 0.3rem 0 0 -12px !important;
     }
 }
 
 /* ───────────────────────────────────────────────────────────────────
-   The filter sheet at narrow widths, and the handle's open position.
+   The filter sheet below 768, and the open tab's line there.
 
-   The sheet itself is designed in `04_filters.css` (floating glass,
-   top on the toolbar's line, height shrunk to its content). Two of its
-   numbers do not survive down here:
+   The sheet is designed in `04_filters.css` (floating glass, top on the
+   toolbar's line, height shrunk to its content). One of its numbers
+   does not survive down here: below 768 the floating navbar is retired
+   (the block above) and the toolbar pins at `top: 0.5rem`, so the
+   sheet's desktop top offset (`--nav-btn-size + 2.5rem`, 68.6px) is
+   measuring from a bar that is not there. Measured before the
+   filter-sidebar lane at 390, the panel started at y 70 while the
+   toolbar sat at y 23, leaving 70px of dead space at the top of a 250px
+   panel on a 390px screen. The sheet starts at the page's own 12px top
+   padding instead, and its floor clears the bottom dock with the same
+   `4.8rem + safe-area` expression the TagSidebar plugin panel uses
+   above.
 
-   1. Below 768 the floating navbar is retired (the block above) and the
-      toolbar pins at `top: 0.5rem`, so the sheet's desktop top offset
-      (`--nav-btn-size + 2.5rem`, 68.6px) is measuring from a bar that
-      is not there. Measured before this lane at 390: the panel started
-      at y 70 while the toolbar sat at y 23, leaving 70px of dead space
-      at the top of a 250px-wide panel on a 390px screen. The sheet
-      starts at the page's own 12px top padding instead, and its floor
-      clears the bottom dock with the same `4.8rem + safe-area`
-      expression the TagSidebar plugin panel uses above.
-
-   2. Below 900 the handle is the 44px tier pill, not `--nav-btn-size`,
-      so the open position and the search row's inset both restate the
-      same expressions with 44px in them.
-
-   The toolbar's 52px lead-in is reclaimed when the sheet is open,
-   because the handle is no longer in the row: it has moved into the
-   sheet's top-right corner. That is what fixes the 576-to-767 case,
-   where the open sheet (z 100) used to cover the handle (z 91) and left
-   no visible way to close it at all.
+   The open tab follows it: 16px below the sheet's top, which is 12px
+   here rather than the toolbar's line. Its `left` is unchanged, because
+   the sheet's own `left: 12px` and 250px width are.
    ─────────────────────────────────────────────────────────────────── */
-@media (max-width: 900px) {
-    /* 44px handle instead of `--nav-btn-size`, same 12px inset from the
-       sheet's right edge. Beats the tier's `margin` shorthand above on
-       specificity (`.sidebar-pane:not(.hide-sidebar)` adds two
-       classes), not on source order. */
-    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
-        left: calc(12px + 250px - 12px - 44px) !important;
-    }
-    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar .sidebar-search-container {
-        padding-right: calc(44px + 0.5rem);
-    }
-    /* The 52px the tier reserves for the handle, reclaimed once the
-       handle leaves the row. */
-    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .filtered-list-toolbar {
-        padding-left: 0.75rem !important;
-    }
-}
 @media (max-width: 768px) {
     body.stash-liquid-glass .sidebar-pane .sidebar {
         margin-top: 12px !important;
         max-height: calc(100vh - 24px - 4.8rem - env(safe-area-inset-bottom, 0px)) !important;
     }
-    /* 12px down from the sheet's top, which is now 12px itself. */
     body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button {
-        top: 24px !important;
+        top: 28px !important;
     }
 }

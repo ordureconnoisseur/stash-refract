@@ -20008,6 +20008,27 @@
         }
     }
 
+    /* ── Filter sidebar: mirror the panel's open state onto its toggle ──
+       Stash's toggle carries only `title`, `type` and `class`, so a
+       screen reader announces the label and never says whether the panel
+       is open (measured by the filter-sidebar lane). `.sidebar-pane`
+       already carries `hide-sidebar`, so this reads a fact Stash holds
+       in the DOM rather than owning any state (P4). Re-applied from the
+       consolidated watcher because a React re-render drops attributes it
+       does not know about; the equality guard keeps it idempotent, so
+       the write it makes does not feed itself another pass. */
+    function mirrorSidebarExpanded() {
+        var panes = document.querySelectorAll(".sidebar-pane");
+        for (var i = 0; i < panes.length; i++) {
+            var btn = panes[i].querySelector(".sidebar-toggle-button");
+            if (!btn) { continue; }
+            var open = panes[i].classList.contains("hide-sidebar") ? "false" : "true";
+            if (btn.getAttribute("aria-expanded") !== open) {
+                btn.setAttribute("aria-expanded", open);
+            }
+        }
+    }
+
     /* ── Consolidated mutation watcher ──────────────────────────────────
        Single global MutationObserver feeding all body-wide DOM watchers.
        Replaces 7 separate body-subtree observers - each used to fire on
@@ -20064,6 +20085,7 @@
             try { capEntityRelationRows(); } catch (e) {}
             try { injectEntityKin(); } catch (e) {}
             try { setupEntityBand(); } catch (e) {}
+            try { mirrorSidebarExpanded(); } catch (e) {}
         }
         function sched() {
             clearTimeout(_t);

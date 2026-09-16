@@ -99,11 +99,16 @@ body.stash-liquid-glass.refract-lite .sidebar-pane-content .sidebar-toggle-butto
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
 }
-/* Open, the handle keeps its accent tint: the tint is what says the
-   sheet is open, and it sits on the sheet's own opaque fill, so there
-   is nothing for it to read as a film over. */
+/* Open, the tab loses its accent tint as well. It used to sit INSIDE
+   the sheet's top-right corner, on the sheet's own opaque fill, with
+   nothing to read as a film over; the edge tab rides the sheet's OUTER
+   edge with the card grid behind it, so a 0.12 fill with no blur is a
+   film over scrolling content. Pinned to the same opaque surface as the
+   closed tab; the accent rim and the accent ink still say the sheet is
+   open. `04_filters.css`'s reduced-transparency partner does the same
+   for the same reason. */
 body.stash-liquid-glass.refract-lite .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
-    background: var(--accent-tint) !important;
+    background: rgba(var(--surface-rgb), 0.96) !important;
 }
 
 /* ── 5. Cards: no hover lift, dark drop-shadow instead of accent
