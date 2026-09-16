@@ -2469,7 +2469,7 @@ body.stash-liquid-glass .refract-cols-toggle {
    clamps the MARGIN box, so taking both puts the tab's top edge on the
    toolbar's top edge resting and stuck alike.
 
-   The hit box is 18.9 x 74.7. That clears the 44px touch floor this
+   The hit box is 18.9 x 66. That clears the 44px touch floor this
    file sets for the list tier on its long axis and deliberately does
    not on its short one: an edge tab whose whole point is minimal
    protrusion cannot be 44px wide, and the alternative is the pill,
