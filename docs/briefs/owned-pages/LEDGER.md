@@ -167,6 +167,54 @@ the scene route or the strip becoming sticky, which is a design ruling and not a
 cascade fix. Raised by `docs/briefs/review5-scene/REVIEW.md` N4, the reservation
 built and the residue separated by `docs/briefs/polish-ship/BUILD_LOG.md`.
 
+Raised by `docs/briefs/scene-sweep/BUILD_LOG.md`, which swept fourteen widths
+against the theme's own page on the owned scene page:
+
+- **The action bar's line break is keyed to a viewport number standing in for
+  the toolbar's own width.** `cascade.css`'s wrap block moved from
+  `max-width: 820px` to `519.98px`, measured: the control cluster spans 353.8px
+  at every stacked width, the toolbar's padding and border take 22, and the
+  tier chip is as wide as its longest label (UNRATED 75.30, PERFECT 5 92.70 on
+  scene 2645, LEGENDARY 4.8 120.70 on scene 58961), so one line needs 496.5px
+  of a toolbar that is the viewport less 19. That is right for this library's
+  six control groups; one more injected button in the strip moves the real edge
+  up 44px and the query does not follow. The author's own two screenshots
+  demonstrate it: at about 530 the row breaks with the Advanced Rating heart
+  present and the same row fits in the Edit shot where the heart had not been
+  injected yet. The standing cure is a container query on `.scene-toolbar`, not
+  taken here because `container-type: inline-size` also creates a stacking
+  context on the element that holds the operations menu.
+- **At 390 the strip cannot hold six control groups on two lines.** They need
+  364.9px of room (four 44px round buttons plus 92.7 and 96.2 counter boxes) in
+  a 351px content box, so the kebab takes a third line. It is right-aligned and
+  in a 16px rectangle now rather than orphaned on the left of a pill, but it is
+  still three lines. Curing it means a smaller horizontal floor for the counter
+  pair or a scroll row.
+- **The tag row's gaps are off the 3.6 gap scale**: `column-gap: 15px` and
+  `row-gap: 9.3px` below 1200, both derived from the 44px overlay arithmetic in
+  `responsive.css:258` rather than from the ladder, and both correct (restoring
+  the chip recipe's 4.2px puts every tag chip back under the floor; the hit
+  audit passes at 530 with zero short).
+- **Micro-type contrast on the scene panel is under 4.5 and is not this
+  bundle's**: `.st-tier-name` 3.49 to 3.94, `.refract-sp-label` and
+  `.refract-sp-count` 3.90 to 4.08, `.refract-sp-tag-n` 4.29,
+  `.refract-sp-date` / `-fps` / `-res` 4.26, computed over the composited panel
+  background. **The theme's own page reads the same items at the same numbers**
+  at the same widths, so it belongs to the shared type colour recipe and to
+  foundations.
+- **Focus after Stash's scrape dialog closes goes to `body`**, not to the
+  control that opened it. Stash's own `ModalComponent`, and the same on Stash's
+  own page.
+- **The shared probe forces touch emulation below 600 on every resize.**
+  `tools/measure/probe.js` sets `mobile: width < 600` in both the `PROBE_RESIZE`
+  loop and the `resize` action step, so every lane measuring a narrow DESKTOP
+  window has been reading overlay scrollbars and a coarse pointer. The
+  difference is not cosmetic here: without the 15px scrollbar the toolbar is
+  15px wider and the action bar reads as two rows at 390 where a real desktop
+  window gives three. The scene-sweep lane added a `PROBE_NO_MOBILE` opt-out to
+  its own copy; `tools/` is a junction and does not follow a worktree, so the
+  shared file still does not have it. For the overseer.
+
 The scene-fixes-3 log's closing fingerprint for
 `pages-scene/dist/refract-scene.css` is wrong: it reads `f9981251fa98` and
 the file hashes to `f609bab866da` with `\r` stripped, at that lane's own
