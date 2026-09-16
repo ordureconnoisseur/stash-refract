@@ -67,7 +67,57 @@ import { useEffect } from "react";
    When the overseer unifies the three copies, this wants to be a
    parameter rather than a constant.
 */
-const EDIT_SELECTOR = ".modal.show, .scene-tabs .tab-pane.active form";
+/*
+   THE THIRD STATE, which cost the Edit tab every scrape it had.
+
+   The two doors above are the whole story only while Stash's edit panel
+   is showing its form. It has a third state and the selector did not
+   name it: `SceneEditPanel.tsx:620` at v0.31.1 is
+
+       if (isLoading) return <LoadingIndicator />;
+
+   and `setIsLoading(true)` opens SIX paths, every one of which is a
+   control on the row the user is looking at: `onScrapeClicked` (Scrape
+   with...), `onScrapeSceneURL` (the scrape button on each URL row),
+   `scrapeFromQuery` (picking a scene in the search dialog),
+   `onReloadScrapers` (the refresh button inside the scraper menu),
+   `onSave` and `onSaveAndNewClick` (SceneEditPanel.tsx:297, 330, 351,
+   384, 576). In every one of them the form UNMOUNTS for the duration of
+   the request, so ".scene-tabs .tab-pane.active form" matched zero, the
+   appear-then-go contract read it as "Stash's surface closed", and the
+   owned panel took the page back and destroyed the very component that
+   was mid-request.
+
+   Measured on Stash's OWN page (switch off, scene 120480, 1440, a 16ms
+   sampler), picking StashDB from the scrape menu: t=0 the form, t=19 the
+   form gone with `div.LoadingIndicator` the active pane's only child,
+   t=472 the form back, t=520 `.ModalComponent.modal.show`, the scrape
+   dialog. On the OWNED page the same click read: t=1208 form 1 and
+   `refract-owned-scene` absent, t=1323 form 0 and `refract-owned-scene`
+   BACK. 115ms, and no dialog ever appeared. That is what the author saw
+   as "scrape with does not do anything and does not bring up any modal":
+   the menu did open and the scraper did run, and the page ate the answer.
+
+   So the loading state joins the selector. It is scoped to the active
+   pane's DIRECT child because that is exactly what SceneEditPanel
+   returns while loading, and because no other panel on this route can
+   produce it: of the panes this strip mounts, only `SceneEditPanel`
+   renders a `LoadingIndicator` at all (grepped across
+   `components/Scenes/SceneDetails/` at v0.31.1, and `GalleryViewer`'s is
+   nested inside its own wrapper, never a pane's direct child). A
+   markers or history panel loading its query therefore still reads as
+   "gone" and still hands back at once.
+
+   No timer is added with it. The swap is atomic in the measurement
+   above, the form and the indicator changing places in one commit
+   (t=19 reads form 0 AND LoadingIndicator 1 in the same 16ms sample),
+   and the form is back 48ms BEFORE the dialog opens, so there is no
+   window for a settle to cover and a settle would only delay the honest
+   return.
+*/
+const EDIT_SELECTOR =
+    ".modal.show, .scene-tabs .tab-pane.active form," +
+    " .scene-tabs .tab-pane.active > .LoadingIndicator";
 
 function inEditMode(): boolean {
     try {

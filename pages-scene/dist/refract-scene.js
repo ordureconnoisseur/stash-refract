@@ -1666,7 +1666,7 @@
       return () => release(["r"]);
     }, [active]);
   }
-  const EDIT_SELECTOR = ".modal.show, .scene-tabs .tab-pane.active form";
+  const EDIT_SELECTOR = ".modal.show, .scene-tabs .tab-pane.active form, .scene-tabs .tab-pane.active > .LoadingIndicator";
   function inEditMode() {
     try {
       return !!document.querySelector(EDIT_SELECTOR);
