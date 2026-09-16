@@ -1448,9 +1448,17 @@ body.stash-liquid-glass .filter-tags .tag-item .btn:hover {
    band. A selector list inside one `:not()` takes the weight of its most
    specific argument and nothing more. The owned studio band joined the
    list the same release (its tag chips measured 26.6px on 0.08 beside
-   its own 24px alias chips on a develop fixture). */
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *),
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *) {
+   its own 24px alias chips on a develop fixture).
+
+   The owned PERFORMER band is the fourth and last. Measured on
+   performer 46 at 570: 26.6 tall on this block's 0.22em by 0.7em and
+   1.4 line-height, beside its own 24px alias chips, exactly the pair
+   the studio band reported. It is excluded by its list class rather
+   than a page id because the tab panels under the same
+   `#performer-page` are full of other people's `.tag-item`, and the
+   list is the only run of chips the band owns. */
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *, .refract-pr-tag-list *),
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *, .refract-pr-tag-list *) {
     display: inline-flex !important;
     align-items: center !important;
     background: var(--glass-bg) !important;
@@ -1464,19 +1472,19 @@ body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr
     text-decoration: none !important;
     transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *) a,
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *) a {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *, .refract-pr-tag-list *) a,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *, .refract-pr-tag-list *) a {
     color: inherit !important;
     text-decoration: none !important;
 }
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *):hover,
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *):hover {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *, .refract-pr-tag-list *):hover,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *, .refract-pr-tag-list *):hover {
     background: var(--glass-bg-strong) !important;
     border-color: var(--accent-glow) !important;
     color: var(--accent-bright) !important;
 }
-body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *):hover a,
-body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *):hover a {
+body.stash-liquid-glass .tag-item.badge:not(.refract-tr *, .refract-gr *, .refract-sr-band *, .refract-pr-tag-list *):hover a,
+body.stash-liquid-glass .tag-item.badge-secondary:not(.refract-tr *, .refract-gr *, .refract-sr-band *, .refract-pr-tag-list *):hover a {
     color: var(--accent-bright) !important;
 }
 
