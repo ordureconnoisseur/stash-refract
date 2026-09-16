@@ -1509,3 +1509,90 @@ One line each, with the lane that closed it and the round.
   over a colour), at the cost of a construction the theme does not use anywhere
   else. **Recommendation: leave it**, and revisit if a foundations pass gives
   the theme a composited-tint idiom. Rule 3.2 and P5.
+
+### sheet-float lane, 2026-09-16
+
+- **Below Stash's 767px the open filter sidebar lies over the left column of
+  cards. CLOSED by sheet-float** (2026-09-16,
+  `docs/briefs/sheet-float/BUILD_LOG.md`): the author ruled that the panel
+  floats above everything else at EVERY width, so the row is no longer a
+  narrow-width exception but the design. Both of Stash's reservations are
+  cancelled (`margin-left` at 768 and up, `padding-left: 0.5rem` in both
+  states), and the grid root's rect, its `clientWidth` and the canvas's
+  `clientWidth` are identical open and closed on all six list routes in both
+  modes at six widths. What the row raised as a gap, an overlay with no way
+  out, is answered by the Filters tab riding the sheet's outer edge and by the
+  outside-click dismissal below.
+- **Below 768 the open sheet overlays the list toolbar row. CLOSED by
+  sheet-float** (2026-09-16): the same ruling extends it to 900 and below,
+  which is every width where the toolbar row starts at the page gutter.
+  Measured overlap 239.5px wide at 900, 807, 617 and 390, and zero at 1100 and
+  1440 where the pill is `fit-content` with auto margins. The alternative,
+  dropping the sheet below the toolbar, needs a third top line (the toolbar's
+  own y is 64.8 at 900 and 807 and 23 at 617 and 390) and costs 40px of sheet
+  height on the shortest screens. P6 holds because the covered search field's
+  twin is the sheet's own, and `elementFromPoint` at the toolbar's left edge
+  returns a control INSIDE the sheet at all four widths.
+- **With the sheet open, the first click on a toolbar control dismisses and
+  does not activate.** That is the light-dismiss trade the brief asked for: the
+  dismissing gesture is cancelled at `pointerdown` in the capture phase so a
+  click on a card cannot both close the sheet and open the performer (measured:
+  without the cancel, one press at 617 went from `/performers` to
+  `/performers/1426/scenes`). The same cancel makes the first click on the
+  Filter button, the sort menu or the view switch a dismissal only, so those
+  need a second click while the sheet is open. Every other floating panel in
+  the theme behaves this way and so do platform menus.
+  **Recommendation: keep it.** The alternative is dismiss-and-activate, which
+  the brief ruled out by name. Rule P6.
+- **The outside-click dismissal now runs at every width, including where Stash
+  has its own.** It was gated to 768 and up at first, on the reading that
+  `useOnOutsideClick` covers 767 and below. Stash's closes on `mousedown` and
+  does not cancel the gesture, so the cancel had to exist at every width, and a
+  capture-phase swallow of `mousedown` suppresses Stash's own document listener
+  anyway, so ours has to do the close too. It closes by clicking Stash's own
+  toggle, so Stash still owns the state (P4). Where the two differ, it is
+  because the KEEP list is wider than Stash's single
+  `ignore-sidebar-outside-click`: a click inside a portalled menu, a modal, a
+  popover or a tooltip no longer dismisses the sheet.
+  **Recommendation: leave it**, and re-measure if Stash changes `Sidebar.tsx`.
+  Rule P4 and P6.
+- **The react-select portal guard is reasoned, not exercised.** The KEEP list
+  carries `.react-select__menu`, `.react-select__menu-portal` and
+  `.saved-filter-list-menu` because Stash passes
+  `menuPortalTarget={document.body}` in `CriterionEditor`, `LabeledIdFilter`
+  and `HierarchicalLabelValueFilter` and portals `SavedFilterList`'s menu. The
+  sidebar in this build renders none of them: 6 sections and 0 `react-select`
+  controls on `/performers`, 11 sections and 0 on `/scenes`, 0 portals on
+  either. Stash's portalled selects live in the criteria MODAL, which KEEP
+  covers as `.modal`. The guard was verified by matching KEEP against a real
+  portal container appended to the live document, not by clicking a live menu.
+  **Recommendation:** re-measure this first if a future Stash puts a portalled
+  select in the sidebar itself. Rule 10.1.
+- **The sheet's top line is 3.8px below the toolbar's at 768 to 900.** The
+  sheet takes the desktop expression (`--nav-btn-size + 2.5rem`, 68.6) while
+  the toolbar in that band is on the narrow tier at y 64.8. It was invisible
+  while the sheet reserved a column; now the sheet lies over the toolbar there,
+  so the two lines are adjacent. This lane did not touch it, because the brief
+  said to keep the sheet's top line as the `filter-sidebar` lane left it.
+  **Recommendation:** fold it into whichever lane next owns the 768-to-900
+  toolbar tier, as one `12_mobile.css` partner measured against both. Rule 3.6.
+- **The WebGL canvas is absent on `/performers` and `/scenes` in light mode
+  under the light prescript.** `canvasW` reads null there while `/studios`,
+  `/tags`, `/galleries` and `/images` keep theirs in the same runs. The grid
+  root's rect is identical open and closed regardless, so this lane's result
+  stands, but it means a light-mode run measures the DOM card path on those two
+  routes rather than the grid. Not this lane's surface.
+  **Recommendation:** the grid lanes or a harness pass should establish whether
+  it is the bundles or `entity/pre-light.js`. Rule 10.1.
+- **A `document.styleSheets` walk that recurses on `cssRules` reads 161 rules
+  where there are 10,770.** Since CSS nesting, Chrome gives every
+  `CSSStyleRule` a (usually empty) `cssRules`, so
+  `if (r.cssRules) { recurse; continue; }` skips every style rule in the
+  document while reporting all 18 sheets walked and no error. Test
+  `selectorText` BEFORE recursing. This is 10.1's "a probe that returns nothing
+  is broken until proven otherwise" with a new cause, and it is worth a line in
+  the bible's harness notes because every lane that neutralises a deleted
+  declaration uses this walk.
+  **Recommendation:** foundations adds the calibration figure (about 9,300 to
+  10,800 rules across 17 or 18 sheets on this app) beside the existing one.
+  Rule 10.1.
