@@ -783,13 +783,59 @@ body.stash-liquid-glass .filtered-list-toolbar::before {
    Stash opens the sidebar closed by default and remembers per view, so
    what comes back is the toggle, and the panel only when it is clicked.
 
-   The margin reset stays for the closed case it was written for and is
-   scoped to it, because open, Stash's own `margin-left` on the pane's
-   second child is what reserves the column. Unscoped it cancelled that
-   and the sidebar covered the first card of every row. */
-body.stash-liquid-glass .sidebar-pane.hide-sidebar > .sidebar-pane-content,
+   Nothing the sheet does moves the list. Stash reserves a column for an
+   open sidebar in two places, both on the pane's SECOND child, and both
+   are cancelled here at every width and in both states:
+
+   - `margin-left: calc(250px - 15px)` at 768 and up
+     (`Shared/styles.scss:946`). This file used to raise it to
+     `calc(250px + 1.5rem)` so the reserve cleared Bootstrap's -8px row
+     margin. Measured on this build at 1440 the reserve moved the grid
+     root from x -3 to x 275 and its `clientWidth` from 1431 to 1153,
+     and the WebGL grid reads exactly that `clientWidth`
+     (`grid/src/layout.ts`), so opening the panel re-laid out the whole
+     canvas. The author's ruling: the panel floats above everything
+     else, so there is no column to reserve and the grid never reflows.
+   - `padding-left: 0.5rem` when open (`styles.scss:932`, zeroed again
+     by Stash's own `.hide-sidebar` rule at 937). 0.5rem is 7px at this
+     theme's 14px root, and it is what moved the grid root from x 12 to
+     x 19 at 617 and 390, where the margin reserve does not apply at
+     all. A 7px shift is still a shift.
+
+   With the column gone the sheet lies over the toolbar wherever the
+   toolbar row starts at the page gutter, which is 900 and below (above
+   it the pill is `width: fit-content` with auto margins and its own left
+   edge is past the sheet: measured 392.6 at 1440 and 222.6 at 1100
+   against a sheet ending at 262, so the overlap is zero). Measured open
+   at 900, 807, 617 and 390 the overlap is 239.5px wide, and
+   `elementFromPoint` at the toolbar's own left edge returns the SHEET's
+   search field at 900, 807 and 390 and its Edit Filter button at 617.
+
+   That is deliberate, and it is the same answer Stash gives at 767 and
+   below, where `fixedSidebarMediaQuery` already overlays the panel on
+   the content. The alternative, dropping the sheet below the toolbar
+   there, needs a different top line per tier: the toolbar's own y is
+   64.8 at 900 and 807 and 23 at 617 and 390, so no single expression
+   clears it, and the sheet would lose 40px of height on the screens
+   that have the least. P6 is what makes covering safe rather than
+   lossy: nothing the toolbar carries becomes unreachable, because the
+   sheet's own search field is the covered one's twin, the Filters tab
+   rides the sheet's outer edge at every width, and everything past
+   x 262 in the toolbar is still hit-testable. The filter-sidebar lane
+   settled this below 768 and the ledger carries it; one design at every
+   width is why the 768-to-900 band now gets the same answer.
+
+   Both are matched on `> :nth-child(2)`, which is Stash's own target,
+   and on `> .sidebar-pane-content`, which is what that child is on every
+   list route; a pane whose second child is something else still gets the
+   reset. `!important` beats nothing of Stash's here (its rules carry
+   none and this chain outranks them anyway) but the block's neighbours
+   below all carry it and one exception would read as an oversight. */
+body.stash-liquid-glass .sidebar-pane > .sidebar-pane-content,
+body.stash-liquid-glass .sidebar-pane > :nth-child(2),
 body.stash-liquid-glass .hide-sidebar > .sidebar-pane-content {
     margin-left: 0 !important;
+    padding-left: 0 !important;
 }
 /* ── The sheet ────────────────────────────────────────────────────────
    Stash paints the panel as a wall: `left: 0; bottom: 0`, square
@@ -823,6 +869,35 @@ body.stash-liquid-glass .hide-sidebar > .sidebar-pane-content {
    a dark slab. Blur is a ladder rung. The shadow is a token, so light
    quiets it automatically.
 
+   The shadow is `--shadow-2xl`, not the `--shadow-lg` this sheet shipped
+   with. When the sheet reserved a column there was nothing underneath
+   it and the shadow only had to separate it from the page ground; it
+   now floats over the card grid, so the shadow is what says the sheet
+   is a plane above the cards rather than a panel cut into them.
+   Measured at 1440 on `/performers`, the same 100px band beside the
+   sheet's right edge captured with the shadow off and with each rung,
+   differenced per column so only the shadow is being read:
+
+     dark, over a card at ground luminance 0.627
+       --shadow-lg   deepest drop 0.158, 1.30:1 against the card, 37px
+       --shadow-xl   deepest drop 0.313, 1.86:1,                   46px
+       --shadow-2xl  deepest drop 0.428, 2.72:1,                   73px
+     light  readable reach 24px, 39px and 60px for the same three
+
+   1.30:1 over a bright card reads as a line ON the card. 2.72:1 reads
+   as a plane above it, which is the fact the sheet now has to carry.
+   3.3: all three are tokens and `14_light.css` redefines `--shadow-2xl`
+   at 0.12 alpha, so light quiets it by the same construction.
+
+   `z-index` is Stash's own 100, restated here because this design now
+   depends on the value rather than inheriting it. Measured on the live
+   ladder at 1440: the tier ranks are 20 to 70 (`03_cards.css`), the
+   sticky toolbar pill is 90 (this file), the floating pagination is 400
+   (`--z-pager`) and the navbar is 1030 (Stash's). 100 is the only rung
+   that is above every card, every hover halo and every tier ribbon and
+   still under the navbar, which the sheet must never cover. The open
+   tab sits one over it at 101.
+
    `visibility` is the keyboard fix: closed, the panel is only MOVED
    (`margin-left: -250px`), never hidden, so it kept nine focusable
    controls in the tab order off screen. Hiding is delayed by the slide
@@ -845,7 +920,8 @@ body.stash-liquid-glass .sidebar-pane .sidebar {
     background: rgba(var(--surface-rgb), 0.72) !important;
     border: 1px solid var(--glass-border) !important;
     border-radius: var(--radius) !important;
-    box-shadow: var(--shadow-lg) !important;
+    box-shadow: var(--shadow-2xl) !important;
+    z-index: 100 !important;
     -webkit-backdrop-filter: var(--glass-blur-xl-sat) !important;
     backdrop-filter: var(--glass-blur-xl-sat) !important;
     color: var(--text) !important;
@@ -858,20 +934,6 @@ body.stash-liquid-glass .sidebar-pane.hide-sidebar .sidebar {
     visibility: hidden;
     transition: margin-left var(--dur-enter) var(--ease-glide),
                 visibility 0s linear var(--dur-enter) !important;
-}
-/* The column the open sheet reserves. Stash gives the pane's second
-   child `calc(250px - 15px)` at 768 and up; the sheet now starts 12px
-   in, and the sheet's 12px equals the content's own 12px so the two
-   cancel, leaving the sheet's width plus one gap. The gap is 1.5rem and
-   not 1rem because Bootstrap's `.row` carries -8px: measured open at
-   1440 BEFORE this lane, the pane content was at x 247 but the grid
-   root `.row.justify-content-center` was at x 239, under a sheet that
-   ended at 250. The WebGL grid reads `clientWidth` off that row
-   (`grid/src/layout.ts`), so the reserve has to clear the row. */
-@media (min-width: 768px) {
-    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) > :nth-child(2) {
-        margin-left: calc(250px + 1.5rem) !important;
-    }
 }
 /* Section rules are the sheet's only internal structure: a hairline in
    the theme's rim colour, and none under the last one, which would

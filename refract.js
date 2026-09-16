@@ -20029,6 +20029,95 @@
         }
     }
 
+    /* ── Filter sidebar: close it on a click outside, at 768 and up ─────
+       The sheet-float lane took the reserved column away, so the open
+       sheet floats OVER the list at every width. A panel that covers
+       content is dismissed by clicking off it; that is what Stash
+       itself does below 768 (`Sidebar.tsx` wires `useOnOutsideClick`
+       whenever `fixedSidebarMediaQuery`, `max-width: 767px`, matches)
+       and it is the only thing missing above it.
+
+       This owns no state. It clicks Stash's own toggle button, so Stash
+       computes the close exactly as it does for a real click on the
+       Filters tab, which is CLAUDE.md's proxy rule and P4. Escape is
+       not touched either: Stash binds Mousetrap `esc` at every width.
+
+       Two things it must not do, both measured:
+
+       1. Close on a click it should not own. `.sidebar` is the sheet,
+          and the tab carries Stash's own `ignore-sidebar-outside-click`
+          class, which Stash's own handler honours. The rest of KEEP is
+          what the sheet OPENS outside itself: Stash passes
+          `menuPortalTarget={document.body}` in `CriterionEditor`,
+          `LabeledIdFilter` and `HierarchicalLabelValueFilter`, and
+          `SavedFilterList` portals its own menu, so a click on a tag
+          option or a saved filter is outside the sheet in the DOM and
+          would otherwise dismiss it mid-edit. Modals, popovers and
+          tooltips are on the list for the same reason.
+       2. Dismiss AND activate with one click. A dismissing click on a
+          card would otherwise also open the performer. The gesture is
+          cancelled at `pointerdown` in the capture phase, before the
+          target sees it, and the `mousedown`, `mouseup` and `click`
+          that follow are swallowed once each. The timer is the escape
+          hatch for a press that never produces a click (a drag off the
+          page), so a swallower cannot outlive its gesture.
+
+       A press on the document scrollbar is not an outside click: its
+       target is `<html>`, which matches nothing in KEEP, and dragging
+       the page would otherwise shut the sheet. */
+    var sidebarOutsideBound = false;
+    function setupSidebarOutsideClose() {
+        if (sidebarOutsideBound) { return; }
+        sidebarOutsideBound = true;
+
+        var KEEP = ".sidebar, .ignore-sidebar-outside-click, .modal, .modal-dialog,"
+            + " .popover, .tooltip, .dropdown-menu, .react-select__menu,"
+            + " .react-select__menu-portal, .saved-filter-list-menu, [role=\"dialog\"]";
+        var armed = [];
+        function disarm() {
+            while (armed.length) {
+                var a = armed.pop();
+                document.removeEventListener(a[0], a[1], true);
+            }
+        }
+        function swallowOnce(type) {
+            function h(ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                document.removeEventListener(type, h, true);
+                for (var i = 0; i < armed.length; i++) {
+                    if (armed[i][1] === h) { armed.splice(i, 1); break; }
+                }
+            }
+            armed.push([type, h]);
+            document.addEventListener(type, h, true);
+        }
+        function onDown(e) {
+            try {
+                if (window.matchMedia("only screen and (max-width: 767px)").matches) { return; }
+                var pane = document.querySelector(".sidebar-pane:not(.hide-sidebar)");
+                if (!pane) { return; }
+                var btn = pane.querySelector(".sidebar-toggle-button");
+                if (!btn || !pane.querySelector(".sidebar")) { return; }
+                var root = document.documentElement;
+                if (e.clientX >= root.clientWidth || e.clientY >= root.clientHeight) { return; }
+                var t = e.target;
+                if (!t || t.nodeType !== 1 || !t.closest || !document.contains(t)) { return; }
+                if (t.closest(KEEP)) { return; }
+                e.preventDefault();
+                e.stopPropagation();
+                btn.click();
+                disarm();
+                swallowOnce("mousedown");
+                swallowOnce("mouseup");
+                swallowOnce("click");
+                setTimeout(disarm, 700);
+            } catch (err) { /* never let a dismiss break a click */ }
+        }
+        document.addEventListener(
+            window.PointerEvent ? "pointerdown" : "mousedown", onDown, true);
+    }
+
     /* ── Consolidated mutation watcher ──────────────────────────────────
        Single global MutationObserver feeding all body-wide DOM watchers.
        Replaces 7 separate body-subtree observers - each used to fire on
@@ -20086,6 +20175,7 @@
             try { injectEntityKin(); } catch (e) {}
             try { setupEntityBand(); } catch (e) {}
             try { mirrorSidebarExpanded(); } catch (e) {}
+            try { setupSidebarOutsideClose(); } catch (e) {}
         }
         function sched() {
             clearTimeout(_t);
