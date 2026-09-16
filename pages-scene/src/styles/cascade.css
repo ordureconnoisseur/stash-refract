@@ -248,10 +248,59 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
    24px tier chip, line two the 26px counter pill, and the two centres
    end up 49px apart, which two 44px overlays clear. Measured at 8, the
    centres were 41 apart and the tier chip's own band fell to 40.75. */
-@media (max-width: 820px) {
+/* THE EDGE MOVED FROM 820 TO 519.98, and the block above is why: the
+   second line is bought by the strip being narrow, and 820 is not that
+   width. Below 1200 the strip is the PAGE width, so at 620, 700, 767 and
+   807 the row the arithmetic above calls impossible is 601 to 748px wide
+   and the one line fits with 150 to 300px to spare. It broke anyway, and
+   the author's screenshot at 530 is what that looks like: the rating
+   alone on the first line, the six controls on the second, both inside a
+   9999px pill 86px tall with its right half empty.
+
+   The edge is now measured rather than picked. On scene 120480 at every
+   stacked width the control cluster spans 353.8px and the toolbar's own
+   padding and border take 22, so one line needs 375.8 plus the tier
+   chip. The chip is as wide as its longest label: UNRATED 75.30,
+   PERFECT 5 92.70 (scene 2645), LEGENDARY 4.8 120.70 (scene 58961), so
+   the worst case is 496.5px of toolbar. The toolbar is the viewport
+   less 19 at these widths (a 15px scrollbar plus the panel's 2px border
+   each side), so the one line stops fitting below 515.5 and the break
+   comes back at 519.98. Measured after: 38px and one line at 530, 570,
+   620, 700, 767 and 807, which is what the theme's own page and the
+   desktop column have always drawn.
+
+   THE RESIDUE, and it is honest to name it: this is a viewport number
+   standing in for the toolbar's own width, so a library with one more
+   injected button in the strip pushes the real edge up and this one
+   does not follow. The author's own two screenshots show it: at about
+   530 with the Advanced Rating heart present the row breaks, and in the
+   Edit shot at the same width the heart had not been injected yet and
+   the same row fits. A container query on the strip is the standing
+   cure and is on the ledger. */
+@media (max-width: 519.98px) {
     body.stash-liquid-glass .refract-sp .scene-toolbar {
         flex-wrap: wrap !important;
+        /* A two-line block is not a pill. 6.18 gives the pill silhouette
+           to a single floating chooser and 6.23 makes the silhouette the
+           type signal, so a row that has become a block takes the
+           panel's own rectangle instead. --radius 16px, the theme's
+           default. `!important` because 07:2654 sets --radius-pill with
+           one. */
+        border-radius: var(--radius) !important;
+        /* The desktop shape is rating left, controls right, and the
+           wrapped shape keeps it: flex-end right-aligns every line, and
+           the auto margin on the chip eats line one's free space first
+           so the rating stays where it is. Before, line two started at
+           the left edge with 150px of nothing after the kebab at 530 and
+           the leftover control sat alone on the left at 390. 07:2622
+           pins justify-content: flex-start with an !important, so this
+           needs one. */
+        justify-content: flex-end !important;
         row-gap: 12px !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .scene-toolbar .st-tier-chip {
+        margin-right: auto !important;
     }
 
     body.stash-liquid-glass .refract-sp .scene-toolbar::after {
