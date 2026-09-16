@@ -11,7 +11,7 @@ The filter sheet stops reserving a column and floats over the list.
 | Prescript | `scratchpad\pre-all.js` (errors, console capture, write guard) on every run |
 | Dev plugin | `aa-sheetfloat-dev` (CSS + the outside-click handler), removed at the end of the lane |
 | Live Stash | `refract` 3db37e6, build fingerprint 54c767a999f5 |
-| Commits | `f977c11` the change; this log follows |
+| Commits | `f977c11` the change, `a6bb71e` this log, `ad0b6df` the dismissal at every width |
 
 Every run carried `PROBE_SCROLLBARS=1` (Stash's sidebar reserves a
 scrollbar gutter, and the probe's hidden default measures a panel 15px
@@ -150,9 +150,19 @@ and the `filter-sidebar` lane already settled the same question below
 `setupSidebarOutsideClose()` binds one capture-phase `pointerdown` on
 the document and closes the sheet by clicking Stash's own toggle, so
 Stash computes the close exactly as it does for a real click on the tab
-and owns the state (P4, and CLAUDE.md's proxy rule). It is off below
-768, where Stash's own `useOnOutsideClick` is wired
-(`Sidebar.tsx`, `fixedSidebarMediaQuery`).
+and owns the state (P4, and CLAUDE.md's proxy rule).
+
+It runs at **every width**, and that is a measured correction rather
+than the first design. It was gated to 768 and up at first, on the
+reading that Stash's own `useOnOutsideClick` already covers 767 and
+below. Stash's closes on `mousedown` and does not cancel the gesture, so
+at 617 the dismissing click closed the sheet AND opened the performer in
+one press: URL `/performers?sortby=...` before and
+`/performers/1426/scenes?sortby=date` after. The cancel has to exist at
+every width, and once it does it suppresses Stash's own document-level
+`mousedown` listener anyway, so this has to do the close as well.
+Where Stash would close, this closes; where they differ it is because
+KEEP is the wider list.
 
 What it will not close on, as one selector list:
 
@@ -184,7 +194,8 @@ click. Ledger row below.
 
 Escape is untouched. Stash binds Mousetrap `esc` at every width, and the
 ledger already carries the stock behaviour that it does nothing while
-focus is in an INPUT.
+focus is in an INPUT: measured here at 1440, 617 and 390, a real Escape
+after a blur closes the sheet.
 
 `node --check refract.js` and `bash tools/lint/run.sh refract.js` both
 exit 0. CSS brace balance 204/204.
@@ -286,6 +297,99 @@ Before this lane it centred in the reserved 814px pane instead, at
 | blur, then a real Escape keypress | sheet closes. Stash's own Mousetrap binding, not this lane |
 | console | zero page errors across the whole sequence |
 
+
+### Every list route, both modes, all six widths
+
+Twelve sweeps, one per route and mode, each resizing through 1440, 1100,
+900, 807, 617 and 390 in one browser session and opening and closing the
+sheet with a real click on the tab at every width. Every one reports the
+grid root's rect, its `clientWidth` and the canvas's `clientWidth`
+IDENTICAL closed, open and closed again, and `margin-left` and
+`padding-left` `0px` in all 36 states per sweep.
+
+| route | dark | light | what sits under the sheet when it is open |
+|---|---|---|---|
+| `/performers` | unchanged | unchanged | `a.refract-grid-hit` (and `button.refract-grid-fav` at 390) |
+| `/scenes` | unchanged | unchanged | `a.refract-scenegrid-hit` |
+| `/studios` | unchanged | unchanged | `a.refract-eg-hit` |
+| `/tags` | unchanged | unchanged | `a.refract-eg-hit` |
+| `/galleries` | unchanged | unchanged | `a.refract-eg-hit`, `button.refract-eg-count` |
+| `/images` | unchanged | unchanged | `a.refract-eg-hit`, `a.refract-eg-preview` |
+
+`elementFromPoint` at the sheet's own centre, 8px above its bottom edge,
+returns `div.sidebar` in all 72 open states. Zero page errors in all
+twelve sweeps; every one of the 144 tab clicks resolved.
+
+The sheet's own height by route at 1440, unchanged from the
+`filter-sidebar` lane: `/tags` 145, `/studios` 228, `/performers` 311,
+`/galleries` and `/images` 394, `/scenes` 518.5.
+
+One thing that does still move at 1100, and it is Stash's: the toolbar
+pill is `width: fit-content` and Stash drops about 147px of controls out
+of it when the sidebar is open at that width, so the pill re-centres. It
+now re-centres inside the FULL pane rather than the reserved one, which
+is the reserve going away rather than anything moving. Measured on
+`/scenes`: `205.6, 86.5, 673.7` closed and `279.1, 86.5, 526.7` open.
+At 1440, 900, 807, 617 and 390 the toolbar's rect is byte-identical
+closed and open on every route.
+
+### Outside-click dismissal, real input, 1440 / 617 / 390 dark
+
+| step | 1440 | 617 | 390 |
+|---|---|---|---|
+| tab click opens | yes, focus lands in the sheet's search field | yes | yes |
+| **real click on card artwork** | closes, URL unchanged | closes, URL unchanged | closes, URL unchanged |
+| tab click reopens | yes | yes | yes |
+| click on a criterion disclosure in the sheet | stays open, 311 to 659 | stays open, 338 to 686 | stays open, 389 to 737 |
+| click on a row of the open criterion editor | stays open, filter applies (`c=("type":"tags","modifier":"NOT_NULL")`) | stays open, same | stays open, same |
+| blur, then a real Escape | closes | closes | closes |
+| page errors | none | none | none |
+
+The KEEP list checked against live nodes at all three widths: a child of
+the sheet `true`, the Filters tab `true`, a card `false`, a toolbar
+button `false`, `<html>` `false`, an option inside a
+`react-select__menu-portal` `true`.
+
+### Keyboard
+
+Sheet open at 1440 dark, real key presses:
+
+| check | result |
+|---|---|
+| focus on open | `INPUT.clearable-text-field`, inside the sheet (Stash's own effect) |
+| two real Tabs | `BUTTON.minimal.collapse-button`, still inside the sheet |
+| the ring on it | `rgb(192, 132, 252) solid 2px`, `outline-offset: 2px`, the house accent ring (6.6) |
+| focusable controls in the open sheet | 9 |
+| the closed sheet | `visibility: hidden` in all 72 closed states, so Tab still cannot walk into it |
+| the dismissal | pointer only; no key press closes the sheet except Stash's own Escape |
+
+### The five conditions (P5)
+
+Sheet open at 1440 dark on `/performers`, computed off the live element.
+
+| condition | sheet fill | blur | shadow | tab fill |
+|---|---|---|---|---|
+| base | `rgba(20, 20, 24, 0.72)` | `blur(24px) saturate(1.4)` | `rgba(0,0,0,0.55) 0 24px 60px` | `rgba(168, 85, 247, 0.12)` accent tint |
+| light | `rgba(255, 255, 255, 0.72)` | same | `rgba(0,0,0,0.12) 0 24px 60px` | as base |
+| lite (`refract-lite`) | `rgba(20, 20, 24, 0.96)` | `none` | kept | `rgba(20, 20, 24, 0.96)`, tint gone |
+| `prefers-reduced-motion: reduce` | as base | as base | kept | as base; sheet and tab `transition: none` |
+| `prefers-reduced-transparency: reduce` | `rgba(20, 20, 24, 0.97)` | `none` | kept | `rgba(20, 20, 24, 0.97)` |
+
+All five are the `filter-sidebar` and `filters-tab` partners working
+unchanged; the only value this lane moved through them is the shadow,
+and lite keeps base shadows by its own contract while light flips the
+token. Lite was measured by CLASS, not by the instance's own setting,
+with a forced layout flush and a frame between the toggle and the read
+(the `filters-tab` ledger row on the false cascade-defeat read).
+
+### The WebGL grid
+
+At 1440 with the sheet open on `/performers`: canvas `1686 x 900`, the
+same `clientWidth` as closed, console carrying
+`[refract-grid] registered on PerformerCardGrid` plus the five
+entity-grid registrations, and zero errors. Nothing under `grid/`,
+`grid-scenes/` or `grid-entities/` was touched.
+
 ---
 
 ## 4. Two things the rig got wrong first
@@ -323,28 +427,37 @@ Under `docs/briefs/sheet-float/shots/`:
 
 ---
 
-## 6. PENDING
+## 6. What was not exercised
 
-The local Stash on :9999 went down partway through the proof. These are
-not measured yet and nothing below should be read as passing:
+- **The eight accents.** Measured on purple, the live instance's
+  setting. Nothing this lane changed is accent-dependent: the reserve is
+  geometry, the shadow is a neutral token, and the dismissal is
+  behaviour. That is an argument, not a measurement.
+- **The react-select portal guard, live.** The sidebar renders no
+  `react-select` at all in this build: 6 sections and 0 controls on
+  `/performers`, 11 sections and 0 on `/scenes`, 0 portals on either.
+  Stash's portalled selects live in the criteria MODAL, which the KEEP
+  list covers as `.modal`. The guard was verified by matching the KEEP
+  list against a real `react-select__menu-portal` container appended to
+  the live document (`portalOption: true`), not by clicking a live menu.
+  If a future Stash puts a portalled select in the sidebar itself, that
+  is the case to re-measure first.
+- **A real touch device.** The dismissal binds `pointerdown`, so a tap
+  outside the sheet should dismiss it, but that is geometry and event
+  names rather than a tap test.
+- **The `filters-tab` tab travel and hit box**, and everything else
+  those two lanes measured: unchanged here and not re-measured.
+- **An observation, not this lane's:** the WebGL canvas is absent on
+  `/performers` and `/scenes` in light mode under the light prescript
+  (`canvasW` null) while `/studios`, `/tags`, `/galleries` and `/images`
+  keep theirs. The grid root's rect is still identical open and closed
+  in those runs, so the result stands; the absence belongs to the grid
+  lanes or to the prescript, not to this change.
 
-- **PENDING** light mode at all six widths, `/performers`.
-- **PENDING** the other five routes: `/scenes`, `/studios`, `/tags`,
-  `/galleries`, `/images`, dark and light, all six widths.
-- **PENDING** the 617 behaviour numbers. The shots exist on disk from a
-  run whose output was lost with the scratchpad; the numbers are not
-  recorded, so the outside-click close at 617 counts as unmeasured.
-- **PENDING** keyboard focus into the open sheet (`PROBE_KEYBOARD=1`).
-- **PENDING** lite mode (`refract-lite`) with the sheet open over cards.
-- **PENDING** `prefers-reduced-motion: reduce` (`PROBE_MEDIA`).
-- **PENDING** `prefers-reduced-transparency: reduce`, which the
-  `filter-sidebar` lane also reasoned rather than emulated.
-- **PENDING** the eight accents. Nothing in this lane's change is
-  accent-dependent, but that is an argument, not a measurement.
-- **NOT EXERCISABLE HERE** the react-select portal guard. The sidebar on
-  `/performers` renders 6 sections with 0 `react-select` controls and 0
-  portals, and `/scenes` renders 11 sections with the same 0; Stash's
-  portalled selects live in the criteria MODAL, which the KEEP list
-  covers as `.modal`. The guard was verified by matching the KEEP list
-  against a real portal container appended to the live document
-  (`portalOption: true`), not by clicking a live menu.
+### Server state
+
+Every run carried the write guard. `configureUISetting` and
+`configurePlugin` writes were swallowed (1 per run, Stash's own boot
+write), and this lane seeded no setting flag because the design needs
+none. The `aa-sheetfloat-dev` plugin folder was removed and
+`reloadPlugins` run at the end of the lane.
