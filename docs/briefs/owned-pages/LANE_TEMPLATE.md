@@ -132,7 +132,10 @@ compose from those two doors and write down which you used.
 - The shared probe already has every step the lanes kept rewriting; copy
   the current file and use them instead of a private copy:
   `PROBE_RESIZE="390x844,1600x1000"` (resize through each size with a
-  settle), `PROBE_HOVER="x,y;x2,y2"` (real pointer moves, the only thing
+  settle; any width under 600 is emulated as a MOBILE device, overlay
+  scrollbars and a coarse pointer, unless `PROBE_NO_MOBILE=1`, which is what
+  a narrow DESKTOP window needs; the scene-sweep lane found every earlier
+  narrow-window number was read under mobile emulation), `PROBE_HOVER="x,y;x2,y2"` (real pointer moves, the only thing
   that sets `:hover`), `PROBE_MEDIA="prefers-reduced-motion:reduce"` (media
   feature emulation), `PROBE_KEYS="r,3"` (real key presses),
   `PROBE_KEYBOARD=1` (one Tab), `PROBE_DRAG="x,y,dx,dy[,steps]"` (a real
