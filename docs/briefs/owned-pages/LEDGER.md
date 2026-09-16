@@ -1463,19 +1463,23 @@ One line each, with the lane that closed it and the round.
   **Recommendation: keep the tab.** Revisit only with a real tap test on a
   phone; if it misses, the answer is a wider tab below 900 plus a toolbar inset,
   measured together. Rule 6.11 and 3.9.
-- **The filters tab's travel between states does not tween.** The rule carries
-  `margin-left` and `left` on `var(--dur-enter) var(--ease-glide)`, as the
-  design asks, and the colours do tween at `--dur-fast`. But the tab is
-  `position: sticky` closed (so it tracks the toolbar at every scroll position)
-  and `position: fixed` open (so it stays locked to the fixed sheet), and CSS
-  cannot interpolate across a `position` change, so it arrives in one step while
-  the sheet's own 0.22s slide carries the moment. The filter-sidebar lane hit
-  the same wall for the same reason. A tweening version exists on paper: keep
-  the tab sticky when open and drive it by `margin-left: -1.5rem` (the 271px
-  reserve minus the sheet's right edge cancels to exactly that), at the price of
-  the open tab riding the toolbar instead of the sheet, which measured 14.6px
-  off the sheet's line at 1500px of scroll. **Recommendation: leave it.** Rule
-  3.7.
+- **The filters tab's travel between states does not tween. CLOSED by
+  tab-travel** (2026-09-17, `docs/briefs/tab-travel/BUILD_LOG.md`): the author
+  saw it and called the tab "disconnected and floating in the middle of the
+  screen". Measured per animation frame at 1440 on the build before that lane,
+  the sheet's right edge and the tab's left were 250px apart on the first frame
+  of the open, 122.8 at 78ms and 43.9 at 119ms. The tab is now `position:
+  sticky` in BOTH states and travels on `margin-left`, `margin-top` and `top`,
+  all interpolable, at the sheet's own `var(--dur-enter) var(--ease-glide)`:
+  worst separation 1.02px at every frame of both travels at 1440 and 617, where
+  1px of that is the deliberate overlap. Two things this row could not know.
+  The reason for `fixed` was the 271px reserve, and `sheet-float` deleted it,
+  so the container no longer moves and the tab can be placed from it. And a
+  sticky box renders at `max(flow position, top)`, so an open `top` on the
+  sheet's line pins the tab there at every scroll position exactly as `fixed`
+  did: measured 16px below the sheet's top in all forty scrolled-open states.
+  The row's own paper alternative was the wrong one, because it kept the
+  closed-state `top`. Rule 3.7.
 - **The filters tab is flush to the window on list routes, and inset by the page
   gutter elsewhere.** `margin-left: -12px` is the page gutter, and the toggle's
   container sits at `.sidebar-pane-content`'s left edge, which on a list route
@@ -1596,3 +1600,67 @@ One line each, with the lane that closed it and the round.
   **Recommendation:** foundations adds the calibration figure (about 9,300 to
   10,800 rules across 17 or 18 sheets on this app) beside the existing one.
   Rule 10.1.
+
+### tab-travel lane, 2026-09-17
+
+- **The open filters tab is pinned by 0.8px of headroom at 1440 and 1100.** The
+  tab is sticky in both states and its open position comes from the sticky
+  clamp, which renders the box at `max(its flow position, its own top)`. That
+  binds only while the flow position is above the line. Measured on this build,
+  the toggle's container has its top at 83.8 above 900 against an open line of
+  84.6, so the margin is 0.8px; at 900, 807 and 617 it is 23.8px and below 768
+  the negative top margin in `12_mobile.css` makes it 7.2px at 617 and 49px at
+  390. The two numbers are independent: 83.8 is the page's own top padding and
+  84.6 is the floating navbar's expression plus the sheet's 16px radius
+  clearance. If a foundations pass moves the page's top padding down by more
+  than 0.8px, the open tab silently stops being pinned and rides the flow
+  position instead, which would put it below the sheet's line by the
+  difference and would look like a rounding error rather than a broken rule.
+  A negative open `margin-top` above 768 would buy headroom, at the price of a
+  non-monotonic vertical travel (the rendered y is a max of two moving numbers,
+  so the tab dips below its destination and comes back: 9.3px at 1440 with
+  -16px). **Recommendation:** leave it, and add the container's top to whatever
+  the page-padding change measures. A `12_mobile.css`-style partner with a
+  negative margin is the fix if it ever moves. Rule 3.6 and 10.1.
+- **The `aria-expanded` mirror does not fire in the deployed theme.** Measured
+  at 1440 on `/performers` with this lane's dev sheet on and again with it
+  disabled: the toggle reads `aria-expanded="false"` while the sheet is OPEN,
+  in both. `mirrorSidebarExpanded()` is in the deployed `refract.js` and is
+  correct; the consolidated watcher that drives it observes
+  `{ childList: true, subtree: true }` with no `attributes`, and opening the
+  sheet only toggles a CLASS on `.sidebar-pane`, so nothing schedules a pass.
+  The `filters-tab` lane measured the mirror working because its dev plugin
+  shipped the function with its OWN observer; the theme's copy has never run on
+  a sidebar toggle. This is the dev-plugin trap in the lane template ("a
+  hand-over looks exactly like a hand-over that did not happen") in a new
+  shape: a JS dev plugin can make a function work that the theme's copy cannot.
+  **Recommendation:** not a drive-by fix. Adding `attributes: true` to the
+  consolidated watcher makes every class change in the document schedule a full
+  `runAll()`, which on the 270-card home page is the `:has()` churn CLAUDE.md
+  already warns about. The cheap answer is a second, narrow observer scoped to
+  `.sidebar-pane` with `attributeFilter: ["class"]`, measured against the
+  observer-handler-time probe. Rule 6.11 and 10.3.
+- **The closed filters tab loses its own shadow while it holds focus.**
+  `09_buttons.css` sets `box-shadow: none !important` on
+  `:is(.btn-secondary, .btn-light, .btn-dark, .btn-link, .btn.minimal):focus` at
+  (0,5,1) under a tripled body, and Stash's toggle carries `minimal`. So after a
+  pointer click that CLOSES the sheet, the tab keeps focus and its directional
+  `4px 0 16px` shadow is gone until focus moves. Measured on the build before
+  this lane as well as after, at every width: first read of a never-clicked tab
+  has the shadow, every read after a click has `none`. The open tab is not
+  affected, because Stash moves focus into the sheet's search field on open.
+  **Recommendation:** the rule is doing its job (it kills Bootstrap's blue-grey
+  ring) and the tab is the one member of that family with a shadow of its own.
+  Either scope the null to `box-shadow: 0 0 0 0` on the ring only, or name the
+  tab as an exception beside it. Whichever lane next owns `09_buttons.css`.
+  Rule 6.6.
+- **The open filters tab gives no hover feedback.** The `:hover` rule and the
+  open rule are both (0,5,1) and the open rule is later in `04_filters.css`, so
+  it wins and an open tab under the cursor does not change. That was already
+  true, with both fills set to `--accent-tint`; this lane changed the open fill
+  to the sheet's surface with the tint composited over it, so the absence is now
+  a visible difference rather than a coincidence of equal values.
+  **Recommendation:** an `:not(:hover)` on the open rule's background, or an
+  open-and-hover rule that lifts the tint one step, measured for the 4.5:1 floor
+  on the word. Small enough to fold into the next lane that opens this block.
+  Rule 6.5.
