@@ -1348,3 +1348,14 @@ One line each, with the lane that closed it and the round.
   **Recommendation:** a foundations pass re-points those five to the surface
   family and measures light-plus-lite, per 3.2's "near-opaque overlays use the
   surface family". Rule 3.2 and P5.
+- **The filter sheet's handle is 33.6px above 900, not 44px.** The narrow
+  lane's 44px touch floor is kept unchanged at 900 and below. Above it the
+  handle takes `--nav-btn-size` (33.6 at 1440, 37.8 at 1441, 42 at 1921, 47.6
+  at 2561), which is the theme's own size for a standalone round icon button
+  and puts it in the same class as the navbar orbs directly above it. 44px
+  there would make it the largest control on the page, half again the size of
+  those orbs and of the toolbar's 30px controls, and the floor that binds a
+  mouse is WCAG 2.2 AA's 24 x 24. **Recommendation: keep 33.6.** Raise it only
+  if the author wants one size for the handle at every width, in which case
+  the navbar orbs should move with it rather than the handle alone. Rule 6.11
+  and 3.6.

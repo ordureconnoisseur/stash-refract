@@ -457,6 +457,14 @@ lands **7.70 to 10.20** across the eight. Dark is untouched because
 | 901 and up | 33.6 x 33.6 (`--nav-btn-size`, so 37.8 at 1441, 42 at 1921, 47.6 at 2561) | 24 x 24, WCAG 2.2 AA pointer |
 | 900 and below | 44 x 44 (the narrow lane's tier) | 44 x 44 |
 
+The 44px floor the narrow lane set is a TOUCH floor and it is kept
+unchanged below 900. Above 900 the handle takes `--nav-btn-size`
+instead, deliberately: 44px there would make it the largest control on
+the page, half again the size of the navbar orbs directly above it and
+half again the toolbar's own 30px controls, and the floor that binds a
+mouse is WCAG 2.2 AA's 24 x 24. This is a decision, not an oversight;
+the ledger carries it for a ruling.
+
 ### Behaviour
 
 | check | result |
