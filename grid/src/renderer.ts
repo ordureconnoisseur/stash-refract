@@ -29,7 +29,7 @@ import {
   type BackHit,
 } from './back'
 import type { CardConfig } from './settings'
-import { createCardTilt, type CardTilt } from './tilt'
+import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 
 /* One WebGL canvas for every expensive visual.
@@ -45,6 +45,10 @@ import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type T
 /* Measured off a bronze card mid-breath: the outermost atmospheric layer is
    a 117px blur, so a smaller pad would cut the halo off square. */
 export const GLOW_PAD = 120
+/* `box-shadow 0.22s ease` in refract.js's `onLeave` (line 12111) and
+   `box-shadow var(--dur-enter) ease` in 03_cards.css line 43: the same
+   220 ms either way, so one number. */
+const HOVER_FADE_MS = 220
 /* `.grid-card:hover { transform: scale3d(1.04, 1.04, 1.04) }`, 03_cards.css. */
 export const HOVER_SCALE = 1.04
 
@@ -178,6 +182,7 @@ export class GridRenderer {
      otherwise empty card-sized canvas, and a bake on first hover would
      land in the middle of the pointer gesture it is answering. */
   private hoverRimTex = new Map<string, Texture>()
+  private tierHoverGlowTex = new Map<string, Texture>()
   /* The untiered card's hover halo: the accent glow half of
      `.grid-card:hover`'s box-shadow, which the rim swap alone left out. */
   private plainHoverGlow: Texture | null = null
@@ -496,10 +501,11 @@ export class GridRenderer {
   /* ── internals shared with CardHandle ─────────────────────────────── */
 
   texFor(
-    kind: 'glow' | 'base' | 'overlay' | 'label' | 'hoverRim',
+    kind: 'glow' | 'hoverGlow' | 'base' | 'overlay' | 'label' | 'hoverRim',
     tier: Tier,
   ): Texture | undefined {
     if (kind === 'glow') return this.glowTex.get(tier.name)
+    if (kind === 'hoverGlow') return this.tierHoverGlowTex.get(tier.name)
     if (kind === 'base') return this.baseTex.get(tier.name)
     if (kind === 'label') return this.labelTex.get(tier.name)
     if (kind === 'hoverRim') return this.hoverRimTex.get(tier.name)
@@ -643,6 +649,14 @@ export class GridRenderer {
       }
       for (const t of ALL_TIERS) {
         this.hoverRimTex.set(t.name, bakeTierHoverRim(t, w, h, this.accentBright))
+        /* NOT gated on reduced motion the way the breathing halo is. The
+           fixed block in 03_cards.css stops the ANIMATION; the per-tier
+           `:hover` box-shadow is a plain important declaration and still
+           applies, so a tiered card under reduced motion answers the
+           pointer with this and nothing else. Lite drops every halo. */
+        if (!this.cfg.lite) {
+          this.tierHoverGlowTex.set(t.name, bakeTierHoverGlow(t, w, h))
+        }
       }
     }
     /* Texture memory scales with the square of the card, so the cache
@@ -652,7 +666,8 @@ export class GridRenderer {
   }
 
   private dropStatics(): void {
-    for (const m of [this.glowTex, this.baseTex, this.overlayTex, this.labelTex, this.hoverRimTex]) {
+    for (const m of [this.glowTex, this.tierHoverGlowTex, this.baseTex, this.overlayTex,
+      this.labelTex, this.hoverRimTex]) {
       for (const t of m.values()) t.destroy(true)
       m.clear()
     }
@@ -908,6 +923,35 @@ export class CardHandle {
      of it, and the untiered card's accent halo, under the card. */
   private hoverRim: Sprite | null = null
   private hoverGlow: Sprite | null = null
+  /* A tiered card's two halos: the breathing one and the one its `:hover`
+     rule declares instead of it. One sprite, two textures, because the CSS
+     is one box-shadow property with two values. Either may be null (no
+     breathing halo under reduced motion, no halo at all in lite). */
+  private glowRest: Texture | null = null
+  private glowHover: Texture | null = null
+  /* THE UNTIERED HALO'S OWN TRANSITION, which is not symmetric and is not
+     the one 03_cards.css line 43 declares.
+
+     `cardTiltBind`'s `onEnter` writes an INLINE `transition: transform
+     0.22s TILT_EASING` on the card (refract.js line 12086), and a CSS
+     transition reads its properties from the after-change style, so the
+     rule's `box-shadow var(--dur-enter) ease` is not in force while the
+     pointer arrives: the halo and the border STEP on. `onLeave` writes
+     `transform 400ms TILT_EASING, box-shadow 0.22s ease` (line 12111), so
+     the halo FADES on the way out and the border still steps.
+
+     Measured on the theme's own card at 1440, reading `getComputedStyle`
+     every 1 to 3 ms through a real pointer enter and leave: on enter the
+     first sample after the move already carries all four hover layers at
+     full strength; on leave the layers interpolate, 0.994 of the way at
+     4 ms, 0.53 at 20 ms, 0.416 at 62 ms. The canvas stepped both ways,
+     which is the half of "hover effects jump at you" that is about time
+     rather than shape.
+
+     Where the tilt does NOT bind (reduced motion, lite) the inline
+     transition is never written and the rule governs, so the halo eases
+     BOTH ways at `--dur-enter`. */
+  private hoverFade = new Eased(easeCss, 0)
   private check: Sprite
   private particleLayer: Container | null = null
   private particles: { sp: Sprite; size: number; peak: number; dur: number; delay: number }[] = []
@@ -984,28 +1028,36 @@ export class CardHandle {
     /* `.grid-card:hover`'s accent halo, on an untiered card. Added before
        anything else so it sits UNDER the card, where the tier halo sits.
 
-       A TIERED card gets it too under reduced motion, because there its own
-       halo is gone: `.grid-card:hover`'s box-shadow is not an animation, so
-       it is the only thing the DOM card has left to answer a pointer with. */
-    if (!this.tier || r.cfg.reducedMotion) {
+       UNTIERED ONLY, now that the tiers have their own hover halo. A tiered
+       card used to be given this one under reduced motion, on the grounds
+       that its breathing halo is gone there and it would otherwise answer
+       the pointer with nothing; what the theme actually paints on a tiered
+       card under reduced motion is that tier's own `:hover` box-shadow,
+       which `glowHover` below now carries at every motion setting. */
+    if (!this.tier) {
       const hg = r.plainHoverGlowTex()
       if (hg) {
         const sp = new Sprite(hg)
         sp.position.set(-GLOW_PAD, -GLOW_PAD)
         sp.setSize(w + GLOW_PAD * 2, h + GLOW_PAD * 2)
         sp.visible = false
+        sp.alpha = 0
         this.container.addChild(sp)
         this.hoverGlow = sp
       }
     }
 
-    /* Lite mode kills glow halos outright (section 5). */
+    /* Lite mode kills glow halos outright (section 5), which is why both
+       textures can be missing; reduced motion kills only the breathing one. */
     if (this.tier && !r.cfg.lite) {
-      const tex = r.texFor('glow', this.tier)
+      this.glowRest = r.texFor('glow', this.tier) ?? null
+      this.glowHover = r.texFor('hoverGlow', this.tier) ?? null
+      const tex = this.glowRest ?? this.glowHover
       if (tex) {
         const glow = new Sprite(tex)
         glow.position.set(-GLOW_PAD, -GLOW_PAD)
         glow.setSize(w + GLOW_PAD * 2, h + GLOW_PAD * 2)
+        glow.alpha = this.glowRest ? 1 : 0
         this.container.addChild(glow)
         this.glow = glow
       }
@@ -1294,13 +1346,15 @@ export class CardHandle {
          frame itself, and replacing it would take the tier away while the
          pointer was on the card. */
       if (this.hoverRim) this.hoverRim.visible = on
-      /* Under reduced motion the tier halo does not exist, so the hover
-         halo is the whole of the card's answer, exactly as on the DOM. */
-      if (this.hoverGlow) this.hoverGlow.visible = on
     } else {
+      /* The border colour, which the theme steps in BOTH directions: the
+         inline transition the tilt writes never names `border-color`.
+         Measured on the live card, the first sample after the pointer
+         arrives already reads rgba(168,85,247,0.28) and the first after it
+         leaves already reads rgba(255,255,255,0.12). */
       this.overlay.texture = on ? this.r.plainHoverTex() : this.r.plainTex('frame')
-      if (this.hoverGlow) this.hoverGlow.visible = on
     }
+    this.syncGlow(performance.now())
     this.setTabShown(on)
     /* THE TILT. `initCardTilts` binds `cardTiltBind` to `.grid-card`, which
        is the class Stash puts on this very card, so the theme's own card
@@ -1313,6 +1367,55 @@ export class CardHandle {
     else this.r.tilt?.release(this.container)
     this.applyTransform()
   }
+
+  /* ONE WRITER FOR EVERY HALO ALPHA ON THIS CARD, called from `setHover`
+     and from `tick`. The breath, the hover fade and the tiered card's swap
+     between its two box-shadows all land on the same two sprites, and three
+     places writing `alpha` is how a fade gets overwritten by a breath on the
+     next frame and the fix looks like it did not take.
+
+     `now` is milliseconds, the units `Eased` and `performance.now` use;
+     `tick` is handed seconds and converts. */
+  private syncGlow(now: number): void {
+    const hg = this.hoverGlow
+    if (hg) {
+      /* On enter the theme steps, EXCEPT where its tilt does not bind and
+         the stylesheet's own `box-shadow var(--dur-enter) ease` governs. */
+      if (this.pendingHover !== this.hovered) {
+        this.pendingHover = this.hovered
+        const dur = this.hovered && this.r.tilt?.enabled ? 0 : HOVER_FADE_MS
+        this.hoverFade.set(this.hovered ? 1 : 0, now, dur)
+      }
+      const a = this.hoverFade.at(now)
+      hg.alpha = a
+      /* A sprite at alpha 0 still costs a draw call; hide it once it is
+         genuinely gone rather than every frame it is merely faint. */
+      hg.visible = a > 0.002
+    }
+    const glow = this.glow
+    const tier = this.tier
+    if (!glow || !tier) return
+    if (this.hovered && this.glowHover) {
+      /* The hovered tier box-shadow is a static important declaration, so
+         it does not breathe: measured identical across forty samples of a
+         700 ms hover on a live Bronze card. */
+      if (glow.texture !== this.glowHover) glow.texture = this.glowHover
+      glow.alpha = 1
+      return
+    }
+    if (!this.glowRest) {
+      glow.alpha = 0
+      return
+    }
+    if (glow.texture !== this.glowRest) glow.texture = this.glowRest
+    glow.alpha = this.r.cfg.reducedMotion
+      ? 0.86
+      : 0.72 + 0.28 * Math.sin((TAU * now) / 1000 / tier.breatheSec + this.phase)
+  }
+
+  /* What `hoverFade` was last aimed at, so a state change retargets it once
+     rather than restarting it on every frame of the fade. */
+  private pendingHover = false
 
   /* THE LIFT. `.grid-card:hover { transform: scale3d(1.04, 1.04, 1.04) }`
      in 03_cards.css, and 6.1's first rule. The front-fixes lane matched the
@@ -1714,14 +1817,10 @@ export class CardHandle {
         pt.sp.setSize(s, s)
       }
     }
+    /* Before the tier early-return: an untiered card has a halo to fade. */
+    this.syncGlow(tSec * 1000)
     const tier = this.tier
     if (!tier) return
-    if (this.glow) {
-      const breathe = this.r.cfg.reducedMotion
-        ? 0.86
-        : 0.72 + 0.28 * Math.sin((TAU * tSec) / tier.breatheSec + this.phase)
-      this.glow.alpha = this.hovered ? Math.max(breathe, 0.96) : breathe
-    }
     if (!tier.float || this.r.cfg.reducedMotion) return
     /* refractCardFloatLegendary: -4 to -8px, scale 1.025 to 1.04.
        refractCardFloatPerfect:   -6 to -12px, scale 1.04 to 1.06. */
@@ -1783,97 +1882,134 @@ function rr(
   ctx.roundRect(x, y, w, h, r)
 }
 
-/* The tier glow, measured off a live bronze card at peak breath:
-     0 0 0 1px    rgba(255,255,255,.88)
-     0 0 0 2.5px  rgba(bright,.88)
+/* ── A CSS BOX-SHADOW LIST, DRAWN HONESTLY ────────────────────────────
+
+   Four facts, every one of them measured rather than argued, and the
+   working version of all four is `bakeHoverFrame` in
+   `grid-entities/src/plate.ts`, which met them first. This is the
+   performer grid's copy of that method, which it did not have: its hover
+   halo was three STROKED rounded rects, and a stroke of alpha 0.22 twelve
+   pixels wide with hard edges is what the author saw and called "a sharp
+   outline rather than a radiating glow". Measured on the live card at
+   1440, the lift over the resting ground 12px outside a hovered untiered
+   card read 15.25 against the theme's 7.47, and the profile stepped down
+   by 11 grey levels in two pixels at exactly +6 and again at +18: the
+   outer edges of the two strokes, the `spread * 2` line widths.
+
+   1. A layer is the border box INFLATED BY ITS SPREAD, corners included
+      (the radius grows by the same spread), then blurred, then cut back to
+      OUTSIDE the border box, because an outer box-shadow is never painted
+      under its own element. A canvas has no spread, so the proxy rect
+      carries it.
+   2. `box-shadow: 0 0 Npx` and a canvas `shadowBlur = N` were measured to
+      fall off identically on this engine: the fifteen-sample sweep is in
+      `plate.ts` beside `DROP`. So the radii here are the CSS's own numbers.
+   3. A box-shadow list paints BACK TO FRONT, the last entry furthest back,
+      so the layers are drawn in reverse list order and composited
+      source-over. `lighter` was summing what the browser stacks.
+   4. A canvas draw paints its shape AND its shadow, and the shape would
+      cover the spread band the shadow is supposed to own. So the shape is
+      drawn one bitmap-width to the RIGHT with its shadow offset back by
+      that width: the shape lands on the half that is thrown away and only
+      the shadow survives. The scratch bitmap is double width rather than
+      the shape being pushed off the left edge because a source ENTIRELY
+      off the surface casts nothing (entity grids, measured). */
+interface ShadowLayer {
+  /** the CSS blur radius */
+  blur: number
+  /** the CSS spread */
+  spread: number
+  /** `rgba(...)`, alpha included: the shadow takes its colour's alpha */
+  colour: string
+  /** the CSS y offset, for the neutral drop layers that have one */
+  dy?: number
+}
+
+/* `layers` is in CSS SOURCE ORDER, first entry on top, exactly as the
+   stylesheet writes it. Draws into a `pad`-padded transparent bitmap whose
+   card box sits at (pad, pad, w, h). */
+function bakeShadowStack(
+  w: number,
+  h: number,
+  pad: number,
+  radius: number,
+  layers: ShadowLayer[],
+): Texture {
+  const W = w + pad * 2
+  const H = h + pad * 2
+  const [cv, ctx] = makeCanvas(W, H, GLOW_R2)
+  const [scratch, sx] = makeCanvas(W * 2, H, GLOW_R2)
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const L = layers[i]
+    sx.save()
+    sx.shadowColor = L.colour
+    sx.shadowBlur = L.blur
+    sx.shadowOffsetX = -W
+    sx.shadowOffsetY = L.dy ?? 0
+    /* The proxy's own colour never shows; only its shadow is kept. */
+    sx.fillStyle = '#000000'
+    rr(sx, W + pad - L.spread, pad - L.spread, w + L.spread * 2, h + L.spread * 2, radius + L.spread)
+    sx.fill()
+    sx.restore()
+  }
+  sx.save()
+  sx.globalCompositeOperation = 'destination-out'
+  sx.fillStyle = '#000000'
+  rr(sx, pad, pad, w, h, radius)
+  sx.fill()
+  sx.restore()
+  ctx.drawImage(scratch, 0, 0, scratch.width / 2, scratch.height, 0, 0, W, H)
+  return Texture.from(cv)
+}
+
+/* The tier glow, which is the `refractCardBreathe` keyframe at its peak,
+   03_cards.css line 890:
+     0 0 0 1px    rgba(255,255,255,1)
+     0 0 0 2.5px  rgba(bright,1)
      0 0 12px     rgba(bright,.94)
      0 0 26px     rgba(color,.80)
      0 0 60px     rgba(color,.48)
      0 0 130px    rgba(color,.26)
-   Legendary goes triadic (pink core, blue mid, purple outer); Perfect is a
-   white core under a rainbow atmosphere. */
+   The alphas below are the ones measured off a live bronze card at peak
+   breath rather than the keyframe's literals, and `tick` scales the whole
+   sprite from 0.72 to 1 for the breath itself. Legendary goes triadic
+   (pink core, blue mid, purple outer), Perfect is a white core under a
+   rainbow atmosphere; both from `refractCardBreatheLegendary` and
+   `refractCardBreathePerfect`. The inset layer is on the frame, not here.
+
+   The 130px layer reaches further than GLOW_PAD and is clipped by the
+   bitmap; that predates this lane and is recorded in the build log. */
 function bakeGlow(tier: Tier, w: number, h: number): Texture {
-  const P = GLOW_PAD
-  const [cv, ctx] = makeCanvas(w + P * 2, h + P * 2, GLOW_R2)
-
-  /* A BOX-SHADOW IS THE BOX BLURRED, NOT ITS OUTLINE BLURRED.
-
-     Every layer here was cast off a 3px STROKE of the card's rounded rect.
-     A blurred 3px line carries a small fraction of the ink a blurred solid
-     box does at the same radius, and the wider the blur the worse it gets:
-     at the 130px layer the peak is about 3/(sqrt(2*pi)*65) of the alpha,
-     which is roughly a thirtieth of what the CSS paints. Measured against
-     the DOM grid on the first Legendary card of `/studios/315/performers`,
-     with the clipping of N3 already fixed, the canvas ground 41px above the
-     card read 15.98 where the DOM's read 41.86 over a 13.9 page floor: a
-     seventh of the lift.
-
-     So each layer is now cast off the FILLED card rect, inside a clip that
-     excludes the card itself, which is both what a CSS outer box-shadow
-     does (it is never painted under its own border box) and what makes the
-     fill invisible: only its shadow survives the clip. The compositing goes
-     with it. `lighter` was summing layers that CSS stacks source-over, and
-     six summed solid shadows would now blow out; painting widest first and
-     letting each narrower one land on top is the list order the browser
-     paints, reversed, which is the same result.
-
-     `box-shadow: 0 0 Npx` and a canvas `shadowBlur = N` were measured to
-     produce identical falloffs (see `DROP` in plate.ts), so the radii below
-     are the CSS's own numbers and need no correction. */
-  /* `rr` begins its own path, so the two subpaths of the even-odd clip are
-     built here rather than through it. */
-  const outside = (): void => {
-    ctx.beginPath()
-    ctx.rect(0, 0, w + P * 2, h + P * 2)
-    ctx.roundRect(P, P, w, h, RADIUS)
-    ctx.clip('evenodd')
-  }
-
-  const pass = (color: string, blur: number, width: number, alpha: number): void => {
-    ctx.save()
-    outside()
-    ctx.globalAlpha = alpha
-    ctx.shadowColor = color
-    ctx.shadowBlur = blur
-    if (blur > 0) {
-      /* a blurred layer: the fill is clipped away and only its shadow shows */
-      ctx.fillStyle = color
-      rr(ctx, P, P, w, h, RADIUS)
-      ctx.fill()
-    } else {
-      /* a spread-only ring (`0 0 0 Npx`), which IS a ring: half the stroke
-         falls outside the card and the clip takes the other half */
-      ctx.strokeStyle = color
-      ctx.lineWidth = width
-      rr(ctx, P, P, w, h, RADIUS)
-      ctx.stroke()
-    }
-    ctx.restore()
-  }
-
+  let layers: ShadowLayer[]
   if (tier.rainbow) {
-    pass(rgba(tier.rainbow[2], 1), 130, 4, 0.3)
-    pass(rgba(tier.rainbow[1], 1), 60, 4, 0.46)
-    pass(rgba(tier.rainbow[0], 1), 26, 3, 0.72)
-    pass('rgba(255,255,255,1)', 12, 3, 0.94)
-    pass(rgba(tier.bright, 1), 0, 5, 0.88)
-    pass('rgba(255,255,255,1)', 0, 2, 0.88)
+    layers = [
+      { blur: 0, spread: 1, colour: 'rgba(255,255,255,0.88)' },
+      { blur: 0, spread: 2.5, colour: rgba(tier.bright, 0.88) },
+      { blur: 12, spread: 0, colour: 'rgba(255,255,255,0.94)' },
+      { blur: 26, spread: 0, colour: rgba(tier.rainbow[0], 0.72) },
+      { blur: 60, spread: 0, colour: rgba(tier.rainbow[1], 0.46) },
+      { blur: 130, spread: 0, colour: rgba(tier.rainbow[2], 0.3) },
+    ]
   } else if (tier.color2 && tier.color3) {
-    pass(rgba(tier.color3, 1), 130, 3, 0.26)
-    pass(rgba(tier.color2, 1), 60, 3, 0.42)
-    pass(rgba(tier.color2, 1), 26, 3, 0.5)
-    pass(rgba(tier.color, 1), 12, 3, 0.9)
-    pass(rgba(tier.bright, 1), 0, 5, 0.88)
-    pass('rgba(255,255,255,1)', 0, 2, 0.88)
+    layers = [
+      { blur: 0, spread: 1, colour: 'rgba(255,255,255,0.88)' },
+      { blur: 0, spread: 2.5, colour: rgba(tier.bright, 0.88) },
+      { blur: 12, spread: 0, colour: rgba(tier.color, 0.9) },
+      { blur: 26, spread: 0, colour: rgba(tier.color2, 0.5) },
+      { blur: 60, spread: 0, colour: rgba(tier.color2, 0.42) },
+      { blur: 130, spread: 0, colour: rgba(tier.color3, 0.26) },
+    ]
   } else {
-    pass(rgba(tier.color, 1), 130, 3, 0.26)
-    pass(rgba(tier.color, 1), 60, 3, 0.48)
-    pass(rgba(tier.color, 1), 26, 3, 0.8)
-    pass(rgba(tier.bright, 1), 12, 3, 0.94)
-    pass(rgba(tier.bright, 1), 0, 5, 0.88)
-    pass('rgba(255,255,255,1)', 0, 2, 0.88)
+    layers = [
+      { blur: 0, spread: 1, colour: 'rgba(255,255,255,0.88)' },
+      { blur: 0, spread: 2.5, colour: rgba(tier.bright, 0.88) },
+      { blur: 12, spread: 0, colour: rgba(tier.bright, 0.94) },
+      { blur: 26, spread: 0, colour: rgba(tier.color, 0.8) },
+      { blur: 60, spread: 0, colour: rgba(tier.color, 0.48) },
+      { blur: 130, spread: 0, colour: rgba(tier.color, 0.26) },
+    ]
   }
-  return Texture.from(cv)
+  return bakeShadowStack(w, h, GLOW_PAD, RADIUS, layers)
 }
 
 /* Measured: a tiered card's own background is rgba(20,22,28,.92) with a
@@ -1936,30 +2072,97 @@ function bakeHoverFrame(w: number, h: number, accent: RGB): Texture {
   return Texture.from(cv)
 }
 
-/* `.grid-card:hover`'s box-shadow, minus the plain drop shadow the canvas
-   has no ground to cast on: an accent hairline at the card's own edge, a
-   40px halo spread 6, and a 90px halo spread 18. Drawn into the same
-   GLOW_PAD-padded texture the tier halos use, so the sprite geometry is
-   identical and nothing new has to be positioned. */
+/* `.grid-card:hover`'s box-shadow, 03_cards.css line 104, all four layers
+   in the stylesheet's own order:
+
+     var(--shadow-2xl)                      0 24px 60px rgba(0,0,0,.55)
+     0 0 0 1px    rgba(accent,.14)
+     0 0 40px 6px rgba(accent,.22)
+     0 0 90px 18px rgba(accent,.09)
+
+   THE NEUTRAL DROP IS IN THE LIST, and it is FIRST, which means the
+   browser paints it ON TOP of the three accent layers rather than under
+   them. The entity grids measured what leaving it out costs on their own
+   card: the accent half alone lifts the gutter beside a hovered card to
+   42.02 / 35.66 / 34.91 / 34.44, the two halves together to 30.84 / 26.48
+   / 26.17 / 25.78, so an accent-only bake is about eleven grey levels too
+   bright. What this cannot do is REPLACE the resting `--shadow-md` the
+   card carries, because the canvas card has never drawn one; it is added,
+   and the cost of that is in the build log.
+
+   Drawn into the same GLOW_PAD-padded texture the tier halos use, so the
+   sprite geometry is identical and nothing new has to be positioned. */
 function bakeHoverGlow(w: number, h: number, accent: RGB): Texture {
-  const P = GLOW_PAD
-  const [cv, ctx] = makeCanvas(w + P * 2, h + P * 2, GLOW_R2)
-  ctx.globalCompositeOperation = 'lighter'
-  const pass = (alpha: number, blur: number, spread: number): void => {
-    ctx.save()
-    ctx.globalAlpha = alpha
-    ctx.strokeStyle = rgba(accent, 1)
-    ctx.lineWidth = Math.max(1, spread * 2)
-    ctx.shadowColor = rgba(accent, 1)
-    ctx.shadowBlur = blur
-    rr(ctx, P, P, w, h, RADIUS)
-    ctx.stroke()
-    ctx.restore()
+  return bakeShadowStack(w, h, GLOW_PAD, RADIUS, [
+    { blur: 60, spread: 0, colour: 'rgba(0,0,0,0.55)', dy: 24 },
+    { blur: 0, spread: 1, colour: rgba(accent, 0.14) },
+    { blur: 40, spread: 6, colour: rgba(accent, 0.22) },
+    { blur: 90, spread: 18, colour: rgba(accent, 0.09) },
+  ])
+}
+
+/* THE TIERED CARD'S HOVER HALO, which was an alpha boost on the breathing
+   one and is a DIFFERENT box-shadow.
+
+   Each tier's `:hover` rule (03_cards.css line 1041 onward) declares its
+   own four- or five-layer stack with `!important`, and an important author
+   declaration beats a running animation, so while the pointer is on a
+   tiered card the breathe keyframes paint nothing at all. Measured on a
+   live Bronze card: the hovered `box-shadow` reads the static
+   `0 8px 26px rgba(0,0,0,.5), 0 0 36px rgba(215,148,92,.55),
+   0 0 80px rgba(215,148,92,.28), 0 0 0 1px rgba(215,148,92,.35) inset` on
+   every one of forty samples through a 700 ms hover, with no white keyline
+   and no 2.5px bright ring. The canvas kept both and lifted them to alpha
+   0.96, so the luminance one pixel outside a hovered Bronze card read
+   193.68 where the theme's read 51.02.
+
+   The inset ring and the border are `bakeTierHoverRim`'s, which already
+   draws them; this is the outer half only. */
+function bakeTierHoverGlow(tier: Tier, w: number, h: number): Texture {
+  let layers: ShadowLayer[]
+  if (tier.rainbow) {
+    /* Perfect names its rainbow stops as literals in the hover rule, and
+       they are this tier's own three. */
+    layers = [
+      { blur: 46, spread: 0, colour: 'rgba(0,0,0,0.65)', dy: 18 },
+      { blur: 60, spread: 0, colour: 'rgba(255,255,255,0.85)' },
+      { blur: 110, spread: 0, colour: rgba(tier.rainbow[0], 0.6) },
+      { blur: 160, spread: 0, colour: rgba(tier.rainbow[1], 0.5) },
+      { blur: 220, spread: 0, colour: rgba(tier.rainbow[2], 0.42) },
+    ]
+  } else if (tier.color2 && tier.color3) {
+    layers = [
+      { blur: 40, spread: 0, colour: 'rgba(0,0,0,0.6)', dy: 14 },
+      { blur: 50, spread: 0, colour: rgba(tier.color, 0.78) },
+      { blur: 100, spread: 0, colour: rgba(tier.color2, 0.5) },
+      { blur: 160, spread: 0, colour: rgba(tier.color3, 0.4) },
+    ]
+  } else if (tier.name === 'diamond') {
+    layers = [
+      { blur: 36, spread: 0, colour: 'rgba(0,0,0,0.55)', dy: 12 },
+      { blur: 56, spread: 0, colour: rgba(tier.color, 0.72) },
+      { blur: 120, spread: 0, colour: rgba(tier.color, 0.42) },
+    ]
+  } else if (tier.name === 'gold') {
+    layers = [
+      { blur: 32, spread: 0, colour: 'rgba(0,0,0,0.55)', dy: 10 },
+      { blur: 48, spread: 0, colour: rgba(tier.color, 0.65) },
+      { blur: 100, spread: 0, colour: rgba(tier.color, 0.38) },
+    ]
+  } else if (tier.name === 'silver') {
+    layers = [
+      { blur: 28, spread: 0, colour: 'rgba(0,0,0,0.5)', dy: 8 },
+      { blur: 40, spread: 0, colour: rgba(tier.color, 0.55) },
+      { blur: 90, spread: 0, colour: rgba(tier.color, 0.32) },
+    ]
+  } else {
+    layers = [
+      { blur: 26, spread: 0, colour: 'rgba(0,0,0,0.5)', dy: 8 },
+      { blur: 36, spread: 0, colour: rgba(tier.color, 0.55) },
+      { blur: 80, spread: 0, colour: rgba(tier.color, 0.28) },
+    ]
   }
-  pass(0.09, 90, 18)
-  pass(0.22, 40, 6)
-  pass(0.14, 0, 1)
-  return Texture.from(cv)
+  return bakeShadowStack(w, h, GLOW_PAD, RADIUS, layers)
 }
 
 /* THE TIERED CARD'S HOVER, WHICH IT DID NOT HAVE.

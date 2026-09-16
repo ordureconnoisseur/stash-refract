@@ -271,6 +271,44 @@ rows under Inherited, and the shared modules below.
   low inside a scale-1 pill and are exact at 0.85. `grid/src/back.ts` already
   computes its own from the box for this reason. Logged by grid-ship.
 
+- **The hovered halo's fade cannot narrow its blur, so it lingers about 40 ms.**
+  `grid-hover-fixes` gave the untiered halo the leave transition refract.js's
+  `onLeave` writes (`box-shadow 0.22s ease`, line 12111), replacing a
+  one-frame drop to zero. What is left is the shape of the decay, not its
+  length: a CSS box-shadow transition narrows every layer's blur radius as
+  well as dropping its alpha, so the value at a fixed distance falls faster
+  than the alpha does, and faster the further out it is sampled. Measured 12px
+  outside the card 57 ms into a leave, the theme reads 0.28 and the canvas
+  3.81, and both are at zero by 145 ms; at 30px the theme is at 8 per cent of
+  its start after 49 ms where it is at 33 per cent at 12px, so no single alpha
+  curve fits both distances. Fitting an exponent to one sample would be a
+  constant with no rule behind it. A short ladder of textures would close it.
+  Raised by grid-hover-fixes.
+- **`GLOW_PAD` is 120 and the widest halo layers reach further.** Perfect's
+  `:hover` box-shadow ends in a 220px blur and its breathe keyframe in a 130px
+  one, and the glow sprite is padded 120, so the halo is cut off square.
+  Measured on Scarlet Chase at 1440 dark: the canvas tracks the theme within
+  about 5 grey levels from 10px to 130px outside the hovered card (117.88
+  against 117.23 at +30, 49.39 against 44.80 at +100) and then reads exactly
+  0.00 from +140 out, where the theme still reads 11.29 at +140 and 6.50 at
+  +160. Predates the lane; raising the pad grows every glow texture on every
+  card, so it wants a ruling rather than a patch. Raised by grid-hover-fixes.
+- **The breathing halo is one texture's alpha where the theme interpolates two
+  stacks.** `tick` scales the baked peak from 0.72 to 1; `refractCardBreathe`
+  interpolates each of six layers between two different values. Measured 2px
+  outside a resting Bronze card, 100 samples over 8 seconds of its 7-second
+  cycle: the theme's envelope is 141.36 to 168.14 and the canvas's 94.59 to
+  192.23, so the canvas breathes about three times as wide. Pre-existing and
+  untouched by the halo work; recorded because it is now measurable. Raised by
+  grid-hover-fixes.
+- **Under reduced motion the canvas card's 1.04 lift is a step where the
+  theme's eases.** With no tilt bound, `03_cards.css` line 43's
+  `transform var(--dur-enter) ease` governs the theme's card and
+  `applyTransform`'s non-tilt branch writes the scale in one frame. Measured at
+  1440: the canvas card's right edge goes 856.34 to 861.34 on the first frame
+  after the pointer arrives, against the theme's 855.39, 857.59, 858.94,
+  860.47, 860.89 over 176 ms. Raised by grid-hover-fixes.
+
 ### Scene grid
 
 - **The DURATION pill lacks the DOM's backdrop blur.** DEFERRED, twice over:
@@ -299,6 +337,16 @@ rows under Inherited, and the shared modules below.
   a motion pass. Raised by scenegrid-fixes-2. The row previously said "the 2px
   lift"; the lift was removed by scenegrid-fixes-4, because `03_cards.css:118`
   scales the card and does not move it.
+
+- **The scene grid draws no accent hover halo at all.** `.grid-card:hover`'s
+  box-shadow (03_cards.css line 104) applies to `.scene-card`, which carries
+  `grid-card`, and `grid-scenes/src/renderer.ts`'s `bakeHoverFrame` answers the
+  whole rule with a 1.5px stroke at `shadowBlur 12`. The performer grid had the
+  same rule drawn as three hard strokes and it measured 50.81 grey levels of
+  lift at the card's edge against the theme's 13.95; the scene card's version
+  has not been measured. The method is now written twice, in
+  `grid-entities/src/plate.ts` (`bakeHoverFrame`) and in
+  `grid/src/renderer.ts` (`bakeShadowStack`). Raised by grid-hover-fixes.
 
 ### Entity grids
 
@@ -589,6 +637,17 @@ These reach more than one surface.
   `grid-scenes/` since scenegrid-fixes-4. Raised by review4-scenegrid N4.
 
 ### Shared modules
+
+- **Three renderers draw CSS box-shadows and two of them hold the method.**
+  `grid-entities/src/plate.ts` wrote it first (`bakeHoverFrame`: inflate by the
+  spread, blur, cut back to outside the border box, cast from a proxy on the
+  far half of a double-width bitmap because a source entirely off the surface
+  casts nothing, draw the list back to front); `grid/src/renderer.ts` now has
+  its own copy as `bakeShadowStack` after the performer grid shipped three hard
+  strokes instead; `grid-scenes/src/renderer.ts` has neither and draws no halo.
+  The performer grid's copy is a function with a `ShadowLayer[]` parameter and
+  would move to a shared module unchanged, the way `tilt.ts` did. Needs the
+  overseer, because it crosses three bundles. Raised by grid-hover-fixes.
 
 - **The owned pages disagree about how a hand-over ends.** The tag and group
   pages return from edit on `.detail-header.edit` leaving (`useReturnFromEdit`)

@@ -157,12 +157,20 @@ function bezier(x1: number, y1: number, x2: number, y2: number) {
   }
 }
 const easeTilt = bezier(0.03, 0.98, 0.52, 0.99)
-const easeGlare = bezier(0.25, 0.1, 0.25, 1)
+/* Plain CSS `ease`, which is `cubic-bezier(0.25, 0.1, 0.25, 1)`. The glare's
+   opacity transition uses it, and so does every `var(--dur-*) ease` in
+   03_cards.css, which is why it is exported: a caller easing a hover state
+   to match a stylesheet needs this curve and not the tilt's. */
+export const easeCss = bezier(0.25, 0.1, 0.25, 1)
+const easeGlare = easeCss
 
 /* One value under a CSS transition: it restarts from wherever it currently
    is when the target changes, which is what makes a retargeted transition
-   look like one continuous move rather than a jump. */
-class Eased {
+   look like one continuous move rather than a jump. Exported for the same
+   reason `easeCss` is: a hover halo fading out over 220 ms is a CSS
+   transition, and a second copy of this class would be a second answer to
+   one question. */
+export class Eased {
   private from: number
   private to: number
   private t0 = 0
