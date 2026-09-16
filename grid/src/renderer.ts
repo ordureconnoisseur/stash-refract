@@ -45,6 +45,21 @@ import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type T
 /* Measured off a bronze card mid-breath: the outermost atmospheric layer is
    a 117px blur, so a smaller pad would cut the halo off square. */
 export const GLOW_PAD = 120
+/* HOW LONG AFTER THE LAST CANVAS MOVE THE PAGE COUNTS AS STILL.
+
+   Measured rather than chosen. `setScroll` is called from the controller's
+   frame loop once per wheel event rather than once per frame, so inside one
+   continuous gesture the canvas is briefly still between notches: on
+   `/performers?sortby=name&perPage=100` at 1440, lite on, a scripted wheel
+   of 100px every 50ms, the gaps between consecutive canvas moves ran to
+   **171 and 166ms** in two runs (the twelve longest of one run were 171,
+   170, 170, 150, 145, 138, 117, 109, 104, 101, 93 and less). A 120ms window
+   was tried first and let four of eight claims through mid-scroll. 250
+   clears the measured maximum with margin, and the only thing it costs is
+   how soon a resting pointer's back is pre-warmed, which `setFlipped`
+   backstops anyway. */
+const SCROLL_QUIET_MS = 250
+
 /* `box-shadow 0.22s ease` in refract.js's `onLeave` (line 12111) and
    `box-shadow var(--dur-enter) ease` in 03_cards.css line 43: the same
    220 ms either way, so one number. */
@@ -260,6 +275,10 @@ export class GridRenderer {
     }
     this.app.canvas.className = 'refract-grid-canvas'
     canvasParent.appendChild(this.app.canvas)
+    /* On the window rather than the canvas: a pointer that moves off the
+       grid and back on must still count as having moved, and the hit layer
+       sits over the canvas anyway. */
+    window.addEventListener('pointermove', this.onPointerMove, { passive: true })
     this.app.stage.addChild(this.world)
     /* A plate baked before the face is resident bakes with the fallback and
        stays that way, because it is a texture and not text: nothing re-lays
@@ -345,7 +364,50 @@ export class GridRenderer {
 
   setScroll(y: number): void {
     this.world.y = -y
+    this.canvasMovedAt = performance.now()
   }
+
+  /* TWO CLOCKS, AND THE ANSWER IS WHICH IS LATER.
+
+     The back of a card is built on hover, which is right when a reader moves
+     a pointer onto a card and wrong when a card moves under a pointer that
+     is not going anywhere. A grid that scrolls under a resting pointer
+     claims one card per row: measured on
+     `/performers?sortby=name&perPage=100` at 1440, lite on, a scripted
+     3000px scroll with the pointer on a card raises 8 claims, and with each
+     of them building a back the same gesture read 463 frames, p95 25.1ms
+     and a worst gap of 148.7ms, against 576 frames, p95 16.7ms and 52.7ms
+     with the back turned off in settings.
+
+     `pointerLed` is true when the last real pointer movement is more recent
+     than the last canvas movement, which is exactly "the pointer brought the
+     card here" and needs no threshold. `isScrolling` is the other half: how
+     long after the canvas last moved the page still counts as moving, for
+     the claim that was deferred and is waiting to be honoured.
+
+     The listener is passive and writes one number. `movementX` on the
+     boundary event would have answered the first question without it, and
+     was rejected because it reads 0 for every claim on this rig, including
+     the ones a real `Input.dispatchMouseEvent` caused: a signal that cannot
+     be measured cannot be shipped. */
+  pointerLed(): boolean {
+    return this.pointerMovedAt > this.canvasMovedAt
+  }
+
+  isScrolling(): boolean {
+    return performance.now() - this.canvasMovedAt < SCROLL_QUIET_MS
+  }
+
+  private canvasMovedAt = 0
+  private pointerMovedAt = 0
+  private onPointerMove = (): void => {
+    this.pointerMovedAt = performance.now()
+  }
+
+  /* How many card backs have been built. "The scroll no longer builds backs"
+     and "a resting pointer still gets one" are the two halves of the
+     deferral, and neither can be read off a canvas. */
+  backsBuilt = 0
 
   createCard(
     p: CardSubject,
@@ -665,6 +727,10 @@ export class GridRenderer {
     this.cacheMax = Math.max(48, Math.min(150, Math.round(150 / (f * f))))
   }
 
+  private removeListeners(): void {
+    window.removeEventListener('pointermove', this.onPointerMove)
+  }
+
   private dropStatics(): void {
     for (const m of [this.glowTex, this.tierHoverGlowTex, this.baseTex, this.overlayTex,
       this.labelTex, this.hoverRimTex]) {
@@ -890,6 +956,7 @@ export class GridRenderer {
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true
+    this.removeListeners()
     this.tilt?.destroy()
     this.tilt = null
     this.dropCaches()
@@ -1514,6 +1581,19 @@ export class CardHandle {
 
   private bakeBackFace(): void {
     if (this.dead) return
+    /* ONE BACK IS UP TO FOUR BAKES, and three of them arrive late.
+       `ensureBack` bakes the shell at once, then the flip query lands and
+       bakes it again, then the portrait decodes and bakes it a third time,
+       and `loadCategoryOrder` can ask for a fourth. Each is a card-sized 2D
+       canvas. With the claim itself deferred the scroll still carried those
+       late bakes: the same gesture read 15 frames over 32ms against 9 with
+       the back turned off entirely. A face nobody is looking at can wait for
+       the page to stop; a face that is turned toward the reader cannot. */
+    if (!this.flipped && this.r.isScrolling()) {
+      this.backDirty = true
+      return
+    }
+    this.backDirty = false
     const face = bakeBack({
       subject: {
         id: this.p.id,
@@ -1588,6 +1668,7 @@ export class CardHandle {
   private ensureBack(): void {
     if (this.backAsked) return
     this.backAsked = true
+    this.r.backsBuilt++
     loadCategoryOrder(() => {
       if (!this.dead) this.bakeBackFace()
     })
@@ -1767,11 +1848,29 @@ export class CardHandle {
   private setTabShown(on: boolean): void {
     if (on) {
       this.ensureTab()
-      if (this.tab) this.ensureBack()
+      /* THE TAB IS IMMEDIATE, THE BACK WAITS FOR THE PAGE TO STOP MOVING.
+         The tab is one sprite and it is the affordance the reader has to see
+         the moment the pointer lands. `ensureBack` bakes a card-sized face
+         and fires a query, and a claim raised by the card arriving under a
+         resting pointer is not a reader asking for either. `pointerLed`
+         above has the numbers. */
+      if (this.tab) {
+        if (this.r.pointerLed()) this.ensureBack()
+        else this.backPending = true
+      }
+    } else {
+      this.backPending = false
     }
     this.tabShown = on
     if (this.tab && on) this.tab.visible = true
   }
+
+  /* A claim the scroll raised, still waiting for the page to be still. False
+     on all but at most one card, so the read in `tick` is one property. */
+  private backPending = false
+  /* A re-bake the scroll postponed: the data or the picture landed while the
+     page was moving and the face they belong to is not on screen. */
+  private backDirty = false
 
   setTabHover(on: boolean): void {
     if (this.tabHovered === on) return
@@ -1819,6 +1918,17 @@ export class CardHandle {
     }
     /* Before the tier early-return: an untiered card has a halo to fade. */
     this.syncGlow(tSec * 1000)
+    /* The deferred back, once the page has been still long enough to say the
+       reader stopped on this card rather than scrolled past it, and the
+       re-bakes its data and its picture asked for while it was moving. */
+    if (!this.r.isScrolling()) {
+      if (this.backPending && this.hovered) {
+        this.backPending = false
+        this.ensureBack()
+      } else if (this.backDirty) {
+        this.bakeBackFace()
+      }
+    }
     const tier = this.tier
     if (!tier) return
     if (!tier.float || this.r.cfg.reducedMotion) return

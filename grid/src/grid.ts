@@ -1631,6 +1631,12 @@ export class GridController {
       get backSignature() { return self.renderer.backSignature() },
       get canvasTop() { return self.canvasTop },
       get glowing() { return self.renderer.glowCount() },
+      /* How many card backs have been built. The back is pre-warmed on
+         hover, and a pointer resting over a scrolling grid is claimed by one
+         card per row that passes under it, so "did that scroll build eight
+         backs or none" is the one question the deferral in `setTabShown` can
+         be judged on, and a canvas cannot be asked it any other way. */
+      get backsBuilt() { return self.renderer.backsBuilt },
       get thumbsDrawn() { return self.renderer.thumbsDrawn },
       /* One number per hit-layer element kind. Without these, "is there a
          way to select a card with a mouse" and "did the country caption get
