@@ -2905,18 +2905,13 @@ body.stash-liquid-glass .btn.btn-success.disabled {
    Sidebars + admin + data views
    ─────────────────────────────────────────────────────────────────── */
 
-body.stash-liquid-glass .sidebar-pane .sidebar,
-body.stash-liquid-glass .sidebar-section,
-body.stash-liquid-glass .sidebar-toggle-button-container .sidebar-toggle-button {
-    background: rgba(16, 16, 19, 0.7) !important;
-    border-color: var(--glass-border) !important;
-    color: var(--text) !important;
-    -webkit-backdrop-filter: var(--glass-blur-sm);
-    backdrop-filter: var(--glass-blur-sm);
-}
-body.stash-liquid-glass .sidebar-section {
-    border-bottom: 1px solid var(--glass-border) !important;
-}
+/* Stash's filter sidebar, its sections and its toggle used to be painted
+   here: `rgba(16, 16, 19, 0.7)` plus a small blur. The fill was a
+   hand-written dark that `14_light.css` had no way to flip, so in light
+   mode the panel and every label in it measured 2.77:1. The whole
+   surface moved to `04_filters.css`, which owns the filter chrome, and
+   is now built from tokens. Nothing for the sidebar belongs in this
+   file. */
 
 body.stash-liquid-glass #tasks-panel .tasks-panel-queue,
 body.stash-liquid-glass .job-table.card,

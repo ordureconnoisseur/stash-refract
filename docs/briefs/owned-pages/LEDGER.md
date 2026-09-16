@@ -1324,3 +1324,72 @@ One line each, with the lane that closed it and the round.
   help, and Chrome's tree reports `pressed` false in dark and true in light,
   tracking `.is-active` in both directions. Raised by review4-settings N1. Rule
   6.6 and 10.3.
+
+### filter-sidebar lane, 2026-09-16
+
+- **The filter sidebar's toggle is not in the toolbar pill above 900, and a
+  ruling is wanted.** Below 900 the `performer-narrow-fixes` lane put it at the
+  head of the list toolbar row and that is kept. Above 900 the pill is
+  `width: fit-content` with auto margins, so its left edge is a different number
+  on every route (392.6 on `/performers`, 375.6 on `/scenes`, 454.4 on
+  `/groups`) and the toggle lives in an absolutely positioned sibling container.
+  CSS cannot derive a centred sibling's offset. **Shipped:** the toggle is a
+  round glass button in the navbar's own size pair at the page's 12px gutter, on
+  the toolbar's line, sticky so it tracks the toolbar at every scroll position,
+  and it moves into the sheet's top-right corner when the sheet is open. **The
+  alternative** is the proxy pattern CLAUDE.md sanctions: hide Stash's button and
+  inject a copy inside the pill that forwards clicks, which buys the pill's first
+  slot at the price of two DOM controls for one job, a change to the shared
+  `refract.js`, and a new failure mode whenever the toolbar re-renders.
+  **Recommendation: keep what shipped.** The gutter button reads as the list
+  band's leading control, it lines up under the navbar's brand orb, and it is
+  pure CSS. Revisit only if the author wants the two filter doors (funnel and
+  sliders) adjacent. Rule 6.18 and P4.
+- **Stash's sidebar toggle carries no `aria-pressed` and no `aria-expanded`.**
+  Measured: its only attributes are `title`, `type` and `class`, so a screen
+  reader announces "Toggle sidebar, button" and never says whether the panel is
+  open. CSS cannot add an attribute and this lane shipped no `refract.js` change,
+  so the gap is still open. **Recommendation:** a JS lane mirrors
+  `.sidebar-pane`'s `hide-sidebar` onto the button as `aria-expanded` in the
+  consolidated mutation watcher, about eight lines. It is a read of state Stash
+  already holds in the DOM, not the theme owning state, so P4 allows it. The
+  visual open state needs nothing: it is already selectable from
+  `.sidebar-pane:not(.hide-sidebar)`. Rule 6.6 and 10.3.
+- **Escape does nothing while focus is in the sidebar's search field.** Stash
+  binds Mousetrap `esc` to close the sidebar at every width, and Stash also
+  focuses the search field the moment the sidebar opens, so the very first
+  Escape after opening is swallowed by Mousetrap's default `stopCallback`, which
+  ignores keys inside an `INPUT`. Verified both ways: Escape with focus in the
+  field leaves the panel open, Escape after a blur closes it. This is stock
+  Stash, not the theme, and the handle and the outside click (below 767) are the
+  other ways out. **Recommendation:** leave it, and raise it upstream if it
+  annoys; a theme fix would mean binding a key, which is owning behaviour. Rule
+  P4 and P6.
+- **Below 768 the open sheet overlays the list toolbar row.** The floating
+  navbar is retired there and the toolbar's own y is not a fixed number (23 at
+  390, 64.8 at 617), so no single expression clears it at both. The sheet starts
+  at the page's own 12px top padding, which is where Stash puts it below 576
+  anyway, and the handle inside the sheet is the way out.
+  **Recommendation:** leave it. The alternative is a JS-measured offset for a
+  surface that is already a modal overlay at that width. Rule P5.
+- **`15_lite.css`'s four older pins are dark slabs in light-plus-lite.**
+  `nav.top-nav.navbar`, `.refract-mobile-drawer`,
+  `.filtered-list-toolbar::before`, `.pagination` and `.detail-header` are pinned
+  `rgb(35, 35, 35)`, a fixed dark that cannot flip, so with light and lite both
+  on they are dark plates on a white page. This lane's own pins use
+  `rgba(var(--surface-rgb), 0.96)` and flip correctly, which is what made the
+  difference visible. Not this lane's surfaces to change.
+  **Recommendation:** a foundations pass re-points those five to the surface
+  family and measures light-plus-lite, per 3.2's "near-opaque overlays use the
+  surface family". Rule 3.2 and P5.
+- **The filter sheet's handle is 33.6px above 900, not 44px.** The narrow
+  lane's 44px touch floor is kept unchanged at 900 and below. Above it the
+  handle takes `--nav-btn-size` (33.6 at 1440, 37.8 at 1441, 42 at 1921, 47.6
+  at 2561), which is the theme's own size for a standalone round icon button
+  and puts it in the same class as the navbar orbs directly above it. 44px
+  there would make it the largest control on the page, half again the size of
+  those orbs and of the toolbar's 30px controls, and the floor that binds a
+  mouse is WCAG 2.2 AA's 24 x 24. **Recommendation: keep 33.6.** Raise it only
+  if the author wants one size for the handle at every width, in which case
+  the navbar orbs should move with it rather than the handle alone. Rule 6.11
+  and 3.6.
