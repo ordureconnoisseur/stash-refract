@@ -20029,13 +20029,25 @@
         }
     }
 
-    /* ── Filter sidebar: close it on a click outside, at 768 and up ─────
+    /* ── Filter sidebar: close it on a click outside, at every width ────
        The sheet-float lane took the reserved column away, so the open
        sheet floats OVER the list at every width. A panel that covers
        content is dismissed by clicking off it; that is what Stash
        itself does below 768 (`Sidebar.tsx` wires `useOnOutsideClick`
        whenever `fixedSidebarMediaQuery`, `max-width: 767px`, matches)
-       and it is the only thing missing above it.
+       and it was the only thing missing above it.
+
+       This runs at every width rather than only where Stash's is
+       absent, and the reason is measured. Stash closes on `mousedown`
+       and does not cancel the gesture, so at 617 a dismissing click on
+       a card closed the sheet AND opened the performer: one press, URL
+       `/performers` before and `/performers/1426/scenes` after. The
+       cancel below therefore has to exist at every width, and once it
+       does it suppresses Stash's own document-level `mousedown`
+       listener anyway, so this has to be the thing that closes as well.
+       Where Stash would close, this closes. Where they differ, it is
+       because KEEP is the wider list and a click inside a portalled
+       menu no longer dismisses the sheet mid-edit.
 
        This owns no state. It clicks Stash's own toggle button, so Stash
        computes the close exactly as it does for a real click on the
@@ -20094,7 +20106,6 @@
         }
         function onDown(e) {
             try {
-                if (window.matchMedia("only screen and (max-width: 767px)").matches) { return; }
                 var pane = document.querySelector(".sidebar-pane:not(.hide-sidebar)");
                 if (!pane) { return; }
                 var btn = pane.querySelector(".sidebar-toggle-button");
