@@ -1077,12 +1077,14 @@ body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .
    `position: sticky !important`, restated rather than inherited,
    because this is the line the lane exists to fix. The tab used to be
    `position: fixed` here. `position` cannot interpolate, so the tab
-   teleported to the sheet's settled edge on the first frame while the
-   sheet's own 0.22s `margin-left` slide caught up 220ms later:
-   measured 120ms after the click, the sheet's right edge was at 143
-   and the tab's left at 262, 119px out over the card grid. The author
-   read that as "the tab button is disconnected and floating in the
-   middle of the screen". Same on the way out, in reverse.
+   jumped clear of the sheet on the first frame while the sheet's own
+   0.22s `margin-left` slide caught up 220ms later. Sampled every frame
+   at 1440 on the build before this lane, opening: the sheet's right
+   edge and the tab's left were 250px apart on the first frame, 122.8
+   apart at 78ms and 43.9 at 119ms, and only met at 219. Closing, the
+   tab was back at x 12 on the first frame with the sheet's edge still
+   at 262. The author read the result as "the tab button is
+   disconnected and floating in the middle of the screen".
 
    The reason for `fixed` was real and is now gone. The handle's
    container is absolutely positioned inside `.sidebar-pane-content`,
@@ -1109,17 +1111,20 @@ body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .
    from the toolbar's stuck line to the sheet's. The tab's own
    transition (the closed block above) runs them at
    `var(--dur-enter) var(--ease-glide)`, which is the sheet's own
-   duration and easing, so the two edges move as one: measured at 1440
-   the tab's left tracks the sheet's right edge to within 1px at 0, 40,
-   80, 120, 160, 220 and 700ms, opening and closing.
+   duration and easing, so the two edges move as one: sampled every
+   frame at 1440, the tab's left is 0 to 1.02px left of the sheet's
+   right edge at EVERY frame of both travels, where 1px of that is the
+   overlap below and the rest is subpixel rounding.
 
    `margin-left: 249px` is the 1px overlap. The container's content
    edge is at x 12, the sheet's right edge at 262, so 12 + 249 = 261
    puts the tab's left edge ON the sheet's 1px `--glass-border`. The
    tab has `border-left: none`, so its fill covers that border and the
    two surfaces meet with no line between them, the way a folder tab
-   meets its folder. Measured across x 258 to 266 at the tab's
-   mid-height: no dark column anywhere in the span.
+   meets its folder. Read off the rendered pixels at 1440 dark, x 256
+   to 267 at the tab's mid-height: before, x 261 was the sheet's rim at
+   luminance 47.0 between a 23.0 sheet and a 38.1 tab, a bright seam
+   line; after, the span runs 28.6 then 36.9 with nothing between them.
 
    The fill is the SHEET's, not the closed tab's: `--surface-rgb` at
    0.72 and the sheet's own `--glass-blur-xl-sat`, with `--accent-tint`
