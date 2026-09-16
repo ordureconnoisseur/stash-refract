@@ -791,32 +791,247 @@ body.stash-liquid-glass .sidebar-pane.hide-sidebar > .sidebar-pane-content,
 body.stash-liquid-glass .hide-sidebar > .sidebar-pane-content {
     margin-left: 0 !important;
 }
-/* The toggle takes the theme's quiet icon button rather than Bootstrap's
-   half-opacity secondary, and drops the two square corners Stash gives
-   it, which read as a torn edge against a rounded surface. */
-body.stash-liquid-glass .sidebar-toggle-button-container .sidebar-toggle-button {
-    opacity: 1 !important;
-    background: var(--glass-bg) !important;
+/* ── The sheet ────────────────────────────────────────────────────────
+   Stash paints the panel as a wall: `left: 0; bottom: 0`, square
+   corners, full viewport height. Measured at 1440 it is 830px tall
+   carrying about 350px of content, welded to two window edges, in a
+   theme where the navbar, this file's own toolbar pill and the
+   pagination capsule all float inset from the edge (6.18). It was also
+   `rgba(16,16,19,0.7)` (the old block in `08_misc_mid.css`, now
+   deleted): a hand-written dark that `14_light.css` cannot flip, which
+   measured 2.77:1 for every label in the panel in light mode, failing
+   both the 4.5:1 reading floor and the 3:1 non-text floor (3.9).
+
+   So it becomes a floating sheet.
+
+   `left: 12px` is the page gutter (3.6), the same inset the floating
+   navbar takes, so the sheet lines up with the chrome above it.
+
+   `margin-top` is the stuck toolbar's own top line. The toolbar pins at
+   `calc(var(--nav-btn-size) + 2.6rem)` and its glass plate starts
+   `-0.1rem` above that, so `+ 2.5rem` puts the sheet's top edge exactly
+   on the plate's, and the two read as one band.
+
+   `height: auto` with a `max-height`, rather than `bottom: 0`: the sheet
+   ends where its content ends and floats 12px clear of the viewport
+   floor. P7 - the panel was reserving 480px of empty column below its
+   last section while its tag chips sat behind a scrollbar.
+
+   The fill is the surface family (3.2) at the same 0.72 the narrow
+   toolbar plate already uses, so it flips to white in light mode for
+   free and pins to near-opaque WHITE in light-plus-lite rather than to
+   a dark slab. Blur is a ladder rung. The shadow is a token, so light
+   quiets it automatically.
+
+   `visibility` is the keyboard fix: closed, the panel is only MOVED
+   (`margin-left: -250px`), never hidden, so it kept nine focusable
+   controls in the tab order off screen. Hiding is delayed by the slide
+   so the animation still shows, and is immediate on the way in so
+   Stash's own focus-the-search-field effect still lands. The closed
+   margin also grows by the new 12px inset, or 12px of the sheet would
+   sit on screen at x 0 to 12.
+
+   Every declaration is `!important` because it beats Stash's own
+   `.sidebar-pane .sidebar` rules, which are two cascading blocks in its
+   compiled sheet. */
+body.stash-liquid-glass .sidebar-pane .sidebar {
+    left: 12px !important;
+    top: 0 !important;
+    bottom: auto !important;
+    height: auto !important;
+    margin-top: calc(var(--nav-btn-size) + 2.5rem) !important;
+    max-height: calc(100vh - var(--nav-btn-size) - 2.5rem - 12px) !important;
+    padding: 1rem 0.75rem 0.75rem !important;
+    background: rgba(var(--surface-rgb), 0.72) !important;
     border: 1px solid var(--glass-border) !important;
-    border-left: 0 !important;
-    border-radius: 0 var(--radius-sm) var(--radius-sm) 0 !important;
-    color: var(--text-muted) !important;
+    border-radius: var(--radius) !important;
+    box-shadow: var(--shadow-lg) !important;
+    -webkit-backdrop-filter: var(--glass-blur-xl-sat) !important;
+    backdrop-filter: var(--glass-blur-xl-sat) !important;
+    color: var(--text) !important;
+    visibility: visible;
+    transition: margin-left var(--dur-enter) var(--ease-glide),
+                visibility 0s !important;
 }
+body.stash-liquid-glass .sidebar-pane.hide-sidebar .sidebar {
+    margin-left: calc(-250px - 12px) !important;
+    visibility: hidden;
+    transition: margin-left var(--dur-enter) var(--ease-glide),
+                visibility 0s linear var(--dur-enter) !important;
+}
+/* The column the open sheet reserves. Stash gives the pane's second
+   child `calc(250px - 15px)` at 768 and up; the sheet now starts 12px
+   in, and the sheet's 12px equals the content's own 12px so the two
+   cancel, leaving the sheet's width plus one gap. The gap is 1.5rem and
+   not 1rem because Bootstrap's `.row` carries -8px: measured open at
+   1440 BEFORE this lane, the pane content was at x 247 but the grid
+   root `.row.justify-content-center` was at x 239, under a sheet that
+   ended at 250. The WebGL grid reads `clientWidth` off that row
+   (`grid/src/layout.ts`), so the reserve has to clear the row. */
+@media (min-width: 768px) {
+    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) > :nth-child(2) {
+        margin-left: calc(250px + 1.5rem) !important;
+    }
+}
+/* Section rules are the sheet's only internal structure: a hairline in
+   the theme's rim colour, and none under the last one, which would
+   otherwise close on the sheet's own padding. `.sidebar-footer` is
+   always the final child (Stash hides it above 575.98px, which does not
+   affect the `+` match). Moved here from `08_misc_mid.css`. */
+body.stash-liquid-glass .sidebar-section {
+    border-bottom: 1px solid var(--glass-border) !important;
+}
+body.stash-liquid-glass .sidebar .sidebar-section:has(+ .sidebar-footer) {
+    border-bottom: 0 !important;
+}
+body.stash-liquid-glass .sidebar-toolbar,
+body.stash-liquid-glass .sidebar-footer {
+    background: transparent !important;
+}
+
+/* ── The handle ───────────────────────────────────────────────────────
+   Stash's toggle is a sticky button in an absolutely positioned
+   full-height container, with `margin-left: -15px`. Against this
+   theme's 12px content edge that is x -3: measured 3px off the left of
+   the window at 1440, 1100 and every list route, 39.5 x 33.5, four
+   12px corners (`09_buttons.css` wins the radius tie, so the "square
+   left corners" this file used to claim were never on screen) and one
+   border missing. It read as a torn fragment because it was one.
+
+   Above 900 it cannot go inside the toolbar pill. The pill is
+   `width: fit-content` with auto margins, so its left edge is a
+   different number on every route (392.6 on /performers, 375.6 on
+   /scenes, 454.4 on /groups) and CSS cannot derive a sibling's centred
+   offset from an absolutely positioned container. Below 900 it can, and
+   `12_mobile.css` already does it.
+
+   So above 900 the handle joins the floating family (6.18) on its own
+   terms: a round glass button at the page's 12px gutter, in the
+   navbar's own size pair (`--nav-btn-size` / `--nav-icon-size`), so it
+   sits in the same size class as the orbs directly above it and scales
+   with the viewport for free.
+
+   It tracks the toolbar at every scroll position. The toolbar's margin
+   box starts 0.2rem below the pane content's top and its controls are
+   centred in its 2.9rem min-height, so the resting margin centres the
+   handle on the toolbar's own controls; the toolbar pins at
+   `var(--nav-btn-size) + 2.6rem`, and that plus the same half-difference
+   minus this margin cancels to `+ 2.4rem`. Both clamp after the same
+   16.5px of scroll. */
+@media (min-width: 901px) {
+    body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
+        opacity: 1 !important;
+        width: var(--nav-btn-size) !important;
+        min-width: var(--nav-btn-size) !important;
+        height: var(--nav-btn-size) !important;
+        padding: 0 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: var(--glass-bg) !important;
+        border: 1px solid var(--glass-border) !important;
+        border-radius: var(--radius-pill) !important;
+        box-shadow: var(--shadow-lg) !important;
+        -webkit-backdrop-filter: var(--glass-blur-xl-sat) !important;
+        backdrop-filter: var(--glass-blur-xl-sat) !important;
+        color: var(--text-muted) !important;
+        margin: calc(0.2rem + (2.9rem - var(--nav-btn-size)) / 2) 0 0 0 !important;
+        top: calc(var(--nav-btn-size) + 2.4rem) !important;
+        transition: background var(--dur-fast) ease,
+                    border-color var(--dur-fast) ease,
+                    color var(--dur-fast) ease,
+                    margin-left var(--dur-enter) var(--ease-glide),
+                    top var(--dur-enter) var(--ease-glide) !important;
+    }
+    /* The toolbar sizes its own icons to 0.95rem; this one arrives at
+       Bootstrap's default and takes the navbar's instead, to match the
+       button it is now the same size as. */
+    body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button svg {
+        width: var(--nav-icon-size) !important;
+        height: var(--nav-icon-size) !important;
+    }
+    /* Open, the handle moves to the sheet's top-right corner: 12px in
+       from the sheet's right edge. Below 900 the handle is 44px rather
+       than `--nav-btn-size`, so `12_mobile.css` carries the same
+       expression with that width. */
+    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button {
+        left: calc(12px + 250px - 12px - var(--nav-btn-size)) !important;
+    }
+}
+/* Hover is the toolbar's own `.btn-secondary:hover` (this file, the
+   sticky-toolbar block), so the handle and the pill's controls answer
+   the pointer identically. */
 body.stash-liquid-glass .sidebar-toggle-button-container .sidebar-toggle-button:hover {
     background: var(--glass-bg-strong) !important;
+    border-color: var(--glass-border-bright) !important;
     color: var(--text) !important;
 }
-/* The panel is `position: fixed; top: 0` with Stash's own navbar height
-   as its margin, and Refract's navbar floats at a different one, so its
-   first control sat under the bar. Same expression the sticky toolbar
-   uses, so the two start on the same line. */
-body.stash-liquid-glass .sidebar-pane .sidebar {
-    margin-top: calc(var(--nav-btn-size) + 2.6rem) !important;
-    background: var(--glass-bg) !important;
-    border-right: 1px solid var(--glass-border) !important;
+/* Open state, every width. `.sidebar-pane` carries `hide-sidebar` and
+   the button is a descendant, so the state is selectable with no JS.
+   The recipe is this file's own toolbar-active one (accent tint, accent
+   rim, accent ink) WITHOUT its accent glow shadow: a disclosure being
+   open is a small fact and a 250px sheet already announces it (P3).
+
+   z-index 101 is one over the sheet's 100. Measured open at 617 before
+   this lane, the handle was at z 91 underneath the sheet, and between
+   576 and 767 that left no visible way to close the panel at all
+   (Stash's "Show N results" footer only appears below 576). */
+body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button {
+    background: var(--accent-tint) !important;
+    border-color: var(--accent-glow) !important;
+    /* --accent-ink, not --accent-bright: the glyph is the ink here and
+       3.1 rule 4 reserves --accent-bright for fills, rims and marks.
+       Measured from rendered pixels at 1440: 5.77:1 in dark, where
+       --accent-ink resolves to --accent-bright and nothing changes, and
+       9.68:1 in light against 3.47:1 for --accent-bright. Computed
+       across the eight light presets on this fill, --accent-ink lands
+       7.70 to 10.20 and --accent-bright 2.13 to 3.59, which fails the
+       3:1 non-text floor in seven of the eight. */
+    color: var(--accent-ink) !important;
+    z-index: 101 !important;
+    /* `position: fixed`, not the sticky of the closed state. The handle's
+       own container is absolutely positioned inside `.sidebar-pane-content`,
+       and the pane content MOVES right by the reserve when the sheet opens,
+       so a margin measured from it lands 244px past the sheet (measured:
+       the handle came out at x 494.4 for a sheet ending at 262). The sheet
+       is `position: fixed`, so a fixed handle is the only thing that stays
+       locked to it. The position swap is discrete, so the travel does not
+       tween; the sheet's own slide carries the moment.
+
+       12px down from the sheet's own top line, which is the sheet's own
+       inset. `12_mobile.css` restates this below 768, where the sheet
+       starts at the page's top padding instead of at the toolbar's line. */
+    position: fixed !important;
+    top: calc(var(--nav-btn-size) + 2.5rem + 12px) !important;
+    margin: 0 !important;
 }
-body.stash-liquid-glass .sidebar-toolbar {
-    background: transparent !important;
+/* The handle sits over the sheet's first row, so the search field is
+   inset to clear it. The narrow partner is in `12_mobile.css`, where
+   the handle is 44px rather than `--nav-btn-size`. */
+body.stash-liquid-glass .sidebar .sidebar-search-container {
+    padding-right: calc(var(--nav-btn-size) + 0.5rem);
+}
+/* P5: reduced motion keeps the colour change and drops the movement
+   (3.7 rule 3). */
+@media (prefers-reduced-motion: reduce) {
+    /* The handle's chain carries `.sidebar-pane` as well: the rule it has
+       to beat is the (0,4,1) `!important` block above, and between two
+       `!important` declarations specificity decides. Measured first with
+       a (0,3,1) selector here, which lost and left the handle with its
+       0.22s travel under the query. */
+    body.stash-liquid-glass .sidebar-pane .sidebar,
+    body.stash-liquid-glass .sidebar-pane.hide-sidebar .sidebar,
+    body.stash-liquid-glass .sidebar-pane .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
+        transition: none !important;
+    }
+}
+/* P5: reduced transparency. `01_tokens.css` already nulls every blur
+   rung and strips `backdrop-filter` document-wide under this query; the
+   sheet's own fill is a per-use alpha, so it has to be lifted here. */
+@media (prefers-reduced-transparency: reduce) {
+    body.stash-liquid-glass .sidebar-pane .sidebar {
+        background: rgba(var(--surface-rgb), 0.97) !important;
+    }
 }
 
 /* Image lists now use the same sticky-pill toolbar design as scene/

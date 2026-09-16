@@ -78,6 +78,34 @@ body.stash-liquid-glass.refract-lite .detail-header {
 /* The tab-bar dock is already opaque (rgb(28,26,33), no blur) in base
    mode, so lite needs no override; kept here as documentation. */
 
+/* The filter sheet and its handle (04_filters.css). Both are
+   translucent surface-family fills carried by a blur rung; without the
+   blur the sheet reads as a film over the card grid it overlays below
+   768, and the handle reads as nothing at all. Pinned with
+   `rgba(var(--surface-rgb), A)` rather than the `rgb(35, 35, 35)` above,
+   so light-plus-lite resolves them to near-opaque WHITE instead of a
+   dark slab on a white page (3.2). 0.96 is the alpha the popovers take
+   at the top of this file. */
+body.stash-liquid-glass.refract-lite .sidebar-pane .sidebar,
+body.stash-liquid-glass.refract-lite .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
+    background: rgba(var(--surface-rgb), 0.96) !important;
+    /* The universal strip at the top of this file is (0,2,1). The sheet
+       is painted at (0,3,1) and the handle at (0,4,1) in
+       `04_filters.css`, both `!important`, so between two `!important`
+       declarations specificity decides and both kept `blur(24px)
+       saturate(140%)` with lite genuinely on. Measured on the live
+       instance, which runs lite. Named here on the same chains with
+       `.refract-lite` added, per the note under the universal rule. */
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+/* Open, the handle keeps its accent tint: the tint is what says the
+   sheet is open, and it sits on the sheet's own opaque fill, so there
+   is nothing for it to read as a film over. */
+body.stash-liquid-glass.refract-lite .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
+    background: var(--accent-tint) !important;
+}
+
 /* ── 5. Cards: no hover lift, dark drop-shadow instead of accent
        glow halo. Keeps a sense of depth on hover without the GPU
        cost of the multi-layer accent glow. Base mode's accent

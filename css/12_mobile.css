@@ -2504,3 +2504,58 @@ body.stash-liquid-glass .refract-cols-toggle {
         height: 18px !important;
     }
 }
+
+/* ───────────────────────────────────────────────────────────────────
+   The filter sheet at narrow widths, and the handle's open position.
+
+   The sheet itself is designed in `04_filters.css` (floating glass,
+   top on the toolbar's line, height shrunk to its content). Two of its
+   numbers do not survive down here:
+
+   1. Below 768 the floating navbar is retired (the block above) and the
+      toolbar pins at `top: 0.5rem`, so the sheet's desktop top offset
+      (`--nav-btn-size + 2.5rem`, 68.6px) is measuring from a bar that
+      is not there. Measured before this lane at 390: the panel started
+      at y 70 while the toolbar sat at y 23, leaving 70px of dead space
+      at the top of a 250px-wide panel on a 390px screen. The sheet
+      starts at the page's own 12px top padding instead, and its floor
+      clears the bottom dock with the same `4.8rem + safe-area`
+      expression the TagSidebar plugin panel uses above.
+
+   2. Below 900 the handle is the 44px tier pill, not `--nav-btn-size`,
+      so the open position and the search row's inset both restate the
+      same expressions with 44px in them.
+
+   The toolbar's 52px lead-in is reclaimed when the sheet is open,
+   because the handle is no longer in the row: it has moved into the
+   sheet's top-right corner. That is what fixes the 576-to-767 case,
+   where the open sheet (z 100) used to cover the handle (z 91) and left
+   no visible way to close it at all.
+   ─────────────────────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+    /* 44px handle instead of `--nav-btn-size`, same 12px inset from the
+       sheet's right edge. Beats the tier's `margin` shorthand above on
+       specificity (`.sidebar-pane:not(.hide-sidebar)` adds two
+       classes), not on source order. */
+    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
+        left: calc(12px + 250px - 12px - 44px) !important;
+    }
+    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar .sidebar-search-container {
+        padding-right: calc(44px + 0.5rem);
+    }
+    /* The 52px the tier reserves for the handle, reclaimed once the
+       handle leaves the row. */
+    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .filtered-list-toolbar {
+        padding-left: 0.75rem !important;
+    }
+}
+@media (max-width: 768px) {
+    body.stash-liquid-glass .sidebar-pane .sidebar {
+        margin-top: 12px !important;
+        max-height: calc(100vh - 24px - 4.8rem - env(safe-area-inset-bottom, 0px)) !important;
+    }
+    /* 12px down from the sheet's top, which is now 12px itself. */
+    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button {
+        top: 24px !important;
+    }
+}
