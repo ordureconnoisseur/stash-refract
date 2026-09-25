@@ -4983,19 +4983,37 @@
         try { el.click(); } finally { refractListSheetBypass = false; }
         return true;
     }
+    /* A row that hands the tap on to a control OUTSIDE the sheet waits
+       for the tap to finish first.
+
+       Stash's dropdowns are react-bootstrap ones, and react-overlays
+       registers their root-close listeners on the document the instant
+       the menu opens, skipping only the one event that was dispatching
+       at the moment it registered. Clicking the toggle synchronously
+       from inside the sheet row's own click meant the menu opened
+       during the PROXIED click and was then root-closed by the OUTER
+       one, still bubbling, in the same tap. Measured on /scenes at 390:
+       the menu was added at t=6618 with the sheet row's click in flight
+       and lost its `show` class at t=6630, 12ms later, so the sheet
+       vanished and nothing took its place. One task later there is no
+       outer click left to close it. */
+    function refractSheetProxyLater(sel) {
+        setTimeout(function () { refractSheetProxy(sel); }, 0);
+        return true;
+    }
     function refractListSheetAction(action, value) {
         var tb = refractListToolbar();
         if (action === "close") { refractCloseListSheet(); return; }
-        if (action === "sort-field") { refractCloseListSheet(); refractSheetProxy(".sort-by-select .dropdown-toggle"); return; }
+        if (action === "sort-field") { refractCloseListSheet(); refractSheetProxyLater(".sort-by-select .dropdown-toggle"); return; }
         if (action === "sort-dir") {
             var cur = refractSortDirection(tb);
             if (cur && cur !== value) { refractSheetProxy(".sort-by-select .input-group-prepend + button, .sort-by-select > button:not(.dropdown-toggle)"); }
             setTimeout(refractRenderListSheet, 80);
             return;
         }
-        if (action === "saved") { refractCloseListSheet(); refractSheetProxy(".saved-filter-dropdown .dropdown-toggle"); return; }
-        if (action === "ops") { refractCloseListSheet(); refractSheetProxy(".list-operations .dropdown-toggle"); return; }
-        if (action === "mv-add") { refractCloseListSheet(); refractSheetProxy("#mv-filter-add-btn, .mv-filter-add-btn"); return; }
+        if (action === "saved") { refractCloseListSheet(); refractSheetProxyLater(".saved-filter-dropdown .dropdown-toggle"); return; }
+        if (action === "ops") { refractCloseListSheet(); refractSheetProxyLater(".list-operations .dropdown-toggle"); return; }
+        if (action === "mv-add") { refractCloseListSheet(); refractSheetProxyLater("#mv-filter-add-btn, .mv-filter-add-btn"); return; }
         if (action === "new" && value) {
             refractCloseListSheet();
             if (window.location.pathname !== value) {
@@ -5039,7 +5057,7 @@
             setTimeout(refractRenderListSheet, 80);
             return;
         }
-        if (action === "play") { refractCloseListSheet(); refractSheetProxy(".play-button"); return; }
+        if (action === "play") { refractCloseListSheet(); refractSheetProxyLater(".play-button"); return; }
     }
     function refractSortDirection(tb) {
         var b = tb && (tb.querySelector(".sort-by-select .input-group-prepend + button") || tb.querySelector(".sort-by-select > button:not(.dropdown-toggle)"));
@@ -5186,12 +5204,19 @@
             var t = e.target;
             if (!t || !t.closest) { return; }
             if (!refractDockIsMobile()) { return; }
+            /* The bypass is read BEFORE the outside-tap close, not after
+               it. A proxied click is one the sheet dispatched itself, on
+               a toolbar control that by construction is not inside the
+               sheet, so the close branch read every one of them as a tap
+               outside and shut the sheet. That is what made Direction,
+               Display mode and Reshuffle apply their change and dismiss
+               the sheet in the same tap, measured at 390 on /scenes. */
+            if (refractListSheetBypass) { return; }
             var open = document.body.classList.contains("refract-list-sheet-open");
             if (open && !t.closest(".refract-list-sheet")) {
                 refractCloseListSheet();
                 if (t.closest(".refract-burger-scrim")) { e.preventDefault(); e.stopPropagation(); return; }
             }
-            if (refractListSheetBypass) { return; }
             if (t.closest(".filtered-list-toolbar .sort-by-select .dropdown-toggle")) {
                 e.preventDefault();
                 e.stopPropagation();
