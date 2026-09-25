@@ -178,20 +178,29 @@
     }
 }
 
-/* The More actions menu's rows, on a finger.
+/* The More actions menu's rows.
 
-   `min-width` is deliberately NOT on this list: a menu item is already
-   the full width of the menu, and a floor would only fight the
-   `max-width` that keeps the menu inside a 390px screen. The height is
-   what a finger needs, and the theme's own `.dropdown-item` padding
-   (0.4rem 0.7rem on a 21px line) leaves a 34px row, six short.
+   The same floor, under the same condition as the button that opens
+   them, OR any coarse pointer at any width. Both, because they answer
+   different things and neither subsumes the other: the width bound is
+   what the trigger itself already uses (the block above), so a 44px
+   trigger cannot open a menu of 30px rows and look like one control;
+   and the pointer bound covers a wide touch screen, where the width
+   says nothing about the finger.
 
-   `(pointer: coarse)` alone, with no width bound, because unlike the
-   band's chip rows a taller menu row costs nothing anywhere else: the
-   menu is a transient surface over the page and its height is its own.
-   A tablet in landscape gets the floor for the same reason a phone
-   does. */
-@media (pointer: coarse) {
+   The sibling buttons took the width bound at EVERY pointer on purpose,
+   and the reasoning transfers exactly: "a 44px button costs nothing but
+   44px of its own box". A menu row is that case at its purest, because
+   the menu is a transient surface floating over the page and its height
+   is nobody else's. That is also why `min-width` is not here: an item is
+   already the menu's full width, and a floor would only fight the
+   `max-width` that keeps the menu inside a 390px screen.
+
+   Measured at 390 and 570 on this rig, where `(pointer: coarse)` is
+   false (the probe's mobile emulation does not flip it, which the block
+   above records) and the width bound is therefore the one doing the
+   work. */
+@media (max-width: 820px), (pointer: coarse) {
     .refract-pr-menu-item {
         min-height: 44px;
         display: flex;
