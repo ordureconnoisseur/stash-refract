@@ -73,6 +73,298 @@
     } catch {
     }
   }
+  const cache = {};
+  const pending = {};
+  function loadPanel(name) {
+    if (cache[name]) return Promise.resolve(cache[name]);
+    const existing = pending[name];
+    if (existing) return existing;
+    const api = pluginApi();
+    const loader = api && api.loadableComponents && api.loadableComponents[name];
+    if (typeof loader !== "function") {
+      warnOnce("no loadable component named " + name);
+      return Promise.resolve(void 0);
+    }
+    const p = Promise.resolve().then(() => loader()).then((mod) => {
+      const m = mod;
+      const c = m && (m.default || m[name]);
+      if (!c) warnOnce("loadable " + name + " has no component export");
+      if (c) cache[name] = c;
+      return c;
+    }).catch((e) => {
+      warnOnce("could not load " + name, e);
+      return void 0;
+    });
+    pending[name] = p;
+    return p;
+  }
+  function useLoadable(name) {
+    const [comp, setComp] = useState(() => cache[name]);
+    useEffect(() => {
+      if (cache[name]) {
+        setComp(() => cache[name]);
+        return void 0;
+      }
+      let live = true;
+      loadPanel(name).then((c) => {
+        if (live && c) setComp(() => c);
+      });
+      return () => {
+        live = false;
+      };
+    }, [name]);
+    return comp;
+  }
+  function stashService() {
+    const api = pluginApi();
+    return api && api.utils && api.utils.StashService || {};
+  }
+  const performerUpdateHook = stashService().usePerformerUpdate;
+  const noopTuple = [
+    () => Promise.reject(new Error("refract-pages: mutation unavailable")),
+    void 0
+  ];
+  const performerDestroyHook = stashService().usePerformerDestroy;
+  const canUpdatePerformer = !!performerUpdateHook;
+  const canDestroyPerformer = !!performerDestroyHook;
+  function usePerformerUpdate() {
+    if (!performerUpdateHook) return noopTuple;
+    return performerUpdateHook();
+  }
+  function usePerformerDestroy() {
+    if (!performerDestroyHook) {
+      return noopTuple;
+    }
+    return performerDestroyHook();
+  }
+  const routerLibrary = (() => {
+    const api = pluginApi();
+    return api && api.libraries && api.libraries.ReactRouterDOM;
+  })();
+  const useRouterHistory = routerLibrary && routerLibrary.useHistory;
+  function useHistory() {
+    if (useRouterHistory) return useRouterHistory();
+    return {
+      push: (to) => {
+        window.location.href = to;
+      },
+      replace: (to) => {
+        window.location.replace(to);
+      }
+    };
+  }
+  const configurationHook$1 = stashService().useConfiguration;
+  function useStashBoxes() {
+    const result = configurationHook$1 ? configurationHook$1() : void 0;
+    const data = result && result.data;
+    const general = data && data.configuration && data.configuration.general;
+    return general && general.stashBoxes || [];
+  }
+  function useRatingSystemOptions() {
+    const result = configurationHook$1 ? configurationHook$1() : void 0;
+    const data = result && result.data;
+    const ui = data && data.configuration && data.configuration.ui;
+    return ui && ui.ratingSystemOptions || {};
+  }
+  const TRIGGER_ID = "refract-pr-more-trigger";
+  const MoreActions = ({ performer, onHandOver }) => {
+    const [open, setOpen] = useState(false);
+    const [focusEnd, setFocusEnd] = useState("first");
+    const [mergeOpen, setMergeOpen] = useState(false);
+    const [draftOpen, setDraftOpen] = useState(false);
+    const trigger = useRef(null);
+    const menu = useRef(null);
+    const history = useHistory();
+    const boxes = useStashBoxes();
+    const MergeModal = stashComponent("PerformerMergeModal");
+    const SubmitDraft = useLoadable("SubmitStashBoxDraft");
+    const closeMerge = useCallback(
+      (mergedID) => {
+        setMergeOpen(false);
+        if (mergedID !== void 0 && mergedID !== performer.id) {
+          history.replace("/performers/" + mergedID);
+        }
+      },
+      [history, performer.id]
+    );
+    const items = useMemo(() => {
+      const list = [];
+      list.push({
+        key: "merge",
+        label: "Merge…",
+        run: MergeModal ? () => setMergeOpen(true) : () => onHandOver("merge")
+      });
+      if (boxes.length > 0 && SubmitDraft) {
+        list.push({
+          key: "draft",
+          label: "Submit to Stash-Box",
+          run: () => setDraftOpen(true)
+        });
+      }
+      return list;
+    }, [MergeModal, SubmitDraft, boxes.length, onHandOver]);
+    const close = useCallback((restoreFocus) => {
+      setOpen(false);
+      if (!restoreFocus) return;
+      const el = trigger.current;
+      if (el) {
+        try {
+          el.focus();
+        } catch {
+        }
+      }
+    }, []);
+    useEffect(() => {
+      if (!open) return void 0;
+      const onDown = (e) => {
+        const t = e.target;
+        if (t && menu.current && menu.current.contains(t)) return;
+        if (t && trigger.current && trigger.current.contains(t)) return;
+        close(false);
+      };
+      document.addEventListener("mousedown", onDown, true);
+      return () => document.removeEventListener("mousedown", onDown, true);
+    }, [open, close]);
+    const onMenuKey = useCallback(
+      (e) => {
+        const els = menu.current ? Array.prototype.slice.call(
+          menu.current.querySelectorAll(".refract-pr-menu-item")
+        ) : [];
+        const at = els.indexOf(document.activeElement);
+        const focusAt = (i) => {
+          if (!els.length) return;
+          const n = (i % els.length + els.length) % els.length;
+          try {
+            els[n].focus();
+          } catch {
+          }
+        };
+        if (e.key === "Escape" || e.key === "Esc") {
+          e.preventDefault();
+          e.stopPropagation();
+          close(true);
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          focusAt(at + 1);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          focusAt(at - 1);
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          focusAt(0);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          focusAt(els.length - 1);
+        } else if (e.key === "Tab") {
+          close(false);
+        }
+      },
+      [close]
+    );
+    const onTriggerKey = useCallback((e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setOpen(true);
+        setFocusEnd("first");
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setOpen(true);
+        setFocusEnd("last");
+      } else if (e.key === "Escape" || e.key === "Esc") {
+        setOpen(false);
+      }
+    }, []);
+    useEffect(() => {
+      if (!open) return;
+      const els = menu.current ? Array.prototype.slice.call(
+        menu.current.querySelectorAll(".refract-pr-menu-item")
+      ) : [];
+      const el = focusEnd === "last" ? els[els.length - 1] : els[0];
+      if (el) {
+        try {
+          el.focus();
+        } catch {
+        }
+      }
+    }, [open, focusEnd]);
+    const runItem = useCallback(
+      (item) => {
+        close(false);
+        try {
+          item.run();
+        } catch (e) {
+          warnOnce("could not run " + item.key, e);
+        }
+      },
+      [close]
+    );
+    return (
+      /* `show-carat` is Stash's own opt-in, not a class of ours:
+         `_theme.scss` turns Bootstrap's caret OFF with
+         `:not(.show-carat) > .dropdown-toggle::after { content: none }`
+         and every toggle that wants one adds it to the parent. Measured
+         without it, the trigger was 95.16 wide with `content: "none"`
+         on its own `::after`, so it read as a button that acts rather
+         than one that discloses, which is the whole complaint this
+         lane exists to answer. With it, the caret is Stash's, sized by
+         the text box and coloured by `currentColor`, which is 6.12's
+         rule for free. */
+      /* @__PURE__ */ R.createElement("div", { className: "dropdown show-carat refract-pr-more-menu" }, /* @__PURE__ */ R.createElement(
+        "button",
+        {
+          type: "button",
+          id: TRIGGER_ID,
+          ref: trigger,
+          className: "btn btn-secondary dropdown-toggle refract-pr-more-trigger",
+          "aria-haspopup": "menu",
+          "aria-expanded": open,
+          onClick: () => {
+            setFocusEnd("first");
+            setOpen((o) => !o);
+          },
+          onKeyDown: onTriggerKey
+        },
+        "More actions"
+      ), /* @__PURE__ */ R.createElement(
+        "div",
+        {
+          ref: menu,
+          role: "menu",
+          "aria-labelledby": TRIGGER_ID,
+          className: "dropdown-menu dropdown-menu-right refract-pr-menu" + (open ? " show" : ""),
+          onKeyDown: onMenuKey
+        },
+        items.map((it) => /* @__PURE__ */ R.createElement(
+          "button",
+          {
+            type: "button",
+            key: it.key,
+            role: "menuitem",
+            tabIndex: -1,
+            className: "dropdown-item refract-pr-menu-item",
+            onClick: () => runItem(it)
+          },
+          it.label
+        ))
+      ), MergeModal ? /* @__PURE__ */ R.createElement(
+        MergeModal,
+        {
+          show: mergeOpen,
+          onClose: closeMerge,
+          performers: [performer]
+        }
+      ) : null, SubmitDraft ? /* @__PURE__ */ R.createElement(
+        SubmitDraft,
+        {
+          type: "performer",
+          boxes,
+          entity: performer,
+          show: draftOpen,
+          onHide: () => setDraftOpen(false)
+        }
+      ) : null)
+    );
+  };
   const TRIES = 30;
   const EVERY = 50;
   const FOCUSABLE = 'a[href],area[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),iframe,object,embed,[tabindex]:not([tabindex="-1"]),[contenteditable="true"]';
@@ -152,51 +444,6 @@
       };
     }, [open]);
   }
-  function stashService() {
-    const api = pluginApi();
-    return api && api.utils && api.utils.StashService || {};
-  }
-  const performerUpdateHook = stashService().usePerformerUpdate;
-  const noopTuple = [
-    () => Promise.reject(new Error("refract-pages: mutation unavailable")),
-    void 0
-  ];
-  const performerDestroyHook = stashService().usePerformerDestroy;
-  const canUpdatePerformer = !!performerUpdateHook;
-  const canDestroyPerformer = !!performerDestroyHook;
-  function usePerformerUpdate() {
-    if (!performerUpdateHook) return noopTuple;
-    return performerUpdateHook();
-  }
-  function usePerformerDestroy() {
-    if (!performerDestroyHook) {
-      return noopTuple;
-    }
-    return performerDestroyHook();
-  }
-  const routerLibrary = (() => {
-    const api = pluginApi();
-    return api && api.libraries && api.libraries.ReactRouterDOM;
-  })();
-  const useRouterHistory = routerLibrary && routerLibrary.useHistory;
-  function useHistory() {
-    if (useRouterHistory) return useRouterHistory();
-    return {
-      push: (to) => {
-        window.location.href = to;
-      },
-      replace: (to) => {
-        window.location.replace(to);
-      }
-    };
-  }
-  const configurationHook$1 = stashService().useConfiguration;
-  function useRatingSystemOptions() {
-    const result = configurationHook$1 ? configurationHook$1() : void 0;
-    const data = result && result.data;
-    const ui = data && data.configuration && data.configuration.ui;
-    return ui && ui.ratingSystemOptions || {};
-  }
   const AUTO_TAG_MESSAGE_IDS = [
     "config.tasks.auto_tag_based_on_filenames",
     "config.tasks.auto_tag_confirm",
@@ -258,7 +505,7 @@
         title: performer.ignore_auto_tag ? "Auto tagging is switched off for this performer" : void 0
       },
       "Auto tag…"
-    ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", onClick: onHandOver }, "More actions"), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-action-ext details-edit" }), /* @__PURE__ */ R.createElement(
+    ), /* @__PURE__ */ R.createElement(MoreActions, { performer, onHandOver }), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-action-ext details-edit" }), /* @__PURE__ */ R.createElement(
       "button",
       {
         type: "button",
@@ -1272,10 +1519,10 @@
       let tries = 0;
       const t = window.setInterval(() => {
         tries += 1;
-        const present = !!document.querySelector(BADGE_SELECTOR);
-        if (present || tries > 8) {
+        const present2 = !!document.querySelector(BADGE_SELECTOR);
+        if (present2 || tries > 8) {
           window.clearInterval(t);
-          if (present) setBadge(readBadge());
+          if (present2) setBadge(readBadge());
         }
       }, 250);
       return () => window.clearInterval(t);
@@ -1362,22 +1609,23 @@
     }
   }
   const EDIT_SELECTOR = ".detail-header.edit";
-  function inEditMode() {
+  const DIALOG_SELECTOR = ".modal.show";
+  function present(selector) {
     try {
-      return !!document.querySelector(EDIT_SELECTOR);
+      return !!document.querySelector(selector);
     } catch {
       return false;
     }
   }
-  function useReturnFromEdit(active, done) {
+  function useReturnWhenGone(active, selector, done) {
     useEffect(() => {
       if (!active) return void 0;
       if (typeof MutationObserver === "undefined") return void 0;
-      let seen = inEditMode();
+      let seen = present(selector);
       let finished = false;
       const check = () => {
         if (finished) return;
-        if (inEditMode()) {
+        if (present(selector)) {
           seen = true;
           return;
         }
@@ -1397,7 +1645,13 @@
         finished = true;
         observer.disconnect();
       };
-    }, [active, done]);
+    }, [active, selector, done]);
+  }
+  function useReturnFromEdit(active, done) {
+    useReturnWhenGone(active, EDIT_SELECTOR, done);
+  }
+  function useReturnFromDialog(active, done) {
+    useReturnWhenGone(active, DIALOG_SELECTOR, done);
   }
   function useEscapeToReturn(active, done) {
     useEffect(() => {
@@ -1405,7 +1659,7 @@
       const onKey = (e) => {
         if (e.key !== "Escape" || e.defaultPrevented) return;
         try {
-          if (document.querySelector(EDIT_SELECTOR)) return;
+          if (present(EDIT_SELECTOR)) return;
           if (document.querySelector(".modal.show, .dropdown-menu.show")) return;
           const t = e.target;
           const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
@@ -1487,6 +1741,7 @@
   const PerformerRoute = (props) => {
     const { performer, tabKey, next: Next } = props;
     const [mode, setMode] = useState("view");
+    const [intent, setIntent] = useState(void 0);
     const [handedBack, setHandedBack] = useState(false);
     const enabled = ownPerformerPageEnabled();
     const capable = useCapability();
@@ -1509,11 +1764,48 @@
       }
     }, [mode]);
     const startEdit = useCallback(() => setMode("edit"), []);
-    const handOver = useCallback(() => setMode("stash"), []);
-    const takeBack = useCallback(() => setMode("view"), []);
+    const handOver = useCallback((why) => {
+      setIntent(why);
+      setMode("stash");
+    }, []);
+    const takeBack = useCallback(() => {
+      setIntent(void 0);
+      setMode("view");
+    }, []);
+    useEffect(() => {
+      if (mode !== "stash" || intent !== "merge") return void 0;
+      let tries = 0;
+      const t = window.setInterval(() => {
+        tries += 1;
+        if (tries > 60) {
+          window.clearInterval(t);
+          warnOnce("handed the page over for Merge but never found Stash's row");
+          setIntent(void 0);
+          return;
+        }
+        const row = document.querySelector(
+          "#performer-page .detail-header .details-edit"
+        );
+        if (!row) return;
+        const buttons = Array.prototype.slice.call(
+          row.querySelectorAll("button, .btn")
+        );
+        const item = buttons.filter(
+          (b) => /^merge/i.test((b.textContent || "").trim())
+        )[0];
+        if (!item) {
+          return;
+        }
+        window.clearInterval(t);
+        setIntent(void 0);
+        item.click();
+      }, 50);
+      return () => window.clearInterval(t);
+    }, [mode, intent]);
     useEffect(() => setMode("view"), [performer.id]);
     useEffect(() => setMode((m) => m === "stash" ? "view" : m), [tabKey]);
     useReturnFromEdit(mode === "edit", takeBack);
+    useReturnFromDialog(mode === "stash" && intent === void 0, takeBack);
     useEscapeToReturn(mode === "stash", takeBack);
     const [updatePerformer] = usePerformerUpdate();
     const toggleFavourite = useCallback(() => {

@@ -544,6 +544,68 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
     flex-wrap: wrap;
 }
 
+/* ── More actions ──────────────────────────────────────────────── */
+
+/* The menu wears Bootstrap's own class names, and that is the whole
+   design: `.dropdown-menu` and `.dropdown-item` are already dressed by
+   the theme in `04_filters.css` (glass fill, `--glass-border` rim,
+   `--radius-sm`, `--shadow-xl`, the xl blur, z-index 1045 so it clears
+   the fixed navbar) and re-dressed for light in `14_light.css`, and
+   `01_tokens.css` strips the blur under reduced transparency and in
+   lite. So this surface reads correctly in all eight accents, in both
+   modes and in all five degradation tiers without one colour being
+   declared here, and it matches every other menu in Stash because it IS
+   the same recipe. The owned scene panel's operations menu is built the
+   same way for the same reason.
+
+   What is left for this file is the three things the generic recipe
+   cannot know: where the menu hangs, how wide it is, and how tall a row
+   has to be for a finger. */
+.refract-pr-more-menu {
+    position: relative;
+    flex: none;
+}
+
+/* The row is right-aligned inside the band, so a menu hung from the
+   toggle's left edge would sit under the controls to its right or push
+   the page wider. It hangs from the right edge instead. Stated here
+   rather than trusted to Bootstrap's `.dropdown-menu-right`, which the
+   markup also carries: the class is 4.x-only and this rule is what makes
+   the position ours rather than a dependency. */
+.refract-pr-more-menu .refract-pr-menu {
+    right: 0;
+    left: auto;
+    min-width: 12rem;
+    max-width: min(18rem, calc(100vw - 2rem));
+}
+
+/* An item is a row of text that does a thing, so it takes the control
+   step the rest of the row takes (12.25/600 from the type table) and
+   nothing else: no icon, no shortcut column, no second line. The two
+   items differ only in what they say, which is the only thing that
+   distinguishes them. */
+.refract-pr-menu-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    white-space: nowrap;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    cursor: pointer;
+    border: 0;
+    background: none;
+}
+
+/* The house focus ring (6.6), on the ring's own terms: the item is
+   inside a surface whose recipe paints backgrounds on hover and focus,
+   so the ring is an outline rather than a shadow and cannot be lost to
+   one. */
+.refract-pr-more-trigger:focus-visible,
+.refract-pr-menu-item:focus-visible {
+    outline: 2px solid var(--accent-glow);
+    outline-offset: -2px;
+}
+
 /* ── Aliases ───────────────────────────────────────────────────── */
 
 /* A list of unknown length gets a budget from the layout, not from the

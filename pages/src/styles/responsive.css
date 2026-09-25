@@ -178,6 +178,27 @@
     }
 }
 
+/* The More actions menu's rows, on a finger.
+
+   `min-width` is deliberately NOT on this list: a menu item is already
+   the full width of the menu, and a floor would only fight the
+   `max-width` that keeps the menu inside a 390px screen. The height is
+   what a finger needs, and the theme's own `.dropdown-item` padding
+   (0.4rem 0.7rem on a 21px line) leaves a 34px row, six short.
+
+   `(pointer: coarse)` alone, with no width bound, because unlike the
+   band's chip rows a taller menu row costs nothing anywhere else: the
+   menu is a transient surface over the page and its height is its own.
+   A tablet in landscape gets the floor for the same reason a phone
+   does. */
+@media (pointer: coarse) {
+    .refract-pr-menu-item {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+    }
+}
+
 /* The other two controls this page draws, and the only two that were
    outside the floor: the Stash ID pill (78.8 x 22 at every step) and
    each tag chip (24 x 24 once the chip recipe owns it). Both are

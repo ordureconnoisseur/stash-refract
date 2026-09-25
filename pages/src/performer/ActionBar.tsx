@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { formattedMessage, stashComponent, warnOnce } from "../plugin-api";
+import { MoreActions } from "./MoreActions";
+import type { MoreIntent } from "./MoreActions";
 import { useCancelFocus } from "../confirmFocus";
 import {
     canDestroyPerformer,
@@ -15,8 +17,9 @@ import type { PerformerData } from "./types";
    Edit is a door to Stash's own form (the hand-over is in
    PerformerRoute). Auto tag and Delete are Stash's own mutations,
    reached through StashService so the cache stays honest. Merge and
-   Submit draft are not owned yet and are reachable through Stash's page
-   in edit mode, which is where they were reached from before.
+   Submit to Stash-Box are the two controls Stash's own row carries and
+   this one does not draw as peers, and they live in the More actions
+   menu: see MoreActions for how each is reached and why.
 
    Delete wears the quiet danger recipe and sits inline, which
    DESIGN_SYSTEM 6.5 permits in a context whose contract is changing
@@ -87,7 +90,7 @@ const AutoTagWarning: React.FC = () => {
 export const ActionBar: React.FC<{
     performer: PerformerData;
     onEdit: () => void;
-    onHandOver: () => void;
+    onHandOver: (why: MoreIntent) => void;
 }> = ({ performer, onEdit, onHandOver }) => {
     const [confirming, setConfirming] = useState(false);
     const [confirmingAutoTag, setConfirmingAutoTag] = useState(false);
@@ -183,14 +186,11 @@ export const ActionBar: React.FC<{
             >
                 Auto tag&#8230;
             </button>
-            {/* Merge, Submit draft and Set image are Stash's, they live in
-                its own action row, and P6 says nothing may become
-                unreachable. This is the door to that row: it hands the
-                page back in VIEW mode, where all three are one click
-                away, rather than reimplementing three dialogs. */}
-            <button type="button" className="btn btn-secondary" onClick={onHandOver}>
-                More actions
-            </button>
+            {/* The two controls Stash's own row has and this one does
+                not draw as peers, in Stash's order, behind a disclosure
+                (P6: reachable beats visible). See MoreActions for what
+                each item opens and why. */}
+            <MoreActions performer={performer} onHandOver={onHandOver} />
             {/* The extension point: `details-edit` is the class every
                 plugin that adds an action to a detail page looks for,
                 and this host is where they land. It is empty until one

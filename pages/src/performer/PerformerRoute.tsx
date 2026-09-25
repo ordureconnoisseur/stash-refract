@@ -16,7 +16,8 @@ import { PerformerTabs } from "./PerformerTabs";
 import { QualityGroup, StandingRow } from "./StandingRow";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { usePageKeybinds } from "../keybinds";
-import { useEscapeToReturn, useReturnFromEdit } from "../useHandBack";
+import { useEscapeToReturn, useReturnFromDialog, useReturnFromEdit } from "../useHandBack";
+import type { MoreIntent } from "./MoreActions";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
 import { ownPerformerPageEnabled } from "../settings";
 import { canUpdatePerformer, usePerformerUpdate } from "../stash-service";
@@ -48,11 +49,16 @@ export const OWNED_BODY_CLASS = "refract-owned-performer";
 /*
    view    ours.
    edit    Stash's page, told to open its edit form.
-   stash   Stash's page, as it is: the door to Merge, Submit draft and
-           Set image, which live in Stash's own action row.
+   stash   Stash's page, told to open its Merge dialog. The one action
+           in Stash's own row that this Stash publishes no component
+           for, so the only way to it is Stash's own button.
 
    Both doors hand the page over and both hand it back, by different
    signals, because they end at different moments.
+
+   `stash` used to be a mode of its own meaning "here is Stash's page,
+   find what you came for". That was the More actions button, and it read
+   as the page breaking. It is now always for one named thing.
 
    `edit` ends when Stash's form closes. That is not a guess: Stash adds
    `edit` to `.detail-header`'s class list exactly while the form is
@@ -66,9 +72,10 @@ export const OWNED_BODY_CLASS = "refract-owned-performer";
    is the shared signal, copied unchanged from the owned tag page so the
    three surfaces behave alike.
 
-   `stash` has no form whose closing says "done", so it ends on the next
-   navigation of any kind (a tab click, or a different performer) and
-   carries an explicit way back while it is up.
+   `stash` ends when the Merge dialog ends, by the same rule: it
+   appears, and then it goes. Escape covers a hand-over whose dialog
+   never opened, the next navigation of any kind ends it, and an
+   explicit way back is drawn while it is up.
 
    IN BOTH HANDED-OVER MODES THE BAND STAYS MOUNTED AND HIDDEN, and
    Stash's page renders beside it. See STANDBY below.
@@ -186,6 +193,10 @@ function useStandbyStage(
 export const PerformerRoute: React.FC<RouteProps> = (props) => {
     const { performer, tabKey, next: Next } = props;
     const [mode, setMode] = useState<Mode>("view");
+    /* Why the page was handed over, when it was handed over to reach one
+       named thing. `undefined` is the door that opens nothing, which is
+       the only kind this page had before the menu. */
+    const [intent, setIntent] = useState<MoreIntent | undefined>(undefined);
     const [handedBack, setHandedBack] = useState(false);
 
     /* The flag is read on every render, so the switch takes effect on the
@@ -277,8 +288,79 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
     }, [mode]);
 
     const startEdit = useCallback(() => setMode("edit"), []);
-    const handOver = useCallback(() => setMode("stash"), []);
-    const takeBack = useCallback(() => setMode("view"), []);
+    const handOver = useCallback((why: MoreIntent) => {
+        setIntent(why);
+        setMode("stash");
+    }, []);
+    const takeBack = useCallback(() => {
+        setIntent(undefined);
+        setMode("view");
+    }, []);
+
+    /*
+       The Merge door, and what makes it a door rather than a teleport.
+
+       `PerformerMergeModal` is a plain export of
+       `PerformerMergeDialog.tsx`: no `PatchComponent` wrapper on
+       v0.31.1 or on develop, so it is not in `PluginApi.components`, and
+       `loadableComponents.Performers` resolves to the route module whose
+       only export is the router. There is no door to the dialog, and
+       writing a second one is the thing P4 forbids: that file changed by
+       39 lines between two Stash tags and owning it is owning every bug
+       in it forever.
+
+       So the item hands the page over AND presses the button the user
+       would have pressed. Stash's own row mounts, its Merge button is
+       clicked, its dialog opens, and what the user sees is the merge
+       dialog rather than a bare page they did not ask for. This is the
+       same answer the owned scene panel gives for the same dialog, one
+       step simpler because the performer page has no dropdown to open
+       first: Stash's Merge is a button in `.details-edit`, not a menu
+       item.
+
+       The search is scoped to `#performer-page .detail-header
+       .details-edit`, which is Stash's own row and only Stash's: this
+       page renders no `.detail-header`, and its own extension host
+       carries the `details-edit` class. It polls rather than guessing a
+       delay, because Stash's page mounts on its own schedule, and it
+       gives up after three seconds with a line in the console rather
+       than clicking something it did not identify. The label is checked
+       before the click and a mismatch is reported, so a future Stash
+       that reorders the row cannot make this press Delete.
+    */
+    useEffect(() => {
+        if (mode !== "stash" || intent !== "merge") return undefined;
+        let tries = 0;
+        const t = window.setInterval(() => {
+            tries += 1;
+            if (tries > 60) {
+                window.clearInterval(t);
+                warnOnce("handed the page over for Merge but never found Stash's row");
+                setIntent(undefined);
+                return;
+            }
+            const row = document.querySelector(
+                "#performer-page .detail-header .details-edit"
+            );
+            if (!row) return;
+            const buttons = Array.prototype.slice.call(
+                row.querySelectorAll("button, .btn")
+            ) as HTMLElement[];
+            const item = buttons.filter((b) =>
+                /^merge/i.test((b.textContent || "").trim())
+            )[0];
+            if (!item) {
+                /* The row is up but the button is not there yet: Stash
+                   renders it from the same pass, so this is a frame, not
+                   a verdict. The try counter is what ends it. */
+                return;
+            }
+            window.clearInterval(t);
+            setIntent(undefined);
+            item.click();
+        }, 50);
+        return () => window.clearInterval(t);
+    }, [mode, intent]);
 
     /* A different performer is a different page, whatever mode this one
        was left in. */
@@ -298,13 +380,18 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
        the class off, so both return here. */
     useReturnFromEdit(mode === "edit", takeBack);
 
-    /* And the way back from the other door. The More actions hand-over
-       opens no form, so nothing about it says "finished"; the control
-       above and the next navigation were the only ways out, and Escape,
-       which is what everyone presses to undo a thing they opened, left
-       the user standing on Stash's page. The tag and group pages have
-       returned on Escape since they shipped and this is their signal,
-       from the file all three share.
+    /* And the way back from the Merge door. The dialog the hand-over
+       opened is the thing whose closing says "finished": it appears, and
+       then it goes, and only a dialog that appeared can mean anything by
+       going. Cancel, the close button and Escape inside the dialog all
+       end at the same place, which is this page. */
+    useReturnFromDialog(mode === "stash" && intent === undefined, takeBack);
+
+    /* And the universal one. Escape is what everyone presses to undo a
+       thing they opened, and before this it left the user standing on
+       Stash's page. It covers a hand-over whose dialog never opened,
+       which is the case the watcher above deliberately will not guess
+       at.
 
        It stands aside for anything that owns the key first: Stash's own
        edit form, an open modal or dropdown, and any field being typed
@@ -401,7 +488,11 @@ const STANDBY_STYLE: React.CSSProperties = { display: "none" };
    and the theme's own #performer-page-scoped rules all key on the route
    and this id, not on Stash's inner class names. */
 const PerformerView: React.FC<
-    PerformerPageProps & { owned: boolean; onEdit: () => void; onHandOver: () => void }
+    PerformerPageProps & {
+        owned: boolean;
+        onEdit: () => void;
+        onHandOver: (why: MoreIntent) => void;
+    }
 > = ({ performer, tabKey, owned, onEdit, onHandOver }) => {
     /* The title belongs to whichever page is on screen. On standby it is
        Stash's, through its own Helmet, so ours is asserted and given up

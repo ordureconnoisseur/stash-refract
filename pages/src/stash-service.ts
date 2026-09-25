@@ -92,6 +92,24 @@ export interface RatingSystemOptions {
     starPrecision?: string;
 }
 
+/* The Stash-box endpoints this server is configured with, read the way
+   Stash's own PerformerSubmitButton reads them
+   (`configuration.general.stashBoxes`, defaulting to none). With none,
+   Stash renders no Submit button at all, and neither does this page. */
+export interface StashBox {
+    name: string;
+    endpoint: string;
+}
+
+export function useStashBoxes(): StashBox[] {
+    const result = configurationHook ? configurationHook() : undefined;
+    const data = result && (result.data as
+        | { configuration?: { general?: { stashBoxes?: StashBox[] } } }
+        | undefined);
+    const general = data && data.configuration && data.configuration.general;
+    return (general && general.stashBoxes) || [];
+}
+
 export function useRatingSystemOptions(): RatingSystemOptions {
     const result = configurationHook ? configurationHook() : undefined;
     const data = result && (result.data as

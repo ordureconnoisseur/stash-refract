@@ -25,32 +25,44 @@ import { useEffect } from "react";
    Stash's row would be a second surprise rather than a fix. The route
    also unmounts this on its own when the user leaves.
 
-   The three owned pages share this signal so they behave alike: the
-   performer page carries the same fault for its More actions door and
-   takes the same cure.
+   The owned pages share this signal so they behave alike. On this page
+   it now serves two doors rather than one: Edit, and the Merge item in
+   the action row's menu, which hands the page over only to reach a
+   dialog Stash does not publish.
 */
 
 const EDIT_SELECTOR = ".detail-header.edit";
 
-function inEditMode(): boolean {
+/*
+   The same watcher, for a surface named by a selector.
+
+   The edit door watches one class on one node. The Merge item hands the
+   page over to open a DIALOG, which is a different surface with the same
+   life: it appears, and then it goes. So the selector is lifted out and
+   the two doors share the mechanism; the edit door keeps its own name
+   because that is the one every sibling bundle calls.
+*/
+const DIALOG_SELECTOR = ".modal.show";
+
+function present(selector: string): boolean {
     try {
-        return !!document.querySelector(EDIT_SELECTOR);
+        return !!document.querySelector(selector);
     } catch {
         return false;
     }
 }
 
-export function useReturnFromEdit(active: boolean, done: () => void): void {
+function useReturnWhenGone(active: boolean, selector: string, done: () => void): void {
     useEffect(() => {
         if (!active) return undefined;
         if (typeof MutationObserver === "undefined") return undefined;
 
-        let seen = inEditMode();
+        let seen = present(selector);
         let finished = false;
 
         const check = () => {
             if (finished) return;
-            if (inEditMode()) {
+            if (present(selector)) {
                 seen = true;
                 return;
             }
@@ -77,7 +89,30 @@ export function useReturnFromEdit(active: boolean, done: () => void): void {
             finished = true;
             observer.disconnect();
         };
-    }, [active, done]);
+    }, [active, selector, done]);
+}
+
+export function useReturnFromEdit(active: boolean, done: () => void): void {
+    useReturnWhenGone(active, EDIT_SELECTOR, done);
+}
+
+/*
+   The way back from the Merge door.
+
+   Merge is Stash's dialog and Stash does not publish it, so the item
+   hands the page over and presses Stash's own Merge button. That door
+   ends when the dialog ends, and nothing else on Stash's performer page
+   has a `.modal.show` up while the page is merely sitting there: the
+   delete confirmation and the auto-tag confirmation are both
+   `<Modal show={false}>`, which react-bootstrap renders as nothing.
+
+   Same rule as the edit door: the dialog has to APPEAR before its going
+   means anything, so a hand-over whose dialog never opened stays handed
+   over rather than snapping back under a user who is reading Stash's
+   row. Escape still covers that case.
+*/
+export function useReturnFromDialog(active: boolean, done: () => void): void {
+    useReturnWhenGone(active, DIALOG_SELECTOR, done);
 }
 
 /*
@@ -97,7 +132,7 @@ export function useEscapeToReturn(active: boolean, done: () => void): void {
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== "Escape" || e.defaultPrevented) return;
             try {
-                if (document.querySelector(EDIT_SELECTOR)) return;
+                if (present(EDIT_SELECTOR)) return;
                 if (document.querySelector(".modal.show, .dropdown-menu.show")) return;
                 const t = e.target as HTMLElement | null;
                 const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
