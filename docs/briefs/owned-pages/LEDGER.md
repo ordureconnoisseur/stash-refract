@@ -1000,6 +1000,31 @@ These reach more than one surface.
 - **The owned performer page card is not a deterministic witness at 1440.** Two cold loads of the SAME build, both under `prefers-reduced-motion: reduce`, differ by 31,703 pixels with a max channel delta of 217, bounded exactly by the card's box and nothing else. Review 6b's O4 said this of 257 from its box; performer-sweep measured it on 46 from the pixels. A pixel gate at 1440 must mask the card or it fails against itself. Raised by performer-sweep.
 - **Below Stash's 767px the open filter sidebar lies over the left column of cards.** Stash's own design (`Sidebar.tsx:23` sets `fixedSidebarMediaQuery` to `max-width: 767px` and only closes on an outside click at that width), measured identically before and after performer-narrow-fixes, and the theme gives the panel no scrim of its own. Raised by performer-narrow-fixes.
 
+### Phone sort sheet
+
+- **The saved-filter menu's "Set as default" footer sits over its last row at
+  390.** With the menu now on screen (phone-sheet), `/scenes` gives a 340 x 313
+  modal holding eight filters, and Stash's own footer is positioned over the
+  bottom row rather than after it, so "def" is half covered
+  (`docs/briefs/phone-sheet/shots/after-scenes-390-06-saved-menu.png`). The
+  panel scrolls, so nothing is unreachable. It is Stash's own
+  `.saved-filter-list-menu` layout meeting a 70vh modal, and fixing it means
+  giving that panel phone rules of its own in `12_mobile.css`, which is a
+  wider job than making the menu visible. Raised by phone-sheet.
+- **Only three of the eight list routes were swept.** phone-sheet measured
+  `/scenes`, `/performers` and `/images` at 390 and 430. `/galleries`,
+  `/studios`, `/tags`, `/groups` and `/scenes/markers` were not opened. The
+  operations-menu selector matches the class every one of them uses (read from
+  the fork's `*List.tsx`), the saved-filter rule is route-independent and the
+  deferral lives in the shared action handler, so the expectation is that they
+  are covered, but the expectation is not a measurement. Raised by phone-sheet.
+- **What multiView does with "Add this filter to multiview" is not asserted.**
+  The row appears in picking mode, fires, closes the sheet and ends picking
+  mode, identically on the deployed build and on this lane's, which is enough
+  to say the deferral changed nothing. Whether the filter actually became a
+  multiview slot was not read, because that is the plugin's own state. Raised
+  by phone-sheet.
+
 ## Inherited from Stash
 
 Drift Refract did not introduce and does not currently own, kept here because a
@@ -1216,6 +1241,37 @@ This Stash's plugins and the rig, so a reviewer does not re-find them.
 - **A new dev plugin needs `mutation { reloadPlugins }` before its first run**,
   or Stash does not serve it. Raised by
   `docs/briefs/front-fixes-4/BUILD_LOG.md`.
+- **The probe's `mobile: true` is NOT touch emulation, and the note above
+  overstates it.** Measured by phone-sheet at 390 with the probe's default
+  emulation on: `matchMedia("(pointer: coarse)")` reads `false` and
+  `matchMedia("(hover: none)")` reads `false`. What
+  `Emulation.setDeviceMetricsOverride` with `mobile: true` does give is the
+  mobile viewport and overlay scrollbars, and those are what the scrollbar half
+  of the note above measured. Anything that gates on the pointer media features
+  needs `Emulation.setTouchEmulationEnabled` as well, which no lane's probe
+  sends. For the overseer, with the `PROBE_NO_MOBILE` row above.
+- **A whole-`refract.js` change cannot be measured by a JS dev plugin.**
+  `refract.js` is one IIFE with no "already loaded" guard, so a dev plugin
+  carrying a second copy runs the entire theme twice, and a prescript cannot
+  stand the deployed copy down because Stash's plugin scripts are
+  parser-inserted and have already executed before any observer callback runs.
+  The stand-in-prescript recipe from `docs/briefs/empty-card/BUILD_LOG.md` only
+  reaches a change that does not need the IIFE's own closure state. phone-sheet
+  measured through a substituting proxy instead
+  (`docs/briefs/phone-sheet/BUILD_LOG.md` section 3): a second local proxy in
+  front of the authproxy that serves `/plugin/refract/javascript` and
+  `/plugin/refract/css` from the lane's worktree, verified by diffing the
+  served stylesheet against the deployed one and by asserting the fix's own
+  strings from inside the page. Worth promoting into `tools/measure/` if a
+  second lane needs it. For the overseer.
+- **A tap on the phone toolbar-dropdown scrim's own centre is a tap on the
+  menu.** The scrim is `inset: 0`, so its centre is the viewport centre, which
+  is exactly where `12_mobile.css` puts the open modal. A `clickSel` on the
+  scrim to dismiss a menu instead activates whatever row is under the middle of
+  it; one phone-sheet run applied a saved filter that way and the rest of that
+  run measured a different list. Dismiss with a real click above the modal
+  instead: (195, 8) at 390 and (215, 8) at 430 are over the scrim and clear of
+  every menu measured.
 
 ## Closed
 
