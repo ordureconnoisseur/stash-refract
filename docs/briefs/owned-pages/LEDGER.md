@@ -1720,3 +1720,51 @@ One line each, with the lane that closed it and the round.
   open-and-hover rule that lifts the tint one step, measured for the 4.5:1 floor
   on the word. Small enough to fold into the next lane that opens this block.
   Rule 6.5.
+- **The owned performer band's alias run is sized by the action row, and the
+  action row is an extension point.** The head grid is
+  `auto auto minmax(0, 1fr) auto` with the action row in track 4, and
+  `.refract-pr-alias` is `grid-column: 1 / 4`, so the alias run's budget is
+  whatever track 3 has left after the action row has taken what it needs. Track
+  3 carries nothing on row 1; it is pure spacer. The page's own comment beside
+  the row already names the hazard: "The row is an extension point now (see
+  ActionBar), so its width is not this page's to know: performerSource alone
+  adds 360px to it." Measured by performer-more-actions at 1440: adding Stash's
+  own caret to the More actions trigger grew it 95.16 to 104.27, the row 607.02
+  to 616.13, and the alias run shrank 353.48 to 344.38, which took performers
+  293 and 455 from three visible alias chips to two. Both already carried "Show
+  all 12", so nothing became unreachable, but the same 9.1px arrives every time
+  any plugin adds a control, and performerSource's pair already costs 202.
+  **Recommendation:** `.refract-pr-alias { grid-column: 1 / -1 }`. The alias run
+  is on grid row 2 and nothing else is, so spanning to the band's right edge
+  overlaps nothing and decouples it from the row permanently. It widens the run
+  at 1440 (about 80px on 257) and so is a deliberate composition change for the
+  lane that owns `pages/src/styles/pages.css`, not a drive-by. Rules P6, P7.
+- **The owned tag page's Merge is a door on every released Stash.**
+  `pages-tag/src/tag/ActionBar.tsx` opens `TagMergeModal` from the component
+  registry when it is there and otherwise falls back to a button labelled "Open
+  Stash's page". Verified by performer-more-actions against the released tag:
+  `TagMergeModal` is a plain export of `TagMergeDialog.tsx` with **no
+  `PatchComponent` wrapper at v0.31.1**, so it is never in `PluginApi.components`
+  and the fallback is what every user on this release sees. The label is honest,
+  which is more than the performer page's old "More actions" managed, but it
+  carries no explanation of what is behind it and it still replaces the page.
+  **Recommendation:** the treatment performer-more-actions built for the same
+  dialog. The item hands the page over AND presses Stash's own Merge button as
+  soon as its `.details-edit` row exists, so the user sees the merge dialog
+  rather than a bare page, with `useReturnFromDialog` (new in
+  `pages/src/useHandBack.ts`, a two-line generalisation of the edit watcher) for
+  the way back. Failing that, the door needs one line of explanation beside the
+  label. Rules P4, P6, 6.5.
+- **Two owned pages describe the performer row's contents wrongly, and so did
+  the performer page.** `pages-group/src/group/ActionBar.tsx` says the owned
+  performer page needs a More actions door because "Merge, Submit draft and Set
+  image live in a row it does not render", and `pages/src/performer/ActionBar.tsx`
+  said the same until performer-more-actions corrected it. Measured: Stash's
+  `ImageInput` opens with `if (!isEditing) return <div />;` and all four detail
+  pages pass `onImageChange={() => {}}` with `isEditing={false}` outside the edit
+  form, so the second child of every stock `.details-edit` row is an empty `div`
+  at 0 x 0 and **Set image is not a view-mode control anywhere in Stash**. It
+  lives inside the edit form, which every owned page reaches with its Edit
+  button. **Recommendation:** one sentence in the group bundle's comment. The
+  studio bundle's version of the sentence ("Merge and Submit draft are the
+  performer page's, not the studio's") is correct and needs nothing.

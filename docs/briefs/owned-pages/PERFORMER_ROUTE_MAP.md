@@ -148,9 +148,9 @@ Stash's original page for that state. "Exported" means the name exists in
 | `StashIDPill`, `CountryFlag`, `DetailItem` | DetailsPanel 8, 7, 6 | no | build | flag = `span.fi.fi-<cc>` from the flag-icons CSS Stash loads globally (Refract already does this for the chin chip, `refract.js:9300-9320`); the endpoint pill is a link to `endpoint/performers/stash_id` |
 | `CustomFields` (collapse of `custom_fields`) | DetailsPanel 191-193 | yes (`CustomFields`, `CustomFields.tsx:59`) | reuse, as an island | Ascension's `ascen-stats.js` parses and replaces nodes INSIDE it (section 5); the 13_plugins "Ascension section" keys on its `.custom-field-<key>` classes |
 | `PerformerEditPanel` | 474-482 | **no** (`PerformerEditPanel.tsx`: plain FC, formik + yup, 789 lines) | hand over (slice 1), build (slice 3) | see section 4, edit mode |
-| `DetailsEditNavbar` (Edit / Delete+confirm / Auto Tag / Set image menu / custom buttons) | 484-511 | no | build the action bar | Edit toggles our mode; Delete = `usePerformerDestroy` (1880) + `AlertModal` (exported, `Alert.tsx:14`); Auto tag = `mutateMetadataAutoTag` (2930); Set image belongs to edit mode |
-| Merge (`PerformerMergeModal`) | 290-315 | no | hand over | the dialog is 39 lines changed between tags; not worth owning yet |
-| `PerformerSubmitButton` (Stash-box draft) | 504 | no (`SubmitStashBoxDraft` is a loadable chunk, `pluginApi.tsx:107`, not a registered component) | hand over | same |
+| `DetailsEditNavbar` (Edit / Delete+confirm / Auto Tag / Set image menu / custom buttons) | 484-511 | no | build the action bar | Edit toggles our mode; Delete = `usePerformerDestroy` (1880) + `AlertModal` (exported, `Alert.tsx:14`); Auto tag = `mutateMetadataAutoTag` (2930). **Set image draws nothing in view mode**, measured by `performer-more-actions`: `ImageInput` opens `if (!isEditing) return <div />;` and this page passes `onImageChange={() => {}}` with `isEditing={false}`, so the second child of the stock row is an empty `div` at 0 x 0. It belongs to edit mode, and Edit reaches it |
+| Merge (`PerformerMergeModal`) | 290-315 | no (plain export, no `PatchComponent` on v0.31.1 **or** develop; `loadableComponents.Performers` is the route module, so there is no second door either) | **BUILT** as a menu item that hands over and presses Stash's own button | the dialog is 39 lines changed between tags and owning it is owning every bug in it forever (P4). `docs/briefs/performer-more-actions/BUILD_LOG.md`: the item sets a merge intent, the route hands the page over, polls for `#performer-page .detail-header .details-edit`, checks the label and clicks Stash's Merge, so Stash's dialog is on screen within 500ms and the user never sees a bare page. `useReturnFromDialog` (`.modal.show` appears then goes) brings the page back; measured over five round trips, band nodes constant at 427 with every plugin injection intact. A registered `PerformerMergeModal` is preferred and would open in place with no change to the bundle |
+| `PerformerSubmitButton` (Stash-box draft) | 504 | no (`SubmitStashBoxDraft` is a loadable chunk, `pluginApi.tsx:107`, not a registered component) | **BUILT** as a menu item rendering Stash's own dialog in place | the loadable IS the door, and its props already carry `type: "scene" \| "performer"`, which is what Stash's own page passes. `pages/src/loadable.ts` (the scene bundle's loader, scene names removed) plus `useStashBoxes()` on the shared `useConfiguration`. No hand-over at any point: measured, `refract-owned-performer` stays on the body and `.detail-header` stays at 0. The item is absent with no Stash-box configured, which is what Stash's own button does |
 | `CompressedPerformerDetailsPanel` (sticky strip after 50px scroll, `hooks/detailsPanel.ts:7-22`) | 517-519 | yes | drop | Refract hides it already (`08:1113`) |
 | `PerformerTabs`: react-bootstrap `Tabs` (`mountOnEnter unmountOnExit`), `TabTitleCounter`, `useTabKey` | 78-206 | Tabs via `libraries.Bootstrap`; `TabTitleCounter` yes (`Tabs.tsx:7-21`); `useTabKey` no (24-59) | reuse Tabs + TabTitleCounter; rebuild `useTabKey` (35 lines: `history.replace(\`/performers/${id}/${tab}\`)`, "default" alias, default tab by counts 83-96) | URL contract `/performers/:id/:tab?` must survive, and the loader's tab validation (554-563) already does the redirect |
 | The five sub-panels | 135-203 | yes: `PerformerScenesPanel`, `PerformerGalleriesPanel`, `PerformerImagesPanel`, `PerformerGroupsPanel`, `PerformerAppearsWithPanel` | reuse, unchanged | each is a 10-line wrapper over `FilteredSceneList` etc. (also exported: `FilteredSceneList` `SceneList.tsx:363`, `FilteredPerformerList`, `FilteredGalleryList`, `FilteredImageList`, `FilteredGroupList`) with `usePerformerFilterHook` (`core/performers.ts:8-48`) and a `View` key (`List/views.ts:18-22`) that scopes the saved filter state per tab. On develop the images panel also carries a "Set as performer image" operation (`PerformerImagesPanel.tsx:48-100`); on v0.31.1 it does not (the tag's file is the 23-line wrapper), which is one more reason to reuse the panel rather than copy it: the feature arrives with the Stash upgrade. `active` -> `alterQuery` (URL query string ownership) |
@@ -269,7 +269,7 @@ PerformerRoute (instead("PerformerPage"))                      ES5 + R.createEle
      |       |- StandingRow: Scenes | Ranking (Ascension) or By rating (query) | Active
      |       |- ReadoutGrid: six-up tiles from the fragment (gender, age, country+flag, ethnicity, hair, eyes, height, weight, measurements, fake tits, tattoos, piercings, career, details, tags via TagLink, stash ids as endpoint pills; penis/circumcised only when gender is male)
      |       |- CustomFieldsIsland: React.memo(CustomFields) keyed on JSON.stringify(custom_fields)   Ascension mutates inside; the 13_plugins "Ascension section" CSS keeps applying
-     |       `- ActionBar: Edit | Auto tag | Delete (AlertModal) | Merge, Submit (hand over in slice 1)
+     |       `- ActionBar: Edit | Auto tag | More actions (menu: Merge, Submit to Stash-Box) | plugin host | Delete (AlertModal)
      |- Tabs (Bootstrap.Tabs, mountOnEnter unmountOnExit) with TabTitleCounter (reuse), useTabKey rebuilt
      |   |- PerformerScenesPanel      (reuse)
      |   |- PerformerGalleriesPanel   (reuse)
@@ -322,8 +322,9 @@ Nothing here forecloses it.
    append siblings inside it (advanced-rating's trigger, Ascension's badge);
    Refract will never reconcile past them. This is the rule that killed the
    header on save (`refract.js:9694-9704`), written down as an invariant.
-   **A hand-over does not break it.** Edit and the More actions door used to
-   unmount the whole band, which destroys every appended sibling; Advanced
+   **A hand-over does not break it.** Edit and the More actions door (now the
+   menu's Merge item, `docs/briefs/performer-more-actions/BUILD_LOG.md`) used
+   to unmount the whole band, which destroys every appended sibling; Advanced
    Rating re-injects only when `stash:location` reports a CHANGED pathname
    and a hand-over changes none, so its button stayed missing until the user
    navigated (629 nodes to 623, measured on 265, review round 3 finding 1).
@@ -551,7 +552,9 @@ Registration + flag + capability check + error boundary; band with backdrop,
 title row, alias chips, `.quality-group` + `RatingSystem`, standing row (rank
 from badge text or query), read-out grid, `CustomFields` island, action bar
 (Edit = hand over + `Mousetrap.trigger("e")`, Auto tag, Delete with
-`AlertModal`, Merge/Submit hand over); page card front (tier, banner, ribbon,
+`AlertModal`, Merge/Submit behind a More actions menu: Submit renders
+Stash's own loadable dialog in place, Merge hands over and presses
+Stash's own button; `docs/briefs/performer-more-actions/BUILD_LOG.md`); page card front (tier, banner, ribbon,
 chin, pills, flag chip, lightbox), no flip; tabs with the five reused panels;
 keybinds `e f c g m`. Own stylesheet.
 *Gate*: on 1732/265/786 at 1600 and 390, dark and light: every control the
