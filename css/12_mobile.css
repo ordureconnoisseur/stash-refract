@@ -1384,8 +1384,17 @@ body.stash-liquid-glass .refract-mobile-drawer {
        centered modal panels. `position: fixed` + explicit top/left
        override Popper's `inset: 0 auto auto 0`; `transform` overrides
        Popper's translate3d. Paired with the body-level
-       `.refract-toolbar-dropdown-scrim` injected by refract.js. */
-    body.stash-liquid-glass .filtered-list-toolbar .dropdown-menu.show {
+       `.refract-toolbar-dropdown-scrim` injected by refract.js.
+
+       The second selector is the list operations menu, which is the one
+       toolbar dropdown Stash PORTALS: ListOperationButtons passes
+       `menuPortalTarget={document.body}`, so it is a body child and the
+       toolbar-scoped selector never reached it. Measured at 390 without
+       it: 159 x 254 in the top left corner, desktop row heights, no
+       scrim. Every route names it the same way, `<kind>-list-operations-
+       dropdown`, which is what the attribute match reads. */
+    body.stash-liquid-glass .filtered-list-toolbar .dropdown-menu.show,
+    body.stash-liquid-glass > .dropdown-menu.show[class*="list-operations-dropdown"] {
         position: fixed !important;
         top: 50% !important;
         left: 50% !important;
@@ -1415,7 +1424,8 @@ body.stash-liquid-glass .refract-mobile-drawer {
         backdrop-filter: none !important;
     }
     /* Make rows inside the modal touch-friendly */
-    body.stash-liquid-glass .filtered-list-toolbar .dropdown-menu.show .dropdown-item {
+    body.stash-liquid-glass .filtered-list-toolbar .dropdown-menu.show .dropdown-item,
+    body.stash-liquid-glass > .dropdown-menu.show[class*="list-operations-dropdown"] .dropdown-item {
         padding: 0.75rem 0.9rem !important;
         font-size: 1rem !important;
     }
@@ -2009,6 +2019,34 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass.mv-picking-mode .filtered-list-toolbar .mv-filter-add-btn,
     body.stash-liquid-glass .filtered-list-toolbar .mv-filter-add-btn,
     body.stash-liquid-glass .filtered-list-toolbar .refract-cols-toggle {
+        display: none !important;
+    }
+    /* A demoted group whose own menu is open comes back as a zero-size
+       box.
+
+       `display: none` takes the whole subtree out of the box tree, and
+       the saved-filter menu is a CHILD of `.saved-filter-dropdown`, not
+       a portal like the operations menu, so the sheet's Saved filters
+       row opened a menu that could never paint: measured at 390, class
+       `show`, eight filters inside it, rect 0 x 0, and a scrim over a
+       page with nothing on it. The group is back in the box tree while
+       its menu is open and out of flow, so the toolbar row is unchanged,
+       and its own button stays hidden because the sheet is what opens
+       this now. */
+    body.stash-liquid-glass .filtered-list-toolbar .saved-filter-dropdown:has(> .dropdown-menu.show) {
+        display: block !important;
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 0 !important;
+        height: 0 !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        overflow: visible !important;
+    }
+    body.stash-liquid-glass .filtered-list-toolbar .saved-filter-dropdown:has(> .dropdown-menu.show) > .btn {
         display: none !important;
     }
     /* Typing still collapses the group (the existing focus-within rule

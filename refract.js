@@ -6431,8 +6431,15 @@
         }
         if (!document.body.__refractToolbarDropdownObserver) {
             var observer = new MutationObserver(function () {
+                /* The second selector is the list operations menu.
+                   Stash gives ListOperationButtons
+                   `menuPortalTarget={document.body}`, so that one menu
+                   is a body child and the toolbar-scoped query missed
+                   it: it opened with no scrim behind it. Every route
+                   names it `<kind>-list-operations-dropdown`. */
                 var anyOpen = !!document.querySelector(
-                    ".filtered-list-toolbar .dropdown-menu.show"
+                    ".filtered-list-toolbar .dropdown-menu.show,"
+                    + " body > .dropdown-menu.show[class*='list-operations-dropdown']"
                 );
                 document.body.classList.toggle(
                     "refract-toolbar-dropdown-open", anyOpen
@@ -7475,13 +7482,27 @@
             refractCloseBurger();
         });
 
+        /* The sort sheet closes when the PATH changes, not on every
+           location event. A sort field, a direction, a page size, a
+           display mode and a reshuffle all rewrite the query string of
+           the list the sheet belongs to, and the sheet's own rows are
+           what rewrite it: closing on the query meant Direction, Display
+           mode and Reshuffle each applied their change and dismissed the
+           sheet in the same tap, and made the refresh those rows
+           schedule 80ms later land on a closed sheet. Measured at 390 on
+           /scenes. Leaving the list still closes it. */
+        var lastSheetPath = refractPathFromLocation();
         function onLocationChange() {
             refractCloseBurger();
             refractMarkActiveDrawerTile();
             refractMarkActiveDockItem();
             refractSetDockContracted(false);
             refractSetToolbarStuck(false);
-            refractCloseListSheet();
+            var nowPath = refractPathFromLocation();
+            if (nowPath !== lastSheetPath) {
+                lastSheetPath = nowPath;
+                refractCloseListSheet();
+            }
         }
         refractBindDockScroll();
         if (typeof PluginApi !== "undefined" && PluginApi && PluginApi.Event && PluginApi.Event.addEventListener) {
