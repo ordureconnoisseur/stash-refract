@@ -2067,33 +2067,50 @@ body.stash-liquid-glass .refract-mobile-drawer {
        zeroes the other items); nothing else remains to collapse. */
 
     /* ── The caption ──────────────────────────────────────────────── */
-    /* One caption for every list at every page count: the count in the
-       house readout pill (6.7), left on the search field's edge, and
-       "N per page" right, on ONE line, centred on the pill.
+    /* One caption for every list at every page count, in the author's
+       redesign (122fcc3; the recipe is 04's global rule): the totals
+       right-aligned on the toolbar's right edge over their fading accent
+       underline, and "N per page" opposite on the same line, left on the
+       search field's edge, in the same quiet type without the rule.
 
-       Keyed on the container, not on the floating pager's tag. Measured
-       before this change (stats-caption lane) at 390, 613 and 807:
-       every multi-page list read left at the gutter, 7px under the
-       toolbar, with "40 per page" right, because initFloatingPager tags
-       the top pager's row `data-pager-row="hide"`; every ONE-page list
-       (and a zero-result one) read as a centred pill flush on the
-       toolbar (gap 0) with no per-page, because on one page Stash
-       renders the top pager as a bare <div />, there is no
-       `.pagination` to tag, and the whole tier fell back to 04's
-       default. `:not([data-pager-row="float"])` matches the tagged and
-       the untagged row at the same (0,1,0) the attribute carried, so
-       the multi-page cascade is unchanged; the container is only ever
-       the top pager's row and is never the float row. The per-page
-       text was already written on both (refract.js reads the container,
-       not the tag); only this tier's `::after` was keyed off. */
+       The redesign as made was one line at the top right and nothing
+       else, gated to 768 and up because "the top-right corner is too
+       cramped on narrow screens"; below that it kept the centred glass
+       pill, and the stats-caption lane (6267168) unified every narrow
+       case onto that pill with the per-page opposite. At 390 the
+       per-page read-out is the only place the page size is visible (the
+       toolbar's select moves into the list sheet), so it has to share
+       the row. It takes the left end, where the underline's gradient has
+       faded to transparent, so the two never touch: measured at 390 on
+       the longest /scenes caption (135,050 scenes) the caption's box,
+       tail included, starts at x 124.67 and the per-page at 26. A
+       caption too long for both (the /images totals at 390, 313px) wraps
+       onto its own line, still right and still underlined, rather than
+       truncating: the smallest change that keeps the redesign's type and
+       alignment at every width.
+
+       The row stays keyed on the container, not the floating pager's
+       tag (stats-caption: one placement regardless of page count), and
+       keeps its 7px under the sticky toolbar: the redesign's -0.85rem
+       pull is what put the caption 62.4% behind that toolbar between 768
+       and 900 (05dec9e). */
     body.stash-liquid-glass .pagination-index-container:not([data-pager-row="float"]) {
         display: flex !important;
-        /* center, not flex-start: the per-page line sat 3.8px above the
-           pill's own text line (pill 21.59 tall, text line 14). */
-        align-items: center;
+        /* flex-end, with the per-page carrying the caption's 0.22rem
+           underline padding below, so both text lines share a bottom.
+           Not baseline: on /scenes the caption's span is font-size 0
+           around the overlay, its first baseline is not the overlay's,
+           and baseline alignment dropped the caption 3.45px below the
+           per-page on the overlay routes only (measured at 390 and 613,
+           gap to toolbar 10.45 against 7 on /images and zero results). */
+        align-items: flex-end;
         justify-content: space-between;
-        gap: var(--gap-md);
-        min-height: 20px;
+        flex-wrap: wrap;
+        column-gap: var(--gap-md);
+        row-gap: var(--gap-2xs);
+        /* No 20px floor: that was the pill's height, and under a 16.17px
+           caption it left 3.83px of slack above it (gap to toolbar 10.83
+           against the 7 declared below). */
         margin: var(--gap-md) 0 0 !important;
         padding: 0 14px !important;
     }
@@ -2102,44 +2119,34 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass .pagination-index-container[data-pager-row="hide"] {
         cursor: pointer;
     }
-    /* The pill itself is 04's chip rule (fill, rim, radius, padding),
-       on every route. Before, this tier stripped it everywhere except
-       /scenes, so a multi-page /performers, /images or /galleries read
-       as bare 11.2px text while /scenes read as a pill, and a one-page
-       list on those routes read as a 14px pill. The text size is the
-       one the /scenes overlay has always had (--fs-sm, 11.2px), so every
-       pill measures 21.59 tall. `flex` and `!important` beat 04's
-       `flex: 0 0 auto !important` so a long /images count shortens
-       with an ellipsis instead of pushing the per-page off the row. */
+    /* The caption keeps its natural width and holds the right end, also
+       when it wraps under the per-page. `flex` and `!important` beat 04's
+       `flex: 0 0 auto !important` chip-era rule; max-width 100% with 04's
+       ellipsis is only the last resort for a line wider than the row. */
     body.stash-liquid-glass .pagination-index-container:not([data-pager-row="float"]) .filter-container.text-muted.paginationIndex.center-text {
-        font-size: var(--fs-sm) !important;
-        font-variant-numeric: tabular-nums;
-        text-align: left !important;
         flex: 0 1 auto !important;
+        margin-left: auto !important;
         min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
     }
-    /* The count, once (performer-sweep F1). refract.js stamps
-       `refract-scene-stats` on any `.paginationIndex` that carries a
-       `.scenes-stats` node and appends its own one-line
-       `.refract-stats-overlay`; 04 collapses the native "1-40 of N"
-       text node with `font-size: 0 !important` so only the overlay
-       reads. The rule above restores a size on the whole span, so
-       without this one BOTH lines showed ("1-40 of 456456 scenes -
-       ..."), measured by performer-sweep from 390 to 900 on performer
-       46. Same classes as the rule above plus `.refract-scene-stats`,
-       so it wins at (0,8,1) rather than on source order, and
-       `!important` because the rule it beats has it. Before this lane
-       /scenes was excluded from both rules; it is not any more, so this
-       rule now holds the overlay-only caption on /scenes too. */
+    /* The count, once (performer-sweep F1, db0e518). 04's global
+       `.refract-scene-stats` rule already holds the span at size 0
+       behind the overlay; this copy keeps it at (0,8,1) inside this tier
+       so a later size rule here cannot print "1-40 of N" beside the
+       overlay again, which it did from 390 to 900 before db0e518. */
     body.stash-liquid-glass .pagination-index-container:not([data-pager-row="float"]) .filter-container.text-muted.paginationIndex.center-text.refract-scene-stats {
         font-size: 0 !important;
     }
+    /* "N per page", in the caption's type (04's recipe: --fs-xs, 500,
+       tracked, --text-muted) without the underline, first in the
+       row so it holds the left end. */
     body.stash-liquid-glass .pagination-index-container:not([data-pager-row="float"])[data-per-page]::after {
         content: attr(data-per-page);
-        font-size: var(--fs-sm);
-        line-height: 14px;
+        order: -1;
+        font-size: var(--fs-xs);
+        font-weight: 500;
+        letter-spacing: var(--track-label);
+        line-height: 1.3;
+        padding-bottom: 0.22rem;
         color: var(--text-muted);
         font-variant-numeric: tabular-nums;
         white-space: nowrap;

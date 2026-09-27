@@ -1582,3 +1582,23 @@ body.stash-liquid-glass.refract-light .details-edit .btn.btn-success:not(:disabl
     color: #136c34 !important;
     color: color-mix(in srgb, #22c55e 55%, #000) !important;
 }
+
+/* The list totals caption (04's redesign recipe, stats-redesign lane).
+   Two faults in light, both measured from rendered pixels:
+   1. Two inks on one caption. Section 13's `.filter-container *` paints
+      every child --text (0.88), so the /scenes overlay and the /images
+      values read near-black while the span's own text (/performers,
+      /galleries, zero results) and the per-page read-out read
+      --text-muted (0.65): darkest ink 30 against 106 at 613 on the same
+      ground.
+   2. At 0.65 the caption's thin 10.08px figures miss the 4.5:1 reading
+      floor (3.9; the caption is the only place the totals are written):
+      darkest ink 106 on a 232 ground at 613 on /performers, 4.4:1.
+   One ink for the span, its children and the per-page, at 0.75: the
+   partner rule 3.1 rule 5 asks for, still a step under --text so the
+   caption stays secondary to the toolbar beside it. */
+body.stash-liquid-glass.refract-light .pagination-index-container .filter-container.text-muted.paginationIndex.center-text,
+body.stash-liquid-glass.refract-light .pagination-index-container .filter-container.text-muted.paginationIndex.center-text *,
+body.stash-liquid-glass.refract-light .pagination-index-container[data-per-page]::after {
+    color: rgba(var(--fg-rgb), 0.75) !important;
+}
