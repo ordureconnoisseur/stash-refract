@@ -1797,8 +1797,9 @@ body.stash-liquid-glass .pagination-index-container .filter-container.text-muted
     /* Full --text-muted, not the redesign's 0.85 opacity. The caption is
        the only place the list's totals are written (Stash's own count is
        collapsed behind it), so it takes 3.9's reading floor, 4.5:1, and
-       at 0.85 it measured 4.26 (122fcc3 tree) and 4.38 to 4.42 (entity-
-       pages 4187b04) from rendered pixels at 1440 dark. */
+       at 0.85 it measured 4.40 to 4.61 on the 122fcc3 tree (807 to 1440)
+       and 4.49 to 4.60 on entity-pages 4187b04 at 1440, dark, from
+       rendered pixels; at 1 it measures 5.79 to 6.06. */
     opacity: 1;
     font-variant-numeric: tabular-nums !important;
     white-space: nowrap !important;
