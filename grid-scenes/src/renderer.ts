@@ -1489,7 +1489,20 @@ export class CardHandle {
        card to `z-index: 100` over them. */
     /* To the front BEFORE the claim, so the index the tilt saves and restores
        is the one this card is meant to keep. */
-    if (on) this.r.world.addChild(this.container)
+    /* NOT WHILE THE TILT STILL HOLDS IT. A card whose hover ended less than
+       the tilt's 400ms reset ago is still parented to the tilt's own stage,
+       with its pivot moved to (-GLOW_PAD, -GLOW_PAD) and its position zeroed,
+       because the mesh is what draws it until the reset settles. Taking it
+       back into the world here kept that pivot and position, so the card was
+       drawn 150px right of and below its world origin for good, and the
+       tilt's later `detach` restored nothing because `claim` had just
+       cancelled the leave. A mouse cannot end and restart a hover inside one
+       reset without leaving the card, but a tap can: measured at 390 with
+       touch, one tap on a card's checkbox or on multiView's add button left
+       card 0 drawn at +143, +149 from its slot (GLOW_PAD 150), hovered, for
+       as long as the page stayed. The tilt's own re-entry path in `claim`
+       already brings the card back to the front of what it draws. */
+    if (on && !this.r.tilt?.holds(this.container)) this.r.world.addChild(this.container)
     /* THE TILT. `initCardTilts` binds `cardTiltBind` to `.scene-card`, which
        is what Stash puts on this card, so the theme's own card leans into the
        pointer and sweeps a glare across itself and the drawn one did neither.
