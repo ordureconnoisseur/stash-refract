@@ -1496,8 +1496,9 @@ export class CardHandle {
        back into the world here kept that pivot and position, so the card was
        drawn 150px right of and below its world origin for good, and the
        tilt's later `detach` restored nothing because `claim` had just
-       cancelled the leave. A mouse cannot end and restart a hover inside one
-       reset without leaving the card, but a tap can: measured at 390 with
+       cancelled the leave. A mouse does that only by leaving the card and
+       coming back inside 400ms (not measured); a tap does it every time,
+       because a tap ends one hover and starts the next: measured at 390 with
        touch, one tap on a card's checkbox or on multiView's add button left
        card 0 drawn at +143, +149 from its slot (GLOW_PAD 150), hovered, for
        as long as the page stayed. The tilt's own re-entry path in `claim`
