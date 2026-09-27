@@ -390,6 +390,25 @@ rows under Inherited, and the shared modules below.
   1440: the canvas card's right edge goes 856.34 to 861.34 on the first frame
   after the pointer arrives, against the theme's 855.39, 857.59, 858.94,
   860.47, 860.89 over 176 ms. Raised by grid-hover-fixes.
+- **The canvas card's back draws its title row about 8px higher and 4 to 5px
+  left of the DOM back's.** Measured at 1440 on six flipped cards, the best
+  alignment of the canvas back's gender glyph against the DOM back's
+  `.refract-cb-gender` box is a shift of (-4..-5, -7..-8) px on every card, and
+  the name moves with it; the same shift is there on the build before the
+  gender-glyph fix, so it is the title row's layout, not the glyph. The canvas
+  back's glyph also carries about 15% more ink than the DOM back's (80 against
+  68 pixels on the transgender symbol). Raised by gender-glyph.
+- **The canvas front's gender glyph sits 0.1 to 1.1px left of the DOM's**,
+  by ink centroid at 1440 after the gender-glyph fix: -0.10 and -0.33 on cards
+  at x 583.41, -0.83 and -1.13 at x 866.59, -0.63 at x 1149.78. The glyph is
+  placed at the same card-local 11.49px as the DOM's 11.50, and the name shows
+  a comparable shift, so this looks like the card texture's sub-pixel
+  placement rather than the glyph. Not chased. Raised by gender-glyph.
+- **No MALE, TRANSGENDER_MALE or INTERSEX performer exists in this library**,
+  so those three were proved on FEMALE performers answered with those genders
+  by a read-side substitution in the probe browser (`subst.js` in the
+  gender-glyph scratch). A real one of each would close the loop. Raised by
+  gender-glyph.
 
 ### Scene grid
 
