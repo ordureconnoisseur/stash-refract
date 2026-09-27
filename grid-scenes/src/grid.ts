@@ -215,6 +215,7 @@ export class GridController {
      texture depends on those. Cheap to check, and the alternative is a card
      that keeps drawing a look the user just switched off. */
   refreshConfig(): boolean {
+    this.syncPicking()
     const next = readCardConfig()
     const sig = configSignature(next)
     if (sig === this.cfgSig) {
@@ -225,6 +226,19 @@ export class GridController {
     this.cfgSig = sig
     this.relayout()
     return true
+  }
+
+  /* multiView's picking mode, read off its own body class on the same 250ms
+     tick as the look. It changes no texture, so it is not in the config
+     signature (a signature change rebakes every card); it only flips the
+     corner furniture's alpha on the cards that are mounted, and a card mounted
+     later reads the flag in its constructor. */
+  private syncPicking(): void {
+    const on = document.body.classList.contains('mv-picking-mode')
+    if (on === this.renderer.picking) return
+    this.renderer.picking = on
+    for (const lc of this.live.values()) lc.handle.syncFurniture()
+    this.renderer.markDirty()
   }
 
   /* ── layout ───────────────────────────────────────────────────────── */

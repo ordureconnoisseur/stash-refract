@@ -144,6 +144,11 @@ export class GridRenderer {
   private sheenSrc = new Map<string, Texture>()
   private ringPhases = new Map<string, Texture[]>()
   private sparkleTex!: Texture
+  /* multiView's picking mode is on (`body.mv-picking-mode`). Its add button
+     sits in the card's top-right corner at 6px, 28px square, which is where
+     the tier ribbon and a right-side rating banner are drawn. Set by the
+     controller's config tick; read by every card's `syncFurniture`. */
+  picking = false
   private plainBase!: Texture
   private plainFrame!: Texture
   private tierFrame = new Map<string, Texture>()
@@ -1413,10 +1418,22 @@ export class CardHandle {
      the checkbox appearing - so an eased fade would be the odd one out, and
      an alpha eased per frame is one more thing for lite mode to have to
      stop. */
-  private syncFurniture(): void {
+  /* PICKING MODE TAKES THE TOP-RIGHT CORNER. multiView appends its add
+     button to every `.scene-card` host at `top: 6px; right: 6px`, 28px
+     square, and while picking is on it is the control a user came for: on a
+     touch screen it is shown on every card at rest, and on desktop a queued
+     card keeps it at rest. Measured before this, on a rated card at 390 with
+     touch, the button sat on the diagonal ribbon's label. So the corner's
+     furniture yields to it for as long as picking lasts, by the same rule it
+     yields to the checkbox: the ribbon when it is on the right (the default),
+     the banner only when the customiser moved it right. The DOM card does
+     the same in `13_plugins.css`. */
+  syncFurniture(): void {
     const yield_ = this.hovered || this.selected
-    if (this.banner) this.banner.alpha = yield_ ? 0 : 1
-    if (this.ribbon) this.ribbon.alpha = yield_ ? 0 : 1
+    const corner = this.r.picking
+    const cfg = this.r.cfg
+    if (this.banner) this.banner.alpha = yield_ || (corner && cfg.ratingSide === 'right') ? 0 : 1
+    if (this.ribbon) this.ribbon.alpha = yield_ || (corner && cfg.tierSide !== 'left') ? 0 : 1
   }
 
   /* 6.19: the checkbox is invisible until the card is hovered or checked, and

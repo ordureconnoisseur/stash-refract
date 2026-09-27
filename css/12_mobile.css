@@ -583,11 +583,25 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass [data-pager-row="float"].refract-dock-contracted {
         bottom: calc(var(--refract-dock-footprint) + 1px) !important;
     }
-    /* multiView's floating picking launcher: hidden on mobile for now
-       (fights the dock for the bottom edge; a proper mobile placement
-       is TBD). Desktop untouched. */
+    /* multiView's floating picking launcher rides above the dock's right
+       end. It used to be hidden here, because at multiView's own
+       `bottom: 24px` it lands inside the dock's box (the dock is 23 to
+       81px from the bottom at rest); hidden, a phone could see its queue
+       only as the drawer tile's badge and could never clear it, since the
+       tile mirrors Open alone. Placed the way the floating pager and the
+       sort sheet are: the dock's footprint plus 10px up, and inset 23px,
+       the dock's own resting `--dock-inset`, so the pill's right edge
+       lines up with the dock's. 13_plugins skins it. */
     body.stash-liquid-glass #mv-launcher {
-        display: none !important;
+        bottom: calc(var(--refract-dock-footprint) + 10px);
+        right: 23px;
+    }
+    /* The sort sheet and the drawer open into that same slot above the
+       dock, so the launcher steps aside while either is open rather than
+       floating over their rows. What it beats is multiView's own
+       `#mv-launcher { display: flex }`, which carries no `!important`. */
+    body.stash-liquid-glass:is(.refract-list-sheet-open, .refract-burger-open) #mv-launcher {
+        display: none;
     }
 
     /* ── Backdrop scrim ───────────────────────────────────────────── */

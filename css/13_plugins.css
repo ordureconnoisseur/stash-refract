@@ -124,11 +124,48 @@ body.stash-liquid-glass.mv-picking-mode .mv-add-btn svg {
 body.stash-liquid-glass.mv-picking-mode .mv-add-btn:hover {
     background: rgba(0, 0, 0, 0.75) !important;
 }
+/* Queued is a SELECTED state, so it wears 6.19's checked checkbox (03:414):
+   accent fill, white mark, --accent-bright rim, the same glow. It used to be
+   the 0.12 accent tint with an --accent-bright mark, which drops the dark
+   scrim the resting button stands on; over artwork that measured 1.12:1 and
+   1.16:1 mark against plate (canvas and DOM card, /scenes 1440, purple),
+   where the resting white "+" on its scrim reads at a glance. The
+   `!important`s answer the ones on the resting rule above. */
 body.stash-liquid-glass .mv-add-btn.mv-queued {
-    background: var(--accent-tint) !important;
-    border-color: var(--accent-glow) !important;
-    color: var(--accent-bright) !important;
-    box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.38) !important;
+    background: var(--accent) !important;
+    border-color: var(--accent-bright) !important;
+    color: #fff !important;
+    box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.55) !important;
+}
+body.stash-liquid-glass.mv-picking-mode .mv-add-btn.mv-queued:hover {
+    background: var(--accent-bright) !important;
+}
+/* 44px of reach on a coarse pointer, without growing the painted 28px
+   button over the card's corner: an overlay pseudo-element, the pattern the
+   owned scene strip uses for its 22px buttons (pages-scene responsive.css).
+   Measured before: 0 of the four points 21px from the button's centre were
+   the button at 390 and 820 with touch. multiView draws nothing on the
+   button's pseudo-elements, and the button is `position: absolute`, so the
+   overlay needs no positioning context of its own. */
+@media (pointer: coarse) {
+    body.stash-liquid-glass.mv-picking-mode .mv-add-btn::after {
+        content: "";
+        position: absolute;
+        inset: -8px;
+        border-radius: inherit;
+    }
+}
+/* Picking mode takes the card's top-right corner, where multiView puts its
+   button (`top: 6px; right: 6px`) and where the tier ribbon is drawn by
+   default. On a touch screen the button shows on every card at rest, and on
+   desktop a queued card keeps it at rest, so while picking lasts the ribbon
+   yields to it exactly as it yields to hover (16_playing_card:741) and the
+   banner yields to the checked checkbox (03:573). A ribbon the customiser
+   moved left is not in the way and stays; a banner moved right is, and
+   yields. The canvas grid does the same in grid-scenes (syncFurniture). */
+body.stash-liquid-glass.mv-picking-mode.refract-flourish-tiers:not(.refract-sc-tier-left) .scene-card .refract-pc-tier-label,
+body.stash-liquid-glass.mv-picking-mode.refract-sc-rating-right .scene-card > .rating-banner {
+    opacity: 0;
 }
 
 /* Scene-page queue toggle button - when the current scene is in the
@@ -156,6 +193,10 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 
 /* Floating launcher widget - themed pill shell */
 body.stash-liquid-glass #mv-launcher {
+    /* 6.18's floating family: z 400, the pagination capsule's layer, rather
+       than multiView's 9999, which put the launcher over every modal and
+       the lightbox. */
+    z-index: var(--z-pager);
     background: var(--glass-bg-strong) !important;
     border: 1px solid var(--glass-border) !important;
     border-radius: var(--radius-pill) !important;
@@ -225,6 +266,17 @@ body.stash-liquid-glass #mv-clear-queue::before {
 body.stash-liquid-glass #mv-clear-queue:hover {
     background: var(--fill-4) !important;
     color: #fff !important;
+}
+/* The launcher's two buttons are multiView's 30px squares; a coarse pointer
+   gets the 44px floor (10.3). The count chips between them are read-outs
+   and keep their size; the pill grows to the buttons. No `!important`:
+   multiView's own `#mv-open-btn` and `#mv-clear-queue` sizes carry none. */
+@media (pointer: coarse) {
+    body.stash-liquid-glass #mv-open-btn,
+    body.stash-liquid-glass #mv-clear-queue {
+        width: 44px;
+        height: 44px;
+    }
 }
 
 

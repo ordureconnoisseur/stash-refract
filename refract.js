@@ -5014,6 +5014,19 @@
         if (action === "saved") { refractCloseListSheet(); refractSheetProxyLater(".saved-filter-dropdown .dropdown-toggle"); return; }
         if (action === "ops") { refractCloseListSheet(); refractSheetProxyLater(".list-operations .dropdown-toggle"); return; }
         if (action === "mv-add") { refractCloseListSheet(); refractSheetProxyLater("#mv-filter-add-btn, .mv-filter-add-btn"); return; }
+        /* multiView's picking mode, the one switch the phone had no door
+           to: the toolbar's own toggle is demoted with the rest of the
+           bar at 900 and below, and the sheet carried only the filter row
+           that exists AFTER picking is on. Measured before this row, at
+           390 and 820 with touch: the toggle `display: none`, no sheet
+           row, so picking could be neither entered nor left. The tap
+           reaches multiView's own button (P4); its state stays its own. */
+        if (action === "mv-pick") {
+            var picking = document.body.classList.contains("mv-picking-mode");
+            if ((value === "on") !== picking) { refractSheetProxy(".mv-picking-toggle-btn"); }
+            setTimeout(refractRenderListSheet, 80);
+            return;
+        }
         if (action === "new" && value) {
             refractCloseListSheet();
             if (window.location.pathname !== value) {
@@ -5115,6 +5128,8 @@
         var hasShuffle = !!tb.querySelector(".sort-by-select > button + button");
         var hasPlay = !!tb.querySelector(".play-button");
         var mvAdd = tb.querySelector("#mv-filter-add-btn, .mv-filter-add-btn");
+        var mvPick = tb.querySelector(".mv-picking-toggle-btn");
+        var mvPicking = document.body.classList.contains("mv-picking-mode");
         var oneCol = isMobileOneCol();
         var seg = function (items, current, action) {
             var h = '<span class="refract-seg" role="group">';
@@ -5160,7 +5175,7 @@
             html += '<div class="refract-sheet-row"><span class="refract-sheet-label">Display mode</span>' +
                 seg(vItems, vCur, "view-mode") + '</div>';
         }
-        if (hasOps || mvAdd || newHref || hasShuffle || hasPlay) {
+        if (hasOps || newHref || hasShuffle || hasPlay) {
             html += '<div class="refract-sheet-group">Actions</div>';
             if (hasShuffle) {
                 html += '<button type="button" class="refract-sheet-row" data-sheet-action="reshuffle"><span class="refract-sheet-label">Reshuffle</span><span class="refract-sheet-value">Random order</span></button>';
@@ -5173,6 +5188,16 @@
             }
             if (hasOps) {
                 html += '<button type="button" class="refract-sheet-row" data-sheet-action="ops"><span class="refract-sheet-label">Select, export, edit, delete</span><span class="refract-sheet-chev" aria-hidden="true"></span></button>';
+            }
+        }
+        /* multiView gets its own group: the picking switch first, because
+           the filter row only exists once picking is on, then that row.
+           Both are the plugin's own controls, demoted from the bar. */
+        if (mvPick || mvAdd) {
+            html += '<div class="refract-sheet-group">Multiview</div>';
+            if (mvPick) {
+                html += '<div class="refract-sheet-row"><span class="refract-sheet-label">Picking</span>' +
+                    seg([{ v: "off", l: "Off" }, { v: "on", l: "On" }], mvPicking ? "on" : "off", "mv-pick") + '</div>';
             }
             if (mvAdd) {
                 /* multiview picking mode's "+" (add this filter as a
