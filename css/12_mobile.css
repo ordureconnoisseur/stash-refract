@@ -2067,12 +2067,13 @@ body.stash-liquid-glass .refract-mobile-drawer {
        per-page read-out is the only place the page size is visible (the
        toolbar's select moves into the list sheet), so it has to share
        the row. It takes the left end, where the underline's gradient has
-       faded to transparent, so the two never touch: measured at 390 the
-       longest /scenes caption (135,050 scenes) leaves the per-page clear
-       by the rule's own 3rem tail. A caption too long for both (the
-       /images totals at 390) wraps onto its own line, still right and
-       still underlined, rather than truncating: the smallest change
-       that keeps the redesign's type and alignment at every width.
+       faded to transparent, so the two never touch: measured at 390 on
+       the longest /scenes caption (135,050 scenes) the caption's box,
+       tail included, starts at x 124.67 and the per-page at 26. A
+       caption too long for both (the /images totals at 390, 313px) wraps
+       onto its own line, still right and still underlined, rather than
+       truncating: the smallest change that keeps the redesign's type and
+       alignment at every width.
 
        The row stays keyed on the container, not the floating pager's
        tag (stats-caption: one placement regardless of page count), and
