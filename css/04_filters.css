@@ -1861,6 +1861,16 @@ body.stash-liquid-glass .pagination-index-container .paginationIndex .images-sta
 body.stash-liquid-glass .pagination-index-container > .pagination {
     display: none !important;
 }
+/* And its one-page stand-in. With one page Stash's Pagination returns a
+   bare '<div />' (List/Pagination.tsx: 'if (totalPages <= 1) return <div />')
+   where the pager would be. It is an empty flex item, so it took a slot in
+   the caption row: measured at 613 on a one-page /scenes list it pushed
+   the caption to the middle of a space-between row (x 176.8 against 26 on
+   the multi-page row) and, at 390 to 1440 in the centred default, 2.8px
+   right of centre through the row's gap (stats-caption lane). */
+body.stash-liquid-glass .pagination-index-container > div:empty:not([class]) {
+    display: none !important;
+}
 /* 901, not 768. 12_mobile.css makes the toolbar full-bleed at <=900px,
    but this top-right caption pin was gated at >=768px, so between 768 and
    900 both applied and `.pagination-index-container`'s -0.85rem margin
