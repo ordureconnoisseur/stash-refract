@@ -1778,7 +1778,7 @@ body.stash-liquid-glass .pagination-index-container .filter-container.pagination
    blur; a 1.5px accent underline fading in from transparent across a 3rem
    tail left of the text and reaching full accent at the right corner
    (--accent-rgb, so it follows the preset and light mode); weight 500,
-   tracked 0.06em, --text-muted at 0.85 opacity, right-aligned, tabular
+   tracked 0.06em, --text-muted, right-aligned, tabular
    figures, one line. The size is --fs-xs (10.08px) rather than the
    redesign's 0.68rem (9.52px): the audit (05dec9e) put it on the type
    scale and DESIGN_SYSTEM 3.5 rule 1 keeps it there. */
@@ -1794,7 +1794,12 @@ body.stash-liquid-glass .pagination-index-container .filter-container.text-muted
     font-weight: 500 !important;
     letter-spacing: var(--track-label) !important;
     color: var(--text-muted) !important;
-    opacity: 0.85;
+    /* Full --text-muted, not the redesign's 0.85 opacity. The caption is
+       the only place the list's totals are written (Stash's own count is
+       collapsed behind it), so it takes 3.9's reading floor, 4.5:1, and
+       at 0.85 it measured 4.26 (122fcc3 tree) and 4.38 to 4.42 (entity-
+       pages 4187b04) from rendered pixels at 1440 dark. */
+    opacity: 1;
     font-variant-numeric: tabular-nums !important;
     white-space: nowrap !important;
     overflow: hidden !important;

@@ -2122,7 +2122,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
         font-size: 0 !important;
     }
     /* "N per page", in the caption's type (04's recipe: --fs-xs, 500,
-       tracked, --text-muted at 0.85) without the underline, first in the
+       tracked, --text-muted) without the underline, first in the
        row so it holds the left end. */
     body.stash-liquid-glass .pagination-index-container:not([data-pager-row="float"])[data-per-page]::after {
         content: attr(data-per-page);
@@ -2133,7 +2133,6 @@ body.stash-liquid-glass .refract-mobile-drawer {
         line-height: 1.3;
         padding-bottom: 0.22rem;
         color: var(--text-muted);
-        opacity: 0.85;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
         flex: 0 0 auto;
