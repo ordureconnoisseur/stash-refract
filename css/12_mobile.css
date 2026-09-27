@@ -2053,63 +2053,76 @@ body.stash-liquid-glass .refract-mobile-drawer {
        zeroes the other items); nothing else remains to collapse. */
 
     /* ── The caption ──────────────────────────────────────────────── */
-    /* One caption rule for every list: the range left, "N per page" right,
-       on ONE line; a list that carries a stats string (/images: megapixels
-       and size; /scenes: 04's overlay) gets it as a second quiet line under
-       the range, left-anchored to the search field. Measured before this
-       rule on /images at 390: two centred lines, "1-40 of 393,981" over
-       "(3,500,322 Megapixels - 614.7 GiB)", no per-page. */
-    body.stash-liquid-glass .pagination-index-container[data-pager-row="hide"] {
+    /* One caption for every list at every page count: the count in the
+       house readout pill (6.7), left on the search field's edge, and
+       "N per page" right, on ONE line, centred on the pill.
+
+       Keyed on the container, not on the floating pager's tag. Measured
+       before this change (stats-caption lane) at 390, 613 and 807:
+       every multi-page list read left at the gutter, 7px under the
+       toolbar, with "40 per page" right, because initFloatingPager tags
+       the top pager's row `data-pager-row="hide"`; every ONE-page list
+       (and a zero-result one) read as a centred pill flush on the
+       toolbar (gap 0) with no per-page, because on one page Stash
+       renders the top pager as a bare <div />, there is no
+       `.pagination` to tag, and the whole tier fell back to 04's
+       default. `:not([data-pager-row="float"])` matches the tagged and
+       the untagged row at the same (0,1,0) the attribute carried, so
+       the multi-page cascade is unchanged; the container is only ever
+       the top pager's row and is never the float row. The per-page
+       text was already written on both (refract.js reads the container,
+       not the tag); only this tier's `::after` was keyed off. */
+    body.stash-liquid-glass .pagination-index-container:not([data-pager-row="float"]) {
         display: flex !important;
-        align-items: flex-start;
+        /* center, not flex-start: the per-page line sat 3.8px above the
+           pill's own text line (pill 21.59 tall, text line 14). */
+        align-items: center;
         justify-content: space-between;
         gap: var(--gap-md);
         min-height: 20px;
         margin: var(--gap-md) 0 0 !important;
         padding: 0 14px !important;
+    }
+    /* The caption is the link to the in-flow pager, so only a row that
+       has one says it is clickable (refractBindListSheet reads the tag). */
+    body.stash-liquid-glass .pagination-index-container[data-pager-row="hide"] {
         cursor: pointer;
     }
-    body.stash-liquid-glass:not(.stash-route-scenes) .pagination-index-container[data-pager-row="hide"] .paginationIndex,
-    body.stash-liquid-glass:not(.stash-route-scenes) .pagination-index-container[data-pager-row="hide"] .filter-container.text-muted.paginationIndex.center-text {
-        display: inline-block !important;
+    /* The pill itself is 04's chip rule (fill, rim, radius, padding),
+       on every route. Before, this tier stripped it everywhere except
+       /scenes, so a multi-page /performers, /images or /galleries read
+       as bare 11.2px text while /scenes read as a pill, and a one-page
+       list on those routes read as a 14px pill. The text size is the
+       one the /scenes overlay has always had (--fs-sm, 11.2px), so every
+       pill measures 21.59 tall. `flex` and `!important` beat 04's
+       `flex: 0 0 auto !important` so a long /images count shortens
+       with an ellipsis instead of pushing the per-page off the row. */
+    body.stash-liquid-glass .pagination-index-container:not([data-pager-row="float"]) .filter-container.text-muted.paginationIndex.center-text {
         font-size: var(--fs-sm) !important;
-        color: var(--text-muted) !important;
-        background: transparent !important;
-        border: none !important;
-        box-shadow: none !important;
-        -webkit-backdrop-filter: none !important;
-        backdrop-filter: none !important;
-        padding: 0 !important;
-        margin: 0 !important;
         font-variant-numeric: tabular-nums;
         text-align: left !important;
-        line-height: 14px !important;
+        flex: 0 1 auto !important;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
-    /* The count, once. refract.js stamps `refract-scene-stats` on any
-       `.paginationIndex` that carries a `.scenes-stats` node and appends
-       its own one-line `.refract-stats-overlay` beside it;
-       `04_filters.css:1604` collapses the native "1-40 of N" text node
-       with `font-size: 0 !important` so only the overlay reads. The rule
-       above restores a size on the whole span at (0,8,1) against that
-       rule's (0,3,2), so from 390 to 900 BOTH lines showed and the
-       caption read "1-40 of 456456 scenes - 2D 16h 11m - 43.5 GiB":
-       measured on the owned performer page 46 and on the theme's own
-       page for the same performer, at 390, 480, 530, 570, 620, 700,
-       767, 807 and 900, `font-size` 11.2px on the span at every one. It
-       is not a /scenes fault because that route is excluded above and
-       04 re-asserts the caption there itself; it is every OTHER list
-       that carries a scenes-stats node, which is the scenes tab of the
-       performer, studio, tag and group pages, owned and theme alike.
-
-       The span goes back to 0 and the overlay keeps the caption size
-       from 04's own `> .refract-stats-overlay` rule. `!important`
-       because the declaration it beats has it; the selector carries the
-       same four classes as that rule plus `.refract-scene-stats`, so it
-       wins at (0,9,1) rather than on source order alone. */
-    body.stash-liquid-glass:not(.stash-route-scenes) .pagination-index-container[data-pager-row="hide"] .filter-container.text-muted.paginationIndex.center-text.refract-scene-stats {
+    /* The count, once (performer-sweep F1). refract.js stamps
+       `refract-scene-stats` on any `.paginationIndex` that carries a
+       `.scenes-stats` node and appends its own one-line
+       `.refract-stats-overlay`; 04 collapses the native "1-40 of N"
+       text node with `font-size: 0 !important` so only the overlay
+       reads. The rule above restores a size on the whole span, so
+       without this one BOTH lines showed ("1-40 of 456456 scenes -
+       ..."), measured by performer-sweep from 390 to 900 on performer
+       46. Same classes as the rule above plus `.refract-scene-stats`,
+       so it wins at (0,8,1) rather than on source order, and
+       `!important` because the rule it beats has it. Before this lane
+       /scenes was excluded from both rules; it is not any more, so this
+       rule now holds the overlay-only caption on /scenes too. */
+    body.stash-liquid-glass .pagination-index-container:not([data-pager-row="float"]) .filter-container.text-muted.paginationIndex.center-text.refract-scene-stats {
         font-size: 0 !important;
     }
-    body.stash-liquid-glass .pagination-index-container[data-pager-row="hide"][data-per-page]::after {
+    body.stash-liquid-glass .pagination-index-container:not([data-pager-row="float"])[data-per-page]::after {
         content: attr(data-per-page);
         font-size: var(--fs-sm);
         line-height: 14px;
@@ -2118,29 +2131,9 @@ body.stash-liquid-glass .refract-mobile-drawer {
         white-space: nowrap;
         flex: 0 0 auto;
     }
-    /* /images: Stash's "(N Megapixels - S GiB)" becomes a second line
-       without its parentheses and dash: the wrapper's own text nodes
-       collapse to size 0 (the trick 04 uses for /scenes), the two values
-       keep the caption size and a middle dot joins them. */
-    body.stash-liquid-glass .pagination-index-container[data-pager-row="hide"] .paginationIndex .images-stats {
-        display: block;
-        font-size: 0 !important;
-        line-height: 14px;
-        margin-top: 2px;
-    }
-    body.stash-liquid-glass .pagination-index-container[data-pager-row="hide"] .paginationIndex .images-stats .images-megapixels,
-    body.stash-liquid-glass .pagination-index-container[data-pager-row="hide"] .paginationIndex .images-stats .images-size {
-        font-size: var(--fs-sm) !important;
-        color: var(--text-muted);
-        font-variant-numeric: tabular-nums;
-    }
-    body.stash-liquid-glass .pagination-index-container[data-pager-row="hide"] .paginationIndex .images-stats .images-size::before {
-        content: "\00a0\00b7\00a0";
-        white-space: pre;
-    }
     /* The grid follows the caption by one --gap-lg. */
-    body.stash-liquid-glass .pagination-index-container[data-pager-row="hide"] + .row.justify-content-center,
-    body.stash-liquid-glass .pagination-index-container[data-pager-row="hide"] ~ .row.justify-content-center {
+    body.stash-liquid-glass .pagination-index-container:not([data-pager-row="float"]) + .row.justify-content-center,
+    body.stash-liquid-glass .pagination-index-container:not([data-pager-row="float"]) ~ .row.justify-content-center {
         margin-top: var(--gap-lg) !important;
     }
 
