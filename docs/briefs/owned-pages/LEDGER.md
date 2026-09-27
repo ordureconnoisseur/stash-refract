@@ -1045,6 +1045,35 @@ These reach more than one surface.
   multiview slot was not read, because that is the plugin's own state. Raised
   by phone-sheet.
 
+### Multiview (multiview-support lane, 2026-09-27)
+
+- **What multiView does with "Add this filter to multiview" is now
+  asserted.** The phone-sheet row above is closed by multiview-support
+  section 4.2: through the sheet, the filter becomes a slot in the queue
+  (`{c: [...]}` on /scenes, `{performerId: "5"}` on a performer tab), the
+  write captured by the guard. The row's other claim ("picking mode ended")
+  was a tap that landed on the dock below a scrolled sheet, not the row.
+- **The add button covers the studio logo's target while picking.** Home
+  rows: `.refract-front-studio` 25x25 entirely; DOM card: `.studio-overlay`
+  24x16 at 1440. The button is on top and works, the logo also shows on the scene
+  page, and stock Stash collides the same way. Closes with a ruling on
+  whether the logo link must stay reachable during picking (then the
+  button, or the logo, moves). Raised by multiview-support.
+- **The Multiview sheet group is at the bottom of the phone sheet.** At 390
+  x 844 with Actions showing four rows, Picking sits at y 724 inside a sheet
+  that scrolls to reach it. Reachable (P6), not prominent. Closes if the
+  author wants it higher in the sheet. Raised by multiview-support.
+- **multiView's own faults, handed to the plugin** (multiview-support
+  section 5, exact code there): the inline `position = 'relative'` write on
+  every `.scene-card`; the picking toggle on any page with a range input
+  (measured on /scenes/markers); `z-index: 9999` on the launcher; a filter
+  "+" that does nothing on a sort-only URL; no `aria-pressed` and a fixed
+  "Add to Multiview" title on queued buttons. Closes when multiView ships
+  them. Raised by multiview-support.
+- **Focus rings on multiView's controls were not measured.** They come from
+  09's global `:focus-visible` rule; nobody has run a PROBE_KEYBOARD pass
+  over the launcher and card buttons. Raised by multiview-support.
+
 ## Inherited from Stash
 
 Drift Refract did not introduce and does not currently own, kept here because a
