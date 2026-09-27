@@ -79,7 +79,15 @@ export function readFrontConfig(): FrontConfig {
     hideSceneOCount: bodyHas('refract-sc-hide-ocount'),
     hideSceneTagCount: bodyHas('refract-sc-hide-tagcount'),
     hideSceneRating: bodyHas('refract-sc-hide-rating'),
-    hideSceneTier: bodyHas('refract-sc-hide-tier'),
+    /* multiView's picking mode takes the scene card's top-right corner (its
+       add button is `top: 6px; right: 6px`, 28px square, shown at rest on a
+       touch screen and on a queued card), which is where this row draws the
+       tier ribbon. While picking lasts the ribbon yields and the tier rim
+       stays, the same look as the ribbon switched off, and the same rule the
+       scene grid (grid-scenes syncFurniture) and the DOM card (13_plugins)
+       follow. Picking is a body class, so it is in the signature and a toggle
+       rebakes the row's frames once. */
+    hideSceneTier: bodyHas('refract-sc-hide-tier') || bodyHas('mv-picking-mode'),
   }
 }
 
