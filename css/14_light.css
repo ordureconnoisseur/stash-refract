@@ -461,12 +461,14 @@ body.stash-liquid-glass.refract-light .modal-dialog.manual .markdown pre {
 /* ═══════ 11. Scrims, overlays, drop targets ═══════════════════════
    These intentionally darken content. Keep dark with much lower
    alpha so they still register as "this element is overlaid". */
-body.stash-liquid-glass.refract-light.mv-picking-mode .mv-add-btn {
-    background: rgba(0, 0, 0, 0.18) !important;
-}
-body.stash-liquid-glass.refract-light.mv-picking-mode .mv-add-btn:hover {
-    background: rgba(0, 0, 0, 0.32) !important;
-}
+/* multiView's card add button is NOT lightened here any more. It sits on
+   the card's artwork, which 3.1 rule 4 makes a third ground that does not
+   change with the mode, the same reason 13_plugins gives the Advanced
+   Rating card heart a black-literal scrim in both modes. The 0.18 plate
+   this used to set put the white "+" at 1.49:1 and 1.77:1 over pale
+   covers at 390 (light, /scenes), where the 0.55 plate reads at 4.0 to
+   6.1:1 over the same kind of cover in dark; and at (0,4,1) it also
+   outranked 13_plugins' queued state and turned the checked button grey. */
 body.stash-liquid-glass.refract-light .scene-card-preview {
     background: rgba(0, 0, 0, 0.18) !important;
 }
