@@ -789,6 +789,92 @@ export function dropShadowChain(
   ctx.drawImage(cv, bx, by, w, h)
 }
 
+/* THE GENDER GLYPH, ONE MAPPING FOR EVERY CANVAS SURFACE.
+
+   Stash's GenderIcon (ui/v2.5/src/components/Performers/GenderIcon.tsx)
+   maps MALE to faMars, FEMALE to faVenus, NON_BINARY to faNonBinary and
+   EVERY OTHER value (TRANSGENDER_FEMALE, TRANSGENDER_MALE, INTERSEX) to
+   faTransgenderAlt, and draws nothing when the performer has no gender.
+   The theme's list card keeps that svg (refract.js moves it into the name
+   banner) and the theme's own table, REFRACT_GENDER_GLYPHS in refract.js,
+   carries the same four paths for the banners it draws itself.
+
+   The paths below are those Font Awesome free-solid paths, the same `d`
+   as the svg Stash serves (read off the live card at 1440) and as
+   refract.js's table. The viewBoxes are the ones Stash's svg carries, NOT
+   the tight ones in refract.js's table: the canvas sits beside the list
+   card, and the list card fits each path by these boxes. refract.js's
+   tighter boxes belong to the performer page's header card, a different
+   element. The back (back.ts) draws from this same table. */
+export type GlyphKey = 'MALE' | 'FEMALE' | 'NON_BINARY' | 'TRANSGENDER'
+const GENDER_GLYPH_DATA: Record<GlyphKey, [number, number, number, number, string]> = {
+  FEMALE: [
+    0, 0, 384, 512,
+    'M80 176a112 112 0 1 1 224 0 112 112 0 1 1 -224 0zM223.9 349.1C305.9 334.1 368 262.3 368 176 368 78.8 289.2 0 192 0S16 78.8 16 176c0 86.3 62.1 158.1 144.1 173.1-.1 1-.1 1.9-.1 2.9l0 64-32 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l32 0 0 32c0 17.7 14.3 32 32 32s32-14.3 32-32l0-32 32 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-32 0 0-64c0-1 0-1.9-.1-2.9z',
+  ],
+  MALE: [
+    0, 0, 512, 512,
+    'M320 32c0-17.7 14.3-32 32-32L480 0c17.7 0 32 14.3 32 32l0 128c0 17.7-14.3 32-32 32s-32-14.3-32-32l0-50.7-95 95c19.5 28.4 31 62.7 31 99.8 0 97.2-78.8 176-176 176S32 401.2 32 304 110.8 128 208 128c37 0 71.4 11.4 99.8 31l95-95-50.7 0c-17.7 0-32-14.3-32-32zM208 416a112 112 0 1 0 0-224 112 112 0 1 0 0 224z',
+  ],
+  NON_BINARY: [
+    0, 0, 384, 512,
+    'M192 544c-97.2 0-176-78.8-176-176 0-86.3 62.1-158 144-173l0-47.2-49.7 24.8-3 1.3c-15.2 5.7-32.5-.8-39.9-15.7-7.4-14.8-2.2-32.6 11.5-41.3l2.8-1.6 38.8-19.4-38.8-19.4c-15.8-7.9-22.2-27.1-14.3-42.9 7.4-14.8 24.8-21.4 40-15.6l3 1.3 49.7 24.8 0-44.2c0-17.7 14.3-32 32-32s32 14.3 32 32l0 44.2 49.7-24.8 3-1.3c15.2-5.8 32.5 .8 39.9 15.6s2.2 32.7-11.5 41.3l-2.8 1.6-38.7 19.4 38.7 19.3c15.8 7.9 22.2 27.1 14.3 42.9-7.4 14.8-24.7 21.4-39.9 15.6l-3-1.3-49.7-24.8 0 47.2c81.9 15.1 144 86.8 144 173 0 97.2-78.8 176-176 176zm0-64a112 112 0 1 0 0-224 112 112 0 1 0 0 224z',
+  ],
+  TRANSGENDER: [
+    0, 0, 576, 512,
+    'M128-32c17.7 0 32 14.3 32 32s-14.3 32-32 32L97.9 32 136 70.1 151 55c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9l-15 15 14.2 14.2c27.9-23.8 64.2-38.2 103.8-38.2 36.7 0 70.6 12.4 97.6 33.2L466.7 32 448 32c-17.7 0-32-14.3-32-32s14.3-32 32-32l96 0c17.7 0 32 14.3 32 32l0 96c0 17.7-14.3 32-32 32s-32-14.3-32-32l0-18.7-84.4 84.4c13 23.1 20.4 49.9 20.4 78.3 0 77.4-55 142-128 156.8l0 35.2 32 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-32 0 0 16c0 17.7-14.3 32-32 32s-32-14.3-32-32l0-16-32 0c-17.7 0-32-14.3-32-32s14.3-32 32-32l32 0 0-35.2c-73-14.8-128-79.4-128-156.8 0-31.4 9-60.7 24.7-85.4l-16.7-16.7-15 15c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l15-15-38.1-38.1 0 30.1c0 17.7-14.3 32-32 32S0 113.7 0 96L0 0C0-17.7 14.3-32 32-32l96 0zM288 336a96 96 0 1 0 0-192 96 96 0 1 0 0 192z',
+  ],
+}
+
+/** A gender's glyph, keyed the way Stash keys it; null draws nothing. */
+export function genderGlyph(gender: string | null | undefined): GlyphKey | null {
+  if (!gender) return null
+  if (gender === 'MALE' || gender === 'FEMALE' || gender === 'NON_BINARY') return gender
+  return 'TRANSGENDER'
+}
+
+/* The fill, per gender, as the theme's own rules set it: 03_cards.css
+   `.gender-icon[data-gender=...]` `color`, which the svg reads through
+   `currentColor`. Pink for FEMALE and TRANSGENDER_FEMALE, blue for MALE and
+   TRANSGENDER_MALE, purple for NON_BINARY and INTERSEX. The colour follows
+   the gender value, not the glyph: a transgender woman's transgender
+   symbol is pink. The same three colours feed the glow chain in
+   16_playing_card.css. A value those rules do not name falls to purple. */
+export function genderColour(gender: string | null | undefined): RGB {
+  if (gender === 'FEMALE' || gender === 'TRANSGENDER_FEMALE') return [244, 114, 182]
+  if (gender === 'MALE' || gender === 'TRANSGENDER_MALE') return [96, 165, 250]
+  return [192, 132, 252]
+}
+
+const glyphPaths = new Map<GlyphKey, Path2D>()
+
+/** Fill a glyph into a `slot` x `slot` box at (x, y) the way an svg with
+    that viewBox fills a box of that size: `xMidYMid meet`, overflow
+    visible. */
+export function fillGenderGlyph(
+  c: CanvasRenderingContext2D,
+  key: GlyphKey,
+  x: number,
+  y: number,
+  slot: number,
+  colour: RGB,
+): void {
+  const [vx, vy, vw, vh, d] = GENDER_GLYPH_DATA[key]
+  let path = glyphPaths.get(key)
+  if (!path) {
+    path = new Path2D(d)
+    glyphPaths.set(key, path)
+  }
+  const k = slot / Math.max(vw, vh)
+  c.save()
+  c.translate(x + (slot - vw * k) / 2, y + (slot - vh * k) / 2)
+  c.scale(k, k)
+  c.translate(-vx, -vy)
+  c.fillStyle = rgba(colour, 1)
+  c.fill(path)
+  c.restore()
+}
+
 /* Name banner. 16_playing_card.css draws no background strip at all: the
    name floats over the image and its legibility comes from a four-layer
    drop-shadow chain (sharp black drop, white-hot inner, bright colour rim,
@@ -812,20 +898,8 @@ export function drawName(
   const boxTop = CARD_BORDER + rem(BANNER_PAD_Y)
 
   const g = p.gender ?? ''
-  const glyph =
-    g === 'FEMALE' || g === 'TRANSGENDER_FEMALE'
-      ? '♀︎'
-      : g === 'MALE' || g === 'TRANSGENDER_MALE'
-        ? '♂︎'
-        : g === 'NON_BINARY' || g === 'INTERSEX'
-          ? '⚥︎'
-          : null
-  const glyphColor: RGB =
-    g === 'FEMALE' || g === 'TRANSGENDER_FEMALE'
-      ? [244, 114, 182]
-      : g === 'MALE' || g === 'TRANSGENDER_MALE'
-        ? [96, 165, 250]
-        : [192, 132, 252]
+  const glyph = genderGlyph(g)
+  const glyphColor = genderColour(g)
 
   /* The disambiguation, back on the banner. Stash prints it after the name
      for exactly one reason: two performers with the same name are otherwise
@@ -866,44 +940,33 @@ export function drawName(
   const bandH = lineH + NAME_BAND_PAD * 2
 
   if (glyph) {
-    /* THE GLYPH FILLS THE SLOT, IT IS NOT A FONT SIZE THAT LOOKS ABOUT RIGHT.
+    /* THE GLYPH IS STASH'S OWN SVG, FITTED TO THE SLOT THE WAY AN SVG IS.
 
-       `.gender-icon` is an SVG box of exactly `1.35rem`, and an SVG fills
-       the box it is given: its ink is the whole 18.89px square. A TEXT glyph
-       at a font size of 18.89px is nothing like that, because a font size is
-       an em box and the Venus symbol's ink is about two thirds of it. This
-       set the font to `GENDER_SLOT * 0.9` and drew a mark 0.65 of the
-       theme's on each axis and about 0.43 of its area: measured at 1440 on
-       the two gendered cards of `/performers?sortby=name&perPage=40`, 66 and
-       65 ink pixels in the DOM's own 18.89px box against the DOM's 121 and
-       122, ink boxes 9 x 13 against 13 x 19. The colour was already right,
-       which is what made the size the whole finding (6.2 calls this "the
-       gender glyph sitting to its left like a type symbol", and a type
-       symbol at two thirds scale is a different symbol).
+       The DOM card's `.gender-icon` is the Font Awesome svg Stash's
+       GenderIcon renders, in a box of exactly `1.35rem` (16_playing_card.css),
+       with the default `preserveAspectRatio` (xMidYMid meet) and FA's
+       `overflow: visible`. So the path is scaled by the box over the LARGER
+       side of its viewBox, centred on the other axis, and allowed past the
+       viewBox where FA's own path goes past it (the transgender and
+       non-binary paths reach 32 units above and below theirs).
 
-       So the font size is SOLVED for, from the glyph's own ink box at a
-       probe size, and the glyph is then centred in the slot on both axes by
-       its ink rather than by its advance width, which is what put it about
-       3px left of the DOM's. A font that reports no ink box (no
-       `actualBoundingBox*`) falls back to the old ratio. */
+       This used to draw a TEXT character in "Segoe UI Symbol" with its font
+       size solved from the ink box, and a mapping of its own: venus for
+       TRANSGENDER_FEMALE, mars for TRANSGENDER_MALE, U+26A5 for NON_BINARY
+       and INTERSEX. The DOM card beside it draws the transgender symbol for
+       both transgender values and for INTERSEX, and FA's non-binary glyph
+       for NON_BINARY, so every performer who is not plain male or female
+       wore the wrong symbol on the canvas (reported on Mishelle Rios,
+       TRANSGENDER_FEMALE, drawn as venus), and the male and female marks
+       were a font's shapes rather than Stash's. Measured at 1440 in
+       docs/briefs/gender-glyph/BUILD_LOG.md.
+
+       The slot sits where it always did: `glyphX` across, and centred on
+       the name's line box down, which is where the DOM's flex row centres
+       its 1.35rem box. */
     const slot = rem(GENDER_SLOT)
-    const face = '"Segoe UI Symbol", system-ui, sans-serif'
-    const probe = 100
-    ctx.save()
-    ctx.font = '700 ' + probe + 'px ' + face
-    track(ctx, 0)
-    const gm = ctx.measureText(glyph)
-    const inkH = (gm.actualBoundingBoxAscent || 0) + (gm.actualBoundingBoxDescent || 0)
-    const inkW = (gm.actualBoundingBoxLeft || 0) + (gm.actualBoundingBoxRight || 0)
-    ctx.restore()
-    const gsize = inkH > 0 ? (probe * slot) / inkH : slot * 0.9
-    /* where the ink sits relative to the draw origin, at the real size */
-    const k = gsize / probe
-    const up = (gm.actualBoundingBoxAscent || 0) * k
-    const left = (gm.actualBoundingBoxLeft || 0) * k
-    const drawnW = inkW * k
-    const gx = glyphX + (slot - drawnW) / 2 + left
-    const gy = boxTop + lineH / 2 - slot / 2 + up
+    const gx = glyphX
+    const gy = boxTop + lineH / 2 - slot / 2
 
     /* The gender icon's own chain: black drop, white core, colour gas. */
     const passes: [string, number, number][] = [
@@ -912,12 +975,7 @@ export function drawName(
       [rgba(glyphColor, 0.95), 8 * DROP, 0],
     ]
     dropShadowChain(ctx, 0, bandTop, w, bandH, passes, (c) => {
-      c.font = '700 ' + gsize + 'px ' + face
-      track(c, 0)
-      c.textBaseline = 'alphabetic'
-      c.textAlign = 'left'
-      c.fillStyle = rgba(glyphColor, 1)
-      c.fillText(glyph, gx, gy)
+      fillGenderGlyph(c, glyph, gx, gy, slot, glyphColor)
     })
   }
 

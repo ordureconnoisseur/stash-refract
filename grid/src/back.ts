@@ -44,6 +44,9 @@ import {
   drawPill,
   dropShadowChain,
   DROP,
+  fillGenderGlyph,
+  genderColour,
+  genderGlyph,
   makeCanvas,
   PILL_ICON,
   pillGap,
@@ -2299,12 +2302,16 @@ function categoriesOf(p: BackPerformer | null): Category[] {
   return out
 }
 
-/* The gender glyph, in the dossier's own 1.18rem slot. `plate.ts` solves the
-   font size from the glyph's ink box rather than guessing one, because an
-   SVG fills its box and a text glyph fills about two thirds of its em; the
-   same arithmetic, and the same reason. NO shadow chain: the dossier's own
-   rule is `filter: none !important`, because a filter makes the glyph its own
-   stacking context and Chromium loses it under the holo overlay. */
+/* The gender glyph, in the dossier's own 1.18rem slot: the same svg the
+   DOM back clones from the card's own `.gender-icon` (refract.js,
+   `refract-cb-gender`), so the same mapping and the same paths as the
+   front, from the one table in `plate.ts`. This used to carry a copy of the
+   front's old text-glyph mapping, which drew venus for TRANSGENDER_FEMALE,
+   mars for TRANSGENDER_MALE and U+26A5 for NON_BINARY and INTERSEX while the
+   DOM back beside it drew Stash's transgender and non-binary symbols. NO
+   shadow chain: the dossier's own rule is `filter: none !important`,
+   because a filter makes the glyph its own stacking context and Chromium
+   loses it under the holo overlay. */
 function drawGender(
   ctx: CanvasRenderingContext2D,
   gender: string,
@@ -2312,39 +2319,9 @@ function drawGender(
   midY: number,
   slot: number,
 ): void {
-  const glyph =
-    gender === 'FEMALE' || gender === 'TRANSGENDER_FEMALE'
-      ? '♀︎'
-      : gender === 'MALE' || gender === 'TRANSGENDER_MALE'
-        ? '♂︎'
-        : gender === 'NON_BINARY' || gender === 'INTERSEX'
-          ? '⚥︎'
-          : null
+  const glyph = genderGlyph(gender)
   if (!glyph) return
-  const colour: RGB =
-    gender === 'FEMALE' || gender === 'TRANSGENDER_FEMALE'
-      ? [244, 114, 182]
-      : gender === 'MALE' || gender === 'TRANSGENDER_MALE'
-        ? [96, 165, 250]
-        : [192, 132, 252]
-  const face = '"Segoe UI Symbol", system-ui, sans-serif'
-  const probe = 100
-  ctx.save()
-  ctx.font = font(700, probe, face)
-  track(ctx, 0)
-  const gm = ctx.measureText(glyph)
-  const inkH = (gm.actualBoundingBoxAscent || 0) + (gm.actualBoundingBoxDescent || 0)
-  const inkW = (gm.actualBoundingBoxLeft || 0) + (gm.actualBoundingBoxRight || 0)
-  const size = inkH > 0 ? (probe * slot) / inkH : slot * 0.9
-  const k = size / probe
-  const up = (gm.actualBoundingBoxAscent || 0) * k
-  const left = (gm.actualBoundingBoxLeft || 0) * k
-  ctx.font = font(700, size, face)
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'alphabetic'
-  ctx.fillStyle = rgba(colour, 1)
-  ctx.fillText(glyph, x + (slot - inkW * k) / 2 + left, midY - slot / 2 + up)
-  ctx.restore()
+  fillGenderGlyph(ctx, glyph, x, midY - slot / 2, slot, genderColour(gender))
 }
 
 /* The two chips on a media still: a bordered capsule with one short run of
