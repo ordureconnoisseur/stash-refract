@@ -1766,15 +1766,50 @@ body.stash-liquid-glass .pagination-index-container .filter-container.pagination
     white-space: nowrap;
     text-align: center !important;
 }
+/* The list totals caption: the author's redesign (122fcc3, v1.13.11),
+   "a subtle caption above the top-right of the grid instead of a centered
+   glass pill", as the ONE recipe at every width, route and page count
+   (stats-redesign lane). Until this lane the recipe lived only inside the
+   >=901 route block below, and this selector drew the pill it replaced
+   (fill-2, glass rim, pill radius, blur) everywhere else: every list below
+   901 (the pill 12_mobile adopted on 2026-09-27) and the entity pages'
+   scene tabs at every width. Measured on the 122fcc3 tree at 1440 and on
+   this lane's tree at 1440 through 390: no fill, no rim, no radius, no
+   blur; a 1.5px accent underline fading in from transparent across a 3rem
+   tail left of the text and reaching full accent at the right corner
+   (--accent-rgb, so it follows the preset and light mode); weight 500,
+   tracked 0.06em, --text-muted at 0.85 opacity, right-aligned, tabular
+   figures, one line. The size is --fs-xs (10.08px) rather than the
+   redesign's 0.68rem (9.52px): the audit (05dec9e) put it on the type
+   scale and DESIGN_SYSTEM 3.5 rule 1 keeps it there. */
 body.stash-liquid-glass .pagination-index-container .filter-container.text-muted.paginationIndex.center-text {
-    background: var(--fill-2) !important;
-    border: 1px solid var(--glass-border) !important;
-    border-radius: var(--radius-pill) !important;
+    background: linear-gradient(90deg, transparent 0%, rgba(var(--accent-rgb), 0.12) 22%, rgba(var(--accent-rgb), 0.9) 100%) no-repeat right bottom / 100% 1.5px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 0 0.22rem 3rem !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    font-size: var(--fs-xs) !important;
+    font-weight: 500 !important;
+    letter-spacing: var(--track-label) !important;
     color: var(--text-muted) !important;
-    padding: 0.2rem 0.7rem !important;
-    line-height: 1.25 !important;
-    -webkit-backdrop-filter: var(--glass-blur-sm);
-    backdrop-filter: var(--glass-blur-sm);
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 100% !important;
+    text-align: right !important;
+    line-height: 1.3 !important;
+}
+/* The count, once (db0e518, performer-sweep F1): the rule above sets a
+   size on the whole span at (0,6,1) with !important, which would beat
+   the (0,3,2) font-size 0 below that collapses Stash's native "1-40 of N"
+   behind refract.js's overlay and print the count twice. Same classes
+   plus .refract-scene-stats, (0,7,1). */
+body.stash-liquid-glass .pagination-index-container .filter-container.text-muted.paginationIndex.center-text.refract-scene-stats {
+    font-size: 0 !important;
 }
 
 /* refract.js reformats the scenes-list totals NON-destructively: it leaves
@@ -1792,7 +1827,14 @@ body.stash-liquid-glass span.paginationIndex.refract-scene-stats > .scenes-stats
     display: none !important;
 }
 body.stash-liquid-glass span.paginationIndex.refract-scene-stats > .refract-stats-overlay {
-    font-size: var(--fs-sm);
+    /* The caption's size (--fs-xs, see the recipe above), and its
+       tracking re-declared here: 0.06em on the span computes against the
+       span's font-size 0 to 0px and the overlay inherited that, so from
+       f9bfb31 (the overlay's introduction) the /scenes caption read
+       untracked, measured letter-spacing "normal" at 1440 against the
+       redesign's 0.5712px (0.06em of its 9.52px). */
+    font-size: var(--fs-xs);
+    letter-spacing: var(--track-label);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -1813,7 +1855,8 @@ body.stash-liquid-glass .pagination-index-container .paginationIndex .images-sta
     font-size: 0 !important;
 }
 body.stash-liquid-glass .pagination-index-container .paginationIndex .images-stats > span {
-    font-size: var(--fs-sm) !important;
+    /* The caption's size (the recipe above), not the pill's --fs-sm. */
+    font-size: var(--fs-xs) !important;
     color: inherit;
     font-variant-numeric: tabular-nums;
 }
@@ -1878,7 +1921,14 @@ body.stash-liquid-glass .pagination-index-container > div:empty:not([class]) {
    12.36px caption covered, 62.4%, with elementFromPoint returning the
    toolbar. */
 @media (min-width: 901px) {
-    body.stash-liquid-glass:is(.stash-route-scenes, .stash-route-performers, .stash-route-studios, .stash-route-tags, .stash-route-groups, .stash-route-galleries, .stash-route-images) .sidebar-pane-content > .pagination-index-container {
+    /* Keyed on the list layout, not a route list: every list Stash draws
+       (the seven top-level routes and the entity pages' scene, gallery,
+       image and performer tabs) puts the top pager row directly in
+       .sidebar-pane-content, measured on /scenes and on performer 201's
+       scenes tab at 1440. The route list left the entity tabs hidden on
+       many pages and a centred pill on one (stats-caption ledger row);
+       this lane measured the same slot on them clear of the toolbar. */
+    body.stash-liquid-glass .sidebar-pane-content > .pagination-index-container {
         /* refract.js's floating-pager logic tags THIS container
            data-pager-row="hide" (rowOf() resolves the top pager's wrapper
            to .pagination-index-container, which also holds the stats), so
@@ -1886,7 +1936,7 @@ body.stash-liquid-glass .pagination-index-container > div:empty:not([class]) {
            were invisible - and why they "randomly" reappeared: on a
            single-page result Stash renders the top pager as an empty <div>
            (not .pagination), so nothing gets tagged and the row stays
-           visible. This selector out-specifies the hide rule (0,4,1 vs
+           visible. This selector out-specifies the hide rule (0,3,1 vs
            0,2,1), so re-assert display to bring the stats back on every
            scenes list. The inner .pagination page buttons keep their own
            data-pager-role="hide" (a separate rule we don't touch), so only
@@ -1915,58 +1965,11 @@ body.stash-liquid-glass .pagination-index-container > div:empty:not([class]) {
            controls or cards it floats over. */
         pointer-events: none;
     }
-    /* Subtle caption, not a pill. Strip the glass-chip chrome inherited
-       from the .paginationIndex rule above (background/border/radius/blur/
-       padding) and render the totals as a small, tracked, muted caption so
-       it reads as quiet reference text rather than a UI control. Selector
-       carries .text-muted.center-text so it reliably out-specifies that
-       chip rule. Color is --text-muted + opacity (not a hardcoded faint
-       white) so it stays legible in both dark and light themes. */
-    body.stash-liquid-glass:is(.stash-route-scenes, .stash-route-performers, .stash-route-studios, .stash-route-tags, .stash-route-groups, .stash-route-galleries, .stash-route-images) .sidebar-pane-content > .pagination-index-container .filter-container.text-muted.paginationIndex.center-text {
-        /* Slick accent: a gradient underline that fades from transparent up
-           to full accent at the right corner, painted as a 1.5px background
-           image. The left padding extends the underline ~3rem PAST the text
-           on the left, giving a long fade-in tail rather than a line that
-           stops at the first glyph. Resolves --accent-rgb, so it recolors
-           with the active preset. */
-        background: linear-gradient(90deg, transparent 0%, rgba(var(--accent-rgb), 0.12) 22%, rgba(var(--accent-rgb), 0.9) 100%) no-repeat right bottom / 100% 1.5px !important;
-        border: 0 !important;
-        border-radius: 0 !important;
-        padding: 0 0 0.22rem 3rem !important;
-        -webkit-backdrop-filter: none !important;
-        backdrop-filter: none !important;
-        /* font-size:0 collapses Stash's native "1-40 of N" text node; the
-           overlay child below restores the caption size. The remaining text
-           props (weight/spacing/colour/opacity/tabular-nums) cascade down to
-           the overlay via inheritance, so they only need declaring once here. */
-        font-size: 0 !important;
-        font-weight: 500 !important;
-        letter-spacing: var(--track-label) !important;
-        color: var(--text-muted) !important;
-        opacity: 0.85;
-        font-variant-numeric: tabular-nums !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-        max-width: 100% !important;
-        text-align: right !important;
-        line-height: 1.3 !important;
-    }
-    body.stash-liquid-glass:is(.stash-route-scenes, .stash-route-performers, .stash-route-studios, .stash-route-tags, .stash-route-groups, .stash-route-galleries, .stash-route-images) .sidebar-pane-content > .pagination-index-container span.paginationIndex.refract-scene-stats > .refract-stats-overlay {
-        font-size: var(--fs-xs);
-    }
-    /* A caption with no refract overlay reads Stash's own text at the
-       caption size. Every route but /scenes (no scenes-stats node), and
-       /scenes itself at zero results: measured at 1440 on a no-match
-       /scenes search, the span's "0-0 of 0" was collapsed by the
-       font-size 0 above with nothing to restore it, leaving a bare
-       42 x 3 accent underline and no words (stats-caption lane). */
-    body.stash-liquid-glass:is(.stash-route-scenes, .stash-route-performers, .stash-route-studios, .stash-route-tags, .stash-route-groups, .stash-route-galleries, .stash-route-images) .sidebar-pane-content > .pagination-index-container .filter-container.text-muted.paginationIndex.center-text:not(.refract-scene-stats) {
-        font-size: var(--fs-xs) !important;
-    }
-    body.stash-liquid-glass:is(.stash-route-scenes, .stash-route-performers, .stash-route-studios, .stash-route-tags, .stash-route-groups, .stash-route-galleries, .stash-route-images) .sidebar-pane-content > .pagination-index-container .paginationIndex .images-stats > span {
-        font-size: var(--fs-xs) !important;
-    }
+    /* The caption's own recipe (type, underline, no chip) is the global
+       rule above the /images block; this tier only places the row. The
+       per-route copies of it that lived here (the redesign's rule, the
+       overlay size, the no-overlay size, the /images size) are folded
+       into that one rule (stats-redesign lane). */
 }
 
 /* ───────────────────────────────────────────────────────────────────
