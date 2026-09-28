@@ -418,7 +418,7 @@ export const Stage: React.FC<StageProps> = (p) => {
 
             <div className="roc-exits">
                 {results.length ? <p className="roc-quiet roc-exits-copy">Pick a card to use its record. Nothing is added until you say so.</p> : null}
-                {!noSources ? (
+                {!noSources && !zero && !failed ? (
                     <button type="button" className="roc-btn" onClick={p.byHand}>
                         Fill in by hand
                     </button>

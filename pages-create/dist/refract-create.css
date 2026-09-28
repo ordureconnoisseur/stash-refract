@@ -608,6 +608,20 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     border-color: transparent;
     box-shadow: var(--roc-ring);
 }
+/* The frame that will be stored carries a mark as well as the ring, so it
+   reads apart from a keyboard focus ring on a neighbour. White on the
+   accent fill: an artwork-style mark on a fixed ground, not mode ink. */
+.refract-oc-host .roc-face.is-chosen:not(.is-none)::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2 7 10.6l4.6-5' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
 .refract-oc-host .roc-face.is-add,
 .refract-oc-host .roc-face.is-none {
     border-style: dashed;

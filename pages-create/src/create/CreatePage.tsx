@@ -194,7 +194,16 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
             }
             const link = looksLikeLink(text);
             const effective: Source | null = link ? { kind: "link", name: "the link" } : src;
-            if (!effective) return;
+            if (!effective) {
+                /* No source to search: the library check still answers. */
+                setSearch({ status: "idle" });
+                findDupes(text)
+                    .then((d) => {
+                        if (seq.current === mine) setStageDupes(d);
+                    })
+                    .catch(() => undefined);
+                return;
+            }
             setSearch((prev) => ({
                 status: "loading",
                 q: text,

@@ -725,7 +725,7 @@ var RefractCreate = function(exports) {
           onKey: onCandKey
         }
       ))
-    ) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-exits" }, results.length ? /* @__PURE__ */ R.createElement("p", { className: "roc-quiet roc-exits-copy" }, "Pick a card to use its record. Nothing is added until you say so.") : null, !noSources ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand") : null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.useStashForm }, "Use Stash's form")));
+    ) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-exits" }, results.length ? /* @__PURE__ */ R.createElement("p", { className: "roc-quiet roc-exits-copy" }, "Pick a card to use its record. Nothing is added until you say so.") : null, !noSources && !zero && !failed ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand") : null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.useStashForm }, "Use Stash's form")));
   };
   const Faces = ({ frames, chosen, choose, add, sourceName, broken, markBroken, narrow }) => {
     const [adding, setAdding] = useState(false);
@@ -1324,7 +1324,13 @@ var RefractCreate = function(exports) {
         }
         const link = looksLikeLink(text);
         const effective = link ? { kind: "link", name: "the link" } : src;
-        if (!effective) return;
+        if (!effective) {
+          setSearch({ status: "idle" });
+          findDupes(text).then((d) => {
+            if (seq2.current === mine) setStageDupes(d);
+          }).catch(() => void 0);
+          return;
+        }
         setSearch((prev) => ({
           status: "loading",
           q: text,
