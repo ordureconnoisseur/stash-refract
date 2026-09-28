@@ -9083,8 +9083,8 @@ body.stash-liquid-glass.refract-light #performer-page .refract-ph-cats__fill {
    inside it then resolves the way it does everywhere else in the form.
    Same formula as the band's own light plate above.
 
-   The CROP GUIDE is a real island and stays one: a pill and two dashed
-   edges on a 0.62 black scrim over the photograph, which is dark in
+   The CROP GUIDE is a real island and stays one: dashed
+   edges on a 0.55 black scrim over the photograph, which is dark in
    both modes because the photograph is. Only its ink was wrong -- 1.72:1
    in light against 4.99 in dark. --accent-ink cannot serve it, because
    light re-pegs the whole accent family DOWN for a white page (the
@@ -9095,7 +9095,6 @@ body.stash-liquid-glass.refract-light #performer-page .refract-pe .performer-hea
 body.stash-liquid-glass.refract-light #performer-page .refract-pe form > .details-edit {
     border-color: rgba(0, 0, 0, 0.12) !important;
 }
-body.stash-liquid-glass.refract-light #performer-page .refract-pe .refract-pe-crop__label,
 body.stash-liquid-glass.refract-light #performer-page .refract-pe .refract-pe-crop__side {
     --accent-ink: var(--accent-light);
 }
@@ -9187,33 +9186,41 @@ body.stash-liquid-glass #performer-page .refract-pe .refract-pe-crop__side {
 }
 body.stash-liquid-glass #performer-page .refract-pe .refract-pe-crop__side.is-left { left: 0; border-right: 1px dashed var(--accent-ink); }
 body.stash-liquid-glass #performer-page .refract-pe .refract-pe-crop__side.is-right { right: 0; border-left: 1px dashed var(--accent-ink); }
-body.stash-liquid-glass #performer-page .refract-pe .refract-pe-crop__label {
-    position: absolute;
-    left: 50%;
-    bottom: 8px;
-    transform: translateX(-50%);
-    padding: 3px 9px;
-    border-radius: var(--radius-pill);
-    background: rgba(0, 0, 0, 0.62);
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    letter-spacing: var(--track-eyebrow);
-    text-transform: uppercase;
-    color: var(--accent-ink);
-    white-space: nowrap;
+/* A picture taller than 2:3 loses rows, not columns: the same band laid
+   across the top and bottom, sized by refract.js around the card's
+   anchor. A band with nothing to mark is `hidden`, so a 2:3 picture
+   carries no dashed line pretending to be a crop edge. */
+body.stash-liquid-glass #performer-page .refract-pe .refract-pe-crop__side.is-top,
+body.stash-liquid-glass #performer-page .refract-pe .refract-pe-crop__side.is-bottom {
+    left: 0;
+    right: 0;
+    width: auto;
 }
+body.stash-liquid-glass #performer-page .refract-pe .refract-pe-crop__side.is-top { bottom: auto; height: var(--refract-pe-top, 0%); border-bottom: 1px dashed var(--accent-ink); }
+body.stash-liquid-glass #performer-page .refract-pe .refract-pe-crop__side.is-bottom { top: auto; height: var(--refract-pe-bottom, 0%); border-top: 1px dashed var(--accent-ink); }
+body.stash-liquid-glass #performer-page .refract-pe .refract-pe-crop__side[hidden] {
+    display: none;
+}
+/* The caption carries both facts under the frame: the file's size on
+   the left, what the card trims on the right. The trim note used to be
+   a pill on the picture itself, 8px above its bottom edge, and it hid
+   the bottom 6% of every image. */
 body.stash-liquid-glass #performer-page .refract-pe .refract-pe-shot {
     position: absolute;
     left: 0;
     right: 0;
     top: 100%;
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: var(--gap-md);
+    column-gap: var(--gap-md);
     padding: var(--gap-md) 2px 0;
     font-size: var(--fs-xs);
     color: var(--text-muted);
+}
+body.stash-liquid-glass #performer-page .refract-pe .refract-pe-shot__note {
+    text-align: right;
 }
 
 /* The name is the same name in both modes and has to be set the same
