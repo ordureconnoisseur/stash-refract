@@ -1061,20 +1061,53 @@ These reach more than one surface.
   page, and stock Stash collides the same way. Closes with a ruling on
   whether the logo link must stay reachable during picking (then the
   button, or the logo, moves). Raised by multiview-support.
-- **The Multiview sheet group is at the bottom of the phone sheet.** At 390
-  x 844 with Actions showing four rows, Picking sits at y 724 inside a sheet
-  that scrolls to reach it. Reachable (P6), not prominent. Closes if the
-  author wants it higher in the sheet. Raised by multiview-support.
 - **multiView's own faults, handed to the plugin** (multiview-support
   section 5, exact code there): the inline `position = 'relative'` write on
-  every `.scene-card`; the picking toggle on any page with a range input
-  (measured on /scenes/markers); `z-index: 9999` on the launcher; a filter
-  "+" that does nothing on a sort-only URL; no `aria-pressed` and a fixed
-  "Add to Multiview" title on queued buttons. Closes when multiView ships
-  them. Raised by multiview-support.
-- **Focus rings on multiView's controls were not measured.** They come from
-  09's global `:focus-visible` rule; nobody has run a PROBE_KEYBOARD pass
-  over the launcher and card buttons. Raised by multiview-support.
+  every `.scene-card`; no `aria-pressed` and a fixed "Add to Multiview"
+  title on queued buttons. Closes when multiView ships them. Raised by
+  multiview-support. Narrowed by multiview-wall: the launcher's `z-index:
+  9999` and the picking toggle on range-input pages no longer show (both
+  hidden at every width), and the silent filter "+" on a sort-only URL is
+  now the tray's disabled door with its reason.
+- **Focus rings on multiView's card buttons were not measured.** They come
+  from 09's global `:focus-visible` rule. The launcher is gone and the tray
+  is Refract's own (keyboard path measured by multiview-wall: Tab stays in
+  the tray, Escape returns to the item); the card buttons remain unmeasured.
+  Raised by multiview-support.
+
+### Multiview tray (multiview-wall lane, 2026-09-28)
+
+- **The phone's Multiview slot comes and goes by route while the wall is
+  empty.** The brief's rule (always on scene lists, scene pages and home;
+  elsewhere only while the wall has something on it) applies to the dock
+  slot too, so at 390 with an empty wall the other four slots re-space from
+  65 to 54 wide moving from /scenes to /performers and back. Needs a ruling:
+  keep the rule on the phone, or keep the slot whenever multiView is
+  installed so the dock never moves. Lives in `refractMvwDockMode`
+  (refract.js). Raised by multiview-wall.
+- **Removing a scene that is not on screen, and removing one filter card,
+  have no multiView door.** Shown disabled with the reason ("Remove it in the
+  player..."). Closes when multiView ships `window.multiView.removeAt`
+  (exact code in `docs/briefs/multiview-wall/BUILD_LOG.md` section 4);
+  Refract feature-detects it. Raised by multiview-wall.
+- **Two side doors retire with that API.** Where the page has no multiView
+  toggle (home, a scene page), "Add buttons on cards" writes multiView's
+  picking preference and body class itself; "Clear the wall" with picking off
+  sets the preference for one task so multiView builds the launcher whose X
+  it presses. Both are multiView's own state and code paths, neither writes
+  the queue, and both go when `setPicking` and `clear` exist. Raised by
+  multiview-wall.
+- **The notification bell's count fails the contrast the Multiview count
+  was fixed for.** White on the solid accent is 1.92 to 3.96 across the eight
+  presets in dark; the Multiview counts use black in dark and a per-preset
+  table in light (`13_plugins`, 4.60 to 10.9). The bell
+  (`02_navbar`, `.notification-badge`) still draws white. Closes when the
+  bell takes the same table. Raised by multiview-wall.
+- **Advanced Rating's heart takes the left edge of the card button's touch
+  reach.** At 390 the point 21px left of the 26px button's centre (42px in
+  from the card's right edge) lands on the round heart at `right: 40px`:
+  reach 1 of 4, was 2 of 4 with the old 28px button at 6px. The heart keeps
+  its own target (the multiview-support rule). Raised by multiview-wall.
 
 ## Inherited from Stash
 
@@ -1819,3 +1852,14 @@ One line each, with the lane that closed it and the round.
   button. **Recommendation:** one sentence in the group bundle's comment. The
   studio bundle's version of the sentence ("Merge and Submit draft are the
   performer page's, not the studio's") is correct and needs nothing.
+
+### multiview-wall lane, 2026-09-28
+
+- **The Multiview sheet group is at the bottom of the phone sheet**
+  (multiview-support). Closed by removal: the group is gone, and the
+  Multiview tray, one tap from its dock slot, carries both of its rows
+  (picking, and the filter card). Measured at 390: the sheet's groups are
+  `Sort by, Saved filters, View, Actions`.
+- **The desktop launcher floats over the bottom-right cards**
+  (multiview-support section 6). Closed: `#mv-launcher` is hidden at every
+  width; Open and Clear live in the tray.
