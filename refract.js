@@ -11097,10 +11097,29 @@
 
         /* 4. The crop guide. The card shows 2:3; this shows the whole
            frame with the part the card keeps marked on it, computed
-           from the file's own dimensions rather than assumed. */
+           from the file's own dimensions rather than assumed.
+
+           Nothing is drawn ON the picture except the trimmed bands. The
+           note used to be a pill 8px above the frame's bottom edge, and
+           it covered the bottom 6% of every image: on Stash's
+           placeholder silhouette that was exactly her feet, which read
+           as the preview itself being cropped. The note now sits in the
+           caption under the frame, beside the dimensions.
+
+           No guide at all on Stash's placeholder. A performer with no
+           image is served a stock silhouette, and Stash marks that URL
+           with `default=true` (GetPerformerImageURL(hasImage=false));
+           there is nothing of hers to crop, so it shows whole. */
         var host = header.querySelector(".detail-header-image");
         var img = host ? host.querySelector("img.performer") : null;
-        if (host && img) {
+        var dropGuide = function () {
+            if (!host) { return; }
+            var old = host.querySelectorAll(".refract-pe-crop, .refract-pe-shot");
+            for (var o = 0; o < old.length; o++) { old[o].parentNode.removeChild(old[o]); }
+        };
+        if (host && img && /[?&]default=true/.test(String(img.getAttribute("src") || ""))) {
+            dropGuide();
+        } else if (host && img) {
             var crop = host.querySelector(".refract-pe-crop");
             if (!crop) {
                 crop = document.createElement("div");
@@ -11108,35 +11127,58 @@
                 crop.innerHTML =
                     '<div class="refract-pe-crop__side is-left"></div>' +
                     '<div class="refract-pe-crop__side is-right"></div>' +
-                    '<div class="refract-pe-crop__label"></div>';
+                    '<div class="refract-pe-crop__side is-top"></div>' +
+                    '<div class="refract-pe-crop__side is-bottom"></div>';
                 host.appendChild(crop);
             }
-            var shot = host.parentNode.querySelector(".refract-pe-shot");
+            var shot = host.querySelector(".refract-pe-shot");
             if (!shot) {
                 shot = document.createElement("div");
                 shot.className = "refract-pe-shot";
+                shot.innerHTML = '<span class="refract-pe-shot__dims"></span><span class="refract-pe-shot__note"></span>';
                 host.appendChild(shot);
             }
             var paint = function () {
+                if (/[?&]default=true/.test(String(img.getAttribute("src") || ""))) { dropGuide(); return; }
                 var w = img.naturalWidth, h = img.naturalHeight;
                 if (!w || !h) { return; }
                 var ratio = w / h;
                 var target = 2 / 3;
-                var gutter = 0;
-                var note;
+                /* Percent of the frame the card trims. A tall picture is
+                   cut top and bottom around the card's own anchor, the
+                   50% 22% the page card sets on its img (08_misc_mid,
+                   "The 2:3 the cards crop to"), so most of the loss is
+                   at the bottom. */
+                var side = 0, top = 0, bottom = 0;
                 if (ratio > target) {
-                    gutter = (1 - target / ratio) / 2 * 100;
-                    note = "the card keeps the middle";
-                } else {
-                    note = ratio === target ? "already 2:3, nothing cropped" : "the card keeps the top";
+                    side = (1 - target / ratio) / 2 * 100;
+                } else if (ratio < target) {
+                    var lost = (1 - ratio / target) * 100;
+                    top = lost * 0.22;
+                    bottom = lost - top;
                 }
-                host.style.setProperty("--refract-pe-gutter", gutter.toFixed(2) + "%");
-                var lab = crop.querySelector(".refract-pe-crop__label");
-                if (lab && lab.textContent !== note) { lab.textContent = note; }
-                var g = Math.round(gutter * 10) / 10;
-                var line = w + " x " + h + "   ·   " +
-                    (g > 0 ? g + "% off each side" : "no crop");
-                if (shot.textContent !== line) { shot.textContent = line; }
+                var r1 = function (v) { return Math.round(v * 10) / 10; };
+                var note;
+                if (r1(side) > 0) {
+                    note = "Card trims " + r1(side) + "% each side";
+                } else if (r1(top) > 0 || r1(bottom) > 0) {
+                    note = "Card trims " + r1(top) + "% top, " + r1(bottom) + "% bottom";
+                } else {
+                    note = "Already 2:3, the card shows it all";
+                    side = top = bottom = 0;
+                }
+                host.style.setProperty("--refract-pe-gutter", side.toFixed(2) + "%");
+                host.style.setProperty("--refract-pe-top", top.toFixed(2) + "%");
+                host.style.setProperty("--refract-pe-bottom", bottom.toFixed(2) + "%");
+                var bands = crop.querySelectorAll(".refract-pe-crop__side");
+                for (var k = 0; k < bands.length; k++) {
+                    var vert = /is-(left|right)/.test(bands[k].className);
+                    bands[k].hidden = !(vert ? side > 0 : (/is-top/.test(bands[k].className) ? top : bottom) > 0);
+                }
+                var dims = shot.querySelector(".refract-pe-shot__dims");
+                var nt = shot.querySelector(".refract-pe-shot__note");
+                if (dims && dims.textContent !== w + " x " + h) { dims.textContent = w + " x " + h; }
+                if (nt && nt.textContent !== note) { nt.textContent = note; }
             };
             if (img.complete) { paint(); }
             if (!img.getAttribute("data-refract-pe-watch")) {
