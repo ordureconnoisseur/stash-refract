@@ -37,69 +37,38 @@
    stash-multiview
    ═══════════════════════════════════════════════════════════════════ */
 
-/* Filter-add button: glass base (handled by .btn.btn-secondary rules already),
-   active orange glow when at least one filter slot is queued. Glow intensity
-   matches the active state of Stash's native .filter-button (the funnel). */
-body.stash-liquid-glass #mv-filter-add-btn.mv-filter-has-slots {
-    background: var(--accent-tint) !important;
-    border-color: var(--accent-glow) !important;
-    color: var(--accent-bright) !important;
-    box-shadow:
-        0 0 18px rgba(var(--accent-rgb), 0.55),
-        0 0 0 1px rgba(var(--accent-rgb), 0.22) inset !important;
-}
-/* Position the badge so the slot count sits as an orange pill on the
-   button corner - match `.filter-button .badge` exactly. */
-body.stash-liquid-glass .mv-filter-add-btn {
-    position: relative !important;
-}
-/* When at least one filter slot is queued, hide the + icon and render
-   the count as the button's centerpiece. The .mv-filter-badge element
-   is only added by multiview when count > 0, so its presence is the
-   "has count" signal. */
-body.stash-liquid-glass .mv-filter-add-btn.mv-filter-has-slots > svg {
+/* multiview-wall (design C, docs/briefs/multiview-wall/BUILD_LOG.md):
+   multiView's four scattered controls are replaced by ONE item (a navbar
+   item on desktop, a dock slot on the phone) and ONE tray that lists the
+   wall. The plugin's own controls stay in the page, because the tray acts
+   by clicking them (P4), and are hidden here at every width:
+     - `#mv-launcher`, the floating pill that sat over the bottom-right
+       cards on desktop and over the second column on the phone (the
+       author: "the launcher gets in the way sometimes");
+     - `.mv-filter-add-btn`, a bare "+" beside the filter funnel that read
+       as "add a filter", not "send this list to multiview";
+     - `.mv-picking-toggle-btn` (and the view dropdown's rescued clone,
+       which carries the same class), a grid glyph between the two grid
+       glyphs of the display-mode control.
+   `!important` because multiView sets `display: flex` on the launcher and
+   the toolbar rules set the buttons' display with `!important`. */
+body.stash-liquid-glass #mv-launcher,
+/* The toolbar buttons tripled: the list toolbar's own button rules set
+   display with `!important` at up to (0,5,1) (measured: the toggle
+   still computed `flex` under a single-class rule). */
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .mv-filter-add-btn.mv-filter-add-btn.mv-filter-add-btn,
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .mv-picking-toggle-btn.mv-picking-toggle-btn.mv-picking-toggle-btn {
     display: none !important;
 }
-body.stash-liquid-glass .mv-filter-badge {
-    position: static !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    min-width: auto !important;
-    width: auto !important;
-    height: auto !important;
-    padding: 0 !important;
-    background: transparent !important;
-    border: none !important;
-    border-radius: 0 !important;
-    color: var(--accent-bright) !important;
-    font-size: var(--fs-md) !important;
-    font-weight: 700 !important;
-    line-height: 1 !important;
-    font-variant-numeric: tabular-nums !important;
-    box-shadow: none !important;
-}
 
-/* Picking toggle button - active glow matched to .stash-view-active-ind.
-   Class doubled (`.mv-picking-toggle-btn.mv-picking-toggle-btn`) to bump
-   specificity above my new toolbar `:has(> svg:only-child)` rule at
-   (0,5,2), which would otherwise strip the active state. */
-body.stash-liquid-glass .btn.btn-secondary.mv-picking-toggle-btn.mv-picking-toggle-btn.active {
-    background: var(--accent-tint) !important;
-    border: 1px solid var(--accent-glow) !important;
-    border-color: var(--accent-glow) !important;
-    color: var(--accent) !important;
-    box-shadow:
-        0 0 18px rgba(var(--accent-rgb), 0.45),
-        0 0 0 1px rgba(var(--accent-rgb), 0.18) inset !important;
-}
-body.stash-liquid-glass .btn.btn-secondary.mv-picking-toggle-btn.mv-picking-toggle-btn.active svg {
-    filter:
-        drop-shadow(0 0 6px rgba(var(--accent-rgb), 0.65))
-        drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.45)) !important;
-}
-
-/* Scene card add buttons - only shown when multiview picking mode is active */
+/* ── Card add buttons ────────────────────────────────────────────────
+   Only while picking is on (multiView's own gate, restated because the
+   rule below would otherwise show them). The mock's 26px glass square:
+   8px in from the card's corner, the concentric radius of the card's 16
+   (16px card radius minus the 8px inset, 3.4), the mode-fixed scrim film
+   at 0.72 with a 0.22 white rim, because the button sits on ARTWORK, the
+   third ground that does not flip with the mode (3.1 rule 4). No blur:
+   a control repeated on every card gets none (6.5). */
 body.stash-liquid-glass:not(.mv-picking-mode) .mv-add-btn {
     display: none !important;
 }
@@ -107,30 +76,33 @@ body.stash-liquid-glass.mv-picking-mode .mv-add-btn {
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
+    top: 8px !important;
+    right: 8px !important;
+    width: 26px !important;
+    height: 26px !important;
     padding: 0 !important;
     line-height: 1 !important;
     font-size: 0 !important;
-    background: rgba(0, 0, 0, 0.55) !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    border-radius: var(--radius-sm) !important;
-    backdrop-filter: var(--glass-blur-sm) !important;
+    box-sizing: border-box !important;
+    background: rgba(var(--scrim-rgb), 0.72) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    border-radius: calc(var(--radius) - 8px) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
     color: #fff !important;
 }
 body.stash-liquid-glass.mv-picking-mode .mv-add-btn svg {
-    width: 14px !important;
-    height: 14px !important;
+    width: 12px !important;
+    height: 12px !important;
     flex-shrink: 0;
 }
 body.stash-liquid-glass.mv-picking-mode .mv-add-btn:hover {
-    background: rgba(0, 0, 0, 0.75) !important;
+    background: rgba(var(--scrim-rgb), 0.9) !important;
 }
 /* Queued is a SELECTED state, so it wears 6.19's checked checkbox (03:414):
-   accent fill, white mark, --accent-bright rim, the same glow. It used to be
-   the 0.12 accent tint with an --accent-bright mark, which drops the dark
-   scrim the resting button stands on; over artwork that measured 1.12:1 and
-   1.16:1 mark against plate (canvas and DOM card, /scenes 1440, purple),
-   where the resting white "+" on its scrim reads at a glance. The
-   `!important`s answer the ones on the resting rule above. */
+   accent fill, white check (multiView swaps its "+" for a check), the
+   --accent-bright rim, the same glow. The multiview-support lane measured
+   the older 0.12 tint at 1.12:1 mark against plate over artwork. */
 body.stash-liquid-glass .mv-add-btn.mv-queued {
     background: var(--accent) !important;
     border-color: var(--accent-bright) !important;
@@ -140,142 +112,616 @@ body.stash-liquid-glass .mv-add-btn.mv-queued {
 body.stash-liquid-glass.mv-picking-mode .mv-add-btn.mv-queued:hover {
     background: var(--accent-bright) !important;
 }
-/* 44px of reach on a coarse pointer, without growing the painted 28px
-   button over the card's corner: an overlay pseudo-element, the pattern the
-   owned scene strip uses for its 22px buttons (pages-scene responsive.css).
-   Measured before: 0 of the four points 21px from the button's centre were
-   the button at 390 and 820 with touch. multiView draws nothing on the
-   button's pseudo-elements, and the button is `position: absolute`, so the
-   overlay needs no positioning context of its own. */
+/* 44px of reach on a coarse pointer, without growing the painted 26px
+   square over the card's corner: an overlay pseudo-element, the owned
+   scene strip's pattern. 9px each side takes 26 to 44 (the
+   multiview-support lane's -8px was for the old 28px button). */
 @media (pointer: coarse) {
     body.stash-liquid-glass.mv-picking-mode .mv-add-btn::after {
         content: "";
         position: absolute;
-        inset: -8px;
+        inset: -9px;
         border-radius: inherit;
     }
 }
-/* Picking mode takes the card's top-right corner, where multiView puts its
-   button (`top: 6px; right: 6px`) and where the tier ribbon is drawn by
-   default. On a touch screen the button shows on every card at rest, and on
-   desktop a queued card keeps it at rest, so while picking lasts the ribbon
-   yields to it exactly as it yields to hover (16_playing_card:741) and the
-   banner yields to the checked checkbox (03:573). A ribbon the customiser
-   moved left is not in the way and stays; a banner moved right is, and
-   yields. The canvas grid does the same in grid-scenes (syncFurniture). */
+/* Picking mode takes the card's top-right corner, where the tier ribbon
+   is drawn by default; the ribbon yields to it exactly as it yields to
+   hover (16_playing_card:741), and a banner the customiser moved right
+   yields too. The canvas grid does the same in grid-scenes
+   (syncFurniture). Unchanged from the multiview-support lane. */
 body.stash-liquid-glass.mv-picking-mode.refract-flourish-tiers:not(.refract-sc-tier-left) .scene-card .refract-pc-tier-label,
 body.stash-liquid-glass.mv-picking-mode.refract-sc-rating-right .scene-card > .rating-banner {
     opacity: 0;
 }
 
-/* Scene-page queue toggle button - when the current scene is in the
-   multiview queue. The scene-toolbar has `overflow-x: auto` so any
-   outer box-shadow extending past the button gets clipped at the
-   toolbar bounds. We rely on a strong inset glow + bright accent
-   border to convey "active" without a halo extending outside. The
-   SVG itself gets a drop-shadow which is rendered by the SVG layer
-   and isn't clipped by the toolbar overflow. */
-body.stash-liquid-glass .mv-scene-page-btn.active,
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .mv-scene-page-btn.active {
-    background: var(--accent-tint) !important;
+/* ── Scene page button ───────────────────────────────────────────────
+   It keeps the strip's own 22px round shape and its 44px overlay
+   (pages-scene responsive.css, 07's strip): a 26px square in a row of
+   22px circles would be the one control drawn differently. What it takes
+   from the mock is the queued state: accent fill with a white check,
+   the same state the card button shows, instead of the tint-and-rim.
+   The ID in the selector outranks 07's `:is(#operation-menu, ...)` reset,
+   which carries ID weight and `!important`. */
+body.stash-liquid-glass #mv-scene-btn.active,
+body.stash-liquid-glass #mv-scene-btn.active:hover,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) #mv-scene-btn.active,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) #mv-scene-btn.active:hover {
+    background: var(--accent) !important;
     border: 1px solid var(--accent-bright) !important;
     border-color: var(--accent-bright) !important;
-    color: var(--accent) !important;
+    color: #fff !important;
+    box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.45) !important;
+    --ic: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12.5l4.6 4.5L19 7.5'/></svg>");
+}
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) #mv-scene-btn.active svg {
+    filter: none !important;
+}
+
+/* ── The multiview item (desktop navbar) ─────────────────────────────
+   The navbar item recipe (02_navbar's icon square: --radius-sm, the
+   --fill-1 rest fill, a 0.06 hairline, --text ink) widened to carry its
+   word, because "Multiview" is the plugin's own name for itself and the
+   glyph alone is the same 2x2 grid Stash uses for its Wall view mode.
+   The hairline is written on --fg-rgb so light mode keeps it. It sits
+   between the library row (order 2) and the utility buttons (order 3),
+   appended after the buttons in the DOM, so it takes the collapse's
+   order and follows it. Open, it wears the active-route tint (02:~560). */
+body.stash-liquid-glass nav.top-nav > .refract-mvwall-item {
+    order: 2;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-md);
+    height: var(--nav-btn-size);
+    margin: 0 var(--nav-gap) 0 var(--gap-md);
+    padding: 0 10px 0 12px;
+    box-sizing: border-box;
+    border-radius: var(--radius-sm);
+    background: var(--fill-1);
+    border: 1px solid rgba(var(--fg-rgb), 0.06);
+    color: var(--text);
+    font-size: var(--fs-base);
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background var(--dur-enter) ease,
+        border-color var(--dur-enter) ease,
+        color var(--dur-enter) ease,
+        box-shadow var(--dur-enter) ease;
+}
+body.stash-liquid-glass nav.top-nav > .refract-mvwall-item[hidden] {
+    display: none;
+}
+body.stash-liquid-glass nav.top-nav > .refract-mvwall-item:hover {
+    background: var(--fill-4);
+    border-color: rgba(var(--fg-rgb), 0.18);
+}
+body.stash-liquid-glass nav.top-nav > .refract-mvwall-item.is-open {
+    color: var(--accent-ink);
+    background: var(--accent-tint);
+    border-color: var(--accent-glow);
     box-shadow:
-        0 0 0 1px rgba(var(--accent-rgb), 0.3) inset,
-        0 0 12px rgba(var(--accent-rgb), 0.35) inset !important;
+        0 0 18px rgba(var(--accent-rgb), 0.45),
+        0 0 0 1px rgba(var(--accent-rgb), 0.18) inset;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .mv-scene-page-btn.active svg {
-    filter:
-        drop-shadow(0 0 6px rgba(var(--accent-rgb), 0.75))
-        drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.5)) !important;
+/* The label survives 02's span purge because its class starts with
+   refract-; the item is outside `.navbar-buttons`, so 02's font-size 0
+   does not reach it either. */
+body.stash-liquid-glass nav.top-nav > .refract-mvwall-item .refract-mvwall-label {
+    display: inline;
 }
-
-/* Floating launcher widget - themed pill shell */
-body.stash-liquid-glass #mv-launcher {
-    /* 6.18's floating family: z 400, the pagination capsule's layer, rather
-       than multiView's 9999, which put the launcher over every modal and
-       the lightbox. */
-    z-index: var(--z-pager);
-    background: var(--glass-bg-strong) !important;
-    border: 1px solid var(--glass-border) !important;
-    border-radius: var(--radius-pill) !important;
-    box-shadow: var(--shadow-lg) !important;
-    -webkit-backdrop-filter: var(--glass-blur-xl) !important;
-    backdrop-filter: var(--glass-blur-xl) !important;
-    padding: 5px 6px !important;
-    gap: 5px !important;
+/* The count: the house counter shape the notification bell wears
+   (02:~283), a solid accent pill. Hidden at zero: a counter reading 0 is
+   noise, and the drawer badge it replaces also hid at zero.
+   Its numerals are BLACK, not the bell's white, because here the
+   number is the only visible carrier of the count (3.9 reading text,
+   4.5:1) and white on the solid accent measures 1.92 (yellow), 2.28
+   (green), 2.49 (teal), 2.80 (orange), 3.53 (pink), 3.68 (blue), 3.76
+   (red), 3.96 (purple): it fails in all eight. Black on the same fills
+   is 5.3 (purple) to 10.9 (yellow), a pass in all eight (P2). The fill
+   is a fixed accent in both modes, so the ink is a fixed literal. */
+body.stash-liquid-glass .refract-mvwall-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: #000;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
 }
-
-/* Open button: orange-tinted glass affordance */
-body.stash-liquid-glass #mv-open-btn {
-    background: var(--accent-tint) !important;
-    border: 1px solid var(--accent-glow) !important;
-    color: var(--accent-bright) !important;
-    border-radius: var(--radius-sm) !important;
-    box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.28) !important;
-    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+body.stash-liquid-glass .refract-mvwall-count:empty {
+    display: none;
 }
-body.stash-liquid-glass #mv-open-btn:hover {
-    background: rgba(var(--accent-rgb), 0.22) !important;
-    border-color: rgba(var(--accent-rgb), 0.55) !important;
-    color: var(--accent-light) !important;
-    box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.46) !important;
-}
-
-/* Count badges - neutral glass with optional accent text for filter count.
-   Reserves the orange visual weight for the primary action (open button). */
-body.stash-liquid-glass .mv-launcher-count {
-    background: rgba(255, 255, 255, 0.06) !important;
-    border: 1px solid var(--glass-border) !important;
-    color: var(--text) !important;
-    border-radius: var(--radius-sm) !important;
-    font-size: var(--fs-sm) !important;
-    font-weight: 600 !important;
-    font-variant-numeric: tabular-nums !important;
-}
-body.stash-liquid-glass .mv-launcher-filter-count {
-    background: var(--accent-tint) !important;
-    border-color: var(--accent-glow) !important;
-    color: var(--accent-bright) !important;
+/* Light mode re-points --accent to the deeper shade (14_light:167-178),
+   and there no single ink passes all eight. Measured by the token values:
+   black reads 5.90 (orange), 6.37 (green), 5.61 (teal) but 3.90 (purple),
+   4.06 (blue), 4.27 (yellow), 4.35 (red), 4.57 (pink); white reads 5.38
+   (purple), 5.17 (blue), 4.92 (yellow), 4.83 (red), 4.60 (pink). So those
+   five take white and the other three (orange is the unclassed default)
+   keep black. The dock and drawer counts follow the same table. */
+body.stash-liquid-glass.refract-light:is(.refract-blue, .refract-pink, .refract-red, .refract-yellow, .refract-purple) :is(.refract-mvwall-count, .refract-mobile-dock .refract-dock-badge) {
+    color: #fff;
 }
 
-/* Clear queue × button - replace the × text with a pseudo so we can
-   position the glyph optically (the U+00D7 character sits below the line-box
-   midline in most fonts, which is why the original looked bottom-aligned). */
-body.stash-liquid-glass #mv-clear-queue {
-    background: transparent !important;
-    border: none !important;
-    color: var(--text-muted) !important;
-    border-radius: var(--radius-sm) !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    font-size: 0 !important;
-    line-height: 1 !important;
-    padding: 0 !important;
+/* ── The tray ────────────────────────────────────────────────────────
+   One component: a popover hung under the item on desktop (refract.js
+   places it: navbar bottom + 8, right edge on the item's), a sheet above
+   the dock on the phone (12's sheet slot, below). Material is the
+   surface family at 0.92, the More sheet's own fill, and the mock's
+   24/60 shadow, which is --shadow-2xl. Its layer is Bootstrap's popover
+   layer (--z-overlay), because it is a popover off the navbar, which is
+   itself fixed at Bootstrap's 1030. Closed, it is invisible and inert
+   (visibility, so nothing in it can take focus). */
+body.stash-liquid-glass .refract-mvwall-tray {
+    position: fixed;
+    z-index: var(--z-overlay);
+    top: 64px;
+    right: 12px;
+    width: min(320px, calc(100vw - 24px));
+    max-height: calc(100vh - 76px);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    background: rgba(var(--surface-rgb), 0.92);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-2xl);
+    -webkit-backdrop-filter: var(--glass-blur-md-sat);
+    backdrop-filter: var(--glass-blur-md-sat);
+    color: var(--text);
+    font-size: var(--fs-base);
+    overflow: hidden;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(-6px) scale(0.98);
+    transform-origin: top right;
+    /* Leaving: no overshoot (3.7); visibility waits for the fade. */
+    transition:
+        opacity var(--dur-enter) ease,
+        transform var(--dur-enter) var(--ease-glide),
+        visibility 0s linear var(--dur-enter);
+}
+body.stash-liquid-glass.refract-mvwall-open .refract-mvwall-tray {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
+    /* Arriving: the spring, one surface, no per-row stagger. */
+    transition:
+        opacity var(--dur-enter) ease,
+        transform var(--dur-enter) var(--ease-spring),
+        visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+    body.stash-liquid-glass .refract-mvwall-tray,
+    body.stash-liquid-glass.refract-mvwall-open .refract-mvwall-tray {
+        transform: none;
+        transition: opacity var(--dur-fast) ease, visibility 0s linear var(--dur-fast);
+    }
+}
+@media (prefers-reduced-transparency: reduce) {
+    body.stash-liquid-glass .refract-mvwall-tray {
+        background: rgba(var(--surface-rgb), 0.97);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+/* Lite pins every floating glass platform opaque (15_lite section 4);
+   through --surface-rgb light-plus-lite resolves near-opaque white. */
+body.stash-liquid-glass.refract-lite .refract-mvwall-tray {
+    background: rgba(var(--surface-rgb), 0.97) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+/* Header: the plugin's name and what is on the wall, read as a sum. */
+body.stash-liquid-glass .refract-mvwall-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--gap-lg);
+    padding: 14px 16px 10px;
+}
+body.stash-liquid-glass .refract-mvwall-title {
+    margin: 0;
+    font-size: var(--fs-body);
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--text);
+}
+body.stash-liquid-glass .refract-mvwall-sum {
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* Open the wall: the tray's one primary action, in 6.5's primary recipe
+   (accent tint, accent-glow rim, accent ink). The mock drew a solid
+   accent fill with white text; white on the yellow and green presets is
+   under 4.5:1, and 6.5's recipe reads in all eight (P2). */
+body.stash-liquid-glass .refract-mvwall-primary {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gap-md);
+    margin: 0 12px;
+    height: 38px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-tint);
+    border: 1px solid var(--accent-glow);
+    color: var(--accent-ink);
+    font-size: var(--fs-base);
+    font-weight: 700;
+    cursor: pointer;
+    transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+body.stash-liquid-glass .refract-mvwall-primary:hover {
+    background: rgba(var(--accent-rgb), 0.22);
+    box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.35);
+    color: var(--text);
+}
+
+/* The house eyebrow (6.13). */
+body.stash-liquid-glass .refract-mvwall-sect {
+    flex: 0 0 auto;
+    padding: 14px 16px 6px;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+/* The list is the one part that scrolls, and only when sixteen items
+   outgrow the viewport; header, actions and switch stay put. */
+body.stash-liquid-glass .refract-mvwall-list {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+    margin: 0;
+    padding: 0 0 2px;
+}
+body.stash-liquid-glass .refract-mvwall-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 6px 8px 6px 16px;
+    box-sizing: border-box;
+}
+/* Thumb and filter chip share one 52 x 30 box, so a resolving row, a
+   scene and a filter card all hold the same geometry (6.22 rule 2).
+   Radius: half the control radius, the scale of a 30px-tall frame. */
+body.stash-liquid-glass .refract-mvwall-thumb,
+body.stash-liquid-glass .refract-mvwall-fthumb {
+    flex: 0 0 52px;
+    width: 52px;
+    height: 30px;
+    box-sizing: border-box;
+    border-radius: calc(var(--radius-sm) / 2);
+    overflow: hidden;
+}
+body.stash-liquid-glass .refract-mvwall-thumb {
+    background: var(--fill-3);
+}
+body.stash-liquid-glass .refract-mvwall-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+body.stash-liquid-glass .refract-mvwall-fthumb {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed rgba(var(--accent-rgb), 0.55);
+    color: var(--accent-ink);
+    font-size: var(--fs-xs);
+    font-weight: 700;
+}
+body.stash-liquid-glass .refract-mvwall-rt {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+body.stash-liquid-glass .refract-mvwall-rtitle {
+    font-size: var(--fs-base);
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+}
+body.stash-liquid-glass .refract-mvwall-rsub {
+    font-size: var(--fs-sm);
+    line-height: 1.3;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+body.stash-liquid-glass .refract-mvwall-row.is-resolving .refract-mvwall-rtitle {
+    color: var(--text-muted);
+}
+/* Remove: a quiet round glyph, the row's only control. Unavailable (no
+   multiView door for it) is aria-disabled rather than disabled, so its
+   reason still shows on hover and a tap still says why in the status
+   line. */
+body.stash-liquid-glass .refract-mvwall-x {
+    position: relative;
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
     transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
 }
-body.stash-liquid-glass #mv-clear-queue::before {
-    content: "×";
-    font-size: 18px;
-    line-height: 1;
+body.stash-liquid-glass .refract-mvwall-x:hover {
+    background: var(--fill-4);
+    color: var(--text);
+}
+body.stash-liquid-glass .refract-mvwall-x[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+body.stash-liquid-glass .refract-mvwall-x[aria-disabled="true"]:hover {
+    background: transparent;
+    color: var(--text-muted);
+}
+
+/* The dashed door: add this list as a filter card, or on a scene page
+   add or remove this scene. Dashed because it adds a slot that is not
+   there yet, the filter chip's own line. */
+body.stash-liquid-glass .refract-mvwall-ghost {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    margin: 10px 12px 0;
+    height: 36px;
+    border-radius: var(--radius-pill);
+    border: 1px dashed rgba(var(--accent-rgb), 0.55);
+    background: transparent;
+    color: var(--accent-ink);
+    font-size: var(--fs-base);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background var(--dur-fast) ease;
+}
+body.stash-liquid-glass .refract-mvwall-ghost:hover {
+    background: var(--accent-tint);
+}
+body.stash-liquid-glass .refract-mvwall-ghost.is-queued {
+    border-style: solid;
+    border-color: var(--accent-glow);
+}
+body.stash-liquid-glass .refract-mvwall-ghost[aria-disabled="true"] {
+    border-color: var(--glass-border);
+    color: var(--text-muted);
+    cursor: not-allowed;
+}
+body.stash-liquid-glass .refract-mvwall-ghost[aria-disabled="true"]:hover {
+    background: transparent;
+}
+body.stash-liquid-glass .refract-mvwall-reason {
+    margin: 6px 16px 0;
+    font-size: var(--fs-sm);
+    line-height: 1.4;
+    color: var(--text-muted);
+}
+
+/* The switch: multiView's picking mode, named for what it does. */
+body.stash-liquid-glass .refract-mvwall-sw {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--fill-4);
+}
+body.stash-liquid-glass .refract-mvwall-swtext {
+    font-size: var(--fs-base);
+    color: var(--text);
+    line-height: 1.3;
+}
+body.stash-liquid-glass .refract-mvwall-swtext small {
     display: block;
-    margin-top: -1px;
+    margin-top: 2px;
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
 }
-body.stash-liquid-glass #mv-clear-queue:hover {
-    background: var(--fill-4) !important;
-    color: #fff !important;
+/* Track and knob: off draws the knob in muted ink on a hairline track
+   (non-text state at 3:1 wants the knob, not the track, to carry it);
+   on fills accent with a white knob, the 6.19 checked language. */
+body.stash-liquid-glass .refract-mvwall-switch {
+    position: relative;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 20px;
+    padding: 0;
+    box-sizing: border-box;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(var(--fg-rgb), 0.28);
+    background: var(--fill-4);
+    cursor: pointer;
+    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
-/* The launcher's two buttons are multiView's 30px squares; a coarse pointer
-   gets the 44px floor (10.3). The count chips between them are read-outs
-   and keep their size; the pill grows to the buttons. No `!important`:
-   multiView's own `#mv-open-btn` and `#mv-clear-queue` sizes carry none. */
+body.stash-liquid-glass .refract-mvwall-switch::after {
+    content: "";
+    position: absolute;
+    top: 1px;
+    left: 1px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(var(--fg-rgb), 0.7);
+    transition: transform var(--dur-move) var(--ease-glide), background var(--dur-fast) ease;
+}
+body.stash-liquid-glass .refract-mvwall-switch[aria-checked="true"] {
+    background: var(--accent);
+    border-color: var(--accent-bright);
+}
+body.stash-liquid-glass .refract-mvwall-switch[aria-checked="true"]::after {
+    transform: translateX(14px);
+    background: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+    body.stash-liquid-glass .refract-mvwall-switch::after {
+        transition: none;
+    }
+}
+
+body.stash-liquid-glass .refract-mvwall-note {
+    margin: 0 16px 6px;
+    font-size: var(--fs-sm);
+    line-height: 1.4;
+    color: var(--text-muted);
+}
+body.stash-liquid-glass .refract-mvwall-note:empty {
+    display: none;
+}
+/* Clear the wall: quiet, at the foot, left-aligned under the switch
+   text, never dressed as a peer of Open. */
+body.stash-liquid-glass .refract-mvwall-clear {
+    flex: 0 0 auto;
+    align-self: flex-start;
+    margin: 0 8px 10px;
+    padding: 0 8px;
+    height: 32px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--fs-sm);
+    cursor: pointer;
+}
+body.stash-liquid-glass .refract-mvwall-clear:hover {
+    color: var(--text);
+    background: var(--fill-3);
+}
+body.stash-liquid-glass .refract-mvwall-empty {
+    padding: 2px 16px 0;
+}
+body.stash-liquid-glass .refract-mvwall-empty p {
+    margin: 0;
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
+    margin-bottom: 4px;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    color: var(--text);
+}
+
+/* Touch: every control in the tray reaches the 44px floor (10.3). The
+   primary and the door grow; the round remove and the switch keep their
+   painted size and take an overlay, the card button's pattern. */
 @media (pointer: coarse) {
-    body.stash-liquid-glass #mv-open-btn,
-    body.stash-liquid-glass #mv-clear-queue {
+    body.stash-liquid-glass .refract-mvwall-primary,
+    body.stash-liquid-glass .refract-mvwall-ghost,
+    body.stash-liquid-glass .refract-mvwall-clear {
+        height: 44px;
+    }
+    body.stash-liquid-glass .refract-mvwall-row {
+        min-height: 48px;
+    }
+    body.stash-liquid-glass .refract-mvwall-x::after,
+    body.stash-liquid-glass .refract-mvwall-switch::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
         width: 44px;
         height: 44px;
+        transform: translate(-50%, -50%);
+    }
+}
+
+/* ── The phone ───────────────────────────────────────────────────────
+   Width-driven like the rest of the phone chrome (12_mobile, 900 and
+   down, where the navbar is gone and the dock is the door). The tray
+   becomes a sheet in the slot the More sheet and the Sort and view sheet
+   use: 12px gutters, 10px above the dock's footprint, rising from it.
+   z 100 is the More sheet's: above the scrim (99), below the dock (110),
+   so the multiview slot stays tappable and closes what it opened. */
+@media (max-width: 900px) {
+    body.stash-liquid-glass .refract-mvwall-tray {
+        z-index: 100;
+        top: auto;
+        left: 12px;
+        right: 12px;
+        bottom: calc(var(--refract-dock-footprint) + 10px);
+        width: auto;
+        max-height: calc(100vh - var(--refract-dock-footprint) - 22px - env(safe-area-inset-top, 0px));
+        transform: translateY(12px) scale(0.96);
+        transform-origin: bottom center;
+    }
+    body.stash-liquid-glass.refract-mvwall-open .refract-burger-scrim {
+        opacity: 1;
+        pointer-events: auto;
+        -webkit-backdrop-filter: var(--glass-blur-xs);
+        backdrop-filter: var(--glass-blur-xs);
+    }
+    body.stash-liquid-glass.refract-lite.refract-mvwall-open .refract-burger-scrim {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+    /* The count on the multiview slot, and on More when the item lives
+       behind it: the same house counter, pinned to the glyph's top-right
+       corner, scaled to the dock icon so it follows the contraction. */
+    body.stash-liquid-glass .refract-mobile-dock .refract-dock-badge {
+        position: absolute;
+        top: calc(50% - var(--dock-icon) / 2 - 7px);
+        left: calc(50% + var(--dock-icon) / 2 - 9px);
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        box-sizing: border-box;
+        border-radius: var(--radius-pill);
+        background: var(--accent);
+        /* Black numerals: see .refract-mvwall-count above. */
+        color: #000;
+        font-size: var(--fs-xs);
+        font-weight: 700;
+        line-height: 16px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+    }
+    body.stash-liquid-glass .refract-mobile-dock .refract-dock-wall.is-open,
+    body.stash-liquid-glass.refract-mvwall-open .refract-mobile-dock .refract-dock-wall {
+        color: var(--accent-ink) !important;
     }
 }
 
