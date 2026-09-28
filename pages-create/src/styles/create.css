@@ -136,6 +136,15 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
     cursor: pointer;
     border-radius: var(--radius-sm);
 }
+/* An anchor wearing the link recipe out-ranks the theme's page-wide link
+   ink (body.stash-liquid-glass a:not(.btn) and three more :not()s, 0,5,2),
+   which would paint it as body text; the class is repeated to clear it. */
+body.stash-liquid-glass .refract-oc-host a.roc-link.roc-link.roc-link.roc-link {
+    color: var(--accent-ink);
+}
+body.stash-liquid-glass .refract-oc-host a.roc-link.roc-link.roc-link.roc-link:hover {
+    color: var(--roc-ink);
+}
 .refract-oc-host .roc-link:hover {
     color: var(--roc-ink);
     text-decoration: underline;
