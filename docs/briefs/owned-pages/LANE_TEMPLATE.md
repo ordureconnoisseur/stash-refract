@@ -57,9 +57,10 @@ compose from those two doors and write down which you used.
    DOM of Stash's page.
 5. Behind a setting `refract.own<Page>` (server UI config through
    `configureUISetting`, mirrored to localStorage the way refract.js reads
-   every preference; copy `OWN_PERFORMER_PAGE_KEY`), default OFF, with a
-   switch "Owned <page> (preview)" in the Refract settings section beside the
-   owned performer page switch, and in `REFRACT_SYNC_KEYS`. Off, older than
+   every preference; copy `OWN_PERFORMER_PAGE_KEY`), default ON (unset means
+   on, "0" means off; the author's ruling at polish-final), with a row in
+   the "Pages and lists Refract draws" settings section, and in
+   `REFRACT_SYNC_KEYS`. Off, older than
    0.28, claimed patch point, or the registry never filling means the theme's
    page.
 6. The theme must step out of the way while your page is mounted: your
