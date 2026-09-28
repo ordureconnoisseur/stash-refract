@@ -1,0 +1,482 @@
+import React, { useEffect, useRef, useState } from "react";
+import { stashComponent } from "../plugin-api";
+import { CIRCUMCISED, GENDERS } from "./model";
+import type { Draft, FieldKey, Problems, Source, StashIdValue, TagValue } from "./model";
+import { CrossGlyph, PlusGlyph } from "./parts";
+
+/*
+   Every field Stash's create form offers, in the edit page's grouping
+   (Identity, Appearance, Marks and notes, Career, Links and identifiers,
+   Tags, Options, Custom fields), so nothing Stash's page can do is out of
+   reach here (P6). Where Stash publishes the control it uses on that form,
+   this form renders Stash's own: CountrySelect, DateInput, TagSelect and
+   CustomFieldsInput, so a country, a date, a tag or a custom field behaves
+   exactly as it does in Stash's form. The plain text and number fields are
+   inputs of ours, because Stash's are formik rows bound to a form this
+   page does not use.
+*/
+
+type Update = <K extends FieldKey>(k: K, v: Draft[K]) => void;
+
+export const FIELD_ORDER: FieldKey[] = [
+    "name", "disambiguation", "alias_list", "gender", "birthdate", "death_date", "country",
+    "ethnicity", "hair_color", "eye_color", "height_cm", "weight", "penis_length", "circumcised",
+    "measurements", "fake_tits", "tattoos", "piercings", "career_start", "career_end",
+    "urls", "details", "tags", "stash_ids", "ignore_auto_tag", "custom_fields",
+];
+
+export function fieldId(k: string): string {
+    return "roc-f-" + k;
+}
+
+const Row: React.FC<{
+    k: FieldKey;
+    label: string;
+    span?: "full" | "half" | "third";
+    problem?: string;
+    children: React.ReactNode;
+    labelFor?: boolean;
+}> = ({ k, label, span = "half", problem, children, labelFor = true }) => (
+    <div className={"roc-row is-" + span + (problem ? " has-problem" : "")} id={fieldId(k)} data-field={k}>
+        {labelFor ? (
+            <label className="roc-row-label" htmlFor={fieldId(k) + "-in"}>
+                {label}
+            </label>
+        ) : (
+            <span className="roc-row-label" id={fieldId(k) + "-label"}>
+                {label}
+            </span>
+        )}
+        {children}
+        {problem ? (
+            <p className="roc-field-err" id={fieldId(k) + "-err"} role="alert">
+                {problem}
+            </p>
+        ) : null}
+    </div>
+);
+
+const Text: React.FC<{
+    k: FieldKey;
+    value: string;
+    update: Update;
+    problem?: string;
+    type?: string;
+    multiline?: boolean;
+    placeholder?: string;
+    inputMode?: "numeric" | "decimal";
+}> = ({ k, value, update, problem, type = "text", multiline, placeholder, inputMode }) => {
+    const common = {
+        id: fieldId(k) + "-in",
+        className: "form-control",
+        value,
+        placeholder,
+        "aria-invalid": problem ? true : undefined,
+        "aria-describedby": problem ? fieldId(k) + "-err" : undefined,
+    };
+    if (multiline) {
+        return (
+            <textarea
+                {...common}
+                rows={3}
+                onChange={(e) => update(k, e.currentTarget.value as Draft[typeof k])}
+            />
+        );
+    }
+    return (
+        <input
+            {...common}
+            type={type}
+            inputMode={inputMode}
+            onChange={(e) => update(k, e.currentTarget.value as Draft[typeof k])}
+        />
+    );
+};
+
+const Choice: React.FC<{
+    k: FieldKey;
+    value: string;
+    update: Update;
+    table: Array<[string, string]>;
+}> = ({ k, value, update, table }) => (
+    <select
+        id={fieldId(k) + "-in"}
+        className="form-control"
+        value={value}
+        onChange={(e) => update(k, e.currentTarget.value as Draft[typeof k])}
+    >
+        <option value="">Not set</option>
+        {table.map(([v, l]) => (
+            <option key={v} value={v}>
+                {l}
+            </option>
+        ))}
+    </select>
+);
+
+const DateField: React.FC<{ k: FieldKey; value: string; update: Update; problem?: string }> = ({
+    k,
+    value,
+    update,
+    problem,
+}) => {
+    const DateInput = stashComponent<{
+        value: string;
+        onValueChange: (v: string) => void;
+        error?: string;
+        placeholder?: string;
+    }>("DateInput");
+    if (!DateInput) return <Text k={k} value={value} update={update} problem={problem} placeholder="YYYY-MM-DD" />;
+    /* Stash's DateInput renders its own input and picker; the id our label
+       points at is carried by the wrapper, and the focus helper reaches the
+       input inside it. */
+    return (
+        <div className="roc-stash-control" id={fieldId(k) + "-in"}>
+            <DateInput value={value} onValueChange={(v) => update(k, v as Draft[typeof k])} />
+        </div>
+    );
+};
+
+const StringList: React.FC<{
+    k: "alias_list" | "urls";
+    values: string[];
+    update: Update;
+    addLabel: string;
+    itemLabel: string;
+    type?: string;
+}> = ({ k, values, update, addLabel, itemLabel, type = "text" }) => {
+    const list = values.length ? values : [""];
+    const set = (i: number, v: string) => {
+        const next = list.slice();
+        next[i] = v;
+        update(k, next);
+    };
+    const remove = (i: number) => {
+        const next = list.slice();
+        next.splice(i, 1);
+        update(k, next);
+    };
+    return (
+        <div className="roc-list" role="group" aria-labelledby={fieldId(k) + "-label"}>
+            {list.map((v, i) => (
+                <div className="roc-list-row" key={i}>
+                    <input
+                        id={i === 0 ? fieldId(k) + "-in" : undefined}
+                        className="form-control"
+                        type={type}
+                        value={v}
+                        aria-label={itemLabel + " " + (i + 1)}
+                        onChange={(e) => set(i, e.currentTarget.value)}
+                    />
+                    {list.length > 1 || v ? (
+                        <button type="button" className="roc-icon-btn" aria-label={"Remove " + itemLabel.toLowerCase() + " " + (i + 1)} onClick={() => remove(i)}>
+                            <CrossGlyph />
+                        </button>
+                    ) : null}
+                </div>
+            ))}
+            <button type="button" className="roc-btn is-small" onClick={() => update(k, list.concat([""]))}>
+                <PlusGlyph /> {addLabel}
+            </button>
+        </div>
+    );
+};
+
+const StashIds: React.FC<{ values: StashIdValue[]; update: Update; boxes: Source[] }> = ({ values, update, boxes }) => {
+    const endpoints = boxes.map((b) => (b.kind === "box" ? b.endpoint : "")).filter(Boolean);
+    const nameOf = (ep: string) => {
+        const b = boxes.find((x) => x.kind === "box" && x.endpoint === ep);
+        return b ? b.name : ep;
+    };
+    const set = (i: number, patch: Partial<StashIdValue>) => {
+        const next = values.slice();
+        next[i] = { ...next[i], ...patch };
+        update("stash_ids", next);
+    };
+    return (
+        <div className="roc-list" role="group" aria-labelledby={fieldId("stash_ids") + "-label"}>
+            {values.map((v, i) => (
+                <div className="roc-list-row is-id" key={i}>
+                    <select
+                        id={i === 0 ? fieldId("stash_ids") + "-in" : undefined}
+                        className="form-control"
+                        aria-label={"Stash-box for stash ID " + (i + 1)}
+                        value={v.endpoint}
+                        onChange={(e) => set(i, { endpoint: e.currentTarget.value })}
+                    >
+                        {endpoints.indexOf(v.endpoint) < 0 && v.endpoint ? <option value={v.endpoint}>{v.endpoint}</option> : null}
+                        {!v.endpoint ? <option value="">Choose a stash-box</option> : null}
+                        {endpoints.map((ep) => (
+                            <option key={ep} value={ep}>
+                                {nameOf(ep)}
+                            </option>
+                        ))}
+                    </select>
+                    <input
+                        className="form-control"
+                        aria-label={"Stash ID " + (i + 1)}
+                        value={v.stash_id}
+                        onChange={(e) => set(i, { stash_id: e.currentTarget.value })}
+                    />
+                    <button
+                        type="button"
+                        className="roc-icon-btn"
+                        aria-label={"Remove stash ID " + (i + 1)}
+                        onClick={() => {
+                            const next = values.slice();
+                            next.splice(i, 1);
+                            update("stash_ids", next);
+                        }}
+                    >
+                        <CrossGlyph />
+                    </button>
+                </div>
+            ))}
+            <button
+                type="button"
+                className="roc-btn is-small"
+                id={values.length ? undefined : fieldId("stash_ids") + "-in"}
+                disabled={!endpoints.length}
+                onClick={() => update("stash_ids", values.concat([{ endpoint: endpoints[0] || "", stash_id: "" }]))}
+            >
+                <PlusGlyph /> Add a stash ID
+            </button>
+            {!endpoints.length ? <p className="roc-quiet">Stash IDs belong to a stash-box, and none is set up.</p> : null}
+        </div>
+    );
+};
+
+export const UnmatchedTags: React.FC<{
+    names: string[];
+    source: string;
+    create: (name: string) => Promise<void>;
+}> = ({ names, source, create }) => {
+    const [busy, setBusy] = useState<string | null>(null);
+    const [err, setErr] = useState<string | null>(null);
+    if (!names.length) return null;
+    return (
+        <div className="roc-unmatched">
+            <p className="roc-quiet">
+                {names.length === 1 ? "1 tag" : names.length + " tags"} from {source} {names.length === 1 ? "is" : "are"} not in your library.
+                Add any you want as a new tag; the rest are left out.
+            </p>
+            <div className="roc-chips">
+                {names.map((n) => (
+                    <button
+                        key={n}
+                        type="button"
+                        className="roc-chip is-add"
+                        disabled={busy === n}
+                        onClick={async () => {
+                            setBusy(n);
+                            setErr(null);
+                            try {
+                                await create(n);
+                            } catch (e) {
+                                setErr((e as Error).message || String(e));
+                            }
+                            setBusy(null);
+                        }}
+                    >
+                        <PlusGlyph /> {busy === n ? "Adding " + n : n}
+                    </button>
+                ))}
+            </div>
+            {err ? (
+                <p className="roc-field-err" role="alert">
+                    {err}
+                </p>
+            ) : null}
+        </div>
+    );
+};
+
+const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+    <fieldset className="roc-sec">
+        <legend className="roc-eyebrow">{title}</legend>
+        <div className="roc-sec-grid">{children}</div>
+    </fieldset>
+);
+
+export const DetailsForm: React.FC<{
+    draft: Draft;
+    update: Update;
+    problems: Problems;
+    boxes: Source[];
+    unmatched: string[];
+    unmatchedSource: string;
+    createTag: (name: string) => Promise<void>;
+    focusField: string | null;
+    focused: () => void;
+    customError: string | undefined;
+    setCustomError: (e?: string) => void;
+}> = ({ draft, update, problems, boxes, unmatched, unmatchedSource, createTag, focusField, focused, customError, setCustomError }) => {
+    const root = useRef<HTMLDivElement>(null);
+
+    /* Opened from a read-out cell: arrive at that field with focus in it. */
+    useEffect(() => {
+        if (!focusField || !root.current) return;
+        const row = root.current.querySelector("#" + fieldId(focusField)) as HTMLElement | null;
+        if (row) {
+            const target = row.querySelector(
+                "input:not([type=hidden]):not([tabindex='-1']), select, textarea, button"
+            ) as HTMLElement | null;
+            try {
+                row.scrollIntoView({ block: "center" });
+            } catch {
+                /* ignore */
+            }
+            if (target) target.focus();
+        }
+        focused();
+    }, [focusField, focused]);
+
+    const CountrySelect = stashComponent<{
+        value?: string;
+        onChange?: (v: string) => void;
+        showFlag?: boolean;
+        menuPortalTarget?: HTMLElement | null;
+    }>("CountrySelect");
+    const TagSelect = stashComponent<{
+        isMulti?: boolean;
+        creatable?: boolean;
+        values?: TagValue[];
+        onSelect?: (items: TagValue[]) => void;
+        menuPortalTarget?: HTMLElement | null;
+    }>("TagSelect");
+    const CustomFieldsInput = stashComponent<{
+        values: Record<string, unknown>;
+        onChange: (v: Record<string, unknown>) => void;
+        error?: string;
+        setError: (e?: string) => void;
+    }>("CustomFieldsInput");
+
+    const t = (k: FieldKey, label: string, span: "full" | "half" | "third" = "half", extra: Partial<React.ComponentProps<typeof Text>> = {}) => (
+        <Row k={k} label={label} span={span} problem={problems[k]}>
+            <Text k={k} value={String(draft[k] || "")} update={update} problem={problems[k]} {...extra} />
+        </Row>
+    );
+
+    return (
+        <div className="roc-form" ref={root}>
+            <Section title="Identity">
+                {t("name", "Name", "full")}
+                {t("disambiguation", "Disambiguation", "half")}
+                <Row k="gender" label="Gender">
+                    <Choice k="gender" value={draft.gender} update={update} table={GENDERS} />
+                </Row>
+                <Row k="alias_list" label="Aliases" span="full" labelFor={false}>
+                    <StringList k="alias_list" values={draft.alias_list} update={update} addLabel="Add an alias" itemLabel="Alias" />
+                </Row>
+            </Section>
+
+            <Section title="Appearance">
+                <Row k="birthdate" label="Birthdate" span="third" problem={problems.birthdate}>
+                    <DateField k="birthdate" value={draft.birthdate} update={update} problem={problems.birthdate} />
+                </Row>
+                <Row k="death_date" label="Death date" span="third" problem={problems.death_date}>
+                    <DateField k="death_date" value={draft.death_date} update={update} problem={problems.death_date} />
+                </Row>
+                <Row k="country" label="Country" span="third" labelFor={!CountrySelect}>
+                    {CountrySelect ? (
+                        <div className="roc-stash-control" aria-labelledby={fieldId("country") + "-label"}>
+                            <CountrySelect
+                                value={draft.country}
+                                onChange={(v) => update("country", v || "")}
+                                showFlag
+                                menuPortalTarget={document.body}
+                            />
+                        </div>
+                    ) : (
+                        <Text k="country" value={draft.country} update={update} />
+                    )}
+                </Row>
+                {t("ethnicity", "Ethnicity", "third")}
+                {t("hair_color", "Hair colour", "third")}
+                {t("eye_color", "Eye colour", "third")}
+                {t("height_cm", "Height (cm)", "third", { inputMode: "numeric" })}
+                {t("weight", "Weight (kg)", "third", { inputMode: "numeric" })}
+                {t("penis_length", "Penis length (cm)", "third", { inputMode: "decimal" })}
+                <Row k="circumcised" label="Circumcised" span="third">
+                    <Choice k="circumcised" value={draft.circumcised} update={update} table={CIRCUMCISED} />
+                </Row>
+                {t("measurements", "Measurements", "third")}
+                {t("fake_tits", "Fake tits", "third")}
+            </Section>
+
+            <Section title="Marks and notes">
+                {t("tattoos", "Tattoos", "half", { multiline: true })}
+                {t("piercings", "Piercings", "half", { multiline: true })}
+                {t("details", "Details", "full", { multiline: true })}
+            </Section>
+
+            <Section title="Career">
+                <Row k="career_start" label="Career start" problem={problems.career_start}>
+                    <DateField k="career_start" value={draft.career_start} update={update} problem={problems.career_start} />
+                </Row>
+                <Row k="career_end" label="Career end" problem={problems.career_end}>
+                    <DateField k="career_end" value={draft.career_end} update={update} problem={problems.career_end} />
+                </Row>
+            </Section>
+
+            <Section title="Links and identifiers">
+                <Row k="urls" label="Links" span="full" problem={problems.urls} labelFor={false}>
+                    <StringList k="urls" values={draft.urls} update={update} addLabel="Add a link" itemLabel="Link" type="url" />
+                </Row>
+                <Row k="stash_ids" label="Stash IDs" span="full" labelFor={false}>
+                    <StashIds values={draft.stash_ids} update={update} boxes={boxes} />
+                </Row>
+            </Section>
+
+            <Section title="Tags">
+                <Row k="tags" label="Tags" span="full" labelFor={false}>
+                    {TagSelect ? (
+                        <div className="roc-stash-control" aria-labelledby={fieldId("tags") + "-label"}>
+                            <TagSelect
+                                isMulti
+                                creatable
+                                values={draft.tags}
+                                onSelect={(items) => update("tags", items.map((x) => ({ id: String(x.id), name: x.name })))}
+                                menuPortalTarget={document.body}
+                            />
+                        </div>
+                    ) : (
+                        <p className="roc-quiet">Stash's tag picker is not available here; add tags on the performer's page after adding.</p>
+                    )}
+                    <UnmatchedTags names={unmatched} source={unmatchedSource} create={createTag} />
+                </Row>
+            </Section>
+
+            <Section title="Options">
+                <div className="roc-row is-full" id={fieldId("ignore_auto_tag")} data-field="ignore_auto_tag">
+                    <label className="roc-check">
+                        <input
+                            type="checkbox"
+                            id={fieldId("ignore_auto_tag") + "-in"}
+                            checked={draft.ignore_auto_tag}
+                            onChange={(e) => update("ignore_auto_tag", e.currentTarget.checked)}
+                        />
+                        <span>Ignore auto tag</span>
+                    </label>
+                </div>
+            </Section>
+
+            <Section title="Custom fields">
+                <div className="roc-row is-full" id={fieldId("custom_fields")} data-field="custom_fields">
+                    {CustomFieldsInput ? (
+                        <div className="roc-stash-control roc-custom">
+                            <CustomFieldsInput
+                                values={draft.custom_fields}
+                                onChange={(v) => update("custom_fields", v)}
+                                error={customError}
+                                setError={setCustomError}
+                            />
+                        </div>
+                    ) : (
+                        <p className="roc-quiet">Stash's custom field editor is not available here; add them on the performer's page after adding.</p>
+                    )}
+                </div>
+            </Section>
+        </div>
+    );
+};

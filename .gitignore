@@ -62,3 +62,7 @@ grid-scenes/node_modules/
 # committed, for the same reason pages/dist is.
 pages-studio/node_modules/
 proxy.pid
+
+# Owned performer create page bundle: dependencies only. pages-create/dist IS
+# committed, for the same reason pages/dist is.
+pages-create/node_modules/

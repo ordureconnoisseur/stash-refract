@@ -1,0 +1,1882 @@
+var RefractCreate = function(exports) {
+  "use strict";
+  const host$1 = window;
+  const React = host$1.PluginApi && host$1.PluginApi.React;
+  if (!React) {
+    throw new Error("refract-create: PluginApi.React is not available");
+  }
+  const R = React;
+  R.createElement;
+  R.cloneElement;
+  R.Fragment;
+  R.Component;
+  R.memo;
+  R.forwardRef;
+  R.createContext;
+  const useState = R.useState;
+  const useEffect = R.useEffect;
+  R.useLayoutEffect;
+  const useMemo = R.useMemo;
+  const useCallback = R.useCallback;
+  const useRef = R.useRef;
+  R.useContext;
+  R.useReducer;
+  R.isValidElement;
+  R.Children;
+  const host = window;
+  const ReactDOM = host.PluginApi && host.PluginApi.ReactDOM;
+  if (!ReactDOM) {
+    throw new Error("refract-create: PluginApi.ReactDOM is not available");
+  }
+  const D = ReactDOM;
+  D.createPortal;
+  D.flushSync;
+  function pluginApi() {
+    return window.PluginApi;
+  }
+  function stashComponent(name) {
+    const api = pluginApi();
+    const reg = api && api.components;
+    if (!reg) return void 0;
+    return reg[name];
+  }
+  function stashService() {
+    const api = pluginApi();
+    return api && api.utils && api.utils.StashService || {};
+  }
+  function apolloClient() {
+    const get = stashService().getClient;
+    if (typeof get !== "function") return void 0;
+    try {
+      return get();
+    } catch {
+      return void 0;
+    }
+  }
+  function gqlDoc(src) {
+    const api = pluginApi();
+    const gql = api && api.libraries && api.libraries.Apollo && api.libraries.Apollo.gql;
+    return typeof gql === "function" ? gql(src) : void 0;
+  }
+  function stashDocument(name) {
+    const api = pluginApi();
+    return api && api.GQL ? api.GQL[name] : void 0;
+  }
+  const announced = {};
+  function announceOnce(what) {
+    if (announced[what]) return;
+    announced[what] = true;
+    try {
+      console.info("[refract-create] " + what);
+    } catch {
+    }
+  }
+  function warnOnce(what, err) {
+    if (announced["warn:" + what]) return;
+    announced["warn:" + what] = true;
+    try {
+      console.warn("[refract-create] " + what, err);
+    } catch {
+    }
+  }
+  class RefractErrorBoundary extends R.Component {
+    constructor(props) {
+      super(props);
+      this.state = { tripped: false };
+    }
+    static getDerivedStateFromError() {
+      return { tripped: true };
+    }
+    componentDidCatch(error) {
+      warnOnce("owned create page threw, handing back to Stash's page", error);
+      if (this.props.onTrip) {
+        try {
+          this.props.onTrip();
+        } catch {
+        }
+      }
+    }
+    render() {
+      if (this.state.tripped) return this.props.fallback;
+      return this.props.children;
+    }
+  }
+  const OWN_CREATE_PAGE_KEY = "refract.ownCreatePage";
+  function ownCreatePageEnabled() {
+    try {
+      return window.localStorage.getItem(OWN_CREATE_PAGE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  }
+  function client() {
+    const c = apolloClient();
+    if (!c) throw new Error("Stash's data client is not available on this page.");
+    return c;
+  }
+  function errorText(e) {
+    if (!e) return "unknown error";
+    const m = e.message;
+    return String(m || e).replace(/^GraphQL error: /, "");
+  }
+  class ReadError extends Error {
+  }
+  async function run(query, variables, policy = "network-only") {
+    if (!query) throw new ReadError("This Stash does not publish the query this page needs.");
+    try {
+      const r = await client().query({ query, variables, fetchPolicy: policy });
+      return r.data || {};
+    } catch (e) {
+      throw new ReadError(errorText(e));
+    }
+  }
+  const CONFIG_Q = "query RefractCreateBoxes { configuration { general { stashBoxes { name endpoint } } } }";
+  async function loadSources() {
+    const [cfg, list] = await Promise.all([
+      run(
+        gqlDoc(CONFIG_Q),
+        {},
+        "cache-first"
+      ),
+      run(stashDocument("ListPerformerScrapersDocument"), {}, "cache-first")
+    ]);
+    const boxesRaw = cfg.configuration && cfg.configuration.general && cfg.configuration.general.stashBoxes || [];
+    const boxes = boxesRaw.map((b, index) => ({
+      kind: "box",
+      endpoint: b.endpoint,
+      /* Stash's stashboxDisplayName: the name, or "Stash-Box #n" when the
+         author left it blank. */
+      name: b.name || "Stash-Box #" + (index + 1),
+      index
+    }));
+    const rows = list.listScrapers || [];
+    const scrapers = rows.filter((s) => !!(s.performer && (s.performer.supported_scrapes || []).indexOf("NAME") >= 0)).map((s) => ({ kind: "scraper", id: s.id, name: s.name }));
+    const urlPatterns = [];
+    for (const s of rows) for (const u of s.performer && s.performer.urls || []) urlPatterns.push(u);
+    return { boxes, scrapers, urlPatterns };
+  }
+  async function reloadScrapers() {
+    const c = client();
+    const m = stashDocument("ReloadScrapersDocument");
+    if (!m || !c.mutate) throw new ReadError("This Stash cannot reload scrapers from here.");
+    await c.mutate({ mutation: m });
+  }
+  async function search(source, query) {
+    const doc = stashDocument("ScrapeSinglePerformerDocument");
+    const src = source.kind === "box" ? { stash_box_endpoint: source.endpoint } : source.kind === "scraper" ? { scraper_id: source.id } : null;
+    if (!src) return [];
+    const d = await run(doc, {
+      source: src,
+      input: { query }
+    });
+    return (d.scrapeSinglePerformer || []).filter(Boolean);
+  }
+  function looksLikeLink(text) {
+    return /^https?:\/\/\S+$/i.test(text.trim());
+  }
+  async function scrapeLink(url) {
+    const d = await run(stashDocument("ScrapePerformerUrlDocument"), {
+      url: url.trim()
+    });
+    return d.scrapePerformerURL ? [d.scrapePerformerURL] : [];
+  }
+  async function readRecord(source, picked) {
+    if (source.kind !== "scraper") return picked;
+    const input = {};
+    for (const [k, v] of Object.entries(picked)) {
+      if (k === "__typename" || k === "images" || k === "tags" || k === "stored_id") continue;
+      if (k === "image") continue;
+      input[k] = v;
+    }
+    const d = await run(stashDocument("ScrapeSinglePerformerDocument"), {
+      source: { scraper_id: source.id },
+      input: { performer_input: input }
+    });
+    const list = d.scrapeSinglePerformer || [];
+    if (!list.length) throw new ReadError(source.name + " returned nothing for this result.");
+    return list[0];
+  }
+  const DUPES_Q = 'query RefractCreateDupes($f: PerformerFilterType) { findPerformers(performer_filter: $f, filter: { per_page: 6, sort: "scenes_count", direction: DESC }) { count performers { id name disambiguation gender scene_count alias_list image_path } } }';
+  async function findDupes(name) {
+    const v = name.trim();
+    if (!v) return { count: 0, list: [] };
+    const d = await run(gqlDoc(DUPES_Q), {
+      f: {
+        name: { value: v, modifier: "EQUALS" },
+        OR: { aliases: { value: v, modifier: "EQUALS" } }
+      }
+    });
+    const r = d.findPerformers;
+    return r ? { count: r.count, list: r.performers || [] } : { count: 0, list: [] };
+  }
+  function fileToDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onloadend = () => resolve(String(r.result || ""));
+      r.onerror = () => reject(new Error("The file could not be read."));
+      r.readAsDataURL(file);
+    });
+  }
+  function emptyDraft(name = "") {
+    return {
+      name,
+      disambiguation: "",
+      alias_list: [],
+      gender: "",
+      birthdate: "",
+      death_date: "",
+      country: "",
+      ethnicity: "",
+      hair_color: "",
+      eye_color: "",
+      height_cm: "",
+      weight: "",
+      penis_length: "",
+      circumcised: "",
+      measurements: "",
+      fake_tits: "",
+      tattoos: "",
+      piercings: "",
+      career_start: "",
+      career_end: "",
+      urls: [],
+      details: "",
+      tags: [],
+      ignore_auto_tag: false,
+      stash_ids: [],
+      custom_fields: {}
+    };
+  }
+  function sourceKey(s) {
+    if (!s) return "";
+    if (s.kind === "box") return "box:" + s.endpoint;
+    if (s.kind === "scraper") return "scraper:" + s.id;
+    return "link";
+  }
+  const GENDERS = [
+    ["FEMALE", "Female"],
+    ["MALE", "Male"],
+    ["TRANSGENDER_FEMALE", "Transgender female"],
+    ["TRANSGENDER_MALE", "Transgender male"],
+    ["INTERSEX", "Intersex"],
+    ["NON_BINARY", "Non-binary"]
+  ];
+  const CIRCUMCISED = [
+    ["CUT", "Cut"],
+    ["UNCUT", "Uncut"]
+  ];
+  function toEnum(value, table) {
+    if (!value) return "";
+    const norm = value.trim().toUpperCase().replace(/[\s-]+/g, "_");
+    for (const [v, label] of table) {
+      if (norm === v) return v;
+      if (label.toUpperCase().replace(/[\s-]+/g, "_") === norm) return v;
+    }
+    return "";
+  }
+  function enumLabel(value, table) {
+    for (const [v, label] of table) if (v === value) return label;
+    return value;
+  }
+  function str(v) {
+    return v ? String(v) : "";
+  }
+  function intString(v) {
+    if (!v) return "";
+    const n = parseInt(v, 10);
+    return Number.isFinite(n) && n > 0 ? String(n) : "";
+  }
+  function floatString(v) {
+    if (!v) return "";
+    const n = parseFloat(v);
+    return Number.isFinite(n) && n > 0 ? String(n) : "";
+  }
+  function draftFromScraped(rec, source) {
+    const d = emptyDraft(str(rec.name));
+    d.disambiguation = str(rec.disambiguation);
+    d.alias_list = str(rec.aliases).split(",").map((a) => a.trim()).filter(Boolean);
+    d.gender = toEnum(rec.gender, GENDERS);
+    d.birthdate = str(rec.birthdate);
+    d.death_date = str(rec.death_date);
+    d.country = str(rec.country);
+    d.ethnicity = str(rec.ethnicity);
+    d.hair_color = str(rec.hair_color);
+    d.eye_color = str(rec.eye_color);
+    d.height_cm = intString(rec.height);
+    d.weight = intString(rec.weight);
+    d.penis_length = floatString(rec.penis_length);
+    d.circumcised = toEnum(rec.circumcised, CIRCUMCISED);
+    d.measurements = str(rec.measurements);
+    d.fake_tits = str(rec.fake_tits);
+    d.tattoos = str(rec.tattoos);
+    d.piercings = str(rec.piercings);
+    d.career_start = str(rec.career_start);
+    d.career_end = str(rec.career_end);
+    d.urls = (rec.urls || []).filter(Boolean);
+    d.details = str(rec.details);
+    const unmatched = [];
+    for (const t of rec.tags || []) {
+      if (t.stored_id) d.tags.push({ id: String(t.stored_id), name: t.name });
+      else if (t.name) unmatched.push(t.name);
+    }
+    if (source && source.kind === "box" && rec.remote_site_id) {
+      d.stash_ids = [
+        {
+          endpoint: source.endpoint,
+          stash_id: rec.remote_site_id,
+          updated_at: (/* @__PURE__ */ new Date()).toISOString()
+        }
+      ];
+    }
+    return { draft: d, unmatchedTags: unmatched };
+  }
+  const DATE_RE = /^\d{4}(-\d{2}(-\d{2})?)?$/;
+  function validate(d) {
+    const p = {};
+    if (!d.name.trim()) p.name = "A performer needs a name.";
+    for (const k of ["birthdate", "death_date", "career_start", "career_end"]) {
+      const v = d[k].trim();
+      if (v && !DATE_RE.test(v)) {
+        p[k] = "Use a year, a year and month, or a full date: 1996, 1996-03 or 1996-03-14.";
+      }
+    }
+    for (const k of ["height_cm", "weight"]) {
+      const v = d[k].trim();
+      if (v && !/^\d+$/.test(v)) p[k] = "A whole number.";
+    }
+    const pl = d.penis_length.trim();
+    if (pl && !(parseFloat(pl) > 0)) p.penis_length = "A number above zero.";
+    const seen = {};
+    for (const u of d.urls) {
+      const k = u.trim();
+      if (!k) continue;
+      if (seen[k]) p.urls = "The same link is listed twice.";
+      seen[k] = true;
+    }
+    return p;
+  }
+  function toCreateInput(d, image) {
+    const input = { name: d.name.trim() };
+    const put = (k) => {
+      const v = String(d[k] || "").trim();
+      if (v) input[k] = v;
+    };
+    put("disambiguation");
+    put("birthdate");
+    put("death_date");
+    put("country");
+    put("ethnicity");
+    put("hair_color");
+    put("eye_color");
+    put("measurements");
+    put("fake_tits");
+    put("tattoos");
+    put("piercings");
+    put("career_start");
+    put("career_end");
+    put("details");
+    if (d.gender) input.gender = d.gender;
+    if (d.circumcised) input.circumcised = d.circumcised;
+    if (d.height_cm.trim()) input.height_cm = parseInt(d.height_cm, 10);
+    if (d.weight.trim()) input.weight = parseInt(d.weight, 10);
+    if (d.penis_length.trim()) input.penis_length = parseFloat(d.penis_length);
+    const aliases = d.alias_list.map((a) => a.trim()).filter(Boolean);
+    if (aliases.length) input.alias_list = aliases;
+    const urls = d.urls.map((u) => u.trim()).filter(Boolean);
+    if (urls.length) input.urls = urls;
+    if (d.tags.length) input.tag_ids = d.tags.map((t) => t.id);
+    const ids = d.stash_ids.filter((x) => x.endpoint && x.stash_id.trim());
+    if (ids.length) {
+      input.stash_ids = ids.map((x) => {
+        const o = { endpoint: x.endpoint, stash_id: x.stash_id.trim() };
+        if (x.updated_at) o.updated_at = x.updated_at;
+        return o;
+      });
+    }
+    if (d.ignore_auto_tag) input.ignore_auto_tag = true;
+    if (Object.keys(d.custom_fields).length) input.custom_fields = d.custom_fields;
+    if (image) input.image = image;
+    return input;
+  }
+  const BLANK_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  function cardPerformer(d, image, id) {
+    return {
+      id,
+      name: d.name.trim() || "New performer",
+      disambiguation: d.disambiguation.trim() || null,
+      gender: d.gender || null,
+      birthdate: d.birthdate.trim() || null,
+      death_date: d.death_date.trim() || null,
+      country: d.country.trim() || null,
+      /* No image chosen: a transparent pixel, so the card shows its own
+         empty ground instead of a broken-image glyph and the alt text.
+         Stash's default picture needs a stored performer to be served
+         (/performer/<id>/image?default=true 404s for any other id), so
+         the stage says in words that Stash will supply one. */
+      image_path: image || BLANK_IMAGE,
+      favorite: false,
+      rating100: null,
+      o_counter: 0,
+      scene_count: 0,
+      image_count: 0,
+      gallery_count: 0,
+      group_count: 0,
+      performer_count: 0,
+      tags: d.tags.map((t) => ({ id: t.id, name: t.name })),
+      stash_ids: d.stash_ids.map((x) => ({ endpoint: x.endpoint, stash_id: x.stash_id })),
+      alias_list: d.alias_list,
+      urls: d.urls,
+      custom_fields: {}
+    };
+  }
+  function birthYear(date) {
+    const m = /^(\d{4})/.exec(date || "");
+    return m ? m[1] : "";
+  }
+  let displayNames;
+  function countryName(code) {
+    if (!code) return "";
+    if (!/^[A-Za-z]{2}$/.test(code)) return code;
+    if (displayNames === void 0) {
+      try {
+        const DN = Intl.DisplayNames;
+        displayNames = DN ? new DN([navigator.language || "en"], { type: "region" }) : null;
+      } catch {
+        displayNames = null;
+      }
+    }
+    try {
+      return displayNames && displayNames.of(code.toUpperCase()) || code;
+    } catch {
+      return code;
+    }
+  }
+  function plural(n, one, many) {
+    return n + " " + (n === 1 ? one : many);
+  }
+  const LiveCard = ({ performer, width, cardKey }) => {
+    const ref = useRef(null);
+    useEffect(() => {
+      const el = ref.current;
+      if (!el) return;
+      el.setAttribute("inert", "");
+    }, []);
+    const PerformerCard = stashComponent("PerformerCard");
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-card", ref, "aria-hidden": "true", style: { width } }, PerformerCard ? /* @__PURE__ */ R.createElement(PerformerCard, { key: cardKey, performer, cardWidth: width }) : /* @__PURE__ */ R.createElement("div", { className: "roc-card-fallback" }, String(performer.name || "")));
+  };
+  function pronoun(gender) {
+    if (gender === "FEMALE" || gender === "TRANSGENDER_FEMALE") return "her";
+    if (gender === "MALE" || gender === "TRANSGENDER_MALE") return "his";
+    return "their";
+  }
+  function sameName(a, b) {
+    return (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+  }
+  const LibraryPlate = ({ name, disambiguation, list, count, onDifferent, open }) => {
+    if (!list.length) return null;
+    const exact = list.find((p) => sameName(p.name, name));
+    const first = exact || list[0];
+    const scenes = first.scene_count || 0;
+    const more = count - 1;
+    const label = first.name + (first.disambiguation ? " (" + first.disambiguation + ")" : "");
+    const clash = !!exact && sameName(exact.disambiguation || "", disambiguation || "");
+    const openLink = /* @__PURE__ */ R.createElement(
+      "a",
+      {
+        className: "roc-link",
+        href: "/performers/" + first.id,
+        onClick: (e) => {
+          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+          e.preventDefault();
+          open(first.id);
+        }
+      },
+      "Open ",
+      pronoun(first.gender),
+      " page"
+    );
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-plate" + (clash ? " is-clash" : ""), role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, exact ? /* @__PURE__ */ R.createElement(R.Fragment, null, clash ? label + " is already in your library" : "There is another " + label + " in your library", ", " + scenes + (scenes === 1 ? " scene." : " scenes.")) : /* @__PURE__ */ R.createElement(R.Fragment, null, name.trim(), " is an alias of ", label, " in your library, ", scenes, scenes === 1 ? " scene." : " scenes.")), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, openLink, clash && onDifferent ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: onDifferent }, "This is a different ", first.name) : null, more > 0 ? /* @__PURE__ */ R.createElement("span", { className: "roc-quiet" }, more, " more with this name") : null), clash ? /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Stash saves a second performer with the same name only when it has a disambiguation.") : !exact ? /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Matched by alias. A different name saves as it is.") : null);
+  };
+  const Chevron = () => /* @__PURE__ */ R.createElement("svg", { className: "roc-chev", viewBox: "0 0 12 12", width: "12", height: "12", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("path", { d: "M2.5 4.5 6 8l3.5-3.5", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round" }));
+  const PlusGlyph = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 16 16", width: "16", height: "16", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("path", { d: "M8 3v10M3 8h10", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }));
+  const CrossGlyph = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 16 16", width: "14", height: "14", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("path", { d: "M4 4l8 8M12 4l-8 8", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }));
+  function sourceLabel(s) {
+    return s ? s.name : "";
+  }
+  function statusLine(p) {
+    const { search: search2, query, source } = p;
+    const src = search2.status !== "idle" && search2.source ? search2.source : source;
+    if (!query.trim()) return "";
+    if (search2.status === "loading") return "Searching " + (src ? src.name : "");
+    if (search2.status === "done") {
+      if (src && src.kind === "link") return search2.results.length ? "Read from the link" : "";
+      return search2.results.length ? plural(search2.results.length, "result", "results") + " on " + sourceLabel(src) : "";
+    }
+    return "";
+  }
+  const SourceMenu = ({ source, boxes, scrapers, choose, reload, reloading }) => {
+    const [open, setOpen] = useState(false);
+    const wrap = useRef(null);
+    const btn = useRef(null);
+    useEffect(() => {
+      if (!open) return void 0;
+      const onDown = (e) => {
+        if (wrap.current && !wrap.current.contains(e.target)) setOpen(false);
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          setOpen(false);
+          if (btn.current) btn.current.focus();
+        }
+      };
+      document.addEventListener("mousedown", onDown, true);
+      document.addEventListener("keydown", onKey, true);
+      const first = wrap.current && wrap.current.querySelector(".roc-menu [aria-checked='true'], .roc-menu button");
+      if (first) first.focus();
+      return () => {
+        document.removeEventListener("mousedown", onDown, true);
+        document.removeEventListener("keydown", onKey, true);
+      };
+    }, [open]);
+    const items = boxes.concat(scrapers);
+    const onMenuKey = (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const all = Array.prototype.slice.call(
+        wrap.current.querySelectorAll(".roc-menu button")
+      );
+      const i = all.indexOf(document.activeElement);
+      const n = e.key === "ArrowDown" ? (i + 1) % all.length : (i - 1 + all.length) % all.length;
+      all[n].focus();
+    };
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-source", ref: wrap }, /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        ref: btn,
+        type: "button",
+        className: "roc-source-btn",
+        "aria-haspopup": "menu",
+        "aria-expanded": open,
+        "aria-label": "Search " + sourceLabel(source) + ". Choose where to search",
+        onClick: () => setOpen(!open)
+      },
+      /* @__PURE__ */ R.createElement("span", null, sourceLabel(source) || "No source"),
+      /* @__PURE__ */ R.createElement(Chevron, null)
+    ), open ? /* @__PURE__ */ R.createElement("div", { className: "roc-menu", role: "menu", onKeyDown: onMenuKey }, boxes.length ? /* @__PURE__ */ R.createElement("div", { className: "roc-menu-head" }, "Stash-boxes") : null, boxes.map((s) => /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        key: "b" + s.endpoint,
+        type: "button",
+        role: "menuitemradio",
+        "aria-checked": source === s,
+        className: "roc-menu-item",
+        onClick: () => {
+          setOpen(false);
+          choose(s);
+        }
+      },
+      s.name
+    )), scrapers.length ? /* @__PURE__ */ R.createElement("div", { className: "roc-menu-head" }, "Scrapers") : null, scrapers.map((s) => /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        key: "s" + s.id,
+        type: "button",
+        role: "menuitemradio",
+        "aria-checked": source === s,
+        className: "roc-menu-item",
+        onClick: () => {
+          setOpen(false);
+          choose(s);
+        }
+      },
+      s.name
+    )), items.length ? /* @__PURE__ */ R.createElement("div", { className: "roc-menu-rule", role: "separator" }) : null, /* @__PURE__ */ R.createElement("button", { type: "button", role: "menuitem", className: "roc-menu-item is-quiet", onClick: reload, disabled: reloading }, reloading ? "Reloading scrapers" : "Reload scrapers")) : null);
+  };
+  const Candidate = ({ rec, source, index, total, width, fan, ringed, reading, tabbable, pick, onKey }) => {
+    const { draft } = draftFromScraped(rec, source);
+    const images = (rec.images || []).filter(Boolean);
+    const img = images[0] || null;
+    const year = birthYear(rec.birthdate);
+    const country = countryName(rec.country);
+    const aliases = draft.alias_list.length;
+    const facts = [year ? "b. " + year : "", country].filter(Boolean).join(", ");
+    const counts = [
+      images.length ? plural(images.length, "image", "images") : "no image",
+      aliases ? plural(aliases, "alias", "aliases") : ""
+    ].filter(Boolean).join(", ");
+    const label = (rec.name || "Unnamed") + (rec.disambiguation ? " (" + rec.disambiguation + ")" : "") + (facts ? ", " + facts : "") + ", " + counts;
+    const mid = (total - 1) / 2;
+    const style = fan ? { ["--roc-tilt"]: total > 1 ? (index - mid) * 8 / (total - 1) + "deg" : "0deg", ["--roc-lift"]: total > 1 ? Math.abs(index - mid) * (20 / Math.max(1, total - 1)) + "px" : "0px" } : {};
+    return /* @__PURE__ */ R.createElement("li", { className: "roc-cand" + (ringed ? " is-ringed" : "") + (reading ? " is-reading" : ""), style }, /* @__PURE__ */ R.createElement("div", { className: "roc-cand-frame" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: cardPerformer(draft, img, "new-" + index), width, cardKey: (img || "") + index }), /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "roc-cand-hit",
+        tabIndex: tabbable ? 0 : -1,
+        "data-index": index,
+        "aria-label": "Use " + label,
+        onClick: () => pick(index),
+        onKeyDown: (e) => onKey(e, index),
+        disabled: reading
+      }
+    ), reading ? /* @__PURE__ */ R.createElement("span", { className: "roc-cand-reading" }, "Reading ", source ? source.name : "") : null), /* @__PURE__ */ R.createElement("div", { className: "roc-cand-cap" }, rec.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "roc-cand-dis" }, rec.disambiguation) : null, facts ? /* @__PURE__ */ R.createElement("span", null, facts) : null, /* @__PURE__ */ R.createElement("span", { className: "roc-quiet" }, counts)));
+  };
+  const Stage = (p) => {
+    const field = useRef(null);
+    const list = useRef(null);
+    const [focusIdx, setFocusIdx] = useState(0);
+    useEffect(() => {
+      const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+      if (!coarse && field.current) field.current.focus();
+    }, []);
+    const results = p.search.status === "idle" ? [] : p.search.results;
+    const shownSource = p.search.status === "idle" ? p.source : p.search.source;
+    const loading = p.search.status === "loading";
+    const zero = p.search.status === "done" && !results.length && !!p.query.trim();
+    const failed = p.search.status === "error";
+    const fan = !p.narrow && results.length > 0 && results.length <= 5;
+    const width = p.narrow ? Math.floor((Math.min(window.innerWidth, 600) - 32 - 12) / 2) : 200;
+    useEffect(() => {
+      setFocusIdx(p.lastPicked !== null && p.lastPicked < results.length ? p.lastPicked : 0);
+    }, [results, p.lastPicked]);
+    const focusCandidate = (i) => {
+      const el = list.current && list.current.querySelector('.roc-cand-hit[data-index="' + i + '"]');
+      setFocusIdx(i);
+      if (el) el.focus();
+    };
+    const onCandKey = (e, i) => {
+      const n = results.length;
+      let next = -1;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (i + 1) % n;
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (i - 1 + n) % n;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = n - 1;
+      else if (e.key === "Escape") {
+        e.preventDefault();
+        if (field.current) field.current.focus();
+        return;
+      }
+      if (next >= 0) {
+        e.preventDefault();
+        focusCandidate(next);
+      }
+    };
+    const onFieldKey = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        p.searchNow();
+      } else if (e.key === "ArrowDown" && results.length) {
+        e.preventDefault();
+        focusCandidate(focusIdx);
+      }
+    };
+    const status = statusLine(p);
+    const srcName = shownSource ? shownSource.name : "";
+    const noSources = p.sourcesReady && !p.boxes.length && !p.scrapers.length;
+    const typed = p.query.trim();
+    return /* @__PURE__ */ R.createElement("section", { className: "roc-stage" + (results.length || zero || failed ? " has-answer" : ""), "aria-label": "Find a performer" }, /* @__PURE__ */ R.createElement("div", { className: "roc-field-wrap" }, /* @__PURE__ */ R.createElement("label", { className: "roc-sr", htmlFor: "roc-q" }, "Performer name or link"), /* @__PURE__ */ R.createElement("div", { className: "roc-field" + (loading ? " is-loading" : "") }, /* @__PURE__ */ R.createElement(
+      "input",
+      {
+        id: "roc-q",
+        ref: field,
+        className: "roc-field-input",
+        type: "text",
+        autoComplete: "off",
+        spellCheck: false,
+        placeholder: "Performer name or link",
+        value: p.query,
+        onChange: (e) => p.setQuery(e.currentTarget.value),
+        onKeyDown: onFieldKey,
+        "aria-describedby": "roc-status"
+      }
+    ), p.boxes.length || p.scrapers.length ? /* @__PURE__ */ R.createElement(
+      SourceMenu,
+      {
+        source: p.source,
+        boxes: p.boxes,
+        scrapers: p.scrapers,
+        choose: p.chooseSource,
+        reload: p.reloadScrapers,
+        reloading: p.reloading
+      }
+    ) : null), /* @__PURE__ */ R.createElement("p", { id: "roc-status", className: "roc-status", "aria-live": "polite" }, status || (!typed ? noSources ? "" : "Searches " + (srcName || "your sources") + " and your library as you type. Paste a link to read it with a scraper." : ""))), noSources ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "No stash-box or performer scraper is set up."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add a stash-box under Settings, Metadata providers, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.byHand }, "Fill in by hand"))) : null, p.sourcesError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "Your stash-boxes and scrapers could not be listed."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.sourcesError)) : null, /* @__PURE__ */ R.createElement(LibraryPlate, { name: typed, list: p.dupes.list, count: p.dupes.count, open: p.openPerformer }), failed ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, srcName || "The source", " did not answer."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.search.error, ". Try again, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.searchNow }, "Try again"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand"))) : null, zero ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, shownSource && shownSource.kind === "link" ? "No scraper could read that link." : "Nobody called " + typed + " on " + srcName + "."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add ", shownSource && shownSource.kind === "link" ? "the performer" : typed, " by hand and the card fills in as you type, or search another source."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.byHand }, "Add ", shownSource && shownSource.kind === "link" ? "by hand" : typed + " by hand"))) : null, p.readError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "That result could not be read."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.readError)) : null, results.length ? /* @__PURE__ */ R.createElement(
+      "ul",
+      {
+        ref: list,
+        className: "roc-cands" + (fan ? " is-fan" : " is-grid") + (loading ? " is-stale" : ""),
+        "aria-label": status || "Results",
+        "aria-busy": loading
+      },
+      results.map((rec, i) => /* @__PURE__ */ R.createElement(
+        Candidate,
+        {
+          key: i + ":" + (rec.remote_site_id || rec.name || ""),
+          rec,
+          source: shownSource,
+          index: i,
+          total: results.length,
+          width,
+          fan,
+          ringed: i === focusIdx,
+          reading: p.reading === i,
+          tabbable: i === focusIdx,
+          pick: p.pick,
+          onKey: onCandKey
+        }
+      ))
+    ) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-exits" }, results.length ? /* @__PURE__ */ R.createElement("p", { className: "roc-quiet roc-exits-copy" }, "Pick a card to use its record. Nothing is added until you say so.") : null, !noSources && !zero && !failed ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand") : null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.useStashForm }, "Use Stash's form")));
+  };
+  const Faces = ({ frames, chosen, choose, add, sourceName, broken, markBroken, narrow }) => {
+    const [adding, setAdding] = useState(false);
+    const [url, setUrl] = useState("");
+    const [err, setErr] = useState(null);
+    const fileInput = useRef(null);
+    const urlInput = useRef(null);
+    const recordCount = frames.filter((f) => f.origin === "record").length;
+    const current = chosen >= 0 ? frames[chosen] : null;
+    let caption;
+    if (!current) caption = frames.length ? "No image. Stash gives the performer its default picture." : "No image yet. Add one, or Stash gives the performer its default picture.";
+    else if (current.origin === "record") caption = chosen + 1 + " of " + recordCount + " from " + sourceName;
+    else if (current.origin === "file") caption = "Your file";
+    else caption = "Your link";
+    const onFile = async (e) => {
+      const f = e.currentTarget.files && e.currentTarget.files[0];
+      e.currentTarget.value = "";
+      if (!f) return;
+      if (!/^image\//.test(f.type)) {
+        setErr("That file is not an image.");
+        return;
+      }
+      try {
+        const data = await fileToDataURL(f);
+        setErr(null);
+        add({ src: data, origin: "file" });
+        setAdding(false);
+      } catch (x) {
+        setErr(x.message);
+      }
+    };
+    const onUrl = () => {
+      const v = url.trim();
+      if (!/^https?:\/\/\S+$/i.test(v) && !/^data:image\//.test(v)) {
+        setErr("Paste a link that starts with http:// or https://.");
+        if (urlInput.current) urlInput.current.focus();
+        return;
+      }
+      setErr(null);
+      add({ src: v, origin: "link" });
+      setUrl("");
+      setAdding(false);
+    };
+    const size = narrow ? { w: 48, h: 72 } : { w: 58, h: 87 };
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-faces" }, /* @__PURE__ */ R.createElement("div", { className: "roc-faces-row", role: "group", "aria-label": "Choose the image to store" }, frames.map((f, i) => /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        key: i + f.src.slice(0, 80),
+        type: "button",
+        className: "roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : ""),
+        "aria-pressed": i === chosen,
+        "aria-label": (f.origin === "record" ? "Image " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") + (broken[f.src] ? ", did not load" : ""),
+        style: { width: size.w, height: size.h },
+        onClick: () => choose(i)
+      },
+      /* @__PURE__ */ R.createElement("img", { src: f.src, alt: "", loading: "lazy", onError: () => markBroken(f.src) }),
+      broken[f.src] ? /* @__PURE__ */ R.createElement("span", { className: "roc-face-broken" }, "Did not load") : null
+    )), frames.length ? /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "roc-face is-none" + (chosen < 0 ? " is-chosen" : ""),
+        "aria-pressed": chosen < 0,
+        "aria-label": "No image",
+        style: { width: size.w, height: size.h },
+        onClick: () => choose(-1)
+      },
+      /* @__PURE__ */ R.createElement(CrossGlyph, null)
+    ) : null, /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "roc-face is-add" + (adding ? " is-open" : ""),
+        "aria-expanded": adding,
+        "aria-controls": "roc-add-image",
+        "aria-label": "Add an image from a link or a file",
+        style: { width: size.w, height: size.h },
+        onClick: () => {
+          setAdding(!adding);
+          setErr(null);
+          window.setTimeout(() => {
+            if (urlInput.current) urlInput.current.focus();
+          }, 0);
+        }
+      },
+      /* @__PURE__ */ R.createElement(PlusGlyph, null)
+    )), /* @__PURE__ */ R.createElement("p", { className: "roc-faces-cap", "aria-live": "polite" }, /* @__PURE__ */ R.createElement("span", { className: "roc-faces-which" }, caption), current && broken[current.src] ? /* @__PURE__ */ R.createElement("span", { className: "roc-warn" }, " This image did not load here, so Stash may not be able to fetch it either.") : null, /* @__PURE__ */ R.createElement("span", { className: "roc-quiet" }, " You can also paste an image.")), adding ? /* @__PURE__ */ R.createElement("div", { className: "roc-add", id: "roc-add-image" }, /* @__PURE__ */ R.createElement("label", { className: "roc-sr", htmlFor: "roc-add-url" }, "Image link"), /* @__PURE__ */ R.createElement("div", { className: "roc-add-row" }, /* @__PURE__ */ R.createElement(
+      "input",
+      {
+        id: "roc-add-url",
+        ref: urlInput,
+        className: "form-control",
+        type: "url",
+        placeholder: "https://",
+        value: url,
+        onChange: (e) => setUrl(e.currentTarget.value),
+        onKeyDown: (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            onUrl();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            setAdding(false);
+          }
+        }
+      }
+    ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: onUrl }, "Use link")), /* @__PURE__ */ R.createElement("div", { className: "roc-add-row" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: () => fileInput.current && fileInput.current.click() }, "Choose a file"), /* @__PURE__ */ R.createElement(
+      "input",
+      {
+        ref: fileInput,
+        className: "roc-file",
+        type: "file",
+        accept: ".jpg,.jpeg,.png,.webp,.gif",
+        tabIndex: -1,
+        "aria-hidden": "true",
+        onChange: onFile
+      }
+    )), err ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", role: "alert" }, err) : null) : null);
+  };
+  const FIELD_ORDER = [
+    "name",
+    "disambiguation",
+    "alias_list",
+    "gender",
+    "birthdate",
+    "death_date",
+    "country",
+    "ethnicity",
+    "hair_color",
+    "eye_color",
+    "height_cm",
+    "weight",
+    "penis_length",
+    "circumcised",
+    "measurements",
+    "fake_tits",
+    "tattoos",
+    "piercings",
+    "career_start",
+    "career_end",
+    "urls",
+    "details",
+    "tags",
+    "stash_ids",
+    "ignore_auto_tag",
+    "custom_fields"
+  ];
+  function fieldId(k) {
+    return "roc-f-" + k;
+  }
+  const Row = ({ k, label, span = "half", problem, children, labelFor = true }) => /* @__PURE__ */ R.createElement("div", { className: "roc-row is-" + span + (problem ? " has-problem" : ""), id: fieldId(k), "data-field": k }, labelFor ? /* @__PURE__ */ R.createElement("label", { className: "roc-row-label", htmlFor: fieldId(k) + "-in" }, label) : /* @__PURE__ */ R.createElement("span", { className: "roc-row-label", id: fieldId(k) + "-label" }, label), children, problem ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", id: fieldId(k) + "-err", role: "alert" }, problem) : null);
+  const Text = ({ k, value, update, problem, type = "text", multiline, placeholder, inputMode }) => {
+    const common = {
+      id: fieldId(k) + "-in",
+      className: "form-control",
+      value,
+      placeholder,
+      "aria-invalid": problem ? true : void 0,
+      "aria-describedby": problem ? fieldId(k) + "-err" : void 0
+    };
+    if (multiline) {
+      return /* @__PURE__ */ R.createElement(
+        "textarea",
+        {
+          ...common,
+          rows: 3,
+          onChange: (e) => update(k, e.currentTarget.value)
+        }
+      );
+    }
+    return /* @__PURE__ */ R.createElement(
+      "input",
+      {
+        ...common,
+        type,
+        inputMode,
+        onChange: (e) => update(k, e.currentTarget.value)
+      }
+    );
+  };
+  const Choice = ({ k, value, update, table }) => /* @__PURE__ */ R.createElement(
+    "select",
+    {
+      id: fieldId(k) + "-in",
+      className: "form-control",
+      value,
+      onChange: (e) => update(k, e.currentTarget.value)
+    },
+    /* @__PURE__ */ R.createElement("option", { value: "" }, "Not set"),
+    table.map(([v, l]) => /* @__PURE__ */ R.createElement("option", { key: v, value: v }, l))
+  );
+  const DateField = ({
+    k,
+    value,
+    update,
+    problem
+  }) => {
+    const DateInput = stashComponent("DateInput");
+    if (!DateInput) return /* @__PURE__ */ R.createElement(Text, { k, value, update, problem, placeholder: "YYYY-MM-DD" });
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", id: fieldId(k) + "-in" }, /* @__PURE__ */ R.createElement(DateInput, { value, onValueChange: (v) => update(k, v) }));
+  };
+  const StringList = ({ k, values, update, addLabel, itemLabel, type = "text" }) => {
+    const list = values.length ? values : [""];
+    const set = (i, v) => {
+      const next = list.slice();
+      next[i] = v;
+      update(k, next);
+    };
+    const remove = (i) => {
+      const next = list.slice();
+      next.splice(i, 1);
+      update(k, next);
+    };
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-list", role: "group", "aria-labelledby": fieldId(k) + "-label" }, list.map((v, i) => /* @__PURE__ */ R.createElement("div", { className: "roc-list-row", key: i }, /* @__PURE__ */ R.createElement(
+      "input",
+      {
+        id: i === 0 ? fieldId(k) + "-in" : void 0,
+        className: "form-control",
+        type,
+        value: v,
+        "aria-label": itemLabel + " " + (i + 1),
+        onChange: (e) => set(i, e.currentTarget.value)
+      }
+    ), list.length > 1 || v ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-icon-btn", "aria-label": "Remove " + itemLabel.toLowerCase() + " " + (i + 1), onClick: () => remove(i) }, /* @__PURE__ */ R.createElement(CrossGlyph, null)) : null)), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-small", onClick: () => update(k, list.concat([""])) }, /* @__PURE__ */ R.createElement(PlusGlyph, null), " ", addLabel));
+  };
+  const StashIds = ({ values, update, boxes }) => {
+    const endpoints = boxes.map((b) => b.kind === "box" ? b.endpoint : "").filter(Boolean);
+    const nameOf = (ep) => {
+      const b = boxes.find((x) => x.kind === "box" && x.endpoint === ep);
+      return b ? b.name : ep;
+    };
+    const set = (i, patch) => {
+      const next = values.slice();
+      next[i] = { ...next[i], ...patch };
+      update("stash_ids", next);
+    };
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-list", role: "group", "aria-labelledby": fieldId("stash_ids") + "-label" }, values.map((v, i) => /* @__PURE__ */ R.createElement("div", { className: "roc-list-row is-id", key: i }, /* @__PURE__ */ R.createElement(
+      "select",
+      {
+        id: i === 0 ? fieldId("stash_ids") + "-in" : void 0,
+        className: "form-control",
+        "aria-label": "Stash-box for stash ID " + (i + 1),
+        value: v.endpoint,
+        onChange: (e) => set(i, { endpoint: e.currentTarget.value })
+      },
+      endpoints.indexOf(v.endpoint) < 0 && v.endpoint ? /* @__PURE__ */ R.createElement("option", { value: v.endpoint }, v.endpoint) : null,
+      !v.endpoint ? /* @__PURE__ */ R.createElement("option", { value: "" }, "Choose a stash-box") : null,
+      endpoints.map((ep) => /* @__PURE__ */ R.createElement("option", { key: ep, value: ep }, nameOf(ep)))
+    ), /* @__PURE__ */ R.createElement(
+      "input",
+      {
+        className: "form-control",
+        "aria-label": "Stash ID " + (i + 1),
+        value: v.stash_id,
+        onChange: (e) => set(i, { stash_id: e.currentTarget.value })
+      }
+    ), /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "roc-icon-btn",
+        "aria-label": "Remove stash ID " + (i + 1),
+        onClick: () => {
+          const next = values.slice();
+          next.splice(i, 1);
+          update("stash_ids", next);
+        }
+      },
+      /* @__PURE__ */ R.createElement(CrossGlyph, null)
+    ))), /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "roc-btn is-small",
+        id: values.length ? void 0 : fieldId("stash_ids") + "-in",
+        disabled: !endpoints.length,
+        onClick: () => update("stash_ids", values.concat([{ endpoint: endpoints[0] || "", stash_id: "" }]))
+      },
+      /* @__PURE__ */ R.createElement(PlusGlyph, null),
+      " Add a stash ID"
+    ), !endpoints.length ? /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, "Stash IDs belong to a stash-box, and none is set up.") : null);
+  };
+  const UnmatchedTags = ({ names, source, create }) => {
+    const [busy, setBusy] = useState(null);
+    const [err, setErr] = useState(null);
+    if (!names.length) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-unmatched" }, /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, names.length === 1 ? "1 tag" : names.length + " tags", " from ", source, " ", names.length === 1 ? "is" : "are", " not in your library. Add any you want as a new tag; the rest are left out."), /* @__PURE__ */ R.createElement("div", { className: "roc-chips" }, names.map((n) => /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        key: n,
+        type: "button",
+        className: "roc-chip is-add",
+        disabled: busy === n,
+        onClick: async () => {
+          setBusy(n);
+          setErr(null);
+          try {
+            await create(n);
+          } catch (e) {
+            setErr(e.message || String(e));
+          }
+          setBusy(null);
+        }
+      },
+      /* @__PURE__ */ R.createElement(PlusGlyph, null),
+      " ",
+      busy === n ? "Adding " + n : n
+    ))), err ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", role: "alert" }, err) : null);
+  };
+  const Section = ({ title, children }) => /* @__PURE__ */ R.createElement("fieldset", { className: "roc-sec" }, /* @__PURE__ */ R.createElement("legend", { className: "roc-eyebrow" }, title), /* @__PURE__ */ R.createElement("div", { className: "roc-sec-grid" }, children));
+  const DetailsForm = ({ draft, update, problems, boxes, unmatched, unmatchedSource, createTag, focusField, focused, customError, setCustomError }) => {
+    const root = useRef(null);
+    useEffect(() => {
+      if (!focusField || !root.current) return;
+      const row = root.current.querySelector("#" + fieldId(focusField));
+      if (row) {
+        const target = row.querySelector(
+          "input:not([type=hidden]):not([tabindex='-1']), select, textarea, button"
+        );
+        try {
+          row.scrollIntoView({ block: "center" });
+        } catch {
+        }
+        if (target) target.focus();
+      }
+      focused();
+    }, [focusField, focused]);
+    const CountrySelect = stashComponent("CountrySelect");
+    const TagSelect = stashComponent("TagSelect");
+    const CustomFieldsInput = stashComponent("CustomFieldsInput");
+    const t = (k, label, span = "half", extra = {}) => /* @__PURE__ */ R.createElement(Row, { k, label, span, problem: problems[k] }, /* @__PURE__ */ R.createElement(Text, { k, value: String(draft[k] || ""), update, problem: problems[k], ...extra }));
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-form", ref: root }, /* @__PURE__ */ R.createElement(Section, { title: "Identity" }, t("name", "Name", "full"), t("disambiguation", "Disambiguation", "half"), /* @__PURE__ */ R.createElement(Row, { k: "gender", label: "Gender" }, /* @__PURE__ */ R.createElement(Choice, { k: "gender", value: draft.gender, update, table: GENDERS })), /* @__PURE__ */ R.createElement(Row, { k: "alias_list", label: "Aliases", span: "full", labelFor: false }, /* @__PURE__ */ R.createElement(StringList, { k: "alias_list", values: draft.alias_list, update, addLabel: "Add an alias", itemLabel: "Alias" }))), /* @__PURE__ */ R.createElement(Section, { title: "Appearance" }, /* @__PURE__ */ R.createElement(Row, { k: "birthdate", label: "Birthdate", span: "third", problem: problems.birthdate }, /* @__PURE__ */ R.createElement(DateField, { k: "birthdate", value: draft.birthdate, update, problem: problems.birthdate })), /* @__PURE__ */ R.createElement(Row, { k: "death_date", label: "Death date", span: "third", problem: problems.death_date }, /* @__PURE__ */ R.createElement(DateField, { k: "death_date", value: draft.death_date, update, problem: problems.death_date })), /* @__PURE__ */ R.createElement(Row, { k: "country", label: "Country", span: "third", labelFor: !CountrySelect }, CountrySelect ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", "aria-labelledby": fieldId("country") + "-label" }, /* @__PURE__ */ R.createElement(
+      CountrySelect,
+      {
+        value: draft.country,
+        onChange: (v) => update("country", v || ""),
+        showFlag: true,
+        menuPortalTarget: document.body
+      }
+    )) : /* @__PURE__ */ R.createElement(Text, { k: "country", value: draft.country, update })), t("ethnicity", "Ethnicity", "third"), t("hair_color", "Hair colour", "third"), t("eye_color", "Eye colour", "third"), t("height_cm", "Height (cm)", "third", { inputMode: "numeric" }), t("weight", "Weight (kg)", "third", { inputMode: "numeric" }), t("penis_length", "Penis length (cm)", "third", { inputMode: "decimal" }), /* @__PURE__ */ R.createElement(Row, { k: "circumcised", label: "Circumcised", span: "third" }, /* @__PURE__ */ R.createElement(Choice, { k: "circumcised", value: draft.circumcised, update, table: CIRCUMCISED })), t("measurements", "Measurements", "third"), t("fake_tits", "Fake tits", "third")), /* @__PURE__ */ R.createElement(Section, { title: "Marks and notes" }, t("tattoos", "Tattoos", "half", { multiline: true }), t("piercings", "Piercings", "half", { multiline: true }), t("details", "Details", "full", { multiline: true })), /* @__PURE__ */ R.createElement(Section, { title: "Career" }, /* @__PURE__ */ R.createElement(Row, { k: "career_start", label: "Career start", problem: problems.career_start }, /* @__PURE__ */ R.createElement(DateField, { k: "career_start", value: draft.career_start, update, problem: problems.career_start })), /* @__PURE__ */ R.createElement(Row, { k: "career_end", label: "Career end", problem: problems.career_end }, /* @__PURE__ */ R.createElement(DateField, { k: "career_end", value: draft.career_end, update, problem: problems.career_end }))), /* @__PURE__ */ R.createElement(Section, { title: "Links and identifiers" }, /* @__PURE__ */ R.createElement(Row, { k: "urls", label: "Links", span: "full", problem: problems.urls, labelFor: false }, /* @__PURE__ */ R.createElement(StringList, { k: "urls", values: draft.urls, update, addLabel: "Add a link", itemLabel: "Link", type: "url" })), /* @__PURE__ */ R.createElement(Row, { k: "stash_ids", label: "Stash IDs", span: "full", labelFor: false }, /* @__PURE__ */ R.createElement(StashIds, { values: draft.stash_ids, update, boxes }))), /* @__PURE__ */ R.createElement(Section, { title: "Tags" }, /* @__PURE__ */ R.createElement(Row, { k: "tags", label: "Tags", span: "full", labelFor: false }, TagSelect ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", "aria-labelledby": fieldId("tags") + "-label" }, /* @__PURE__ */ R.createElement(
+      TagSelect,
+      {
+        isMulti: true,
+        creatable: true,
+        values: draft.tags,
+        onSelect: (items) => update("tags", items.map((x) => ({ id: String(x.id), name: x.name }))),
+        menuPortalTarget: document.body
+      }
+    )) : /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, "Stash's tag picker is not available here; add tags on the performer's page after adding."), /* @__PURE__ */ R.createElement(UnmatchedTags, { names: unmatched, source: unmatchedSource, create: createTag }))), /* @__PURE__ */ R.createElement(Section, { title: "Options" }, /* @__PURE__ */ R.createElement("div", { className: "roc-row is-full", id: fieldId("ignore_auto_tag"), "data-field": "ignore_auto_tag" }, /* @__PURE__ */ R.createElement("label", { className: "roc-check" }, /* @__PURE__ */ R.createElement(
+      "input",
+      {
+        type: "checkbox",
+        id: fieldId("ignore_auto_tag") + "-in",
+        checked: draft.ignore_auto_tag,
+        onChange: (e) => update("ignore_auto_tag", e.currentTarget.checked)
+      }
+    ), /* @__PURE__ */ R.createElement("span", null, "Ignore auto tag")))), /* @__PURE__ */ R.createElement(Section, { title: "Custom fields" }, /* @__PURE__ */ R.createElement("div", { className: "roc-row is-full", id: fieldId("custom_fields"), "data-field": "custom_fields" }, CustomFieldsInput ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control roc-custom" }, /* @__PURE__ */ R.createElement(
+      CustomFieldsInput,
+      {
+        values: draft.custom_fields,
+        onChange: (v) => update("custom_fields", v),
+        error: customError,
+        setError: setCustomError
+      }
+    )) : /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, "Stash's custom field editor is not available here; add them on the performer's page after adding."))));
+  };
+  function join(parts, sep = ", ") {
+    return parts.filter(Boolean).join(sep);
+  }
+  const Readouts = ({ draft, boxes, unmatched, open }) => {
+    const d = draft;
+    const boxName = (ep) => {
+      const b = boxes.find((x) => x.kind === "box" && x.endpoint === ep);
+      return b ? b.name : ep.replace(/^https?:\/\//, "").replace(/\/graphql$/, "");
+    };
+    const height = d.height_cm ? d.height_cm + " cm" : "";
+    const weight = d.weight ? d.weight + " kg" : "";
+    const career = d.career_start || d.career_end ? (d.career_start || "?") + " to " + (d.career_end || "present") : "";
+    const customCount = Object.keys(d.custom_fields).length;
+    const cells = [
+      {
+        key: "name",
+        label: "Name and aliases",
+        value: /* @__PURE__ */ R.createElement(R.Fragment, null, d.name || "Not set", d.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, " (", d.disambiguation, ")") : null, d.alias_list.length ? /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, ", also " + d.alias_list.join(", ")) : null),
+        empty: !d.name,
+        field: "name",
+        span: true
+      },
+      { key: "born", label: "Born", value: d.birthdate || "Not set", empty: !d.birthdate, field: "birthdate" },
+      {
+        key: "gc",
+        label: "Gender and country",
+        value: join([d.gender ? enumLabel(d.gender, GENDERS) : "", countryName(d.country)]) || "Not set",
+        empty: !d.gender && !d.country,
+        field: d.gender ? "country" : "gender"
+      },
+      { key: "eth", label: "Ethnicity", value: d.ethnicity || "Not set", empty: !d.ethnicity, field: "ethnicity" },
+      { key: "hw", label: "Height and weight", value: join([height, weight]) || "Not set", empty: !height && !weight, field: "height_cm" },
+      { key: "he", label: "Hair and eyes", value: join([d.hair_color, d.eye_color]) || "Not set", empty: !d.hair_color && !d.eye_color, field: "hair_color" },
+      {
+        key: "meas",
+        label: "Measurements",
+        value: join([d.measurements, d.fake_tits ? "fake tits: " + d.fake_tits : ""]) || "Not set",
+        empty: !d.measurements && !d.fake_tits,
+        field: "measurements"
+      },
+      { key: "career", label: "Career", value: career || "Not set", empty: !career, field: "career_start" },
+      {
+        key: "marks",
+        label: "Tattoos and piercings",
+        value: join([d.tattoos, d.piercings], "; ") || "None listed",
+        empty: !d.tattoos && !d.piercings,
+        field: "tattoos"
+      }
+    ];
+    if (d.penis_length || d.circumcised) {
+      cells.push({
+        key: "pl",
+        label: "Penis",
+        value: join([d.penis_length ? d.penis_length + " cm" : "", d.circumcised ? enumLabel(d.circumcised, CIRCUMCISED) : ""]),
+        empty: false,
+        field: "penis_length"
+      });
+    }
+    if (d.death_date) cells.push({ key: "died", label: "Died", value: d.death_date, empty: false, field: "death_date" });
+    const links = /* @__PURE__ */ R.createElement("span", { className: "roc-chips is-static" }, d.stash_ids.map((s) => /* @__PURE__ */ R.createElement("span", { className: "roc-chip is-id", key: s.endpoint + s.stash_id }, boxName(s.endpoint), s.stash_id ? " " + s.stash_id.slice(0, 4) + "..." + s.stash_id.slice(-4) : "")), d.urls.filter(Boolean).slice(0, 4).map((u) => /* @__PURE__ */ R.createElement("span", { className: "roc-chip", key: u }, u.replace(/^https?:\/\/(www\.)?/, "").split("/")[0])), d.urls.length > 4 ? /* @__PURE__ */ R.createElement("span", { className: "roc-chip" }, "+", d.urls.length - 4) : null);
+    cells.push({
+      key: "links",
+      label: "Links",
+      value: d.urls.length || d.stash_ids.length ? links : "None",
+      empty: !d.urls.length && !d.stash_ids.length,
+      field: "urls",
+      span: true
+    });
+    cells.push({
+      key: "tags",
+      label: "Tags",
+      value: d.tags.length ? /* @__PURE__ */ R.createElement("span", { className: "roc-chips is-static" }, d.tags.map((t) => /* @__PURE__ */ R.createElement("span", { className: "roc-chip", key: t.id }, t.name))) : unmatched.length ? "None in your library yet" : "None",
+      empty: !d.tags.length,
+      field: "tags",
+      span: true
+    });
+    if (unmatched.length) {
+      cells.push({
+        key: "unmatched",
+        label: "Tags not in your library",
+        value: unmatched.join(", ") + ". Left out unless you add them.",
+        empty: true,
+        field: "tags",
+        span: true
+      });
+    }
+    cells.push({
+      key: "details",
+      label: "Details",
+      value: d.details ? /* @__PURE__ */ R.createElement("span", { className: "roc-clamp" }, d.details) : "None",
+      empty: !d.details,
+      field: "details",
+      span: true
+    });
+    cells.push({
+      key: "custom",
+      label: "Custom fields and options",
+      value: join([
+        customCount ? customCount + (customCount === 1 ? " custom field" : " custom fields") : "",
+        d.ignore_auto_tag ? "ignored by auto tag" : ""
+      ]) || "None",
+      empty: !customCount && !d.ignore_auto_tag,
+      field: "custom_fields",
+      span: true
+    });
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-readouts", role: "list", "aria-label": "The record" }, cells.map((c) => /* @__PURE__ */ R.createElement("div", { role: "listitem", key: c.key, className: "roc-cell-wrap" + (c.span ? " is-span" : "") }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-cell" + (c.empty ? " is-empty" : ""), onClick: () => open(c.field) }, /* @__PURE__ */ R.createElement("span", { className: "roc-eyebrow" }, c.label), /* @__PURE__ */ R.createElement("span", { className: "roc-cell-value" }, c.value), /* @__PURE__ */ R.createElement("span", { className: "roc-sr" }, ", change")))));
+  };
+  const performerCreateHook = stashService().usePerformerCreate;
+  const tagCreateHook = stashService().useTagCreate;
+  const toastHook = pluginApi() && pluginApi().hooks && pluginApi().hooks.useToast;
+  const routerLib = pluginApi() && pluginApi().libraries && pluginApi().libraries.ReactRouterDOM;
+  const historyHook = routerLib && routerLib.useHistory;
+  function rawMutate(doc) {
+    return async ({ variables }) => {
+      const c = apolloClient();
+      const m = stashDocument(doc);
+      if (!c || !c.mutate || !m) throw new Error("Stash's data client is not available on this page.");
+      return await c.mutate({ mutation: m, variables });
+    };
+  }
+  const rawCreate = rawMutate("PerformerCreateDocument");
+  const rawTagCreate = rawMutate("TagCreateDocument");
+  function useCreateMutation() {
+    if (performerCreateHook) return performerCreateHook()[0];
+    return rawCreate;
+  }
+  function useTagMutation() {
+    if (tagCreateHook) return tagCreateHook()[0];
+    return rawTagCreate;
+  }
+  function useToastSafe() {
+    if (toastHook) return toastHook();
+    return { success: () => void 0, error: () => void 0 };
+  }
+  function useHistorySafe() {
+    if (historyHook) return historyHook();
+    return { push: (to) => window.location.href = to };
+  }
+  function messageOf(e) {
+    const m = e.message;
+    return String(m || e || "unknown error").replace(/^GraphQL error: /, "");
+  }
+  function useNarrow() {
+    const q = "(max-width: 768px)";
+    const [n, setN] = useState(() => !!(window.matchMedia && window.matchMedia(q).matches));
+    useEffect(() => {
+      if (!window.matchMedia) return void 0;
+      const mq = window.matchMedia(q);
+      const on = () => setN(mq.matches);
+      if (mq.addEventListener) mq.addEventListener("change", on);
+      else mq.addListener(on);
+      return () => {
+        if (mq.removeEventListener) mq.removeEventListener("change", on);
+        else mq.removeListener(on);
+      };
+    }, []);
+    return n;
+  }
+  function useSettled(value, ms) {
+    const [v, setV] = useState(value);
+    useEffect(() => {
+      const t = window.setTimeout(() => setV(value), ms);
+      return () => window.clearTimeout(t);
+    }, [value, ms]);
+    return v;
+  }
+  const CreatePage = ({ onUseStashForm }) => {
+    const createPerformer = useCreateMutation();
+    const createTagM = useTagMutation();
+    const toast = useToastSafe();
+    const history = useHistorySafe();
+    const narrow = useNarrow();
+    const initialQ = useMemo(() => {
+      try {
+        return new URLSearchParams(window.location.search).get("q") || "";
+      } catch {
+        return "";
+      }
+    }, []);
+    const [boxes, setBoxes] = useState([]);
+    const [scrapers, setScrapers] = useState([]);
+    const [sourcesReady, setSourcesReady] = useState(false);
+    const [sourcesError, setSourcesError] = useState(null);
+    const [source, setSource] = useState(null);
+    const [reloading, setReloading] = useState(false);
+    const readSources = useCallback(async () => {
+      try {
+        const s = await loadSources();
+        setBoxes(s.boxes);
+        setScrapers(s.scrapers);
+        setSource((cur) => {
+          const all = s.boxes.concat(s.scrapers);
+          const same = cur ? all.find((x) => sourceKey(x) === sourceKey(cur)) : null;
+          return same || all[0] || null;
+        });
+        setSourcesError(null);
+      } catch (e) {
+        setSourcesError(messageOf(e));
+      }
+      setSourcesReady(true);
+    }, []);
+    useEffect(() => {
+      readSources();
+    }, [readSources]);
+    const reloadScrapers$1 = useCallback(async () => {
+      setReloading(true);
+      try {
+        await reloadScrapers();
+        await readSources();
+        toast.success("Reloaded scrapers");
+      } catch (e) {
+        toast.error(e);
+      }
+      setReloading(false);
+    }, [readSources, toast]);
+    const [query, setQuery] = useState(initialQ);
+    const [search$1, setSearch] = useState({ status: "idle" });
+    const [stageDupes, setStageDupes] = useState({ count: 0, list: [] });
+    const seq2 = useRef(0);
+    const timer = useRef(0);
+    const runSearch = useCallback(
+      async (q, src) => {
+        const text = q.trim();
+        seq2.current += 1;
+        const mine = seq2.current;
+        if (!text) {
+          setSearch({ status: "idle" });
+          setStageDupes({ count: 0, list: [] });
+          return;
+        }
+        const link = looksLikeLink(text);
+        const effective = link ? { kind: "link", name: "the link" } : src;
+        if (!effective) {
+          setSearch({ status: "idle" });
+          findDupes(text).then((d) => {
+            if (seq2.current === mine) setStageDupes(d);
+          }).catch(() => void 0);
+          return;
+        }
+        setSearch((prev) => ({
+          status: "loading",
+          q: text,
+          results: prev.status === "idle" ? [] : prev.results,
+          source: prev.status === "idle" ? effective : prev.source
+        }));
+        if (!link) {
+          findDupes(text).then((d) => {
+            if (seq2.current === mine) setStageDupes(d);
+          }).catch(() => {
+            if (seq2.current === mine) setStageDupes({ count: 0, list: [] });
+          });
+        } else {
+          setStageDupes({ count: 0, list: [] });
+        }
+        try {
+          const results = link ? await scrapeLink(text) : await search(effective, text);
+          if (seq2.current !== mine) return;
+          setSearch({ status: "done", q: text, results, source: effective });
+        } catch (e) {
+          if (seq2.current !== mine) return;
+          setSearch((prev) => ({
+            status: "error",
+            q: text,
+            results: [],
+            source: effective,
+            error: messageOf(e),
+            ...prev.status === "idle" ? {} : {}
+          }));
+        }
+      },
+      []
+    );
+    const firstRun = useRef(true);
+    useEffect(() => {
+      if (!sourcesReady) return void 0;
+      window.clearTimeout(timer.current);
+      if (firstRun.current) {
+        firstRun.current = false;
+        runSearch(query, source);
+        return void 0;
+      }
+      timer.current = window.setTimeout(() => runSearch(query, source), 500);
+      return () => window.clearTimeout(timer.current);
+    }, [query, sourcesReady]);
+    const searchNow = useCallback(() => {
+      window.clearTimeout(timer.current);
+      runSearch(query, source);
+    }, [query, source, runSearch]);
+    const chooseSource = useCallback(
+      (s) => {
+        setSource(s);
+        window.clearTimeout(timer.current);
+        runSearch(query, s);
+      },
+      [query, runSearch]
+    );
+    const [phase, setPhase] = useState("stage");
+    const [picked, setPicked] = useState(null);
+    const [lastPicked, setLastPicked] = useState(null);
+    const [reading, setReading] = useState(null);
+    const [readError, setReadError] = useState(null);
+    const [draft, setDraft] = useState(emptyDraft());
+    const [unmatched, setUnmatched] = useState([]);
+    const [frames, setFrames] = useState([]);
+    const framesRef = useRef([]);
+    framesRef.current = frames;
+    const [chosen, setChosen] = useState(-1);
+    const [broken, setBroken] = useState({});
+    const [back, setBack] = useState("readouts");
+    const [focusField, setFocusField] = useState(null);
+    const [problems, setProblems] = useState({});
+    const [customError, setCustomError] = useState(void 0);
+    const [cardDupes, setCardDupes] = useState({ count: 0, list: [] });
+    const [saving, setSaving] = useState({ status: "idle" });
+    const top = useRef(null);
+    const compose = useCallback((rec, src, index, name) => {
+      if (rec) {
+        const f = draftFromScraped(rec, src);
+        setDraft(f.draft);
+        setUnmatched(f.unmatchedTags);
+        const imgs = (rec.images || []).filter(Boolean);
+        setFrames(imgs.map((s) => ({ src: s, origin: "record" })));
+        setChosen(imgs.length ? 0 : -1);
+        setBack("readouts");
+      } else {
+        setDraft(emptyDraft(name || ""));
+        setUnmatched([]);
+        setFrames([]);
+        setChosen(-1);
+        setBack("form");
+        setFocusField("name");
+      }
+      setPicked(rec ? { rec, source: src, index } : null);
+      setProblems({});
+      setSaving({ status: "idle" });
+      setBroken({});
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+      }
+      setPhase("composed");
+      if (rec) {
+        window.setTimeout(() => {
+          if (top.current) top.current.focus({ preventScroll: true });
+        }, 0);
+      }
+    }, []);
+    const pick = useCallback(
+      async (i) => {
+        if (search$1.status === "idle") return;
+        const rec = search$1.results[i];
+        const src = search$1.source;
+        if (!rec) return;
+        setLastPicked(i);
+        setReadError(null);
+        if (src && src.kind === "scraper") {
+          setReading(i);
+          try {
+            const full = await readRecord(src, rec);
+            setReading(null);
+            compose(full, src, i);
+          } catch (e) {
+            setReading(null);
+            setReadError(messageOf(e));
+          }
+          return;
+        }
+        compose(rec, src, i);
+      },
+      [search$1, compose]
+    );
+    const byHand = useCallback(() => {
+      const text = query.trim();
+      compose(null, null, null, looksLikeLink(text) ? "" : text);
+      if (looksLikeLink(text)) setDraft((d) => ({ ...d, urls: [text] }));
+    }, [query, compose]);
+    const backToSearch = useCallback(() => {
+      setPhase("stage");
+      setSaving({ status: "idle" });
+      window.setTimeout(() => {
+        const el = document.getElementById("roc-q");
+        if (el && lastPicked === null) el.focus();
+        else {
+          const hit = document.querySelector('.roc-cand-hit[data-index="' + (lastPicked || 0) + '"]');
+          if (hit) hit.focus();
+          else if (el) el.focus();
+        }
+      }, 0);
+    }, [lastPicked]);
+    const update = useCallback((k, v) => {
+      setDraft((d) => ({ ...d, [k]: v }));
+      setProblems((p) => {
+        if (!p[k]) return p;
+        const n = { ...p };
+        delete n[k];
+        return n;
+      });
+    }, []);
+    const openField = useCallback((f) => {
+      setBack("form");
+      setFocusField(f);
+    }, []);
+    const focused = useCallback(() => setFocusField(null), []);
+    const createTag = useCallback(
+      async (name) => {
+        const r = await createTagM({ variables: { input: { name } } });
+        const t = r && r.data && r.data.tagCreate;
+        if (!t || !t.id) throw new Error("Stash did not confirm the new tag " + name + ".");
+        setDraft((d) => ({ ...d, tags: d.tags.concat([{ id: String(t.id), name: t.name || name }]) }));
+        setUnmatched((u) => u.filter((x) => x !== name));
+      },
+      [createTagM]
+    );
+    useEffect(() => {
+      if (phase !== "composed") return void 0;
+      const name = draft.name.trim();
+      if (!name) {
+        setCardDupes({ count: 0, list: [] });
+        return void 0;
+      }
+      let live = true;
+      const t = window.setTimeout(() => {
+        findDupes(name).then((d) => {
+          if (live) setCardDupes(d);
+        }).catch(() => {
+          if (live) setCardDupes({ count: 0, list: [] });
+        });
+      }, 350);
+      return () => {
+        live = false;
+        window.clearTimeout(t);
+      };
+    }, [phase, draft.name]);
+    useEffect(() => {
+      if (phase !== "composed") return void 0;
+      const onPaste = (e) => {
+        const files = e.clipboardData && e.clipboardData.files;
+        if (!files || !files.length) return;
+        const file = Array.prototype.find.call(files, (f) => /^image\//.test(f.type));
+        if (!file) return;
+        if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) return;
+        e.stopPropagation();
+        e.preventDefault();
+        fileToDataURL(file).then((data) => {
+          const n = framesRef.current.length;
+          setFrames((fr) => fr.concat([{ src: data, origin: "file" }]));
+          setChosen(n);
+        });
+      };
+      window.addEventListener("paste", onPaste, true);
+      return () => window.removeEventListener("paste", onPaste, true);
+    }, [phase]);
+    const addFrame = useCallback((f) => {
+      const n = framesRef.current.length;
+      setFrames((fr) => fr.concat([f]));
+      setChosen(n);
+    }, []);
+    const imageSrc = chosen >= 0 && frames[chosen] ? frames[chosen].src : null;
+    const add = useCallback(
+      async (andNew) => {
+        const p = validate(draft);
+        if (customError) {
+          setBack("form");
+          setFocusField("custom_fields");
+          return;
+        }
+        if (Object.keys(p).length) {
+          setProblems(p);
+          const first = FIELD_ORDER.find((k) => p[k]);
+          setBack("form");
+          setFocusField(first || "name");
+          return;
+        }
+        setSaving({ status: "saving" });
+        const input = toCreateInput(draft, imageSrc);
+        try {
+          const r = await createPerformer({ variables: { input } });
+          const made = r && r.data && r.data.performerCreate;
+          if (!made || !made.id) {
+            setSaving({ status: "error", error: "Stash did not confirm the new performer, so nothing was added. Try again." });
+            return;
+          }
+          toast.success("Added " + draft.name.trim() + " to your library");
+          if (andNew) {
+            setSaving({ status: "idle" });
+            setPhase("stage");
+            setPicked(null);
+            setLastPicked(null);
+            setQuery("");
+            setSearch({ status: "idle" });
+            setStageDupes({ count: 0, list: [] });
+            window.setTimeout(() => {
+              const el = document.getElementById("roc-q");
+              if (el) el.focus();
+            }, 0);
+          } else {
+            history.push("/performers/" + made.id);
+          }
+        } catch (e) {
+          const msg = messageOf(e);
+          setSaving({ status: "error", error: msg });
+        }
+      },
+      [draft, imageSrc, createPerformer, toast, history, customError]
+    );
+    const openPerformer = useCallback((id) => history.push("/performers/" + id), [history]);
+    if (phase === "stage") {
+      return /* @__PURE__ */ R.createElement("div", { className: "roc-page" }, /* @__PURE__ */ R.createElement(
+        Stage,
+        {
+          query,
+          setQuery,
+          searchNow,
+          search: search$1,
+          source,
+          boxes,
+          scrapers,
+          sourcesError,
+          sourcesReady,
+          chooseSource,
+          reloadScrapers: reloadScrapers$1,
+          reloading,
+          dupes: stageDupes,
+          pick,
+          reading,
+          readError,
+          lastPicked,
+          byHand,
+          useStashForm: onUseStashForm,
+          openPerformer,
+          narrow
+        }
+      ));
+    }
+    return /* @__PURE__ */ R.createElement(
+      Composed,
+      {
+        draft,
+        picked,
+        frames,
+        chosen,
+        setChosen,
+        addFrame,
+        broken,
+        markBroken: (s) => setBroken((b) => b[s] ? b : { ...b, [s]: true }),
+        imageSrc,
+        back,
+        setBack,
+        boxes,
+        unmatched,
+        openField,
+        update,
+        problems,
+        createTag,
+        focusField,
+        focused,
+        customError,
+        setCustomError,
+        dupes: cardDupes,
+        openPerformer,
+        saving,
+        add,
+        backToSearch,
+        useStashForm: onUseStashForm,
+        narrow,
+        topRef: top
+      }
+    );
+  };
+  const Composed = (p) => {
+    const settledDraft = useSettled(p.draft, 250);
+    const perf = cardPerformer(settledDraft, p.imageSrc, "new");
+    const cardKey = [perf.name, perf.disambiguation, perf.gender, perf.country, perf.birthdate, p.imageSrc ? p.imageSrc.slice(0, 120) + p.imageSrc.length : ""].join("|");
+    const sourceName = p.picked && p.picked.source ? p.picked.source.name : "";
+    const savingNow = p.saving.status === "saving";
+    const name = p.draft.name.trim() || "this performer";
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-page roc-composed" + (savingNow ? " is-saving" : "") }, /* @__PURE__ */ R.createElement("div", { className: "roc-composed-grid" }, /* @__PURE__ */ R.createElement("div", { className: "roc-left" }, /* @__PURE__ */ R.createElement("div", { className: "roc-card-stage" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: perf, width: p.narrow ? 250 : 300, cardKey }), savingNow ? /* @__PURE__ */ R.createElement("div", { className: "roc-card-saving", role: "status" }, "Adding ", name) : null), /* @__PURE__ */ R.createElement(
+      Faces,
+      {
+        frames: p.frames,
+        chosen: p.chosen,
+        choose: p.setChosen,
+        add: p.addFrame,
+        sourceName: sourceName || "the record",
+        broken: p.broken,
+        markBroken: p.markBroken,
+        narrow: p.narrow
+      }
+    )), /* @__PURE__ */ R.createElement("div", { className: "roc-right" }, /* @__PURE__ */ R.createElement("div", { className: "roc-right-head", ref: p.topRef, tabIndex: -1 }, /* @__PURE__ */ R.createElement("h2", { className: "roc-title" }, p.picked ? name : "New performer"), /* @__PURE__ */ R.createElement("p", { className: "roc-quiet roc-from" }, p.picked ? "From " + (sourceName || "the record") + (p.picked.rec.disambiguation ? ", " + p.picked.rec.disambiguation : "") + ". Nothing is added until you say so." : "Filled in by hand. The card follows as you type.")), /* @__PURE__ */ R.createElement(
+      LibraryPlate,
+      {
+        name: p.draft.name,
+        disambiguation: p.draft.disambiguation,
+        list: p.dupes.list,
+        count: p.dupes.count,
+        open: p.openPerformer,
+        onDifferent: () => p.openField("disambiguation")
+      }
+    ), /* @__PURE__ */ R.createElement("div", { className: "roc-switch", role: "group", "aria-label": "How to show the record" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-seg" + (p.back === "readouts" ? " is-on" : ""), "aria-pressed": p.back === "readouts", onClick: () => p.setBack("readouts") }, "Summary"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-seg" + (p.back === "form" ? " is-on" : ""), "aria-pressed": p.back === "form", onClick: () => p.setBack("form") }, "All fields")), p.back === "readouts" ? /* @__PURE__ */ R.createElement(Readouts, { draft: p.draft, boxes: p.boxes, unmatched: p.unmatched, open: p.openField }) : /* @__PURE__ */ R.createElement(
+      DetailsForm,
+      {
+        draft: p.draft,
+        update: p.update,
+        problems: p.problems,
+        boxes: p.boxes,
+        unmatched: p.unmatched,
+        unmatchedSource: sourceName || "the record",
+        createTag: p.createTag,
+        focusField: p.focusField,
+        focused: p.focused,
+        customError: p.customError,
+        setCustomError: p.setCustomError
+      }
+    ), /* @__PURE__ */ R.createElement("div", { className: "roc-actions" }, p.saving.status === "error" ? /* @__PURE__ */ R.createElement("p", { className: "roc-save-err", role: "alert" }, p.saving.error) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-actions-row" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big", onClick: () => p.add(false), disabled: savingNow }, savingNow ? "Adding" : "Add to library"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: () => p.add(true), disabled: savingNow }, "Add and start another"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.backToSearch, disabled: savingNow }, "Back to search"))), /* @__PURE__ */ R.createElement("p", { className: "roc-actions-foot" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet", onClick: p.useStashForm }, "Use Stash's form instead"), /* @__PURE__ */ R.createElement("span", { className: "roc-quiet" }, " (starts empty; nothing here is carried over)")))));
+  };
+  const CREATE_PATH = /\/performers\/new\/?$/;
+  function onCreateRoute() {
+    try {
+      return CREATE_PATH.test(window.location.pathname);
+    } catch {
+      return false;
+    }
+  }
+  let owner = 0;
+  let seq = 0;
+  const subscribers = /* @__PURE__ */ new Set();
+  function notify() {
+    subscribers.forEach((f) => {
+      try {
+        f();
+      } catch {
+      }
+    });
+  }
+  function useClaim() {
+    const id = useRef(0);
+    if (!id.current) {
+      seq += 1;
+      id.current = seq;
+    }
+    const [, bump] = useState(0);
+    useEffect(() => {
+      const me = id.current;
+      const sub = () => bump((n) => n + 1);
+      subscribers.add(sub);
+      return () => {
+        subscribers.delete(sub);
+        if (owner === me) {
+          owner = 0;
+          notify();
+        }
+      };
+    }, []);
+    useEffect(() => {
+      if (owner === 0) {
+        owner = id.current;
+        notify();
+      }
+    });
+    return owner === id.current;
+  }
+  let handedBack = false;
+  const handSubs = /* @__PURE__ */ new Set();
+  function setHandedBack(v) {
+    handedBack = v;
+    handSubs.forEach((f) => f());
+  }
+  function useHandedBack() {
+    const [v, setV] = useState(handedBack);
+    useEffect(() => {
+      const f = () => setV(handedBack);
+      handSubs.add(f);
+      return () => {
+        handSubs.delete(f);
+      };
+    }, []);
+    return [v, setHandedBack];
+  }
+  function watchRoute() {
+    const api = pluginApi();
+    const ev = api && api.Event;
+    if (!ev || typeof ev.addEventListener !== "function") return;
+    try {
+      ev.addEventListener("stash:location", () => {
+        if (!onCreateRoute() && handedBack) setHandedBack(false);
+      });
+    } catch {
+    }
+  }
+  const HOST_CLASS = "refract-oc-host";
+  const OWNED_BODY_CLASS = "refract-owned-create";
+  function pageRoot() {
+    try {
+      return document.querySelector("#performer-page.new-view");
+    } catch {
+      return null;
+    }
+  }
+  function usePortalContainer(active) {
+    const [node, setNode] = useState(null);
+    useEffect(() => {
+      if (!active) return void 0;
+      const root = pageRoot();
+      if (!root) {
+        warnOnce("no #performer-page.new-view to mount into; Stash's form stays");
+        return void 0;
+      }
+      const el = document.createElement("div");
+      el.className = HOST_CLASS;
+      root.appendChild(el);
+      setNode(el);
+      return () => {
+        setNode(null);
+        if (el.parentNode) el.parentNode.removeChild(el);
+      };
+    }, [active]);
+    return node;
+  }
+  function useBodyClass(cls, on) {
+    useEffect(() => {
+      if (!on) return void 0;
+      try {
+        document.body.classList.add(cls);
+      } catch {
+      }
+      return () => {
+        try {
+          document.body.classList.remove(cls);
+        } catch {
+        }
+      };
+    }, [cls, on]);
+  }
+  const CreateHost = () => {
+    const mine = useClaim();
+    const container = usePortalContainer(mine);
+    const [back, setBack] = useHandedBack();
+    const [tripped, setTripped] = useState(false);
+    const owned = mine && !!container && !back && !tripped;
+    useBodyClass(OWNED_BODY_CLASS, owned);
+    useEffect(() => {
+      if (owned) announceOnce("create page mounted through ImageInput");
+    }, [owned]);
+    if (!mine || !container || tripped) return null;
+    if (back) {
+      return D.createPortal(
+        /* @__PURE__ */ R.createElement("div", { className: "roc-return" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: () => setBack(false) }, "Use Refract's create page")),
+        container
+      );
+    }
+    return D.createPortal(
+      /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback: null, onTrip: () => setTripped(true) }, /* @__PURE__ */ R.createElement(CreatePage, { onUseStashForm: () => setBack(true) })),
+      container
+    );
+  };
+  function register() {
+    const api = pluginApi();
+    if (!api || !api.patch || typeof api.patch.instead !== "function" || !api.React) {
+      window.setTimeout(register, 100);
+      return;
+    }
+    try {
+      api.patch.instead("ImageInput", function(...args) {
+        const next = args.pop();
+        const out = next.apply(this, args);
+        if (!onCreateRoute()) return out;
+        const props = args[0] || {};
+        if (!props.isEditing || typeof props.onImageURL !== "function") return out;
+        if (!ownCreatePageEnabled()) return out;
+        return R.createElement(
+          R.Fragment,
+          null,
+          out,
+          R.createElement(CreateHost, { key: "refract-create-host" })
+        );
+      });
+    } catch (e) {
+      warnOnce("could not patch ImageInput; Stash's create form stays", e);
+    }
+    watchRoute();
+  }
+  register();
+  exports.HOST_CLASS = HOST_CLASS;
+  exports.OWNED_BODY_CLASS = OWNED_BODY_CLASS;
+  exports.onCreateRoute = onCreateRoute;
+  Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+  return exports;
+}({});

@@ -1853,6 +1853,7 @@ One line each, with the lane that closed it and the round.
   studio bundle's version of the sentence ("Merge and Submit draft are the
   performer page's, not the studio's") is correct and needs nothing.
 
+<<<<<<< HEAD
 ### multiview-wall lane, 2026-09-28
 
 - **The Multiview sheet group is at the bottom of the phone sheet**
@@ -1863,3 +1864,15 @@ One line each, with the lane that closed it and the round.
 - **The desktop launcher floats over the bottom-right cards**
   (multiview-support section 6). Closed: `#mv-launcher` is hidden at every
   width; Open and Clear live in the tray.
+=======
+## Owned create page (lane owned-create)
+
+Rows raised by `docs/briefs/owned-create/BUILD_LOG.md` section 4, in full there:
+`/scenes/new` through the same `ImageInput` door (recommended as its own lane, not
+built); no unsaved-changes prompt on the owned create page; "Use Stash's form"
+does not carry the draft; "Add and start another" and tag creation not run end to
+end; Stash's stash-ID search modal not offered (reachable through Stash's form);
+no-image preview; performance not measured; the development fixtures on
+:9992/:9994/:9995/:9996 no longer exist on disk; default ON here against
+LANE_TEMPLATE rule 5's default OFF.
+>>>>>>> owned-create

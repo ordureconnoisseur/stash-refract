@@ -1,0 +1,1075 @@
+/*
+   The owned performer create page (/performers/new).
+
+   Everything is scoped under the host this bundle appends to
+   #performer-page.new-view, and the one rule that reaches outside it hides
+   Stash's own create form while the body carries refract-owned-create.
+   Hidden, not moved: the form stays mounted where React put it, and
+   "Use Stash's form" drops the class to bring it back untouched.
+
+   Tokens only (DESIGN_SYSTEM 3): every colour is a token or a channel
+   token with an alpha, so the eight accents, light mode and lite resolve
+   through the token file. The page spends its boldness in one place, the
+   card and the ringed face under it; the rest is quiet glass.
+*/
+
+/* ---------- the stand-down ---------- */
+
+body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
+    display: none !important;
+}
+
+#performer-page.new-view > .refract-oc-host {
+    /* First in the row by flex order, not by moving the node: after a
+       hand-back the way back to this page sits above Stash's form. */
+    order: -1;
+    flex: 0 0 100%;
+    max-width: 100%;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+}
+
+.refract-oc-host {
+    --roc-ink: var(--text, rgba(255, 255, 255, 0.92));
+    --roc-muted: var(--text-muted, rgba(255, 255, 255, 0.55));
+    --roc-rim: var(--glass-border, rgba(255, 255, 255, 0.12));
+    --roc-rim-hi: var(--glass-border-bright, rgba(255, 255, 255, 0.22));
+    --roc-ring: 0 0 0 2px var(--accent-bright), 0 0 0 5px rgba(var(--accent-rgb), 0.22);
+    color: var(--roc-ink);
+    font-size: var(--fs-body);
+}
+
+.refract-oc-host *,
+.refract-oc-host *::before,
+.refract-oc-host *::after {
+    box-sizing: border-box;
+}
+
+.refract-oc-host .roc-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.refract-oc-host .roc-quiet,
+.refract-oc-host .roc-muted {
+    color: var(--roc-muted);
+}
+
+.refract-oc-host .roc-page {
+    /* At least a screen tall, so the page's fixed background field runs to
+       the bottom edge instead of stopping under a short stage. */
+    min-height: calc(100vh - 110px);
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 12px 16px 64px;
+}
+
+/* ---------- controls ---------- */
+
+.refract-oc-host .roc-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gap-xs);
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--roc-rim);
+    background: var(--fill-3);
+    color: var(--roc-ink);
+    font: inherit;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.refract-oc-host .roc-btn:hover {
+    background: var(--fill-4);
+    border-color: var(--roc-rim-hi);
+}
+.refract-oc-host .roc-btn.is-primary {
+    background: var(--accent-tint);
+    border-color: var(--accent-glow);
+    color: var(--accent-ink);
+}
+.refract-oc-host .roc-btn.is-primary:hover {
+    background: rgba(var(--accent-rgb), 0.22);
+    color: var(--roc-ink);
+}
+.refract-oc-host .roc-btn.is-big {
+    min-height: 48px;
+    padding: 0 26px;
+    font-size: var(--fs-body);
+}
+.refract-oc-host .roc-btn.is-small {
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: var(--fs-sm);
+    align-self: flex-start;
+}
+.refract-oc-host .roc-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.refract-oc-host .roc-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    color: var(--accent-ink);
+    font: inherit;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+}
+/* An anchor wearing the link recipe out-ranks the theme's page-wide link
+   ink (body.stash-liquid-glass a:not(.btn) and three more :not()s, 0,5,2),
+   which would paint it as body text; the class is repeated to clear it. */
+body.stash-liquid-glass .refract-oc-host a.roc-link.roc-link.roc-link.roc-link {
+    color: var(--accent-ink);
+}
+body.stash-liquid-glass .refract-oc-host a.roc-link.roc-link.roc-link.roc-link:hover {
+    color: var(--roc-ink);
+}
+.refract-oc-host .roc-link:hover {
+    color: var(--roc-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.refract-oc-host .roc-link.is-quiet {
+    color: var(--roc-muted);
+    font-weight: 500;
+}
+
+.refract-oc-host .roc-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--roc-rim);
+    background: var(--fill-2);
+    color: var(--roc-muted);
+    cursor: pointer;
+}
+.refract-oc-host .roc-icon-btn:hover {
+    color: var(--danger-bright);
+    border-color: rgba(var(--danger-rgb), 0.45);
+}
+
+/* Keyboard focus wears the house ring (09_buttons.css: a 2px accent
+   outline on :focus-visible, tripled for specificity). Two places here
+   need it placed differently, so they out-rank it by one class: the
+   search field, whose frame carries the focus, and the read-out cells,
+   which sit flush inside a clipped grid and take the ring inset. */
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus-visible {
+    outline: none !important;
+}
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .refract-oc-host .roc-readouts .roc-cell:focus-visible {
+    outline-offset: -3px !important;
+}
+.refract-oc-host .roc-right-head:focus {
+    outline: none;
+}
+
+.refract-oc-host .roc-eyebrow {
+    display: block;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    color: var(--roc-muted);
+}
+
+.refract-oc-host .roc-field-err,
+.refract-oc-host .roc-save-err {
+    margin: 6px 0 0;
+    color: var(--danger-ink, var(--danger-bright));
+    font-size: var(--fs-md);
+}
+
+.refract-oc-host .roc-warn {
+    color: var(--danger-ink, var(--danger-bright));
+}
+
+/* ---------- the stage ---------- */
+
+.refract-oc-host .roc-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--gap-xl);
+    padding-top: min(18vh, 160px);
+}
+.refract-oc-host .roc-stage.has-answer {
+    padding-top: 8px;
+}
+
+.refract-oc-host .roc-field-wrap {
+    width: 100%;
+    max-width: 720px;
+}
+
+.refract-oc-host .roc-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 60px;
+    border-radius: var(--radius);
+    border: 1px solid var(--roc-rim);
+    background: var(--fill-2);
+    box-shadow: var(--shadow-lg);
+    transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+.refract-oc-host .roc-field:focus-within {
+    border-color: var(--accent-glow);
+    background: var(--fill-4);
+    box-shadow: var(--shadow-lg), 0 0 0 2px rgba(var(--accent-rgb), 0.15);
+}
+
+.refract-oc-host .roc-field-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    padding: 0 20px;
+    border: 0;
+    background: transparent;
+    color: var(--roc-ink);
+    font: inherit;
+    font-size: var(--fs-xl);
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    outline: none;
+}
+/* The theme's input focus ring belongs to a lone input; here the field's
+   frame carries the focus (:focus-within above), so the inner input stays
+   bare in every state. */
+body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input,
+body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    outline: none !important;
+}
+.refract-oc-host .roc-field-input::placeholder {
+    color: var(--roc-muted);
+    font-weight: 400;
+}
+
+.refract-oc-host .roc-source {
+    position: relative;
+    flex: none;
+    margin-right: 8px;
+}
+
+.refract-oc-host .roc-source-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    max-width: 200px;
+    padding: 0 12px 0 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: var(--fill-3);
+    color: var(--roc-muted);
+    font: inherit;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    cursor: pointer;
+}
+.refract-oc-host .roc-source-btn span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.refract-oc-host .roc-source-btn:hover,
+.refract-oc-host .roc-source-btn[aria-expanded="true"] {
+    color: var(--roc-ink);
+    border-color: var(--roc-rim);
+}
+
+.refract-oc-host .roc-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 30;
+    min-width: 220px;
+    max-height: min(60vh, 420px);
+    overflow-y: auto;
+    padding: 6px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--roc-rim);
+    background: rgba(var(--surface-rgb), 0.97);
+    box-shadow: var(--shadow-xl);
+}
+.refract-oc-host .roc-menu-head {
+    padding: 8px 10px 4px;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    color: var(--roc-muted);
+}
+.refract-oc-host .roc-menu-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 9px; /* 12px menu minus 3px inset */
+    background: none;
+    color: var(--roc-ink);
+    font: inherit;
+    font-size: var(--fs-base);
+    text-align: left;
+    cursor: pointer;
+}
+.refract-oc-host .roc-menu-item:hover,
+.refract-oc-host .roc-menu-item:focus-visible {
+    background: var(--fill-4);
+}
+.refract-oc-host .roc-menu-item[aria-checked="true"] {
+    color: var(--accent-ink);
+    font-weight: 600;
+}
+.refract-oc-host .roc-menu-item.is-quiet {
+    color: var(--roc-muted);
+}
+.refract-oc-host .roc-menu-rule {
+    height: 1px;
+    margin: 6px 4px;
+    background: var(--roc-rim);
+}
+
+.refract-oc-host .roc-status {
+    min-height: 1.5em;
+    margin: 10px 4px 0;
+    color: var(--roc-muted);
+    font-size: var(--fs-md);
+    text-align: center;
+}
+
+/* Plates: the library's answer, and the empty and failed states. */
+.refract-oc-host .roc-plate {
+    width: 100%;
+    max-width: 720px;
+    padding: 14px 18px;
+    border-radius: var(--radius);
+    border: 1px solid var(--roc-rim);
+    background: var(--glass-bg-strong);
+}
+.refract-oc-host .roc-plate p {
+    margin: 0;
+}
+.refract-oc-host .roc-plate-line {
+    font-size: var(--fs-body);
+    font-weight: 600;
+}
+.refract-oc-host .roc-plate-note {
+    margin-top: 4px !important;
+    color: var(--roc-muted);
+    font-size: var(--fs-md);
+}
+.refract-oc-host .roc-plate-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-sm) var(--gap-lg);
+    margin-top: 6px !important;
+}
+.refract-oc-host .roc-plate-actions .roc-link {
+    padding: 0;
+}
+.refract-oc-host .roc-plate-actions .roc-btn {
+    margin-top: 6px;
+}
+.refract-oc-host .roc-plate.is-clash {
+    border-color: rgba(var(--accent-rgb), 0.45);
+    background: linear-gradient(rgba(var(--accent-rgb), 0.08), rgba(var(--accent-rgb), 0.08)), var(--glass-bg-strong);
+}
+.refract-oc-host .roc-plate.is-empty {
+    border-style: dashed;
+    border-color: var(--roc-rim-hi);
+    text-align: center;
+    padding: 22px 18px;
+}
+.refract-oc-host .roc-plate.is-empty .roc-plate-actions {
+    justify-content: center;
+}
+.refract-oc-host .roc-plate.is-error {
+    border-color: rgba(var(--danger-rgb), 0.45);
+}
+
+/* ---------- candidates ---------- */
+
+.refract-oc-host .roc-cands {
+    list-style: none;
+    margin: 0;
+    padding: 12px 0 0;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 28px 22px;
+    transition: opacity var(--dur-fast) ease;
+}
+.refract-oc-host .roc-cands.is-fan {
+    flex-wrap: nowrap;
+    gap: 22px;
+    padding-top: 24px;
+}
+.refract-oc-host .roc-cands.is-stale {
+    opacity: 0.55;
+    pointer-events: none;
+}
+
+.refract-oc-host .roc-cand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.refract-oc-host .roc-cands.is-fan .roc-cand {
+    transform: translateY(var(--roc-lift, 0)) rotate(var(--roc-tilt, 0deg));
+    transform-origin: 50% 90%;
+    transition: transform var(--dur-move) var(--ease-glide);
+}
+.refract-oc-host .roc-cands.is-fan .roc-cand:hover,
+.refract-oc-host .roc-cands.is-fan .roc-cand:focus-within {
+    transform: translateY(calc(var(--roc-lift, 0px) - 6px)) rotate(0deg);
+    z-index: 2;
+}
+
+.refract-oc-host .roc-cand-frame {
+    position: relative;
+    border-radius: var(--radius);
+}
+.refract-oc-host .roc-cand-hit {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+.refract-oc-host .roc-cand.is-ringed .roc-cand-hit {
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.55);
+}
+.refract-oc-host .roc-cand-hit:hover {
+    box-shadow: 0 0 0 1px var(--roc-rim-hi);
+}
+.refract-oc-host .roc-cand.is-reading .roc-cand-frame {
+    opacity: 0.7;
+}
+.refract-oc-host .roc-cand-reading {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 4;
+    transform: translate(-50%, -50%);
+    padding: 8px 14px;
+    border-radius: var(--radius-pill);
+    background: rgba(var(--scrim-rgb), 0.82);
+    color: rgba(255, 255, 255, 0.95);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.refract-oc-host .roc-cand-cap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    max-width: 200px;
+    font-size: var(--fs-sm);
+    line-height: 1.35;
+    text-align: center;
+}
+.refract-oc-host .roc-cand-dis {
+    font-weight: 600;
+}
+
+/* Stash's card, held still: the theme's hover lift and tilt belong to a
+   card in a grid, and this one is a picture of an outcome. */
+.refract-oc-host .roc-card {
+    position: relative;
+    flex: none;
+}
+.refract-oc-host .roc-card .performer-card {
+    margin: 0 !important;
+}
+.refract-oc-host .roc-card-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 2 / 3;
+    border-radius: var(--radius);
+    border: 1px dashed var(--roc-rim-hi);
+    color: var(--roc-muted);
+}
+
+.refract-oc-host .roc-exits {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gap-sm) var(--gap-lg);
+    width: 100%;
+    max-width: 720px;
+    padding-top: 8px;
+}
+.refract-oc-host .roc-exits-copy {
+    flex: 1 0 100%;
+    margin: 0;
+    font-size: var(--fs-md);
+    text-align: center;
+}
+
+/* ---------- composed ---------- */
+
+.refract-oc-host .roc-composed-grid {
+    display: grid;
+    grid-template-columns: 340px minmax(0, 620px);
+    justify-content: center;
+    align-items: start;
+    gap: 48px;
+    padding-top: 8px;
+}
+
+.refract-oc-host .roc-left {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--gap-lg);
+}
+
+.refract-oc-host .roc-card-stage {
+    position: relative;
+}
+.refract-oc-host .roc-card-saving {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    z-index: 4;
+    transform: translateX(-50%);
+    padding: 10px 18px;
+    border-radius: var(--radius-pill);
+    background: rgba(var(--scrim-rgb), 0.85);
+    color: rgba(255, 255, 255, 0.95);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.refract-oc-host .roc-faces {
+    width: 100%;
+}
+.refract-oc-host .roc-faces-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+}
+.refract-oc-host .roc-face {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1px solid var(--roc-rim);
+    background: var(--fill-2);
+    color: var(--roc-muted);
+    cursor: pointer;
+    transition: box-shadow var(--dur-fast) ease, transform var(--dur-fast) ease;
+}
+.refract-oc-host .roc-face img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.refract-oc-host .roc-face:hover {
+    transform: translateY(-2px);
+}
+.refract-oc-host .roc-face.is-chosen {
+    border-color: transparent;
+    box-shadow: var(--roc-ring);
+}
+/* The frame that will be stored carries a mark as well as the ring, so it
+   reads apart from a keyboard focus ring on a neighbour. White on the
+   accent fill: an artwork-style mark on a fixed ground, not mode ink. */
+.refract-oc-host .roc-face.is-chosen:not(.is-none)::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2 7 10.6l4.6-5' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.refract-oc-host .roc-face.is-add,
+.refract-oc-host .roc-face.is-none {
+    border-style: dashed;
+    border-color: var(--roc-rim-hi);
+}
+.refract-oc-host .roc-face.is-add:hover,
+.refract-oc-host .roc-face.is-add.is-open {
+    color: var(--accent-ink);
+    border-color: var(--accent-glow);
+}
+.refract-oc-host .roc-face.is-none.is-chosen {
+    color: var(--roc-ink);
+}
+.refract-oc-host .roc-face.is-broken img {
+    opacity: 0.2;
+}
+.refract-oc-host .roc-face-broken {
+    position: absolute;
+    inset: auto 2px 4px;
+    font-size: var(--fs-xs);
+    line-height: 1.2;
+    color: var(--roc-ink);
+    text-align: center;
+}
+.refract-oc-host .roc-faces-cap {
+    margin: 10px 0 0;
+    font-size: var(--fs-md);
+    text-align: center;
+}
+.refract-oc-host .roc-faces-which {
+    font-weight: 600;
+}
+
+.refract-oc-host .roc-add {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-md);
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--roc-rim);
+    background: var(--glass-bg-strong);
+}
+.refract-oc-host .roc-add-row {
+    display: flex;
+    gap: var(--gap-sm);
+}
+.refract-oc-host .roc-add-row .form-control {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 44px;
+}
+.refract-oc-host .roc-file {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.refract-oc-host .roc-right {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-xl);
+    min-width: 0;
+}
+.refract-oc-host .roc-right-head {
+    border-radius: var(--radius-sm);
+}
+.refract-oc-host .roc-title {
+    margin: 0;
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    color: var(--roc-ink);
+}
+.refract-oc-host .roc-from {
+    margin: 4px 0 0;
+    font-size: var(--fs-md);
+}
+
+.refract-oc-host .roc-switch {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--roc-rim);
+    background: var(--fill-2);
+}
+.refract-oc-host .roc-seg {
+    min-height: 38px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--roc-muted);
+    font: inherit;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    cursor: pointer;
+}
+.refract-oc-host .roc-seg.is-on {
+    background: var(--fill-4);
+    color: var(--roc-ink);
+}
+
+/* Read-outs: the record as words, every cell a door into the form. */
+.refract-oc-host .roc-readouts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-radius: var(--radius);
+    border: 1px solid var(--roc-rim);
+    overflow: hidden;
+    background: var(--glass-bg-strong);
+}
+.refract-oc-host .roc-cell-wrap {
+    min-width: 0;
+    border-bottom: 1px solid var(--roc-rim);
+}
+.refract-oc-host .roc-cell-wrap:nth-child(odd):not(.is-span) {
+    border-right: 1px solid var(--roc-rim);
+}
+.refract-oc-host .roc-cell-wrap.is-span {
+    grid-column: 1 / -1;
+}
+.refract-oc-host .roc-cell-wrap:last-child {
+    border-bottom: 0;
+}
+.refract-oc-host .roc-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    min-height: 62px;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--roc-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.refract-oc-host .roc-cell:hover {
+    background: var(--fill-3);
+}
+.refract-oc-host .roc-cell-value {
+    font-size: var(--fs-body);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.refract-oc-host .roc-cell.is-empty .roc-cell-value {
+    color: var(--roc-muted);
+}
+.refract-oc-host .roc-clamp {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+}
+
+.refract-oc-host .roc-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.refract-oc-host .roc-chips.is-static {
+    margin-top: 2px;
+}
+.refract-oc-host .roc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 26px;
+    padding: 0 10px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--roc-rim);
+    background: var(--fill-3);
+    color: var(--roc-ink);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+}
+.refract-oc-host .roc-chip.is-id {
+    border-color: var(--accent-glow);
+    color: var(--accent-ink);
+}
+.refract-oc-host button.roc-chip {
+    min-height: 36px;
+    font: inherit;
+    font-size: var(--fs-sm);
+    cursor: pointer;
+}
+.refract-oc-host .roc-chip.is-add {
+    border-style: dashed;
+    background: none;
+}
+.refract-oc-host .roc-chip.is-add:hover {
+    color: var(--accent-ink);
+    border-color: var(--accent-glow);
+}
+
+/* The form: the edit page's grouping on a six-track grid. */
+.refract-oc-host .roc-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-xl);
+}
+.refract-oc-host .roc-sec {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+.refract-oc-host .roc-sec > legend {
+    width: 100%;
+    margin: 0 0 10px;
+    padding: 0 0 6px;
+    border-bottom: 1px solid var(--roc-rim);
+    color: var(--accent-ink);
+}
+.refract-oc-host .roc-sec-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px 14px;
+}
+.refract-oc-host .roc-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+.refract-oc-host .roc-row.is-full {
+    grid-column: span 6;
+}
+.refract-oc-host .roc-row.is-half {
+    grid-column: span 3;
+}
+.refract-oc-host .roc-row.is-third {
+    grid-column: span 2;
+}
+.refract-oc-host .roc-row-label {
+    margin: 0;
+    color: var(--roc-muted);
+    font-size: var(--fs-md);
+    font-weight: 500;
+}
+/* A focused field never lands under the sticky action bar (or the dock
+   beneath it): the browser's own scroll-into-view keeps this much room. */
+.refract-oc-host .roc-form :is(input, select, textarea, button) {
+    scroll-margin-top: 80px;
+    scroll-margin-bottom: calc(var(--refract-dock-footprint, 0px) + 150px);
+}
+.refract-oc-host .roc-row .form-control {
+    width: 100%;
+    min-height: 40px;
+}
+/* Stash's DateInput is a Bootstrap input group (field plus the picker
+   button); the full-width rule above must not reach its field, or the
+   button wraps under it. */
+.refract-oc-host .roc-row .input-group {
+    flex-wrap: nowrap;
+}
+.refract-oc-host .roc-row .input-group > .form-control {
+    width: 1%;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.refract-oc-host .roc-row textarea.form-control {
+    min-height: 76px;
+    resize: vertical;
+}
+.refract-oc-host .roc-row.has-problem .form-control {
+    border-color: rgba(var(--danger-rgb), 0.6);
+}
+.refract-oc-host .roc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.refract-oc-host .roc-list-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.refract-oc-host .roc-list-row.is-id select.form-control {
+    flex: 0 0 36%;
+}
+.refract-oc-host .roc-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    margin: 0;
+    cursor: pointer;
+}
+.refract-oc-host .roc-check input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+}
+.refract-oc-host .roc-stash-control {
+    min-width: 0;
+}
+.refract-oc-host .roc-stash-control .form-group {
+    margin-bottom: 0;
+}
+.refract-oc-host .roc-unmatched {
+    margin-top: 10px;
+}
+.refract-oc-host .roc-unmatched p {
+    margin: 0 0 8px;
+    font-size: var(--fs-md);
+}
+
+/* Actions: one primary, in the accent. */
+/* The action bar stays on screen at the foot of the column however long
+   the record is, on the opaque composite (bg-1 plus one glass-bg-strong)
+   so nothing scrolling under it reads through (3.2). */
+.refract-oc-host .roc-actions {
+    position: sticky;
+    /* Above the theme's floating dock wherever it is drawn (up to 900px
+       wide; the footprint is defined only there, so 0 elsewhere). */
+    bottom: calc(var(--refract-dock-footprint, 0px) + 12px);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 16px 8px;
+    border-radius: var(--radius);
+    border: 1px solid var(--roc-rim);
+    background: linear-gradient(var(--glass-bg-strong), var(--glass-bg-strong)), var(--bg-1);
+    box-shadow: var(--shadow-xl);
+}
+.refract-oc-host .roc-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--gap-md) var(--gap-lg);
+}
+.refract-oc-host .roc-actions-foot {
+    margin: 0;
+}
+.refract-oc-host .roc-actions-foot .roc-link {
+    padding: 0;
+}
+.refract-oc-host .roc-composed.is-saving .roc-right {
+    pointer-events: none;
+}
+.refract-oc-host .roc-composed.is-saving .roc-actions {
+    pointer-events: auto;
+}
+
+/* The way back from Stash's own form. */
+.refract-oc-host .roc-return {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 12px 8px;
+}
+
+/* ---------- phone ---------- */
+
+@media (max-width: 768px) {
+    .refract-oc-host .roc-page {
+        padding: 4px 16px 40px;
+    }
+    .refract-oc-host .roc-stage {
+        padding-top: 28px;
+        gap: var(--gap-lg);
+    }
+    .refract-oc-host .roc-field {
+        height: 56px;
+    }
+    .refract-oc-host .roc-field-input {
+        padding: 0 14px;
+        font-size: var(--fs-lg);
+    }
+    .refract-oc-host .roc-source-btn {
+        max-width: 120px;
+        padding: 0 8px 0 10px;
+    }
+    .refract-oc-host .roc-cands,
+    .refract-oc-host .roc-cands.is-fan {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px 12px;
+        justify-items: center;
+    }
+    .refract-oc-host .roc-cands.is-fan .roc-cand {
+        transform: none;
+    }
+    .refract-oc-host .roc-cand-cap {
+        max-width: 100%;
+    }
+    .refract-oc-host .roc-composed-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 28px;
+    }
+    .refract-oc-host .roc-readouts {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .refract-oc-host .roc-cell-wrap:nth-child(odd):not(.is-span) {
+        border-right: 0;
+    }
+    .refract-oc-host .roc-row.is-half,
+    .refract-oc-host .roc-row.is-third {
+        grid-column: span 6;
+    }
+    /* On a phone the theme makes <body> overflow-x hidden, which turns it
+       into the scroll container a sticky element measures against, and
+       body never scrolls (the document does), so sticky never engages
+       (measured: bottom 93px computed, bar still at its flow position).
+       The bar is fixed instead, above the dock, and the stage keeps room
+       for it at the end. */
+    .refract-oc-host .roc-actions {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: calc(var(--refract-dock-footprint, 0px) + 8px);
+        padding: 10px 10px 6px;
+    }
+    .refract-oc-host .roc-composed {
+        padding-bottom: calc(var(--refract-dock-footprint, 0px) + 150px);
+    }
+    .refract-oc-host .roc-actions-row .roc-btn.is-big {
+        flex: 1 1 100%;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .refract-oc-host .roc-cands.is-fan .roc-cand,
+    .refract-oc-host .roc-face,
+    .refract-oc-host .roc-cands {
+        transition: none;
+    }
+    .refract-oc-host .roc-face:hover {
+        transform: none;
+    }
+}
