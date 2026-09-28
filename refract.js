@@ -5013,20 +5013,6 @@
         }
         if (action === "saved") { refractCloseListSheet(); refractSheetProxyLater(".saved-filter-dropdown .dropdown-toggle"); return; }
         if (action === "ops") { refractCloseListSheet(); refractSheetProxyLater(".list-operations .dropdown-toggle"); return; }
-        if (action === "mv-add") { refractCloseListSheet(); refractSheetProxyLater("#mv-filter-add-btn, .mv-filter-add-btn"); return; }
-        /* multiView's picking mode, the one switch the phone had no door
-           to: the toolbar's own toggle is demoted with the rest of the
-           bar at 900 and below, and the sheet carried only the filter row
-           that exists AFTER picking is on. Measured before this row, at
-           390 and 820 with touch: the toggle `display: none`, no sheet
-           row, so picking could be neither entered nor left. The tap
-           reaches multiView's own button (P4); its state stays its own. */
-        if (action === "mv-pick") {
-            var picking = document.body.classList.contains("mv-picking-mode");
-            if ((value === "on") !== picking) { refractSheetProxy(".mv-picking-toggle-btn"); }
-            setTimeout(refractRenderListSheet, 80);
-            return;
-        }
         if (action === "new" && value) {
             refractCloseListSheet();
             if (window.location.pathname !== value) {
@@ -5127,9 +5113,6 @@
            are direction and reshuffle in that order. */
         var hasShuffle = !!tb.querySelector(".sort-by-select > button + button");
         var hasPlay = !!tb.querySelector(".play-button");
-        var mvAdd = tb.querySelector("#mv-filter-add-btn, .mv-filter-add-btn");
-        var mvPick = tb.querySelector(".mv-picking-toggle-btn");
-        var mvPicking = document.body.classList.contains("mv-picking-mode");
         var oneCol = isMobileOneCol();
         var seg = function (items, current, action) {
             var h = '<span class="refract-seg" role="group">';
@@ -5190,27 +5173,15 @@
                 html += '<button type="button" class="refract-sheet-row" data-sheet-action="ops"><span class="refract-sheet-label">Select, export, edit, delete</span><span class="refract-sheet-chev" aria-hidden="true"></span></button>';
             }
         }
-        /* multiView gets its own group: the picking switch first, because
-           the filter row only exists once picking is on, then that row.
-           Both are the plugin's own controls, demoted from the bar. */
-        if (mvPick || mvAdd) {
-            html += '<div class="refract-sheet-group">Multiview</div>';
-            if (mvPick) {
-                html += '<div class="refract-sheet-row"><span class="refract-sheet-label">Picking</span>' +
-                    seg([{ v: "off", l: "Off" }, { v: "on", l: "On" }], mvPicking ? "on" : "off", "mv-pick") + '</div>';
-            }
-            if (mvAdd) {
-                /* multiview picking mode's "+" (add this filter as a
-                   slot): a bare glyph in the bar on the user's phone; it
-                   is a demoted control like the rest. */
-                html += '<button type="button" class="refract-sheet-row" data-sheet-action="mv-add"><span class="refract-sheet-label">Add this filter to multiview</span><span class="refract-sheet-chev" aria-hidden="true"></span></button>';
-            }
-        }
+        /* The Multiview group that used to close this sheet (picking and
+           "Add this filter") is gone: the multiview tray carries both, one
+           tap from the dock (multiview-wall). */
         if (sheet.innerHTML !== html) { sheet.innerHTML = html; }
     }
     function refractOpenListSheet() {
         refractInjectListSheet();
         refractCloseBurger();
+        refractMvwClose(false);
         refractRenderListSheet();
         refractSetDockContracted(false);
         refractSetClass(document.body, "refract-list-sheet-open", true);
@@ -6431,7 +6402,7 @@
         var scrim = document.createElement("div");
         scrim.className = "refract-burger-scrim";
         scrim.setAttribute("aria-hidden", "true");
-        scrim.addEventListener("click", function () { refractCloseBurger(); });
+        scrim.addEventListener("click", function () { refractCloseBurger(); refractMvwClose(true); });
         document.body.appendChild(scrim);
         return true;
     }
@@ -6492,6 +6463,7 @@
         }
     }
     function refractOpenBurger() {
+        refractMvwClose(false);
         document.body.classList.add("refract-burger-open");
         refractSetBurgerState(true);
         refractMarkActiveDrawerTile();
@@ -6667,7 +6639,11 @@
     function injectMobileDock() {
         if (!document.body) { return false; }
         var items = refractDockItemsFromSelection();
-        var sig = items.map(function (x) { return x.key; }).join("|");
+        /* The multiview slot (refractMvwDockMode) is part of the item set,
+           so a mode flip rebuilds the dock and nothing else does. */
+        var wallMode = refractMvwDockMode(items.length);
+        mvwState.dockMode = wallMode;
+        var sig = items.map(function (x) { return x.key; }).join("|") + "|wall:" + wallMode;
         var existing = document.querySelector(".refract-mobile-dock");
         refractSyncDrawerRows(items);
         if (existing) {
@@ -6682,7 +6658,8 @@
         dock.setAttribute("data-sig", sig);
         /* Slot count (items + More) drives the pill arithmetic in
            12_mobile.css; the pill itself is ONE element that slides. */
-        dock.style.setProperty("--dock-count", String(items.length + 1));
+        dock.style.setProperty("--dock-count", String(items.length + 1 + (wallMode === "dock" ? 1 : 0)));
+        dock.setAttribute("data-routes", String(items.length));
 
         var html = '<span class="refract-dock-pill" aria-hidden="true"></span>';
         for (var i = 0; i < items.length; i++) {
@@ -6703,6 +6680,14 @@
                     '</a>';
             }
         }
+        /* The multiview slot sits last before More: it opens a sheet the
+           way More does, so the two sheet doors are neighbours. */
+        if (wallMode === "dock") {
+            html +=
+                '<button type="button" class="refract-dock-item refract-dock-wall" aria-label="Multiview" aria-haspopup="dialog" aria-expanded="' + (mvwState.open ? "true" : "false") + '" aria-controls="refract-mvwall-tray">' +
+                    MVW_GLYPH24 +
+                '</button>';
+        }
         html +=
             '<button type="button" class="refract-dock-item refract-dock-burger" aria-label="All pages" aria-expanded="false">' +
                 '<span class="refract-burger-icon" aria-hidden="true">' +
@@ -6718,6 +6703,13 @@
             /* A tap on the capsule expands it (binge NavChrome: a tap is
                one of the three ways back to the expanded state). */
             refractSetDockContracted(false);
+            var wallSlot = e.target.closest(".refract-dock-wall");
+            if (wallSlot) {
+                e.preventDefault();
+                refractCloseBurger();
+                refractMvwToggle(wallSlot);
+                return;
+            }
             var burger = e.target.closest(".refract-dock-burger");
             if (burger) {
                 if (document.body.classList.contains("refract-burger-open")) {
@@ -6756,6 +6748,8 @@
 
         document.body.appendChild(dock);
         refractMarkActiveDockItem();
+        /* A rebuilt dock needs its count again (refractMvwSync paints it). */
+        setTimeout(refractMvwSync, 0);
         return true;
     }
 
@@ -6795,6 +6789,11 @@
         if (document.body.classList.contains("refract-burger-open")) {
             var burger = dock.querySelector(".refract-dock-burger");
             if (burger) { activeIdx = refractDockSlotIndex(dock, burger); }
+        } else if (mvwState.open) {
+            /* The multiview sheet parks the pill on its own slot, the way
+               the More sheet parks it on More. */
+            var wallSlot = dock.querySelector(".refract-dock-wall");
+            if (wallSlot) { activeIdx = refractDockSlotIndex(dock, wallSlot); }
         }
         var has = activeIdx >= 0;
         if (dock.classList.contains("refract-dock-has-active") !== has) {
@@ -6894,6 +6893,772 @@
         }, { passive: true });
     }
 
+    /* ── Multiview: one entry point and one tray ──────────────────────
+       The author's multiView plugin used to show up in four places: a
+       floating launcher over the grid, a bare "+" in the list toolbar
+       (filter add), a grid glyph between the display-mode glyphs (picking
+       mode) and, on the phone, a group at the foot of the Sort and view
+       sheet. None of them showed what was actually on the wall. Design C
+       (docs/briefs/multiview-wall/BUILD_LOG.md) replaces all four with ONE
+       item, a navbar item on desktop and a dock slot on the phone, and ONE
+       tray that lists the wall and carries every control.
+
+       P4 holds throughout: the queue is multiView's plugin config and
+       Refract never writes it. The tray reads multiView's own localStorage
+       cache (`stash-multiview-queue`, `stash-multiview-picking-mode`) and
+       acts by clicking multiView's own buttons, which stay in the page,
+       hidden. When multiView grows a `window.multiView` API the adapter
+       below prefers it, feature by feature. The two things multiView has
+       no door for today (removing a queued scene that is not on screen,
+       removing one filter card) are shown disabled with the reason, and
+       the API that would open them is in the build log. */
+    var MVW_QUEUE_KEY = "stash-multiview-queue";
+    var MVW_PICK_KEY = "stash-multiview-picking-mode";
+    /* multiView.js PLAYER_URL; its launcher cache-busts the document the
+       same way, so a stale cached index.html cannot pin old asset URLs. */
+    var MVW_PLAYER_URL = "/plugin/multiView/assets/index.html";
+    /* The 2x2 wall glyph from the approved mock (stroke 1.5 on a 14 grid). */
+    var MVW_GLYPH = '<svg class="refract-mvwall-glyph" width="1em" height="1em" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="1.5" width="4.5" height="4.5" rx="1"/><rect x="8" y="1.5" width="4.5" height="4.5" rx="1"/><rect x="1.5" y="8" width="4.5" height="4.5" rx="1"/><rect x="8" y="8" width="4.5" height="4.5" rx="1"/></svg>';
+    /* The same glyph on the dock's 24 grid at stroke 2, the family the
+       dock's route icons are drawn in (MOBILE_NAV_ICONS). */
+    var MVW_GLYPH24 = '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>';
+    var MVW_ICONS = {
+        play: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1.8v8.4L10 6z"/></svg>',
+        plus: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 2v8M2 6h8"/></svg>',
+        minus: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 6h8"/></svg>',
+        x: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8"/></svg>'
+    };
+    var mvwState = {
+        open: false,       /* the tray is showing */
+        opener: null,      /* the element that opened it; focus returns here */
+        html: "",          /* last rendered tray body, so a pass that changes nothing writes nothing */
+        dockMode: null,    /* "dock" | "more" | "" for the last dock pass */
+        scenes: {},        /* id -> { title, sub, thumb, missing } from findScenes */
+        names: {},         /* "performer:5" -> name */
+        pending: {},       /* ids and name keys already asked for */
+        failed: false,     /* the last scene read failed; the rows say so */
+        note: "",          /* the tray's status line (why a control is unavailable) */
+        bound: false
+    };
+
+    /* Feature-detect a future multiView API one function at a time. */
+    function refractMvwApi(fn) {
+        var a = window.multiView;
+        return (a && typeof a[fn] === "function") ? a : null;
+    }
+    function refractMvwInstalled() { return !!window.multiViewLoaded; }
+    function refractMvwQueue() {
+        var a = refractMvwApi("getQueue");
+        if (a) {
+            try { var q0 = a.getQueue(); if (Object.prototype.toString.call(q0) === "[object Array]") { return q0; } } catch (e) { /* fall back */ }
+        }
+        try {
+            var q = JSON.parse(localStorage.getItem(MVW_QUEUE_KEY) || "[]");
+            return Object.prototype.toString.call(q) === "[object Array]" ? q : [];
+        } catch (e) { return []; }
+    }
+    function refractMvwPicking() {
+        try { return localStorage.getItem(MVW_PICK_KEY) === "true"; }
+        catch (e) { return document.body.classList.contains("mv-picking-mode"); }
+    }
+    function refractMvwCounts(q) {
+        var s = 0, f = 0;
+        for (var i = 0; i < q.length; i++) {
+            if (typeof q[i] === "string") { s++; } else if (q[i] && typeof q[i] === "object") { f++; }
+        }
+        return { scenes: s, filters: f, total: s + f };
+    }
+
+    /* Where the item shows. Scene lists, entity Scenes tabs, scene pages
+       and home always (the places a wall is built from); anywhere else
+       only while the wall has something on it, so /performers with an
+       empty wall carries no multiview chrome at all. */
+    function refractMvwRoute() {
+        var p = refractPathFromLocation();
+        var sm = p.match(/^\/scenes\/(\d+)(?:\/|$)/);
+        return {
+            path: p,
+            sceneId: sm && p.indexOf("/edit") === -1 ? sm[1] : null,
+            sceneList: /^\/scenes\/?$/.test(p),
+            entityScenes: /^\/(performers|studios|tags|groups)\/\d+\/scenes/.test(p),
+            home: p === "/" || p === ""
+        };
+    }
+    function refractMvwVisible(q) {
+        if (!refractMvwInstalled()) { return false; }
+        var r = refractMvwRoute();
+        return !!(r.home || r.sceneList || r.entityScenes || r.sceneId || q.length > 0);
+    }
+    /* multiView's isFilterAddBtnAllowedHere, read the same way. */
+    function refractMvwFilterAllowed() {
+        var p = window.location.pathname;
+        if (/^\/scenes\/\d+/.test(p)) { return false; }
+        if (!/^\/scenes(\/|$)/.test(p) && !/^\/(performers|studios|tags|groups)\/\d+\/scenes/.test(p)) { return false; }
+        return !!document.querySelector(".scene-card");
+    }
+    /* multiView's parseCurrentFilter: the entity of an entity Scenes tab,
+       the search text, the c-params. Null means the "+" would do nothing. */
+    function refractMvwCurrentFilter() {
+        var p = window.location.pathname;
+        var params = new URLSearchParams(window.location.search);
+        var f = {};
+        var m;
+        if ((m = p.match(/^\/performers\/(\d+)\/scenes/))) { f.performerId = m[1]; }
+        if ((m = p.match(/^\/tags\/(\d+)\/scenes/))) { f.tagId = m[1]; }
+        if ((m = p.match(/^\/studios\/(\d+)\/scenes/))) { f.studioId = m[1]; }
+        if ((m = p.match(/^\/groups\/(\d+)\/scenes/))) { f.groupId = m[1]; }
+        if (params.get("q")) { f.q = params.get("q"); }
+        var c = params.getAll("c");
+        if (c.length) { f.c = c; }
+        return Object.keys(f).length ? f : null;
+    }
+
+    /* ── A filter card in words ── */
+    var MVW_CRIT_LABELS = {
+        rating100: "Rating", o_counter: "O count", play_count: "Play count",
+        tags: "Tags", performers: "Performers", studios: "Studios", groups: "Groups",
+        performer_tags: "Performer tags", resolution: "Resolution", orientation: "Orientation",
+        duration: "Duration", organized: "Organised", interactive: "Interactive",
+        date: "Date", created_at: "Added", title: "Title", path: "Path",
+        performer_favorite: "Favourite performer", has_markers: "Has markers"
+    };
+    /* Stash writes a c-param as JSON with ( ) for { } outside strings
+       (multiView-player's parseCParam, from Stash's translateJSON). */
+    function refractMvwParseC(raw) {
+        var out = "", inStr = false, esc = false;
+        for (var i = 0; i < raw.length; i++) {
+            var ch = raw.charAt(i);
+            if (esc) { esc = false; out += ch; continue; }
+            if (inStr && ch === "\\") { esc = true; out += ch; continue; }
+            if (ch === '"') { inStr = !inStr; out += ch; continue; }
+            if (!inStr && ch === "(") { out += "{"; continue; }
+            if (!inStr && ch === ")") { out += "}"; continue; }
+            out += ch;
+        }
+        return JSON.parse(out);
+    }
+    function refractMvwCritText(raw) {
+        var c;
+        try { c = refractMvwParseC(raw); } catch (e) { return null; }
+        if (!c || !c.type) { return null; }
+        var label = MVW_CRIT_LABELS[c.type] ||
+            (String(c.type).replace(/[0-9]+$/, "").replace(/_/g, " ").replace(/^./, function (x) { return x.toUpperCase(); }));
+        var v = c.value, txt = "";
+        if (c.modifier === "IS_NULL") { return label + ": none"; }
+        if (c.modifier === "NOT_NULL") { return label + ": any"; }
+        if (v && typeof v === "object") {
+            if (v.items && v.items.length) {
+                txt = v.items.map(function (it) { return it.label || it.id; }).join(", ");
+            } else if (v.value !== undefined && v.value !== null && v.value !== "") {
+                txt = String(v.value) + (v.value2 !== undefined && v.value2 !== null ? " to " + v.value2 : "");
+            }
+        } else if (v !== undefined && v !== null) {
+            txt = String(v);
+        }
+        return txt ? label + ": " + txt : label;
+    }
+    function refractMvwFilterText(f) {
+        var parts = [];
+        var ents = [["performerId", "performer", "Performer"], ["tagId", "tag", "Tag"],
+            ["studioId", "studio", "Studio"], ["groupId", "group", "Group"]];
+        for (var i = 0; i < ents.length; i++) {
+            if (f[ents[i][0]]) {
+                var nm = mvwState.names[ents[i][1] + ":" + f[ents[i][0]]];
+                parts.push(ents[i][2] + ": " + (nm || "#" + f[ents[i][0]]));
+            }
+        }
+        if (f.q) { parts.push('Search "' + f.q + '"'); }
+        var cs = f.c || [];
+        for (var k = 0; k < cs.length; k++) {
+            var t = refractMvwCritText(cs[k]);
+            if (t) { parts.push(t); }
+        }
+        return parts.length ? parts.join(", ") : "Every scene";
+    }
+
+    /* ── Reads (GraphQL reads only; the write guard never sees one) ── */
+    function refractMvwResolve(q) {
+        var need = [], i;
+        for (i = 0; i < q.length; i++) {
+            if (typeof q[i] === "string" && !mvwState.scenes[q[i]] && !mvwState.pending["s" + q[i]]) {
+                need.push(q[i]);
+                mvwState.pending["s" + q[i]] = true;
+            }
+        }
+        if (need.length) {
+            gqlWithVars("query RefractMvwScenes($ids: [ID!]) { findScenes(ids: $ids, filter: { per_page: -1 }) { scenes { id title files { basename duration } paths { screenshot } } } }", { ids: need })
+                .then(function (res) {
+                    var got = {};
+                    var list = (res && res.data && res.data.findScenes && res.data.findScenes.scenes) || [];
+                    list.forEach(function (s) {
+                        var file = (s.files && s.files[0]) || {};
+                        got[s.id] = {
+                            title: s.title || file.basename || ("Scene " + s.id),
+                            sub: file.duration ? refractMvwDuration(file.duration) : "",
+                            thumb: (s.paths && s.paths.screenshot) || ""
+                        };
+                    });
+                    need.forEach(function (id) {
+                        /* Absent is permanent and says so (6.22). */
+                        mvwState.scenes[id] = got[id] || { title: "Scene " + id, sub: "Not in the library any more", thumb: "", missing: true };
+                    });
+                    mvwState.failed = false;
+                    refractMvwRender();
+                })
+                .catch(function () {
+                    /* Failed is not permanent: forget the ask so the next
+                       open retries, and let the rows say what happened. */
+                    need.forEach(function (id) { delete mvwState.pending["s" + id]; });
+                    mvwState.failed = true;
+                    refractMvwRender();
+                });
+        }
+        var nameQ = [], keys = [];
+        var kinds = { performerId: ["performer", "findPerformer"], tagId: ["tag", "findTag"], studioId: ["studio", "findStudio"], groupId: ["group", "findGroup"] };
+        for (i = 0; i < q.length; i++) {
+            var f = q[i] && typeof q[i] === "object" ? (q[i].filter || {}) : null;
+            if (!f) { continue; }
+            for (var k in kinds) {
+                if (!kinds.hasOwnProperty(k) || !f[k] || !/^\d+$/.test(String(f[k]))) { continue; }
+                var key = kinds[k][0] + ":" + f[k];
+                if (mvwState.names[key] || mvwState.pending[key]) { continue; }
+                mvwState.pending[key] = true;
+                keys.push(key);
+                nameQ.push("n" + (keys.length - 1) + ": " + kinds[k][1] + '(id: "' + f[k] + '") { name }');
+            }
+        }
+        if (nameQ.length) {
+            gql("query RefractMvwNames { " + nameQ.join(" ") + " }").then(function (res) {
+                var d = (res && res.data) || {};
+                keys.forEach(function (key, n) {
+                    if (d["n" + n] && d["n" + n].name) { mvwState.names[key] = d["n" + n].name; }
+                });
+                refractMvwRender();
+            }).catch(function () {
+                keys.forEach(function (key) { delete mvwState.pending[key]; });
+            });
+        }
+    }
+    function refractMvwDuration(sec) {
+        sec = Math.round(sec);
+        var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+        var mm = h ? (m < 10 ? "0" + m : String(m)) : String(m);
+        return (h ? h + ":" : "") + mm + ":" + (s < 10 ? "0" + s : s);
+    }
+
+    /* ── Acting through multiView ──
+       Every click lands one task after the user's own (the phone-sheet
+       lane's deferral), so nothing that opens on it can be closed by the
+       same click still bubbling. */
+    function refractMvwLater(fn) {
+        setTimeout(function () {
+            try { fn(); } catch (e) { /* never let a proxy break the tray */ }
+            setTimeout(function () { refractMvwSync(); }, 120);
+        }, 0);
+    }
+    function refractMvwLiveToggle() {
+        return document.querySelector(".mv-picking-toggle-btn:not(.stash-mv-rescued)");
+    }
+    /* A scene's own multiView button, when one is on screen: a card's
+       add button or the scene page's toolbar button. */
+    function refractMvwSceneButton(id) {
+        var b = document.querySelector('.mv-add-btn[data-scene-id="' + String(id).replace(/"/g, "") + '"]');
+        if (b) { return b; }
+        var r = refractMvwRoute();
+        return r.sceneId === String(id) ? document.getElementById("mv-scene-btn") : null;
+    }
+    /* multiView refreshes its buttons and launcher on the `storage` event
+       it listens for across tabs; firing one here is that same refresh. */
+    function refractMvwNudge() {
+        try { window.dispatchEvent(new StorageEvent("storage", { key: MVW_QUEUE_KEY })); } catch (e) { /* old engine */ }
+    }
+    function refractMvwSetPicking(on) {
+        var api = refractMvwApi("setPicking");
+        if (api) { api.setPicking(!!on); return; }
+        var t = refractMvwLiveToggle();
+        if (t) {
+            /* The list toolbar's own toggle (hidden; the tray drives it). */
+            if (refractMvwPicking() !== !!on) { t.click(); }
+            return;
+        }
+        /* No toggle on this page (home, a scene page): mirror what
+           multiView's applyPickingMode does, its preference and its body
+           class, then let it refresh its own buttons. Its next navigation
+           re-reads the same key, so the two cannot disagree for long.
+           A preference in localStorage, never the queue. */
+        try { localStorage.setItem(MVW_PICK_KEY, on ? "true" : "false"); } catch (e) { return; }
+        document.body.classList.toggle("mv-picking-mode", !!on);
+        refractMvwNudge();
+    }
+    /* Run fn while multiView's picking mode is on, then put it back, all
+       in one task so nothing paints in between. Picking is what makes
+       multiView build its filter button and its launcher. */
+    function refractMvwWithPicking(fn) {
+        if (refractMvwPicking()) { return fn(); }
+        var t = refractMvwLiveToggle();
+        if (t) {
+            t.click();
+            try { return fn(); } finally { if (refractMvwPicking()) { t.click(); } }
+        }
+        try { localStorage.setItem(MVW_PICK_KEY, "true"); } catch (e) { return false; }
+        refractMvwNudge();
+        try { return fn(); } finally {
+            try { localStorage.setItem(MVW_PICK_KEY, "false"); } catch (e) { /* ignore */ }
+            refractMvwNudge();
+        }
+    }
+    function refractMvwAction(act, el) {
+        var q = refractMvwQueue();
+        mvwState.note = "";
+        if (act === "open") {
+            var ao = refractMvwApi("open");
+            if (ao) { ao.open(); } else { window.open(MVW_PLAYER_URL + "?t=" + Date.now(), "_blank"); }
+            refractMvwClose(false);
+            return;
+        }
+        if (act === "remove") {
+            var idx = parseInt(el.getAttribute("data-index"), 10);
+            var id = el.getAttribute("data-id");
+            if (el.getAttribute("aria-disabled") === "true") {
+                mvwState.note = el.getAttribute("data-reason") || "";
+                refractMvwRender();
+                return;
+            }
+            refractMvwLater(function () {
+                var ar = refractMvwApi("removeAt");
+                if (ar) { ar.removeAt(idx); return; }
+                var b = id && refractMvwSceneButton(id);
+                /* Only click a button that is showing the scene as queued:
+                   multiView's click is a toggle. */
+                if (b && (b.classList.contains("mv-queued") || b.classList.contains("active"))) { b.click(); }
+            });
+            return;
+        }
+        if (act === "scene") {
+            var sid = refractMvwRoute().sceneId;
+            refractMvwLater(function () {
+                var at = refractMvwApi("toggleScene");
+                if (at && sid) { at.toggleScene(sid); return; }
+                var sb = document.getElementById("mv-scene-btn");
+                if (sb) { sb.click(); }
+            });
+            return;
+        }
+        if (act === "filter") {
+            if (el.getAttribute("aria-disabled") === "true") {
+                mvwState.note = el.getAttribute("data-reason") || "";
+                refractMvwRender();
+                return;
+            }
+            refractMvwLater(function () {
+                var af = refractMvwApi("addFilterSlot");
+                if (af) { af.addFilterSlot(); return; }
+                refractMvwWithPicking(function () {
+                    var fb = document.getElementById("mv-filter-add-btn");
+                    if (fb) { fb.click(); }
+                });
+            });
+            return;
+        }
+        if (act === "pick") {
+            var want = !refractMvwPicking();
+            refractMvwLater(function () { refractMvwSetPicking(want); });
+            return;
+        }
+        if (act === "clear") {
+            if (!q.length) { return; }
+            refractMvwLater(function () {
+                var ac = refractMvwApi("clear");
+                if (ac) { ac.clear(); return; }
+                /* The launcher's X clears a non-empty queue; the launcher
+                   only exists while picking is on. */
+                refractMvwWithPicking(function () {
+                    var cb = document.getElementById("mv-clear-queue");
+                    if (cb && refractMvwQueue().length) { cb.click(); }
+                });
+            });
+        }
+    }
+
+    /* ── The tray ── */
+    function refractMvwEsc(s) {
+        return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function refractMvwPlural(n, one, many) { return n + " " + (n === 1 ? one : many); }
+    function refractMvwSummary(c) {
+        if (!c.total) { return "Empty"; }
+        var parts = [];
+        if (c.scenes) { parts.push(refractMvwPlural(c.scenes, "scene", "scenes")); }
+        if (c.filters) { parts.push(refractMvwPlural(c.filters, "filter card", "filter cards")); }
+        return parts.join(", ");
+    }
+    function refractMvwBody() {
+        var q = refractMvwQueue();
+        var c = refractMvwCounts(q);
+        var r = refractMvwRoute();
+        var picking = refractMvwPicking();
+        var h = '<div class="refract-mvwall-head"><h2 class="refract-mvwall-title" id="refract-mvwall-title">Multiview</h2>' +
+            '<span class="refract-mvwall-sum">' + refractMvwEsc(refractMvwSummary(c)) + '</span></div>';
+        if (c.total) {
+            h += '<button type="button" class="refract-mvwall-primary" data-mvw="open">' + MVW_ICONS.play + '<span>Open the wall</span></button>';
+            h += '<div class="refract-mvwall-sect" id="refract-mvwall-sect">On the wall</div>';
+            h += '<ul class="refract-mvwall-list" aria-labelledby="refract-mvwall-sect">';
+            for (var i = 0; i < q.length; i++) {
+                var it = q[i];
+                if (typeof it === "string") {
+                    var m = mvwState.scenes[it];
+                    var title = m ? m.title : "Scene " + it;
+                    var sub = m ? m.sub : (mvwState.failed ? "Details did not load" : "");
+                    var btn = refractMvwSceneButton(it);
+                    var canRemove = !!refractMvwApi("removeAt") || !!btn;
+                    var reason = "Remove it in the player, or from a page that shows this scene.";
+                    h += '<li class="refract-mvwall-row' + (m ? "" : " is-resolving") + '">' +
+                        '<span class="refract-mvwall-thumb">' + (m && m.thumb ? '<img src="' + refractMvwEsc(m.thumb) + '" alt="" loading="lazy" decoding="async">' : "") + '</span>' +
+                        '<span class="refract-mvwall-rt"><span class="refract-mvwall-rtitle">' + refractMvwEsc(title) + '</span>' +
+                        '<span class="refract-mvwall-rsub">' + refractMvwEsc(sub) + '</span></span>' +
+                        '<button type="button" class="refract-mvwall-x" data-mvw="remove" data-index="' + i + '" data-id="' + refractMvwEsc(it) + '"' +
+                        ' aria-label="Remove ' + refractMvwEsc(title) + ' from the wall"' +
+                        (canRemove ? ' title="Remove from the wall"' : ' aria-disabled="true" title="' + reason + '" data-reason="' + reason + '"') +
+                        '>' + MVW_ICONS.x + '</button></li>';
+                } else if (it && typeof it === "object") {
+                    var ftxt = refractMvwFilterText(it.filter || {});
+                    var fcan = !!refractMvwApi("removeAt");
+                    var freason = "Remove filter cards in the player.";
+                    h += '<li class="refract-mvwall-row">' +
+                        '<span class="refract-mvwall-fthumb" aria-hidden="true">Filter</span>' +
+                        '<span class="refract-mvwall-rt"><span class="refract-mvwall-rtitle" title="' + refractMvwEsc(ftxt) + '">' + refractMvwEsc(ftxt) + '</span>' +
+                        '<span class="refract-mvwall-rsub">Random scenes from this list</span></span>' +
+                        '<button type="button" class="refract-mvwall-x" data-mvw="remove" data-index="' + i + '"' +
+                        ' aria-label="Remove filter card ' + refractMvwEsc(ftxt) + ' from the wall"' +
+                        (fcan ? ' title="Remove from the wall"' : ' aria-disabled="true" title="' + freason + '" data-reason="' + freason + '"') +
+                        '>' + MVW_ICONS.x + '</button></li>';
+                }
+            }
+            h += '</ul>';
+        } else {
+            /* 6.22 rule 3: say what would fill it and point at the action. */
+            h += '<div class="refract-mvwall-empty"><p class="refract-mvwall-empty-lead">Nothing on the wall yet</p>' +
+                '<p>The wall plays up to 16 scenes side by side. Turn on Add buttons on cards, then press + on any scene' +
+                (refractMvwFilterAllowed() ? ", or add this whole list as a filter card." : ".") + '</p></div>';
+        }
+        if (r.sceneId && document.getElementById("mv-scene-btn")) {
+            var queued = q.indexOf(r.sceneId) !== -1;
+            h += '<button type="button" class="refract-mvwall-ghost' + (queued ? " is-queued" : "") + '" data-mvw="scene">' +
+                (queued ? MVW_ICONS.minus : MVW_ICONS.plus) + '<span>' + (queued ? "Remove this scene" : "Add this scene") + '</span></button>';
+        } else if (refractMvwFilterAllowed()) {
+            var hasF = !!refractMvwCurrentFilter();
+            var canDrive = !!refractMvwApi("addFilterSlot") || !!refractMvwLiveToggle() || !!document.getElementById("mv-filter-add-btn");
+            var freason2 = !hasF ? "Search or filter this list first. A filter card needs something to match."
+                : (!canDrive ? "Multiview cannot add this list from this view." : "");
+            h += '<button type="button" class="refract-mvwall-ghost" data-mvw="filter"' +
+                (freason2 ? ' aria-disabled="true" aria-describedby="refract-mvwall-freason" data-reason="' + refractMvwEsc(freason2) + '"' : "") + '>' +
+                MVW_ICONS.plus + '<span>Add this list as a filter card</span></button>';
+            if (freason2) { h += '<p class="refract-mvwall-reason" id="refract-mvwall-freason">' + refractMvwEsc(freason2) + '</p>'; }
+        }
+        h += '<div class="refract-mvwall-sw"><span class="refract-mvwall-swtext" id="refract-mvwall-swlabel">Add buttons on cards' +
+            '<small id="refract-mvwall-swhelp">Shows + on every scene so you can pick for the wall</small></span>' +
+            '<button type="button" class="refract-mvwall-switch" role="switch" data-mvw="pick" aria-checked="' + (picking ? "true" : "false") + '"' +
+            ' aria-labelledby="refract-mvwall-swlabel" aria-describedby="refract-mvwall-swhelp"></button></div>';
+        h += '<p class="refract-mvwall-note" role="status">' + refractMvwEsc(mvwState.note) + '</p>';
+        if (c.total) {
+            h += '<button type="button" class="refract-mvwall-clear" data-mvw="clear">Clear the wall</button>';
+        }
+        return h;
+    }
+    function refractMvwEnsureTray() {
+        var tray = document.getElementById("refract-mvwall-tray");
+        if (tray) { return tray; }
+        tray = document.createElement("div");
+        tray.id = "refract-mvwall-tray";
+        tray.className = "refract-mvwall-tray";
+        tray.setAttribute("role", "dialog");
+        tray.setAttribute("aria-labelledby", "refract-mvwall-title");
+        tray.addEventListener("click", function (e) {
+            var b = e.target && e.target.closest ? e.target.closest("[data-mvw]") : null;
+            if (!b || !tray.contains(b)) { return; }
+            e.preventDefault();
+            refractMvwAction(b.getAttribute("data-mvw"), b);
+        });
+        tray.addEventListener("keydown", function (e) {
+            if (e.key !== "Tab") { return; }
+            /* Keep focus in the tray while it is open; Escape leaves. */
+            var f = refractMvwFocusables(tray);
+            if (!f.length) { return; }
+            var first = f[0], last = f[f.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        });
+        document.body.appendChild(tray);
+        return tray;
+    }
+    function refractMvwFocusables(root) {
+        var all = root.querySelectorAll("button, [href], [tabindex]:not([tabindex='-1'])");
+        var out = [];
+        for (var i = 0; i < all.length; i++) { if (!all[i].disabled && all[i].offsetParent !== null) { out.push(all[i]); } }
+        return out;
+    }
+    function refractMvwRender() {
+        if (!mvwState.open) { return; }
+        var tray = refractMvwEnsureTray();
+        var h = refractMvwBody();
+        /* Asking for rows the tray lacks is idempotent (pending ids are
+           skipped), so every pass may ask. */
+        refractMvwResolve(refractMvwQueue());
+        if (h === mvwState.html && tray.innerHTML) { return; }
+        /* Re-rendering must not drop keyboard focus: remember which
+           control had it and put it back on its successor. */
+        var ae = document.activeElement;
+        var key = ae && tray.contains(ae) ? (ae.getAttribute("data-mvw") || "") + "|" + (ae.getAttribute("data-index") || "") : null;
+        mvwState.html = h;
+        tray.innerHTML = h;
+        if (key !== null) {
+            var parts = key.split("|");
+            var sel = '[data-mvw="' + parts[0] + '"]' + (parts[1] ? '[data-index="' + parts[1] + '"]' : "");
+            var back = tray.querySelector(sel) || tray.querySelector('[data-mvw="' + parts[0] + '"]') || refractMvwFocusables(tray)[0];
+            if (back) { try { back.focus({ preventScroll: true }); } catch (e) { back.focus(); } }
+        }
+    }
+    /* Desktop: a popover hung 8px under the navbar, right edge on the
+       item's right edge, clamped to the 12px gutter (3.6). The phone
+       sheet is placed by 12_mobile.css alone. */
+    function refractMvwPlace() {
+        var tray = document.getElementById("refract-mvwall-tray");
+        if (!tray) { return; }
+        if (refractDockIsMobile()) { tray.style.top = ""; tray.style.right = ""; tray.style.maxHeight = ""; return; }
+        var item = document.getElementById("refract-mvwall-item");
+        var nav = document.querySelector("nav.top-nav");
+        if (!item || !nav) { return; }
+        var ir = item.getBoundingClientRect(), nr = nav.getBoundingClientRect();
+        var top = Math.round(nr.bottom + 8);
+        var right = Math.max(12, Math.round(document.documentElement.clientWidth - ir.right));
+        tray.style.top = top + "px";
+        tray.style.right = right + "px";
+        tray.style.maxHeight = "calc(100vh - " + (top + 12) + "px)";
+    }
+    function refractMvwOpen(opener) {
+        if (!refractMvwVisible(refractMvwQueue())) { return; }
+        refractCloseBurger();
+        refractCloseListSheet();
+        mvwState.open = true;
+        mvwState.opener = opener || null;
+        mvwState.note = "";
+        refractMvwEnsureTray();
+        document.body.classList.add("refract-mvwall-open");
+        refractMvwRender();
+        refractMvwPlace();
+        refractMvwExpanded(true);
+        refractSetDockContracted(false);
+        refractMarkActiveDockItem();
+        var tray = document.getElementById("refract-mvwall-tray");
+        var f = tray && refractMvwFocusables(tray)[0];
+        if (f) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
+    }
+    function refractMvwClose(restoreFocus) {
+        if (!mvwState.open) { return; }
+        var tray = document.getElementById("refract-mvwall-tray");
+        var hadFocus = !!(tray && document.activeElement && tray.contains(document.activeElement));
+        mvwState.open = false;
+        document.body.classList.remove("refract-mvwall-open");
+        refractMvwExpanded(false);
+        refractMarkActiveDockItem();
+        /* Back to the item: on Escape and on the item's own toggle
+           always; on an outside click only if focus was still inside
+           (the click put the user somewhere else on purpose). */
+        var back = mvwState.opener;
+        if (back && !document.contains(back)) { back = refractMvwOpenerNow(); }
+        if (back && (restoreFocus || hadFocus)) { try { back.focus({ preventScroll: true }); } catch (e) { back.focus(); } }
+    }
+    function refractMvwOpenerNow() {
+        return refractDockIsMobile()
+            ? document.querySelector(".refract-mobile-dock .refract-dock-wall, .refract-mobile-dock .refract-dock-burger")
+            : document.getElementById("refract-mvwall-item");
+    }
+    function refractMvwToggle(opener) {
+        if (mvwState.open) { refractMvwClose(true); } else { refractMvwOpen(opener); }
+    }
+    function refractMvwExpanded(on) {
+        var els = document.querySelectorAll("#refract-mvwall-item, .refract-dock-wall");
+        for (var i = 0; i < els.length; i++) { els[i].setAttribute("aria-expanded", on ? "true" : "false"); }
+    }
+
+    /* ── The phone: a dock slot when it fits, else a row behind More ──
+       Measured at 390 (docs/briefs/multiview-wall): the capsule is
+       344 x 58 with 9px end padding, five slots of 65. A sixth slot is
+       54 wide expanded; contracted (44px inset, 8px padding) it is
+       (390 - 88 - 2 - 16) / 6 = 47.3, still over the 44px floor (10.3).
+       A seventh would be 40.6 contracted, so a dock the user has filled
+       to five or six routes sends the item behind More instead, with the
+       count on More. Worked out from the live width, so a narrower phone
+       makes the same call honestly. */
+    function refractMvwDockMode(itemCount) {
+        if (!refractMvwVisible(refractMvwQueue())) { return ""; }
+        var vw = document.documentElement.clientWidth || window.innerWidth || 0;
+        var slots = itemCount + 2; /* the routes, the item, More */
+        var pitch = (vw - 2 * 44 - 2 - 2 * 8) / slots;
+        return pitch >= 44 ? "dock" : "more";
+    }
+    function refractMvwBadge(host, cls, n) {
+        if (!host) { return; }
+        var b = host.querySelector("." + cls);
+        if (n > 0) {
+            if (!b) { b = document.createElement("span"); b.className = cls; b.setAttribute("aria-hidden", "true"); host.appendChild(b); }
+            if (b.textContent !== String(n)) { b.textContent = String(n); }
+        } else if (b && b.parentNode) {
+            b.parentNode.removeChild(b);
+        }
+    }
+    function refractMvwSyncDrawer(mode, n) {
+        var drawer = document.querySelector(".refract-mobile-drawer");
+        var burger = document.querySelector(".refract-mobile-dock .refract-dock-burger");
+        var tile = drawer && drawer.querySelector(".refract-drawer-tile[data-mvwall]");
+        if (mode === "more" && drawer) {
+            if (!tile) {
+                tile = document.createElement("a");
+                tile.className = "refract-drawer-tile";
+                tile.setAttribute("href", "#");
+                tile.setAttribute("data-mvwall", "1");
+                /* Always on: it mirrors no Stash menu route, so the
+                   disabled-route pass must not switch it off. */
+                tile.setAttribute("data-always-on", "1");
+                tile.setAttribute("data-group", "plugins");
+                tile.setAttribute("aria-label", "Multiview");
+                tile.setAttribute("aria-haspopup", "dialog");
+                tile.innerHTML = '<span class="refract-drawer-tile-icon">' + MVW_GLYPH24 + '</span>';
+                drawer.appendChild(tile);
+            }
+            var tb = tile.querySelector(".refract-drawer-tile-badge");
+            if (n > 0) {
+                if (!tb) { tb = document.createElement("span"); tb.className = "refract-drawer-tile-badge refract-chip"; tile.appendChild(tb); }
+                if (tb.textContent !== String(n)) { tb.textContent = String(n); }
+            } else if (tb) { tb.parentNode.removeChild(tb); }
+            refractMvwBadge(burger, "refract-dock-badge", n);
+            if (burger) { burger.setAttribute("aria-label", n > 0 ? "All pages, " + refractMvwPlural(n, "item", "items") + " on the wall" : "All pages"); }
+        } else {
+            if (tile && tile.parentNode) { tile.parentNode.removeChild(tile); }
+            refractMvwBadge(burger, "refract-dock-badge", 0);
+            if (burger && burger.getAttribute("aria-label") !== "All pages") { burger.setAttribute("aria-label", "All pages"); }
+        }
+    }
+
+    /* ── The desktop item ── */
+    function refractMvwInjectItem() {
+        var nav = document.querySelector("nav.top-nav");
+        var item = document.getElementById("refract-mvwall-item");
+        if (!nav) { return null; }
+        if (!item) {
+            item = document.createElement("button");
+            item.type = "button";
+            item.id = "refract-mvwall-item";
+            item.className = "refract-mvwall-item";
+            item.setAttribute("aria-haspopup", "dialog");
+            item.setAttribute("aria-expanded", "false");
+            item.setAttribute("aria-controls", "refract-mvwall-tray");
+            item.innerHTML = MVW_GLYPH + '<span class="refract-mvwall-label">Multiview</span><span class="refract-mvwall-count" aria-hidden="true"></span>';
+            item.addEventListener("click", function (e) {
+                e.preventDefault();
+                refractMvwToggle(item);
+            });
+        }
+        /* Appended to the navbar itself, the way the phone's New mirror
+           and burger are, and ordered between the library row (order 2)
+           and the utility buttons (order 3) by 02_navbar.css. */
+        if (item.parentNode !== nav) { nav.appendChild(item); }
+        return item;
+    }
+
+    /* One pass: presence, counts, the phone's slot, the open tray. Cheap
+       and idempotent (reads before it writes), so the watcher, the
+       interval and the storage event can all call it. */
+    function refractMvwSync() {
+        var installed = refractMvwInstalled();
+        var q = refractMvwQueue();
+        var c = refractMvwCounts(q);
+        var vis = installed && refractMvwVisible(q);
+        var item = installed ? refractMvwInjectItem() : document.getElementById("refract-mvwall-item");
+        if (item) {
+            if (item.hidden !== !vis) { item.hidden = !vis; }
+            var cnt = item.querySelector(".refract-mvwall-count");
+            var t = c.total ? String(c.total) : "";
+            if (cnt && cnt.textContent !== t) { cnt.textContent = t; }
+            var al = "Multiview" + (c.total ? ", " + refractMvwPlural(c.total, "item", "items") + " on the wall" : "");
+            if (item.getAttribute("aria-label") !== al) { item.setAttribute("aria-label", al); }
+            refractSetClass(item, "is-open", mvwState.open);
+        }
+        /* The dock rebuilds only when its item set changes (its sig
+           carries the mode), so this is a no-op on every pass that does
+           not flip the mode. */
+        var dock = document.querySelector(".refract-mobile-dock");
+        var mode = dock ? refractMvwDockMode(parseInt(dock.getAttribute("data-routes") || "0", 10)) : "";
+        if (dock && mode !== mvwState.dockMode) { mvwState.dockMode = mode; injectMobileDock(); }
+        var ws = document.querySelector(".refract-mobile-dock .refract-dock-wall");
+        if (ws) {
+            refractMvwBadge(ws, "refract-dock-badge", c.total);
+            var dl = "Multiview" + (c.total ? ", " + refractMvwPlural(c.total, "item", "items") + " on the wall" : "");
+            if (ws.getAttribute("aria-label") !== dl) { ws.setAttribute("aria-label", dl); }
+        }
+        refractMvwSyncDrawer(mode, c.total);
+        if (mvwState.open) {
+            if (!vis) { refractMvwClose(false); } else { refractMvwRender(); }
+        }
+    }
+    function refractMvwBind() {
+        if (mvwState.bound) { return; }
+        mvwState.bound = true;
+        /* Outside press closes (a popover's light dismiss; the press is
+           not swallowed, so a click on a card still opens it). The scrim
+           is excluded: on the phone it closes on its own click, so the
+           tap cannot fall through to whatever is under it. */
+        document.addEventListener(window.PointerEvent ? "pointerdown" : "mousedown", function (e) {
+            if (!mvwState.open) { return; }
+            var t = e.target;
+            if (!t || !t.closest) { return; }
+            if (t.closest("#refract-mvwall-tray, #refract-mvwall-item, .refract-dock-wall, .refract-drawer-tile[data-mvwall], .refract-burger-scrim")) { return; }
+            refractMvwClose(false);
+        }, true);
+        document.addEventListener("keydown", function (e) {
+            if (!mvwState.open || e.key !== "Escape") { return; }
+            /* Capture phase and stopped, so Stash's Mousetrap esc does not
+               also act on the page behind the tray. */
+            e.stopPropagation();
+            e.preventDefault();
+            refractMvwClose(true);
+        }, true);
+        function onRoute() {
+            var tray = document.getElementById("refract-mvwall-tray");
+            var had = !!(tray && document.activeElement && tray.contains(document.activeElement));
+            refractMvwClose(had);
+            /* multiView re-injects its buttons 400ms after a navigation. */
+            setTimeout(refractMvwSync, 450);
+            refractMvwSync();
+        }
+        if (typeof PluginApi !== "undefined" && PluginApi && PluginApi.Event && PluginApi.Event.addEventListener) {
+            PluginApi.Event.addEventListener("stash:location", onRoute);
+        }
+        window.addEventListener("popstate", onRoute);
+        /* Another tab (the player) changed the queue. */
+        window.addEventListener("storage", function (e) {
+            if (!e || e.key === MVW_QUEUE_KEY || e.key === MVW_PICK_KEY) { refractMvwSync(); }
+        });
+        /* Same-tab changes to multiView's cache fire no event, and on a
+           page with none of its buttons they cause no DOM mutation either;
+           two string compares a second catches them. */
+        var lastQ = null, lastP = null;
+        setInterval(function () {
+            if (document.visibilityState === "hidden") { return; }
+            var nq = null, np = null;
+            try { nq = localStorage.getItem(MVW_QUEUE_KEY); np = localStorage.getItem(MVW_PICK_KEY); } catch (e) { return; }
+            if (nq !== lastQ || np !== lastP || !!window.multiViewLoaded !== !!document.getElementById("refract-mvwall-item")) {
+                lastQ = nq; lastP = np;
+                refractMvwSync();
+            }
+        }, 1000);
+        var rt = null;
+        window.addEventListener("resize", function () {
+            clearTimeout(rt);
+            rt = setTimeout(function () { refractMvwSync(); if (mvwState.open) { refractMvwPlace(); } }, 120);
+        });
+    }
+
     function injectMobileDrawer() {
         if (document.querySelector(".refract-mobile-drawer")) { return true; }
         var drawer = document.createElement("nav");
@@ -6967,6 +7732,14 @@
             }
             var tile = t.closest(".refract-drawer-tile");
             if (!tile) { return; }
+            /* The multiview row (only there when the dock has no room for
+               its slot): close More, open the multiview sheet from More. */
+            if (tile.hasAttribute("data-mvwall")) {
+                e.preventDefault();
+                refractCloseBurger();
+                refractMvwOpen(document.querySelector(".refract-mobile-dock .refract-dock-burger"));
+                return;
+            }
             /* Action tiles (DiceR roll, SFWSwitch toggle) mirror a plugin's
                navbar CONTROL, not a route. Forward the click to the live
                source button (re-queried each time; it persists in the navbar)
@@ -7351,19 +8124,9 @@
                clone fallback below mirrors faithfully. */
             selector: "#plugin_hon"
         },
-        {
-            key: "multiview",
-            label: "Multiview",
-            /* multiView's floating picking launcher is BODY-level (not a
-               navbar control) and hidden on mobile by 12_mobile.css; this
-               tile mirrors its open button so launches work from the
-               drawer. Exists only while picking mode is on - the tile
-               appears/disappears with it. Its two counters (scene picks +
-               filter slots) collapse into ONE combined badge, painted by
-               the badge pass below. */
-            selector: "#mv-open-btn",
-            scope: "body"
-        },
+        /* multiView's launcher mirror is gone: the launcher is hidden at
+           every width and the multiview item (dock slot, or a row here
+           when the dock is full) opens the tray instead (multiview-wall). */
         {
             key: "xenith",
             label: "Xenith",
@@ -7430,30 +8193,6 @@
             }
         }
 
-        /* multiview tile badge: ONE combined number (scene picks + filter
-           slots) instead of the launcher's two separate counters. The
-           counters keep their textContent even while display:none'd at
-           zero, so parse-and-sum is safe. */
-        var mvTile = drawer.querySelector('.refract-drawer-tile[data-action="multiview"]');
-        if (mvTile) {
-            var mvScenes = document.getElementById("mv-scene-count");
-            var mvFilters = document.getElementById("mv-filter-count");
-            var mvTotal = (parseInt(mvScenes && mvScenes.textContent, 10) || 0)
-                + (parseInt(mvFilters && mvFilters.textContent, 10) || 0);
-            var mvBadge = mvTile.querySelector(".refract-drawer-tile-badge");
-            if (mvTotal > 0) {
-                if (!mvBadge) {
-                    mvBadge = document.createElement("span");
-                    mvBadge.className = "refract-drawer-tile-badge refract-chip";
-                    mvTile.appendChild(mvBadge);
-                }
-                if (mvBadge.textContent !== String(mvTotal)) {
-                    mvBadge.textContent = String(mvTotal);
-                }
-            } else if (mvBadge && mvBadge.parentNode) {
-                mvBadge.parentNode.removeChild(mvBadge);
-            }
-        }
         return true;
     }
 
@@ -14680,6 +15419,7 @@
         cleanupLegacyArtifacts();
         initHistory();
         refractBindBurgerGlobalHandlers();
+        refractMvwBind();
         document.addEventListener("keydown", onKey);
 
         if (typeof PluginApi !== "undefined" && PluginApi && PluginApi.Event && PluginApi.Event.addEventListener) {
@@ -20258,6 +20998,7 @@
             try { setupEntityBand(); } catch (e) {}
             try { mirrorSidebarExpanded(); } catch (e) {}
             try { setupSidebarOutsideClose(); } catch (e) {}
+            try { refractMvwSync(); } catch (e) {}
         }
         function sched() {
             clearTimeout(_t);
