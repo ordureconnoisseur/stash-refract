@@ -689,6 +689,41 @@ body.stash-liquid-glass .form-control::placeholder {
     color: var(--text-muted);
 }
 
+/* The saved-filter name field in the filter sheet ("Filter name..."
+   under Save filter / Set as default). Stash renders it as
+   `FormControl className="bg-secondary text-white border-secondary
+   saved-filter-search-input"` (SavedFilterList.tsx), and Bootstrap's
+   three utilities are `!important`:
+     .bg-secondary      background-color: #394b59 !important
+     .border-secondary  border-color:     #394b59 !important
+     .text-white        color:            #fff    !important
+   so the recipe above (not important) lost on all three. Measured at
+   1440 on /scenes and /performers, dark and light, rest, hover and
+   focus: fill and border rgb(57, 75, 89) and text rgb(255, 255, 255)
+   in every state, while the sheet's Search... fields read the recipe
+   (dark rest rgba(255,255,255,0.04) / border rgba(255,255,255,0.12) /
+   text rgba(255,255,255,0.92)). The focus ring (box-shadow) and the
+   placeholder colour already matched, because no utility sets them.
+   These two rules restate the recipe's three contested values, and
+   only those, at `!important` to beat the three utilities named
+   above; the values are the recipe's own tokens and literal, so light
+   mode follows through the tokens exactly as the Search... fields do
+   (the recipe's focus fill is the literal white 0.06 in both modes,
+   and so is this). No hover rule: the recipe has no hover state and
+   the Search... fields measure identical at rest and under a real
+   pointer. The Save filter dialog's field carries the same utilities
+   but is already won by the modal recipe (0,3,1 !important). */
+body.stash-liquid-glass .form-control.saved-filter-search-input.bg-secondary {
+    background-color: var(--fill-2) !important;
+    border-color: var(--glass-border) !important;
+    color: var(--text) !important;
+}
+body.stash-liquid-glass .form-control.saved-filter-search-input.bg-secondary:focus {
+    background-color: rgba(255, 255, 255, 0.06) !important;
+    border-color: var(--accent-glow) !important;
+    color: var(--text) !important;
+}
+
 /* ───────────────────────────────────────────────────────────────────
    Filter list toolbar - each button is its own rounded rectangle.
    No capsule pill, no overflow:hidden - dropdowns can't be clipped.
