@@ -241,6 +241,16 @@ body.stash-liquid-glass .refract-mvwall-count {
 body.stash-liquid-glass .refract-mvwall-count:empty {
     display: none;
 }
+/* Light mode re-points --accent to the deeper shade (14_light:167-178),
+   and there no single ink passes all eight. Measured by the token values:
+   black reads 5.90 (orange), 6.37 (green), 5.61 (teal) but 3.90 (purple),
+   4.06 (blue), 4.27 (yellow), 4.35 (red), 4.57 (pink); white reads 5.38
+   (purple), 5.17 (blue), 4.92 (yellow), 4.83 (red), 4.60 (pink). So those
+   five take white and the other three (orange is the unclassed default)
+   keep black. The dock and drawer counts follow the same table. */
+body.stash-liquid-glass.refract-light:is(.refract-blue, .refract-pink, .refract-red, .refract-yellow, .refract-purple) :is(.refract-mvwall-count, .refract-mobile-dock .refract-dock-badge) {
+    color: #fff;
+}
 
 /* ── The tray ────────────────────────────────────────────────────────
    One component: a popover hung under the item on desktop (refract.js

@@ -6917,6 +6917,10 @@
     /* multiView.js PLAYER_URL; its launcher cache-busts the document the
        same way, so a stale cached index.html cannot pin old asset URLs. */
     var MVW_PLAYER_URL = "/plugin/multiView/assets/index.html";
+    /* multiView.js MAX_QUEUE. At 16 its own add paths answer with a
+       window.alert, so the tray says so first and never drives them. */
+    var MVW_MAX = 16;
+    var MVW_FULL = "The wall is full at 16. Remove something first.";
     /* The 2x2 wall glyph from the approved mock (stroke 1.5 on a 14 grid). */
     var MVW_GLYPH = '<svg class="refract-mvwall-glyph" width="1em" height="1em" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="1.5" width="4.5" height="4.5" rx="1"/><rect x="8" y="1.5" width="4.5" height="4.5" rx="1"/><rect x="1.5" y="8" width="4.5" height="4.5" rx="1"/><rect x="8" y="8" width="4.5" height="4.5" rx="1"/></svg>';
     /* The same glyph on the dock's 24 grid at stroke 2, the family the
@@ -7244,6 +7248,11 @@
             return;
         }
         if (act === "scene") {
+            if (el.getAttribute("aria-disabled") === "true") {
+                mvwState.note = el.getAttribute("data-reason") || "";
+                refractMvwRender();
+                return;
+            }
             var sid = refractMvwRoute().sceneId;
             refractMvwLater(function () {
                 var at = refractMvwApi("toggleScene");
@@ -7352,13 +7361,16 @@
         }
         if (r.sceneId && document.getElementById("mv-scene-btn")) {
             var queued = q.indexOf(r.sceneId) !== -1;
-            h += '<button type="button" class="refract-mvwall-ghost' + (queued ? " is-queued" : "") + '" data-mvw="scene">' +
+            var sfull = !queued && q.length >= MVW_MAX;
+            h += '<button type="button" class="refract-mvwall-ghost' + (queued ? " is-queued" : "") + '" data-mvw="scene"' +
+                (sfull ? ' aria-disabled="true" aria-describedby="refract-mvwall-freason" data-reason="' + MVW_FULL + '"' : "") + '>' +
                 (queued ? MVW_ICONS.minus : MVW_ICONS.plus) + '<span>' + (queued ? "Remove this scene" : "Add this scene") + '</span></button>';
+            if (sfull) { h += '<p class="refract-mvwall-reason" id="refract-mvwall-freason">' + MVW_FULL + '</p>'; }
         } else if (refractMvwFilterAllowed()) {
             var hasF = !!refractMvwCurrentFilter();
             var canDrive = !!refractMvwApi("addFilterSlot") || !!refractMvwLiveToggle() || !!document.getElementById("mv-filter-add-btn");
             var freason2 = !hasF ? "Search or filter this list first. A filter card needs something to match."
-                : (!canDrive ? "Multiview cannot add this list from this view." : "");
+                : (q.length >= MVW_MAX ? MVW_FULL : (!canDrive ? "Multiview cannot add this list from this view." : ""));
             h += '<button type="button" class="refract-mvwall-ghost" data-mvw="filter"' +
                 (freason2 ? ' aria-disabled="true" aria-describedby="refract-mvwall-freason" data-reason="' + refractMvwEsc(freason2) + '"' : "") + '>' +
                 MVW_ICONS.plus + '<span>Add this list as a filter card</span></button>';
