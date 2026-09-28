@@ -20,6 +20,9 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
 }
 
 #performer-page.new-view > .refract-oc-host {
+    /* First in the row by flex order, not by moving the node: after a
+       hand-back the way back to this page sits above Stash's form. */
+    order: -1;
     flex: 0 0 100%;
     max-width: 100%;
     width: 100%;
@@ -979,7 +982,7 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
 .refract-oc-host .roc-return {
     display: flex;
     justify-content: flex-end;
-    padding: 0 12px 12px;
+    padding: 0 12px 8px;
 }
 
 /* ---------- phone ---------- */
