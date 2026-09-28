@@ -132,7 +132,7 @@ const DateField: React.FC<{ k: FieldKey; value: string; update: Update; problem?
        input inside it. */
     return (
         <div className="roc-stash-control" id={fieldId(k) + "-in"}>
-            <DateInput value={value} onValueChange={(v) => update(k, v as Draft[typeof k])} placeholder="YYYY-MM-DD" />
+            <DateInput value={value} onValueChange={(v) => update(k, v as Draft[typeof k])} />
         </div>
     );
 };

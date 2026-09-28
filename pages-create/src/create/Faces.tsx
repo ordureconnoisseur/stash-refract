@@ -41,7 +41,7 @@ export const Faces: React.FC<{
     const current = chosen >= 0 ? frames[chosen] : null;
 
     let caption: string;
-    if (!current) caption = frames.length ? "No image. Stash will use its default." : "No image yet.";
+    if (!current) caption = frames.length ? "No image. Stash gives the performer its default picture." : "No image yet. Add one, or Stash gives the performer its default picture.";
     else if (current.origin === "record") caption = chosen + 1 + " of " + recordCount + " from " + sourceName;
     else if (current.origin === "file") caption = "Your file";
     else caption = "Your link";

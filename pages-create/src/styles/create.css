@@ -859,6 +859,17 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     width: 100%;
     min-height: 40px;
 }
+/* Stash's DateInput is a Bootstrap input group (field plus the picker
+   button); the full-width rule above must not reach its field, or the
+   button wraps under it. */
+.refract-oc-host .roc-row .input-group {
+    flex-wrap: nowrap;
+}
+.refract-oc-host .roc-row .input-group > .form-control {
+    width: 1%;
+    flex: 1 1 auto;
+    min-width: 0;
+}
 .refract-oc-host .roc-row textarea.form-control {
     min-height: 76px;
     resize: vertical;

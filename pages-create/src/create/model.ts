@@ -306,6 +306,8 @@ export function toCreateInput(d: Draft, image: string | null): Record<string, un
     return input;
 }
 
+export const BLANK_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 /* The synthetic performer Stash's own PerformerCard is rendered from, so
    the card on the stage is the card the list will draw. Counts are zero
    because a performer not yet in the library has none. */
@@ -322,7 +324,12 @@ export function cardPerformer(
         birthdate: d.birthdate.trim() || null,
         death_date: d.death_date.trim() || null,
         country: d.country.trim() || null,
-        image_path: image || null,
+        /* No image chosen: a transparent pixel, so the card shows its own
+           empty ground instead of a broken-image glyph and the alt text.
+           Stash's default picture needs a stored performer to be served
+           (/performer/<id>/image?default=true 404s for any other id), so
+           the stage says in words that Stash will supply one. */
+        image_path: image || BLANK_IMAGE,
         favorite: false,
         rating100: null,
         o_counter: 0,

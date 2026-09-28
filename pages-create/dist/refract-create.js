@@ -398,6 +398,7 @@ var RefractCreate = function(exports) {
     if (image) input.image = image;
     return input;
   }
+  const BLANK_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   function cardPerformer(d, image, id) {
     return {
       id,
@@ -407,7 +408,12 @@ var RefractCreate = function(exports) {
       birthdate: d.birthdate.trim() || null,
       death_date: d.death_date.trim() || null,
       country: d.country.trim() || null,
-      image_path: image || null,
+      /* No image chosen: a transparent pixel, so the card shows its own
+         empty ground instead of a broken-image glyph and the alt text.
+         Stash's default picture needs a stored performer to be served
+         (/performer/<id>/image?default=true 404s for any other id), so
+         the stage says in words that Stash will supply one. */
+      image_path: image || BLANK_IMAGE,
       favorite: false,
       rating100: null,
       o_counter: 0,
@@ -730,7 +736,7 @@ var RefractCreate = function(exports) {
     const recordCount = frames.filter((f) => f.origin === "record").length;
     const current = chosen >= 0 ? frames[chosen] : null;
     let caption;
-    if (!current) caption = frames.length ? "No image. Stash will use its default." : "No image yet.";
+    if (!current) caption = frames.length ? "No image. Stash gives the performer its default picture." : "No image yet. Add one, or Stash gives the performer its default picture.";
     else if (current.origin === "record") caption = chosen + 1 + " of " + recordCount + " from " + sourceName;
     else if (current.origin === "file") caption = "Your file";
     else caption = "Your link";
@@ -919,7 +925,7 @@ var RefractCreate = function(exports) {
   }) => {
     const DateInput = stashComponent("DateInput");
     if (!DateInput) return /* @__PURE__ */ R.createElement(Text, { k, value, update, problem, placeholder: "YYYY-MM-DD" });
-    return /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", id: fieldId(k) + "-in" }, /* @__PURE__ */ R.createElement(DateInput, { value, onValueChange: (v) => update(k, v), placeholder: "YYYY-MM-DD" }));
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", id: fieldId(k) + "-in" }, /* @__PURE__ */ R.createElement(DateInput, { value, onValueChange: (v) => update(k, v) }));
   };
   const StringList = ({ k, values, update, addLabel, itemLabel, type = "text" }) => {
     const list = values.length ? values : [""];
@@ -1410,7 +1416,7 @@ var RefractCreate = function(exports) {
         setFrames([]);
         setChosen(-1);
         setBack("form");
-        setFocusField(name ? "disambiguation" : "name");
+        setFocusField("name");
       }
       setPicked(rec ? { rec, source: src, index } : null);
       setProblems({});
@@ -1691,7 +1697,7 @@ var RefractCreate = function(exports) {
         customError: p.customError,
         setCustomError: p.setCustomError
       }
-    ), /* @__PURE__ */ R.createElement("div", { className: "roc-actions" }, p.saving.status === "error" ? /* @__PURE__ */ R.createElement("p", { className: "roc-save-err", role: "alert" }, p.saving.error) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-actions-row" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big", onClick: () => p.add(false), disabled: savingNow }, savingNow ? "Adding" : "Add to library"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: () => p.add(true), disabled: savingNow }, "Add and start another"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.backToSearch, disabled: savingNow }, "Back to search")), /* @__PURE__ */ R.createElement("p", { className: "roc-actions-foot" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet", onClick: p.useStashForm }, "Use Stash's form"))))));
+    ), /* @__PURE__ */ R.createElement("div", { className: "roc-actions" }, p.saving.status === "error" ? /* @__PURE__ */ R.createElement("p", { className: "roc-save-err", role: "alert" }, p.saving.error) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-actions-row" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big", onClick: () => p.add(false), disabled: savingNow }, savingNow ? "Adding" : "Add to library"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: () => p.add(true), disabled: savingNow }, "Add and start another"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.backToSearch, disabled: savingNow }, "Back to search"))), /* @__PURE__ */ R.createElement("p", { className: "roc-actions-foot" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet", onClick: p.useStashForm }, "Use Stash's form instead"), /* @__PURE__ */ R.createElement("span", { className: "roc-quiet" }, " (starts empty; nothing here is carried over)")))));
   };
   const CREATE_PATH = /\/performers\/new\/?$/;
   function onCreateRoute() {

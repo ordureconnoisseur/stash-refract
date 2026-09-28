@@ -297,7 +297,7 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
             setFrames([]);
             setChosen(-1);
             setBack("form");
-            setFocusField(name ? "disambiguation" : "name");
+            setFocusField("name");
         }
         setPicked(rec ? { rec, source: src, index } : null);
         setProblems({});
@@ -686,12 +686,13 @@ const Composed: React.FC<{
                                 Back to search
                             </button>
                         </div>
-                        <p className="roc-actions-foot">
-                            <button type="button" className="roc-link is-quiet" onClick={p.useStashForm}>
-                                Use Stash's form
-                            </button>
-                        </p>
                     </div>
+                    <p className="roc-actions-foot">
+                        <button type="button" className="roc-link is-quiet" onClick={p.useStashForm}>
+                            Use Stash's form instead
+                        </button>
+                        <span className="roc-quiet"> (starts empty; nothing here is carried over)</span>
+                    </p>
                 </div>
             </div>
         </div>
