@@ -7046,15 +7046,22 @@
         var v = c.value, txt = "";
         if (c.modifier === "IS_NULL") { return label + ": none"; }
         if (c.modifier === "NOT_NULL") { return label + ": any"; }
+        /* A rating reads the way the user's Stash shows it: stars when
+           Stash is set to stars (rating100 / 20), the number otherwise. */
+        var stars = c.type === "rating100" && document.body.classList.contains("refract-rating-system-stars");
+        function num(x) { return stars ? (Math.round(x / 2) / 10) + (x === 20 ? " star" : " stars") : String(x); }
         if (v && typeof v === "object") {
             if (v.items && v.items.length) {
                 txt = v.items.map(function (it) { return it.label || it.id; }).join(", ");
             } else if (v.value !== undefined && v.value !== null && v.value !== "") {
-                txt = String(v.value) + (v.value2 !== undefined && v.value2 !== null ? " to " + v.value2 : "");
+                txt = num(v.value) + (c.modifier === "BETWEEN" && v.value2 !== undefined && v.value2 !== null ? " to " + num(v.value2) : "");
             }
         } else if (v !== undefined && v !== null) {
             txt = String(v);
         }
+        /* The modifier in words, so "over 4 stars" is not read as "4 stars". */
+        var MOD = { GREATER_THAN: "over ", LESS_THAN: "under ", NOT_EQUALS: "not ", EXCLUDES: "not ", NOT_BETWEEN: "not ", INCLUDES_ALL: "all of " };
+        if (txt && MOD[c.modifier] && !(c.modifier === "INCLUDES_ALL" && v && v.items && v.items.length < 2)) { txt = MOD[c.modifier] + txt; }
         return txt ? label + ": " + txt : label;
     }
     function refractMvwFilterText(f) {
@@ -7430,7 +7437,28 @@
         if (!item || !nav) { return; }
         var ir = item.getBoundingClientRect(), nr = nav.getBoundingClientRect();
         var top = Math.round(nr.bottom + 8);
-        var right = Math.max(12, Math.round(document.documentElement.clientWidth - ir.right));
+        var cw = document.documentElement.clientWidth;
+        var right = Math.max(12, Math.round(cw - ir.right));
+        /* The list toolbar floats just under the navbar (and sticks there
+           once scrolled). Measured at 1440 on /scenes: hung from the item
+           the tray starts at x 969 and the toolbar's right end (the zoom
+           slider) reaches x 1020. So: under the item if that clears the
+           toolbar; else slid right to the 12px gutter if THAT clears it
+           (1440: 1108 to 1428, clear); else hung below the toolbar (the
+           narrow windows, where no column beside it is free). Re-placed
+           on scroll while open, because the toolbar sticks. */
+        var w = tray.offsetWidth || 320;
+        var bar = null;
+        var bars = document.querySelectorAll(".filtered-list-toolbar");
+        for (var i = 0; i < bars.length; i++) {
+            var br0 = bars[i].getBoundingClientRect();
+            if (br0.width && br0.height && br0.bottom > nr.bottom && br0.top < top + 80) { bar = br0; break; }
+        }
+        function crosses(rt) { var l = cw - rt - w; return !!bar && bar.left < l + w && bar.right > l; }
+        if (crosses(right)) {
+            if (!crosses(12)) { right = 12; }
+            else { top = Math.max(top, Math.round(bar.bottom + 8)); }
+        }
         tray.style.top = top + "px";
         tray.style.right = right + "px";
         tray.style.maxHeight = "calc(100vh - " + (top + 12) + "px)";
@@ -7479,6 +7507,8 @@
     function refractMvwExpanded(on) {
         var els = document.querySelectorAll("#refract-mvwall-item, .refract-dock-wall");
         for (var i = 0; i < els.length; i++) { els[i].setAttribute("aria-expanded", on ? "true" : "false"); }
+        var it = document.getElementById("refract-mvwall-item");
+        if (it) { refractSetClass(it, "is-open", !!on); }
     }
 
     /* ── The phone: a dock slot when it fits, else a row behind More ──
@@ -7652,6 +7682,12 @@
                 refractMvwSync();
             }
         }, 1000);
+        var sp = false;
+        window.addEventListener("scroll", function () {
+            if (!mvwState.open || sp) { return; }
+            sp = true;
+            window.requestAnimationFrame(function () { sp = false; refractMvwPlace(); });
+        }, { passive: true });
         var rt = null;
         window.addEventListener("resize", function () {
             clearTimeout(rt);

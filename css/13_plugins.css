@@ -53,8 +53,11 @@
    `!important` because multiView sets `display: flex` on the launcher and
    the toolbar rules set the buttons' display with `!important`. */
 body.stash-liquid-glass #mv-launcher,
-body.stash-liquid-glass .mv-filter-add-btn,
-body.stash-liquid-glass .mv-picking-toggle-btn {
+/* The toolbar buttons tripled: the list toolbar's own button rules set
+   display with `!important` at up to (0,5,1) (measured: the toggle
+   still computed `flex` under a single-class rule). */
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .mv-filter-add-btn.mv-filter-add-btn.mv-filter-add-btn,
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .mv-picking-toggle-btn.mv-picking-toggle-btn.mv-picking-toggle-btn {
     display: none !important;
 }
 
