@@ -6958,6 +6958,8 @@
         } catch (e) { return []; }
     }
     function refractMvwPicking() {
+        var a = refractMvwApi("getPicking");
+        if (a) { try { return !!a.getPicking(); } catch (e) { /* fall back */ } }
         try { return localStorage.getItem(MVW_PICK_KEY) === "true"; }
         catch (e) { return document.body.classList.contains("mv-picking-mode"); }
     }
@@ -7665,6 +7667,9 @@
             PluginApi.Event.addEventListener("stash:location", onRoute);
         }
         window.addEventListener("popstate", onRoute);
+        /* A multiView that announces its own changes (the API asked for in
+           the build log) needs no polling; listening costs nothing today. */
+        window.addEventListener("multiview:change", function () { refractMvwSync(); });
         /* Another tab (the player) changed the queue. */
         window.addEventListener("storage", function (e) {
             if (!e || e.key === MVW_QUEUE_KEY || e.key === MVW_PICK_KEY) { refractMvwSync(); }

@@ -212,9 +212,16 @@ body.stash-liquid-glass nav.top-nav > .refract-mvwall-item.is-open {
 body.stash-liquid-glass nav.top-nav > .refract-mvwall-item .refract-mvwall-label {
     display: inline;
 }
-/* The count: the house counter the notification bell wears (02:~283),
-   solid accent, white numerals, pill. Hidden at zero: a counter reading
-   0 is noise, and the drawer badge it replaces also hid at zero. */
+/* The count: the house counter shape the notification bell wears
+   (02:~283), a solid accent pill. Hidden at zero: a counter reading 0 is
+   noise, and the drawer badge it replaces also hid at zero.
+   Its numerals are BLACK, not the bell's white, because here the
+   number is the only visible carrier of the count (3.9 reading text,
+   4.5:1) and white on the solid accent measures 1.92 (yellow), 2.28
+   (green), 2.49 (teal), 2.80 (orange), 3.53 (pink), 3.68 (blue), 3.76
+   (red), 3.96 (purple): it fails in all eight. Black on the same fills
+   is 5.3 (purple) to 10.9 (yellow), a pass in all eight (P2). The fill
+   is a fixed accent in both modes, so the ink is a fixed literal. */
 body.stash-liquid-glass .refract-mvwall-count {
     display: inline-flex;
     align-items: center;
@@ -225,7 +232,7 @@ body.stash-liquid-glass .refract-mvwall-count {
     box-sizing: border-box;
     border-radius: var(--radius-pill);
     background: var(--accent);
-    color: #fff;
+    color: #000;
     font-size: var(--fs-xs);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -693,7 +700,8 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
         box-sizing: border-box;
         border-radius: var(--radius-pill);
         background: var(--accent);
-        color: #fff;
+        /* Black numerals: see .refract-mvwall-count above. */
+        color: #000;
         font-size: var(--fs-xs);
         font-weight: 700;
         line-height: 16px;
