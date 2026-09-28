@@ -1030,6 +1030,9 @@
             var ownStudioPageState = R.useState(isOwnStudioPage());
             var ownStudioPageOn = ownStudioPageState[0];
             var setOwnStudioPageOn = ownStudioPageState[1];
+            var ownCreatePageState = R.useState(isOwnCreatePage());
+            var ownCreatePageOn = ownCreatePageState[0];
+            var setOwnCreatePageOn = ownCreatePageState[1];
 
             /* The tag and group switches are inert until this lands, and
                inert is also what they are while it is resolving: a switch
@@ -1666,6 +1669,13 @@
                 try { localStorage.setItem(OWN_STUDIO_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setOwnStudioPageOn(next);
+            }
+
+            function toggleOwnCreatePage() {
+                var next = !ownCreatePageOn;
+                try { localStorage.setItem(OWN_CREATE_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setOwnCreatePageOn(next);
             }
 
 
@@ -3416,6 +3426,14 @@
                             onChange: toggleOwnStudioPage
                         }),
                         refractSettingRow(R, {
+                            rowId: "plugin-refract-own-create-page",
+                            toggleId: "refract-own-create-page-toggle",
+                            label: "New performer page",
+                            help: "Refract draws the page for adding a performer instead of Stash's form: it searches your stash-box as you type, shows the results as the cards they would become, lets you choose which of the record's images to store before anything is saved, and says when the name is already in your library. Every field Stash's form has is one click away, and Stash's own form is a link on the page. Takes effect the next time you add a performer.",
+                            checked: ownCreatePageOn,
+                            onChange: toggleOwnCreatePage
+                        }),
+                        refractSettingRow(R, {
                             rowId: "plugin-refract-own-tag-page",
                             toggleId: "refract-own-tag-page-toggle",
                             label: "Tag page",
@@ -3790,6 +3808,11 @@
        early-returns on body.refract-owned-studio) while that page is
        mounted. On by default from 1.25.0. */
     var OWN_STUDIO_PAGE_KEY = "refract.ownStudioPage";
+    /* Performer create page: /performers/new drawn by the refract-create
+       bundle, which mounts from Stash's ImageInput patch point and reads
+       this key on every render; refract.js only owns the switch and the
+       sync. On by default. */
+    var OWN_CREATE_PAGE_KEY = "refract.ownCreatePage";
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
     var MOBILE_COLS_KEY = "refract.mobileCols";
@@ -4863,7 +4886,8 @@
         OWN_GROUP_PAGE_KEY,
         OWN_FRONT_PAGE_KEY,
         WEBGL_SCENE_GRID_KEY,
-        OWN_STUDIO_PAGE_KEY
+        OWN_STUDIO_PAGE_KEY,
+        OWN_CREATE_PAGE_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
     function isMobileOneCol() {
@@ -5586,6 +5610,9 @@
 
     function isOwnStudioPage() {
         return refractOwnedSurfaceOn(OWN_STUDIO_PAGE_KEY);
+    }
+    function isOwnCreatePage() {
+        return refractOwnedSurfaceOn(OWN_CREATE_PAGE_KEY);
     }
     /* True while the owned studio page is mounted. The page adds the
        class on mount and drops it on unmount and while Stash's edit form

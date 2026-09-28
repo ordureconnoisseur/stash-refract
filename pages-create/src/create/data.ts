@@ -1,0 +1,186 @@
+/*
+   Every read this page makes, through Stash's own Apollo client and, where
+   Stash has one, Stash's own document.
+
+   The owned page does its work through GraphQL rather than through Stash's
+   hidden form: the stash-box search is Stash's `ScrapeSinglePerformer`
+   document with a `stash_box_endpoint` source (exactly what
+   `stashBoxPerformerQuery` sends), a site scraper is the same document
+   with a `scraper_id`, a pasted link is `ScrapePerformerURL`, and the
+   duplicate check is one small `findPerformers` by name or alias.
+
+   Every search is `network-only`. A repeated query answered from Apollo's
+   cache never reaches `window.fetch`, which cost The Mint a round of
+   stale results; this page does not read fetch, but a stale cache answer
+   would be just as wrong here.
+*/
+import { apolloClient, gqlDoc, stashDocument } from "../plugin-api";
+import type { Scraped, Source } from "./model";
+
+function client() {
+    const c = apolloClient();
+    if (!c) throw new Error("Stash's data client is not available on this page.");
+    return c;
+}
+
+function errorText(e: unknown): string {
+    if (!e) return "unknown error";
+    const m = (e as { message?: string }).message;
+    return String(m || e).replace(/^GraphQL error: /, "");
+}
+
+export class ReadError extends Error {}
+
+async function run<T>(query: unknown, variables: Record<string, unknown>, policy = "network-only"): Promise<T> {
+    if (!query) throw new ReadError("This Stash does not publish the query this page needs.");
+    try {
+        const r = await client().query({ query, variables, fetchPolicy: policy });
+        return (r.data || {}) as T;
+    } catch (e) {
+        throw new ReadError(errorText(e));
+    }
+}
+
+/* ---------- sources ---------- */
+
+const CONFIG_Q = "query RefractCreateBoxes { configuration { general { stashBoxes { name endpoint } } } }";
+
+interface ScraperRow {
+    id: string;
+    name: string;
+    performer?: { supported_scrapes?: string[] | null; urls?: string[] | null } | null;
+}
+
+export interface Sources {
+    boxes: Source[];
+    scrapers: Source[];
+    urlPatterns: string[];
+}
+
+export async function loadSources(): Promise<Sources> {
+    const [cfg, list] = await Promise.all([
+        run<{ configuration?: { general?: { stashBoxes?: Array<{ name?: string; endpoint: string }> } } }>(
+            gqlDoc(CONFIG_Q),
+            {},
+            "cache-first"
+        ),
+        run<{ listScrapers?: ScraperRow[] }>(stashDocument("ListPerformerScrapersDocument"), {}, "cache-first"),
+    ]);
+    const boxesRaw = (cfg.configuration && cfg.configuration.general && cfg.configuration.general.stashBoxes) || [];
+    const boxes: Source[] = boxesRaw.map((b, index) => ({
+        kind: "box",
+        endpoint: b.endpoint,
+        /* Stash's stashboxDisplayName: the name, or "Stash-Box #n" when the
+           author left it blank. */
+        name: b.name || "Stash-Box #" + (index + 1),
+        index,
+    }));
+    const rows = list.listScrapers || [];
+    const scrapers: Source[] = rows
+        .filter((s) => !!(s.performer && (s.performer.supported_scrapes || []).indexOf("NAME") >= 0))
+        .map((s) => ({ kind: "scraper", id: s.id, name: s.name }));
+    const urlPatterns: string[] = [];
+    for (const s of rows) for (const u of (s.performer && s.performer.urls) || []) urlPatterns.push(u);
+    return { boxes, scrapers, urlPatterns };
+}
+
+export async function reloadScrapers(): Promise<void> {
+    const c = client();
+    const m = stashDocument("ReloadScrapersDocument");
+    if (!m || !c.mutate) throw new ReadError("This Stash cannot reload scrapers from here.");
+    await c.mutate({ mutation: m });
+}
+
+/* ---------- search ---------- */
+
+export async function search(source: Source, query: string): Promise<Scraped[]> {
+    const doc = stashDocument("ScrapeSinglePerformerDocument");
+    const src =
+        source.kind === "box"
+            ? { stash_box_endpoint: source.endpoint }
+            : source.kind === "scraper"
+              ? { scraper_id: source.id }
+              : null;
+    if (!src) return [];
+    const d = await run<{ scrapeSinglePerformer?: Scraped[] }>(doc, {
+        source: src,
+        input: { query },
+    });
+    return (d.scrapeSinglePerformer || []).filter(Boolean);
+}
+
+export function looksLikeLink(text: string): boolean {
+    return /^https?:\/\/\S+$/i.test(text.trim());
+}
+
+export async function scrapeLink(url: string): Promise<Scraped[]> {
+    const d = await run<{ scrapePerformerURL?: Scraped | null }>(stashDocument("ScrapePerformerUrlDocument"), {
+        url: url.trim(),
+    });
+    return d.scrapePerformerURL ? [d.scrapePerformerURL] : [];
+}
+
+/* A site scraper's search returns names; the record is a second read with
+   the chosen result as `performer_input`, minus the fields Stash strips
+   before it asks (PerformerEditPanel.onScrapePerformer). */
+export async function readRecord(source: Source, picked: Scraped): Promise<Scraped> {
+    if (source.kind !== "scraper") return picked;
+    const input: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(picked)) {
+        if (k === "__typename" || k === "images" || k === "tags" || k === "stored_id") continue;
+        if (k === "image") continue;
+        input[k] = v;
+    }
+    const d = await run<{ scrapeSinglePerformer?: Scraped[] }>(stashDocument("ScrapeSinglePerformerDocument"), {
+        source: { scraper_id: source.id },
+        input: { performer_input: input },
+    });
+    const list = d.scrapeSinglePerformer || [];
+    if (!list.length) throw new ReadError(source.name + " returned nothing for this result.");
+    return list[0];
+}
+
+/* ---------- your library ---------- */
+
+export interface LocalPerformer {
+    id: string;
+    name: string;
+    disambiguation?: string | null;
+    gender?: string | null;
+    scene_count?: number | null;
+    alias_list?: string[] | null;
+    image_path?: string | null;
+}
+
+const DUPES_Q =
+    "query RefractCreateDupes($f: PerformerFilterType) { findPerformers(performer_filter: $f, filter: { per_page: 6, sort: \"scenes_count\", direction: DESC }) { count performers { id name disambiguation gender scene_count alias_list image_path } } }";
+
+export interface Dupes {
+    count: number;
+    list: LocalPerformer[];
+}
+
+export async function findDupes(name: string): Promise<Dupes> {
+    const v = name.trim();
+    if (!v) return { count: 0, list: [] };
+    const d = await run<{ findPerformers?: { count: number; performers: LocalPerformer[] } }>(gqlDoc(DUPES_Q), {
+        f: {
+            name: { value: v, modifier: "EQUALS" },
+            OR: { aliases: { value: v, modifier: "EQUALS" } },
+        },
+    });
+    const r = d.findPerformers;
+    return r ? { count: r.count, list: r.performers || [] } : { count: 0, list: [] };
+}
+
+/* Read a file as a data URL, the way Stash's own ImageInput does
+   (ImageUtils.onImageChange), so a file goes to performerCreate exactly as
+   it would from Stash's form. */
+export function fileToDataURL(file: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onloadend = () => resolve(String(r.result || ""));
+        r.onerror = () => reject(new Error("The file could not be read."));
+        r.readAsDataURL(file);
+    });
+}
