@@ -61,6 +61,9 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
 }
 
 .refract-oc-host .roc-page {
+    /* At least a screen tall, so the page's fixed background field runs to
+       the bottom edge instead of stopping under a short stage. */
+    min-height: calc(100vh - 110px);
     width: 100%;
     max-width: 1180px;
     margin: 0 auto;
@@ -158,13 +161,18 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
     border-color: rgba(var(--danger-rgb), 0.45);
 }
 
-.refract-oc-host button:focus-visible,
-.refract-oc-host a:focus-visible,
-.refract-oc-host .roc-right-head:focus-visible {
-    outline: none;
-    box-shadow: var(--roc-ring);
+/* Keyboard focus wears the house ring (09_buttons.css: a 2px accent
+   outline on :focus-visible, tripled for specificity). Two places here
+   need it placed differently, so they out-rank it by one class: the
+   search field, whose frame carries the focus, and the read-out cells,
+   which sit flush inside a clipped grid and take the ring inset. */
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus-visible {
+    outline: none !important;
 }
-.refract-oc-host .roc-right-head:focus:not(:focus-visible) {
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .refract-oc-host .roc-readouts .roc-cell:focus-visible {
+    outline-offset: -3px !important;
+}
+.refract-oc-host .roc-right-head:focus {
     outline: none;
 }
 
@@ -236,6 +244,17 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
     font-weight: 500;
     letter-spacing: -0.01em;
     outline: none;
+}
+/* The theme's input focus ring belongs to a lone input; here the field's
+   frame carries the focus (:focus-within above), so the inner input stays
+   bare in every state. */
+body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input,
+body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    outline: none !important;
 }
 .refract-oc-host .roc-field-input::placeholder {
     color: var(--roc-muted);
@@ -315,7 +334,6 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
 .refract-oc-host .roc-menu-item:hover,
 .refract-oc-host .roc-menu-item:focus-visible {
     background: var(--fill-4);
-    box-shadow: none;
 }
 .refract-oc-host .roc-menu-item[aria-checked="true"] {
     color: var(--accent-ink);
@@ -447,10 +465,6 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
 .refract-oc-host .roc-cand.is-ringed .roc-cand-hit {
     box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.55);
 }
-.refract-oc-host .roc-cand-hit:focus-visible,
-.refract-oc-host .roc-cand.is-ringed .roc-cand-hit:focus-visible {
-    box-shadow: var(--roc-ring);
-}
 .refract-oc-host .roc-cand-hit:hover {
     box-shadow: 0 0 0 1px var(--roc-rim-hi);
 }
@@ -534,8 +548,6 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
 }
 
 .refract-oc-host .roc-left {
-    position: sticky;
-    top: 84px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -743,9 +755,6 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
 .refract-oc-host .roc-cell:hover {
     background: var(--fill-3);
 }
-.refract-oc-host .roc-cell:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--accent-bright);
-}
 .refract-oc-host .roc-cell-value {
     font-size: var(--fs-body);
     line-height: 1.4;
@@ -898,11 +907,21 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
 }
 
 /* Actions: one primary, in the accent. */
+/* The action bar stays on screen at the foot of the column however long
+   the record is, on the opaque composite (bg-1 plus one glass-bg-strong)
+   so nothing scrolling under it reads through (3.2). */
 .refract-oc-host .roc-actions {
+    position: sticky;
+    bottom: 12px;
+    z-index: 5;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding-top: 4px;
+    padding: 12px 16px 8px;
+    border-radius: var(--radius);
+    border: 1px solid var(--roc-rim);
+    background: linear-gradient(var(--glass-bg-strong), var(--glass-bg-strong)), var(--bg-1);
+    box-shadow: var(--shadow-xl);
 }
 .refract-oc-host .roc-actions-row {
     display: flex;
@@ -968,9 +987,6 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
         grid-template-columns: minmax(0, 1fr);
         gap: 28px;
     }
-    .refract-oc-host .roc-left {
-        position: static;
-    }
     .refract-oc-host .roc-readouts {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -982,17 +998,9 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
         grid-column: span 6;
     }
     .refract-oc-host .roc-actions {
-        position: sticky;
         bottom: calc(var(--refract-dock-footprint, 0px) + 8px);
-        z-index: 5;
         margin: 0 -8px;
         padding: 10px 8px 6px;
-        border-radius: var(--radius);
-        border: 1px solid var(--roc-rim);
-        /* The opaque composite (bg-1 plus one glass-bg-strong), so nothing
-           scrolling under the bar reads through it (3.2). */
-        background: linear-gradient(var(--glass-bg-strong), var(--glass-bg-strong)), var(--bg-1);
-        box-shadow: var(--shadow-xl);
     }
     .refract-oc-host .roc-actions-row .roc-btn.is-big {
         flex: 1 1 100%;
