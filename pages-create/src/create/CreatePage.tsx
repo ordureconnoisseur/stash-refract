@@ -303,15 +303,20 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
         setProblems({});
         setSaving({ status: "idle" });
         setBroken({});
+        /* To the top now, before the composed stage renders, so the form's
+           own focus effect (by hand: the name field) gets the last word on
+           where the page sits. */
+        try {
+            window.scrollTo(0, 0);
+        } catch {
+            /* ignore */
+        }
         setPhase("composed");
-        window.setTimeout(() => {
-            try {
-                window.scrollTo(0, 0);
-            } catch {
-                /* ignore */
-            }
-            if (rec && top.current) top.current.focus();
-        }, 0);
+        if (rec) {
+            window.setTimeout(() => {
+                if (top.current) top.current.focus({ preventScroll: true });
+            }, 0);
+        }
     }, []);
 
     const pick = useCallback(

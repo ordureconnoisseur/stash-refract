@@ -855,6 +855,12 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     font-size: var(--fs-md);
     font-weight: 500;
 }
+/* A focused field never lands under the sticky action bar (or the dock
+   beneath it): the browser's own scroll-into-view keeps this much room. */
+.refract-oc-host .roc-form :is(input, select, textarea, button) {
+    scroll-margin-top: 80px;
+    scroll-margin-bottom: calc(var(--refract-dock-footprint, 0px) + 150px);
+}
 .refract-oc-host .roc-row .form-control {
     width: 100%;
     min-height: 40px;
@@ -923,7 +929,9 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
    so nothing scrolling under it reads through (3.2). */
 .refract-oc-host .roc-actions {
     position: sticky;
-    bottom: 12px;
+    /* Above the theme's floating dock wherever it is drawn (up to 900px
+       wide; the footprint is defined only there, so 0 elsewhere). */
+    bottom: calc(var(--refract-dock-footprint, 0px) + 12px);
     z-index: 5;
     display: flex;
     flex-direction: column;
@@ -1008,10 +1016,21 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     .refract-oc-host .roc-row.is-third {
         grid-column: span 6;
     }
+    /* On a phone the theme makes <body> overflow-x hidden, which turns it
+       into the scroll container a sticky element measures against, and
+       body never scrolls (the document does), so sticky never engages
+       (measured: bottom 93px computed, bar still at its flow position).
+       The bar is fixed instead, above the dock, and the stage keeps room
+       for it at the end. */
     .refract-oc-host .roc-actions {
+        position: fixed;
+        left: 12px;
+        right: 12px;
         bottom: calc(var(--refract-dock-footprint, 0px) + 8px);
-        margin: 0 -8px;
-        padding: 10px 8px 6px;
+        padding: 10px 10px 6px;
+    }
+    .refract-oc-host .roc-composed {
+        padding-bottom: calc(var(--refract-dock-footprint, 0px) + 150px);
     }
     .refract-oc-host .roc-actions-row .roc-btn.is-big {
         flex: 1 1 100%;

@@ -1422,14 +1422,16 @@ var RefractCreate = function(exports) {
       setProblems({});
       setSaving({ status: "idle" });
       setBroken({});
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+      }
       setPhase("composed");
-      window.setTimeout(() => {
-        try {
-          window.scrollTo(0, 0);
-        } catch {
-        }
-        if (rec && top.current) top.current.focus();
-      }, 0);
+      if (rec) {
+        window.setTimeout(() => {
+          if (top.current) top.current.focus({ preventScroll: true });
+        }, 0);
+      }
     }, []);
     const pick = useCallback(
       async (i) => {
