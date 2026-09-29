@@ -1033,6 +1033,14 @@
             var ownCreatePageState = R.useState(isOwnCreatePage());
             var ownCreatePageOn = ownCreatePageState[0];
             var setOwnCreatePageOn = ownCreatePageState[1];
+            /* The create page mounts through a side door (Stash's ImageInput)
+               that no Stash release promises to keep. The refract-create
+               bundle records here when Stash's create form stood alone,
+               and clears the record the next time the page mounts, so the
+               switch can say so the way the tag and group rows do. */
+            var createDoorShut = (function () {
+                try { return !!localStorage.getItem(OWN_CREATE_PAGE_KEY + ".unavailable"); } catch (e) { return false; }
+            })();
 
             /* The tag and group switches are inert until this lands, and
                inert is also what they are while it is resolving: a switch
@@ -3429,9 +3437,13 @@
                             rowId: "plugin-refract-own-create-page",
                             toggleId: "refract-own-create-page-toggle",
                             label: "New performer page",
-                            help: "Refract draws the page for adding a performer instead of Stash's form: it searches your stash-box as you type, shows the results as the cards they would become, lets you choose which of the record's images to store before anything is saved, and says when the name is already in your library. Every field Stash's form has is one click away, and Stash's own form is a link on the page. Takes effect the next time you add a performer.",
+                            help: createDoorShut
+                                ? "Your Stash did not hand the page for adding a performer over the last time you opened it, so Stash's own form was left as it is. Refract checks again every time you add a performer, and this switch comes back by itself when the page does."
+                                : "Refract draws the page for adding a performer instead of Stash's form: it searches your stash-box as you type, shows the results as the cards they would become, lets you choose which of the record's images to store before anything is saved, and says when the name is already in your library. Every field Stash's form has is one click away, and Stash's own form is a link on the page. Takes effect the next time you add a performer.",
                             checked: ownCreatePageOn,
-                            onChange: toggleOwnCreatePage
+                            onChange: toggleOwnCreatePage,
+                            disabled: createDoorShut,
+                            why: createDoorShut ? "Your Stash cannot hand this page over yet" : null
                         }),
                         refractSettingRow(R, {
                             rowId: "plugin-refract-own-tag-page",
