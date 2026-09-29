@@ -240,7 +240,7 @@ export const Stage: React.FC<StageProps> = (p) => {
     const zero = p.search.status === "done" && !results.length && !!p.query.trim();
     const failed = p.search.status === "error";
     const fan = !p.narrow && results.length > 0 && results.length <= 5;
-    const width = p.narrow ? Math.floor((Math.min(window.innerWidth, 600) - 32 - 12) / 2) : 200;
+    const width = p.narrow ? Math.floor((Math.min(window.innerWidth, 600) - 32 - 18) / 2) : 200;
 
     useEffect(() => {
         setFocusIdx(p.lastPicked !== null && p.lastPicked < results.length ? p.lastPicked : 0);

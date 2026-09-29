@@ -1397,7 +1397,7 @@ body.refract-light .refract-oc-host select.roc-select {
     .refract-oc-host .roc-cands.is-fan {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 20px 12px;
+        gap: 20px 18px;
         justify-items: center;
     }
     .refract-oc-host .roc-cands.is-fan .roc-cand {
