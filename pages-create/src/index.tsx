@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom";
 import { RefractErrorBoundary } from "./ErrorBoundary";
 import { announceOnce, pluginApi, warnOnce } from "./plugin-api";
-import { ownCreatePageEnabled } from "./settings";
+import { clearCreateUnavailable, ownCreatePageEnabled } from "./settings";
+import { watchSideDoor } from "./selfcheck";
 import { CreatePage } from "./create/CreatePage";
 import "./styles/create.css";
 
@@ -199,7 +200,10 @@ const CreateHost: React.FC = () => {
     useBodyClass(OWNED_BODY_CLASS, owned);
 
     useEffect(() => {
-        if (owned) announceOnce("create page mounted through ImageInput");
+        if (!owned) return;
+        announceOnce("create page mounted through ImageInput");
+        /* The door opened: forget any earlier report that it did not. */
+        clearCreateUnavailable();
     }, [owned]);
 
     if (!mine || !container || tripped) return null;
@@ -253,3 +257,7 @@ function register(): void {
 }
 
 register();
+/* Independent of register(): a Stash that stops rendering ImageInput on
+   its create form, or stops accepting the patch, is exactly the case this
+   has to catch. */
+watchSideDoor();

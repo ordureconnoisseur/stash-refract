@@ -109,6 +109,100 @@ var RefractCreate = function(exports) {
       return true;
     }
   }
+  const CREATE_UNAVAILABLE_KEY = "refract.ownCreatePage.unavailable";
+  function markCreateUnavailable(stashVersion2) {
+    try {
+      window.localStorage.setItem(
+        CREATE_UNAVAILABLE_KEY,
+        JSON.stringify({ stash: stashVersion2 || "unknown", at: (/* @__PURE__ */ new Date()).toISOString() })
+      );
+    } catch {
+    }
+  }
+  function clearCreateUnavailable() {
+    try {
+      if (window.localStorage.getItem(CREATE_UNAVAILABLE_KEY) !== null) {
+        window.localStorage.removeItem(CREATE_UNAVAILABLE_KEY);
+      }
+    } catch {
+    }
+  }
+  const GRACE_MS = 4e3;
+  const CREATE_PATH$1 = /\/performers\/new\/?$/;
+  const HOST_SELECTOR = "#performer-page.new-view > .refract-oc-host";
+  let poll = 0;
+  let formSeenAt = 0;
+  let settled = false;
+  function onRoute() {
+    try {
+      return CREATE_PATH$1.test(window.location.pathname);
+    } catch {
+      return false;
+    }
+  }
+  function stop() {
+    if (poll) window.clearInterval(poll);
+    poll = 0;
+  }
+  async function stashVersion() {
+    try {
+      const c = apolloClient();
+      const q = gqlDoc("query RefractCreateVersion { version { version } }");
+      if (!c || !q) return "unknown";
+      const r = await c.query({ query: q, fetchPolicy: "cache-first" });
+      const v = r && r.data;
+      return v && v.version && v.version.version || "unknown";
+    } catch {
+      return "unknown";
+    }
+  }
+  function tick() {
+    if (!onRoute() || !ownCreatePageEnabled()) {
+      stop();
+      return;
+    }
+    if (document.querySelector(HOST_SELECTOR)) {
+      settled = true;
+      stop();
+      return;
+    }
+    if (!document.querySelector("#performer-page.new-view")) {
+      formSeenAt = 0;
+      return;
+    }
+    if (!formSeenAt) formSeenAt = Date.now();
+    if (Date.now() - formSeenAt < GRACE_MS) return;
+    settled = true;
+    stop();
+    stashVersion().then((v) => {
+      markCreateUnavailable(v);
+      warnOnce("Stash " + v + " did not hand /performers/new over (no ImageInput on its create form); Stash's own form is left as it is");
+    });
+  }
+  function start() {
+    stop();
+    formSeenAt = 0;
+    settled = false;
+    if (!onRoute()) return;
+    poll = window.setInterval(() => {
+      if (!settled) tick();
+    }, 250);
+  }
+  function watchSideDoor() {
+    start();
+    const api = pluginApi();
+    const ev = api && api.Event;
+    if (!ev) {
+      window.setTimeout(watchSideDoor, 200);
+      return;
+    }
+    if (typeof ev.addEventListener === "function") {
+      try {
+        ev.addEventListener("stash:location", () => start());
+      } catch {
+      }
+    }
+  }
   function client() {
     const c = apolloClient();
     if (!c) throw new Error("Stash's data client is not available on this page.");
@@ -500,6 +594,109 @@ var RefractCreate = function(exports) {
   const Chevron = () => /* @__PURE__ */ R.createElement("svg", { className: "roc-chev", viewBox: "0 0 12 12", width: "12", height: "12", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("path", { d: "M2.5 4.5 6 8l3.5-3.5", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round", strokeLinejoin: "round" }));
   const PlusGlyph = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 16 16", width: "16", height: "16", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("path", { d: "M8 3v10M3 8h10", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }));
   const CrossGlyph = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 16 16", width: "14", height: "14", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("path", { d: "M4 4l8 8M12 4l-8 8", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }));
+  function sampleColour(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.decoding = "async";
+      img.onload = () => {
+        try {
+          const c = document.createElement("canvas");
+          c.width = 12;
+          c.height = 12;
+          const x = c.getContext("2d");
+          if (!x) return resolve(null);
+          x.drawImage(img, 0, 0, 12, 12);
+          const d = x.getImageData(0, 0, 12, 12).data;
+          let r = 0;
+          let g = 0;
+          let b = 0;
+          const n = d.length / 4;
+          for (let i = 0; i < d.length; i += 4) {
+            r += d[i];
+            g += d[i + 1];
+            b += d[i + 2];
+          }
+          resolve(capped(r / n, g / n, b / n));
+        } catch {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+  function capped(r, g, b) {
+    r /= 255;
+    g /= 255;
+    b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    let h = 0;
+    let s = 0;
+    let l = (max + min) / 2;
+    if (max !== min) {
+      const dd = max - min;
+      s = l > 0.5 ? dd / (2 - max - min) : dd / (max + min);
+      if (max === r) h = (g - b) / dd + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / dd + 2;
+      else h = (r - g) / dd + 4;
+      h /= 6;
+    }
+    s = Math.min(s, 0.6);
+    l = Math.min(Math.max(l, 0.35), 0.5);
+    const hue = (p, q, t) => {
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    };
+    let R2 = l;
+    let G = l;
+    let B = l;
+    if (s) {
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      R2 = hue(p, q, h + 1 / 3);
+      G = hue(p, q, h);
+      B = hue(p, q, h - 1 / 3);
+    }
+    return Math.round(R2 * 255) + "," + Math.round(G * 255) + "," + Math.round(B * 255);
+  }
+  const Ambient = ({ src }) => {
+    const [layers, setLayers] = R.useState([null, null]);
+    const [top, setTop] = R.useState(0);
+    const topRef = useRef(0);
+    topRef.current = top;
+    useEffect(() => {
+      let live = true;
+      if (!src) return void 0;
+      sampleColour(src).then((c) => {
+        if (!live || !c) return;
+        const next = 1 - topRef.current;
+        setLayers((l) => {
+          const n = [l[0], l[1]];
+          n[next] = c;
+          return n;
+        });
+        setTop(next);
+      });
+      return () => {
+        live = false;
+      };
+    }, [src]);
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-ambient", "aria-hidden": "true" }, layers.map((c, i) => /* @__PURE__ */ R.createElement(
+      "i",
+      {
+        key: i,
+        className: i === top && c ? "is-on" : "",
+        "data-colour": c || "",
+        style: c ? { ["--roc-amb"]: c } : void 0
+      }
+    )));
+  };
   function sourceLabel(s) {
     return s ? s.name : "";
   }
@@ -700,7 +897,7 @@ var RefractCreate = function(exports) {
         reload: p.reloadScrapers,
         reloading: p.reloading
       }
-    ) : null), /* @__PURE__ */ R.createElement("p", { id: "roc-status", className: "roc-status", "aria-live": "polite" }, status || (!typed ? noSources ? "" : "Searches " + (srcName || "your sources") + " and your library as you type. Paste a link to read it with a scraper." : ""))), noSources ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "No stash-box or performer scraper is set up."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add a stash-box under Settings, Metadata providers, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.byHand }, "Fill in by hand"))) : null, p.sourcesError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "Your stash-boxes and scrapers could not be listed."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.sourcesError)) : null, /* @__PURE__ */ R.createElement(LibraryPlate, { name: typed, list: p.dupes.list, count: p.dupes.count, open: p.openPerformer }), failed ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, srcName || "The source", " did not answer."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.search.error, ". Try again, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.searchNow }, "Try again"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand"))) : null, zero ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, shownSource && shownSource.kind === "link" ? "No scraper could read that link." : "Nobody called " + typed + " on " + srcName + "."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add ", shownSource && shownSource.kind === "link" ? "the performer" : typed, " by hand and the card fills in as you type, or search another source."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.byHand }, "Add ", shownSource && shownSource.kind === "link" ? "by hand" : typed + " by hand"))) : null, p.readError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "That result could not be read."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.readError)) : null, results.length ? /* @__PURE__ */ R.createElement(
+    ) : null), /* @__PURE__ */ R.createElement("p", { id: "roc-status", className: "roc-status", "aria-live": "polite" }, status || (!typed ? noSources ? "" : "Searches " + (srcName || "your sources") + " and your library as you type. Paste a link to read it with a scraper." : ""))), noSources ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "No stash-box or performer scraper is set up."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add a stash-box under Settings, Metadata providers, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.byHand }, "Fill in by hand"))) : null, p.sourcesError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "Your stash-boxes and scrapers could not be listed."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.sourcesError)) : null, /* @__PURE__ */ R.createElement(LibraryPlate, { name: typed, list: p.dupes.list, count: p.dupes.count, open: p.openPerformer }), failed ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, srcName || "The source", " did not answer."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.search.error, ". Try again, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.searchNow }, "Try again"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand"))) : null, zero ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, shownSource && shownSource.kind === "link" ? "No scraper could read that link." : "Nobody called " + typed + " on " + srcName + "."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add ", shownSource && shownSource.kind === "link" ? "the performer" : typed, " by hand and the card fills in as you type, or search another source."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big", onClick: p.byHand }, "Add ", shownSource && shownSource.kind === "link" ? "by hand" : typed + " by hand"))) : null, p.readError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "That result could not be read."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.readError)) : null, results.length ? /* @__PURE__ */ R.createElement(
       "ul",
       {
         ref: list,
@@ -733,13 +930,28 @@ var RefractCreate = function(exports) {
     const [err, setErr] = useState(null);
     const fileInput = useRef(null);
     const urlInput = useRef(null);
+    const wrap = useRef(null);
+    const plus = useRef(null);
     const recordCount = frames.filter((f) => f.origin === "record").length;
     const current = chosen >= 0 ? frames[chosen] : null;
-    let caption;
-    if (!current) caption = frames.length ? "No image. Stash gives the performer its default picture." : "No image yet. Add one, or Stash gives the performer its default picture.";
-    else if (current.origin === "record") caption = chosen + 1 + " of " + recordCount + " from " + sourceName;
-    else if (current.origin === "file") caption = "Your file";
-    else caption = "Your link";
+    useEffect(() => {
+      if (!adding) return void 0;
+      const onDown = (e) => {
+        if (wrap.current && !wrap.current.contains(e.target)) setAdding(false);
+      };
+      const onKey = (e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        setAdding(false);
+        if (plus.current) plus.current.focus();
+      };
+      document.addEventListener("mousedown", onDown, true);
+      document.addEventListener("keydown", onKey, true);
+      return () => {
+        document.removeEventListener("mousedown", onDown, true);
+        document.removeEventListener("keydown", onKey, true);
+      };
+    }, [adding]);
     const onFile = async (e) => {
       const f = e.currentTarget.files && e.currentTarget.files[0];
       e.currentTarget.value = "";
@@ -770,49 +982,15 @@ var RefractCreate = function(exports) {
       setAdding(false);
     };
     const size = narrow ? { w: 48, h: 72 } : { w: 58, h: 87 };
-    return /* @__PURE__ */ R.createElement("div", { className: "roc-faces" }, /* @__PURE__ */ R.createElement("div", { className: "roc-faces-row", role: "group", "aria-label": "Choose the image to store" }, frames.map((f, i) => /* @__PURE__ */ R.createElement(
-      "button",
-      {
-        key: i + f.src.slice(0, 80),
-        type: "button",
-        className: "roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : ""),
-        "aria-pressed": i === chosen,
-        "aria-label": (f.origin === "record" ? "Image " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") + (broken[f.src] ? ", did not load" : ""),
-        style: { width: size.w, height: size.h },
-        onClick: () => choose(i)
-      },
-      /* @__PURE__ */ R.createElement("img", { src: f.src, alt: "", loading: "lazy", onError: () => markBroken(f.src) }),
-      broken[f.src] ? /* @__PURE__ */ R.createElement("span", { className: "roc-face-broken" }, "Did not load") : null
-    )), frames.length ? /* @__PURE__ */ R.createElement(
-      "button",
-      {
-        type: "button",
-        className: "roc-face is-none" + (chosen < 0 ? " is-chosen" : ""),
-        "aria-pressed": chosen < 0,
-        "aria-label": "No image",
-        style: { width: size.w, height: size.h },
-        onClick: () => choose(-1)
-      },
-      /* @__PURE__ */ R.createElement(CrossGlyph, null)
-    ) : null, /* @__PURE__ */ R.createElement(
-      "button",
-      {
-        type: "button",
-        className: "roc-face is-add" + (adding ? " is-open" : ""),
-        "aria-expanded": adding,
-        "aria-controls": "roc-add-image",
-        "aria-label": "Add an image from a link or a file",
-        style: { width: size.w, height: size.h },
-        onClick: () => {
-          setAdding(!adding);
-          setErr(null);
-          window.setTimeout(() => {
-            if (urlInput.current) urlInput.current.focus();
-          }, 0);
-        }
-      },
-      /* @__PURE__ */ R.createElement(PlusGlyph, null)
-    )), /* @__PURE__ */ R.createElement("p", { className: "roc-faces-cap", "aria-live": "polite" }, /* @__PURE__ */ R.createElement("span", { className: "roc-faces-which" }, caption), current && broken[current.src] ? /* @__PURE__ */ R.createElement("span", { className: "roc-warn" }, " This image did not load here, so Stash may not be able to fetch it either.") : null, /* @__PURE__ */ R.createElement("span", { className: "roc-quiet" }, " You can also paste an image.")), adding ? /* @__PURE__ */ R.createElement("div", { className: "roc-add", id: "roc-add-image" }, /* @__PURE__ */ R.createElement("label", { className: "roc-sr", htmlFor: "roc-add-url" }, "Image link"), /* @__PURE__ */ R.createElement("div", { className: "roc-add-row" }, /* @__PURE__ */ R.createElement(
+    let which;
+    if (!current) {
+      which = /* @__PURE__ */ R.createElement("span", { className: "roc-faces-which" }, "No picture. Stash gives the performer its default one.");
+    } else if (current.origin === "record") {
+      which = /* @__PURE__ */ R.createElement("span", { className: "roc-faces-which" }, "Picture ", chosen + 1, " of ", recordCount, /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, ", from ", sourceName, "."));
+    } else {
+      which = /* @__PURE__ */ R.createElement("span", { className: "roc-faces-which" }, current.origin === "file" ? "Your file." : "Your link.");
+    }
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-faces", ref: wrap }, adding ? /* @__PURE__ */ R.createElement("div", { className: "roc-add", id: "roc-add-image", role: "group", "aria-label": "Add a picture" }, /* @__PURE__ */ R.createElement("label", { className: "roc-add-label", htmlFor: "roc-add-url" }, "From a link"), /* @__PURE__ */ R.createElement("div", { className: "roc-add-row" }, /* @__PURE__ */ R.createElement(
       "input",
       {
         id: "roc-add-url",
@@ -826,13 +1004,10 @@ var RefractCreate = function(exports) {
           if (e.key === "Enter") {
             e.preventDefault();
             onUrl();
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            setAdding(false);
           }
         }
       }
-    ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: onUrl }, "Use link")), /* @__PURE__ */ R.createElement("div", { className: "roc-add-row" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: () => fileInput.current && fileInput.current.click() }, "Choose a file"), /* @__PURE__ */ R.createElement(
+    ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: onUrl }, "Use link")), /* @__PURE__ */ R.createElement("div", { className: "roc-add-row is-file" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: () => fileInput.current && fileInput.current.click() }, "Choose a file"), /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, "or paste an image anywhere on the page"), /* @__PURE__ */ R.createElement(
       "input",
       {
         ref: fileInput,
@@ -843,7 +1018,40 @@ var RefractCreate = function(exports) {
         "aria-hidden": "true",
         onChange: onFile
       }
-    )), err ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", role: "alert" }, err) : null) : null);
+    )), err ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", role: "alert" }, err) : null) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-faces-row", role: "group", "aria-label": "Choose the picture to store" }, frames.map((f, i) => /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        key: i + f.src.slice(0, 80),
+        type: "button",
+        className: "roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : ""),
+        "aria-pressed": i === chosen,
+        "aria-label": (f.origin === "record" ? "Picture " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") + (broken[f.src] ? ", did not load" : ""),
+        style: { width: size.w, height: size.h },
+        onClick: () => choose(i)
+      },
+      /* @__PURE__ */ R.createElement("img", { src: f.src, alt: "", loading: "lazy", onError: () => markBroken(f.src) }),
+      broken[f.src] ? /* @__PURE__ */ R.createElement("span", { className: "roc-face-broken" }, "Did not load") : null
+    )), /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        ref: plus,
+        type: "button",
+        className: "roc-face is-add" + (adding ? " is-open" : ""),
+        "aria-expanded": adding,
+        "aria-controls": "roc-add-image",
+        "aria-label": "Add a picture from a link or a file",
+        title: "Add a picture from a link or a file",
+        style: { width: size.w, height: size.h },
+        onClick: () => {
+          setAdding(!adding);
+          setErr(null);
+          window.setTimeout(() => {
+            if (urlInput.current) urlInput.current.focus();
+          }, 0);
+        }
+      },
+      /* @__PURE__ */ R.createElement(PlusGlyph, null)
+    )), /* @__PURE__ */ R.createElement("p", { className: "roc-faces-cap", "aria-live": "polite" }, which, current && broken[current.src] ? /* @__PURE__ */ R.createElement("span", { className: "roc-warn" }, " It did not load here, so Stash may not be able to fetch it either.") : null, current ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet roc-faces-none", onClick: () => choose(-1) }, "Use no picture") : null));
   };
   const FIELD_ORDER = [
     "name",
@@ -910,7 +1118,7 @@ var RefractCreate = function(exports) {
     "select",
     {
       id: fieldId(k) + "-in",
-      className: "form-control",
+      className: "form-control roc-select",
       value,
       onChange: (e) => update(k, e.currentTarget.value)
     },
@@ -966,7 +1174,7 @@ var RefractCreate = function(exports) {
       "select",
       {
         id: i === 0 ? fieldId("stash_ids") + "-in" : void 0,
-        className: "form-control",
+        className: "form-control roc-select",
         "aria-label": "Stash-box for stash ID " + (i + 1),
         value: v.endpoint,
         onChange: (e) => set(i, { endpoint: e.currentTarget.value })
@@ -1057,7 +1265,7 @@ var RefractCreate = function(exports) {
     const TagSelect = stashComponent("TagSelect");
     const CustomFieldsInput = stashComponent("CustomFieldsInput");
     const t = (k, label, span = "half", extra = {}) => /* @__PURE__ */ R.createElement(Row, { k, label, span, problem: problems[k] }, /* @__PURE__ */ R.createElement(Text, { k, value: String(draft[k] || ""), update, problem: problems[k], ...extra }));
-    return /* @__PURE__ */ R.createElement("div", { className: "roc-form", ref: root }, /* @__PURE__ */ R.createElement(Section, { title: "Identity" }, t("name", "Name", "full"), t("disambiguation", "Disambiguation", "half"), /* @__PURE__ */ R.createElement(Row, { k: "gender", label: "Gender" }, /* @__PURE__ */ R.createElement(Choice, { k: "gender", value: draft.gender, update, table: GENDERS })), /* @__PURE__ */ R.createElement(Row, { k: "alias_list", label: "Aliases", span: "full", labelFor: false }, /* @__PURE__ */ R.createElement(StringList, { k: "alias_list", values: draft.alias_list, update, addLabel: "Add an alias", itemLabel: "Alias" }))), /* @__PURE__ */ R.createElement(Section, { title: "Appearance" }, /* @__PURE__ */ R.createElement(Row, { k: "birthdate", label: "Birthdate", span: "third", problem: problems.birthdate }, /* @__PURE__ */ R.createElement(DateField, { k: "birthdate", value: draft.birthdate, update, problem: problems.birthdate })), /* @__PURE__ */ R.createElement(Row, { k: "death_date", label: "Death date", span: "third", problem: problems.death_date }, /* @__PURE__ */ R.createElement(DateField, { k: "death_date", value: draft.death_date, update, problem: problems.death_date })), /* @__PURE__ */ R.createElement(Row, { k: "country", label: "Country", span: "third", labelFor: !CountrySelect }, CountrySelect ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", "aria-labelledby": fieldId("country") + "-label" }, /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-form", ref: root }, /* @__PURE__ */ R.createElement(Section, { title: "Identity" }, t("name", "Name", "full"), t("disambiguation", "Disambiguation", "half"), /* @__PURE__ */ R.createElement(Row, { k: "gender", label: "Gender" }, /* @__PURE__ */ R.createElement(Choice, { k: "gender", value: draft.gender, update, table: GENDERS })), /* @__PURE__ */ R.createElement(Row, { k: "alias_list", label: "Aliases", span: "full", labelFor: false }, /* @__PURE__ */ R.createElement(StringList, { k: "alias_list", values: draft.alias_list, update, addLabel: "Add an alias", itemLabel: "Alias" }))), /* @__PURE__ */ R.createElement(Section, { title: "Appearance" }, /* @__PURE__ */ R.createElement(Row, { k: "birthdate", label: "Birthdate", span: "half", problem: problems.birthdate }, /* @__PURE__ */ R.createElement(DateField, { k: "birthdate", value: draft.birthdate, update, problem: problems.birthdate })), /* @__PURE__ */ R.createElement(Row, { k: "death_date", label: "Death date", span: "half", problem: problems.death_date }, /* @__PURE__ */ R.createElement(DateField, { k: "death_date", value: draft.death_date, update, problem: problems.death_date })), /* @__PURE__ */ R.createElement(Row, { k: "country", label: "Country", span: "wide", labelFor: !CountrySelect }, CountrySelect ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", "aria-labelledby": fieldId("country") + "-label" }, /* @__PURE__ */ R.createElement(
       CountrySelect,
       {
         value: draft.country,
@@ -1065,7 +1273,7 @@ var RefractCreate = function(exports) {
         showFlag: true,
         menuPortalTarget: document.body
       }
-    )) : /* @__PURE__ */ R.createElement(Text, { k: "country", value: draft.country, update })), t("ethnicity", "Ethnicity", "third"), t("hair_color", "Hair colour", "third"), t("eye_color", "Eye colour", "third"), t("height_cm", "Height (cm)", "third", { inputMode: "numeric" }), t("weight", "Weight (kg)", "third", { inputMode: "numeric" }), t("penis_length", "Penis length (cm)", "third", { inputMode: "decimal" }), /* @__PURE__ */ R.createElement(Row, { k: "circumcised", label: "Circumcised", span: "third" }, /* @__PURE__ */ R.createElement(Choice, { k: "circumcised", value: draft.circumcised, update, table: CIRCUMCISED })), t("measurements", "Measurements", "third"), t("fake_tits", "Fake tits", "third")), /* @__PURE__ */ R.createElement(Section, { title: "Marks and notes" }, t("tattoos", "Tattoos", "half", { multiline: true }), t("piercings", "Piercings", "half", { multiline: true }), t("details", "Details", "full", { multiline: true })), /* @__PURE__ */ R.createElement(Section, { title: "Career" }, /* @__PURE__ */ R.createElement(Row, { k: "career_start", label: "Career start", problem: problems.career_start }, /* @__PURE__ */ R.createElement(DateField, { k: "career_start", value: draft.career_start, update, problem: problems.career_start })), /* @__PURE__ */ R.createElement(Row, { k: "career_end", label: "Career end", problem: problems.career_end }, /* @__PURE__ */ R.createElement(DateField, { k: "career_end", value: draft.career_end, update, problem: problems.career_end }))), /* @__PURE__ */ R.createElement(Section, { title: "Links and identifiers" }, /* @__PURE__ */ R.createElement(Row, { k: "urls", label: "Links", span: "full", problem: problems.urls, labelFor: false }, /* @__PURE__ */ R.createElement(StringList, { k: "urls", values: draft.urls, update, addLabel: "Add a link", itemLabel: "Link", type: "url" })), /* @__PURE__ */ R.createElement(Row, { k: "stash_ids", label: "Stash IDs", span: "full", labelFor: false }, /* @__PURE__ */ R.createElement(StashIds, { values: draft.stash_ids, update, boxes }))), /* @__PURE__ */ R.createElement(Section, { title: "Tags" }, /* @__PURE__ */ R.createElement(Row, { k: "tags", label: "Tags", span: "full", labelFor: false }, TagSelect ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", "aria-labelledby": fieldId("tags") + "-label" }, /* @__PURE__ */ R.createElement(
+    )) : /* @__PURE__ */ R.createElement(Text, { k: "country", value: draft.country, update })), t("ethnicity", "Ethnicity", "third"), t("hair_color", "Hair colour", "third"), t("eye_color", "Eye colour", "third"), t("height_cm", "Height (cm)", "third", { inputMode: "numeric" }), t("weight", "Weight (kg)", "third", { inputMode: "numeric" }), t("measurements", "Measurements", "third"), t("fake_tits", "Fake tits", "third"), t("penis_length", "Penis length (cm)", "half", { inputMode: "decimal" }), /* @__PURE__ */ R.createElement(Row, { k: "circumcised", label: "Circumcised", span: "half" }, /* @__PURE__ */ R.createElement(Choice, { k: "circumcised", value: draft.circumcised, update, table: CIRCUMCISED }))), /* @__PURE__ */ R.createElement(Section, { title: "Marks and notes" }, t("tattoos", "Tattoos", "half", { multiline: true }), t("piercings", "Piercings", "half", { multiline: true }), t("details", "Details", "full", { multiline: true })), /* @__PURE__ */ R.createElement(Section, { title: "Career" }, /* @__PURE__ */ R.createElement(Row, { k: "career_start", label: "Career start", problem: problems.career_start }, /* @__PURE__ */ R.createElement(DateField, { k: "career_start", value: draft.career_start, update, problem: problems.career_start })), /* @__PURE__ */ R.createElement(Row, { k: "career_end", label: "Career end", problem: problems.career_end }, /* @__PURE__ */ R.createElement(DateField, { k: "career_end", value: draft.career_end, update, problem: problems.career_end }))), /* @__PURE__ */ R.createElement(Section, { title: "Links and identifiers" }, /* @__PURE__ */ R.createElement(Row, { k: "urls", label: "Links", span: "full", problem: problems.urls, labelFor: false }, /* @__PURE__ */ R.createElement(StringList, { k: "urls", values: draft.urls, update, addLabel: "Add a link", itemLabel: "Link", type: "url" })), /* @__PURE__ */ R.createElement(Row, { k: "stash_ids", label: "Stash IDs", span: "full", labelFor: false }, /* @__PURE__ */ R.createElement(StashIds, { values: draft.stash_ids, update, boxes }))), /* @__PURE__ */ R.createElement(Section, { title: "Tags" }, /* @__PURE__ */ R.createElement(Row, { k: "tags", label: "Tags", span: "full", labelFor: false }, TagSelect ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", "aria-labelledby": fieldId("tags") + "-label" }, /* @__PURE__ */ R.createElement(
       TagSelect,
       {
         isMulti: true,
@@ -1095,109 +1303,187 @@ var RefractCreate = function(exports) {
   function join(parts, sep = ", ") {
     return parts.filter(Boolean).join(sep);
   }
+  function marks(key, text, word, field) {
+    const n = text.split(/\s*;\s*/).map((s) => s.trim()).filter(Boolean).length;
+    const label = n > 1 ? n + " " + word : word.charAt(0).toUpperCase() + word.slice(1);
+    return { key, label, value: /* @__PURE__ */ R.createElement("span", { className: "roc-back-clamp" }, text), field, title: text };
+  }
+  function breasts(v) {
+    return v.trim().toLowerCase();
+  }
+  function readoutLines(d, boxName, unmatched) {
+    const lines = [];
+    const height = d.height_cm ? d.height_cm + " cm" : "";
+    const weight = d.weight ? d.weight + " kg" : "";
+    const career = d.career_start || d.career_end ? (d.career_start || "Unknown") + " to " + (d.career_end || "present") : "";
+    if (d.alias_list.length) {
+      lines.push({ key: "aliases", label: "Also known as", value: d.alias_list.join(", "), field: "alias_list", wide: true });
+    }
+    if (d.disambiguation) {
+      lines.push({ key: "dis", label: "Disambiguation", value: d.disambiguation, field: "disambiguation" });
+    }
+    if (d.birthdate) lines.push({ key: "born", label: "Born", value: d.birthdate, field: "birthdate" });
+    if (d.death_date) lines.push({ key: "died", label: "Died", value: d.death_date, field: "death_date" });
+    if (d.gender || d.country) {
+      lines.push({
+        key: "gc",
+        label: d.gender && d.country ? "Gender and country" : d.gender ? "Gender" : "Country",
+        value: join([d.gender ? enumLabel(d.gender, GENDERS) : "", countryName(d.country)]),
+        field: d.gender ? "gender" : "country"
+      });
+    }
+    if (d.ethnicity) lines.push({ key: "eth", label: "Ethnicity", value: d.ethnicity, field: "ethnicity" });
+    if (height || weight) {
+      lines.push({
+        key: "hw",
+        label: height && weight ? "Height and weight" : height ? "Height" : "Weight",
+        value: join([height, weight]),
+        field: height ? "height_cm" : "weight"
+      });
+    }
+    if (d.hair_color || d.eye_color) {
+      lines.push({
+        key: "he",
+        label: d.hair_color && d.eye_color ? "Hair and eyes" : d.hair_color ? "Hair" : "Eyes",
+        value: join([d.hair_color, d.eye_color]),
+        field: d.hair_color ? "hair_color" : "eye_color"
+      });
+    }
+    if (d.measurements) {
+      lines.push({
+        key: "meas",
+        label: "Measurements",
+        value: join([d.measurements, d.fake_tits ? breasts(d.fake_tits) : ""]),
+        field: "measurements"
+      });
+    } else if (d.fake_tits) {
+      lines.push({ key: "ft", label: "Breasts", value: d.fake_tits, field: "fake_tits" });
+    }
+    if (d.penis_length || d.circumcised) {
+      lines.push({
+        key: "pl",
+        label: "Penis",
+        value: join([d.penis_length ? d.penis_length + " cm" : "", d.circumcised ? enumLabel(d.circumcised, CIRCUMCISED).toLowerCase() : ""]),
+        field: d.penis_length ? "penis_length" : "circumcised"
+      });
+    }
+    if (career) lines.push({ key: "career", label: "Career", value: career, field: "career_start" });
+    if (d.tattoos) lines.push(marks("tat", d.tattoos, "tattoos", "tattoos"));
+    if (d.piercings) lines.push(marks("pie", d.piercings, "piercings", "piercings"));
+    const urls = d.urls.filter(Boolean);
+    if (urls.length || d.stash_ids.length) {
+      lines.push({
+        key: "links",
+        label: "Links",
+        field: urls.length ? "urls" : "stash_ids",
+        wide: true,
+        value: /* @__PURE__ */ R.createElement("span", { className: "roc-chips is-static" }, d.stash_ids.map((s) => /* @__PURE__ */ R.createElement("span", { className: "roc-chip is-id", key: s.endpoint + s.stash_id }, boxName(s.endpoint))), urls.slice(0, 3).map((u) => /* @__PURE__ */ R.createElement("span", { className: "roc-chip", key: u }, u.replace(/^https?:\/\/(www\.)?/, "").split("/")[0])), urls.length > 3 ? /* @__PURE__ */ R.createElement("span", { className: "roc-chip is-more" }, urls.length - 3, " more") : null)
+      });
+    }
+    if (d.tags.length || unmatched.length) {
+      lines.push({
+        key: "tags",
+        label: "Tags",
+        field: "tags",
+        wide: true,
+        value: /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("span", { className: "roc-chips is-static" }, d.tags.map((t) => /* @__PURE__ */ R.createElement("span", { className: "roc-chip", key: t.id }, t.name)), unmatched.map((n) => /* @__PURE__ */ R.createElement("span", { className: "roc-chip is-add", key: "u" + n }, n))), unmatched.length ? /* @__PURE__ */ R.createElement("span", { className: "roc-back-note" }, unmatched.length === 1 ? "The dashed tag is" : "The " + unmatched.length + " dashed tags are", " not in your library and ", unmatched.length === 1 ? "is" : "are", " left out unless you add ", unmatched.length === 1 ? "it" : "them", ".") : null)
+      });
+    }
+    if (d.details) {
+      lines.push({
+        key: "details",
+        label: "Details",
+        field: "details",
+        wide: true,
+        title: d.details,
+        value: /* @__PURE__ */ R.createElement("span", { className: "roc-back-clamp is-three" }, d.details)
+      });
+    }
+    const customCount = Object.keys(d.custom_fields).length;
+    if (customCount) {
+      lines.push({
+        key: "custom",
+        label: "Custom fields",
+        field: "custom_fields",
+        value: customCount === 1 ? "1 field" : customCount + " fields"
+      });
+    }
+    if (d.ignore_auto_tag) {
+      lines.push({ key: "iat", label: "Auto tag", value: "Ignored", field: "ignore_auto_tag" });
+    }
+    return lines;
+  }
   const Readouts = ({ draft, boxes, unmatched, open }) => {
-    const d = draft;
     const boxName = (ep) => {
       const b = boxes.find((x) => x.kind === "box" && x.endpoint === ep);
       return b ? b.name : ep.replace(/^https?:\/\//, "").replace(/\/graphql$/, "");
     };
-    const height = d.height_cm ? d.height_cm + " cm" : "";
-    const weight = d.weight ? d.weight + " kg" : "";
-    const career = d.career_start || d.career_end ? (d.career_start || "?") + " to " + (d.career_end || "present") : "";
-    const customCount = Object.keys(d.custom_fields).length;
-    const cells = [
-      {
-        key: "name",
-        label: "Name and aliases",
-        value: /* @__PURE__ */ R.createElement(R.Fragment, null, d.name || "Not set", d.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, " (", d.disambiguation, ")") : null, d.alias_list.length ? /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, ", also " + d.alias_list.join(", ")) : null),
-        empty: !d.name,
-        field: "name",
-        span: true
-      },
-      { key: "born", label: "Born", value: d.birthdate || "Not set", empty: !d.birthdate, field: "birthdate" },
-      {
-        key: "gc",
-        label: "Gender and country",
-        value: join([d.gender ? enumLabel(d.gender, GENDERS) : "", countryName(d.country)]) || "Not set",
-        empty: !d.gender && !d.country,
-        field: d.gender ? "country" : "gender"
-      },
-      { key: "eth", label: "Ethnicity", value: d.ethnicity || "Not set", empty: !d.ethnicity, field: "ethnicity" },
-      { key: "hw", label: "Height and weight", value: join([height, weight]) || "Not set", empty: !height && !weight, field: "height_cm" },
-      { key: "he", label: "Hair and eyes", value: join([d.hair_color, d.eye_color]) || "Not set", empty: !d.hair_color && !d.eye_color, field: "hair_color" },
-      {
-        key: "meas",
-        label: "Measurements",
-        value: join([d.measurements, d.fake_tits ? "fake tits: " + d.fake_tits : ""]) || "Not set",
-        empty: !d.measurements && !d.fake_tits,
-        field: "measurements"
-      },
-      { key: "career", label: "Career", value: career || "Not set", empty: !career, field: "career_start" },
-      {
-        key: "marks",
-        label: "Tattoos and piercings",
-        value: join([d.tattoos, d.piercings], "; ") || "None listed",
-        empty: !d.tattoos && !d.piercings,
-        field: "tattoos"
+    const lines = readoutLines(draft, boxName, unmatched);
+    if (!lines.length) {
+      return /* @__PURE__ */ R.createElement("p", { className: "roc-back-empty" }, "Nothing but a name yet. Correct something to add the rest; the card follows as you type.");
+    }
+    const placed = lines.map((l, i) => {
+      if (l.wide) return { l, span: true };
+      let before = 0;
+      for (let j = i - 1; j >= 0 && !lines[j].wide; j--) before++;
+      const next = lines[i + 1];
+      const alone = before % 2 === 0 && (!next || next.wide);
+      return { l, span: alone };
+    });
+    return /* @__PURE__ */ R.createElement("ul", { className: "roc-back-lines", "aria-label": "The record" }, placed.map(({ l, span }) => /* @__PURE__ */ R.createElement("li", { key: l.key, className: "roc-back-li" + (span ? " is-wide" : "") }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-line", title: l.title, onClick: (e) => open(l.field, e.currentTarget) }, /* @__PURE__ */ R.createElement("span", { className: "roc-line-label" }, l.label), /* @__PURE__ */ R.createElement("span", { className: "roc-line-value" }, l.value), /* @__PURE__ */ R.createElement("span", { className: "roc-sr" }, ", change")))));
+  };
+  const Drawer = ({ open, onClose, title, note, foot, stage, children }) => {
+    const opener = useRef(null);
+    const panel = useRef(null);
+    const [top, setTop] = R.useState(null);
+    R.useLayoutEffect(() => {
+      if (!open) return;
+      let y = null;
+      try {
+        const nav = document.querySelector("nav.navbar, .navbar");
+        const r = nav && nav.getBoundingClientRect();
+        if (r && r.height > 0 && r.bottom > 0 && r.bottom < 200) y = Math.round(r.bottom + 12);
+      } catch {
       }
-    ];
-    if (d.penis_length || d.circumcised) {
-      cells.push({
-        key: "pl",
-        label: "Penis",
-        value: join([d.penis_length ? d.penis_length + " cm" : "", d.circumcised ? enumLabel(d.circumcised, CIRCUMCISED) : ""]),
-        empty: false,
-        field: "penis_length"
-      });
-    }
-    if (d.death_date) cells.push({ key: "died", label: "Died", value: d.death_date, empty: false, field: "death_date" });
-    const links = /* @__PURE__ */ R.createElement("span", { className: "roc-chips is-static" }, d.stash_ids.map((s) => /* @__PURE__ */ R.createElement("span", { className: "roc-chip is-id", key: s.endpoint + s.stash_id }, boxName(s.endpoint), s.stash_id ? " " + s.stash_id.slice(0, 4) + "..." + s.stash_id.slice(-4) : "")), d.urls.filter(Boolean).slice(0, 4).map((u) => /* @__PURE__ */ R.createElement("span", { className: "roc-chip", key: u }, u.replace(/^https?:\/\/(www\.)?/, "").split("/")[0])), d.urls.length > 4 ? /* @__PURE__ */ R.createElement("span", { className: "roc-chip" }, "+", d.urls.length - 4) : null);
-    cells.push({
-      key: "links",
-      label: "Links",
-      value: d.urls.length || d.stash_ids.length ? links : "None",
-      empty: !d.urls.length && !d.stash_ids.length,
-      field: "urls",
-      span: true
-    });
-    cells.push({
-      key: "tags",
-      label: "Tags",
-      value: d.tags.length ? /* @__PURE__ */ R.createElement("span", { className: "roc-chips is-static" }, d.tags.map((t) => /* @__PURE__ */ R.createElement("span", { className: "roc-chip", key: t.id }, t.name))) : unmatched.length ? "None in your library yet" : "None",
-      empty: !d.tags.length,
-      field: "tags",
-      span: true
-    });
-    if (unmatched.length) {
-      cells.push({
-        key: "unmatched",
-        label: "Tags not in your library",
-        value: unmatched.join(", ") + ". Left out unless you add them.",
-        empty: true,
-        field: "tags",
-        span: true
-      });
-    }
-    cells.push({
-      key: "details",
-      label: "Details",
-      value: d.details ? /* @__PURE__ */ R.createElement("span", { className: "roc-clamp" }, d.details) : "None",
-      empty: !d.details,
-      field: "details",
-      span: true
-    });
-    cells.push({
-      key: "custom",
-      label: "Custom fields and options",
-      value: join([
-        customCount ? customCount + (customCount === 1 ? " custom field" : " custom fields") : "",
-        d.ignore_auto_tag ? "ignored by auto tag" : ""
-      ]) || "None",
-      empty: !customCount && !d.ignore_auto_tag,
-      field: "custom_fields",
-      span: true
-    });
-    return /* @__PURE__ */ R.createElement("div", { className: "roc-readouts", role: "list", "aria-label": "The record" }, cells.map((c) => /* @__PURE__ */ R.createElement("div", { role: "listitem", key: c.key, className: "roc-cell-wrap" + (c.span ? " is-span" : "") }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-cell" + (c.empty ? " is-empty" : ""), onClick: () => open(c.field) }, /* @__PURE__ */ R.createElement("span", { className: "roc-eyebrow" }, c.label), /* @__PURE__ */ R.createElement("span", { className: "roc-cell-value" }, c.value), /* @__PURE__ */ R.createElement("span", { className: "roc-sr" }, ", change")))));
+      setTop(y);
+    }, [open]);
+    useEffect(() => {
+      if (!open) return void 0;
+      opener.current = document.activeElement;
+      const st = stage.current;
+      if (st) st.setAttribute("inert", "");
+      const onKey = (e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        const t = e.target;
+        if (t && t.getAttribute && t.getAttribute("aria-expanded") === "true") return;
+        e.stopPropagation();
+        onClose();
+      };
+      document.addEventListener("keydown", onKey);
+      return () => {
+        document.removeEventListener("keydown", onKey);
+        if (st) st.removeAttribute("inert");
+        const back = opener.current;
+        window.setTimeout(() => {
+          if (back && document.contains(back)) back.focus({ preventScroll: true });
+        }, 0);
+      };
+    }, [open, onClose, stage]);
+    if (!open) return null;
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("div", { className: "roc-scrim", onClick: onClose, "aria-hidden": "true" }), /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "roc-drawer",
+        ref: panel,
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": title,
+        style: top !== null ? { ["--roc-drawer-top"]: top + "px" } : void 0
+      },
+      /* @__PURE__ */ R.createElement("div", { className: "roc-drawer-head" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: onClose }, "Back to the card"), /* @__PURE__ */ R.createElement("p", { className: "roc-drawer-note" }, note)),
+      /* @__PURE__ */ R.createElement("div", { className: "roc-drawer-body" }, children),
+      /* @__PURE__ */ R.createElement("div", { className: "roc-drawer-foot" }, foot)
+    ));
   };
   const performerCreateHook = stashService().usePerformerCreate;
   const tagCreateHook = stashService().useTagCreate;
@@ -1400,7 +1686,7 @@ var RefractCreate = function(exports) {
     framesRef.current = frames;
     const [chosen, setChosen] = useState(-1);
     const [broken, setBroken] = useState({});
-    const [back, setBack] = useState("readouts");
+    const [drawer, setDrawer] = useState(false);
     const [focusField, setFocusField] = useState(null);
     const [problems, setProblems] = useState({});
     const [customError, setCustomError] = useState(void 0);
@@ -1415,13 +1701,13 @@ var RefractCreate = function(exports) {
         const imgs = (rec.images || []).filter(Boolean);
         setFrames(imgs.map((s) => ({ src: s, origin: "record" })));
         setChosen(imgs.length ? 0 : -1);
-        setBack("readouts");
+        setDrawer(false);
       } else {
         setDraft(emptyDraft(name || ""));
         setUnmatched([]);
         setFrames([]);
         setChosen(-1);
-        setBack("form");
+        setDrawer(true);
         setFocusField("name");
       }
       setPicked(rec ? { rec, source: src, index } : null);
@@ -1470,6 +1756,7 @@ var RefractCreate = function(exports) {
     }, [query, compose]);
     const backToSearch = useCallback(() => {
       setPhase("stage");
+      setDrawer(false);
       setSaving({ status: "idle" });
       window.setTimeout(() => {
         const el = document.getElementById("roc-q");
@@ -1491,9 +1778,10 @@ var RefractCreate = function(exports) {
       });
     }, []);
     const openField = useCallback((f) => {
-      setBack("form");
+      setDrawer(true);
       setFocusField(f);
     }, []);
+    const closeDrawer = useCallback(() => setDrawer(false), []);
     const focused = useCallback(() => setFocusField(null), []);
     const createTag = useCallback(
       async (name) => {
@@ -1554,14 +1842,14 @@ var RefractCreate = function(exports) {
       async (andNew) => {
         const p = validate(draft);
         if (customError) {
-          setBack("form");
+          setDrawer(true);
           setFocusField("custom_fields");
           return;
         }
         if (Object.keys(p).length) {
           setProblems(p);
           const first = FIELD_ORDER.find((k) => p[k]);
-          setBack("form");
+          setDrawer(true);
           setFocusField(first || "name");
           return;
         }
@@ -1577,6 +1865,7 @@ var RefractCreate = function(exports) {
           toast.success("Added " + draft.name.trim() + " to your library");
           if (andNew) {
             setSaving({ status: "idle" });
+            setDrawer(false);
             setPhase("stage");
             setPicked(null);
             setLastPicked(null);
@@ -1638,8 +1927,8 @@ var RefractCreate = function(exports) {
         broken,
         markBroken: (s) => setBroken((b) => b[s] ? b : { ...b, [s]: true }),
         imageSrc,
-        back,
-        setBack,
+        drawer,
+        closeDrawer,
         boxes,
         unmatched,
         openField,
@@ -1668,7 +1957,19 @@ var RefractCreate = function(exports) {
     const sourceName = p.picked && p.picked.source ? p.picked.source.name : "";
     const savingNow = p.saving.status === "saving";
     const name = p.draft.name.trim() || "this performer";
-    return /* @__PURE__ */ R.createElement("div", { className: "roc-page roc-composed" + (savingNow ? " is-saving" : "") }, /* @__PURE__ */ R.createElement("div", { className: "roc-composed-grid" }, /* @__PURE__ */ R.createElement("div", { className: "roc-left" }, /* @__PURE__ */ R.createElement("div", { className: "roc-card-stage" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: perf, width: p.narrow ? 250 : 300, cardKey }), savingNow ? /* @__PURE__ */ R.createElement("div", { className: "roc-card-saving", role: "status" }, "Adding ", name) : null), /* @__PURE__ */ R.createElement(
+    const actions = (where) => /* @__PURE__ */ R.createElement("div", { className: "roc-actions is-" + where }, p.saving.status === "error" ? /* @__PURE__ */ R.createElement("p", { className: "roc-save-err", role: "alert" }, p.saving.error) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-actions-row" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big roc-add-btn", onClick: () => p.add(false), disabled: savingNow }, savingNow ? "Adding " + name : "Add to library"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: () => p.add(true), disabled: savingNow }, "Add and start another")));
+    const stageRef = p.topRef;
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-page roc-composed" + (savingNow ? " is-saving" : "") + (p.drawer ? " has-drawer" : "") }, /* @__PURE__ */ R.createElement(Ambient, { src: p.imageSrc }), /* @__PURE__ */ R.createElement("div", { className: "roc-mint", ref: stageRef, tabIndex: -1, "aria-label": "New performer: " + name }, /* @__PURE__ */ R.createElement("p", { className: "roc-mint-top" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet roc-back-to", onClick: p.backToSearch, disabled: savingNow }, /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true", className: "roc-back-glyph" }), "Back to search")), /* @__PURE__ */ R.createElement(
+      LibraryPlate,
+      {
+        name: p.draft.name,
+        disambiguation: p.draft.disambiguation,
+        list: p.dupes.list,
+        count: p.dupes.count,
+        open: p.openPerformer,
+        onDifferent: () => p.openField("disambiguation")
+      }
+    ), /* @__PURE__ */ R.createElement("div", { className: "roc-pair" }, /* @__PURE__ */ R.createElement("div", { className: "roc-card-stage" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: perf, width: p.narrow ? 250 : 340, cardKey }), savingNow ? /* @__PURE__ */ R.createElement("div", { className: "roc-card-saving", role: "status" }, "Adding ", name) : null), /* @__PURE__ */ R.createElement("section", { className: "roc-back", "aria-label": "The record" }, /* @__PURE__ */ R.createElement(Readouts, { draft: p.draft, boxes: p.boxes, unmatched: p.unmatched, open: p.openField }), /* @__PURE__ */ R.createElement("p", { className: "roc-correct" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: () => p.openField("name") }, "Correct something"), /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, "Any line opens the form at that field.")), p.drawer ? null : actions("stage"))), /* @__PURE__ */ R.createElement(
       Faces,
       {
         frames: p.frames,
@@ -1680,32 +1981,33 @@ var RefractCreate = function(exports) {
         markBroken: p.markBroken,
         narrow: p.narrow
       }
-    )), /* @__PURE__ */ R.createElement("div", { className: "roc-right" }, /* @__PURE__ */ R.createElement("div", { className: "roc-right-head", ref: p.topRef, tabIndex: -1 }, /* @__PURE__ */ R.createElement("h2", { className: "roc-title" }, p.picked ? name : "New performer"), /* @__PURE__ */ R.createElement("p", { className: "roc-quiet roc-from" }, p.picked ? "From " + (sourceName || "the record") + (p.picked.rec.disambiguation ? ", " + p.picked.rec.disambiguation : "") + ". Nothing is added until you say so." : "Filled in by hand. The card follows as you type.")), /* @__PURE__ */ R.createElement(
-      LibraryPlate,
+    ), /* @__PURE__ */ R.createElement("p", { className: "roc-handback" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet", onClick: p.useStashForm }, "Use Stash's form instead"), /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, " It starts empty; nothing here is carried over."))), /* @__PURE__ */ R.createElement(
+      Drawer,
       {
-        name: p.draft.name,
-        disambiguation: p.draft.disambiguation,
-        list: p.dupes.list,
-        count: p.dupes.count,
-        open: p.openPerformer,
-        onDifferent: () => p.openField("disambiguation")
-      }
-    ), /* @__PURE__ */ R.createElement("div", { className: "roc-switch", role: "group", "aria-label": "How to show the record" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-seg" + (p.back === "readouts" ? " is-on" : ""), "aria-pressed": p.back === "readouts", onClick: () => p.setBack("readouts") }, "Summary"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-seg" + (p.back === "form" ? " is-on" : ""), "aria-pressed": p.back === "form", onClick: () => p.setBack("form") }, "All fields")), p.back === "readouts" ? /* @__PURE__ */ R.createElement(Readouts, { draft: p.draft, boxes: p.boxes, unmatched: p.unmatched, open: p.openField }) : /* @__PURE__ */ R.createElement(
-      DetailsForm,
-      {
-        draft: p.draft,
-        update: p.update,
-        problems: p.problems,
-        boxes: p.boxes,
-        unmatched: p.unmatched,
-        unmatchedSource: sourceName || "the record",
-        createTag: p.createTag,
-        focusField: p.focusField,
-        focused: p.focused,
-        customError: p.customError,
-        setCustomError: p.setCustomError
-      }
-    ), /* @__PURE__ */ R.createElement("div", { className: "roc-actions" }, p.saving.status === "error" ? /* @__PURE__ */ R.createElement("p", { className: "roc-save-err", role: "alert" }, p.saving.error) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-actions-row" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big", onClick: () => p.add(false), disabled: savingNow }, savingNow ? "Adding" : "Add to library"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: () => p.add(true), disabled: savingNow }, "Add and start another"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.backToSearch, disabled: savingNow }, "Back to search"))), /* @__PURE__ */ R.createElement("p", { className: "roc-actions-foot" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet", onClick: p.useStashForm }, "Use Stash's form instead"), /* @__PURE__ */ R.createElement("span", { className: "roc-quiet" }, " (starts empty; nothing here is carried over)")))));
+        open: p.drawer,
+        onClose: p.closeDrawer,
+        title: p.picked ? "Correct " + name : "Fill in " + name,
+        note: "Changes show on the card as you type.",
+        stage: stageRef,
+        foot: actions("drawer")
+      },
+      /* @__PURE__ */ R.createElement(
+        DetailsForm,
+        {
+          draft: p.draft,
+          update: p.update,
+          problems: p.problems,
+          boxes: p.boxes,
+          unmatched: p.unmatched,
+          unmatchedSource: sourceName || "the record",
+          createTag: p.createTag,
+          focusField: p.focusField,
+          focused: p.focused,
+          customError: p.customError,
+          setCustomError: p.setCustomError
+        }
+      )
+    ));
   };
   const CREATE_PATH = /\/performers\/new\/?$/;
   function onCreateRoute() {
@@ -1833,7 +2135,9 @@ var RefractCreate = function(exports) {
     const owned = mine && !!container && !back && !tripped;
     useBodyClass(OWNED_BODY_CLASS, owned);
     useEffect(() => {
-      if (owned) announceOnce("create page mounted through ImageInput");
+      if (!owned) return;
+      announceOnce("create page mounted through ImageInput");
+      clearCreateUnavailable();
     }, [owned]);
     if (!mine || !container || tripped) return null;
     if (back) {
@@ -1874,6 +2178,7 @@ var RefractCreate = function(exports) {
     watchRoute();
   }
   register();
+  watchSideDoor();
   exports.HOST_CLASS = HOST_CLASS;
   exports.OWNED_BODY_CLASS = OWNED_BODY_CLASS;
   exports.onCreateRoute = onCreateRoute;

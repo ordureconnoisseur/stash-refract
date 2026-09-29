@@ -376,7 +376,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                         Add {shownSource && shownSource.kind === "link" ? "the performer" : typed} by hand and the card fills in as you type, or search another source.
                     </p>
                     <p className="roc-plate-actions">
-                        <button type="button" className="roc-btn is-primary" onClick={p.byHand}>
+                        <button type="button" className="roc-btn is-primary is-big" onClick={p.byHand}>
                             Add {shownSource && shownSource.kind === "link" ? "by hand" : typed + " by hand"}
                         </button>
                     </p>

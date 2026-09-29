@@ -32,7 +32,7 @@ export function fieldId(k: string): string {
 const Row: React.FC<{
     k: FieldKey;
     label: string;
-    span?: "full" | "half" | "third";
+    span?: "full" | "half" | "third" | "wide";
     problem?: string;
     children: React.ReactNode;
     labelFor?: boolean;
@@ -101,7 +101,7 @@ const Choice: React.FC<{
 }> = ({ k, value, update, table }) => (
     <select
         id={fieldId(k) + "-in"}
-        className="form-control"
+        className="form-control roc-select"
         value={value}
         onChange={(e) => update(k, e.currentTarget.value as Draft[typeof k])}
     >
@@ -199,7 +199,7 @@ const StashIds: React.FC<{ values: StashIdValue[]; update: Update; boxes: Source
                 <div className="roc-list-row is-id" key={i}>
                     <select
                         id={i === 0 ? fieldId("stash_ids") + "-in" : undefined}
-                        className="form-control"
+                        className="form-control roc-select"
                         aria-label={"Stash-box for stash ID " + (i + 1)}
                         value={v.endpoint}
                         onChange={(e) => set(i, { endpoint: e.currentTarget.value })}
@@ -371,13 +371,13 @@ export const DetailsForm: React.FC<{
             </Section>
 
             <Section title="Appearance">
-                <Row k="birthdate" label="Birthdate" span="third" problem={problems.birthdate}>
+                <Row k="birthdate" label="Birthdate" span="half" problem={problems.birthdate}>
                     <DateField k="birthdate" value={draft.birthdate} update={update} problem={problems.birthdate} />
                 </Row>
-                <Row k="death_date" label="Death date" span="third" problem={problems.death_date}>
+                <Row k="death_date" label="Death date" span="half" problem={problems.death_date}>
                     <DateField k="death_date" value={draft.death_date} update={update} problem={problems.death_date} />
                 </Row>
-                <Row k="country" label="Country" span="third" labelFor={!CountrySelect}>
+                <Row k="country" label="Country" span="wide" labelFor={!CountrySelect}>
                     {CountrySelect ? (
                         <div className="roc-stash-control" aria-labelledby={fieldId("country") + "-label"}>
                             <CountrySelect
@@ -396,12 +396,12 @@ export const DetailsForm: React.FC<{
                 {t("eye_color", "Eye colour", "third")}
                 {t("height_cm", "Height (cm)", "third", { inputMode: "numeric" })}
                 {t("weight", "Weight (kg)", "third", { inputMode: "numeric" })}
-                {t("penis_length", "Penis length (cm)", "third", { inputMode: "decimal" })}
-                <Row k="circumcised" label="Circumcised" span="third">
-                    <Choice k="circumcised" value={draft.circumcised} update={update} table={CIRCUMCISED} />
-                </Row>
                 {t("measurements", "Measurements", "third")}
                 {t("fake_tits", "Fake tits", "third")}
+                {t("penis_length", "Penis length (cm)", "half", { inputMode: "decimal" })}
+                <Row k="circumcised" label="Circumcised" span="half">
+                    <Choice k="circumcised" value={draft.circumcised} update={update} table={CIRCUMCISED} />
+                </Row>
             </Section>
 
             <Section title="Marks and notes">

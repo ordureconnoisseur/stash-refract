@@ -139,3 +139,122 @@ export const CrossGlyph: React.FC = () => (
         <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
 );
+
+/* ---------- the room takes her colour ---------- */
+
+/* The Mint's ambient wash: the chosen picture averaged on a 12 x 12 canvas,
+   its saturation and lightness held inside a band so a pale or vivid photo
+   cannot stain the page, painted as a 22 percent radial behind the card.
+   Two layers crossfade (300ms) so choosing among fifteen faces is a drift,
+   not fifteen jumps. A picture from a host that refuses CORS taints the
+   canvas; the read throws and the wash simply stays as it was. The CSS
+   turns it off in light mode and lite and drops the fade under reduced
+   motion. */
+function sampleColour(src: string): Promise<string | null> {
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.decoding = "async";
+        img.onload = () => {
+            try {
+                const c = document.createElement("canvas");
+                c.width = 12;
+                c.height = 12;
+                const x = c.getContext("2d");
+                if (!x) return resolve(null);
+                x.drawImage(img, 0, 0, 12, 12);
+                const d = x.getImageData(0, 0, 12, 12).data;
+                let r = 0;
+                let g = 0;
+                let b = 0;
+                const n = d.length / 4;
+                for (let i = 0; i < d.length; i += 4) {
+                    r += d[i];
+                    g += d[i + 1];
+                    b += d[i + 2];
+                }
+                resolve(capped(r / n, g / n, b / n));
+            } catch {
+                resolve(null);
+            }
+        };
+        img.onerror = () => resolve(null);
+        img.src = src;
+    });
+}
+
+function capped(r: number, g: number, b: number): string {
+    r /= 255;
+    g /= 255;
+    b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    let h = 0;
+    let s = 0;
+    let l = (max + min) / 2;
+    if (max !== min) {
+        const dd = max - min;
+        s = l > 0.5 ? dd / (2 - max - min) : dd / (max + min);
+        if (max === r) h = (g - b) / dd + (g < b ? 6 : 0);
+        else if (max === g) h = (b - r) / dd + 2;
+        else h = (r - g) / dd + 4;
+        h /= 6;
+    }
+    s = Math.min(s, 0.6);
+    l = Math.min(Math.max(l, 0.35), 0.5);
+    const hue = (p: number, q: number, t: number) => {
+        if (t < 0) t += 1;
+        if (t > 1) t -= 1;
+        if (t < 1 / 6) return p + (q - p) * 6 * t;
+        if (t < 1 / 2) return q;
+        if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+        return p;
+    };
+    let R = l;
+    let G = l;
+    let B = l;
+    if (s) {
+        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        const p = 2 * l - q;
+        R = hue(p, q, h + 1 / 3);
+        G = hue(p, q, h);
+        B = hue(p, q, h - 1 / 3);
+    }
+    return Math.round(R * 255) + "," + Math.round(G * 255) + "," + Math.round(B * 255);
+}
+
+export const Ambient: React.FC<{ src: string | null }> = ({ src }) => {
+    const [layers, setLayers] = React.useState<[string | null, string | null]>([null, null]);
+    const [top, setTop] = React.useState(0);
+    const topRef = useRef(0);
+    topRef.current = top;
+    useEffect(() => {
+        let live = true;
+        if (!src) return undefined;
+        sampleColour(src).then((c) => {
+            if (!live || !c) return;
+            const next = 1 - topRef.current;
+            setLayers((l) => {
+                const n: [string | null, string | null] = [l[0], l[1]];
+                n[next] = c;
+                return n;
+            });
+            setTop(next);
+        });
+        return () => {
+            live = false;
+        };
+    }, [src]);
+    return (
+        <div className="roc-ambient" aria-hidden="true">
+            {layers.map((c, i) => (
+                <i
+                    key={i}
+                    className={i === top && c ? "is-on" : ""}
+                    data-colour={c || ""}
+                    style={c ? ({ ["--roc-amb" as string]: c } as React.CSSProperties) : undefined}
+                />
+            ))}
+        </div>
+    );
+};

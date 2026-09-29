@@ -1,14 +1,22 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { fileToDataURL } from "./data";
-import { CrossGlyph, PlusGlyph } from "./parts";
+import { PlusGlyph } from "./parts";
 
 /*
    The faces: every image the record carries, plus any the author adds,
-   and the one that will be stored, ringed. This is the heart of the page.
-   Stash's own flow writes the record's FIRST image into its form the
-   moment a record is picked, and choosing another meant scraping again
-   from the new performer's page. Here the choice is made before anything
-   is saved, and the image sent with performerCreate is the ringed one.
+   in one strip under the card, and the one that will be stored ringed and
+   checked. This is the heart of the page. Stash's own flow writes the
+   record's FIRST image into its form the moment a record is picked, and
+   choosing another meant scraping again from the new performer's page.
+   Here the choice is made before anything is saved, and the image sent
+   with performerCreate is the ringed one.
+
+   The strip is one row as wide as the stage (the Mint's 58px frames), so a
+   record with fifteen images shows all fifteen at once on a desktop; it
+   wraps only where the stage is narrower. "No picture" is a worded choice
+   in the caption rather than a frame with a cross on it, and "+" opens a
+   small panel ABOVE the strip, so adding a link or a file never happens
+   below the fold.
 
    A record image is sent as its URL (Stash's server fetches it on create,
    which is what Stash's own flow does with the first one). A link the
@@ -36,15 +44,32 @@ export const Faces: React.FC<{
     const [err, setErr] = useState<string | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
     const urlInput = useRef<HTMLInputElement>(null);
+    const wrap = useRef<HTMLDivElement>(null);
+    const plus = useRef<HTMLButtonElement>(null);
 
     const recordCount = frames.filter((f) => f.origin === "record").length;
     const current = chosen >= 0 ? frames[chosen] : null;
 
-    let caption: string;
-    if (!current) caption = frames.length ? "No image. Stash gives the performer its default picture." : "No image yet. Add one, or Stash gives the performer its default picture.";
-    else if (current.origin === "record") caption = chosen + 1 + " of " + recordCount + " from " + sourceName;
-    else if (current.origin === "file") caption = "Your file";
-    else caption = "Your link";
+    /* The panel closes on a click outside it and on Escape, and hands focus
+       back to the "+" it came from. */
+    useEffect(() => {
+        if (!adding) return undefined;
+        const onDown = (e: MouseEvent) => {
+            if (wrap.current && !wrap.current.contains(e.target as Node)) setAdding(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            setAdding(false);
+            if (plus.current) plus.current.focus();
+        };
+        document.addEventListener("mousedown", onDown, true);
+        document.addEventListener("keydown", onKey, true);
+        return () => {
+            document.removeEventListener("mousedown", onDown, true);
+            document.removeEventListener("keydown", onKey, true);
+        };
+    }, [adding]);
 
     const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const f = e.currentTarget.files && e.currentTarget.files[0];
@@ -79,67 +104,26 @@ export const Faces: React.FC<{
 
     const size = narrow ? { w: 48, h: 72 } : { w: 58, h: 87 };
 
+    let which: React.ReactNode;
+    if (!current) {
+        which = <span className="roc-faces-which">No picture. Stash gives the performer its default one.</span>;
+    } else if (current.origin === "record") {
+        which = (
+            <span className="roc-faces-which">
+                Picture {chosen + 1} of {recordCount}
+                <span className="roc-muted">, from {sourceName}.</span>
+            </span>
+        );
+    } else {
+        which = <span className="roc-faces-which">{current.origin === "file" ? "Your file." : "Your link."}</span>;
+    }
+
     return (
-        <div className="roc-faces">
-            <div className="roc-faces-row" role="group" aria-label="Choose the image to store">
-                {frames.map((f, i) => (
-                    <button
-                        key={i + f.src.slice(0, 80)}
-                        type="button"
-                        className={"roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : "")}
-                        aria-pressed={i === chosen}
-                        aria-label={
-                            (f.origin === "record" ? "Image " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") +
-                            (broken[f.src] ? ", did not load" : "")
-                        }
-                        style={{ width: size.w, height: size.h }}
-                        onClick={() => choose(i)}
-                    >
-                        <img src={f.src} alt="" loading="lazy" onError={() => markBroken(f.src)} />
-                        {broken[f.src] ? <span className="roc-face-broken">Did not load</span> : null}
-                    </button>
-                ))}
-                {frames.length ? (
-                    <button
-                        type="button"
-                        className={"roc-face is-none" + (chosen < 0 ? " is-chosen" : "")}
-                        aria-pressed={chosen < 0}
-                        aria-label="No image"
-                        style={{ width: size.w, height: size.h }}
-                        onClick={() => choose(-1)}
-                    >
-                        <CrossGlyph />
-                    </button>
-                ) : null}
-                <button
-                    type="button"
-                    className={"roc-face is-add" + (adding ? " is-open" : "")}
-                    aria-expanded={adding}
-                    aria-controls="roc-add-image"
-                    aria-label="Add an image from a link or a file"
-                    style={{ width: size.w, height: size.h }}
-                    onClick={() => {
-                        setAdding(!adding);
-                        setErr(null);
-                        window.setTimeout(() => {
-                            if (urlInput.current) urlInput.current.focus();
-                        }, 0);
-                    }}
-                >
-                    <PlusGlyph />
-                </button>
-            </div>
-            <p className="roc-faces-cap" aria-live="polite">
-                <span className="roc-faces-which">{caption}</span>
-                {current && broken[current.src] ? (
-                    <span className="roc-warn"> This image did not load here, so Stash may not be able to fetch it either.</span>
-                ) : null}
-                <span className="roc-quiet"> You can also paste an image.</span>
-            </p>
+        <div className="roc-faces" ref={wrap}>
             {adding ? (
-                <div className="roc-add" id="roc-add-image">
-                    <label className="roc-sr" htmlFor="roc-add-url">
-                        Image link
+                <div className="roc-add" id="roc-add-image" role="group" aria-label="Add a picture">
+                    <label className="roc-add-label" htmlFor="roc-add-url">
+                        From a link
                     </label>
                     <div className="roc-add-row">
                         <input
@@ -154,9 +138,6 @@ export const Faces: React.FC<{
                                 if (e.key === "Enter") {
                                     e.preventDefault();
                                     onUrl();
-                                } else if (e.key === "Escape") {
-                                    e.preventDefault();
-                                    setAdding(false);
                                 }
                             }}
                         />
@@ -164,10 +145,11 @@ export const Faces: React.FC<{
                             Use link
                         </button>
                     </div>
-                    <div className="roc-add-row">
+                    <div className="roc-add-row is-file">
                         <button type="button" className="roc-btn" onClick={() => fileInput.current && fileInput.current.click()}>
                             Choose a file
                         </button>
+                        <span className="roc-muted">or paste an image anywhere on the page</span>
                         <input
                             ref={fileInput}
                             className="roc-file"
@@ -185,6 +167,57 @@ export const Faces: React.FC<{
                     ) : null}
                 </div>
             ) : null}
+
+            <div className="roc-faces-row" role="group" aria-label="Choose the picture to store">
+                {frames.map((f, i) => (
+                    <button
+                        key={i + f.src.slice(0, 80)}
+                        type="button"
+                        className={"roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : "")}
+                        aria-pressed={i === chosen}
+                        aria-label={
+                            (f.origin === "record" ? "Picture " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") +
+                            (broken[f.src] ? ", did not load" : "")
+                        }
+                        style={{ width: size.w, height: size.h }}
+                        onClick={() => choose(i)}
+                    >
+                        <img src={f.src} alt="" loading="lazy" onError={() => markBroken(f.src)} />
+                        {broken[f.src] ? <span className="roc-face-broken">Did not load</span> : null}
+                    </button>
+                ))}
+                <button
+                    ref={plus}
+                    type="button"
+                    className={"roc-face is-add" + (adding ? " is-open" : "")}
+                    aria-expanded={adding}
+                    aria-controls="roc-add-image"
+                    aria-label="Add a picture from a link or a file"
+                    title="Add a picture from a link or a file"
+                    style={{ width: size.w, height: size.h }}
+                    onClick={() => {
+                        setAdding(!adding);
+                        setErr(null);
+                        window.setTimeout(() => {
+                            if (urlInput.current) urlInput.current.focus();
+                        }, 0);
+                    }}
+                >
+                    <PlusGlyph />
+                </button>
+            </div>
+
+            <p className="roc-faces-cap" aria-live="polite">
+                {which}
+                {current && broken[current.src] ? (
+                    <span className="roc-warn"> It did not load here, so Stash may not be able to fetch it either.</span>
+                ) : null}
+                {current ? (
+                    <button type="button" className="roc-link is-quiet roc-faces-none" onClick={() => choose(-1)}>
+                        Use no picture
+                    </button>
+                ) : null}
+            </p>
         </div>
     );
 };

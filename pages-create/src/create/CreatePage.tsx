@@ -19,7 +19,8 @@ import { Faces } from "./Faces";
 import type { Frame } from "./Faces";
 import { DetailsForm, FIELD_ORDER } from "./DetailsForm";
 import { Readouts } from "./Readouts";
-import { LibraryPlate, LiveCard } from "./parts";
+import { Ambient, LibraryPlate, LiveCard } from "./parts";
+import { Drawer } from "./Drawer";
 
 /*
    The owned create page for /performers/new.
@@ -283,7 +284,7 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
     framesRef.current = frames;
     const [chosen, setChosen] = useState(-1);
     const [broken, setBroken] = useState<Record<string, boolean>>({});
-    const [back, setBack] = useState<"readouts" | "form">("readouts");
+    const [drawer, setDrawer] = useState(false);
     const [focusField, setFocusField] = useState<string | null>(null);
     const [problems, setProblems] = useState<Problems>({});
     const [customError, setCustomError] = useState<string | undefined>(undefined);
@@ -299,13 +300,13 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
             const imgs = (rec.images || []).filter(Boolean);
             setFrames(imgs.map((s) => ({ src: s, origin: "record" as const })));
             setChosen(imgs.length ? 0 : -1);
-            setBack("readouts");
+            setDrawer(false);
         } else {
             setDraft(emptyDraft(name || ""));
             setUnmatched([]);
             setFrames([]);
             setChosen(-1);
-            setBack("form");
+            setDrawer(true);
             setFocusField("name");
         }
         setPicked(rec ? { rec, source: src, index } : null);
@@ -361,6 +362,7 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
 
     const backToSearch = useCallback(() => {
         setPhase("stage");
+        setDrawer(false);
         setSaving({ status: "idle" });
         window.setTimeout(() => {
             const el = document.getElementById("roc-q");
@@ -384,9 +386,10 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
     }, []);
 
     const openField = useCallback((f: FieldKey) => {
-        setBack("form");
+        setDrawer(true);
         setFocusField(f);
     }, []);
+    const closeDrawer = useCallback(() => setDrawer(false), []);
     const focused = useCallback(() => setFocusField(null), []);
 
     const createTag = useCallback(
@@ -462,14 +465,14 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
         async (andNew: boolean) => {
             const p = validate(draft);
             if (customError) {
-                setBack("form");
+                setDrawer(true);
                 setFocusField("custom_fields");
                 return;
             }
             if (Object.keys(p).length) {
                 setProblems(p);
                 const first = FIELD_ORDER.find((k) => p[k]);
-                setBack("form");
+                setDrawer(true);
                 setFocusField(first || "name");
                 return;
             }
@@ -485,6 +488,7 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
                 toast.success("Added " + draft.name.trim() + " to your library");
                 if (andNew) {
                     setSaving({ status: "idle" });
+                    setDrawer(false);
                     setPhase("stage");
                     setPicked(null);
                     setLastPicked(null);
@@ -551,8 +555,8 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
             broken={broken}
             markBroken={(s) => setBroken((b) => (b[s] ? b : { ...b, [s]: true }))}
             imageSrc={imageSrc}
-            back={back}
-            setBack={setBack}
+            drawer={drawer}
+            closeDrawer={closeDrawer}
             boxes={boxes}
             unmatched={unmatched}
             openField={openField}
@@ -585,8 +589,8 @@ const Composed: React.FC<{
     broken: Record<string, boolean>;
     markBroken: (s: string) => void;
     imageSrc: string | null;
-    back: "readouts" | "form";
-    setBack: (b: "readouts" | "form") => void;
+    drawer: boolean;
+    closeDrawer: () => void;
     boxes: Source[];
     unmatched: string[];
     openField: (f: FieldKey) => void;
@@ -613,102 +617,111 @@ const Composed: React.FC<{
     const savingNow = p.saving.status === "saving";
     const name = p.draft.name.trim() || "this performer";
 
+    /* The page's actions, drawn once: under the back on the stage, and in
+       the drawer's foot while the drawer is open (one set on screen at a
+       time, the Mint's rule). One primary; everything else is words. */
+    const actions = (where: "stage" | "drawer") => (
+        <div className={"roc-actions is-" + where}>
+            {p.saving.status === "error" ? (
+                <p className="roc-save-err" role="alert">
+                    {p.saving.error}
+                </p>
+            ) : null}
+            <div className="roc-actions-row">
+                <button type="button" className="roc-btn is-primary is-big roc-add-btn" onClick={() => p.add(false)} disabled={savingNow}>
+                    {savingNow ? "Adding " + name : "Add to library"}
+                </button>
+                <button type="button" className="roc-link" onClick={() => p.add(true)} disabled={savingNow}>
+                    Add and start another
+                </button>
+            </div>
+        </div>
+    );
+
+    const stageRef = p.topRef as React.RefObject<HTMLDivElement>;
+
     return (
-        <div className={"roc-page roc-composed" + (savingNow ? " is-saving" : "")}>
-            <div className="roc-composed-grid">
-                <div className="roc-left">
+        <div className={"roc-page roc-composed" + (savingNow ? " is-saving" : "") + (p.drawer ? " has-drawer" : "")}>
+            <Ambient src={p.imageSrc} />
+            <div className="roc-mint" ref={stageRef} tabIndex={-1} aria-label={"New performer: " + name}>
+                <p className="roc-mint-top">
+                    <button type="button" className="roc-link is-quiet roc-back-to" onClick={p.backToSearch} disabled={savingNow}>
+                        <span aria-hidden="true" className="roc-back-glyph" />
+                        Back to search
+                    </button>
+                </p>
+                <LibraryPlate
+                    name={p.draft.name}
+                    disambiguation={p.draft.disambiguation}
+                    list={p.dupes.list}
+                    count={p.dupes.count}
+                    open={p.openPerformer}
+                    onDifferent={() => p.openField("disambiguation")}
+                />
+
+                <div className="roc-pair">
                     <div className="roc-card-stage">
-                        <LiveCard performer={perf} width={p.narrow ? 250 : 300} cardKey={cardKey} />
+                        <LiveCard performer={perf} width={p.narrow ? 250 : 340} cardKey={cardKey} />
                         {savingNow ? (
                             <div className="roc-card-saving" role="status">
                                 Adding {name}
                             </div>
                         ) : null}
                     </div>
-                    <Faces
-                        frames={p.frames}
-                        chosen={p.chosen}
-                        choose={p.setChosen}
-                        add={p.addFrame}
-                        sourceName={sourceName || "the record"}
-                        broken={p.broken}
-                        markBroken={p.markBroken}
-                        narrow={p.narrow}
-                    />
-                </div>
 
-                <div className="roc-right">
-                    <div className="roc-right-head" ref={p.topRef} tabIndex={-1}>
-                        <h2 className="roc-title">{p.picked ? name : "New performer"}</h2>
-                        <p className="roc-quiet roc-from">
-                            {p.picked
-                                ? "From " + (sourceName || "the record") + (p.picked.rec.disambiguation ? ", " + p.picked.rec.disambiguation : "") + ". Nothing is added until you say so."
-                                : "Filled in by hand. The card follows as you type."}
-                        </p>
-                    </div>
-
-                    <LibraryPlate
-                        name={p.draft.name}
-                        disambiguation={p.draft.disambiguation}
-                        list={p.dupes.list}
-                        count={p.dupes.count}
-                        open={p.openPerformer}
-                        onDifferent={() => p.openField("disambiguation")}
-                    />
-
-                    <div className="roc-switch" role="group" aria-label="How to show the record">
-                        <button type="button" className={"roc-seg" + (p.back === "readouts" ? " is-on" : "")} aria-pressed={p.back === "readouts"} onClick={() => p.setBack("readouts")}>
-                            Summary
-                        </button>
-                        <button type="button" className={"roc-seg" + (p.back === "form" ? " is-on" : "")} aria-pressed={p.back === "form"} onClick={() => p.setBack("form")}>
-                            All fields
-                        </button>
-                    </div>
-
-                    {p.back === "readouts" ? (
+                    <section className="roc-back" aria-label="The record">
                         <Readouts draft={p.draft} boxes={p.boxes} unmatched={p.unmatched} open={p.openField} />
-                    ) : (
-                        <DetailsForm
-                            draft={p.draft}
-                            update={p.update}
-                            problems={p.problems}
-                            boxes={p.boxes}
-                            unmatched={p.unmatched}
-                            unmatchedSource={sourceName || "the record"}
-                            createTag={p.createTag}
-                            focusField={p.focusField}
-                            focused={p.focused}
-                            customError={p.customError}
-                            setCustomError={p.setCustomError}
-                        />
-                    )}
-
-                    <div className="roc-actions">
-                        {p.saving.status === "error" ? (
-                            <p className="roc-save-err" role="alert">
-                                {p.saving.error}
-                            </p>
-                        ) : null}
-                        <div className="roc-actions-row">
-                            <button type="button" className="roc-btn is-primary is-big" onClick={() => p.add(false)} disabled={savingNow}>
-                                {savingNow ? "Adding" : "Add to library"}
+                        <p className="roc-correct">
+                            <button type="button" className="roc-link" onClick={() => p.openField("name")}>
+                                Correct something
                             </button>
-                            <button type="button" className="roc-btn" onClick={() => p.add(true)} disabled={savingNow}>
-                                Add and start another
-                            </button>
-                            <button type="button" className="roc-link" onClick={p.backToSearch} disabled={savingNow}>
-                                Back to search
-                            </button>
-                        </div>
-                    </div>
-                    <p className="roc-actions-foot">
-                        <button type="button" className="roc-link is-quiet" onClick={p.useStashForm}>
-                            Use Stash's form instead
-                        </button>
-                        <span className="roc-quiet"> (starts empty; nothing here is carried over)</span>
-                    </p>
+                            <span className="roc-muted">Any line opens the form at that field.</span>
+                        </p>
+                        {p.drawer ? null : actions("stage")}
+                    </section>
                 </div>
+
+                <Faces
+                    frames={p.frames}
+                    chosen={p.chosen}
+                    choose={p.setChosen}
+                    add={p.addFrame}
+                    sourceName={sourceName || "the record"}
+                    broken={p.broken}
+                    markBroken={p.markBroken}
+                    narrow={p.narrow}
+                />
+
+                <p className="roc-handback">
+                    <button type="button" className="roc-link is-quiet" onClick={p.useStashForm}>
+                        Use Stash's form instead
+                    </button>
+                    <span className="roc-muted"> It starts empty; nothing here is carried over.</span>
+                </p>
             </div>
+
+            <Drawer
+                open={p.drawer}
+                onClose={p.closeDrawer}
+                title={p.picked ? "Correct " + name : "Fill in " + name}
+                note="Changes show on the card as you type."
+                stage={stageRef}
+                foot={actions("drawer")}
+            >
+                <DetailsForm
+                    draft={p.draft}
+                    update={p.update}
+                    problems={p.problems}
+                    boxes={p.boxes}
+                    unmatched={p.unmatched}
+                    unmatchedSource={sourceName || "the record"}
+                    createTag={p.createTag}
+                    focusField={p.focusField}
+                    focused={p.focused}
+                    customError={p.customError}
+                    setCustomError={p.setCustomError}
+                />
+            </Drawer>
         </div>
     );
 };
