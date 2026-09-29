@@ -1458,9 +1458,9 @@ var RefractCreate = function(exports) {
       }
       setTop(y);
     }, [open]);
+    if (open && !opener.current) opener.current = document.activeElement;
     useEffect(() => {
       if (!open) return void 0;
-      opener.current = document.activeElement;
       const st = stage.current;
       if (st) st.setAttribute("inert", "");
       const onKey = (e) => {
@@ -1475,6 +1475,7 @@ var RefractCreate = function(exports) {
         document.removeEventListener("keydown", onKey);
         if (st) st.removeAttribute("inert");
         const back = opener.current;
+        opener.current = null;
         window.setTimeout(() => {
           if (back && document.contains(back)) back.focus({ preventScroll: true });
         }, 0);

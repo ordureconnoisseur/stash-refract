@@ -48,9 +48,13 @@ export const Drawer: React.FC<{
         setTop(y);
     }, [open]);
 
+    /* The control that opened the panel, read while rendering: the form's
+       own focus effect (a child) moves focus into the field before any
+       effect here runs, so an effect would record the field, not the line. */
+    if (open && !opener.current) opener.current = document.activeElement as HTMLElement | null;
+
     useEffect(() => {
         if (!open) return undefined;
-        opener.current = document.activeElement as HTMLElement | null;
         const st = stage.current;
         if (st) st.setAttribute("inert", "");
         const onKey = (e: KeyboardEvent) => {
@@ -66,6 +70,7 @@ export const Drawer: React.FC<{
             document.removeEventListener("keydown", onKey);
             if (st) st.removeAttribute("inert");
             const back = opener.current;
+            opener.current = null;
             window.setTimeout(() => {
                 if (back && document.contains(back)) back.focus({ preventScroll: true });
             }, 0);
