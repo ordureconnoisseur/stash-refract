@@ -802,8 +802,12 @@ body.stash-liquid-glass .refract-oc-host .roc-card .performer-card .stash-perf-s
     font-size: var(--fs-sm);
     font-weight: 500;
 }
+/* The stash ID chip is drawn on the panel itself, no fill of its own:
+   accent ink on the chip fill measured 4.38:1 in dark, on the bare
+   panel it clears 4.5. */
 .refract-oc-host .roc-chip.is-id {
     border-color: var(--accent-glow);
+    background: transparent;
     color: var(--accent-ink);
 }
 .refract-oc-host .roc-chip.is-more {
