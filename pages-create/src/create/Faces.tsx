@@ -46,6 +46,20 @@ export const Faces: React.FC<{
     const urlInput = useRef<HTMLInputElement>(null);
     const wrap = useRef<HTMLDivElement>(null);
     const plus = useRef<HTMLButtonElement>(null);
+    const row = useRef<HTMLDivElement>(null);
+
+    /* Where the strip scrolls sideways (a phone), keep the chosen frame in
+       view. Only the row's own scrollLeft moves; the page does not. */
+    useEffect(() => {
+        const r = row.current;
+        if (!r || r.scrollWidth <= r.clientWidth) return;
+        const el = r.querySelector(".roc-face.is-chosen") as HTMLElement | null;
+        if (!el) return;
+        const left = el.offsetLeft - r.offsetLeft;
+        if (left < r.scrollLeft || left + el.offsetWidth > r.scrollLeft + r.clientWidth) {
+            r.scrollLeft = Math.max(0, left - (r.clientWidth - el.offsetWidth) / 2);
+        }
+    }, [chosen, frames.length]);
 
     const recordCount = frames.filter((f) => f.origin === "record").length;
     const current = chosen >= 0 ? frames[chosen] : null;
@@ -168,7 +182,7 @@ export const Faces: React.FC<{
                 </div>
             ) : null}
 
-            <div className="roc-faces-row" role="group" aria-label="Choose the picture to store">
+            <div className="roc-faces-row" ref={row} role="group" aria-label="Choose the picture to store">
                 {frames.map((f, i) => (
                     <button
                         key={i + f.src.slice(0, 80)}

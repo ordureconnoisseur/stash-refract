@@ -73,7 +73,7 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
        so the page stops where the band starts. 105px is the main
        container's offset above this page plus that margin, at every
        desktop width (both are in rem). */
-    min-height: calc(100vh - 105px);
+    min-height: calc(100vh - 105px - var(--refract-dock-footprint, 0px));
     width: 100%;
     max-width: 1180px;
     margin: 0 auto;
@@ -229,7 +229,8 @@ body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .refract-oc-host .
    the middle of the screen (the Mint: centred, board A). */
 .refract-oc-host .roc-stage:not(.has-answer) {
     justify-content: center;
-    min-height: calc(100vh - 150px);
+    /* The page's own height less its 12px and 64px padding. */
+    min-height: calc(100vh - 181px - var(--refract-dock-footprint, 0px));
     padding-top: 0;
     padding-bottom: 12vh;
 }
@@ -607,6 +608,8 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     position: relative;
     max-width: 1152px;
     padding-top: 20px;
+    /* Room for the theme's dock where it is drawn (up to 900px wide). */
+    padding-bottom: calc(var(--refract-dock-footprint, 0px) + 64px);
 }
 
 .refract-oc-host .roc-mint {
@@ -1080,7 +1083,9 @@ body.refract-lite .refract-oc-host .roc-ambient {
     position: fixed;
     top: var(--roc-drawer-top, 72px);
     right: 12px;
-    bottom: 12px;
+    /* Above the theme's dock wherever it is drawn, so the foot and its
+       Add to library are never under it (measured at 900: they were). */
+    bottom: calc(var(--refract-dock-footprint, 0px) + 12px);
     z-index: 1;
     width: min(560px, calc(100vw - 24px));
     display: flex;
@@ -1352,7 +1357,6 @@ body.refract-light .refract-oc-host select.roc-select {
 
 @media (max-width: 1000px) {
     .refract-oc-host .roc-pair {
-        grid-template-columns: 300px minmax(0, 400px);
         gap: 32px;
     }
 }
@@ -1428,8 +1432,26 @@ body.refract-light .refract-oc-host select.roc-select {
     .refract-oc-host .roc-handback {
         order: 4;
     }
+    /* The strip stays one row on a phone and scrolls sideways, the
+       platform's own idiom for a filmstrip: fifteen frames wrapped into
+       three rows ran under the action bar (measured: the "+" at y 716
+       under the bar from 646, so a tap on it added the performer). The
+       chosen frame is scrolled into view by the component. */
     .refract-oc-host .roc-faces-row {
+        flex-wrap: nowrap;
+        justify-content: flex-start;
         gap: 8px;
+        margin: 0 -16px;
+        padding: 6px 16px 8px;
+        overflow-x: auto;
+        scroll-snap-type: x proximity;
+        scrollbar-width: none;
+    }
+    .refract-oc-host .roc-faces-row::-webkit-scrollbar {
+        display: none;
+    }
+    .refract-oc-host .roc-faces-row > .roc-face {
+        scroll-snap-align: center;
     }
     .refract-oc-host .roc-add {
         position: static;
@@ -1455,16 +1477,22 @@ body.refract-light .refract-oc-host select.roc-select {
         background: linear-gradient(var(--glass-bg-strong), var(--glass-bg-strong)), var(--bg-1);
         box-shadow: var(--shadow-xl);
     }
-    .refract-oc-host .roc-actions-row .roc-btn.is-big {
-        flex: 1 1 100%;
+    .refract-oc-host .roc-actions.is-stage .roc-actions-row {
+        flex-wrap: nowrap;
+        gap: var(--gap-md);
+    }
+    .refract-oc-host .roc-actions.is-stage .roc-btn.is-big {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 0 16px;
     }
     .refract-oc-host .roc-mint-top {
         order: -1;
         margin: 0 0 -8px;
     }
-    .refract-oc-host .roc-actions-row .roc-link {
-        flex: 1 1 0;
-        justify-content: center;
+    .refract-oc-host .roc-actions.is-stage .roc-actions-row .roc-link {
+        flex: none;
+        white-space: nowrap;
     }
     /* The drawer becomes a full-height sheet above the dock. */
     .refract-oc-host .roc-drawer {

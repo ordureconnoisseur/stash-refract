@@ -932,6 +932,17 @@ var RefractCreate = function(exports) {
     const urlInput = useRef(null);
     const wrap = useRef(null);
     const plus = useRef(null);
+    const row = useRef(null);
+    useEffect(() => {
+      const r = row.current;
+      if (!r || r.scrollWidth <= r.clientWidth) return;
+      const el = r.querySelector(".roc-face.is-chosen");
+      if (!el) return;
+      const left = el.offsetLeft - r.offsetLeft;
+      if (left < r.scrollLeft || left + el.offsetWidth > r.scrollLeft + r.clientWidth) {
+        r.scrollLeft = Math.max(0, left - (r.clientWidth - el.offsetWidth) / 2);
+      }
+    }, [chosen, frames.length]);
     const recordCount = frames.filter((f) => f.origin === "record").length;
     const current = chosen >= 0 ? frames[chosen] : null;
     useEffect(() => {
@@ -1018,7 +1029,7 @@ var RefractCreate = function(exports) {
         "aria-hidden": "true",
         onChange: onFile
       }
-    )), err ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", role: "alert" }, err) : null) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-faces-row", role: "group", "aria-label": "Choose the picture to store" }, frames.map((f, i) => /* @__PURE__ */ R.createElement(
+    )), err ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", role: "alert" }, err) : null) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-faces-row", ref: row, role: "group", "aria-label": "Choose the picture to store" }, frames.map((f, i) => /* @__PURE__ */ R.createElement(
       "button",
       {
         key: i + f.src.slice(0, 80),
