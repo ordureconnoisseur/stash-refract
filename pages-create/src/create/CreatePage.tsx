@@ -696,7 +696,7 @@ const Composed: React.FC<{
                     <button type="button" className="roc-link is-quiet" onClick={p.useStashForm}>
                         Use Stash's form instead
                     </button>
-                    <span className="roc-muted"> It starts empty; nothing here is carried over.</span>
+                    <span className="roc-muted"> (it starts empty; nothing here is carried over)</span>
                 </p>
             </div>
 

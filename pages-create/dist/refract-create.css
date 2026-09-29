@@ -64,9 +64,16 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
 }
 
 .refract-oc-host .roc-page {
-    /* At least a screen tall, so the page's fixed background field runs to
-       the bottom edge instead of stopping under a short stage. */
-    min-height: calc(100vh - 110px);
+    /* As tall as the screen allows without a scrollbar. The theme paints its
+       field on <body> and pins <html> to --bg-1, and a 28px margin collapses
+       out of the bottom of <body>, so every Refract page ends on a 28px
+       band of --bg-1 (ledger row, create-mint build log). A body that ran to
+       the screen edge would only push that band 28px below the fold and add
+       a scroll to an empty stage (measured: document 928 in a 900 window),
+       so the page stops where the band starts. 105px is the main
+       container's offset above this page plus that margin, at every
+       desktop width (both are in rem). */
+    min-height: calc(100vh - 105px);
     width: 100%;
     max-width: 1180px;
     margin: 0 auto;
@@ -89,6 +96,7 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
     font: inherit;
     font-size: var(--fs-base);
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
@@ -410,6 +418,29 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
 }
 .refract-oc-host .roc-plate-actions .roc-btn {
     margin-top: 6px;
+}
+/* The library's answer is a fact about the name, stated in one band (the
+   Mint board B): the sentence and its two ways out on one line, the why
+   under it. */
+.refract-oc-host .roc-plate.is-library {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px var(--gap-lg);
+    padding: 10px 18px;
+}
+.refract-oc-host .roc-plate.is-library .roc-plate-line {
+    flex: 0 1 auto;
+}
+.refract-oc-host .roc-plate.is-library .roc-plate-actions {
+    margin-top: 0 !important;
+}
+.refract-oc-host .roc-plate.is-library .roc-plate-actions .roc-link {
+    min-height: 32px;
+}
+.refract-oc-host .roc-plate.is-library .roc-plate-note {
+    flex: 1 0 100%;
+    margin-top: 0 !important;
 }
 .refract-oc-host .roc-plate.is-clash {
     border-color: rgba(var(--accent-rgb), 0.45);

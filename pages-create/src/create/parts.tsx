@@ -88,7 +88,7 @@ export const LibraryPlate: React.FC<{
         </a>
     );
     return (
-        <div className={"roc-plate" + (clash ? " is-clash" : "")} role="status">
+        <div className={"roc-plate is-library" + (clash ? " is-clash" : "")} role="status">
             <p className="roc-plate-line">
                 {exact ? (
                     <>
