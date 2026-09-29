@@ -485,7 +485,14 @@ body.stash-liquid-glass form .input-group-prepend + textarea.form-control,
 body.stash-liquid-glass form .input-group-prepend + .image-selection-parent,
 body.stash-liquid-glass form .input-group-prepend + .string-list-input,
 body.stash-liquid-glass .scraper-edit .input-group-prepend + .react-select__control,
-body.stash-liquid-glass form .input-group-prepend + .react-select__control {
+body.stash-liquid-glass form .input-group-prepend + .react-select__control,
+/* react-select wraps its control in a container, so the two selectors above
+   never matched: the scrape dialog's country select kept its rounded left
+   edge and the green accept box beside it read as a separate square
+   (measured 2026-09-29, the create-mint lane). The container is the
+   prepend's sibling; the control is inside it. */
+body.stash-liquid-glass .scraper-edit .input-group-prepend + [class*="-container"] > .react-select__control,
+body.stash-liquid-glass form .input-group-prepend + [class*="-container"] > .react-select__control {
     border-top-left-radius: 0 !important;
     border-bottom-left-radius: 0 !important;
 }
