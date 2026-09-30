@@ -651,20 +651,18 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     white-space: nowrap;
 }
 
-/* The preview shows only the stats the record carries. Rating, O count
-   and scene count belong to a performer in the library; on one that is
-   not there yet they are three dashes (6.22 rule 1), so every pill the
-   card marks stash-perf-empty is left out, and the strip goes with them
-   when nothing is left. One card here, up to twenty on the stage, so
-   :has() stays inside its budget (7.2). The theme lays the pills out at
-   (0,4,1) with !important in playing-card mode, so this is written to
-   clear it by class, not by source order. */
-body.stash-liquid-glass .refract-oc-host .roc-card .performer-card .stash-perf-stats > .stash-perf-empty.stash-perf-empty {
-    display: none !important;
-}
-body.stash-liquid-glass .refract-oc-host .roc-card .performer-card .stash-perf-stats.stash-perf-stats:not(:has(> :not(.stash-perf-empty))) {
-    display: none !important;
-}
+/* The stat strip is the theme's, untouched. The preview is the card the
+   list will draw, and the list draws a performer's front strip by the
+   theme's strip rule (refract.js `buildPerformerStats`, `anyStat`; the
+   WebGL grid's `plate.ts` follows it): every slot the author chose, in the
+   author's order, spread edge to edge, an empty slot as a dash at full
+   strength, and no strip at all when no slot has a value. Measured on
+   /performers, performer 455 (a birthdate and nothing else): Rating -,
+   Age 36, O count -, Scenes - across the card, DOM and WebGL alike. This
+   page used to hide the dashes, which left a lone Age pill hard left: a
+   card the list never draws. Centred and gapped pills with the empties
+   left out is the card BACK's rule (`16_playing_card.css`,
+   `.refract-mb-stats`), a chosen selection; the front is a fixed row. */
 
 /* ---------- the back ---------- */
 
