@@ -697,7 +697,20 @@ const Composed: React.FC<{
 }> = (p) => {
     const settledDraft = useSettled(p.draft, 250);
     const perf = cardPerformer(settledDraft, p.imageSrc, "new");
-    const cardKey = [perf.name, perf.disambiguation, perf.gender, perf.country, perf.birthdate, p.imageSrc ? p.imageSrc.slice(0, 120) + p.imageSrc.length : ""].join("|");
+    /* Everything the theme reads off the card when it decorates it, the
+       tag count included: the theme builds the stat strip once per card, so
+       a Tags pill (when the author's pill slots carry one) would otherwise
+       keep the count the card was first drawn with. */
+    const cardKey = [
+        perf.name,
+        perf.disambiguation,
+        perf.gender,
+        perf.country,
+        perf.birthdate,
+        perf.death_date,
+        (perf.tags as unknown[]).length,
+        p.imageSrc ? p.imageSrc.slice(0, 120) + p.imageSrc.length : "",
+    ].join("|");
     const sourceName = p.picked && p.picked.source ? p.picked.source.name : "";
     const savingNow = p.saving.status === "saving";
     const name = p.draft.name.trim() || "this performer";

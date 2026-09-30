@@ -2065,7 +2065,16 @@ var RefractCreate = function(exports) {
   const Composed = (p) => {
     const settledDraft = useSettled(p.draft, 250);
     const perf = cardPerformer(settledDraft, p.imageSrc, "new");
-    const cardKey = [perf.name, perf.disambiguation, perf.gender, perf.country, perf.birthdate, p.imageSrc ? p.imageSrc.slice(0, 120) + p.imageSrc.length : ""].join("|");
+    const cardKey = [
+      perf.name,
+      perf.disambiguation,
+      perf.gender,
+      perf.country,
+      perf.birthdate,
+      perf.death_date,
+      perf.tags.length,
+      p.imageSrc ? p.imageSrc.slice(0, 120) + p.imageSrc.length : ""
+    ].join("|");
     const sourceName = p.picked && p.picked.source ? p.picked.source.name : "";
     const savingNow = p.saving.status === "saving";
     const name = p.draft.name.trim() || "this performer";
