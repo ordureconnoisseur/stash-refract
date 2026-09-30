@@ -38,7 +38,14 @@ import { Drawer } from "./Drawer";
    Nothing here touches Stash's form. It is mounted, hidden by a body
    class, and never made dirty, so its unsaved-changes prompt never fires
    and its hotkeys stay idle; "Use Stash's form" drops the class and it is
-   simply there.
+   simply there, opened at /performers/new?q=<name> so Stash's own form
+   starts with the name (index.tsx, the hand-back).
+
+   A draft that differs from what was picked (or any draft filled in by
+   hand) is guarded: react-router's Prompt for a leave through Stash's
+   router, beforeunload for a reload or a closed tab. Not after a confirmed
+   add, not for "Back to search" (which is no navigation), and not for "Use
+   Stash's form", whose own words say what goes across.
 */
 
 type Mutate = (opts: { variables: { input: Record<string, unknown> } }) => Promise<{ data?: Record<string, unknown> }>;
