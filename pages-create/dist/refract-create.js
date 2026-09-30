@@ -922,7 +922,7 @@ var RefractCreate = function(exports) {
           onKey: onCandKey
         }
       ))
-    ) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-exits" }, results.length ? /* @__PURE__ */ R.createElement("p", { className: "roc-quiet roc-exits-copy" }, "Pick a card to use its record. Nothing is added until you say so.") : null, !noSources && !zero && !failed ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand") : null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.useStashForm }, "Use Stash's form")));
+    ) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-exits" }, results.length ? /* @__PURE__ */ R.createElement("p", { className: "roc-quiet roc-exits-copy" }, "Pick a card to use its record. Nothing is added until you say so.") : null, !noSources && !zero && !failed ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand") : null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.useStashForm }, p.typedName ? "Use Stash's form with this name" : "Use Stash's form")));
   };
   const Faces = ({ frames, chosen, choose, add, sourceName, broken, markBroken, narrow }) => {
     const [adding, setAdding] = useState(false);
@@ -1558,8 +1558,9 @@ var RefractCreate = function(exports) {
   const performerCreateHook = stashService().usePerformerCreate;
   const tagCreateHook = stashService().useTagCreate;
   const toastHook = pluginApi() && pluginApi().hooks && pluginApi().hooks.useToast;
-  const routerLib = pluginApi() && pluginApi().libraries && pluginApi().libraries.ReactRouterDOM;
-  const historyHook = routerLib && routerLib.useHistory;
+  const routerLib$1 = pluginApi() && pluginApi().libraries && pluginApi().libraries.ReactRouterDOM;
+  const historyHook$1 = routerLib$1 && routerLib$1.useHistory;
+  const PromptC = routerLib$1 && routerLib$1.Prompt;
   function rawMutate(doc) {
     return async ({ variables }) => {
       const c = apolloClient();
@@ -1582,8 +1583,8 @@ var RefractCreate = function(exports) {
     if (toastHook) return toastHook();
     return { success: () => void 0, error: () => void 0 };
   }
-  function useHistorySafe() {
-    if (historyHook) return historyHook();
+  function useHistorySafe$1() {
+    if (historyHook$1) return historyHook$1();
     return { push: (to) => window.location.href = to };
   }
   function messageOf(e) {
@@ -1614,11 +1615,15 @@ var RefractCreate = function(exports) {
     }, [value, ms]);
     return v;
   }
+  function leaveMessage(name, byHand) {
+    const who = name.trim() || "this performer";
+    return byHand ? "Leave without adding " + who + "? What you filled in here is not saved anywhere." : "Leave without adding " + who + "? Your changes to the record are not saved anywhere.";
+  }
   const CreatePage = ({ onUseStashForm }) => {
     const createPerformer = useCreateMutation();
     const createTagM = useTagMutation();
     const toast = useToastSafe();
-    const history = useHistorySafe();
+    const history = useHistorySafe$1();
     const narrow = useNarrow();
     const initialQ = useMemo(() => {
       try {
@@ -1763,6 +1768,8 @@ var RefractCreate = function(exports) {
     const [cardDupes, setCardDupes] = useState({ count: 0, list: [] });
     const [saving, setSaving] = useState({ status: "idle" });
     const top = useRef(null);
+    const baseline = useRef(null);
+    const leaving = useRef(false);
     const compose = useCallback((rec, src, index, name) => {
       if (rec) {
         const f = draftFromScraped(rec, src);
@@ -1772,6 +1779,7 @@ var RefractCreate = function(exports) {
         setFrames(imgs.map((s) => ({ src: s, origin: "record" })));
         setChosen(imgs.length ? 0 : -1);
         setDrawer(false);
+        baseline.current = { draft: JSON.stringify(f.draft), image: imgs.length ? imgs[0] : null, frames: imgs.length };
       } else {
         setDraft(emptyDraft(name || ""));
         setUnmatched([]);
@@ -1779,6 +1787,7 @@ var RefractCreate = function(exports) {
         setChosen(-1);
         setDrawer(true);
         setFocusField("name");
+        baseline.current = { draft: JSON.stringify(emptyDraft("")), image: null, frames: 0 };
       }
       setPicked(rec ? { rec, source: src, index } : null);
       setProblems({});
@@ -1908,6 +1917,36 @@ var RefractCreate = function(exports) {
       setChosen(n);
     }, []);
     const imageSrc = chosen >= 0 && frames[chosen] ? frames[chosen].src : null;
+    const draftJson = useMemo(() => JSON.stringify(draft), [draft]);
+    const byHandDraft = phase === "composed" && !picked;
+    const dirty = phase === "composed" && !!baseline.current && (draftJson !== baseline.current.draft || imageSrc !== baseline.current.image || frames.length !== baseline.current.frames);
+    const leaveText = leaveMessage(draft.name, byHandDraft);
+    useEffect(() => {
+      if (!dirty) return void 0;
+      const onBeforeUnload = (e) => {
+        if (leaving.current) return void 0;
+        e.preventDefault();
+        e.returnValue = leaveText;
+        return leaveText;
+      };
+      window.addEventListener("beforeunload", onBeforeUnload);
+      return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    }, [dirty, leaveText]);
+    const promptMessage = useCallback(
+      (loc) => {
+        if (leaving.current) return true;
+        if (/\/performers\/new\/?$/.test(loc.pathname || "")) return true;
+        return leaveText;
+      },
+      [leaveText]
+    );
+    const prompt = PromptC ? /* @__PURE__ */ R.createElement(PromptC, { when: dirty, message: promptMessage }) : null;
+    const useStashForm = useCallback(() => {
+      const typed = query.trim();
+      const name = phase === "composed" ? draft.name.trim() : looksLikeLink(typed) ? "" : typed;
+      leaving.current = true;
+      onUseStashForm(name);
+    }, [phase, draft.name, query, onUseStashForm]);
     const add = useCallback(
       async (andNew) => {
         const p = validate(draft);
@@ -1933,6 +1972,7 @@ var RefractCreate = function(exports) {
             return;
           }
           toast.success("Added " + draft.name.trim() + " to your library");
+          baseline.current = null;
           if (andNew) {
             setSaving({ status: "idle" });
             setDrawer(false);
@@ -1947,6 +1987,7 @@ var RefractCreate = function(exports) {
               if (el) el.focus();
             }, 0);
           } else {
+            leaving.current = true;
             history.push("/performers/" + made.id);
           }
         } catch (e) {
@@ -1958,7 +1999,7 @@ var RefractCreate = function(exports) {
     );
     const openPerformer = useCallback((id) => history.push("/performers/" + id), [history]);
     if (phase === "stage") {
-      return /* @__PURE__ */ R.createElement("div", { className: "roc-page" }, /* @__PURE__ */ R.createElement(
+      return /* @__PURE__ */ R.createElement("div", { className: "roc-page" }, prompt, /* @__PURE__ */ R.createElement(
         Stage,
         {
           query,
@@ -1979,13 +2020,14 @@ var RefractCreate = function(exports) {
           readError,
           lastPicked,
           byHand,
-          useStashForm: onUseStashForm,
+          useStashForm,
+          typedName: looksLikeLink(query.trim()) ? "" : query.trim(),
           openPerformer,
           narrow
         }
       ));
     }
-    return /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, prompt, /* @__PURE__ */ R.createElement(
       Composed,
       {
         draft,
@@ -2014,11 +2056,11 @@ var RefractCreate = function(exports) {
         saving,
         add,
         backToSearch,
-        useStashForm: onUseStashForm,
+        useStashForm,
         narrow,
         topRef: top
       }
-    );
+    ));
   };
   const Composed = (p) => {
     const settledDraft = useSettled(p.draft, 250);
@@ -2051,7 +2093,7 @@ var RefractCreate = function(exports) {
         markBroken: p.markBroken,
         narrow: p.narrow
       }
-    ), /* @__PURE__ */ R.createElement("p", { className: "roc-handback" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet", onClick: p.useStashForm }, "Use Stash's form instead"), /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, " (it starts empty; nothing here is carried over)"))), /* @__PURE__ */ R.createElement(
+    ), /* @__PURE__ */ R.createElement("p", { className: "roc-handback" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet", onClick: p.useStashForm }, p.draft.name.trim() ? "Use Stash's form with the name only" : "Use Stash's form instead"), /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, p.draft.name.trim() ? " (everything else here is left behind)" : " (it starts empty; nothing here is carried over)"))), /* @__PURE__ */ R.createElement(
       Drawer,
       {
         open: p.drawer,
@@ -2125,7 +2167,32 @@ var RefractCreate = function(exports) {
     });
     return owner === id.current;
   }
-  let handedBack = false;
+  const MARK = "refractStashForm";
+  const routerLib = pluginApi() && pluginApi().libraries && pluginApi().libraries.ReactRouterDOM;
+  const historyHook = routerLib && routerLib.useHistory;
+  function useHistorySafe() {
+    if (historyHook) return historyHook();
+    return null;
+  }
+  function entryMarked() {
+    try {
+      const st = window.history.state;
+      return !!(st && st.state && st.state[MARK]);
+    } catch {
+      return false;
+    }
+  }
+  function clearMark() {
+    try {
+      const st = window.history.state;
+      if (!st || !st.state || !st.state[MARK]) return;
+      const next = { ...st.state };
+      delete next[MARK];
+      window.history.replaceState({ ...st, state: Object.keys(next).length ? next : void 0 }, "");
+    } catch {
+    }
+  }
+  let handedBack = onCreateRoute() && entryMarked();
   const handSubs = /* @__PURE__ */ new Set();
   function setHandedBack(v) {
     handedBack = v;
@@ -2148,7 +2215,8 @@ var RefractCreate = function(exports) {
     if (!ev || typeof ev.addEventListener !== "function") return;
     try {
       ev.addEventListener("stash:location", () => {
-        if (!onCreateRoute() && handedBack) setHandedBack(false);
+        const want = onCreateRoute() && entryMarked();
+        if (want !== handedBack) setHandedBack(want);
       });
     } catch {
     }
@@ -2201,6 +2269,7 @@ var RefractCreate = function(exports) {
     const mine = useClaim();
     const container = usePortalContainer(mine);
     const [back, setBack] = useHandedBack();
+    const history = useHistorySafe();
     const [tripped, setTripped] = useState(false);
     const owned = mine && !!container && !back && !tripped;
     useBodyClass(OWNED_BODY_CLASS, owned);
@@ -2212,12 +2281,37 @@ var RefractCreate = function(exports) {
     if (!mine || !container || tripped) return null;
     if (back) {
       return D.createPortal(
-        /* @__PURE__ */ R.createElement("div", { className: "roc-return" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: () => setBack(false) }, "Use Refract's create page")),
+        /* @__PURE__ */ R.createElement("div", { className: "roc-return" }, /* @__PURE__ */ R.createElement(
+          "button",
+          {
+            type: "button",
+            className: "roc-link",
+            onClick: () => {
+              clearMark();
+              setBack(false);
+            }
+          },
+          "Use Refract's create page"
+        )),
         container
       );
     }
     return D.createPortal(
-      /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback: null, onTrip: () => setTripped(true) }, /* @__PURE__ */ R.createElement(CreatePage, { onUseStashForm: () => setBack(true) })),
+      /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback: null, onTrip: () => setTripped(true) }, /* @__PURE__ */ R.createElement(
+        CreatePage,
+        {
+          onUseStashForm: (name) => {
+            setBack(true);
+            if (history) {
+              history.replace({
+                pathname: history.location ? history.location.pathname : window.location.pathname,
+                search: name ? "?q=" + encodeURIComponent(name) : "",
+                state: { [MARK]: true }
+              });
+            }
+          }
+        }
+      )),
       container
     );
   };

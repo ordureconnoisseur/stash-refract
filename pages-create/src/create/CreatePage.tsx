@@ -53,6 +53,12 @@ const toastHook = (pluginApi() && pluginApi()!.hooks && pluginApi()!.hooks!.useT
     | undefined;
 const routerLib = pluginApi() && pluginApi()!.libraries && pluginApi()!.libraries!.ReactRouterDOM;
 const historyHook = routerLib && (routerLib.useHistory as (() => { push: (to: string) => void }) | undefined);
+/* react-router's Prompt, the same component Stash's own edit forms use for
+   their unsaved-changes question (PerformerEditPanel, `when={formik.dirty}`),
+   so a leave through Stash's router (a link, the navbar, Back) asks the same
+   way Stash asks: the router's own confirm, before the route changes. */
+type PromptProps = { when: boolean; message: string | ((location: { pathname: string }) => string | boolean) };
+const PromptC = routerLib && (routerLib.Prompt as React.ComponentType<PromptProps> | undefined);
 
 function rawMutate(doc: string): Mutate {
     return async ({ variables }) => {
@@ -121,7 +127,21 @@ interface Picked {
     index: number | null;
 }
 
-export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStashForm }) => {
+/* What the draft started as, to tell a changed draft from an untouched one. */
+interface Baseline {
+    draft: string;
+    image: string | null;
+    frames: number;
+}
+
+function leaveMessage(name: string, byHand: boolean): string {
+    const who = name.trim() || "this performer";
+    return byHand
+        ? "Leave without adding " + who + "? What you filled in here is not saved anywhere."
+        : "Leave without adding " + who + "? Your changes to the record are not saved anywhere.";
+}
+
+export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = ({ onUseStashForm }) => {
     const createPerformer = useCreateMutation();
     const createTagM = useTagMutation();
     const toast = useToastSafe();
@@ -291,6 +311,15 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
     const [cardDupes, setCardDupes] = useState<Dupes>({ count: 0, list: [] });
     const [saving, setSaving] = useState<{ status: "idle" | "saving" | "error"; error?: string }>({ status: "idle" });
     const top = useRef<HTMLDivElement>(null);
+    /* The unsaved-changes question compares against this. A picked record
+       starts from what was picked (its fields and its first picture); a
+       performer filled in by hand starts from nothing, so anything in it,
+       the name carried over from the search included, is the author's. */
+    const baseline = useRef<Baseline | null>(null);
+    /* Set just before a navigation this page makes on purpose (after a
+       confirmed add, or handing the page to Stash's form), so the question
+       is not asked about a leave the author has already chosen. */
+    const leaving = useRef(false);
 
     const compose = useCallback((rec: Scraped | null, src: Source | null, index: number | null, name?: string) => {
         if (rec) {
@@ -301,6 +330,7 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
             setFrames(imgs.map((s) => ({ src: s, origin: "record" as const })));
             setChosen(imgs.length ? 0 : -1);
             setDrawer(false);
+            baseline.current = { draft: JSON.stringify(f.draft), image: imgs.length ? imgs[0] : null, frames: imgs.length };
         } else {
             setDraft(emptyDraft(name || ""));
             setUnmatched([]);
@@ -308,6 +338,7 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
             setChosen(-1);
             setDrawer(true);
             setFocusField("name");
+            baseline.current = { draft: JSON.stringify(emptyDraft("")), image: null, frames: 0 };
         }
         setPicked(rec ? { rec, source: src, index } : null);
         setProblems({});
@@ -461,6 +492,53 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
 
     const imageSrc = chosen >= 0 && frames[chosen] ? frames[chosen].src : null;
 
+    /* ---------- unsaved changes ---------- */
+
+    const draftJson = useMemo(() => JSON.stringify(draft), [draft]);
+    const byHandDraft = phase === "composed" && !picked;
+    const dirty =
+        phase === "composed" &&
+        !!baseline.current &&
+        (draftJson !== baseline.current.draft || imageSrc !== baseline.current.image || frames.length !== baseline.current.frames);
+    const leaveText = leaveMessage(draft.name, byHandDraft);
+
+    /* A reload or a closed tab. The browser words this question itself;
+       returnValue is what makes it ask. */
+    useEffect(() => {
+        if (!dirty) return undefined;
+        const onBeforeUnload = (e: BeforeUnloadEvent) => {
+            if (leaving.current) return undefined;
+            e.preventDefault();
+            e.returnValue = leaveText;
+            return leaveText;
+        };
+        window.addEventListener("beforeunload", onBeforeUnload);
+        return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    }, [dirty, leaveText]);
+
+    const promptMessage = useCallback(
+        (loc: { pathname: string }) => {
+            if (leaving.current) return true;
+            /* The same page again (the navbar's New performer while here)
+               keeps this page mounted and the draft with it. */
+            if (/\/performers\/new\/?$/.test(loc.pathname || "")) return true;
+            return leaveText;
+        },
+        [leaveText]
+    );
+    const prompt = PromptC ? <PromptC when={dirty} message={promptMessage} /> : null;
+
+    /* "Use Stash's form": Stash's PerformerCreate reads a name from ?q=
+       (its own supported way in), and nothing else can be carried without
+       writing into its form from outside React. The link's own words say
+       so, which is why choosing it asks nothing more. */
+    const useStashForm = useCallback(() => {
+        const typed = query.trim();
+        const name = phase === "composed" ? draft.name.trim() : looksLikeLink(typed) ? "" : typed;
+        leaving.current = true;
+        onUseStashForm(name);
+    }, [phase, draft.name, query, onUseStashForm]);
+
     const add = useCallback(
         async (andNew: boolean) => {
             const p = validate(draft);
@@ -486,6 +564,7 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
                     return;
                 }
                 toast.success("Added " + draft.name.trim() + " to your library");
+                baseline.current = null;
                 if (andNew) {
                     setSaving({ status: "idle" });
                     setDrawer(false);
@@ -500,6 +579,7 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
                         if (el) el.focus();
                     }, 0);
                 } else {
+                    leaving.current = true;
                     history.push("/performers/" + made.id);
                 }
             } catch (e) {
@@ -517,6 +597,7 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
     if (phase === "stage") {
         return (
             <div className="roc-page">
+                {prompt}
                 <Stage
                     query={query}
                     setQuery={setQuery}
@@ -536,7 +617,8 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
                     readError={readError}
                     lastPicked={lastPicked}
                     byHand={byHand}
-                    useStashForm={onUseStashForm}
+                    useStashForm={useStashForm}
+                    typedName={looksLikeLink(query.trim()) ? "" : query.trim()}
                     openPerformer={openPerformer}
                     narrow={narrow}
                 />
@@ -545,7 +627,9 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
     }
 
     return (
-        <Composed
+        <>
+            {prompt}
+            <Composed
             draft={draft}
             picked={picked}
             frames={frames}
@@ -572,10 +656,11 @@ export const CreatePage: React.FC<{ onUseStashForm: () => void }> = ({ onUseStas
             saving={saving}
             add={add}
             backToSearch={backToSearch}
-            useStashForm={onUseStashForm}
+            useStashForm={useStashForm}
             narrow={narrow}
             topRef={top}
-        />
+            />
+        </>
     );
 };
 
@@ -694,9 +779,11 @@ const Composed: React.FC<{
 
                 <p className="roc-handback">
                     <button type="button" className="roc-link is-quiet" onClick={p.useStashForm}>
-                        Use Stash's form instead
+                        {p.draft.name.trim() ? "Use Stash's form with the name only" : "Use Stash's form instead"}
                     </button>
-                    <span className="roc-muted"> (it starts empty; nothing here is carried over)</span>
+                    <span className="roc-muted">
+                        {p.draft.name.trim() ? " (everything else here is left behind)" : " (it starts empty; nothing here is carried over)"}
+                    </span>
                 </p>
             </div>
 

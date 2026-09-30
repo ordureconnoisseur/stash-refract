@@ -40,6 +40,8 @@ export interface StageProps {
     lastPicked: number | null;
     byHand: () => void;
     useStashForm: () => void;
+    /* The name "Use Stash's form" carries (the typed text, unless it is a link). */
+    typedName: string;
     openPerformer: (id: string) => void;
     narrow: boolean;
 }
@@ -424,7 +426,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                     </button>
                 ) : null}
                 <button type="button" className="roc-link" onClick={p.useStashForm}>
-                    Use Stash's form
+                    {p.typedName ? "Use Stash's form with this name" : "Use Stash's form"}
                 </button>
             </div>
         </section>

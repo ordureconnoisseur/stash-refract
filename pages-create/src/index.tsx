@@ -99,9 +99,56 @@ function useClaim(): boolean {
     return owner === id.current;
 }
 
-/* ---------- hand-back to Stash's own form ---------- */
+/* ---------- hand-back to Stash's own form ----------
 
-let handedBack = false;
+   "Use Stash's form" replaces the current history entry with
+   `/performers/new?q=<name>` (Stash's PerformerCreate reads the name from
+   `q`, its own supported way in) and marks that entry in its history state.
+   The owned page reads `?q=` too (it searches on arrival), so the query
+   alone cannot say whose page this visit is: the MARK does. While the
+   current entry carries it the host draws only the way back, so the hand-back
+   holds for that visit, through a reload and through Back and Forward onto
+   it. A new visit to the route (a link, the navbar's New performer) is a new
+   entry without the mark, and the owned page takes it as before. "Use
+   Refract's create page" clears the mark in place, without a navigation. */
+
+const MARK = "refractStashForm";
+
+interface RouterHistory {
+    replace: (to: { pathname: string; search?: string; state?: unknown }) => void;
+    location?: { pathname: string };
+}
+const routerLib = pluginApi() && pluginApi()!.libraries && pluginApi()!.libraries!.ReactRouterDOM;
+const historyHook = routerLib && (routerLib.useHistory as (() => RouterHistory) | undefined);
+
+function useHistorySafe(): RouterHistory | null {
+    if (historyHook) return historyHook();
+    return null;
+}
+
+/* react-router (history v4) keeps an entry's state at `history.state.state`. */
+function entryMarked(): boolean {
+    try {
+        const st = window.history.state as { state?: Record<string, unknown> } | null;
+        return !!(st && st.state && st.state[MARK]);
+    } catch {
+        return false;
+    }
+}
+
+function clearMark(): void {
+    try {
+        const st = window.history.state as { state?: Record<string, unknown> } | null;
+        if (!st || !st.state || !st.state[MARK]) return;
+        const next = { ...st.state };
+        delete next[MARK];
+        window.history.replaceState({ ...st, state: Object.keys(next).length ? next : undefined }, "");
+    } catch {
+        /* ignore */
+    }
+}
+
+let handedBack = onCreateRoute() && entryMarked();
 const handSubs = new Set<() => void>();
 
 function setHandedBack(v: boolean): void {
@@ -121,15 +168,17 @@ function useHandedBack(): [boolean, (v: boolean) => void] {
     return [v, setHandedBack];
 }
 
-/* Leaving the create route forgets a hand-back, so the next visit opens on
-   the owned page again. */
+/* Every route change re-reads the mark: leaving the create route forgets a
+   hand-back, a new visit opens on the owned page, and Back or Forward onto a
+   marked entry opens on Stash's form again. */
 function watchRoute(): void {
     const api = pluginApi();
     const ev = api && api.Event;
     if (!ev || typeof ev.addEventListener !== "function") return;
     try {
         ev.addEventListener("stash:location", () => {
-            if (!onCreateRoute() && handedBack) setHandedBack(false);
+            const want = onCreateRoute() && entryMarked();
+            if (want !== handedBack) setHandedBack(want);
         });
     } catch {
         /* ignore */
@@ -195,6 +244,7 @@ const CreateHost: React.FC = () => {
     const mine = useClaim();
     const container = usePortalContainer(mine);
     const [back, setBack] = useHandedBack();
+    const history = useHistorySafe();
     const [tripped, setTripped] = useState(false);
     const owned = mine && !!container && !back && !tripped;
     useBodyClass(OWNED_BODY_CLASS, owned);
@@ -211,7 +261,14 @@ const CreateHost: React.FC = () => {
     if (back) {
         return ReactDOM.createPortal(
             <div className="roc-return">
-                <button type="button" className="roc-link" onClick={() => setBack(false)}>
+                <button
+                    type="button"
+                    className="roc-link"
+                    onClick={() => {
+                        clearMark();
+                        setBack(false);
+                    }}
+                >
                     Use Refract's create page
                 </button>
             </div>,
@@ -221,7 +278,20 @@ const CreateHost: React.FC = () => {
 
     return ReactDOM.createPortal(
         <RefractErrorBoundary fallback={null} onTrip={() => setTripped(true)}>
-            <CreatePage onUseStashForm={() => setBack(true)} />
+            <CreatePage
+                onUseStashForm={(name) => {
+                    setBack(true);
+                    if (history) {
+                        /* A replace, not a push: this is a change of view,
+                           and Back should leave the route as it did before. */
+                        history.replace({
+                            pathname: history.location ? history.location.pathname : window.location.pathname,
+                            search: name ? "?q=" + encodeURIComponent(name) : "",
+                            state: { [MARK]: true },
+                        });
+                    }
+                }}
+            />
         </RefractErrorBoundary>,
         container
     );
