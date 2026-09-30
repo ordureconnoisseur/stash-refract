@@ -1,6 +1,7 @@
 import React from "react";
 import { CIRCUMCISED, GENDERS, countryName, enumLabel } from "./model";
 import type { Draft, FieldKey, Source } from "./model";
+import { fuzzyDate, useStashLocale } from "./format";
 
 /*
    The back of the card: the record as words, beside the card it will
@@ -50,11 +51,16 @@ function breasts(v: string): string {
     return v.trim().toLowerCase();
 }
 
-export function readoutLines(d: Draft, boxName: (endpoint: string) => string, unmatched: string[]): Line[] {
+export function readoutLines(d: Draft, boxName: (endpoint: string) => string, unmatched: string[], locale?: string): Line[] {
     const lines: Line[] = [];
     const height = d.height_cm ? d.height_cm + " cm" : "";
     const weight = d.weight ? d.weight + " kg" : "";
-    const career = d.career_start || d.career_end ? (d.career_start || "Unknown") + " to " + (d.career_end || "present") : "";
+    /* Dates read as words in Stash's own rules (format.ts); the drawer keeps ISO. */
+    const date = (v: string) => fuzzyDate(v, locale);
+    const career =
+        d.career_start || d.career_end
+            ? (d.career_start ? date(d.career_start) : "Unknown") + " to " + (d.career_end ? date(d.career_end) : "present")
+            : "";
 
     if (d.alias_list.length) {
         lines.push({ key: "aliases", label: "Also known as", value: d.alias_list.join(", "), field: "alias_list", wide: true });
@@ -62,8 +68,8 @@ export function readoutLines(d: Draft, boxName: (endpoint: string) => string, un
     if (d.disambiguation) {
         lines.push({ key: "dis", label: "Disambiguation", value: d.disambiguation, field: "disambiguation" });
     }
-    if (d.birthdate) lines.push({ key: "born", label: "Born", value: d.birthdate, field: "birthdate" });
-    if (d.death_date) lines.push({ key: "died", label: "Died", value: d.death_date, field: "death_date" });
+    if (d.birthdate) lines.push({ key: "born", label: "Born", value: date(d.birthdate), field: "birthdate" });
+    if (d.death_date) lines.push({ key: "died", label: "Died", value: date(d.death_date), field: "death_date" });
     if (d.gender || d.country) {
         lines.push({
             key: "gc",
@@ -200,7 +206,8 @@ export const Readouts: React.FC<{
         const b = boxes.find((x) => x.kind === "box" && x.endpoint === ep);
         return b ? b.name : ep.replace(/^https?:\/\//, "").replace(/\/graphql$/, "");
     };
-    const lines = readoutLines(draft, boxName, unmatched);
+    const locale = useStashLocale();
+    const lines = readoutLines(draft, boxName, unmatched, locale);
     if (!lines.length) {
         return (
             <p className="roc-back-empty">

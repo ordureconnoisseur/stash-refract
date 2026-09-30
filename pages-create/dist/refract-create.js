@@ -1311,6 +1311,62 @@ var RefractCreate = function(exports) {
       }
     )) : /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, "Stash's custom field editor is not available here; add them on the performer's page after adding."))));
   };
+  const intlLib = pluginApi() && pluginApi().libraries && pluginApi().libraries.Intl;
+  const useIntlHook = intlLib && intlLib.useIntl;
+  function useStashLocale() {
+    if (typeof useIntlHook === "function") {
+      const intl = useIntlHook();
+      if (intl && intl.locale) return intl.locale;
+    }
+    try {
+      return navigator.language || void 0;
+    } catch {
+      return void 0;
+    }
+  }
+  const cache = {};
+  function formatter(locale, opts, key) {
+    const k = (locale || "") + "|" + key;
+    if (k in cache) return cache[k];
+    try {
+      cache[k] = new Intl.DateTimeFormat(locale, { ...opts, timeZone: "UTC" });
+    } catch {
+      try {
+        cache[k] = new Intl.DateTimeFormat(void 0, { ...opts, timeZone: "UTC" });
+      } catch {
+        cache[k] = null;
+      }
+    }
+    return cache[k];
+  }
+  function fuzzyDate(value, locale) {
+    const v = (value || "").trim();
+    if (!v) return "";
+    let m = /^(\d{4})$/.exec(v);
+    if (m) {
+      const f = formatter(locale, { year: "numeric" }, "y");
+      return f ? f.format(Date.UTC(Number(m[1]), 0)) : v;
+    }
+    m = /^(\d{4})-(\d{2})$/.exec(v);
+    if (m) {
+      const mo = Number(m[2]);
+      if (mo < 1 || mo > 12) return v;
+      const f = formatter(locale, { year: "numeric", month: "long" }, "ym");
+      return f ? f.format(Date.UTC(Number(m[1]), mo - 1)) : v;
+    }
+    m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (m) {
+      const y = Number(m[1]);
+      const mo = Number(m[2]);
+      const d = Number(m[3]);
+      const t = Date.UTC(y, mo - 1, d);
+      const back = new Date(t);
+      if (back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return v;
+      const f = formatter(locale, { year: "numeric", month: "long", day: "numeric" }, "ymd");
+      return f ? f.format(t) : v;
+    }
+    return v;
+  }
   function join(parts, sep = ", ") {
     return parts.filter(Boolean).join(sep);
   }
@@ -1322,19 +1378,20 @@ var RefractCreate = function(exports) {
   function breasts(v) {
     return v.trim().toLowerCase();
   }
-  function readoutLines(d, boxName, unmatched) {
+  function readoutLines(d, boxName, unmatched, locale) {
     const lines = [];
     const height = d.height_cm ? d.height_cm + " cm" : "";
     const weight = d.weight ? d.weight + " kg" : "";
-    const career = d.career_start || d.career_end ? (d.career_start || "Unknown") + " to " + (d.career_end || "present") : "";
+    const date = (v) => fuzzyDate(v, locale);
+    const career = d.career_start || d.career_end ? (d.career_start ? date(d.career_start) : "Unknown") + " to " + (d.career_end ? date(d.career_end) : "present") : "";
     if (d.alias_list.length) {
       lines.push({ key: "aliases", label: "Also known as", value: d.alias_list.join(", "), field: "alias_list", wide: true });
     }
     if (d.disambiguation) {
       lines.push({ key: "dis", label: "Disambiguation", value: d.disambiguation, field: "disambiguation" });
     }
-    if (d.birthdate) lines.push({ key: "born", label: "Born", value: d.birthdate, field: "birthdate" });
-    if (d.death_date) lines.push({ key: "died", label: "Died", value: d.death_date, field: "death_date" });
+    if (d.birthdate) lines.push({ key: "born", label: "Born", value: date(d.birthdate), field: "birthdate" });
+    if (d.death_date) lines.push({ key: "died", label: "Died", value: date(d.death_date), field: "death_date" });
     if (d.gender || d.country) {
       lines.push({
         key: "gc",
@@ -1429,7 +1486,8 @@ var RefractCreate = function(exports) {
       const b = boxes.find((x) => x.kind === "box" && x.endpoint === ep);
       return b ? b.name : ep.replace(/^https?:\/\//, "").replace(/\/graphql$/, "");
     };
-    const lines = readoutLines(draft, boxName, unmatched);
+    const locale = useStashLocale();
+    const lines = readoutLines(draft, boxName, unmatched, locale);
     if (!lines.length) {
       return /* @__PURE__ */ R.createElement("p", { className: "roc-back-empty" }, "Nothing but a name yet. Correct something to add the rest; the card follows as you type.");
     }
