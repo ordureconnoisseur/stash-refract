@@ -334,11 +334,11 @@ Shots: `inert-perf-with.jpg`, `inert-scene-with.jpg`, `inert-studio-with.jpg`,
   with the cover chosen among the source screenshot and the scraped images the way
   this page chooses a face. The Mint's phase 0 phone fix for `/scenes/new`
   (`12_mobile.css`, branch `create-pages`) is independent and still unmerged.
-- **No unsaved-changes prompt.** Stash's form prompts when dirty; this page does
+- CLOSED by create-fix (`docs/briefs/create-fix/BUILD_LOG.md` 3). **No unsaved-changes prompt.** Stash's form prompts when dirty; this page does
   not, so leaving with an edited draft loses it silently. Candidate: react-router's
   `Prompt` from `PluginApi.libraries.ReactRouterDOM` while the draft differs from
   the picked record.
-- **"Use Stash's form" does not carry the draft.** Carrying it means writing into
+- CLOSED by create-fix (4: the name travels as `?q=`). **"Use Stash's form" does not carry the draft.** Carrying it means writing into
   Stash's formik from outside React, the DOM-patching this page exists to avoid;
   the link says so.
 - **"Add and start another" and tag creation were not run end to end.** Under the

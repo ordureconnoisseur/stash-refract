@@ -469,6 +469,7 @@ found and fixed, the rest checked against the canvas and left as built.
 - **Look-then-take**: kept merged (section 6). If the author wants the
   Mint's expanded look back, it is a panel in `Stage.tsx`; nothing else
   depends on the split.
+- Real create on a throwaway: CLOSED by create-fix (its build log, 5). Pills (item 6): reversed by create-fix 1 to the theme's strip rule.
 - Not re-run this lane: the real create on a throwaway instance (owned-create
   proved stored bytes = chosen frame on `d4ecee1`; this lane's payload is the
   same `toCreateInput` with the same image field, captured above), "Add and
