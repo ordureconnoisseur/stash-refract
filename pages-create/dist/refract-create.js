@@ -1617,7 +1617,7 @@ var RefractCreate = function(exports) {
   }
   function leaveMessage(name, byHand) {
     const who = name.trim() || "this performer";
-    return byHand ? "Leave without adding " + who + "? What you filled in here is not saved anywhere." : "Leave without adding " + who + "? Your changes to the record are not saved anywhere.";
+    return byHand ? "Leave without adding " + who + "? What you filled in on this page is not saved anywhere." : "Leave without adding " + who + "? Your changes on this page are not saved anywhere.";
   }
   const CreatePage = ({ onUseStashForm }) => {
     const createPerformer = useCreateMutation();

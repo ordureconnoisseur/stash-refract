@@ -137,8 +137,8 @@ interface Baseline {
 function leaveMessage(name: string, byHand: boolean): string {
     const who = name.trim() || "this performer";
     return byHand
-        ? "Leave without adding " + who + "? What you filled in here is not saved anywhere."
-        : "Leave without adding " + who + "? Your changes to the record are not saved anywhere.";
+        ? "Leave without adding " + who + "? What you filled in on this page is not saved anywhere."
+        : "Leave without adding " + who + "? Your changes on this page are not saved anywhere.";
 }
 
 export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = ({ onUseStashForm }) => {
