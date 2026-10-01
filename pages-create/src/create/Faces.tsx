@@ -95,6 +95,9 @@ export const Faces: React.FC<{
         r.querySelectorAll(".roc-face[data-face]").forEach((el) => io.observe(el));
         return () => io.disconnect();
     }, [frames]);
+    /* A frame in (or near) view loads now: Chrome's own lazy margin inside a
+       sideways scroller left the frame at the faded edge unstarted, sweeping
+       for good. Frames further out stay lazy. */
     const visible = (src: string) => inView === null || !!inView[src];
 
     /* A load event is not always seen (a picture already in the memory
@@ -343,7 +346,7 @@ export const Faces: React.FC<{
                             <img
                                 src={f.src}
                                 alt=""
-                                loading="lazy"
+                                loading={visible(f.src) ? "eager" : "lazy"}
                                 onLoad={() => setLoaded((l) => (l[f.src] ? l : { ...l, [f.src]: true }))}
                                 onError={() => markBroken(f.src)}
                             />

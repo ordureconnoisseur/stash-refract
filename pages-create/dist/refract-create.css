@@ -1553,6 +1553,23 @@ body.refract-light .refract-oc-host select.roc-select {
     background: var(--fill-4);
     color: var(--roc-ink);
 }
+/* The theme paints every input-group button with the glass surface, with
+   !important (08_misc_mid: `.input-group .btn`, and the date group's own
+   rim on the left). On dark ground that reads as a fill; in light it is a
+   white box with a rim beside fields filled --fill-2 (review2-create N11).
+   On this page the calendar button takes the field's own fill and rim and
+   no seam rim of its own, so field and button read as one pill in both
+   modes. */
+body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > .input-group-append .btn {
+    background: var(--fill-2) !important;
+    border-color: var(--glass-border) !important;
+    border-left: 0 !important;
+    color: var(--roc-muted) !important;
+}
+body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > .input-group-append .btn:hover {
+    background: var(--fill-4) !important;
+    color: var(--roc-ink) !important;
+}
 
 /* The way back from Stash's own form, in that form's own column (Stash's
    create page is a col-md-4 image column and a col-md-8 form column), so it

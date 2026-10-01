@@ -1268,7 +1268,7 @@ var RefractCreate = function(exports) {
           {
             src: f.src,
             alt: "",
-            loading: "lazy",
+            loading: visible(f.src) ? "eager" : "lazy",
             onLoad: () => setLoaded((l) => l[f.src] ? l : { ...l, [f.src]: true }),
             onError: () => markBroken(f.src)
           }
