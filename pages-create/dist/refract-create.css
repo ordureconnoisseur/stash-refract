@@ -766,18 +766,80 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     white-space: nowrap;
 }
 
-/* The stat strip is the theme's, untouched. The preview is the card the
-   list will draw, and the list draws a performer's front strip by the
-   theme's strip rule (refract.js `buildPerformerStats`, `anyStat`; the
-   WebGL grid's `plate.ts` follows it): every slot the author chose, in the
-   author's order, spread edge to edge, an empty slot as a dash at full
-   strength, and no strip at all when no slot has a value. Measured on
-   /performers, performer 455 (a birthdate and nothing else): Rating -,
-   Age 36, O count -, Scenes - across the card, DOM and WebGL alike. This
-   page used to hide the dashes, which left a lone Age pill hard left: a
-   card the list never draws. Centred and gapped pills with the empties
-   left out is the card BACK's rule (`16_playing_card.css`,
-   `.refract-mb-stats`), a chosen selection; the front is a fixed row. */
+/* The stat strip on this card is NOT the list's (the author's ruling,
+   create-strip, overruling the earlier "the list's exact strip" rule this
+   comment used to state). A performer being created has no scenes, no O
+   count and no rating (the form has no rating field), and no images,
+   galleries or groups, so those slots could only ever be dashes: the
+   default list strip (Rating, Age, O count, Scenes) drew three dashes
+   beside an age, on every new performer, for good.
+
+   So the preview carries the pills the form can fill and that have a value
+   now: Age (Birthdate), Height, Career (the career dates, as Stash derives
+   career_length from them), Stats (Measurements), Weight, and Tags only
+   when the author's slots carry Tags (it is a count of labels, like the
+   other counts, not a fact about the performer, so it does not join
+   uninvited). Order: the author's slot order for any of these it holds,
+   then the rest in the theme's catalogue order; at most the strip's six;
+   no strip at all while none has a value. The pills fill as the form
+   changes (the page draws a fresh card when a value changes).
+
+   The page hands the values over on its own wrapper
+   (`data-refract-draft-stats`, parts.tsx LiveCard) and refract.js
+   (`initPerformerCards`) builds the strip from them for a card inside that
+   wrapper only; the search results and every list and performer page keep
+   the list's strip. Same pill component, icons and type as the list's.
+
+   Layout is the card BACK's rule (`16_playing_card.css`,
+   `.refract-mb-stats`), because this is a chosen selection, not a fixed
+   row: centred, a fixed gap, empties left out, the back's size steps (1,
+   0.85, 0.7). One departure: where the values still do not fit at 0.7
+   the back drops its trailing pills, which here would hide what the
+   author just typed (all five on the phone's 250px card kept three,
+   measured), so the strip wraps to two centred rows instead, at the
+   largest of the same steps that holds them (refract.js
+   `refractFitDraftStrip`). Classic (no playing card) keeps
+   its own quiet chin pills, centred, wrapping the same way. */
+body.stash-liquid-glass.refract-perf-layout-card .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen {
+    justify-content: center !important;
+    /* The back's 2.6cqw of the card, as a share of the strip. */
+    gap: 2.6% !important;
+}
+/* Nothing in a pill wraps (the back's rule and its reason): a wrapped
+   "168 cm" makes a two-line pill, and a pill that wraps never overflows,
+   so the fit pass would never step down or wrap. Measured before this:
+   five pills at 1440 stood 36 to 62px tall, "34C-24-35" on three lines. */
+body.stash-liquid-glass .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen > *,
+body.stash-liquid-glass .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen > * > span {
+    white-space: nowrap !important;
+}
+body.stash-liquid-glass.refract-perf-layout-card .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen.refract-pc-stats-wrap {
+    flex-wrap: wrap !important;
+    row-gap: calc(0.4rem * var(--pc-badge-scale, 1)) !important;
+}
+body.stash-liquid-glass:not(.refract-perf-layout-card) .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--gap-2xs) var(--gap-lg);
+}
+body.stash-liquid-glass:not(.refract-perf-layout-card) .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen > * {
+    margin: 0;
+    white-space: nowrap;
+}
+/* The four record pills and Tags have no Classic style of their own (the
+   list's Classic strip never carries them); they take the Scenes pill's. */
+body.stash-liquid-glass:not(.refract-perf-layout-card) .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen > :is(.stash-perf-height, .stash-perf-career, .stash-perf-measure, .stash-perf-weight, .stash-perf-tags) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap-2xs);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--text-muted);
+    line-height: 1;
+}
+body.stash-liquid-glass:not(.refract-perf-layout-card) .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen svg {
+    flex-shrink: 0;
+}
 
 /* ---------- the back ---------- */
 

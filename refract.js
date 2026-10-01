@@ -14266,6 +14266,91 @@
        request per tick serves them all, instead of forty single fetches. */
     var refractFrontFillQueue = [];
     var refractFrontFillTimer = null;
+    /* A query-sourced pill's read-out from a performer record (the batch's
+       answer, or the create page's draft), or null when it has none. */
+    function refractFrontRecordValue(k, pf) {
+        if (k === "height") { return pf.height_cm ? (pf.height_cm + " cm") : null; }
+        if (k === "career") { return refractCareerLabel(pf.career_length); }
+        if (k === "measure") { return pf.measurements || null; }
+        if (k === "weight") { return pf.weight ? (pf.weight + " kg") : null; }
+        return null;
+    }
+
+    /* The create page's preview (pages-create, parts.tsx LiveCard): a
+       performer not yet in the library, whose card is Stash's own
+       PerformerCard drawn from the draft. Its wrapper carries the draft's
+       record values in `data-refract-draft-stats`, and that attribute is
+       the gate: no list, performer page or search result card has it.
+
+       A new performer has no scenes, no O count and no rating (the form
+       has no rating field), nor images, galleries or groups, so the list's
+       slots would print those as dashes on every new card, for good. This
+       strip carries instead the pills the form can fill AND that have a
+       value: Age, Height, Career, Stats and Weight, plus Tags only when the
+       author's slots carry Tags (a count of labels, like the other counts,
+       so it does not join uninvited). The author's slot order first for any
+       of these, then the catalogue's; at most FRONT_PILLS_MAX. Laid out by
+       the back's rule (pages-create create.css): a chosen selection,
+       centred, empties left out. Returns whether any pill was drawn; the
+       caller draws no strip when none was. */
+    var DRAFT_STATS = ["age", "height", "career", "measure", "weight"];
+    function refractBuildDraftStrip(row, raw, slots, dom) {
+        var rec = {};
+        try { rec = raw ? (JSON.parse(raw) || {}) : {}; } catch (e) { rec = {}; }
+        var fillable = DRAFT_STATS.slice();
+        if (slots.indexOf("tags") !== -1) { fillable.push("tags"); }
+        var order = [];
+        slots.concat(FRONT_STATS.map(function (d) { return d.key; })).forEach(function (k) {
+            if (fillable.indexOf(k) !== -1 && order.indexOf(k) === -1) { order.push(k); }
+        });
+        while (row.firstChild) { row.removeChild(row.firstChild); }
+        row.classList.add("refract-pc-stats-chosen");
+        var n = 0;
+        order.forEach(function (k) {
+            if (n >= FRONT_PILLS_MAX) { return; }
+            var v = k === "age" ? dom.age : k === "tags" ? dom.tags : refractFrontRecordValue(k, rec);
+            if (v == null || v === "") { return; }
+            var d = frontStatDef(k);
+            var el = document.createElement("span");
+            el.className = frontPillClass(k);
+            el.innerHTML = frontStatIcon(d.icon) +
+                '<span class="stash-perf-label">' + escapeHtml(d.label) + "</span>" +
+                "<span>" + escapeHtml(String(v)) + "</span>";
+            el.style.order = String(n);
+            row.appendChild(el);
+            n += 1;
+        });
+        return n > 0;
+    }
+    /* The back's size steps (1, 0.85, 0.7) on one row. Where the draft's
+       values still do not fit at the smallest, the back would drop the
+       trailing pills; here that would hide what the author just typed
+       (all five on a 250px phone card kept three, measured), so the strip
+       wraps instead, into centred rows at the largest of the same steps
+       that holds them in two rows (all five: 1 on the 340px desktop card,
+       0.85 on the phone's 250px), so no value is lost and the pills are
+       not shrunk to fit a row they no longer have to share. */
+    function refractFitDraftStrip(row) {
+        row.classList.remove("refract-pc-stats-wrap");
+        row.style.setProperty("--pc-badge-scale", 1);
+        var avail = row.clientWidth;
+        if (!(avail > 0)) { return; }
+        var STEPS = [1, 0.85, 0.7];
+        for (var i = 0; i < STEPS.length; i++) {
+            row.style.setProperty("--pc-badge-scale", STEPS[i]);
+            if (row.scrollWidth <= avail + 1) { return; }
+        }
+        row.classList.add("refract-pc-stats-wrap");
+        for (var j = 0; j < STEPS.length; j++) {
+            row.style.setProperty("--pc-badge-scale", STEPS[j]);
+            var tops = [];
+            for (var c = 0; c < row.children.length; c++) {
+                var t = row.children[c].offsetTop;
+                if (tops.indexOf(t) === -1) { tops.push(t); }
+            }
+            if (tops.length <= 2) { return; }
+        }
+    }
     function refractQueueFrontFill(card, row, pid, keys, hadDomValue) {
         refractFrontFillQueue.push({ card: card, row: row, pid: pid, keys: keys, had: hadDomValue });
         if (refractFrontFillTimer) { return; }
@@ -14291,13 +14376,7 @@
                 b.keys.forEach(function (k) {
                     var el = b.row.querySelector('[data-refract-stat="' + k + '"]');
                     if (!el) { return; }
-                    var v = null;
-                    if (pf) {
-                        if (k === "height") { v = pf.height_cm ? (pf.height_cm + " cm") : null; }
-                        else if (k === "career") { v = refractCareerLabel(pf.career_length); }
-                        else if (k === "measure") { v = pf.measurements || null; }
-                        else if (k === "weight") { v = pf.weight ? (pf.weight + " kg") : null; }
-                    }
+                    var v = pf ? refractFrontRecordValue(k, pf) : null;
                     var valSpan = el.querySelector("span:not(.stash-perf-label)");
                     if (v != null) {
                         el.classList.remove("stash-perf-empty");
@@ -14615,6 +14694,19 @@
                     el.style.order = String(i);
                 });
             }
+            /* A performer being created (refractBuildDraftStrip says why):
+               its strip is built from the draft's values instead of the
+               slot list and the query, which has no id to ask about. */
+            var draftHost = card.closest(".refract-oc-host [data-refract-draft-stats]");
+            if (draftHost) {
+                var tagSrc = popovers ? popovers.querySelector(".tag-count span") : null;
+                var tagTxt = tagSrc ? (tagSrc.textContent || "").trim() : "";
+                anyStat = refractBuildDraftStrip(row, draftHost.getAttribute("data-refract-draft-stats"), frontSlots, {
+                    age: ageValue,
+                    tags: (tagTxt && tagTxt !== "0") ? tagTxt : null
+                });
+                wantsQuery = [];
+            }
             /* The strip is shown if any pill has a value, or if a query pill
                may still get one; the batch fill removes it again if not. */
             if (anyStat || wantsQuery.length) {
@@ -14666,13 +14758,19 @@
                        slack at one position. 16_playing_card.css now resets
                        those margins, so a step's surplus distributes evenly
                        and the ladder is usable again. */
-                    row.style.setProperty("--pc-badge-scale", 1);
-                    var pcAvail = row.clientWidth;
-                    if (pcAvail > 0 && row.scrollWidth > pcAvail + 1) {
-                        var PC_STEPS = [1, 0.85, 0.7, 0.55, 0.45];
-                        for (var pi = 0; pi < PC_STEPS.length; pi++) {
-                            row.style.setProperty("--pc-badge-scale", PC_STEPS[pi]);
-                            if (row.scrollWidth <= pcAvail + 1) { break; }
+                    /* The create preview's chosen strip has its own fit
+                       (refractFitDraftStrip). */
+                    if (row.classList.contains("refract-pc-stats-chosen")) {
+                        refractFitDraftStrip(row);
+                    } else {
+                        row.style.setProperty("--pc-badge-scale", 1);
+                        var pcAvail = row.clientWidth;
+                        if (pcAvail > 0 && row.scrollWidth > pcAvail + 1) {
+                            var PC_STEPS = [1, 0.85, 0.7, 0.55, 0.45];
+                            for (var pi = 0; pi < PC_STEPS.length; pi++) {
+                                row.style.setProperty("--pc-badge-scale", PC_STEPS[pi]);
+                                if (row.scrollWidth <= pcAvail + 1) { break; }
+                            }
                         }
                     }
                     /* Name banner - Concert One is moderately wide;
