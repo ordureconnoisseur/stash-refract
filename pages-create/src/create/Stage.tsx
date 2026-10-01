@@ -12,6 +12,15 @@ import { Chevron, LibraryPlate, LiveCard } from "./parts";
    it to a spinner (6.22: resolving holds the slot). Nothing here commits:
    picking a card composes it, and "Back to search" from the composed stage
    comes straight back to the same answer with the same card ringed.
+
+   An answer that carries no pictures at all (a site scraper's name search:
+   Freeones, Pornhub and their kind answer with names and links) is drawn as
+   the Mint's name chips under the field, not as cards: ten blank cards are
+   the repeated placeholder 6.22 rule 1 forbids, and the name and what tells
+   two of them apart are all the answer has.
+
+   Escape on a stage with nothing to pick does what "Fill in by hand" does
+   (the Mint, board A), and never leaves the page.
 */
 
 export type SearchState =
@@ -39,6 +48,11 @@ export interface StageProps {
     readError: string | null;
     lastPicked: number | null;
     byHand: () => void;
+    /* The library plate's "This is a different X": by hand, at Disambiguation. */
+    differentPerson: () => void;
+    /* A changed draft "Back to search" kept, and the way back to it. */
+    kept: { name: string; byHand: boolean } | null;
+    resumeKept: () => void;
     useStashForm: () => void;
     /* The name "Use Stash's form" carries (the typed text, unless it is a link). */
     typedName: string;
@@ -154,7 +168,15 @@ const SourceMenu: React.FC<{
                         </button>
                     ))}
                     {items.length ? <div className="roc-menu-rule" role="separator" /> : null}
-                    <button type="button" role="menuitem" className="roc-menu-item is-quiet" onClick={reload} disabled={reloading}>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        className="roc-menu-item is-quiet"
+                        onClick={() => {
+                            if (!reloading) reload();
+                        }}
+                        aria-disabled={reloading}
+                    >
                         {reloading ? "Reloading scrapers" : "Reload scrapers"}
                     </button>
                 </div>
@@ -205,7 +227,7 @@ const Candidate: React.FC<{
                 <LiveCard performer={cardPerformer(draft, img, "new-" + index)} width={width} cardKey={(img || "") + index} />
                 <button
                     type="button"
-                    className="roc-cand-hit"
+                    className="roc-cand-hit roc-pick"
                     tabIndex={tabbable ? 0 : -1}
                     data-index={index}
                     aria-label={"Use " + label}
@@ -220,6 +242,47 @@ const Candidate: React.FC<{
                 {facts ? <span>{facts}</span> : null}
                 <span className="roc-quiet">{counts}</span>
             </div>
+        </li>
+    );
+};
+
+/* One result of a name-only answer: the Mint's name chip. The name, then
+   whatever the scraper sent that tells two of the same name apart. */
+const NameChip: React.FC<{
+    rec: Scraped;
+    source: Source | null;
+    index: number;
+    ringed: boolean;
+    reading: boolean;
+    tabbable: boolean;
+    pick: (i: number) => void;
+    onKey: (e: React.KeyboardEvent, i: number) => void;
+}> = ({ rec, source, index, ringed, reading, tabbable, pick, onKey }) => {
+    const year = birthYear(rec.birthdate);
+    const country = countryName(rec.country);
+    const facts = [rec.disambiguation || "", year ? "b. " + year : "", country].filter(Boolean).join(", ");
+    const label = (rec.name || "Unnamed") + (facts ? ", " + facts : "");
+    return (
+        <li className="roc-namechip-li">
+            <button
+                type="button"
+                className={"roc-namechip roc-pick" + (ringed ? " is-ringed" : "") + (reading ? " is-reading" : "")}
+                tabIndex={tabbable ? 0 : -1}
+                data-index={index}
+                aria-label={"Use " + label}
+                aria-busy={reading}
+                onClick={() => {
+                    if (!reading) pick(index);
+                }}
+                onKeyDown={(e) => onKey(e, index)}
+            >
+                <span className="roc-namechip-name">{rec.name || "Unnamed"}</span>
+                {reading ? (
+                    <span className="roc-namechip-facts">Reading {source ? source.name : ""}</span>
+                ) : facts ? (
+                    <span className="roc-namechip-facts">{facts}</span>
+                ) : null}
+            </button>
         </li>
     );
 };
@@ -241,7 +304,8 @@ export const Stage: React.FC<StageProps> = (p) => {
     const loading = p.search.status === "loading";
     const zero = p.search.status === "done" && !results.length && !!p.query.trim();
     const failed = p.search.status === "error";
-    const fan = !p.narrow && results.length > 0 && results.length <= 5;
+    const nameOnly = results.length > 0 && results.every((r) => !(r.images || []).filter(Boolean).length);
+    const fan = !nameOnly && !p.narrow && results.length > 0 && results.length <= 5;
     const width = p.narrow ? Math.floor((Math.min(window.innerWidth, 600) - 32 - 18) / 2) : 200;
 
     useEffect(() => {
@@ -249,7 +313,7 @@ export const Stage: React.FC<StageProps> = (p) => {
     }, [results, p.lastPicked]);
 
     const focusCandidate = (i: number) => {
-        const el = list.current && (list.current.querySelector('.roc-cand-hit[data-index="' + i + '"]') as HTMLElement | null);
+        const el = list.current && (list.current.querySelector('.roc-pick[data-index="' + i + '"]') as HTMLElement | null);
         setFocusIdx(i);
         if (el) el.focus();
     };
@@ -272,10 +336,50 @@ export const Stage: React.FC<StageProps> = (p) => {
         }
     };
 
+    /* "Try again" goes away while the search runs, and focus with it: it is
+       put in the field first, and if the source fails again it lands on the
+       new "Try again" (review-create F7). */
+    const retrying = useRef(false);
+    const tryAgain = () => {
+        retrying.current = true;
+        if (field.current) field.current.focus();
+        p.searchNow();
+    };
+    useEffect(() => {
+        if (!retrying.current || p.search.status === "loading") return;
+        retrying.current = false;
+        if (p.search.status === "error") {
+            const b = document.querySelector(".roc-plate.is-error .roc-retry") as HTMLElement | null;
+            if (b) b.focus();
+        }
+    }, [p.search.status]);
+
+    /* Escape with nothing to pick: Fill in by hand. In the field, and on
+       the page itself when focus is nowhere in particular. A menu or a
+       candidate that takes Escape first stops it before it gets here. */
+    const nothingToPick = !results.length;
+    const byHandRef = useRef(p.byHand);
+    byHandRef.current = p.byHand;
+    useEffect(() => {
+        if (!nothingToPick) return undefined;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== "Escape" || e.defaultPrevented) return;
+            const a = document.activeElement;
+            if (a && a !== document.body && a !== document.documentElement) return;
+            e.preventDefault();
+            byHandRef.current();
+        };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [nothingToPick]);
+
     const onFieldKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === "Enter") {
             e.preventDefault();
             p.searchNow();
+        } else if (e.key === "Escape" && nothingToPick) {
+            e.preventDefault();
+            p.byHand();
         } else if (e.key === "ArrowDown" && results.length) {
             e.preventDefault();
             focusCandidate(focusIdx);
@@ -328,6 +432,18 @@ export const Stage: React.FC<StageProps> = (p) => {
                 </p>
             </div>
 
+            {p.kept ? (
+                <p className="roc-kept" role="status">
+                    <span>
+                        {p.kept.byHand ? "What you filled in for " : "Your changes to "}
+                        {p.kept.name || "this performer"} {p.kept.byHand ? "is" : "are"} kept.
+                    </span>
+                    <button type="button" className="roc-link" onClick={p.resumeKept}>
+                        Go back to {p.kept.byHand ? "it" : "them"}
+                    </button>
+                </p>
+            ) : null}
+
             {noSources ? (
                 <div className="roc-plate is-empty" role="status">
                     <p className="roc-plate-line">No stash-box or performer scraper is set up.</p>
@@ -348,7 +464,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                 </div>
             ) : null}
 
-            <LibraryPlate name={typed} list={p.dupes.list} count={p.dupes.count} open={p.openPerformer} />
+            <LibraryPlate name={typed} list={p.dupes.list} count={p.dupes.count} open={p.openPerformer} onDifferent={p.differentPerson} />
 
             {failed ? (
                 <div className="roc-plate is-error" role="alert">
@@ -357,7 +473,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                         {(p.search as { error: string }).error}. Try again, or fill the performer in by hand.
                     </p>
                     <p className="roc-plate-actions">
-                        <button type="button" className="roc-btn is-primary" onClick={p.searchNow}>
+                        <button type="button" className="roc-btn is-primary roc-retry" onClick={tryAgain}>
                             Try again
                         </button>
                         <button type="button" className="roc-btn" onClick={p.byHand}>
@@ -392,7 +508,28 @@ export const Stage: React.FC<StageProps> = (p) => {
                 </div>
             ) : null}
 
-            {results.length ? (
+            {nameOnly ? (
+                <ul
+                    ref={list}
+                    className={"roc-namechips" + (loading ? " is-stale" : "")}
+                    aria-label={status || "Results"}
+                    aria-busy={loading}
+                >
+                    {results.map((rec, i) => (
+                        <NameChip
+                            key={i + ":" + ((rec.urls && rec.urls[0]) || rec.name || "")}
+                            rec={rec}
+                            source={shownSource}
+                            index={i}
+                            ringed={i === focusIdx}
+                            reading={p.reading === i}
+                            tabbable={i === focusIdx}
+                            pick={p.pick}
+                            onKey={onCandKey}
+                        />
+                    ))}
+                </ul>
+            ) : results.length ? (
                 <ul
                     ref={list}
                     className={"roc-cands" + (fan ? " is-fan" : " is-grid") + (loading ? " is-stale" : "")}
@@ -419,7 +556,11 @@ export const Stage: React.FC<StageProps> = (p) => {
             ) : null}
 
             <div className="roc-exits">
-                {results.length ? <p className="roc-quiet roc-exits-copy">Pick a card to use its record. Nothing is added until you say so.</p> : null}
+                {results.length ? (
+                    <p className="roc-quiet roc-exits-copy">
+                        {nameOnly ? "Pick a name to read its record." : "Pick a card to use its record."} Nothing is added until you say so.
+                    </p>
+                ) : null}
                 {!noSources && !zero && !failed ? (
                     <button type="button" className="roc-btn" onClick={p.byHand}>
                         Fill in by hand

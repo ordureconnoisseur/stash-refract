@@ -44,8 +44,14 @@ import { Drawer } from "./Drawer";
    A draft that differs from what was picked (or any draft filled in by
    hand) is guarded: react-router's Prompt for a leave through Stash's
    router, beforeunload for a reload or a closed tab. Not after a confirmed
-   add, not for "Back to search" (which is no navigation), and not for "Use
-   Stash's form", whose own words say what goes across.
+   add and not for "Use Stash's form", whose own words say what goes across.
+
+   "Back to search" loses nothing: the draft (corrections, the chosen
+   picture, pictures added) is kept while the stage is up, and picking the
+   same card again, or "Go back to them", brings it back as it was. Only
+   picking a DIFFERENT card, or starting another performer by hand, would
+   drop a changed draft, and the page asks before it does. A kept, changed
+   draft is still guarded against leaving the page.
 */
 
 type Mutate = (opts: { variables: { input: Record<string, unknown> } }) => Promise<{ data?: Record<string, unknown> }>;
@@ -134,11 +140,49 @@ interface Picked {
     index: number | null;
 }
 
+/* Everything the composed stage holds, kept when "Back to search" goes to
+   the stage, so the same card picked again comes back as it was left. */
+interface Kept {
+    key: string;
+    picked: Picked | null;
+    draft: Draft;
+    unmatched: string[];
+    frames: Frame[];
+    chosen: number;
+    broken: Record<string, boolean>;
+    baseline: Baseline | null;
+}
+
+/* Which record a draft belongs to: the source and the record's own id on
+   it (a stash-box id, else its link, else its name and place in the
+   answer). A draft by hand belongs to the name it was started with. */
+function recordKey(src: Source | null, rec: Scraped, index: number | null): string {
+    const id = rec.remote_site_id || (rec.urls && rec.urls[0]) || (rec.name || "") + "#" + (index === null ? "" : index);
+    return sourceKey(src) + "|" + id;
+}
+function handKey(name: string): string {
+    return "hand|" + name.trim().toLowerCase();
+}
+
+function changedFrom(b: Baseline | null, draftJson: string, image: string | null, frames: number): boolean {
+    if (!b) return false;
+    return draftJson !== b.draft || image !== b.image || frames !== b.frames;
+}
+
 /* What the draft started as, to tell a changed draft from an untouched one. */
 interface Baseline {
     draft: string;
     image: string | null;
     frames: number;
+}
+
+/* Asked before a changed draft is dropped for another one (6.21: what
+   happens, and what is lost; OK goes on, Cancel keeps the draft). */
+function dropMessage(kept: Kept): string {
+    const who = kept.draft.name.trim() || "this performer";
+    return kept.picked
+        ? "Drop your changes to " + who + "? They are not saved anywhere. Cancel keeps them; pick " + who + "'s card again to go back to them."
+        : "Drop what you filled in for " + who + "? It is not saved anywhere. Cancel keeps it.";
 }
 
 function leaveMessage(name: string, byHand: boolean): string {
@@ -171,9 +215,9 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
     const [source, setSource] = useState<Source | null>(null);
     const [reloading, setReloading] = useState(false);
 
-    const readSources = useCallback(async () => {
+    const readSources = useCallback(async (fresh = false) => {
         try {
-            const s = await loadSources();
+            const s = await loadSources(fresh);
             setBoxes(s.boxes);
             setScrapers(s.scrapers);
             setSource((cur) => {
@@ -188,14 +232,14 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
         setSourcesReady(true);
     }, []);
     useEffect(() => {
-        readSources();
+        readSources(false);
     }, [readSources]);
 
     const reloadScrapers = useCallback(async () => {
         setReloading(true);
         try {
             await reloadScrapersQ();
-            await readSources();
+            await readSources(true);
             toast.success("Reloaded scrapers");
         } catch (e) {
             toast.error(e);
@@ -301,6 +345,8 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
     /* ---------- composed ---------- */
     const [phase, setPhase] = useState<"stage" | "composed">("stage");
     const [picked, setPicked] = useState<Picked | null>(null);
+    const [kept, setKept] = useState<Kept | null>(null);
+    const draftKey = useRef<string>("");
     const [lastPicked, setLastPicked] = useState<number | null>(null);
     const [reading, setReading] = useState<number | null>(null);
     const [readError, setReadError] = useState<string | null>(null);
@@ -328,7 +374,9 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
        is not asked about a leave the author has already chosen. */
     const leaving = useRef(false);
 
-    const compose = useCallback((rec: Scraped | null, src: Source | null, index: number | null, name?: string) => {
+    const compose = useCallback((rec: Scraped | null, src: Source | null, index: number | null, name?: string, field?: FieldKey) => {
+        draftKey.current = rec ? recordKey(src, rec, index) : handKey(name || "");
+        setKept(null);
         if (rec) {
             const f = draftFromScraped(rec, src);
             setDraft(f.draft);
@@ -344,7 +392,7 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
             setFrames([]);
             setChosen(-1);
             setDrawer(true);
-            setFocusField("name");
+            setFocusField(field || "name");
             baseline.current = { draft: JSON.stringify(emptyDraft("")), image: null, frames: 0 };
         }
         setPicked(rec ? { rec, source: src, index } : null);
@@ -367,6 +415,55 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
         }
     }, []);
 
+    /* The kept draft comes back exactly as it was left. */
+    const restore = useCallback((k: Kept) => {
+        draftKey.current = k.key;
+        setDraft(k.draft);
+        setUnmatched(k.unmatched);
+        setFrames(k.frames);
+        setChosen(k.chosen);
+        setBroken(k.broken);
+        setPicked(k.picked);
+        baseline.current = k.baseline;
+        setKept(null);
+        setProblems({});
+        setSaving({ status: "idle" });
+        setDrawer(false);
+        try {
+            window.scrollTo(0, 0);
+        } catch {
+            /* ignore */
+        }
+        setPhase("composed");
+        window.setTimeout(() => {
+            if (top.current) top.current.focus({ preventScroll: true });
+        }, 0);
+    }, []);
+
+    /* A kept draft worth asking about: a picked record with changes, or a
+       by-hand draft holding more than its name (the name is still in the
+       search field, so dropping it loses nothing). */
+    const keptDirty =
+        !!kept &&
+        (kept.picked
+            ? changedFrom(kept.baseline, JSON.stringify(kept.draft), kept.chosen >= 0 && kept.frames[kept.chosen] ? kept.frames[kept.chosen].src : null, kept.frames.length)
+            : JSON.stringify(kept.draft) !== JSON.stringify(emptyDraft(kept.draft.name)) || kept.frames.length > 0);
+
+    /* Before a draft is replaced: the same record comes back; a changed one
+       is dropped only when the author says so. Returns false to stop. */
+    const takeOver = useCallback(
+        (key: string): "restored" | "go" | "stop" => {
+            if (!kept) return "go";
+            if (kept.key === key) {
+                restore(kept);
+                return "restored";
+            }
+            if (keptDirty && !window.confirm(dropMessage(kept))) return "stop";
+            return "go";
+        },
+        [kept, keptDirty, restore]
+    );
+
     const pick = useCallback(
         async (i: number) => {
             if (search.status === "idle") return;
@@ -375,6 +472,7 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
             if (!rec) return;
             setLastPicked(i);
             setReadError(null);
+            if (takeOver(recordKey(src, rec, i)) !== "go") return;
             if (src && src.kind === "scraper") {
                 setReading(i);
                 try {
@@ -389,16 +487,44 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
             }
             compose(rec, src, i);
         },
-        [search, compose]
+        [search, compose, takeOver]
     );
 
-    const byHand = useCallback(() => {
-        const text = query.trim();
-        compose(null, null, null, looksLikeLink(text) ? "" : text);
-        if (looksLikeLink(text)) setDraft((d) => ({ ...d, urls: [text] }));
-    }, [query, compose]);
+    /* By hand, optionally opened at a field other than Name (the library
+       plate's "This is a different X" opens it at Disambiguation). */
+    const startByHand = useCallback(
+        (field?: FieldKey) => {
+            const text = query.trim();
+            const name = looksLikeLink(text) ? "" : text;
+            const r = takeOver(handKey(name));
+            if (r === "stop") return;
+            if (r === "restored") {
+                if (field) {
+                    setDrawer(true);
+                    setFocusField(field);
+                }
+                return;
+            }
+            compose(null, null, null, name, field);
+            if (looksLikeLink(text)) setDraft((d) => ({ ...d, urls: [text] }));
+        },
+        [query, compose, takeOver]
+    );
+    const byHand = useCallback(() => startByHand(), [startByHand]);
+    const differentPerson = useCallback(() => startByHand("disambiguation"), [startByHand]);
 
+    /* Back to the line-up with the draft kept as it is. */
     const backToSearch = useCallback(() => {
+        setKept({
+            key: draftKey.current,
+            picked,
+            draft,
+            unmatched,
+            frames,
+            chosen,
+            broken,
+            baseline: baseline.current,
+        });
         setPhase("stage");
         setDrawer(false);
         setSaving({ status: "idle" });
@@ -406,12 +532,15 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
             const el = document.getElementById("roc-q");
             if (el && lastPicked === null) el.focus();
             else {
-                const hit = document.querySelector('.roc-cand-hit[data-index="' + (lastPicked || 0) + '"]') as HTMLElement | null;
+                const hit = document.querySelector('.roc-pick[data-index="' + (lastPicked || 0) + '"]') as HTMLElement | null;
                 if (hit) hit.focus();
                 else if (el) el.focus();
             }
         }, 0);
-    }, [lastPicked]);
+    }, [lastPicked, picked, draft, unmatched, frames, chosen, broken]);
+    const resumeKept = useCallback(() => {
+        if (kept) restore(kept);
+    }, [kept, restore]);
 
     const update = useCallback(<K extends FieldKey>(k: K, v: Draft[K]) => {
         setDraft((d) => ({ ...d, [k]: v }));
@@ -504,10 +633,11 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
     const draftJson = useMemo(() => JSON.stringify(draft), [draft]);
     const byHandDraft = phase === "composed" && !picked;
     const dirty =
-        phase === "composed" &&
-        !!baseline.current &&
-        (draftJson !== baseline.current.draft || imageSrc !== baseline.current.image || frames.length !== baseline.current.frames);
-    const leaveText = leaveMessage(draft.name, byHandDraft);
+        phase === "composed"
+            ? changedFrom(baseline.current, draftJson, imageSrc, frames.length)
+            : keptDirty;
+    const leaveText =
+        phase === "composed" ? leaveMessage(draft.name, byHandDraft) : kept ? leaveMessage(kept.draft.name, !kept.picked) : "";
 
     /* A reload or a closed tab. The browser words this question itself;
        returnValue is what makes it ask. */
@@ -572,6 +702,7 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
                 }
                 toast.success("Added " + draft.name.trim() + " to your library");
                 baseline.current = null;
+                setKept(null);
                 if (andNew) {
                     setSaving({ status: "idle" });
                     setDrawer(false);
@@ -624,6 +755,9 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
                     readError={readError}
                     lastPicked={lastPicked}
                     byHand={byHand}
+                    differentPerson={differentPerson}
+                    kept={keptDirty && kept ? { name: kept.draft.name.trim(), byHand: !kept.picked } : null}
+                    resumeKept={resumeKept}
                     useStashForm={useStashForm}
                     typedName={looksLikeLink(query.trim()) ? "" : query.trim()}
                     openPerformer={openPerformer}
@@ -733,10 +867,29 @@ const Composed: React.FC<{
                 </p>
             ) : null}
             <div className="roc-actions-row">
-                <button type="button" className="roc-btn is-primary is-big roc-add-btn" onClick={() => p.add(false)} disabled={savingNow}>
+                {/* aria-disabled, not disabled, while saving: a disabled
+                    button drops keyboard focus to <body>, so after a refused
+                    save the author would start again from the top of the
+                    document (review-create F7). Focus stays here, beside
+                    the role=alert message, and Enter tries again. */}
+                <button
+                    type="button"
+                    className="roc-btn is-primary is-big roc-add-btn"
+                    onClick={() => {
+                        if (!savingNow) p.add(false);
+                    }}
+                    aria-disabled={savingNow}
+                >
                     {savingNow ? "Adding " + name : "Add to library"}
                 </button>
-                <button type="button" className="roc-link" onClick={() => p.add(true)} disabled={savingNow}>
+                <button
+                    type="button"
+                    className="roc-link"
+                    onClick={() => {
+                        if (!savingNow) p.add(true);
+                    }}
+                    aria-disabled={savingNow}
+                >
                     Add and start another
                 </button>
             </div>
@@ -813,6 +966,7 @@ const Composed: React.FC<{
                 title={p.picked ? "Correct " + name : "Fill in " + name}
                 note="Changes show on the card as you type."
                 stage={stageRef}
+                fallback=".roc-correct .roc-link"
                 foot={actions("drawer")}
             >
                 <DetailsForm

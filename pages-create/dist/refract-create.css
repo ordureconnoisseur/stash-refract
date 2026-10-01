@@ -124,7 +124,10 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
     font-size: var(--fs-sm);
     align-self: flex-start;
 }
-.refract-oc-host .roc-btn:disabled {
+.refract-oc-host .roc-btn:disabled,
+.refract-oc-host .roc-btn[aria-disabled="true"],
+.refract-oc-host .roc-link[aria-disabled="true"],
+.refract-oc-host .roc-menu-item[aria-disabled="true"] {
     opacity: 0.55;
     cursor: default;
 }
@@ -238,6 +241,9 @@ body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .refract-oc-host .
 .refract-oc-host .roc-stage.has-answer .roc-field {
     height: 56px;
 }
+.refract-oc-host .roc-stage.has-answer .roc-field-input {
+    font-size: 1.4286rem;
+}
 
 .refract-oc-host .roc-field-wrap {
     width: 100%;
@@ -248,7 +254,7 @@ body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .refract-oc-host .
     position: relative;
     display: flex;
     align-items: center;
-    height: 60px;
+    height: 64px;
     border-radius: var(--radius);
     border: 1px solid var(--roc-rim);
     background: var(--fill-2);
@@ -270,7 +276,12 @@ body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .refract-oc-host .
     background: transparent;
     color: var(--roc-ink);
     font: inherit;
-    font-size: var(--fs-xl);
+    /* The Mint: 24px/500 in a 64px field on arrival, 20px in the 56px
+       field once there is an answer. Neither size is a rung of the ladder
+       (21 and 28 are); the field is the page's one object and the Mint
+       sized it to be read across a room, so the two literals are kept, in
+       rem so they scale with the ladder. */
+    font-size: 1.7143rem;
     font-weight: 500;
     letter-spacing: -0.01em;
     outline: none;
@@ -581,6 +592,80 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     color: var(--roc-muted);
 }
 
+/* A name-only answer (a site scraper's search): the Mint's name chips
+   under the field. Each is a 44px pill, the name in body ink and what
+   tells two of the same name apart in muted ink after it; the ringed one
+   is the one Enter takes, ringed the way the ringed card is. */
+.refract-oc-host .roc-namechips {
+    list-style: none;
+    margin: 0;
+    padding: 4px 0 0;
+    width: 100%;
+    max-width: 720px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    transition: opacity var(--dur-fast) ease;
+}
+.refract-oc-host .roc-namechips.is-stale {
+    opacity: 0.55;
+    pointer-events: none;
+}
+.refract-oc-host .roc-namechip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    min-height: 44px;
+    max-width: 100%;
+    padding: 11px 18px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--roc-rim);
+    background: var(--fill-3);
+    color: var(--roc-ink);
+    font: inherit;
+    line-height: 1.4;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.refract-oc-host .roc-namechip:hover {
+    background: var(--fill-4);
+    border-color: var(--roc-rim-hi);
+}
+.refract-oc-host .roc-namechip.is-ringed {
+    border-color: transparent;
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.55);
+}
+.refract-oc-host .roc-namechip.is-reading {
+    cursor: default;
+    opacity: 0.8;
+}
+.refract-oc-host .roc-namechip-name {
+    font-size: var(--fs-body);
+    font-weight: 600;
+}
+.refract-oc-host .roc-namechip-facts {
+    color: var(--roc-muted);
+    font-size: var(--fs-md);
+}
+
+/* "Back to search" keeps the draft; the stage says so, once, with the way
+   back to it. */
+.refract-oc-host .roc-kept {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 var(--gap-md);
+    margin: 0;
+    font-size: var(--fs-md);
+    color: var(--roc-muted);
+}
+.refract-oc-host .roc-kept .roc-link {
+    padding: 0;
+}
+
 .refract-oc-host .roc-exits {
     display: flex;
     flex-wrap: wrap;
@@ -629,7 +714,11 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     display: grid;
     grid-template-columns: 340px 400px;
     justify-content: center;
-    align-items: stretch;
+    /* Each side sizes to its content: the back is as tall as the record it
+       carries and the actions follow it in flow (the Mint board C), so a
+       name-only performer has no hole between its one line and "Add to
+       library" (review-create F1). */
+    align-items: start;
     gap: 56px;
 }
 
@@ -724,8 +813,12 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     cursor: pointer;
     transition: background var(--dur-fast) ease;
 }
+/* The Mint's hover: accent tint .08 and an accent outline drawn inside the
+   cell, so the line says it is a door before it is clicked. */
 .refract-oc-host .roc-line:hover {
     background: rgba(var(--accent-rgb), 0.08);
+    outline: 1px solid rgba(var(--accent-rgb), 0.4);
+    outline-offset: -1px;
 }
 .refract-oc-host .roc-line-label {
     color: var(--roc-muted);
@@ -835,9 +928,6 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     flex-direction: column;
     gap: 6px;
 }
-.refract-oc-host .roc-actions.is-stage {
-    margin-top: auto;
-}
 .refract-oc-host .roc-actions-row {
     display: flex;
     flex-wrap: wrap;
@@ -898,12 +988,61 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     width: 100%;
     max-width: 1120px;
 }
+/* One row at every width (the Mint). The row is centred while its frames
+   fit and scrolls sideways when they do not; the "+" sits beside it,
+   outside the scroller, so it is always in reach. The row's padding is
+   room for the chosen frame's lift and 14px glow, which a scroller would
+   otherwise clip; the negative margin keeps the frames where they were. */
+.refract-oc-host .roc-faces-strip {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 10px;
+}
 .refract-oc-host .roc-faces-row {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
     gap: 10px;
-    padding-top: 4px;
+    min-width: 0;
+    margin: -8px -12px 0;
+    padding: 12px 12px 14px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    /* 6.10: the thin accent thumb, handed back to ::-webkit. */
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+}
+.refract-oc-host .roc-faces-row::-webkit-scrollbar {
+    height: 8px;
+}
+.refract-oc-host .roc-faces-row::-webkit-scrollbar-track {
+    background: transparent;
+}
+.refract-oc-host .roc-faces-row::-webkit-scrollbar-thumb {
+    border-radius: var(--radius-pill);
+    background: rgba(var(--accent-rgb), 0.35);
+}
+.refract-oc-host .roc-faces-row::-webkit-scrollbar-thumb:hover {
+    background: rgba(var(--accent-rgb), 0.6);
+}
+/* The edge that hides frames fades out, so the overflow reads as "more
+   this way", not as a frame cut in half. */
+.refract-oc-host .roc-faces-row.fade-end {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+}
+.refract-oc-host .roc-faces-row.fade-start {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 56px);
+    mask-image: linear-gradient(to right, transparent, #000 56px);
+}
+.refract-oc-host .roc-faces-row.fade-start.fade-end {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+}
+.refract-oc-host .roc-faces-strip > .roc-face.is-add {
+    margin-top: 4px;
 }
 .refract-oc-host .roc-face {
     position: relative;
@@ -961,15 +1100,38 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     color: var(--accent-ink);
     border-color: var(--accent-glow);
 }
+/* On its way: a slow glass sweep across the frame until the picture
+   arrives (a still, faintly lit tile under reduced motion), so a frame
+   that is loading never reads as empty or broken. */
+.refract-oc-host .roc-face.is-loading {
+    background: linear-gradient(110deg, var(--fill-2) 30%, var(--fill-4) 50%, var(--fill-2) 70%) 0 0 / 250% 100%;
+    animation: roc-face-wait 1.6s ease-in-out infinite;
+}
+/* The picture is never hidden: it paints over the sweep the moment it
+   has pixels, whatever the class says. */
+@keyframes roc-face-wait {
+    from { background-position: 100% 0; }
+    to { background-position: -150% 0; }
+}
+/* Did not load: the frame keeps its slot, dashed like an absent plate,
+   and says so in words. */
+.refract-oc-host .roc-face.is-broken {
+    border-style: dashed;
+    border-color: var(--roc-rim-hi);
+    background: transparent;
+}
 .refract-oc-host .roc-face.is-broken img {
-    opacity: 0.2;
+    opacity: 0;
 }
 .refract-oc-host .roc-face-broken {
     position: absolute;
-    inset: auto 2px 4px;
+    inset: 0 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     font-size: var(--fs-xs);
-    line-height: 1.2;
-    color: var(--roc-ink);
+    line-height: 1.25;
+    color: var(--roc-muted);
     text-align: center;
 }
 .refract-oc-host .roc-faces-cap {
@@ -1329,7 +1491,16 @@ body.refract-light .refract-oc-host select.roc-select {
 }
 
 /* Stash's DateInput: the field and its calendar button read as one pill
-   (6.6: the seam edges flatten). */
+   (6.6: the seam edges flatten). Its input also carries Stash's own
+   `.text-input` inset shadow (a 1px rgba(16,22,26,0.3) ring and a 1px
+   drop), invisible on dark ground and a grey rim on light; no other field
+   here has it (review-create F8). The house focus ring takes its place. */
+.refract-oc-host .roc-stash-control .date-input.form-control {
+    box-shadow: none;
+}
+.refract-oc-host .roc-stash-control .date-input.form-control:focus {
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
+}
 .refract-oc-host .roc-stash-control .input-group > .form-control {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
@@ -1348,11 +1519,26 @@ body.refract-light .refract-oc-host select.roc-select {
     color: var(--roc-ink);
 }
 
-/* The way back from Stash's own form. */
+/* The way back from Stash's own form, in that form's own column (Stash's
+   create page is a col-md-4 image column and a col-md-8 form column), so it
+   sits above the form's title where the eye already is, not alone at the
+   far right of the page (review-create F11). */
 .refract-oc-host .roc-return {
     display: flex;
-    justify-content: flex-end;
-    padding: 0 12px 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 var(--gap-md);
+    padding: 0 15px 4px;
+    font-size: var(--fs-md);
+}
+.refract-oc-host .roc-return .roc-link {
+    gap: 6px;
+    padding: 0;
+}
+@media (min-width: 768px) {
+    .refract-oc-host .roc-return {
+        padding-left: calc(100% / 3 + 15px);
+    }
 }
 
 /* ---------- narrower desktops ---------- */
@@ -1360,6 +1546,27 @@ body.refract-light .refract-oc-host select.roc-select {
 @media (max-width: 1000px) {
     .refract-oc-host .roc-pair {
         gap: 32px;
+    }
+}
+
+/* With the drawer open below 1100px the centred pair would put the card
+   under the panel (at 968: card 98 to 438, panel from 396; review-create
+   F10). The pair steps to the page's left edge while the panel is open,
+   and the panel gives up width down to 400px, so the card stays whole
+   beside the form it follows. The Mint's panel is 560px; it narrows only
+   where keeping 560 would hide the card. */
+@media (min-width: 769px) and (max-width: 1100px) {
+    .refract-oc-host .roc-composed.has-drawer .roc-pair {
+        justify-content: start;
+    }
+    .refract-oc-host .roc-composed.has-drawer .roc-mint {
+        align-items: flex-start;
+    }
+    .refract-oc-host .roc-drawer {
+        /* 416 = the card's left edge (28) + the card (340) + a 24px gap +
+           the panel's 12px inset + 12px of air: at 807 the panel is 400
+           wide and clears the card by 27px, at 968 it is 552. */
+        width: min(560px, max(400px, calc(100vw - 416px)));
     }
 }
 
@@ -1439,13 +1646,15 @@ body.refract-light .refract-oc-host select.roc-select {
        three rows ran under the action bar (measured: the "+" at y 716
        under the bar from 646, so a tap on it added the performer). The
        chosen frame is scrolled into view by the component. */
-    .refract-oc-host .roc-faces-row {
-        flex-wrap: nowrap;
+    .refract-oc-host .roc-faces-strip {
         justify-content: flex-start;
         gap: 8px;
-        margin: 0 -16px;
-        padding: 6px 16px 8px;
-        overflow-x: auto;
+    }
+    .refract-oc-host .roc-faces-row {
+        flex: 1 1 auto;
+        gap: 8px;
+        margin: -4px 0 0 -16px;
+        padding: 10px 8px 10px 16px;
         scroll-snap-type: x proximity;
         scrollbar-width: none;
     }
@@ -1521,6 +1730,36 @@ body.refract-light .refract-oc-host select.roc-select {
         grid-column: span 6;
     }
 }
+/* The house touch floor: on a phone, and on any coarse pointer, every text
+   action on this page is a 44px target (review-create F6 measured "Back to
+   search", "Use no picture" and the hand-back at 32px at 390 and 600). The
+   desktop keeps the tighter line height those links sit in. */
+@media (max-width: 768px), (pointer: coarse) {
+    .refract-oc-host .roc-back-to,
+    .refract-oc-host .roc-faces-cap .roc-link,
+    .refract-oc-host .roc-handback .roc-link,
+    .refract-oc-host .roc-plate.is-library .roc-plate-actions .roc-link,
+    .refract-oc-host .roc-correct .roc-link,
+    .refract-oc-host .roc-kept .roc-link,
+    .refract-oc-host .roc-return .roc-link {
+        min-height: 44px;
+    }
+    /* The drawer's form too: fields, Stash's pickers and date button, the
+       small add buttons, the remove crosses and the tag chips. */
+    .refract-oc-host .roc-row .form-control,
+    .refract-oc-host .roc-stash-control .react-select__control,
+    .refract-oc-host .roc-stash-control .input-group > .input-group-append > .btn,
+    .refract-oc-host .roc-btn.is-small,
+    .refract-oc-host button.roc-chip,
+    .refract-oc-host .roc-form .collapse-button {
+        min-height: 44px;
+    }
+    .refract-oc-host .roc-icon-btn {
+        width: 44px;
+        height: 44px;
+    }
+}
+
 @keyframes roc-sheet-in {
     from { transform: translateY(24px); opacity: 0; }
     to { transform: none; opacity: 1; }
@@ -1546,6 +1785,10 @@ body.refract-light .refract-oc-host select.roc-select {
     .refract-oc-host .roc-drawer,
     .refract-oc-host .roc-scrim {
         animation: none;
+    }
+    .refract-oc-host .roc-face.is-loading {
+        animation: none;
+        background: var(--fill-3);
     }
     .refract-oc-host .roc-faces-row .roc-face:not(.is-add):hover,
     .refract-oc-host .roc-face.is-chosen {
