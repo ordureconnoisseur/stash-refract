@@ -1077,23 +1077,6 @@ These reach more than one surface.
 
 ### Multiview tray (multiview-wall lane, 2026-09-28)
 
-- **The phone's Multiview slot comes and goes by route while the wall is
-  empty.** The brief's rule (always on scene lists, scene pages and home;
-  elsewhere only while the wall has something on it) applies to the dock
-  slot too, so at 390 with an empty wall the other four slots re-space from
-  65 to 54 wide moving from /scenes to /performers and back. Needs a ruling:
-  keep the rule on the phone, or keep the slot whenever multiView is
-  installed so the dock never moves. Lives in `refractMvwDockMode`
-  (refract.js). Raised by multiview-wall. Measured again by review-multiview
-  (F4, c343c88, 390 with touch): six slots of 54 on `/`, `/scenes`, scene
-  pages and entity Scenes tabs, five slots of 65 on `/studios`,
-  `/scenes/markers`, `/images`; every slot moves (Performers 87 to 98, Tags
-  195 to 227, More 303 to 292), the same counts on five navigations each way
-  and five cold reloads, no load-time jump (the dock first paints with its
-  final slots). Clearing the wall from a page outside the list closes the
-  tray without its empty state, the slot goes from under the finger and
-  focus lands on More. Still waits on the ruling; multiview-fixes left it
-  alone.
 - **Removing a scene that is not on screen, and removing one filter card,
   have no multiView door.** Shown disabled with the reason ("Remove it in the
   player..."). Closes when multiView ships `window.multiView.removeAt`
@@ -1392,6 +1375,14 @@ This Stash's plugins and the rig, so a reviewer does not re-find them.
 
 One line each, with the lane that closed it and the round.
 
+- **The phone's Multiview slot came and went by route while the wall was
+  empty** (multiview-wall; review-multiview F4). Closed by phone-multiview,
+  2026-10-01, on the author's ruling: the dock has no Multiview slot at any
+  width; multiview lives in a section at the top of the More sheet. Measured
+  at 390, 600 and 820, empty and five-item walls, ten route visits each: five
+  slots on every route (390: 65 wide at 33, 98, 163, 227, 292), where the
+  before build switched between five and six
+  (`docs/briefs/phone-multiview/BUILD_LOG.md`).
 - **The phone "Sort and view" sheet has no filter row** (review-filters F5).
   Closed by ruling, 2026-10-01, recorded by phone-multiview: the author meant
   sort, not filter ("clicking change for the filter section in the menu it just
