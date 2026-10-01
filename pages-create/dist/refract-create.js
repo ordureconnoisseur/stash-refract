@@ -2578,6 +2578,10 @@ var RefractCreate = function(exports) {
                 state: { [MARK]: true }
               });
             }
+            try {
+              window.scrollTo(0, 0);
+            } catch {
+            }
           }
         }
       )),

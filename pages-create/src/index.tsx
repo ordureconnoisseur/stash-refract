@@ -327,6 +327,13 @@ const CreateHost: React.FC = () => {
                             state: { [MARK]: true },
                         });
                     }
+                    /* The hand-back link sits at the end of the composed page;
+                       Stash's form and the way back start at the top. */
+                    try {
+                        window.scrollTo(0, 0);
+                    } catch {
+                        /* ignore */
+                    }
                 }}
             />
         </RefractErrorBoundary>,
