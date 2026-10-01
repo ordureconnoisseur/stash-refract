@@ -6978,8 +6978,10 @@
         dockMode: null,    /* "dock" | "more" | "" for the last dock pass */
         scenes: {},        /* id -> { title, sub, thumb, missing } from findScenes */
         names: {},         /* "performer:5" -> name */
-        pending: {},       /* ids and name keys already asked for */
-        failed: false,     /* the last scene read failed; the rows say so */
+        pending: {},       /* ids, name keys and count keys being asked for */
+        failedIds: {},     /* scene ids whose read failed; their rows say so */
+        counts: {},        /* filter card key -> scene count, or "failed" */
+        askedSig: null,    /* the queue the reads were last asked for */
         note: "",          /* the tray's status line (why a control is unavailable) */
         bound: false
     };
@@ -7058,15 +7060,46 @@
         return Object.keys(f).length ? f : null;
     }
 
-    /* ── A filter card in words ── */
+    /* ── A filter card in words ──
+       Each c-param is one of Stash's criteria, written the way Stash's own
+       filter pill reads it: the field, the modifier in words, the value.
+       The modifier is never dropped (a NOT_MATCHES_REGEX shown without its
+       "not" reads as the opposite filter). Values are shown exactly as
+       Stash stores them: JSON.parse after the ( ) swap is Stash's own
+       decode (translateJSON), so a regex keeps every backslash it really
+       has. */
     var MVW_CRIT_LABELS = {
         rating100: "Rating", o_counter: "O count", play_count: "Play count",
-        tags: "Tags", performers: "Performers", studios: "Studios", groups: "Groups",
-        performer_tags: "Performer tags", resolution: "Resolution", orientation: "Orientation",
-        duration: "Duration", organized: "Organised", interactive: "Interactive",
-        date: "Date", created_at: "Added", title: "Title", path: "Path",
-        performer_favorite: "Favourite performer", has_markers: "Has markers"
+        play_duration: "Play time", resume_time: "Resume time", last_played_at: "Last played",
+        tags: "Tags", performers: "Performers", studios: "Studios", groups: "Groups", movies: "Groups",
+        galleries: "Galleries", performer_tags: "Performer tags", performer_count: "Performer count",
+        performer_age: "Performer age", performer_favorite: "Favourite performer",
+        tag_count: "Tag count", file_count: "File count", resolution: "Resolution",
+        orientation: "Orientation", duration: "Duration", framerate: "Frame rate", bitrate: "Bit rate",
+        video_codec: "Video codec", audio_codec: "Audio codec", organized: "Organised",
+        interactive: "Interactive", interactive_speed: "Interactive speed", date: "Date",
+        created_at: "Added", updated_at: "Updated", title: "Title", code: "Studio code",
+        details: "Details", director: "Director", url: "URL", path: "Path", captions: "Captions",
+        has_markers: "Has markers", is_missing: "Missing", folder: "Folder",
+        stash_id_endpoint: "Stash ID", stash_ids_endpoint: "Stash ID", duplicated: "Duplicated",
+        phash_distance: "Phash", custom_fields: "Custom fields", id: "ID"
     };
+    var MVW_CRIT_KIND = {
+        path: "str", title: "str", code: "str", details: "str", director: "str", url: "str",
+        captions: "str", video_codec: "str", audio_codec: "str", oshash: "str", checksum: "str", phash: "str",
+        date: "date", created_at: "date", updated_at: "date", last_played_at: "date",
+        organized: "bool", performer_favorite: "bool", interactive: "bool", has_markers: "bool",
+        duration: "time", play_duration: "time", resume_time: "time"
+    };
+    var MVW_CRIT_DEPTH = { tags: "sub-tags", performer_tags: "sub-tags", studios: "sub-studios", groups: "sub-groups", folder: "subfolders" };
+    function refractMvwHuman(s) {
+        s = String(s == null ? "" : s);
+        if (s === "stash_id") { return "Stash ID"; }
+        if (s === "url") { return "URL"; }
+        s = s.replace(/[0-9]+$/, "").replace(/_/g, " ");
+        return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+    function refractMvwList(a) { return a.join(", "); }
     /* Stash writes a c-param as JSON with ( ) for { } outside strings
        (multiView-player's parseCParam, from Stash's translateJSON). */
     function refractMvwParseC(raw) {
@@ -7082,32 +7115,109 @@
         }
         return JSON.parse(out);
     }
+    /* The words for one modifier and value. `kind` is str, date, num,
+       time, multi or bool; `fmt` turns a raw number or date into what the
+       user reads. Unknown modifiers fall back to Stash's own name for them
+       in lower case, never to silence. */
+    function refractMvwModText(mod, kind, v, v2, fmt) {
+        if (mod === "IS_NULL") { return kind === "str" ? "empty" : "none"; }
+        if (mod === "NOT_NULL") { return kind === "str" ? "not empty" : "any"; }
+        var a = fmt(v), b = v2 !== undefined && v2 !== null && v2 !== "" ? fmt(v2) : "";
+        if (kind === "str") {
+            var qv = "“" + a + "”";
+            switch (mod) {
+                case "EQUALS": return "is " + qv;
+                case "NOT_EQUALS": return "is not " + qv;
+                case "INCLUDES": return "contains " + qv;
+                case "EXCLUDES": return "does not contain " + qv;
+                case "MATCHES_REGEX": return "matching " + qv;
+                case "NOT_MATCHES_REGEX": return "not matching " + qv;
+            }
+        } else if (kind === "date") {
+            switch (mod) {
+                case "EQUALS": return "on " + a;
+                case "NOT_EQUALS": return "not on " + a;
+                case "GREATER_THAN": return "after " + a;
+                case "LESS_THAN": return "before " + a;
+                case "BETWEEN": return "between " + a + " and " + b;
+                case "NOT_BETWEEN": return "not between " + a + " and " + b;
+            }
+        } else {
+            switch (mod) {
+                case undefined: case null: case "": case "EQUALS": return a;
+                case "NOT_EQUALS": return "not " + a;
+                case "GREATER_THAN": return "over " + a;
+                case "LESS_THAN": return "under " + a;
+                case "BETWEEN": return "between " + a + " and " + b;
+                case "NOT_BETWEEN": return "not between " + a + " and " + b;
+                case "INCLUDES": return a;
+                case "EXCLUDES": return "not " + a;
+                case "MATCHES_REGEX": return "matching " + a;
+                case "NOT_MATCHES_REGEX": return "not matching " + a;
+            }
+        }
+        return String(mod).toLowerCase().replace(/_/g, " ") + " " + a;
+    }
     function refractMvwCritText(raw) {
         var c;
         try { c = refractMvwParseC(raw); } catch (e) { return null; }
         if (!c || !c.type) { return null; }
-        var label = MVW_CRIT_LABELS[c.type] ||
-            (String(c.type).replace(/[0-9]+$/, "").replace(/_/g, " ").replace(/^./, function (x) { return x.toUpperCase(); }));
-        var v = c.value, txt = "";
-        if (c.modifier === "IS_NULL") { return label + ": none"; }
-        if (c.modifier === "NOT_NULL") { return label + ": any"; }
+        var type = String(c.type), mod = c.modifier, v = c.value;
+        var label = MVW_CRIT_LABELS[type] || refractMvwHuman(type);
+        var kind = MVW_CRIT_KIND[type] || "num";
         /* A rating reads the way the user's Stash shows it: stars when
            Stash is set to stars (rating100 / 20), the number otherwise. */
-        var stars = c.type === "rating100" && document.body.classList.contains("refract-rating-system-stars");
-        function num(x) { return stars ? (Math.round(x / 2) / 10) + (x === 20 ? " star" : " stars") : String(x); }
-        if (v && typeof v === "object") {
-            if (v.items && v.items.length) {
-                txt = v.items.map(function (it) { return it.label || it.id; }).join(", ");
-            } else if (v.value !== undefined && v.value !== null && v.value !== "") {
-                txt = num(v.value) + (c.modifier === "BETWEEN" && v.value2 !== undefined && v.value2 !== null ? " to " + num(v.value2) : "");
-            }
-        } else if (v !== undefined && v !== null) {
-            txt = String(v);
+        var stars = type === "rating100" && document.body.classList.contains("refract-rating-system-stars");
+        function fmt(x) {
+            if (x === undefined || x === null) { return ""; }
+            if (stars) { var s = Math.round(x / 2) / 10; return s + (s === 1 ? " star" : " stars"); }
+            if (kind === "time" && typeof x === "number") { return refractMvwDuration(x); }
+            return String(x);
         }
-        /* The modifier in words, so "over 4 stars" is not read as "4 stars". */
-        var MOD = { GREATER_THAN: "over ", LESS_THAN: "under ", NOT_EQUALS: "not ", EXCLUDES: "not ", NOT_BETWEEN: "not ", INCLUDES_ALL: "all of " };
-        if (txt && MOD[c.modifier] && !(c.modifier === "INCLUDES_ALL" && v && v.items && v.items.length < 2)) { txt = MOD[c.modifier] + txt; }
-        return txt ? label + ": " + txt : label;
+        if (mod === "IS_NULL" || mod === "NOT_NULL") {
+            var nk = kind === "str" ? "str" : "num";
+            var host = v && typeof v === "object" && v.endpoint ? " on " + String(v.endpoint).replace(/^https?:\/\//, "").replace(/\/.*$/, "") : "";
+            return label + ": " + refractMvwModText(mod, nk) + host;
+        }
+        var words = "";
+        if (v && typeof v === "object" && !(Object.prototype.toString.call(v) === "[object Array]") &&
+            (v.items !== undefined || v.excluded !== undefined)) {
+            /* A pick list (tags, performers, studios, folders). */
+            var inc = (v.items || []).map(function (it) { return it.label || it.id; });
+            var exc = (v.excluded || []).map(function (it) { return it.label || it.id; });
+            if (inc.length) {
+                if (mod === "INCLUDES_ALL") { words = (inc.length > 1 ? "all of " : "") + refractMvwList(inc); }
+                else if (mod === "EXCLUDES") { words = (inc.length > 1 ? "none of " : "not ") + refractMvwList(inc); }
+                else if (mod === "EQUALS") { words = "exactly " + refractMvwList(inc); }
+                else if (mod === "NOT_EQUALS") { words = "not exactly " + refractMvwList(inc); }
+                else { words = (inc.length > 1 ? "any of " : "") + refractMvwList(inc); }
+            }
+            if (exc.length) { words += (words ? ", but " : "") + (exc.length > 1 ? "none of " : "not ") + refractMvwList(exc); }
+            if (words && MVW_CRIT_DEPTH[type] && v.depth !== undefined && v.depth !== null && v.depth !== 0) {
+                words += ", with " + MVW_CRIT_DEPTH[type];
+            }
+        } else if (kind === "bool") {
+            words = (v === true || v === "true") ? "yes" : "no";
+        } else if (type === "is_missing") {
+            words = refractMvwHuman(v).toLowerCase().replace(/^stash id$/, "Stash ID").replace(/^url$/, "URL");
+        } else if (type === "orientation") {
+            words = (Object.prototype.toString.call(v) === "[object Array]" ? v : [v]).join(" or ").toLowerCase();
+        } else if (type === "duplicated" && v && typeof v === "object") {
+            words = v.duplicated === false ? "no" : "yes";
+        } else if (type === "custom_fields" && Object.prototype.toString.call(v) === "[object Array]") {
+            words = v.map(function (cf) {
+                var val = cf && cf.value !== undefined ? (Object.prototype.toString.call(cf.value) === "[object Array]" ? cf.value.join(", ") : cf.value) : "";
+                return (cf && cf.field) + " " + refractMvwModText(cf && cf.modifier, "str", val, null, String);
+            }).join(", ");
+        } else if (type === "stash_id_endpoint" && v && typeof v === "object") {
+            words = refractMvwModText(mod, "str", v.stashID || v.stash_id || "", null, String);
+        } else if (v && typeof v === "object" && v.value !== undefined && v.value !== null && v.value !== "") {
+            /* A number or date with an optional second bound. */
+            words = refractMvwModText(mod, kind, v.value, v.value2, fmt);
+        } else if (v !== undefined && v !== null && typeof v !== "object" && v !== "") {
+            words = refractMvwModText(mod, kind, v, null, fmt);
+        }
+        return words ? label + ": " + words : label;
     }
     function refractMvwFilterText(f) {
         var parts = [];
@@ -7119,49 +7229,146 @@
                 parts.push(ents[i][2] + ": " + (nm || "#" + f[ents[i][0]]));
             }
         }
-        if (f.q) { parts.push('Search "' + f.q + '"'); }
+        if (f.q) { parts.push("Search: “" + f.q + "”"); }
         var cs = f.c || [];
         for (var k = 0; k < cs.length; k++) {
             var t = refractMvwCritText(cs[k]);
             if (t) { parts.push(t); }
         }
-        return parts.length ? parts.join(", ") : "Every scene";
+        return parts.length ? parts.join("; ") : "Every scene";
     }
 
-    /* ── Reads (GraphQL reads only; the write guard never sees one) ── */
+    /* ── A filter card as the player reads it ──
+       The scene count under a filter card is the pool the player draws
+       from, so it is asked with the player's own translation of the card
+       (multiView-player.js buildSceneFilter and applySceneFilterCriterion,
+       copied as they are): same entity scope, same criteria, same ones
+       skipped. A read, never a write. */
+    var MVW_RES_ENUM = {
+        "144p": "VERY_LOW", "240p": "LOW", "360p": "R360P", "480p": "STANDARD",
+        "540p": "WEB_HD", "720p": "STANDARD_HD", "1080p": "FULL_HD", "1440p": "QUAD_HD",
+        "4k": "FOUR_K", "5k": "FIVE_K", "6k": "SIX_K", "7k": "SEVEN_K", "8k": "EIGHT_K", "huge": "HUGE"
+    };
+    function refractMvwIds(a) { return (a || []).map(function (i) { return i.id; }); }
+    function refractMvwApplyCrit(sf, type, mod, value) {
+        var isNull = mod === "IS_NULL" || mod === "NOT_NULL";
+        var vv = value && typeof value === "object" ? value : {};
+        function has(list) { return list.indexOf(type) !== -1; }
+        if (has(["performers", "movies", "galleries"])) {
+            sf[type] = { value: refractMvwIds(vv.items), excludes: refractMvwIds(vv.excluded), modifier: mod };
+        } else if (has(["tags", "studios", "groups", "performer_tags"])) {
+            sf[type] = { value: refractMvwIds(vv.items), excludes: refractMvwIds(vv.excluded), modifier: mod, depth: vv.depth == null ? 0 : vv.depth };
+        } else if (has(["path", "title", "code", "details", "director", "url", "captions", "video_codec", "audio_codec", "oshash", "checksum", "phash"])) {
+            sf[type] = { value: isNull ? "" : (value == null ? "" : value), modifier: mod };
+        } else if (has(["id", "rating100", "o_counter", "play_count", "play_duration", "duration", "framerate", "bitrate",
+            "interactive_speed", "resume_time", "file_count", "performer_age", "performer_count", "tag_count", "stash_id_count"])) {
+            sf[type] = isNull ? { value: 0, modifier: mod } : { value: vv.value == null ? 0 : vv.value, value2: vv.value2, modifier: mod };
+        } else if (has(["date", "created_at", "updated_at", "last_played_at"])) {
+            sf[type] = isNull ? { value: "", modifier: mod } : { value: vv.value == null ? "" : vv.value, value2: vv.value2, modifier: mod };
+        } else if (has(["organized", "performer_favorite", "interactive"])) {
+            sf[type] = value === "true" || value === true;
+        } else if (type === "has_markers" || type === "is_missing") {
+            sf[type] = String(value == null ? "" : value);
+        } else if (type === "resolution") {
+            var r = value == null ? "" : String(value).toLowerCase();
+            if (MVW_RES_ENUM[r]) { sf.resolution = { value: MVW_RES_ENUM[r], modifier: mod }; }
+        } else if (type === "orientation") {
+            var arr = Object.prototype.toString.call(value) === "[object Array]" ? value : (value != null ? [value] : []);
+            var o = arr.map(function (x) { return String(x).toUpperCase(); }).filter(function (x) { return x === "LANDSCAPE" || x === "PORTRAIT" || x === "SQUARE"; });
+            if (o.length) { sf.orientation = { value: o }; }
+        } else if (type === "phash_distance") {
+            sf.phash_distance = isNull ? { value: "", modifier: mod } : { value: vv.value == null ? "" : vv.value, modifier: mod, distance: vv.distance };
+        } else if (type === "duplicated" && value && typeof value === "object") {
+            sf.duplicated = { duplicated: vv.duplicated, distance: vv.distance, phash: vv.phash, url: vv.url, stash_id: vv.stash_id, title: vv.title };
+        } else if (type === "stash_id_endpoint") {
+            sf.stash_id_endpoint = (isNull && !vv.endpoint) ? { modifier: mod } : { endpoint: vv.endpoint || undefined, stash_id: vv.stashID || vv.stash_id || undefined, modifier: mod };
+        } else if (type === "stash_ids_endpoint") {
+            sf.stash_ids_endpoint = (isNull && !vv.endpoint) ? { modifier: mod } : { endpoint: vv.endpoint || undefined, stash_ids: vv.stashIDs || vv.stash_ids || undefined, modifier: mod };
+        } else if (type === "folder") {
+            sf.files_filter = sf.files_filter || {};
+            sf.files_filter.parent_folder = { value: refractMvwIds(vv.items), excludes: refractMvwIds(vv.excluded), modifier: mod, depth: vv.depth == null ? 0 : vv.depth };
+        } else if (type === "custom_fields") {
+            sf.custom_fields = Object.prototype.toString.call(value) === "[object Array]" ? value : [];
+        }
+    }
+    function refractMvwSceneFilter(f) {
+        var sf = {};
+        if (f.performerId) { sf.performers = { value: [f.performerId], excludes: [], modifier: "INCLUDES_ALL" }; }
+        if (f.tagId) { sf.tags = { value: [f.tagId], excludes: [], modifier: "INCLUDES_ALL", depth: -1 }; }
+        if (f.studioId) { sf.studios = { value: [f.studioId], excludes: [], modifier: "INCLUDES", depth: -1 }; }
+        if (f.groupId) { sf.groups = { value: [f.groupId], excludes: [], modifier: "INCLUDES", depth: -1 }; }
+        var cs = f.c || [];
+        for (var i = 0; i < cs.length; i++) {
+            try { var c = refractMvwParseC(cs[i]); refractMvwApplyCrit(sf, c.type, c.modifier, c.value); } catch (e) { /* the player skips it too */ }
+        }
+        return Object.keys(sf).length ? sf : null;
+    }
+    function refractMvwFilterKey(f) { return JSON.stringify(f || {}); }
+    /* The line under a filter card: how many scenes it draws from. */
+    function refractMvwFilterSub(f) {
+        var n = mvwState.counts[refractMvwFilterKey(f)];
+        if (typeof n !== "number") { return "Played at random"; }
+        if (n === 0) { return "No scenes match, so this card stays empty"; }
+        return (n === 1 ? "1 scene" : n.toLocaleString() + " scenes") + ", played at random";
+    }
+
+    /* ── Reads (GraphQL reads only; the write guard never sees one) ──
+       Asked once per queue: the queue's own string is the key, so a
+       redraw with the same queue asks nothing, and only an id or filter
+       card the tray has never seen asks anything at all. A failed read is
+       not asked again until the queue changes or the tray is opened again
+       (6.22: failed is not permanent, but it is not a loop either).
+
+       Scenes are asked one alias per id (`s0: findScene(id: ...)`), not
+       with findScenes(ids: [...]): Stash rejects that whole read when one
+       id is missing, and a deleted duplicate on the wall is routine. A
+       missing id comes back null on its own alias and its row says "Not
+       in the library any more". */
     function refractMvwResolve(q) {
+        var sig = JSON.stringify(q);
+        if (sig === mvwState.askedSig) { return; }
+        mvwState.askedSig = sig;
         var need = [], i;
         for (i = 0; i < q.length; i++) {
-            if (typeof q[i] === "string" && !mvwState.scenes[q[i]] && !mvwState.pending["s" + q[i]]) {
-                need.push(q[i]);
-                mvwState.pending["s" + q[i]] = true;
+            var sid = q[i];
+            if (typeof sid !== "string" || mvwState.scenes[sid] || mvwState.pending["s" + sid] || need.indexOf(sid) !== -1) { continue; }
+            if (!/^\d+$/.test(sid)) {
+                mvwState.scenes[sid] = { title: "Scene " + sid, sub: "Not in the library any more", thumb: "", missing: true };
+                continue;
             }
+            need.push(sid);
         }
         if (need.length) {
-            gqlWithVars("query RefractMvwScenes($ids: [ID!]) { findScenes(ids: $ids, filter: { per_page: -1 }) { scenes { id title files { basename duration } paths { screenshot } } } }", { ids: need })
+            need.forEach(function (id) { mvwState.pending["s" + id] = true; delete mvwState.failedIds[id]; });
+            var parts = need.map(function (id, n) {
+                return "s" + n + ': findScene(id: "' + id + '") { id title files { basename duration } paths { screenshot } }';
+            });
+            gql("query RefractMvwScenes { " + parts.join(" ") + " }")
                 .then(function (res) {
-                    var got = {};
-                    var list = (res && res.data && res.data.findScenes && res.data.findScenes.scenes) || [];
-                    list.forEach(function (s) {
-                        var file = (s.files && s.files[0]) || {};
-                        got[s.id] = {
-                            title: s.title || file.basename || ("Scene " + s.id),
-                            sub: file.duration ? refractMvwDuration(file.duration) : "",
-                            thumb: (s.paths && s.paths.screenshot) || ""
-                        };
+                    var d = (res && res.data) || {};
+                    need.forEach(function (id, n) {
+                        delete mvwState.pending["s" + id];
+                        var s = d["s" + n];
+                        if (s) {
+                            var file = (s.files && s.files[0]) || {};
+                            mvwState.scenes[id] = {
+                                title: s.title || file.basename || ("Scene " + id),
+                                sub: file.duration ? refractMvwDuration(file.duration) : "",
+                                thumb: (s.paths && s.paths.screenshot) || ""
+                            };
+                        } else if (s === null && !(res && res.errors && res.errors.some(function (er) { return er && er.path && er.path[0] === "s" + n; }))) {
+                            /* Absent is permanent and says so (6.22). */
+                            mvwState.scenes[id] = { title: "Scene " + id, sub: "Not in the library any more", thumb: "", missing: true };
+                        } else {
+                            mvwState.failedIds[id] = true;
+                        }
                     });
-                    need.forEach(function (id) {
-                        /* Absent is permanent and says so (6.22). */
-                        mvwState.scenes[id] = got[id] || { title: "Scene " + id, sub: "Not in the library any more", thumb: "", missing: true };
-                    });
-                    mvwState.failed = false;
                     refractMvwRender();
                 })
                 .catch(function () {
-                    /* Failed is not permanent: forget the ask so the next
-                       open retries, and let the rows say what happened. */
-                    need.forEach(function (id) { delete mvwState.pending["s" + id]; });
-                    mvwState.failed = true;
+                    /* Failed: the rows say so, and nothing asks again until
+                       the queue changes or the tray is reopened. */
+                    need.forEach(function (id) { delete mvwState.pending["s" + id]; mvwState.failedIds[id] = true; });
                     refractMvwRender();
                 });
         }
@@ -7173,10 +7380,28 @@
             for (var k in kinds) {
                 if (!kinds.hasOwnProperty(k) || !f[k] || !/^\d+$/.test(String(f[k]))) { continue; }
                 var key = kinds[k][0] + ":" + f[k];
-                if (mvwState.names[key] || mvwState.pending[key]) { continue; }
+                if (mvwState.names[key] || mvwState.pending[key] || keys.indexOf(key) !== -1) { continue; }
                 mvwState.pending[key] = true;
                 keys.push(key);
                 nameQ.push("n" + (keys.length - 1) + ": " + kinds[k][1] + '(id: "' + f[k] + '") { name }');
+            }
+            /* One count per distinct filter card, asked on its own so a
+               filter Stash rejects (a bad regex) costs only its own line. */
+            var fk = refractMvwFilterKey(f);
+            if (mvwState.counts[fk] === undefined && !mvwState.pending["c" + fk]) {
+                mvwState.pending["c" + fk] = true;
+                (function (fk0, f0) {
+                    var ff = { per_page: 0 };
+                    if (f0.q) { ff.q = f0.q; }
+                    gqlWithVars("query RefractMvwCount($filter: FindFilterType, $scene_filter: SceneFilterType) { findScenes(filter: $filter, scene_filter: $scene_filter) { count } }",
+                        { filter: ff, scene_filter: refractMvwSceneFilter(f0) })
+                        .then(function (res) {
+                            var n = res && res.data && res.data.findScenes ? res.data.findScenes.count : null;
+                            mvwState.counts[fk0] = typeof n === "number" ? n : "failed";
+                        })
+                        ["catch"](function () { mvwState.counts[fk0] = "failed"; })
+                        .then(function () { delete mvwState.pending["c" + fk0]; refractMvwRender(); });
+                })(fk, f);
             }
         }
         if (nameQ.length) {
@@ -7185,10 +7410,11 @@
                 keys.forEach(function (key, n) {
                     if (d["n" + n] && d["n" + n].name) { mvwState.names[key] = d["n" + n].name; }
                 });
-                refractMvwRender();
-            }).catch(function () {
-                keys.forEach(function (key) { delete mvwState.pending[key]; });
-            });
+            })["catch"](function () { /* the card keeps its #id; asked again on the next open */ })
+                .then(function () {
+                    keys.forEach(function (key) { delete mvwState.pending[key]; });
+                    refractMvwRender();
+                });
         }
     }
     function refractMvwDuration(sec) {
@@ -7287,11 +7513,9 @@
             return;
         }
         if (act === "scene") {
-            if (el.getAttribute("aria-disabled") === "true") {
-                mvwState.note = el.getAttribute("data-reason") || "";
-                refractMvwRender();
-                return;
-            }
+            /* Disabled: its reason is already printed under it (and is its
+               description), so the status line stays quiet. */
+            if (el.getAttribute("aria-disabled") === "true") { refractMvwRender(); return; }
             var sid = refractMvwRoute().sceneId;
             refractMvwLater(function () {
                 var at = refractMvwApi("toggleScene");
@@ -7302,11 +7526,7 @@
             return;
         }
         if (act === "filter") {
-            if (el.getAttribute("aria-disabled") === "true") {
-                mvwState.note = el.getAttribute("data-reason") || "";
-                refractMvwRender();
-                return;
-            }
+            if (el.getAttribute("aria-disabled") === "true") { refractMvwRender(); return; }
             refractMvwLater(function () {
                 var af = refractMvwApi("addFilterSlot");
                 if (af) { af.addFilterSlot(); return; }
@@ -7365,7 +7585,7 @@
                 if (typeof it === "string") {
                     var m = mvwState.scenes[it];
                     var title = m ? m.title : "Scene " + it;
-                    var sub = m ? m.sub : (mvwState.failed ? "Details did not load" : "");
+                    var sub = m ? m.sub : (mvwState.failedIds[it] ? "Details did not load" : "");
                     var btn = refractMvwSceneButton(it);
                     var canRemove = !!refractMvwApi("removeAt") || !!btn;
                     var reason = "Remove it in the player, or from a page that shows this scene.";
@@ -7384,7 +7604,7 @@
                     h += '<li class="refract-mvwall-row">' +
                         '<span class="refract-mvwall-fthumb" aria-hidden="true">Filter</span>' +
                         '<span class="refract-mvwall-rt"><span class="refract-mvwall-rtitle" title="' + refractMvwEsc(ftxt) + '">' + refractMvwEsc(ftxt) + '</span>' +
-                        '<span class="refract-mvwall-rsub">Random scenes from this list</span></span>' +
+                        '<span class="refract-mvwall-rsub">' + refractMvwEsc(refractMvwFilterSub(it.filter || {})) + '</span></span>' +
                         '<button type="button" class="refract-mvwall-x" data-mvw="remove" data-index="' + i + '"' +
                         ' aria-label="Remove filter card ' + refractMvwEsc(ftxt) + ' from the wall"' +
                         (fcan ? ' title="Remove from the wall"' : ' aria-disabled="true" title="' + freason + '" data-reason="' + freason + '"') +
@@ -7392,34 +7612,56 @@
                 }
             }
             h += '</ul>';
-        } else {
-            /* 6.22 rule 3: say what would fill it and point at the action. */
-            h += '<div class="refract-mvwall-empty"><p class="refract-mvwall-empty-lead">Nothing on the wall yet</p>' +
-                '<p>The wall plays up to 16 scenes side by side. Turn on Add buttons on cards, then press + on any scene' +
-                (refractMvwFilterAllowed() ? ", or add this whole list as a filter card." : ".") + '</p></div>';
         }
+        /* The door under the list: on a scene page, this scene; on a
+           scene list, this list as a filter card. Worked out first, so the
+           empty state can offer only a door that is open. */
+        var door = "", doorOpen = "";
         if (r.sceneId && document.getElementById("mv-scene-btn")) {
             var queued = q.indexOf(r.sceneId) !== -1;
             var sfull = !queued && q.length >= MVW_MAX;
-            h += '<button type="button" class="refract-mvwall-ghost' + (queued ? " is-queued" : "") + '" data-mvw="scene"' +
-                (sfull ? ' aria-disabled="true" aria-describedby="refract-mvwall-freason" data-reason="' + MVW_FULL + '"' : "") + '>' +
+            door = '<button type="button" class="refract-mvwall-ghost' + (queued ? " is-queued" : "") + '" data-mvw="scene"' +
+                (sfull ? ' aria-disabled="true" aria-describedby="refract-mvwall-freason"' : "") + '>' +
                 (queued ? MVW_ICONS.minus : MVW_ICONS.plus) + '<span>' + (queued ? "Remove this scene" : "Add this scene") + '</span></button>';
-            if (sfull) { h += '<p class="refract-mvwall-reason" id="refract-mvwall-freason">' + MVW_FULL + '</p>'; }
+            if (sfull) { door += '<p class="refract-mvwall-reason" id="refract-mvwall-freason">' + MVW_FULL + '</p>'; }
+            if (!queued && !sfull) { doorOpen = ", or add this scene with the button below."; }
         } else if (refractMvwFilterAllowed()) {
-            var hasF = !!refractMvwCurrentFilter();
+            var cur = refractMvwCurrentFilter();
             var canDrive = !!refractMvwApi("addFilterSlot") || !!refractMvwLiveToggle() || !!document.getElementById("mv-filter-add-btn");
-            var freason2 = !hasF ? "Search or filter this list first. A filter card needs something to match."
+            var freason2 = !cur ? "Search or filter this list first. A filter card needs something to match."
                 : (q.length >= MVW_MAX ? MVW_FULL : (!canDrive ? "Multiview cannot add this list from this view." : ""));
-            h += '<button type="button" class="refract-mvwall-ghost" data-mvw="filter"' +
-                (freason2 ? ' aria-disabled="true" aria-describedby="refract-mvwall-freason" data-reason="' + refractMvwEsc(freason2) + '"' : "") + '>' +
-                MVW_ICONS.plus + '<span>Add this list as a filter card</span></button>';
-            if (freason2) { h += '<p class="refract-mvwall-reason" id="refract-mvwall-freason">' + refractMvwEsc(freason2) + '</p>'; }
+            /* How many cards this exact list already has (multiView's own
+               countCurrentFilterSlots: the same filter, compared whole), so
+               a second press is a choice, not an accident. */
+            var already = 0;
+            if (cur) {
+                var ck = refractMvwFilterKey(cur);
+                for (var j = 0; j < q.length; j++) {
+                    if (q[j] && typeof q[j] === "object" && refractMvwFilterKey(q[j].filter) === ck) { already++; }
+                }
+            }
+            var dnote = freason2 || (already ? (already === 1 ? "1 filter card from this list is already on the wall."
+                : already + " filter cards from this list are already on the wall.") : "");
+            door = '<button type="button" class="refract-mvwall-ghost" data-mvw="filter"' +
+                (freason2 ? ' aria-disabled="true"' : "") + (dnote ? ' aria-describedby="refract-mvwall-freason"' : "") + '>' +
+                MVW_ICONS.plus + '<span>' + (already && !freason2 ? "Add this list again" : "Add this list as a filter card") + '</span></button>';
+            if (dnote) { door += '<p class="refract-mvwall-reason" id="refract-mvwall-freason">' + refractMvwEsc(dnote) + '</p>'; }
+            if (!freason2) { doorOpen = ", or add this whole list as a filter card."; }
         }
+        if (!c.total) {
+            /* 6.22 rule 3: say what would fill it and point at the action,
+               from where the user stands: the switch as it is now, and only
+               a door that is open. */
+            h += '<div class="refract-mvwall-empty"><p class="refract-mvwall-empty-lead">Nothing on the wall yet</p>' +
+                '<p>The wall plays up to 16 scenes side by side. ' +
+                (picking ? "Press + on any scene to add it" : "Turn on Add buttons on cards, then press + on any scene") +
+                (doorOpen || ".") + '</p></div>';
+        }
+        h += door;
         h += '<div class="refract-mvwall-sw"><span class="refract-mvwall-swtext" id="refract-mvwall-swlabel">Add buttons on cards' +
             '<small id="refract-mvwall-swhelp">Shows + on every scene so you can pick for the wall</small></span>' +
             '<button type="button" class="refract-mvwall-switch" role="switch" data-mvw="pick" aria-checked="' + (picking ? "true" : "false") + '"' +
             ' aria-labelledby="refract-mvwall-swlabel" aria-describedby="refract-mvwall-swhelp"></button></div>';
-        h += '<p class="refract-mvwall-note" role="status">' + refractMvwEsc(mvwState.note) + '</p>';
         if (c.total) {
             h += '<button type="button" class="refract-mvwall-clear" data-mvw="clear">Clear the wall</button>';
         }
@@ -7433,6 +7675,13 @@
         tray.className = "refract-mvwall-tray";
         tray.setAttribute("role", "dialog");
         tray.setAttribute("aria-labelledby", "refract-mvwall-title");
+        /* Two children for the life of the tray: the body, redrawn whole
+           when its markup changes, and the status line, which is never
+           redrawn, only re-worded, so a screen reader announces it (a live
+           region that arrives already holding its text is not announced).
+           The body is display: contents, so its parts are the tray's own
+           flex items and CSS order puts the status line above Clear. */
+        tray.innerHTML = '<div class="refract-mvwall-body"></div><p class="refract-mvwall-note" role="status" aria-live="polite"></p>';
         tray.addEventListener("click", function (e) {
             var b = e.target && e.target.closest ? e.target.closest("[data-mvw]") : null;
             if (!b || !tray.contains(b)) { return; }
@@ -7461,16 +7710,19 @@
         if (!mvwState.open) { return; }
         var tray = refractMvwEnsureTray();
         var h = refractMvwBody();
-        /* Asking for rows the tray lacks is idempotent (pending ids are
-           skipped), so every pass may ask. */
+        /* Every pass may call this: it asks only when the queue differs
+           from the one it last asked for. */
         refractMvwResolve(refractMvwQueue());
-        if (h === mvwState.html && tray.innerHTML) { return; }
+        var note = tray.querySelector(".refract-mvwall-note");
+        if (note && note.textContent !== mvwState.note) { note.textContent = mvwState.note; }
+        var body = tray.querySelector(".refract-mvwall-body");
+        if (!body || (h === mvwState.html && body.innerHTML)) { return; }
         /* Re-rendering must not drop keyboard focus: remember which
            control had it and put it back on its successor. */
         var ae = document.activeElement;
         var key = ae && tray.contains(ae) ? (ae.getAttribute("data-mvw") || "") + "|" + (ae.getAttribute("data-index") || "") : null;
         mvwState.html = h;
-        tray.innerHTML = h;
+        body.innerHTML = h;
         if (key !== null) {
             var parts = key.split("|");
             var sel = '[data-mvw="' + parts[0] + '"]' + (parts[1] ? '[data-index="' + parts[1] + '"]' : "");
@@ -7497,10 +7749,10 @@
            the tray starts at x 969 and the toolbar's right end (the zoom
            slider) reaches x 1020. So: under the item if that clears the
            toolbar; else slid right to the 12px gutter if THAT clears it
-           (1440: 1108 to 1428, clear); else hung below the toolbar (the
+           (1440: 1128 to 1428, clear); else hung below the toolbar (the
            narrow windows, where no column beside it is free). Re-placed
            on scroll while open, because the toolbar sticks. */
-        var w = tray.offsetWidth || 320;
+        var w = tray.offsetWidth || 300;
         var bar = null;
         var bars = document.querySelectorAll(".filtered-list-toolbar");
         for (var i = 0; i < bars.length; i++) {
@@ -7523,6 +7775,12 @@
         mvwState.open = true;
         mvwState.opener = opener || null;
         mvwState.note = "";
+        /* Opening is the retry for whatever failed last time. */
+        mvwState.askedSig = null;
+        mvwState.failedIds = {};
+        for (var ck in mvwState.counts) {
+            if (mvwState.counts.hasOwnProperty(ck) && mvwState.counts[ck] === "failed") { delete mvwState.counts[ck]; }
+        }
         refractMvwEnsureTray();
         document.body.classList.add("refract-mvwall-open");
         refractMvwRender();

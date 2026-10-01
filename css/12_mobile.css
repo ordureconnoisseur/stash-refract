@@ -852,6 +852,13 @@ body.stash-liquid-glass .refract-mobile-drawer {
         -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M7 17L17 7M9 7h8v8'/></svg>") center / contain no-repeat;
         mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M7 17L17 7M9 7h8v8'/></svg>") center / contain no-repeat;
     }
+    /* The Multiview row opens a sheet in place rather than going
+       anywhere: the chevron becomes a sheet glyph, a panel with its
+       lower part drawn off, the shape of the tray it raises. */
+    body.stash-liquid-glass .refract-mobile-drawer .refract-drawer-tile[data-mvwall]::before {
+        -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='3'/><path d='M3 14h18'/></svg>") center / contain no-repeat;
+        mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='3'/><path d='M3 14h18'/></svg>") center / contain no-repeat;
+    }
     /* Icon tile: 36px, the resting fill, hairline rim, 10px radius (the
        12px row radius minus the 2px it sits inside). */
     body.stash-liquid-glass .refract-mobile-drawer .refract-drawer-tile-icon {

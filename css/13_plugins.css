@@ -266,7 +266,8 @@ body.stash-liquid-glass .refract-mvwall-tray {
     z-index: var(--z-overlay);
     top: 64px;
     right: 12px;
-    width: min(320px, calc(100vw - 24px));
+    /* The approved mock's 300 (AltNavbar). */
+    width: min(300px, calc(100vw - 24px));
     max-height: calc(100vh - 76px);
     display: flex;
     flex-direction: column;
@@ -600,7 +601,17 @@ body.stash-liquid-glass .refract-mvwall-switch[aria-checked="true"]::after {
     }
 }
 
+/* The body is redrawn whole; display: contents keeps its parts the
+   tray's own flex items, so the layout is as if it were not there. */
+body.stash-liquid-glass .refract-mvwall-body {
+    display: contents;
+}
+/* The status line is the tray's last child (it is never redrawn, see
+   refractMvwEnsureTray); order puts it back between the switch and
+   Clear, where it reads. It holds no control, so focus order is not
+   affected. */
 body.stash-liquid-glass .refract-mvwall-note {
+    order: 1;
     margin: 0 16px 6px;
     font-size: var(--fs-sm);
     line-height: 1.4;
@@ -612,6 +623,7 @@ body.stash-liquid-glass .refract-mvwall-note:empty {
 /* Clear the wall: quiet, at the foot, left-aligned under the switch
    text, never dressed as a peer of Open. */
 body.stash-liquid-glass .refract-mvwall-clear {
+    order: 2;
     flex: 0 0 auto;
     align-self: flex-start;
     margin: 0 8px 10px;
