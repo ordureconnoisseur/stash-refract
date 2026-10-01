@@ -246,6 +246,56 @@ included; most of the CSS growth is the new rules' comments.
   scoped CSS. The hand-back return changes the URL through Stash's router
   history, the supported door Stash's form reads.
 
+## Overseer question: blank strip frames in `after-d1440-C-composed.jpg`
+
+**Cause: the shot, not the scroller.** That frame was taken about 4s after
+composing, while StashDB pictures were still downloading (they paint top down
+or not at all until they arrive). Measured with `imgs.js` on both trees, every
+strip `<img>`, `complete` and `naturalWidth`, 5s and 15s after composing, then
+the row scrolled to its end and 5s more:
+
+| tree, performer, width | visible frames with pixels at 5s | at 15s | off the visible edge, loaded after scrolling in | failed |
+|---|---|---|---|---|
+| this tree, Mona Azar (31), 1440 | 16 of 16 | 16 of 16 | 15 of 15 | 0 |
+| this tree, Mona Azar, 390 | 5 of 5 | 5 of 5 | loaded as scrolled in | 0 |
+| this tree, Tiffany Watson (17), 1440 | 16 of 16 | 16 of 16 | 1 of 1 | 0 |
+| this tree, Tiffany Watson, 390 | 5 of 5 | 5 of 5 | loaded as scrolled in | 0 |
+| `d6ca0ae`, Mona Azar, 1440 | 24 of 31 (7 pending) | 31 of 31 | (all on screen, wrapped) | 0 |
+| `d6ca0ae`, Mona Azar, 390 | 7 of 7 | 7 of 7 | loaded as scrolled in | 0 |
+| `d6ca0ae`, Tiffany Watson, 1440 | 11 of 17 (6 pending) | 17 of 17 | (all on screen) | 0 |
+| `d6ca0ae`, Tiffany Watson, 390 | 7 of 7 | 7 of 7 | loaded as scrolled in | 0 |
+
+`loading="lazy"` fires inside the overflow row: frames past the visible edge
+load as they scroll in, and no StashDB URL failed. The old tree had the same
+slow arrivals (7 and 6 frames pending at 5s); its review shot happened to be
+taken later. `img-after-Mona-1440-t5.jpg`, `img-before-Mona-1440-t5.jpg`.
+
+**What changed anyway** (6.22: absent, failed and resolving are three states,
+and a frame that is on its way must not read as an empty tile):
+
+- **On its way**: a slow glass sweep across the frame until the picture has
+  pixels (a still, faintly lit tile under reduced motion). The picture is never
+  hidden; it paints over the sweep as it arrives. `img2-d1440-t0.jpg` (taken at
+  once after composing: the arriving pictures over the sweep).
+- Building it found that a load event is not always seen (a picture already in
+  the memory cache can finish before the frame listens): measured 9 frames with
+  pixels still marked waiting at 5s. The frames are now also read directly
+  (`complete` with pixels) every 700ms while any is waiting, then the check
+  stops: 0 stuck at 5s.
+- **Failed**: the frame keeps its slot, dashed like the absent plate, with "Did
+  not load" centred in muted ink; when it is the chosen one the caption already
+  says "It did not load here, so Stash may not be able to fetch it either."
+  Forced with a link to `https://127.0.0.1:9/no-such-picture.jpg` through "+":
+  1440 dark and 390 light. `img2-d1440-bad.jpg`, `img2-l390-bad.jpg`. (Chosen,
+  the failed picture also leaves Stash's own card with its broken-image name
+  text over the card's name; that is Stash's card, unchanged here.)
+
+**The bar at 390.** The fixed "Add to library" bar above the dock is the Mint's
+intent: board G3 draws "Add to library" above the dock over the composed
+stage, and its spec row says "Phone: ... primary 48px above the dock". The page
+keeps room for the bar at its end (`padding-bottom` the dock plus 110px), so the
+bar passes over the details while scrolling and never hides the last line.
+
 ## Open
 
 - **The theme's dock bypasses the router's leave prompt (needs the overseer:

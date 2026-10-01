@@ -1100,15 +1100,38 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     color: var(--accent-ink);
     border-color: var(--accent-glow);
 }
+/* On its way: a slow glass sweep across the frame until the picture
+   arrives (a still, faintly lit tile under reduced motion), so a frame
+   that is loading never reads as empty or broken. */
+.refract-oc-host .roc-face.is-loading {
+    background: linear-gradient(110deg, var(--fill-2) 30%, var(--fill-4) 50%, var(--fill-2) 70%) 0 0 / 250% 100%;
+    animation: roc-face-wait 1.6s ease-in-out infinite;
+}
+/* The picture is never hidden: it paints over the sweep the moment it
+   has pixels, whatever the class says. */
+@keyframes roc-face-wait {
+    from { background-position: 100% 0; }
+    to { background-position: -150% 0; }
+}
+/* Did not load: the frame keeps its slot, dashed like an absent plate,
+   and says so in words. */
+.refract-oc-host .roc-face.is-broken {
+    border-style: dashed;
+    border-color: var(--roc-rim-hi);
+    background: transparent;
+}
 .refract-oc-host .roc-face.is-broken img {
-    opacity: 0.2;
+    opacity: 0;
 }
 .refract-oc-host .roc-face-broken {
     position: absolute;
-    inset: auto 2px 4px;
+    inset: 0 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     font-size: var(--fs-xs);
-    line-height: 1.2;
-    color: var(--roc-ink);
+    line-height: 1.25;
+    color: var(--roc-muted);
     text-align: center;
 }
 .refract-oc-host .roc-faces-cap {
@@ -1762,6 +1785,10 @@ body.refract-light .refract-oc-host select.roc-select {
     .refract-oc-host .roc-drawer,
     .refract-oc-host .roc-scrim {
         animation: none;
+    }
+    .refract-oc-host .roc-face.is-loading {
+        animation: none;
+        background: var(--fill-3);
     }
     .refract-oc-host .roc-faces-row .roc-face:not(.is-add):hover,
     .refract-oc-host .roc-face.is-chosen {

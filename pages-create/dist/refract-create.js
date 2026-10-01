@@ -1024,6 +1024,30 @@ var RefractCreate = function(exports) {
     const plus = useRef(null);
     const row = useRef(null);
     const [edges, setEdges] = useState({ start: false, end: false });
+    const [loaded, setLoaded] = useState({});
+    const waiting = frames.some((f) => !loaded[f.src] && !broken[f.src]);
+    useEffect(() => {
+      if (!waiting) return void 0;
+      const read = () => {
+        const r = row.current;
+        if (!r) return;
+        const done = {};
+        r.querySelectorAll("img").forEach((im) => {
+          const src = im.getAttribute("src") || "";
+          if (src && im.complete && im.naturalWidth > 0) done[src] = true;
+        });
+        setLoaded((l) => {
+          const add2 = Object.keys(done).filter((k) => !l[k]);
+          if (!add2.length) return l;
+          const n = { ...l };
+          add2.forEach((k) => n[k] = true);
+          return n;
+        });
+      };
+      read();
+      const t = window.setInterval(read, 700);
+      return () => window.clearInterval(t);
+    }, [waiting, frames, broken]);
     useEffect(() => {
       const r = row.current;
       if (!r) return void 0;
@@ -1154,13 +1178,23 @@ var RefractCreate = function(exports) {
         {
           key: i + f.src.slice(0, 80),
           type: "button",
-          className: "roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : ""),
+          className: "roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : loaded[f.src] ? "" : " is-loading"),
+          "aria-busy": !broken[f.src] && !loaded[f.src],
           "aria-pressed": i === chosen,
           "aria-label": (f.origin === "record" ? "Picture " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") + (broken[f.src] ? ", did not load" : ""),
           style: { width: size.w, height: size.h },
           onClick: () => choose(i)
         },
-        /* @__PURE__ */ R.createElement("img", { src: f.src, alt: "", loading: "lazy", onError: () => markBroken(f.src) }),
+        /* @__PURE__ */ R.createElement(
+          "img",
+          {
+            src: f.src,
+            alt: "",
+            loading: "lazy",
+            onLoad: () => setLoaded((l) => l[f.src] ? l : { ...l, [f.src]: true }),
+            onError: () => markBroken(f.src)
+          }
+        ),
         broken[f.src] ? /* @__PURE__ */ R.createElement("span", { className: "roc-face-broken" }, "Did not load") : null
       ))
     ), /* @__PURE__ */ R.createElement(

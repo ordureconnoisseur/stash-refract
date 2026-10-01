@@ -53,6 +53,39 @@ export const Faces: React.FC<{
     const plus = useRef<HTMLButtonElement>(null);
     const row = useRef<HTMLDivElement>(null);
     const [edges, setEdges] = useState({ start: false, end: false });
+    /* Pictures that have arrived. Until then a frame says it is on its way
+       (6.22: resolving is its own state, not a dark tile that reads as
+       broken); a picture that fails says "Did not load". StashDB pictures
+       can take several seconds each on a cold cache. */
+    const [loaded, setLoaded] = useState<Record<string, boolean>>({});
+
+    /* A load event is not always seen (a picture already in the memory
+       cache can finish before the frame listens), so the frames are also
+       read directly: complete with pixels is loaded. Re-read while any
+       frame is still waiting, then stop. */
+    const waiting = frames.some((f) => !loaded[f.src] && !broken[f.src]);
+    useEffect(() => {
+        if (!waiting) return undefined;
+        const read = () => {
+            const r = row.current;
+            if (!r) return;
+            const done: Record<string, boolean> = {};
+            r.querySelectorAll("img").forEach((im) => {
+                const src = im.getAttribute("src") || "";
+                if (src && im.complete && im.naturalWidth > 0) done[src] = true;
+            });
+            setLoaded((l) => {
+                const add = Object.keys(done).filter((k) => !l[k]);
+                if (!add.length) return l;
+                const n = { ...l };
+                add.forEach((k) => (n[k] = true));
+                return n;
+            });
+        };
+        read();
+        const t = window.setInterval(read, 700);
+        return () => window.clearInterval(t);
+    }, [waiting, frames, broken]);
 
     /* Which edges hide frames: each one fades. Read on scroll and on any
        change of the row's size (a resize, a frame added). */
@@ -223,7 +256,12 @@ export const Faces: React.FC<{
                         <button
                             key={i + f.src.slice(0, 80)}
                             type="button"
-                            className={"roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : "")}
+                            className={
+                                "roc-face" +
+                                (i === chosen ? " is-chosen" : "") +
+                                (broken[f.src] ? " is-broken" : loaded[f.src] ? "" : " is-loading")
+                            }
+                            aria-busy={!broken[f.src] && !loaded[f.src]}
                             aria-pressed={i === chosen}
                             aria-label={
                                 (f.origin === "record" ? "Picture " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") +
@@ -232,7 +270,13 @@ export const Faces: React.FC<{
                             style={{ width: size.w, height: size.h }}
                             onClick={() => choose(i)}
                         >
-                            <img src={f.src} alt="" loading="lazy" onError={() => markBroken(f.src)} />
+                            <img
+                                src={f.src}
+                                alt=""
+                                loading="lazy"
+                                onLoad={() => setLoaded((l) => (l[f.src] ? l : { ...l, [f.src]: true }))}
+                                onError={() => markBroken(f.src)}
+                            />
                             {broken[f.src] ? <span className="roc-face-broken">Did not load</span> : null}
                         </button>
                     ))}
