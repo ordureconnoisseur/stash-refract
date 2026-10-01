@@ -1084,19 +1084,38 @@ These reach more than one surface.
   65 to 54 wide moving from /scenes to /performers and back. Needs a ruling:
   keep the rule on the phone, or keep the slot whenever multiView is
   installed so the dock never moves. Lives in `refractMvwDockMode`
-  (refract.js). Raised by multiview-wall.
+  (refract.js). Raised by multiview-wall. Measured again by review-multiview
+  (F4, c343c88, 390 with touch): six slots of 54 on `/`, `/scenes`, scene
+  pages and entity Scenes tabs, five slots of 65 on `/studios`,
+  `/scenes/markers`, `/images`; every slot moves (Performers 87 to 98, Tags
+  195 to 227, More 303 to 292), the same counts on five navigations each way
+  and five cold reloads, no load-time jump (the dock first paints with its
+  final slots). Clearing the wall from a page outside the list closes the
+  tray without its empty state, the slot goes from under the finger and
+  focus lands on More. Still waits on the ruling; multiview-fixes left it
+  alone.
 - **Removing a scene that is not on screen, and removing one filter card,
   have no multiView door.** Shown disabled with the reason ("Remove it in the
   player..."). Closes when multiView ships `window.multiView.removeAt`
   (exact code in `docs/briefs/multiview-wall/BUILD_LOG.md` section 4);
-  Refract feature-detects it. Raised by multiview-wall.
+  Refract feature-detects it. Raised by multiview-wall. Measured by
+  review-multiview (F3, c343c88): on `/scenes` at 1440 with the default
+  random sort and a five-item wall, 0 of 5 removes are live; sorted by title
+  so two queued scenes are the first cards, those two are live; filter cards
+  are always disabled. The approved mock draws a live remove on every row.
+  Waits on the user's ruling on the proposed `window.multiView` API;
+  multiview-fixes left it alone.
 - **Two side doors retire with that API.** Where the page has no multiView
   toggle (home, a scene page), "Add buttons on cards" writes multiView's
   picking preference and body class itself; "Clear the wall" with picking off
   sets the preference for one task so multiView builds the launcher whose X
   it presses. Both are multiView's own state and code paths, neither writes
   the queue, and both go when `setPicking` and `clear` exist. Raised by
-  multiview-wall.
+  multiview-wall. Measured by review-multiview (F5, c343c88) on home: picking
+  on and off through the mirror, and a clear with picking off left
+  `picking: false`, no launcher and one swallowed write. Both work; Refract
+  still owns a piece of plugin state (P4). Waits on the API ruling;
+  multiview-fixes left it alone.
 - **The notification bell's count fails the contrast the Multiview count
   was fixed for.** White on the solid accent is 1.92 to 3.96 across the eight
   presets in dark; the Multiview counts use black in dark and a per-preset
@@ -1108,6 +1127,18 @@ These reach more than one surface.
   from the card's right edge) lands on the round heart at `right: 40px`:
   reach 1 of 4, was 2 of 4 with the old 28px button at 6px. The heart keeps
   its own target (the multiview-support rule). Raised by multiview-wall.
+- **The filter card count copies the player's filter translation.** The
+  scene count under a filter card ("2,274 scenes, played at random") is asked
+  with `refractMvwSceneFilter`, a copy of multiView-player's
+  `buildSceneFilter` and `applySceneFilterCriterion`, so the count is the
+  pool the player draws from. If the player's translation changes, the copy
+  drifts. Closes when multiView exposes the translation (for example
+  `window.multiView.sceneFilter(item)` in the proposed API). Raised by
+  multiview-fixes.
+- **A scene row whose read failed has no retry control of its own.** It says
+  "Details did not load" and the read is asked again when the tray is next
+  opened (one request, measured), which is the retry; 6.22 asks for a retry
+  affordance and this is the quietest one. Raised by multiview-fixes.
 
 ## Inherited from Stash
 
