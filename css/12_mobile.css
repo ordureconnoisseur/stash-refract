@@ -2525,20 +2525,28 @@ body.stash-liquid-glass .refract-cols-toggle {
 }
 
 /* ───────────────────────────────────────────────────────────────────
-   The filter sheet below 768, and the open tab's line there.
+   The filter sheet at 900 and below, and the open tab's line there.
 
    The sheet is designed in `04_filters.css` (floating glass, top on the
    toolbar's line, height shrunk to its content). One of its numbers
-   does not survive down here: below 768 the floating navbar is retired
-   (the block above) and the toolbar pins at `top: 0.5rem`, so the
-   sheet's desktop top offset (`--nav-btn-size + 2.5rem`, 68.6px) is
-   measuring from a bar that is not there. Measured before the
-   filter-sidebar lane at 390, the panel started at y 70 while the
-   toolbar sat at y 23, leaving 70px of dead space at the top of a 250px
-   panel on a 390px screen. The sheet starts at the page's own 12px top
-   padding instead, and its floor clears the bottom dock with the same
+   does not survive down here: at 900 and below the floating navbar is
+   retired (the block near the top of this file) and the toolbar pins at
+   the narrow line, so the sheet's desktop top offset
+   (`--nav-btn-size + 2.5rem`, 68.6px) is measuring from a bar that is
+   not there. The sheet starts at the page's own 12px top padding
+   instead, and its floor clears the bottom dock with the same
    `4.8rem + safe-area` expression the TagSidebar plugin panel uses
    above.
+
+   This block used to start at 768, Stash's breakpoint, while the navbar
+   and the narrow toolbar start at 900, so between 769 and 900 the sheet
+   kept the desktop line under a navbar that was not drawn. Scrolled, the
+   closed tab sat on the narrow toolbar's line at y 12 and the sheet's
+   top at 68.6, and the tab travelled between the two on the slide: for
+   half of every open and close it hung up to 53px above the sheet's top,
+   beside nothing (review-filters F3, 807 on all eight list routes; the
+   sheet-float ledger's 3.8px top-line row is the same fault at rest).
+   One line for the whole narrow tier closes both.
 
    The open tab follows it: 16px below the sheet's top, which is 12px
    here rather than the toolbar's line. Its left margin is unchanged,
@@ -2547,18 +2555,15 @@ body.stash-liquid-glass .refract-cols-toggle {
    The negative top margin is what makes the open tab land on 28 down
    here at all. `04_filters.css` places the open tab with the sticky
    clamp, which renders a sticky box at `max(its flow position, its own
-   top)` and so can only push it DOWN. Measured on this build, the
-   toggle's container has its top at 60.8 at 617 and 19 at 390, so at
-   617 the tab's flow position is 64.9, which is 36.9px BELOW the 28 the
-   sheet's line asks for, and the clamp would leave it there. Lifting
-   the flow position by 40px puts it at 20.7 at 617 and -21 at 390, both
-   above the line, so the clamp binds and both read exactly 28. 40 is
-   the 36.9 the measurement demands plus 3px of headroom. It
-   interpolates with `top` and `margin-left` on the tab's own
-   transition, so the tab travels rather than jumping: measured at 617,
-   64.9 to 28 with no intermediate step outside that span.
+   top)` and so can only push it DOWN. Measured, the toggle's container
+   has its top at 60.8 at 900, 807 and 617 and 19 at 390, so at 617 the
+   tab's flow position is 64.9, which is 36.9px BELOW the 28 the sheet's
+   line asks for, and the clamp would leave it there. Lifting the flow
+   position by 40px puts it at 20.7 and -21, both above the line, so the
+   clamp binds and both read exactly 28. 40 is the 36.9 the measurement
+   demands plus 3px of headroom.
    ─────────────────────────────────────────────────────────────────── */
-@media (max-width: 768px) {
+@media (max-width: 900px) {
     body.stash-liquid-glass .sidebar-pane .sidebar {
         margin-top: 12px !important;
         max-height: calc(100vh - 24px - 4.8rem - env(safe-area-inset-bottom, 0px)) !important;
@@ -2566,5 +2571,42 @@ body.stash-liquid-glass .refract-cols-toggle {
     body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button {
         top: 28px !important;
         margin-top: -40px !important;
+    }
+    /* An entity page's sheet rides its list (`04_filters.css`): it
+       keeps its own small top margin and pins to the same 12px line a
+       list route's sheet starts on. The open tab's 16px relation comes
+       from the entity-page rule there, which outranks the -40px above. */
+    body.stash-liquid-glass .detail-body .sidebar-pane .sidebar {
+        top: 12px !important;
+    }
+}
+
+/* ───────────────────────────────────────────────────────────────────
+   On a phone the open tab sits under the toolbar, not beside it.
+
+   At 390 the open tab, 16px below the sheet's top at y 28 to 94,
+   landed on the toolbar row (y 23 to 67) over the Filter button and the
+   left end of the sort button, which start at x 216 and 260 against the
+   tab's 261 (review-filters F7). The sheet covers the toolbar's left
+   end on purpose, because the search field it covers has its twin in
+   the sheet; the sort button has none, and the tab took its first 19px.
+   Measured at 617, 807 and 900 the tab's span holds no toolbar control,
+   because the wider toolbar leaves that stretch to the search field.
+
+   So below 576, Stash's phone breakpoint, the open tab drops below the
+   toolbar band: 8px under its bottom edge, at rest and stuck alike. The
+   toolbar is 44px tall and sits 0.3rem into the toggle's container at
+   rest and on the 12px line when stuck, so the flow position is the
+   closed tab's 0.3rem plus 44 plus 8 and the sticky line is 12 plus 44
+   plus 8. Both are the closed tab's own pair moved down by the same 52,
+   so the vertical travel is a straight 52px drop with the slide, never
+   the dip a `max()` of two lines moving at different rates gives. Both
+   hold on an entity page's list, where the toolbar sits the same 0.3rem
+   into the container (measured 4.0 at 390 on performer 705). */
+@media (max-width: 575.98px) {
+    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button,
+    body.stash-liquid-glass .detail-body .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button {
+        top: calc(12px + 44px + 8px + env(safe-area-inset-top, 0px)) !important;
+        margin-top: calc(0.3rem + 44px + 8px) !important;
     }
 }

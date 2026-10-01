@@ -1045,10 +1045,15 @@ body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .
     width: auto !important;
     min-width: 0 !important;
     height: auto !important;
-    /* 0.7rem by 0.28rem, the tag sidebar's own padding. At this theme's
-       14px root that is 9.8 by 3.92, which with a 10.08px line box and
-       the 1px right border measures 18.9px of protrusion. */
-    padding: 0.7rem 0.28rem !important;
+    /* 0.7rem by 0.2rem. At this theme's 14px root that is 9.8 by 2.8,
+       which with a 10.08px line box and the 1px right border measures
+       16.7px of protrusion. It was the tag sidebar's 0.28rem, 18.9px,
+       and the first card column starts at x 17 on `/performers` and
+       `/galleries` at 1440 and 968, so the closed tab lay 1.9px over
+       the column whenever the page was scrolled (review-filters F7).
+       The hit area is not this box: `::after` below carries it to
+       24px. */
+    padding: 0.7rem 0.2rem !important;
     writing-mode: vertical-rl !important;
     text-orientation: mixed !important;
     font-size: var(--fs-xs) !important;
@@ -1074,9 +1079,80 @@ body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .
                 top var(--dur-enter) var(--ease-glide) !important;
 }
 /* The word. Sentence case in the source (6.21); the tab's own
-   `text-transform` is what makes it an eyebrow (6.13). */
+   `text-transform` is what makes it an eyebrow (6.13).
+
+   The text after the slash is the accessible name. Chrome computes a
+   name from generated content AFTER `text-transform`, so the bare
+   `content: "Filters"` announced FILTERS, which some readers spell
+   letter by letter (filters-tab ledger, review-filters F10). The
+   alternative text of `content` is not transformed, so the name is
+   "Filters" in sentence case while the eyebrow still reads in capitals.
+   With criteria applied it says how many, read off the same count the
+   closed tab's dot shows. */
 body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button::before {
     content: "Filters";
+    content: "Filters" / "Filters";
+}
+body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button[data-refract-filters]::before {
+    content: "Filters" / "Filters, " attr(data-refract-filters) " active";
+}
+/* The hit area. The visible tab is 16.7px across and stays that way
+   (minimal protrusion, the author's brief); the box a pointer can hit
+   is 24px, WCAG 2.2's target minimum (2.5.8), by a transparent
+   `::after` laid over the tab's own box and 7.3px past its right edge.
+   A pseudo-element hit-tests as its button, so a press on the extra
+   strip is a press on Stash's toggle. It paints nothing, so nothing
+   protrudes, and the 7.3px it reaches past the tab is a strip a card's
+   own hit target loses only while it passes under the tab.
+
+   Not 44px at 390, which the brief asked for only if it could be had
+   without collision: the closed tab sits at x 0 and the narrow
+   toolbar's search field starts at x 22.5, so a 44px zone would take
+   the first 21.5px of the search field's own hits at rest and when
+   stuck. 24 reaches 1.5px into that pill's rounded end, where its
+   outer corner already curves away from the field. Ledgered.
+
+   The same pseudo-element draws the active-filter dot, below. */
+body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 24px;
+    background: none;
+}
+/* Criteria applied, the closed tab carries a dot. The count is the
+   one the toolbar's Filter button already prints in its badge
+   (`refract.js`, refractSyncSidebarPane, copies it to
+   `data-refract-filters`); a dot rather than the number because the
+   number would run sideways in a vertical tab, and the toolbar beside
+   it already says how many. It is a mark, so it takes
+   `--accent-bright` (3.1 rule 4), 5px across, centred on the word's
+   axis in 8px of extra bottom padding. Open, the sheet itself shows
+   the criteria, so the dot is the closed tab's only.
+
+   It is drawn on the hit-area pseudo-element rather than the button's
+   own fill so the hover, lite and reduced-transparency rules, which
+   replace the button's whole `background`, cannot erase it. The x is
+   the word's axis: 2.8px of padding plus half the 10.08px line. */
+/* Open, the extra 7.3px reaches back over the sheet's own edge instead
+   of out past the tab. Between 901 and about 1100 Stash drops the
+   toolbar's search field while the sheet is open and the toolbar's
+   Filter button starts at x 282 to 265 (measured at 968 on
+   `/performers` and `/scenes`), so a zone reaching right from the tab's
+   277.7 would take that button's first pixels. Leftward it lies over
+   the sheet's 10.5px right padding, where the sheet has no control. */
+body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button::after {
+    left: auto;
+    right: 0;
+}
+body.stash-liquid-glass .sidebar-pane.hide-sidebar .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button[data-refract-filters] {
+    padding-bottom: calc(0.7rem + 8px) !important;
+}
+body.stash-liquid-glass .sidebar-pane.hide-sidebar .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button[data-refract-filters]::after {
+    background: radial-gradient(circle at 7.84px calc(100% - 0.7rem),
+                var(--accent-bright) 0 2.5px, transparent 3px) no-repeat;
 }
 /* The glyph goes. It is hidden rather than removed because the node is
    Stash's; `display: none` also takes it out of the accessible name. */
@@ -1212,6 +1288,107 @@ body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-
 body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container {
     width: 0 !important;
 }
+/* Hover on the open tab. The open rule above is later and as specific
+   as the closed `:hover`, so an open tab under the pointer did not
+   change (tab-travel ledger, review-filters F8). This is the primary
+   button's own hover step (6.5): the tint from 0.12 to 0.22 over the
+   same sheet surface, and the ink to `--text`, which carries the word
+   further above the 4.5:1 floor than the accent ink does. */
+body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button:hover {
+    background: linear-gradient(rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.22)),
+                rgba(var(--surface-rgb), 0.72) !important;
+    color: var(--text) !important;
+}
+/* Focus keeps the tab's own shadow. `09_buttons.css` nulls
+   `box-shadow` on `.btn.minimal:focus` to kill Bootstrap's blue-grey
+   ring, and Stash's toggle carries `minimal`, so the tab lost its
+   shadow whenever it held focus (tab-travel ledger). Focus now comes
+   back to the tab every time the sheet closes from the keyboard, so
+   that is most of the time. The ring itself is an `outline` (6.6) and
+   is untouched. One `.btn` more than 09's (0,6,1) chain, closed then
+   open, with the light partner of the closed shadow. */
+body.stash-liquid-glass .sidebar-pane .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button.btn:focus {
+    box-shadow: 4px 0 16px rgba(0, 0, 0, 0.35) !important;
+}
+body.stash-liquid-glass.refract-light .sidebar-pane .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button.btn:focus {
+    box-shadow: 4px 0 16px rgba(0, 0, 0, 0.09) !important;
+}
+body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button.btn:focus {
+    box-shadow: var(--shadow-2xl) !important;
+}
+
+/* ── The sheet on an entity page's list ───────────────────────────────
+   A performer's, studio's, tag's or group's Scenes (and every other
+   list) tab draws the same sidebar, and Stash styles it differently
+   there: `.detail-body .sidebar` is `position: sticky`, in flow, so
+   the open sheet was a reserved 250px column that pushed the grid
+   right, appeared without sliding, and dragged the tab 249px past its
+   own edge to x 526, against the toolbar (review-filters F2). The
+   width change also re-ran the grid's ResizeObserver three times per
+   toggle, each one logging "ResizeObserver loop completed with
+   undelivered notifications".
+
+   It floats here too, with one difference that is the page's, not
+   the sheet's: a list route's list starts at the top of the window,
+   an entity page's starts under the entity's header, so the sheet
+   keeps Stash's `sticky` and rides the list. It sits on the toolbar's
+   line where the list begins and pins to the same line a list route's
+   sheet uses once the list reaches the top, 68.6 above 900 and 12 at
+   900 and below (`12_mobile.css`).
+
+   It takes no room. A sticky box is in flow, so its margins cancel its
+   width: `margin-left + 250 + margin-right` is 0 in both states, and
+   the two margins run on the same duration and easing, so the sum stays
+   0 through the slide and nothing beside the sheet moves.
+
+   The numbers are the page's own inset. `.detail-body` carries
+   Bootstrap's 15px `margin-left` inside a 12px gutter, so the pane is
+   at x 27 at every width measured (1440, 968, 807, 600 and 390, on
+   performer 705, studio 2359, tag 350 and group 1). Open,
+   `margin-left: -15px` puts the sheet at x 12 exactly as on a list
+   route; shut, `-277px` puts its right edge at x 0. `left: auto`
+   because the shared `left: 12px` is a horizontal sticky offset on a
+   sticky box and would hold the shut sheet on screen. The tab's
+   container sits at the pane's x 27 now that nothing pushes it, so the
+   tab's margins are the list route's less 15: -27 shut (x 0) and 234
+   open (x 261, the 1px overlap).
+
+   The open tab's flow position is the sheet's plus 16 and its sticky
+   line is the sheet's plus 16, so at rest and stuck it is 16 below the
+   sheet's top, the list route's relation, with no clamp to hold. */
+body.stash-liquid-glass .detail-body .sidebar-pane .sidebar {
+    position: sticky !important;
+    left: auto !important;
+    top: calc(var(--nav-btn-size) + 2.5rem) !important;
+    margin-top: 0.1rem !important;
+    margin-left: -15px !important;
+    margin-right: -235px !important;
+    transition: margin-left var(--dur-enter) var(--ease-glide),
+                margin-right var(--dur-enter) var(--ease-glide),
+                visibility 0s !important;
+}
+body.stash-liquid-glass .detail-body .sidebar-pane.hide-sidebar .sidebar {
+    margin-left: -277px !important;
+    margin-right: 27px !important;
+    transition: margin-left var(--dur-enter) var(--ease-glide),
+                margin-right var(--dur-enter) var(--ease-glide),
+                visibility 0s linear var(--dur-enter) !important;
+}
+body.stash-liquid-glass .detail-body .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
+    margin-left: -27px !important;
+}
+body.stash-liquid-glass .detail-body .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button {
+    margin: calc(0.1rem + 16px) 0 0 234px !important;
+}
+/* A list arriving with Stash's remembered open state is shut before
+   its first paint (`refract.js`, refractCloseSheetOnArrival). This
+   holds the slide off for those two frames so the shut is a state, not
+   an animation. The repeated class only lifts the chain over every
+   sheet and tab rule above, the entity-page ones included. */
+body.stash-liquid-glass.refract-sheet-arriving .sidebar-pane.sidebar-pane.sidebar-pane .sidebar,
+body.stash-liquid-glass.refract-sheet-arriving .sidebar-pane.sidebar-pane.sidebar-pane .sidebar-toggle-button {
+    transition: none !important;
+}
 /* P5: reduced motion keeps the colour change and drops the movement
    (3.7 rule 3). */
 @media (prefers-reduced-motion: reduce) {
@@ -1222,6 +1399,8 @@ body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-
        0.22s travel under the query. */
     body.stash-liquid-glass .sidebar-pane .sidebar,
     body.stash-liquid-glass .sidebar-pane.hide-sidebar .sidebar,
+    body.stash-liquid-glass .detail-body .sidebar-pane .sidebar,
+    body.stash-liquid-glass .detail-body .sidebar-pane.hide-sidebar .sidebar,
     body.stash-liquid-glass .sidebar-pane .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
         transition: none !important;
     }
@@ -1240,6 +1419,11 @@ body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-
 @media (prefers-reduced-transparency: reduce) {
     body.stash-liquid-glass .sidebar-pane .sidebar,
     body.stash-liquid-glass .sidebar-pane .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
+        background: rgba(var(--surface-rgb), 0.97) !important;
+    }
+    /* The open tab's hover lifts the tint over a 0.72 surface; here it
+       keeps the opaque one and the ink change alone says hover. */
+    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button:hover {
         background: rgba(var(--surface-rgb), 0.97) !important;
     }
 }

@@ -6456,11 +6456,20 @@
             var scrim = document.createElement("div");
             scrim.className = "refract-toolbar-dropdown-scrim";
             scrim.setAttribute("aria-hidden", "true");
+            /* The proxied click goes through the list sheet's bypass.
+               The sheet's capture handler turns every click on the sort
+               toggle into "open the Sort and view sheet", so closing the
+               sort picker by clicking its toggle from here reopened the
+               sheet the picker had been chosen from (review-filters F4,
+               390 on all eight list routes). The bypass is the same one
+               the sheet's own rows use for their proxied clicks. */
             scrim.addEventListener("click", function () {
                 var toggle = document.querySelector(
                     ".filtered-list-toolbar [aria-expanded='true']"
                 );
-                if (toggle) { toggle.click(); }
+                if (!toggle) { return; }
+                refractListSheetBypass = true;
+                try { toggle.click(); } finally { refractListSheetBypass = false; }
             });
             document.body.appendChild(scrim);
         }
@@ -21211,25 +21220,289 @@
         }
     }
 
-    /* ── Filter sidebar: mirror the panel's open state onto its toggle ──
-       Stash's toggle carries only `title`, `type` and `class`, so a
-       screen reader announces the label and never says whether the panel
-       is open (measured by the filter-sidebar lane). `.sidebar-pane`
-       already carries `hide-sidebar`, so this reads a fact Stash holds
-       in the DOM rather than owning any state (P4). Re-applied from the
-       consolidated watcher because a React re-render drops attributes it
-       does not know about; the equality guard keeps it idempotent, so
-       the write it makes does not feed itself another pass. */
+    /* ── Filter sidebar: the sheet's state, read off Stash's own DOM ──────
+       Stash's toggle carries only `title`, `type` and `class`, and
+       `.sidebar-pane` carries `hide-sidebar` when the sheet is shut. Every
+       function below reads that one fact and owns no state of its own
+       (P4): it mirrors the state onto the button, and when it has to act
+       it clicks Stash's own toggle, so Stash computes the change exactly
+       as it does for a click on the Filters tab and remembers it the same
+       way.
+
+       The panes are watched by their own observer, scoped to the class
+       attribute of each `.sidebar-pane`. The consolidated watcher below
+       observes `childList` only, and opening the sheet changes nothing
+       but a class, so a mirror driven from it never ran on a toggle: the
+       tab read `aria-expanded="false"` with the sheet open (tab-travel
+       ledger, review-filters F6). `attributes: true` on the consolidated
+       watcher would schedule a full pass on every class change in the
+       document, so it is a second, narrow observer instead. A pane is
+       found by the live `getElementsByClassName` collection, which costs
+       one length read per mutation batch. */
+    function refractSheetOf(pane) {
+        return pane ? pane.querySelector(":scope > .sidebar") : null;
+    }
+    function refractSheetToggle(pane) {
+        return pane ? pane.querySelector(".sidebar-toggle-button") : null;
+    }
+    function refractSheetOpen(pane) {
+        return !!pane && !pane.classList.contains("hide-sidebar");
+    }
     function mirrorSidebarExpanded() {
         var panes = document.querySelectorAll(".sidebar-pane");
         for (var i = 0; i < panes.length; i++) {
-            var btn = panes[i].querySelector(".sidebar-toggle-button");
-            if (!btn) { continue; }
-            var open = panes[i].classList.contains("hide-sidebar") ? "false" : "true";
-            if (btn.getAttribute("aria-expanded") !== open) {
-                btn.setAttribute("aria-expanded", open);
+            refractSyncSidebarPane(panes[i]);
+        }
+    }
+    /* aria-expanded, and the active-filter count the closed tab shows.
+
+       The count is the one Stash already prints on the toolbar's Filter
+       button: `FilterButton` renders a `.badge` holding
+       `filter.count()`, which is the number of criteria and leaves the
+       search term out. Reading that badge keeps the tab and the toolbar
+       from ever disagreeing. While items are selected Stash swaps the
+       toolbar for its selection bar and the Filter button is gone, so the
+       last count stands rather than reading as zero. Written as a data
+       attribute React does not own; the equality guard keeps the write
+       from feeding another pass. */
+    function refractSyncSidebarPane(pane) {
+        var btn = refractSheetToggle(pane);
+        if (!btn) { return; }
+        var open = refractSheetOpen(pane) ? "true" : "false";
+        if (btn.getAttribute("aria-expanded") !== open) {
+            btn.setAttribute("aria-expanded", open);
+        }
+        var fb = pane.querySelector(".filtered-list-toolbar .filter-button");
+        if (!fb || !refractDefaultFilters) { return; }
+        var badge = fb.querySelector(".badge");
+        var n = badge ? parseInt(badge.textContent, 10) : 0;
+        n -= refractDefaultCriteriaShown();
+        var want = n > 0 ? String(n) : null;
+        if (btn.getAttribute("data-refract-filters") !== want) {
+            if (want) { btn.setAttribute("data-refract-filters", want); }
+            else { btn.removeAttribute("data-refract-filters"); }
+        }
+    }
+    /* "Beyond the default". A view's default filter (Saved filters, Set
+       as default) can carry criteria of its own, and the badge counts
+       them: a default that hides a folder by path makes the badge read
+       1 on a list nobody has filtered. The dot is for
+       criteria the user added, so a criterion in the URL that matches
+       one of the view's default criteria by type and modifier is not
+       counted. Values are not compared: Stash encodes them differently
+       in the URL and in the stored default, and a changed value on a
+       default's own field is rare enough to read as "default".
+
+       The defaults are read with the theme's existing UI-config query
+       (a read, never a write), at most once every 30 seconds, when a
+       list arrives. Until the first answer the tab shows no dot rather
+       than a guess. The view key is Stash's own `View` value for the
+       route (`views.ts`). */
+    var refractDefaultFilters = null;
+    var refractDefaultFiltersAt = 0;
+    function refractLoadDefaultFilters() {
+        var now = Date.now();
+        if (now - refractDefaultFiltersAt < 30000) { return; }
+        refractDefaultFiltersAt = now;
+        getUiConfig().then(function (ui) {
+            refractDefaultFilters = (ui && ui.defaultFilters) || {};
+            mirrorSidebarExpanded();
+        }, function () {
+            refractDefaultFilters = refractDefaultFilters || {};
+            mirrorSidebarExpanded();
+        });
+    }
+    var REFRACT_VIEW_TABS = {
+        appearswith: "appears_with", childstudios: "children", subgroups: "sub_groups"
+    };
+    function refractListViewKey() {
+        var p = location.pathname.replace(/\/+$/, "");
+        if (p === "/scenes/markers") { return "scene_markers"; }
+        if (p === "/movies") { return "groups"; }
+        var top = /^\/(scenes|performers|studios|tags|groups|galleries|images)$/.exec(p);
+        if (top) { return top[1]; }
+        var tab = /^\/(performer|studio|tag|group|gallerie|movie)s\/[^/]+\/([a-z]+)$/.exec(p);
+        if (!tab) { return null; }
+        var kind = tab[1] === "gallerie" ? "gallery" : tab[1] === "movie" ? "group" : tab[1];
+        return kind + "_" + (REFRACT_VIEW_TABS[tab[2]] || tab[2]);
+    }
+    function refractDefaultCriteriaShown() {
+        var view = refractListViewKey();
+        var def = view && refractDefaultFilters && refractDefaultFilters[view];
+        var of = def && def.object_filter;
+        if (!of) { return 0; }
+        var keys = Object.keys(of);
+        if (!keys.length) { return 0; }
+        var cs = new URLSearchParams(location.search).getAll("c");
+        var hit = 0;
+        for (var i = 0; i < cs.length; i++) {
+            var t = /"type":"([^"]+)"/.exec(cs[i]);
+            var m = /"modifier":"([^"]+)"/.exec(cs[i]);
+            if (!t || !Object.prototype.hasOwnProperty.call(of, t[1])) { continue; }
+            var dm = of[t[1]] && of[t[1]].modifier;
+            if (!dm || !m || dm === m[1]) { hit++; }
+        }
+        return hit;
+    }
+    /* Closed is the state a list arrives in. Stash remembers the sidebar
+       per view (`useSidebarState` keeps `showSidebar` in the interface's
+       local store) and restores it on mount, which was right while the
+       sidebar was a column. As a floating sheet it lands over the first
+       column of the list the user came back to, and Stash's own effect
+       puts focus in its search field (review-filters F9). A pane that is
+       INSERTED open is that restore, never a click: the toggle has not
+       existed long enough to be pressed. So it is shut by Stash's own
+       toggle, inside the observer's microtask, before the first paint,
+       and focus that the restore put in the sheet is let go. The
+       `refract-sheet-arriving` class holds the sheet's and the tab's
+       transitions off for two frames so the shut is a state, not a
+       slide. Stash's `loading` guard renders no pane until the stored
+       state is read, so the restored value is the one the pane is
+       inserted with. */
+    function refractCloseSheetOnArrival(pane) {
+        var btn = refractSheetToggle(pane);
+        if (!btn || !refractSheetOpen(pane)) { return; }
+        var body = document.body;
+        body.classList.add("refract-sheet-arriving");
+        btn.click();
+        var sheet = refractSheetOf(pane);
+        var ae = document.activeElement;
+        if (sheet && ae && sheet.contains(ae) && ae.blur) { ae.blur(); }
+        requestAnimationFrame(function () {
+            requestAnimationFrame(function () { body.classList.remove("refract-sheet-arriving"); });
+        });
+    }
+    /* On close, focus that was inside the sheet goes back to the tab that
+       opened it (6.6, 10.3). The sheet is `visibility: hidden` once shut,
+       so focus left in it would sit on a hidden field and the next Tab
+       would start from nowhere. A pointer dismissal lets go of the focus
+       itself before it closes (setupSidebarOutsideClose), so only a close
+       from the keyboard, the tab or a control inside the sheet lands
+       here. */
+    function refractOnPaneClass(pane) {
+        var was = pane.__refractWasOpen;
+        var open = refractSheetOpen(pane);
+        pane.__refractWasOpen = open;
+        refractSyncSidebarPane(pane);
+        if (was && !open) {
+            var sheet = refractSheetOf(pane);
+            var btn = refractSheetToggle(pane);
+            var ae = document.activeElement;
+            if (btn && sheet && ae && sheet.contains(ae)) {
+                try { btn.focus({ preventScroll: true }); } catch (e) { btn.focus(); }
             }
         }
+    }
+    var refractPaneObserver = null;
+    function setupSidebarPanes() {
+        if (refractPaneObserver) { return; }
+        refractPaneObserver = new MutationObserver(function (records) {
+            for (var i = 0; i < records.length; i++) {
+                refractOnPaneClass(records[i].target);
+            }
+        });
+        var panes = document.getElementsByClassName("sidebar-pane");
+        function scan() {
+            for (var i = 0; i < panes.length; i++) {
+                var p = panes[i];
+                if (p.__refractPaneBound) { continue; }
+                p.__refractPaneBound = true;
+                p.__refractWasOpen = refractSheetOpen(p);
+                refractPaneObserver.observe(p, { attributes: true, attributeFilter: ["class"] });
+                refractLoadDefaultFilters();
+                refractCloseSheetOnArrival(p);
+                p.__refractWasOpen = refractSheetOpen(p);
+                refractSyncSidebarPane(p);
+            }
+        }
+        new MutationObserver(function () {
+            if (panes.length) { scan(); }
+        }).observe(document.body, { childList: true, subtree: true });
+        scan();
+        setupSidebarKeys();
+    }
+
+    /* ── Filter sidebar: the keyboard ───────────────────────────────────
+       Escape. Stash binds Mousetrap `esc`, and Mousetrap ignores keys in
+       an INPUT, and Stash focuses the sheet's search field the moment the
+       sheet opens, so the first Escape after opening did nothing visible
+       and the second closed it (review-filters F6, filter-sidebar
+       ledger). Here Escape closes the sheet from anywhere inside it or
+       from the tab. Closing loses nothing: the sheet stays mounted when
+       it is shut (`visibility: hidden`, never unmounted), so a typed
+       search, a half-typed filter name or an open section are all there
+       when it opens again, which is the condition the stock first-Escape
+       existed to protect. What Escape still belongs to is a menu the
+       sheet opened: a react-select list, a dropdown or a dialog closes
+       first, as it always did.
+
+       Tab. The sheet is the pane's FIRST child and the tab sits in the
+       second, so in document order the sheet's controls come before the
+       tab that opened it: Tab from the open tab jumped to the toolbar and
+       the sheet was reachable only backwards. While the sheet is open the
+       order is read as if the sheet's controls followed the tab, and Tab
+       or Shift+Tab is redirected only where the two orders differ (into
+       the sheet from the tab, out of its last control to whatever
+       followed the tab, and the mirror of both). Nothing moves in the
+       DOM. */
+    function refractTabbables() {
+        var sel = "a[href], button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]),"
+            + " select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])";
+        var all = document.querySelectorAll(sel);
+        var out = [];
+        for (var i = 0; i < all.length; i++) {
+            var el = all[i];
+            if (el.tabIndex < 0) { continue; }
+            if (!el.getClientRects().length) { continue; }
+            if (getComputedStyle(el).visibility === "hidden") { continue; }
+            out.push(el);
+        }
+        return out;
+    }
+    function setupSidebarKeys() {
+        if (window.__refractSidebarKeys) { return; }
+        window.__refractSidebarKeys = true;
+        document.addEventListener("keydown", function (e) {
+            try {
+                if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) { return; }
+                var pane = document.querySelector(".sidebar-pane:not(.hide-sidebar)");
+                if (!pane) { return; }
+                var sheet = refractSheetOf(pane);
+                var btn = refractSheetToggle(pane);
+                if (!sheet || !btn) { return; }
+                var ae = document.activeElement;
+                if (e.key === "Escape") {
+                    if (!ae || !(sheet.contains(ae) || ae === btn)) { return; }
+                    if (document.querySelector(".react-select__menu, .modal.show, .dropdown-menu.show")) { return; }
+                    e.preventDefault();
+                    e.stopPropagation();
+                    btn.click();
+                    if (document.activeElement !== btn) {
+                        try { btn.focus({ preventScroll: true }); } catch (x) { btn.focus(); }
+                    }
+                    return;
+                }
+                if (e.key !== "Tab") { return; }
+                var dom = refractTabbables();
+                var mine = [];
+                var rest = [];
+                for (var i = 0; i < dom.length; i++) {
+                    if (sheet.contains(dom[i])) { mine.push(dom[i]); } else { rest.push(dom[i]); }
+                }
+                var at = rest.indexOf(btn);
+                if (at < 0 || !mine.length) { return; }
+                var order = rest.slice(0, at + 1).concat(mine, rest.slice(at + 1));
+                var from = order.indexOf(ae);
+                var natural = dom.indexOf(ae);
+                if (from < 0 || natural < 0) { return; }
+                var step = e.shiftKey ? -1 : 1;
+                var want = order[from + step];
+                var would = dom[natural + step];
+                if (!want || want === would) { return; }
+                e.preventDefault();
+                want.focus();
+            } catch (err) { /* never let a key handler break typing */ }
+        }, true);
     }
 
     /* ── Filter sidebar: close it on a click outside, at every width ────
@@ -21248,16 +21521,12 @@
        cancel below therefore has to exist at every width, and once it
        does it suppresses Stash's own document-level `mousedown`
        listener anyway, so this has to be the thing that closes as well.
-       Where Stash would close, this closes. Where they differ, it is
-       because KEEP is the wider list and a click inside a portalled
-       menu no longer dismisses the sheet mid-edit.
 
        This owns no state. It clicks Stash's own toggle button, so Stash
        computes the close exactly as it does for a real click on the
-       Filters tab, which is CLAUDE.md's proxy rule and P4. Escape is
-       not touched either: Stash binds Mousetrap `esc` at every width.
+       Filters tab, which is CLAUDE.md's proxy rule and P4.
 
-       Two things it must not do, both measured:
+       Three things it must not do, all measured:
 
        1. Close on a click it should not own. `.sidebar` is the sheet,
           and the tab carries Stash's own `ignore-sidebar-outside-click`
@@ -21269,13 +21538,27 @@
           option or a saved filter is outside the sheet in the DOM and
           would otherwise dismiss it mid-edit. Modals, popovers and
           tooltips are on the list for the same reason.
-       2. Dismiss AND activate with one click. A dismissing click on a
-          card would otherwise also open the performer. The gesture is
+       2. Dismiss AND activate on the list underneath. A dismissing click
+          on a card would otherwise also open the performer. Inside the
+          list (the `.sidebar-pane` the sheet floats over) the gesture is
           cancelled at `pointerdown` in the capture phase, before the
-          target sees it, and the `mousedown`, `mouseup` and `click`
-          that follow are swallowed once each. The timer is the escape
-          hatch for a press that never produces a click (a drag off the
-          page), so a swallower cannot outlive its gesture.
+          target sees it, and the `mousedown`, `mouseup` and `click` that
+          follow are swallowed once each. The timer is the escape hatch
+          for a press that never produces a click (a drag off the page),
+          so a swallower cannot outlive its gesture.
+       3. Swallow navigation. The cancel used to apply to every click
+          outside KEEP, so with the sheet open the navbar, the phone dock
+          and the pager only closed the sheet and leaving the page took
+          two clicks (review-filters F1). Navigation is not the list the
+          sheet lies over: a click outside the pane, or on a pager inside
+          it, closes the sheet AND goes through, in one click, which is
+          also what Stash's own below-768 handler does everywhere. The
+          toolbar stays on the cancelled side; its first click dismisses,
+          as the sheet-float ledger chose.
+
+       A pointer dismissal lets go of focus that was in the sheet before
+       it closes, so the close does not send focus back to the tab: that
+       return is for the keyboard (refractOnPaneClass).
 
        A press on the document scrollbar is not an outside click: its
        target is `<html>`, which matches nothing in KEEP, and dragging
@@ -21288,6 +21571,7 @@
         var KEEP = ".sidebar, .ignore-sidebar-outside-click, .modal, .modal-dialog,"
             + " .popover, .tooltip, .dropdown-menu, .react-select__menu,"
             + " .react-select__menu-portal, .saved-filter-list-menu, [role=\"dialog\"]";
+        var PASS = ".pagination, [data-pager-row]";
         var armed = [];
         function disarm() {
             while (armed.length) {
@@ -21309,18 +21593,26 @@
         }
         function onDown(e) {
             try {
+                if (e.button) { return; }
                 var pane = document.querySelector(".sidebar-pane:not(.hide-sidebar)");
                 if (!pane) { return; }
-                var btn = pane.querySelector(".sidebar-toggle-button");
-                if (!btn || !pane.querySelector(".sidebar")) { return; }
+                var btn = refractSheetToggle(pane);
+                var sheet = refractSheetOf(pane);
+                if (!btn || !sheet) { return; }
                 var root = document.documentElement;
                 if (e.clientX >= root.clientWidth || e.clientY >= root.clientHeight) { return; }
                 var t = e.target;
                 if (!t || t.nodeType !== 1 || !t.closest || !document.contains(t)) { return; }
                 if (t.closest(KEEP)) { return; }
-                e.preventDefault();
-                e.stopPropagation();
+                var ae = document.activeElement;
+                if (ae && sheet.contains(ae) && ae.blur) { ae.blur(); }
+                var through = !pane.contains(t) || !!t.closest(PASS);
+                if (!through) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
                 btn.click();
+                if (through) { return; }
                 disarm();
                 swallowOnce("mousedown");
                 swallowOnce("mouseup");
@@ -21388,6 +21680,7 @@
             try { capEntityRelationRows(); } catch (e) {}
             try { injectEntityKin(); } catch (e) {}
             try { setupEntityBand(); } catch (e) {}
+            try { setupSidebarPanes(); } catch (e) {}
             try { mirrorSidebarExpanded(); } catch (e) {}
             try { setupSidebarOutsideClose(); } catch (e) {}
             try { refractMvwSync(); } catch (e) {}
