@@ -1931,6 +1931,13 @@ has the numbers.
   past `/tags`' 145px sheet at the top of the page, which is the separation the
   author ruled out. **Recommendation:** leave, or ask whether the toolbar should
   keep Stash's open-sidebar width there now that the sheet floats. Rule P6.
+  **Closed by filters-fixes-2** (2026-10-01): the overseer did not accept the
+  968 frame. When a toolbar control is within reach of the open tab (901 to
+  about 1050, read from the toolbar when the sheet opens), the tab drops below
+  the toolbar on the sheet's edge, 8.4px clear resting and stuck, and the
+  sheet gets a floor so the tab stays 16px above its foot (`/tags` 145 to
+  184px at 968). Zero toolbar controls under the open tab at rest at any
+  width.
 - **44px tab hit area at 390 is not built.** The hit area is 24px (a
   transparent `::after`), 22.5 beside the toolbar because the toolbar keeps its
   own hits from x 22.5. 44 would take the first 21.5px of the search field.
@@ -1939,7 +1946,10 @@ has the numbers.
 - **The active-filter dot matches the view's default filter by type and
   modifier, not value**, and only for criteria the URL carries. An entity tab
   whose stored default carries criteria that do not appear in its URL would
-  show the dot for them; none on this instance. Rule 6.11.
+  show the dot for them; none on this instance. Rule 6.11. **Closed by
+  filters-fixes-2** (overseer ruling on review2-filters N3): the default
+  subtraction is gone; the dot and the spoken count are Stash's badge count
+  exactly (`/scenes` badge 1, dot 1, "Filters, 1 active").
 - Closed by this lane: the aria-expanded mirror that never fired (tab-travel),
   the open tab's hover (tab-travel), the uppercase accessible name
   (filters-tab), the closed tab's shadow lost on focus (tab-travel), the
@@ -1949,3 +1959,35 @@ has the numbers.
   F4 and F6 to F10. The toolbar's first click still only dismisses, as the
   sheet-float row chose; navigation, the dock and the pager now act on the
   first click.
+
+### filters-fixes-2 lane, 2026-10-01
+
+Built against `review-review2-filters` (6573007) and the overseer's rulings;
+`docs/briefs/filters-fixes-2/BUILD_LOG.md` has the numbers.
+
+- Closed by this lane: R1 (the open tab's hit strip over the sheet's
+  scrollbar; it now reaches outward, proven by real drags and clicks on the
+  thumb at 1440, 968, 900, 807 and 600), the 901 to 1100 row above, the dot
+  row above (N3), N2 (an entity tab's sheet that would not fit scrolls the
+  list's toolbar to its line first, smooth or instant under reduced motion),
+  N4 (a short entity list's sheet top above the window), N5 (the blank under
+  a one-card entity list: 1,386 to 1,117px at 1440, 3,729 to 1,890px at 600;
+  it was Refract's tab container and shut sheet, so it is fixed rather than
+  ledgered), N6 (the phone Sort and view sheet now takes focus, keeps Tab
+  inside, returns focus to the sort button, and is hidden when shut, which
+  also took its rows out of the page's Tab order).
+- **On an entity tab the open tab outlived its list.** Found here: Stash's tab
+  container is `height: 100%` of a page-tall wrapper, so scrolled past a short
+  list's end the open tab stayed at 28 while its sheet had left with the list.
+  Closed by this lane: the container now ends just past the list.
+- **The shut entity sheet loses its own scroll position.** It collapses to its
+  padding after the slide (N5), so a sheet scrolled halfway down reopens at
+  the top. Typed input and open sections survive. Accepted cost of N5; Rule
+  P4 is untouched (the sheet stays mounted).
+- **Mid-slide at 900 and below the travelling tab crosses the narrow
+  toolbar's search field** while the sheet slides over the same field (the
+  sheet-float coverage ruling). Nothing is under the tab at rest. Recorded,
+  not a defect.
+- Still open from earlier rows: F5 (phone sheet filter row, waiting on the
+  author), the 44px hit area at 390, the toolbar's first click only
+  dismissing (sheet-float), and the 0.8px headroom pin at 1440 (tab-travel).
