@@ -158,7 +158,50 @@ emulation.
 
 - The dock-router fix is in this tree's base but was not re-checked on this
   page (not in this lane's list; the ledger row says so).
-- The no-picture preview is still an empty ground with the name (N12).
+- The no-picture preview: closed by the overseer's addition below.
 - The wheel handler is local to this page; a shared helper for one-row
   scrollers would be the theme's call (ledger row).
 - Default ON stays the author's decision, untouched.
+
+## The overseer's addition: Stash's default picture on the preview
+
+The preview with no picture was an empty grey card with the name. It now
+shows the picture Stash will give the performer (`pages-create/src/create/defaultFace.ts`).
+
+How Stash picks it (v0.31.1 `internal/api/images.go`, served by
+`/performer/<id>/image?default=true`): SFW mode gives one silhouette to
+everyone; a custom performer image folder with files in it picks by name
+from that folder; otherwise FNV-64a of the stored name, mod the box size,
+in a male box (male and transgender male, 6 pictures) or the main box
+(everyone else, unset included, 30 pictures). The picture is only served for
+a stored performer, by its own name and gender, and Stash's UI has no
+placeholder of its own (every card's `image_path` comes from the server).
+
+So the page computes the slot for the draft's name and gender and borrows
+the `?default=true` URL of a library performer on the same slot: the bytes
+are exactly what Stash will serve for the new performer, and the URL carries
+`default=true`, so the theme's own placeholder treatment applies (the accent
+recolour filter from `03_cards.css`; the card has no crop guide, as the
+pe-crop lane rules for the placeholder). It follows the gender chosen in the
+draft and the name as typed (settled 250ms). The library (`id name gender`,
+one read) and a check are done once per page: two performers the rule puts
+on one picture must be served the same bytes, and two it puts on different
+pictures must not; one picture for all (SFW, or a custom folder of one) means
+any performer will do; a failed check, an empty library or no library
+performer on the slot fall back to Stash's own neutral silhouette (its SFW
+`performer.svg`, inline, with `#default=true` so the theme treats it the same).
+
+This server has a custom folder set (`C:\Users\ethork\.stash\Performers`) but
+it is empty, so Stash uses its built-in boxes; the check confirmed it.
+Measured directly: 1281 performers fill all 30 main slots; on every slot up
+to three members are served identical bytes; the 30 slots serve 30 distinct
+pictures. The library has no male performers, so a male draft shows the
+neutral silhouette (loads at 100 x 150, 2:3).
+
+Frames, card picture `object-fit: cover` at the card's own size (338 x 507
+at 1440, 248 x 372 at 390), the theme's filter applied, 0 crop guide nodes,
+caption kept ("No picture. Stash gives the performer its default one."):
+Pornhub "Kenzie Anne" borrows performer 45 (slot f15) and the by-hand
+"Zqxv Plorbington" borrows performer 29 (slot f18), as the rule predicted.
+`shots/{d,l}{1440,390}-nd-{pornhub,sparse}.jpg`. This closes the ledger's
+"no-image preview" row.

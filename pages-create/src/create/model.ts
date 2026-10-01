@@ -324,11 +324,9 @@ export function cardPerformer(
         birthdate: d.birthdate.trim() || null,
         death_date: d.death_date.trim() || null,
         country: d.country.trim() || null,
-        /* No image chosen: a transparent pixel, so the card shows its own
-           empty ground instead of a broken-image glyph and the alt text.
-           Stash's default picture needs a stored performer to be served
-           (/performer/<id>/image?default=true 404s for any other id), so
-           the stage says in words that Stash will supply one. */
+        /* No image: the page passes Stash's default picture for the name
+           and gender (defaultFace.ts). The transparent pixel is the last
+           resort only, so the card never shows a broken-image glyph. */
         image_path: image || BLANK_IMAGE,
         favorite: false,
         rating100: null,

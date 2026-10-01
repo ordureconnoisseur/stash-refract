@@ -1908,8 +1908,6 @@ Still open:
   the link ("with the name only", "everything else here is left behind"),
   and from the search stage a kept, changed draft is asked about first
   (create-fixes-3, review2-create N3).
-- The preview with no picture is an empty ground with the name
-  (review2-create N12; `shots/d1440-r5-sparse.png` there).
 - Default ON here against LANE_TEMPLATE rule 5's default OFF: the author's
   decision, untouched.
 - The development fixtures on :9992/:9994/:9995/:9996 no longer exist on
@@ -1943,6 +1941,10 @@ Closed:
   and its own link where the read lacks them, drops a site front-page link,
   and a read with no name on either side is reported as unreadable rather
   than composed (create-fixes-3).
+- **The preview with no picture is an empty ground with the name**
+  (review2-create N12): the card now shows the picture Stash will give,
+  borrowed from a library performer on the same default slot and checked
+  against the server (create-fixes-3, overseer's addition).
 
 ### filters-fixes lane, 2026-10-01
 

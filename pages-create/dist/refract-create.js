@@ -268,9 +268,9 @@ var RefractCreate = function(exports) {
   function looksLikeLink(text) {
     return /^https?:\/\/\S+$/i.test(text.trim());
   }
-  async function scrapeLink(url) {
+  async function scrapeLink(url2) {
     const d = await run(stashDocument("ScrapePerformerUrlDocument"), {
-      url: url.trim()
+      url: url2.trim()
     });
     return d.scrapePerformerURL ? [d.scrapePerformerURL] : [];
   }
@@ -526,11 +526,9 @@ var RefractCreate = function(exports) {
       birthdate: d.birthdate.trim() || null,
       death_date: d.death_date.trim() || null,
       country: d.country.trim() || null,
-      /* No image chosen: a transparent pixel, so the card shows its own
-         empty ground instead of a broken-image glyph and the alt text.
-         Stash's default picture needs a stored performer to be served
-         (/performer/<id>/image?default=true 404s for any other id), so
-         the stage says in words that Stash will supply one. */
+      /* No image: the page passes Stash's default picture for the name
+         and gender (defaultFace.ts). The transparent pixel is the last
+         resort only, so the card never shows a broken-image glyph. */
       image_path: image || BLANK_IMAGE,
       favorite: false,
       rating100: null,
@@ -1041,7 +1039,7 @@ var RefractCreate = function(exports) {
   };
   const Faces = ({ frames, chosen, choose, add, sourceName, broken, markBroken, narrow }) => {
     const [adding, setAdding] = useState(false);
-    const [url, setUrl] = useState("");
+    const [url2, setUrl] = useState("");
     const [err, setErr] = useState(null);
     const fileInput = useRef(null);
     const urlInput = useRef(null);
@@ -1194,7 +1192,7 @@ var RefractCreate = function(exports) {
       }
     };
     const onUrl = () => {
-      const v = url.trim();
+      const v = url2.trim();
       if (!/^https?:\/\/\S+$/i.test(v) && !/^data:image\//.test(v)) {
         setErr("Paste a link that starts with http:// or https://.");
         if (urlInput.current) urlInput.current.focus();
@@ -1222,7 +1220,7 @@ var RefractCreate = function(exports) {
         className: "form-control",
         type: "url",
         placeholder: "https://",
-        value: url,
+        value: url2,
         onChange: (e) => setUrl(e.currentTarget.value),
         onKeyDown: (e) => {
           if (e.key === "Enter") {
@@ -1797,6 +1795,85 @@ var RefractCreate = function(exports) {
       /* @__PURE__ */ R.createElement("div", { className: "roc-drawer-foot" }, foot)
     ));
   };
+  const MAIN_BOX = 30;
+  const MALE_BOX = 6;
+  const SILHOUETTE = "data:image/svg+xml," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-136 -284 720 1080"><path d="M224 256A128 128 0 1 0 224 0a128 128 0 1 0 0 256zm-45.7 48C79.8 304 0 383.8 0 482.3C0 498.7 13.3 512 29.7 512l388.6 0c16.4 0 29.7-13.3 29.7-29.7C448 383.8 368.2 304 269.7 304l-91.4 0z" fill="#fff"/></svg>'
+  ) + "#default=true";
+  function fnv64a(s) {
+    const bytes = new TextEncoder().encode(s);
+    let h = BigInt("0xcbf29ce484222325");
+    const prime = BigInt("0x100000001b3");
+    const mask = BigInt("0xffffffffffffffff");
+    for (let i = 0; i < bytes.length; i++) {
+      h ^= BigInt(bytes[i]);
+      h = h * prime & mask;
+    }
+    return h;
+  }
+  function isMale(gender) {
+    return gender === "MALE" || gender === "TRANSGENDER_MALE";
+  }
+  function slot(name, gender) {
+    const male = isMale(gender);
+    const n = male ? MALE_BOX : MAIN_BOX;
+    return (male ? "m" : "f") + String(fnv64a(name) % BigInt(n));
+  }
+  const Q = 'query RefractCreateDefaults { configuration { interface { sfwContentMode } } findPerformers(filter: { per_page: -1, sort: "id", direction: ASC }) { performers { id name gender } } }';
+  function url(id) {
+    return "/performer/" + encodeURIComponent(id) + "/image?default=true";
+  }
+  async function bytesOf(id) {
+    const r = await fetch(url(id), { credentials: "same-origin" });
+    if (!r.ok) throw new Error("status " + r.status);
+    const b = new Uint8Array(await r.arrayBuffer());
+    let h = 0;
+    for (let i = 0; i < b.length; i++) h = h * 31 + b[i] | 0;
+    return b.length + ":" + h;
+  }
+  let pending = null;
+  function load() {
+    if (pending) return pending;
+    pending = (async () => {
+      const c = apolloClient();
+      const doc = gqlDoc(Q);
+      if (!c || !doc) return { mode: "none", any: null, bySlot: {} };
+      const r = await c.query({ query: doc, variables: {}, fetchPolicy: "network-only" });
+      const d = r.data || {};
+      const list = d.findPerformers && d.findPerformers.performers || [];
+      if (!list.length) return { mode: "none", any: null, bySlot: {} };
+      const any = String(list[0].id);
+      if (d.configuration && d.configuration.interface && d.configuration.interface.sfwContentMode) {
+        return { mode: "one", any, bySlot: {} };
+      }
+      const bySlot = {};
+      const members = {};
+      for (const p of list) {
+        const k = slot(p.name, p.gender);
+        if (!bySlot[k]) bySlot[k] = String(p.id);
+        (members[k] = members[k] || []).push(String(p.id));
+      }
+      const shared = Object.keys(members).find((k) => k[0] === "f" && members[k].length >= 2);
+      const keys = Object.keys(bySlot).filter((k) => k[0] === "f");
+      if (!shared || keys.length < 2) return { mode: "none", any, bySlot: {} };
+      const other = keys.find((k) => k !== shared);
+      const [a, b, x] = await Promise.all([bytesOf(members[shared][0]), bytesOf(members[shared][1]), bytesOf(bySlot[other])]);
+      if (a !== b) return { mode: "none", any, bySlot: {} };
+      if (a === x) return { mode: "one", any, bySlot: {} };
+      return { mode: "rule", any, bySlot };
+    })().catch(() => ({ mode: "none", any: null, bySlot: {} }));
+    return pending;
+  }
+  async function defaultFace(name, gender) {
+    const lib = await load();
+    if (lib.mode === "one" && lib.any) return url(lib.any);
+    if (lib.mode === "rule") {
+      const id = lib.bySlot[slot(name, gender)];
+      if (id) return url(id);
+    }
+    return SILHOUETTE;
+  }
+  const DEFAULT_SILHOUETTE = SILHOUETTE;
   const performerCreateHook = stashService().usePerformerCreate;
   const tagCreateHook = stashService().useTagCreate;
   const toastHook = pluginApi() && pluginApi().hooks && pluginApi().hooks.useToast;
@@ -2396,10 +2473,25 @@ var RefractCreate = function(exports) {
       }
     ));
   };
+  function useDefaultFace(name, gender, on) {
+    const [src, setSrc] = useState(DEFAULT_SILHOUETTE);
+    useEffect(() => {
+      if (!on) return void 0;
+      let live = true;
+      defaultFace(name, gender).then((u) => {
+        if (live) setSrc(u);
+      });
+      return () => {
+        live = false;
+      };
+    }, [name, gender, on]);
+    return src;
+  }
   const Composed = (p) => {
     const settledDraft = useSettled(p.draft, 250);
     const cardImage = p.imageSrc && !p.broken[p.imageSrc] ? p.imageSrc : null;
-    const perf = cardPerformer(settledDraft, cardImage, "new");
+    const stock = useDefaultFace(settledDraft.name.trim(), settledDraft.gender || null, !cardImage);
+    const perf = cardPerformer(settledDraft, cardImage || stock, "new");
     const cardKey = [
       perf.name,
       perf.disambiguation,
@@ -2408,7 +2500,7 @@ var RefractCreate = function(exports) {
       perf.birthdate,
       perf.death_date,
       perf.tags.length,
-      cardImage ? cardImage.slice(0, 120) + cardImage.length : ""
+      cardImage ? cardImage.slice(0, 120) + cardImage.length : stock.slice(0, 120)
     ].join("|");
     const sourceName = p.picked && p.picked.source ? p.picked.source.name : "";
     const savingNow = p.saving.status === "saving";

@@ -21,6 +21,7 @@ import { DetailsForm, FIELD_ORDER } from "./DetailsForm";
 import { Readouts } from "./Readouts";
 import { Ambient, LibraryPlate, LiveCard } from "./parts";
 import { Drawer } from "./Drawer";
+import { DEFAULT_SILHOUETTE, defaultFace } from "./defaultFace";
 
 /*
    The owned create page for /performers/new.
@@ -818,6 +819,24 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
     );
 };
 
+/* Stash's default picture for this name and gender, while there is no
+   chosen one. Starts as Stash's neutral silhouette and becomes the exact
+   picture once the library has been read (once per page). */
+function useDefaultFace(name: string, gender: string | null, on: boolean): string {
+    const [src, setSrc] = useState(DEFAULT_SILHOUETTE);
+    useEffect(() => {
+        if (!on) return undefined;
+        let live = true;
+        defaultFace(name, gender).then((u) => {
+            if (live) setSrc(u);
+        });
+        return () => {
+            live = false;
+        };
+    }, [name, gender, on]);
+    return src;
+}
+
 const Composed: React.FC<{
     draft: Draft;
     picked: Picked | null;
@@ -855,7 +874,11 @@ const Composed: React.FC<{
        card's name (review2-create N4). The frame and the caption say it did
        not load; the card shows what Stash would draw with no picture. */
     const cardImage = p.imageSrc && !p.broken[p.imageSrc] ? p.imageSrc : null;
-    const perf = cardPerformer(settledDraft, cardImage, "new");
+    /* No picture: the card shows the one Stash will give, chosen by the
+       name and gender as they stand (defaultFace.ts), not an empty ground
+       (review2-create N12, the overseer's ruling). */
+    const stock = useDefaultFace(settledDraft.name.trim(), settledDraft.gender || null, !cardImage);
+    const perf = cardPerformer(settledDraft, cardImage || stock, "new");
     /* Everything the theme reads off the card when it decorates it, the
        tag count included: the theme builds the stat strip once per card, so
        a Tags pill (when the author's pill slots carry one) would otherwise
@@ -868,7 +891,7 @@ const Composed: React.FC<{
         perf.birthdate,
         perf.death_date,
         (perf.tags as unknown[]).length,
-        cardImage ? cardImage.slice(0, 120) + cardImage.length : "",
+        cardImage ? cardImage.slice(0, 120) + cardImage.length : stock.slice(0, 120),
     ].join("|");
     const sourceName = p.picked && p.picked.source ? p.picked.source.name : "";
     const savingNow = p.saving.status === "saving";
