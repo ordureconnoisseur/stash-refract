@@ -253,9 +253,10 @@ export const UnmatchedTags: React.FC<{
 }> = ({ names, source, create }) => {
     const [busy, setBusy] = useState<string | null>(null);
     const [err, setErr] = useState<string | null>(null);
+    const box = useRef<HTMLDivElement>(null);
     if (!names.length) return null;
     return (
-        <div className="roc-unmatched">
+        <div className="roc-unmatched" ref={box}>
             <p className="roc-quiet">
                 {names.length === 1 ? "1 tag" : names.length + " tags"} from {source} {names.length === 1 ? "is" : "are"} not in your library.
                 Add any you want as a new tag; the rest are left out.
@@ -266,12 +267,25 @@ export const UnmatchedTags: React.FC<{
                         key={n}
                         type="button"
                         className="roc-chip is-add"
-                        disabled={busy === n}
+                        aria-disabled={busy === n}
                         onClick={async () => {
+                            if (busy) return;
                             setBusy(n);
                             setErr(null);
+                            /* Read before the create: the last chip's list
+                               unmounts as soon as its tag exists. */
+                            const row = box.current && box.current.closest(".roc-row");
                             try {
                                 await create(n);
+                                /* The chip goes once its tag exists; focus moves
+                                   to the next one, else to the tag picker, not to
+                                   <body>. */
+                                window.setTimeout(() => {
+                                    const next =
+                                        (box.current && (box.current.querySelector(".roc-chip.is-add") as HTMLElement | null)) ||
+                                        (row && (row.querySelector("input.react-select__input, input:not([type=hidden])") as HTMLElement | null));
+                                    if (next) next.focus();
+                                }, 0);
                             } catch (e) {
                                 setErr((e as Error).message || String(e));
                             }

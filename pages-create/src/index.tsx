@@ -148,6 +148,40 @@ function clearMark(): void {
     }
 }
 
+/* The way back resets Stash's form before the owned page covers it.
+   Stash's form stays mounted under the owned page, so anything typed into
+   it during the hand-back would stay there, dirty and hidden, with its own
+   unsaved-changes Prompt armed beside the owned page's: two prompts
+   competing for the one slot react-router's history has, and either can
+   lose (review-create F13, create-fix ledger). Stash's form takes its
+   initial name from `?q=` with formik's enableReinitialize, so a different
+   `?q=` resets it to clean. Two replaces: one to a different query (if the
+   form holds changes, Stash's own Prompt asks here, once, in Stash's own
+   words, and Cancel keeps Stash's form exactly as it is), then back to the
+   name, so the owned page searches it as before. No push: Back still leaves
+   the route. The second replace waits for Stash's form to reset (formik
+   resets in an effect after the render) so its Prompt is no longer armed
+   and does not ask twice. Resolves false when the author chose to stay. */
+async function returnToOwned(history: RouterHistory | null): Promise<boolean> {
+    if (!history) {
+        clearMark();
+        return true;
+    }
+    const path = history.location ? history.location.pathname : window.location.pathname;
+    let name = "";
+    try {
+        name = new URLSearchParams(window.location.search).get("q") || "";
+    } catch {
+        /* ignore */
+    }
+    const before = window.location.search;
+    history.replace({ pathname: path, search: name ? "" : "?q=%20", state: { [MARK]: true } });
+    if (window.location.search === before) return false;
+    await new Promise((r) => window.setTimeout(r, 80));
+    history.replace({ pathname: path, search: name ? "?q=" + encodeURIComponent(name) : "" });
+    return true;
+}
+
 let handedBack = onCreateRoute() && entryMarked();
 const handSubs = new Set<() => void>();
 
@@ -265,12 +299,15 @@ const CreateHost: React.FC = () => {
                     type="button"
                     className="roc-link"
                     onClick={() => {
-                        clearMark();
-                        setBack(false);
+                        returnToOwned(history).then((ok) => {
+                            if (ok) setBack(false);
+                        });
                     }}
                 >
+                    <span aria-hidden="true" className="roc-back-glyph" />
                     Use Refract's create page
                 </button>
+                <span className="roc-muted">It starts from the name; nothing typed here is carried over.</span>
             </div>,
             container
         );

@@ -27,8 +27,12 @@ export const Drawer: React.FC<{
     note: string;
     foot: React.ReactNode;
     stage: React.RefObject<HTMLElement>;
+    /* Where focus goes on close when the control that opened the panel is
+       gone (by hand: the zero plate's "Add X by hand" unmounts as the page
+       composes) or was nothing at all. */
+    fallback?: string;
     children: React.ReactNode;
-}> = ({ open, onClose, title, note, foot, stage, children }) => {
+}> = ({ open, onClose, title, note, foot, stage, fallback, children }) => {
     const opener = useRef<HTMLElement | null>(null);
     const panel = useRef<HTMLDivElement>(null);
     const [top, setTop] = React.useState<number | null>(null);
@@ -57,25 +61,32 @@ export const Drawer: React.FC<{
         if (!open) return undefined;
         const st = stage.current;
         if (st) st.setAttribute("inert", "");
+        /* Read in the capture phase, before the control in focus handles
+           the key: react-select calls preventDefault on every Escape, with
+           its menu open or not, so a bubbling listener that respected that
+           never closed the panel from Stash's tag or country picker. An open
+           menu (aria-expanded) or an open date picker takes Escape first;
+           anything else closes the panel. */
         const onKey = (e: KeyboardEvent) => {
-            if (e.key !== "Escape" || e.defaultPrevented) return;
-            /* An open react-select menu takes Escape first. */
+            if (e.key !== "Escape") return;
             const t = e.target as HTMLElement | null;
             if (t && t.getAttribute && t.getAttribute("aria-expanded") === "true") return;
-            e.stopPropagation();
+            if (document.querySelector(".react-datepicker-popper")) return;
             onClose();
         };
-        document.addEventListener("keydown", onKey);
+        document.addEventListener("keydown", onKey, true);
         return () => {
-            document.removeEventListener("keydown", onKey);
+            document.removeEventListener("keydown", onKey, true);
             if (st) st.removeAttribute("inert");
             const back = opener.current;
             opener.current = null;
             window.setTimeout(() => {
-                if (back && document.contains(back)) back.focus({ preventScroll: true });
+                const live = back && back !== document.body && document.contains(back) ? back : null;
+                const to = live || (fallback ? (document.querySelector(fallback) as HTMLElement | null) : null);
+                if (to) to.focus({ preventScroll: true });
             }, 0);
         };
-    }, [open, onClose, stage]);
+    }, [open, onClose, stage, fallback]);
 
     if (!open) return null;
     return (

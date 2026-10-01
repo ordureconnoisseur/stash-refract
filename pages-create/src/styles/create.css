@@ -124,7 +124,10 @@ body.refract-owned-create #performer-page.new-view > :not(.refract-oc-host) {
     font-size: var(--fs-sm);
     align-self: flex-start;
 }
-.refract-oc-host .roc-btn:disabled {
+.refract-oc-host .roc-btn:disabled,
+.refract-oc-host .roc-btn[aria-disabled="true"],
+.refract-oc-host .roc-link[aria-disabled="true"],
+.refract-oc-host .roc-menu-item[aria-disabled="true"] {
     opacity: 0.55;
     cursor: default;
 }
@@ -587,6 +590,80 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     border-radius: var(--radius);
     border: 1px dashed var(--roc-rim-hi);
     color: var(--roc-muted);
+}
+
+/* A name-only answer (a site scraper's search): the Mint's name chips
+   under the field. Each is a 44px pill, the name in body ink and what
+   tells two of the same name apart in muted ink after it; the ringed one
+   is the one Enter takes, ringed the way the ringed card is. */
+.refract-oc-host .roc-namechips {
+    list-style: none;
+    margin: 0;
+    padding: 4px 0 0;
+    width: 100%;
+    max-width: 720px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    transition: opacity var(--dur-fast) ease;
+}
+.refract-oc-host .roc-namechips.is-stale {
+    opacity: 0.55;
+    pointer-events: none;
+}
+.refract-oc-host .roc-namechip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    min-height: 44px;
+    max-width: 100%;
+    padding: 11px 18px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--roc-rim);
+    background: var(--fill-3);
+    color: var(--roc-ink);
+    font: inherit;
+    line-height: 1.4;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.refract-oc-host .roc-namechip:hover {
+    background: var(--fill-4);
+    border-color: var(--roc-rim-hi);
+}
+.refract-oc-host .roc-namechip.is-ringed {
+    border-color: transparent;
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.55);
+}
+.refract-oc-host .roc-namechip.is-reading {
+    cursor: default;
+    opacity: 0.8;
+}
+.refract-oc-host .roc-namechip-name {
+    font-size: var(--fs-body);
+    font-weight: 600;
+}
+.refract-oc-host .roc-namechip-facts {
+    color: var(--roc-muted);
+    font-size: var(--fs-md);
+}
+
+/* "Back to search" keeps the draft; the stage says so, once, with the way
+   back to it. */
+.refract-oc-host .roc-kept {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0 var(--gap-md);
+    margin: 0;
+    font-size: var(--fs-md);
+    color: var(--roc-muted);
+}
+.refract-oc-host .roc-kept .roc-link {
+    padding: 0;
 }
 
 .refract-oc-host .roc-exits {
@@ -1432,6 +1509,7 @@ body.refract-light .refract-oc-host select.roc-select {
     font-size: var(--fs-md);
 }
 .refract-oc-host .roc-return .roc-link {
+    gap: 6px;
     padding: 0;
 }
 @media (min-width: 768px) {
@@ -1636,6 +1714,7 @@ body.refract-light .refract-oc-host select.roc-select {
     .refract-oc-host .roc-handback .roc-link,
     .refract-oc-host .roc-plate.is-library .roc-plate-actions .roc-link,
     .refract-oc-host .roc-correct .roc-link,
+    .refract-oc-host .roc-kept .roc-link,
     .refract-oc-host .roc-return .roc-link {
         min-height: 44px;
     }

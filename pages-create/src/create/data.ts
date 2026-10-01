@@ -57,14 +57,16 @@ export interface Sources {
     urlPatterns: string[];
 }
 
-export async function loadSources(): Promise<Sources> {
+/* `fresh` after "Reload scrapers": the scraper list changes on the server,
+   and a cache-first read would answer with the list from before. */
+export async function loadSources(fresh = false): Promise<Sources> {
     const [cfg, list] = await Promise.all([
         run<{ configuration?: { general?: { stashBoxes?: Array<{ name?: string; endpoint: string }> } } }>(
             gqlDoc(CONFIG_Q),
             {},
             "cache-first"
         ),
-        run<{ listScrapers?: ScraperRow[] }>(stashDocument("ListPerformerScrapersDocument"), {}, "cache-first"),
+        run<{ listScrapers?: ScraperRow[] }>(stashDocument("ListPerformerScrapersDocument"), {}, fresh ? "network-only" : "cache-first"),
     ]);
     const boxesRaw = (cfg.configuration && cfg.configuration.general && cfg.configuration.general.stashBoxes) || [];
     const boxes: Source[] = boxesRaw.map((b, index) => ({

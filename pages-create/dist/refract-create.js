@@ -225,14 +225,14 @@ var RefractCreate = function(exports) {
     }
   }
   const CONFIG_Q = "query RefractCreateBoxes { configuration { general { stashBoxes { name endpoint } } } }";
-  async function loadSources() {
+  async function loadSources(fresh = false) {
     const [cfg, list] = await Promise.all([
       run(
         gqlDoc(CONFIG_Q),
         {},
         "cache-first"
       ),
-      run(stashDocument("ListPerformerScrapersDocument"), {}, "cache-first")
+      run(stashDocument("ListPerformerScrapersDocument"), {}, fresh ? "network-only" : "cache-first")
     ]);
     const boxesRaw = cfg.configuration && cfg.configuration.general && cfg.configuration.general.stashBoxes || [];
     const boxes = boxesRaw.map((b, index) => ({
@@ -788,7 +788,19 @@ var RefractCreate = function(exports) {
         }
       },
       s.name
-    )), items.length ? /* @__PURE__ */ R.createElement("div", { className: "roc-menu-rule", role: "separator" }) : null, /* @__PURE__ */ R.createElement("button", { type: "button", role: "menuitem", className: "roc-menu-item is-quiet", onClick: reload, disabled: reloading }, reloading ? "Reloading scrapers" : "Reload scrapers")) : null);
+    )), items.length ? /* @__PURE__ */ R.createElement("div", { className: "roc-menu-rule", role: "separator" }) : null, /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        role: "menuitem",
+        className: "roc-menu-item is-quiet",
+        onClick: () => {
+          if (!reloading) reload();
+        },
+        "aria-disabled": reloading
+      },
+      reloading ? "Reloading scrapers" : "Reload scrapers"
+    )) : null);
   };
   const Candidate = ({ rec, source, index, total, width, fan, ringed, reading, tabbable, pick, onKey }) => {
     const { draft } = draftFromScraped(rec, source);
@@ -809,7 +821,7 @@ var RefractCreate = function(exports) {
       "button",
       {
         type: "button",
-        className: "roc-cand-hit",
+        className: "roc-cand-hit roc-pick",
         tabIndex: tabbable ? 0 : -1,
         "data-index": index,
         "aria-label": "Use " + label,
@@ -818,6 +830,29 @@ var RefractCreate = function(exports) {
         disabled: reading
       }
     ), reading ? /* @__PURE__ */ R.createElement("span", { className: "roc-cand-reading" }, "Reading ", source ? source.name : "") : null), /* @__PURE__ */ R.createElement("div", { className: "roc-cand-cap" }, rec.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "roc-cand-dis" }, rec.disambiguation) : null, facts ? /* @__PURE__ */ R.createElement("span", null, facts) : null, /* @__PURE__ */ R.createElement("span", { className: "roc-quiet" }, counts)));
+  };
+  const NameChip = ({ rec, source, index, ringed, reading, tabbable, pick, onKey }) => {
+    const year = birthYear(rec.birthdate);
+    const country = countryName(rec.country);
+    const facts = [rec.disambiguation || "", year ? "b. " + year : "", country].filter(Boolean).join(", ");
+    const label = (rec.name || "Unnamed") + (facts ? ", " + facts : "");
+    return /* @__PURE__ */ R.createElement("li", { className: "roc-namechip-li" }, /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "roc-namechip roc-pick" + (ringed ? " is-ringed" : "") + (reading ? " is-reading" : ""),
+        tabIndex: tabbable ? 0 : -1,
+        "data-index": index,
+        "aria-label": "Use " + label,
+        "aria-busy": reading,
+        onClick: () => {
+          if (!reading) pick(index);
+        },
+        onKeyDown: (e) => onKey(e, index)
+      },
+      /* @__PURE__ */ R.createElement("span", { className: "roc-namechip-name" }, rec.name || "Unnamed"),
+      reading ? /* @__PURE__ */ R.createElement("span", { className: "roc-namechip-facts" }, "Reading ", source ? source.name : "") : facts ? /* @__PURE__ */ R.createElement("span", { className: "roc-namechip-facts" }, facts) : null
+    ));
   };
   const Stage = (p) => {
     const field = useRef(null);
@@ -832,13 +867,14 @@ var RefractCreate = function(exports) {
     const loading = p.search.status === "loading";
     const zero = p.search.status === "done" && !results.length && !!p.query.trim();
     const failed = p.search.status === "error";
-    const fan = !p.narrow && results.length > 0 && results.length <= 5;
+    const nameOnly = results.length > 0 && results.every((r) => !(r.images || []).filter(Boolean).length);
+    const fan = !nameOnly && !p.narrow && results.length > 0 && results.length <= 5;
     const width = p.narrow ? Math.floor((Math.min(window.innerWidth, 600) - 32 - 18) / 2) : 200;
     useEffect(() => {
       setFocusIdx(p.lastPicked !== null && p.lastPicked < results.length ? p.lastPicked : 0);
     }, [results, p.lastPicked]);
     const focusCandidate = (i) => {
-      const el = list.current && list.current.querySelector('.roc-cand-hit[data-index="' + i + '"]');
+      const el = list.current && list.current.querySelector('.roc-pick[data-index="' + i + '"]');
       setFocusIdx(i);
       if (el) el.focus();
     };
@@ -859,10 +895,42 @@ var RefractCreate = function(exports) {
         focusCandidate(next);
       }
     };
+    const retrying = useRef(false);
+    const tryAgain = () => {
+      retrying.current = true;
+      if (field.current) field.current.focus();
+      p.searchNow();
+    };
+    useEffect(() => {
+      if (!retrying.current || p.search.status === "loading") return;
+      retrying.current = false;
+      if (p.search.status === "error") {
+        const b = document.querySelector(".roc-plate.is-error .roc-retry");
+        if (b) b.focus();
+      }
+    }, [p.search.status]);
+    const nothingToPick = !results.length;
+    const byHandRef = useRef(p.byHand);
+    byHandRef.current = p.byHand;
+    useEffect(() => {
+      if (!nothingToPick) return void 0;
+      const onKey = (e) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        const a = document.activeElement;
+        if (a && a !== document.body && a !== document.documentElement) return;
+        e.preventDefault();
+        byHandRef.current();
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }, [nothingToPick]);
     const onFieldKey = (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
         p.searchNow();
+      } else if (e.key === "Escape" && nothingToPick) {
+        e.preventDefault();
+        p.byHand();
       } else if (e.key === "ArrowDown" && results.length) {
         e.preventDefault();
         focusCandidate(focusIdx);
@@ -897,7 +965,29 @@ var RefractCreate = function(exports) {
         reload: p.reloadScrapers,
         reloading: p.reloading
       }
-    ) : null), /* @__PURE__ */ R.createElement("p", { id: "roc-status", className: "roc-status", "aria-live": "polite" }, status || (!typed ? noSources ? "" : "Searches " + (srcName || "your sources") + " and your library as you type. Paste a link to read it with a scraper." : ""))), noSources ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "No stash-box or performer scraper is set up."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add a stash-box under Settings, Metadata providers, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.byHand }, "Fill in by hand"))) : null, p.sourcesError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "Your stash-boxes and scrapers could not be listed."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.sourcesError)) : null, /* @__PURE__ */ R.createElement(LibraryPlate, { name: typed, list: p.dupes.list, count: p.dupes.count, open: p.openPerformer }), failed ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, srcName || "The source", " did not answer."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.search.error, ". Try again, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.searchNow }, "Try again"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand"))) : null, zero ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, shownSource && shownSource.kind === "link" ? "No scraper could read that link." : "Nobody called " + typed + " on " + srcName + "."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add ", shownSource && shownSource.kind === "link" ? "the performer" : typed, " by hand and the card fills in as you type, or search another source."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big", onClick: p.byHand }, "Add ", shownSource && shownSource.kind === "link" ? "by hand" : typed + " by hand"))) : null, p.readError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "That result could not be read."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.readError)) : null, results.length ? /* @__PURE__ */ R.createElement(
+    ) : null), /* @__PURE__ */ R.createElement("p", { id: "roc-status", className: "roc-status", "aria-live": "polite" }, status || (!typed ? noSources ? "" : "Searches " + (srcName || "your sources") + " and your library as you type. Paste a link to read it with a scraper." : ""))), p.kept ? /* @__PURE__ */ R.createElement("p", { className: "roc-kept", role: "status" }, /* @__PURE__ */ R.createElement("span", null, p.kept.byHand ? "What you filled in for " : "Your changes to ", p.kept.name || "this performer", " ", p.kept.byHand ? "is" : "are", " kept."), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.resumeKept }, "Go back to ", p.kept.byHand ? "it" : "them")) : null, noSources ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "No stash-box or performer scraper is set up."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add a stash-box under Settings, Metadata providers, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.byHand }, "Fill in by hand"))) : null, p.sourcesError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "Your stash-boxes and scrapers could not be listed."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.sourcesError)) : null, /* @__PURE__ */ R.createElement(LibraryPlate, { name: typed, list: p.dupes.list, count: p.dupes.count, open: p.openPerformer, onDifferent: p.differentPerson }), failed ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, srcName || "The source", " did not answer."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.search.error, ". Try again, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary roc-retry", onClick: tryAgain }, "Try again"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand"))) : null, zero ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, shownSource && shownSource.kind === "link" ? "No scraper could read that link." : "Nobody called " + typed + " on " + srcName + "."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add ", shownSource && shownSource.kind === "link" ? "the performer" : typed, " by hand and the card fills in as you type, or search another source."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big", onClick: p.byHand }, "Add ", shownSource && shownSource.kind === "link" ? "by hand" : typed + " by hand"))) : null, p.readError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "That result could not be read."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.readError)) : null, nameOnly ? /* @__PURE__ */ R.createElement(
+      "ul",
+      {
+        ref: list,
+        className: "roc-namechips" + (loading ? " is-stale" : ""),
+        "aria-label": status || "Results",
+        "aria-busy": loading
+      },
+      results.map((rec, i) => /* @__PURE__ */ R.createElement(
+        NameChip,
+        {
+          key: i + ":" + (rec.urls && rec.urls[0] || rec.name || ""),
+          rec,
+          source: shownSource,
+          index: i,
+          ringed: i === focusIdx,
+          reading: p.reading === i,
+          tabbable: i === focusIdx,
+          pick: p.pick,
+          onKey: onCandKey
+        }
+      ))
+    ) : results.length ? /* @__PURE__ */ R.createElement(
       "ul",
       {
         ref: list,
@@ -922,7 +1012,7 @@ var RefractCreate = function(exports) {
           onKey: onCandKey
         }
       ))
-    ) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-exits" }, results.length ? /* @__PURE__ */ R.createElement("p", { className: "roc-quiet roc-exits-copy" }, "Pick a card to use its record. Nothing is added until you say so.") : null, !noSources && !zero && !failed ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand") : null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.useStashForm }, p.typedName ? "Use Stash's form with this name" : "Use Stash's form")));
+    ) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-exits" }, results.length ? /* @__PURE__ */ R.createElement("p", { className: "roc-quiet roc-exits-copy" }, nameOnly ? "Pick a name to read its record." : "Pick a card to use its record.", " Nothing is added until you say so.") : null, !noSources && !zero && !failed ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand") : null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.useStashForm }, p.typedName ? "Use Stash's form with this name" : "Use Stash's form")));
   };
   const Faces = ({ frames, chosen, choose, add, sourceName, broken, markBroken, narrow }) => {
     const [adding, setAdding] = useState(false);
@@ -1261,19 +1351,26 @@ var RefractCreate = function(exports) {
   const UnmatchedTags = ({ names, source, create }) => {
     const [busy, setBusy] = useState(null);
     const [err, setErr] = useState(null);
+    const box = useRef(null);
     if (!names.length) return null;
-    return /* @__PURE__ */ R.createElement("div", { className: "roc-unmatched" }, /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, names.length === 1 ? "1 tag" : names.length + " tags", " from ", source, " ", names.length === 1 ? "is" : "are", " not in your library. Add any you want as a new tag; the rest are left out."), /* @__PURE__ */ R.createElement("div", { className: "roc-chips" }, names.map((n) => /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-unmatched", ref: box }, /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, names.length === 1 ? "1 tag" : names.length + " tags", " from ", source, " ", names.length === 1 ? "is" : "are", " not in your library. Add any you want as a new tag; the rest are left out."), /* @__PURE__ */ R.createElement("div", { className: "roc-chips" }, names.map((n) => /* @__PURE__ */ R.createElement(
       "button",
       {
         key: n,
         type: "button",
         className: "roc-chip is-add",
-        disabled: busy === n,
+        "aria-disabled": busy === n,
         onClick: async () => {
+          if (busy) return;
           setBusy(n);
           setErr(null);
+          const row = box.current && box.current.closest(".roc-row");
           try {
             await create(n);
+            window.setTimeout(() => {
+              const next = box.current && box.current.querySelector(".roc-chip.is-add") || row && row.querySelector("input.react-select__input, input:not([type=hidden])");
+              if (next) next.focus();
+            }, 0);
           } catch (e) {
             setErr(e.message || String(e));
           }
@@ -1532,7 +1629,7 @@ var RefractCreate = function(exports) {
     });
     return /* @__PURE__ */ R.createElement("ul", { className: "roc-back-lines", "aria-label": "The record" }, placed.map(({ l, span }) => /* @__PURE__ */ R.createElement("li", { key: l.key, className: "roc-back-li" + (span ? " is-wide" : "") }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-line", title: l.title, onClick: (e) => open(l.field, e.currentTarget) }, /* @__PURE__ */ R.createElement("span", { className: "roc-line-label" }, l.label), /* @__PURE__ */ R.createElement("span", { className: "roc-line-value" }, l.value), /* @__PURE__ */ R.createElement("span", { className: "roc-sr" }, ", change")))));
   };
-  const Drawer = ({ open, onClose, title, note, foot, stage, children }) => {
+  const Drawer = ({ open, onClose, title, note, foot, stage, fallback, children }) => {
     const opener = useRef(null);
     const panel = useRef(null);
     const [top, setTop] = R.useState(null);
@@ -1553,23 +1650,25 @@ var RefractCreate = function(exports) {
       const st = stage.current;
       if (st) st.setAttribute("inert", "");
       const onKey = (e) => {
-        if (e.key !== "Escape" || e.defaultPrevented) return;
+        if (e.key !== "Escape") return;
         const t = e.target;
         if (t && t.getAttribute && t.getAttribute("aria-expanded") === "true") return;
-        e.stopPropagation();
+        if (document.querySelector(".react-datepicker-popper")) return;
         onClose();
       };
-      document.addEventListener("keydown", onKey);
+      document.addEventListener("keydown", onKey, true);
       return () => {
-        document.removeEventListener("keydown", onKey);
+        document.removeEventListener("keydown", onKey, true);
         if (st) st.removeAttribute("inert");
         const back = opener.current;
         opener.current = null;
         window.setTimeout(() => {
-          if (back && document.contains(back)) back.focus({ preventScroll: true });
+          const live = back && back !== document.body && document.contains(back) ? back : null;
+          const to = live || (fallback ? document.querySelector(fallback) : null);
+          if (to) to.focus({ preventScroll: true });
         }, 0);
       };
-    }, [open, onClose, stage]);
+    }, [open, onClose, stage, fallback]);
     if (!open) return null;
     return /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("div", { className: "roc-scrim", onClick: onClose, "aria-hidden": "true" }), /* @__PURE__ */ R.createElement(
       "div",
@@ -1646,6 +1745,21 @@ var RefractCreate = function(exports) {
     }, [value, ms]);
     return v;
   }
+  function recordKey(src, rec, index) {
+    const id = rec.remote_site_id || rec.urls && rec.urls[0] || (rec.name || "") + "#" + (index === null ? "" : index);
+    return sourceKey(src) + "|" + id;
+  }
+  function handKey(name) {
+    return "hand|" + name.trim().toLowerCase();
+  }
+  function changedFrom(b, draftJson, image, frames) {
+    if (!b) return false;
+    return draftJson !== b.draft || image !== b.image || frames !== b.frames;
+  }
+  function dropMessage(kept) {
+    const who = kept.draft.name.trim() || "this performer";
+    return kept.picked ? "Drop your changes to " + who + "? They are not saved anywhere. Cancel keeps them; pick " + who + "'s card again to go back to them." : "Drop what you filled in for " + who + "? It is not saved anywhere. Cancel keeps it.";
+  }
   function leaveMessage(name, byHand) {
     const who = name.trim() || "this performer";
     return byHand ? "Leave without adding " + who + "? What you filled in on this page is not saved anywhere." : "Leave without adding " + who + "? Your changes on this page are not saved anywhere.";
@@ -1669,9 +1783,9 @@ var RefractCreate = function(exports) {
     const [sourcesError, setSourcesError] = useState(null);
     const [source, setSource] = useState(null);
     const [reloading, setReloading] = useState(false);
-    const readSources = useCallback(async () => {
+    const readSources = useCallback(async (fresh = false) => {
       try {
-        const s = await loadSources();
+        const s = await loadSources(fresh);
         setBoxes(s.boxes);
         setScrapers(s.scrapers);
         setSource((cur) => {
@@ -1686,13 +1800,13 @@ var RefractCreate = function(exports) {
       setSourcesReady(true);
     }, []);
     useEffect(() => {
-      readSources();
+      readSources(false);
     }, [readSources]);
     const reloadScrapers$1 = useCallback(async () => {
       setReloading(true);
       try {
         await reloadScrapers();
-        await readSources();
+        await readSources(true);
         toast.success("Reloaded scrapers");
       } catch (e) {
         toast.error(e);
@@ -1782,6 +1896,8 @@ var RefractCreate = function(exports) {
     );
     const [phase, setPhase] = useState("stage");
     const [picked, setPicked] = useState(null);
+    const [kept, setKept] = useState(null);
+    const draftKey = useRef("");
     const [lastPicked, setLastPicked] = useState(null);
     const [reading, setReading] = useState(null);
     const [readError, setReadError] = useState(null);
@@ -1801,7 +1917,9 @@ var RefractCreate = function(exports) {
     const top = useRef(null);
     const baseline = useRef(null);
     const leaving = useRef(false);
-    const compose = useCallback((rec, src, index, name) => {
+    const compose = useCallback((rec, src, index, name, field) => {
+      draftKey.current = rec ? recordKey(src, rec, index) : handKey(name || "");
+      setKept(null);
       if (rec) {
         const f = draftFromScraped(rec, src);
         setDraft(f.draft);
@@ -1817,7 +1935,7 @@ var RefractCreate = function(exports) {
         setFrames([]);
         setChosen(-1);
         setDrawer(true);
-        setFocusField("name");
+        setFocusField(field || "name");
         baseline.current = { draft: JSON.stringify(emptyDraft("")), image: null, frames: 0 };
       }
       setPicked(rec ? { rec, source: src, index } : null);
@@ -1835,6 +1953,41 @@ var RefractCreate = function(exports) {
         }, 0);
       }
     }, []);
+    const restore = useCallback((k) => {
+      draftKey.current = k.key;
+      setDraft(k.draft);
+      setUnmatched(k.unmatched);
+      setFrames(k.frames);
+      setChosen(k.chosen);
+      setBroken(k.broken);
+      setPicked(k.picked);
+      baseline.current = k.baseline;
+      setKept(null);
+      setProblems({});
+      setSaving({ status: "idle" });
+      setDrawer(false);
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+      }
+      setPhase("composed");
+      window.setTimeout(() => {
+        if (top.current) top.current.focus({ preventScroll: true });
+      }, 0);
+    }, []);
+    const keptDirty = !!kept && (kept.picked ? changedFrom(kept.baseline, JSON.stringify(kept.draft), kept.chosen >= 0 && kept.frames[kept.chosen] ? kept.frames[kept.chosen].src : null, kept.frames.length) : JSON.stringify(kept.draft) !== JSON.stringify(emptyDraft(kept.draft.name)) || kept.frames.length > 0);
+    const takeOver = useCallback(
+      (key) => {
+        if (!kept) return "go";
+        if (kept.key === key) {
+          restore(kept);
+          return "restored";
+        }
+        if (keptDirty && !window.confirm(dropMessage(kept))) return "stop";
+        return "go";
+      },
+      [kept, keptDirty, restore]
+    );
     const pick = useCallback(
       async (i) => {
         if (search$1.status === "idle") return;
@@ -1843,6 +1996,7 @@ var RefractCreate = function(exports) {
         if (!rec) return;
         setLastPicked(i);
         setReadError(null);
+        if (takeOver(recordKey(src, rec, i)) !== "go") return;
         if (src && src.kind === "scraper") {
           setReading(i);
           try {
@@ -1857,14 +2011,39 @@ var RefractCreate = function(exports) {
         }
         compose(rec, src, i);
       },
-      [search$1, compose]
+      [search$1, compose, takeOver]
     );
-    const byHand = useCallback(() => {
-      const text = query.trim();
-      compose(null, null, null, looksLikeLink(text) ? "" : text);
-      if (looksLikeLink(text)) setDraft((d) => ({ ...d, urls: [text] }));
-    }, [query, compose]);
+    const startByHand = useCallback(
+      (field) => {
+        const text = query.trim();
+        const name = looksLikeLink(text) ? "" : text;
+        const r = takeOver(handKey(name));
+        if (r === "stop") return;
+        if (r === "restored") {
+          if (field) {
+            setDrawer(true);
+            setFocusField(field);
+          }
+          return;
+        }
+        compose(null, null, null, name, field);
+        if (looksLikeLink(text)) setDraft((d) => ({ ...d, urls: [text] }));
+      },
+      [query, compose, takeOver]
+    );
+    const byHand = useCallback(() => startByHand(), [startByHand]);
+    const differentPerson = useCallback(() => startByHand("disambiguation"), [startByHand]);
     const backToSearch = useCallback(() => {
+      setKept({
+        key: draftKey.current,
+        picked,
+        draft,
+        unmatched,
+        frames,
+        chosen,
+        broken,
+        baseline: baseline.current
+      });
       setPhase("stage");
       setDrawer(false);
       setSaving({ status: "idle" });
@@ -1872,12 +2051,15 @@ var RefractCreate = function(exports) {
         const el = document.getElementById("roc-q");
         if (el && lastPicked === null) el.focus();
         else {
-          const hit = document.querySelector('.roc-cand-hit[data-index="' + (lastPicked || 0) + '"]');
+          const hit = document.querySelector('.roc-pick[data-index="' + (lastPicked || 0) + '"]');
           if (hit) hit.focus();
           else if (el) el.focus();
         }
       }, 0);
-    }, [lastPicked]);
+    }, [lastPicked, picked, draft, unmatched, frames, chosen, broken]);
+    const resumeKept = useCallback(() => {
+      if (kept) restore(kept);
+    }, [kept, restore]);
     const update = useCallback((k, v) => {
       setDraft((d) => ({ ...d, [k]: v }));
       setProblems((p) => {
@@ -1950,8 +2132,8 @@ var RefractCreate = function(exports) {
     const imageSrc = chosen >= 0 && frames[chosen] ? frames[chosen].src : null;
     const draftJson = useMemo(() => JSON.stringify(draft), [draft]);
     const byHandDraft = phase === "composed" && !picked;
-    const dirty = phase === "composed" && !!baseline.current && (draftJson !== baseline.current.draft || imageSrc !== baseline.current.image || frames.length !== baseline.current.frames);
-    const leaveText = leaveMessage(draft.name, byHandDraft);
+    const dirty = phase === "composed" ? changedFrom(baseline.current, draftJson, imageSrc, frames.length) : keptDirty;
+    const leaveText = phase === "composed" ? leaveMessage(draft.name, byHandDraft) : kept ? leaveMessage(kept.draft.name, !kept.picked) : "";
     useEffect(() => {
       if (!dirty) return void 0;
       const onBeforeUnload = (e) => {
@@ -2004,6 +2186,7 @@ var RefractCreate = function(exports) {
           }
           toast.success("Added " + draft.name.trim() + " to your library");
           baseline.current = null;
+          setKept(null);
           if (andNew) {
             setSaving({ status: "idle" });
             setDrawer(false);
@@ -2051,6 +2234,9 @@ var RefractCreate = function(exports) {
           readError,
           lastPicked,
           byHand,
+          differentPerson,
+          kept: keptDirty && kept ? { name: kept.draft.name.trim(), byHand: !kept.picked } : null,
+          resumeKept,
           useStashForm,
           typedName: looksLikeLink(query.trim()) ? "" : query.trim(),
           openPerformer,
@@ -2109,7 +2295,29 @@ var RefractCreate = function(exports) {
     const sourceName = p.picked && p.picked.source ? p.picked.source.name : "";
     const savingNow = p.saving.status === "saving";
     const name = p.draft.name.trim() || "this performer";
-    const actions = (where) => /* @__PURE__ */ R.createElement("div", { className: "roc-actions is-" + where }, p.saving.status === "error" ? /* @__PURE__ */ R.createElement("p", { className: "roc-save-err", role: "alert" }, p.saving.error) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-actions-row" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big roc-add-btn", onClick: () => p.add(false), disabled: savingNow }, savingNow ? "Adding " + name : "Add to library"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: () => p.add(true), disabled: savingNow }, "Add and start another")));
+    const actions = (where) => /* @__PURE__ */ R.createElement("div", { className: "roc-actions is-" + where }, p.saving.status === "error" ? /* @__PURE__ */ R.createElement("p", { className: "roc-save-err", role: "alert" }, p.saving.error) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-actions-row" }, /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "roc-btn is-primary is-big roc-add-btn",
+        onClick: () => {
+          if (!savingNow) p.add(false);
+        },
+        "aria-disabled": savingNow
+      },
+      savingNow ? "Adding " + name : "Add to library"
+    ), /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "roc-link",
+        onClick: () => {
+          if (!savingNow) p.add(true);
+        },
+        "aria-disabled": savingNow
+      },
+      "Add and start another"
+    )));
     const stageRef = p.topRef;
     return /* @__PURE__ */ R.createElement("div", { className: "roc-page roc-composed" + (savingNow ? " is-saving" : "") + (p.drawer ? " has-drawer" : "") }, /* @__PURE__ */ R.createElement(Ambient, { src: p.imageSrc }), /* @__PURE__ */ R.createElement("div", { className: "roc-mint", ref: stageRef, tabIndex: -1, "aria-label": "New performer: " + name }, /* @__PURE__ */ R.createElement("p", { className: "roc-mint-top" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet roc-back-to", onClick: p.backToSearch, disabled: savingNow }, /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true", className: "roc-back-glyph" }), "Back to search")), /* @__PURE__ */ R.createElement(
       LibraryPlate,
@@ -2141,6 +2349,7 @@ var RefractCreate = function(exports) {
         title: p.picked ? "Correct " + name : "Fill in " + name,
         note: "Changes show on the card as you type.",
         stage: stageRef,
+        fallback: ".roc-correct .roc-link",
         foot: actions("drawer")
       },
       /* @__PURE__ */ R.createElement(
@@ -2231,6 +2440,24 @@ var RefractCreate = function(exports) {
       window.history.replaceState({ ...st, state: Object.keys(next).length ? next : void 0 }, "");
     } catch {
     }
+  }
+  async function returnToOwned(history) {
+    if (!history) {
+      clearMark();
+      return true;
+    }
+    const path = history.location ? history.location.pathname : window.location.pathname;
+    let name = "";
+    try {
+      name = new URLSearchParams(window.location.search).get("q") || "";
+    } catch {
+    }
+    const before = window.location.search;
+    history.replace({ pathname: path, search: name ? "" : "?q=%20", state: { [MARK]: true } });
+    if (window.location.search === before) return false;
+    await new Promise((r) => window.setTimeout(r, 80));
+    history.replace({ pathname: path, search: name ? "?q=" + encodeURIComponent(name) : "" });
+    return true;
   }
   let handedBack = onCreateRoute() && entryMarked();
   const handSubs = /* @__PURE__ */ new Set();
@@ -2327,12 +2554,14 @@ var RefractCreate = function(exports) {
             type: "button",
             className: "roc-link",
             onClick: () => {
-              clearMark();
-              setBack(false);
+              returnToOwned(history).then((ok) => {
+                if (ok) setBack(false);
+              });
             }
           },
+          /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true", className: "roc-back-glyph" }),
           "Use Refract's create page"
-        )),
+        ), /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, "It starts from the name; nothing typed here is carried over.")),
         container
       );
     }
