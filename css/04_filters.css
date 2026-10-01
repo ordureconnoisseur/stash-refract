@@ -1136,17 +1136,18 @@ body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .
    own fill so the hover, lite and reduced-transparency rules, which
    replace the button's whole `background`, cannot erase it. The x is
    the word's axis: 2.8px of padding plus half the 10.08px line. */
-/* Open, the extra 7.3px reaches back over the sheet's own edge instead
-   of out past the tab. Between 901 and about 1100 Stash drops the
-   toolbar's search field while the sheet is open and the toolbar's
-   Filter button starts at x 282 to 265 (measured at 968 on
-   `/performers` and `/scenes`), so a zone reaching right from the tab's
-   277.7 would take that button's first pixels. Leftward it lies over
-   the sheet's 10.5px right padding, where the sheet has no control. */
-body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button::after {
-    left: auto;
-    right: 0;
-}
+/* Open, the strip reaches outward too, away from the sheet. It used to
+   reach back over the sheet's edge, on the reasoning that the sheet's
+   10.5px right padding holds no control; that holds only while the
+   sheet does not scroll, because a long sheet's scrollbar takes that
+   padding's place, and the strip took the top 66px of the scrollbar
+   track, which is where the thumb sits at the top of the sheet: a press
+   there closed the sheet and a drag never scrolled it (review2-filters
+   R1). The sheet's own scrollbar always belongs to the sheet. Where a
+   toolbar control would be within reach of the outward strip (901 to
+   about 1050), the tab is not beside the toolbar at all: `refract.js`
+   (refractPlaceOpenTab) drops it below the toolbar, the block after the
+   entity-page rules below. */
 body.stash-liquid-glass .sidebar-pane.hide-sidebar .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button[data-refract-filters] {
     padding-bottom: calc(0.7rem + 8px) !important;
 }
@@ -1363,22 +1364,111 @@ body.stash-liquid-glass .detail-body .sidebar-pane .sidebar {
     margin-top: 0.1rem !important;
     margin-left: -15px !important;
     margin-right: -235px !important;
+    /* Minus the sheet's own height, written by `refract.js`
+       (refractWatchSheetSize): a sticky box stops where its margin box
+       meets the end of its pane, so this lets the sheet hold its line
+       until the end of its LIST reaches that line, never past it. Before,
+       at the bottom of a page whose list is shorter than the window, the
+       pane's end pushed the open sheet's top above the window's edge
+       (600, group 1: -15, the search field's rim cut off,
+       review2-filters N4). */
+    margin-bottom: calc(-1 * var(--refract-sheet-h, 0px)) !important;
     transition: margin-left var(--dur-enter) var(--ease-glide),
                 margin-right var(--dur-enter) var(--ease-glide),
-                visibility 0s !important;
+                visibility 0s,
+                max-height 0s,
+                min-height 0s !important;
 }
+/* Shut, the sheet also gives its height back once the slide is over.
+   With the bottom margin above it takes no room in the pane, but a
+   hidden box still counts toward the page's scrollable height, so a
+   519px shut sheet hanging past a one-card list held the page open:
+   300px of blank under the card at 1440 on performer 997
+   (review2-filters N5). `max-height` and `min-height` step to 0 after
+   the slide, the way `visibility` does, and come back at once on open,
+   before the first frame of the slide in. What is left while shut is
+   the sheet's padding and border, 26px, under the list's own top. The
+   sheet stays mounted, so a typed search or an open section is still
+   there; only its own scroll position starts from the top again. */
 body.stash-liquid-glass .detail-body .sidebar-pane.hide-sidebar .sidebar {
     margin-left: -277px !important;
     margin-right: 27px !important;
+    max-height: 0 !important;
+    min-height: 0 !important;
     transition: margin-left var(--dur-enter) var(--ease-glide),
                 margin-right var(--dur-enter) var(--ease-glide),
-                visibility 0s linear var(--dur-enter) !important;
+                visibility 0s linear var(--dur-enter),
+                max-height 0s linear var(--dur-enter),
+                min-height 0s linear var(--dur-enter) !important;
 }
 body.stash-liquid-glass .detail-body .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
     margin-left: -27px !important;
 }
+/* The tab leaves with its list. Its container is Stash's absolute,
+   `height: 100%` box, and on an entity page the pane is static, so the
+   100% was the whole page's wrapper (1,840px on performer 997's 230px
+   list at 600): scrolled past the list's end the open tab stayed pinned
+   at 28 while its sheet had gone off the top with the list, the two
+   visibly apart. The pane's content becomes the containing block (its
+   other children, the toolbar, the caption row, the grid and the pager,
+   are all in flow, so nothing else moves), and the container ends just
+   past the list: shut, by the 2rem the tab is taller than the toolbar
+   it rides beside, so the two leave together; open, by
+   `--refract-tab-tail`, the open tab's distance below the sheet's top
+   plus its own height (`refract.js`, refractPlaceOpenTab). The sheet
+   holds its line until the list's end reaches it (its negative bottom
+   margin above), so the tab, held to that end plus its own offset,
+   stays on the sheet's edge until both go together. */
+body.stash-liquid-glass .detail-body .sidebar-pane-content {
+    position: relative !important;
+}
+body.stash-liquid-glass .detail-body .sidebar-pane-content > .sidebar-toggle-button-container {
+    height: calc(100% + 2rem) !important;
+}
+body.stash-liquid-glass .detail-body .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content > .sidebar-toggle-button-container {
+    height: calc(100% + var(--refract-tab-tail, 82px)) !important;
+}
 body.stash-liquid-glass .detail-body .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button {
     margin: calc(0.1rem + 16px) 0 0 234px !important;
+}
+/* ── The open tab below the toolbar ───────────────────────────────────
+   Between 901 and about 1050 the toolbar re-centres when the sheet opens
+   and its first controls land where the open tab rides (968: the
+   saved-filter dropdown under the tab on every list route, the Filter
+   button's badge standing out above the tab's shoulder on `/scenes`).
+   The author's ruling: there the tab sits lower on the sheet's edge,
+   below the toolbar, still attached, and nothing pokes out around it.
+   `refract.js` (refractPlaceOpenTab) reads the toolbar when the sheet
+   opens and marks the pane `data-refract-tab="low"`; elsewhere the tab
+   keeps the line above.
+
+   Low, the tab takes its CLOSED pair (the toolbar's own sticky line and
+   top margin) moved down by `--refract-tab-drop`, the toolbar's height
+   plus 8px, which is the phone rule's recipe in `12_mobile.css`: the
+   closed tab and the toolbar share a line resting and stuck, so the
+   open tab clears the toolbar by 8px in both, and the travel is a
+   straight drop with the slide. Only `margin-top` is set, so the left
+   margin (249 on a list route, 234 on an entity page) is the open
+   rule's. The attribute and the `:not()` lift the chain to (0,7,1),
+   over the list, entity and narrow-tier open rules alike.
+
+   The sheet gets a floor, `--refract-sheet-floor`, tall enough to carry
+   the low tab 16px clear of its bottom corner at every scroll position,
+   so a short sheet (`/tags`, 145px at 968) grows a little rather than
+   leaving the tab hanging past its foot. It stays while the sheet
+   closes, so the sheet does not change height mid-slide. */
+body.stash-liquid-glass .sidebar-pane[data-refract-tab="low"]:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
+    top: calc(var(--nav-btn-size) + 2.6rem + var(--refract-tab-drop, 0px)) !important;
+    margin-top: calc(0.2rem + var(--refract-tab-drop, 0px)) !important;
+}
+@media (max-width: 900px) {
+    body.stash-liquid-glass .sidebar-pane[data-refract-tab="low"]:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
+        top: calc(12px + env(safe-area-inset-top, 0px) + var(--refract-tab-drop, 0px)) !important;
+        margin-top: calc(0.3rem + var(--refract-tab-drop, 0px)) !important;
+    }
+}
+body.stash-liquid-glass .sidebar-pane[data-refract-tab="low"] .sidebar {
+    min-height: var(--refract-sheet-floor, 0px) !important;
 }
 /* A list arriving with Stash's remembered open state is shut before
    its first paint (`refract.js`, refractCloseSheetOnArrival). This

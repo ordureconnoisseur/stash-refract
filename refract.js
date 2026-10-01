@@ -21327,17 +21327,22 @@
             refractSyncSidebarPane(panes[i]);
         }
     }
-    /* aria-expanded, and the active-filter count the closed tab shows.
+    /* aria-expanded, and the active-filter count the tab carries.
 
        The count is the one Stash already prints on the toolbar's Filter
        button: `FilterButton` renders a `.badge` holding
-       `filter.count()`, which is the number of criteria and leaves the
-       search term out. Reading that badge keeps the tab and the toolbar
-       from ever disagreeing. While items are selected Stash swaps the
-       toolbar for its selection bar and the Filter button is gone, so the
-       last count stands rather than reading as zero. Written as a data
-       attribute React does not own; the equality guard keeps the write
-       from feeding another pass. */
+       `filter.count()`, the number of criteria in the current filter,
+       search term left out. The tab's dot and its spoken count are that
+       badge and nothing else: the dot shows whenever the badge shows a
+       number, and the name says the same number. One truth. An earlier
+       build subtracted the criteria a view's stored default filter
+       carries, so on `/scenes`, whose default hides a folder, the badge
+       read 1 beside a tab with no dot, and with one more criterion the
+       badge read 2 and the tab said 1 (review2-filters N3). While items
+       are selected Stash swaps the toolbar for its selection bar and the
+       Filter button is gone, so the last count stands rather than reading
+       as zero. Written as a data attribute React does not own; the
+       equality guard keeps the write from feeding another pass. */
     function refractSyncSidebarPane(pane) {
         var btn = refractSheetToggle(pane);
         if (!btn) { return; }
@@ -21346,76 +21351,14 @@
             btn.setAttribute("aria-expanded", open);
         }
         var fb = pane.querySelector(".filtered-list-toolbar .filter-button");
-        if (!fb || !refractDefaultFilters) { return; }
+        if (!fb) { return; }
         var badge = fb.querySelector(".badge");
         var n = badge ? parseInt(badge.textContent, 10) : 0;
-        n -= refractDefaultCriteriaShown();
         var want = n > 0 ? String(n) : null;
         if (btn.getAttribute("data-refract-filters") !== want) {
             if (want) { btn.setAttribute("data-refract-filters", want); }
             else { btn.removeAttribute("data-refract-filters"); }
         }
-    }
-    /* "Beyond the default". A view's default filter (Saved filters, Set
-       as default) can carry criteria of its own, and the badge counts
-       them: a default that hides a folder by path makes the badge read
-       1 on a list nobody has filtered. The dot is for
-       criteria the user added, so a criterion in the URL that matches
-       one of the view's default criteria by type and modifier is not
-       counted. Values are not compared: Stash encodes them differently
-       in the URL and in the stored default, and a changed value on a
-       default's own field is rare enough to read as "default".
-
-       The defaults are read with the theme's existing UI-config query
-       (a read, never a write), at most once every 30 seconds, when a
-       list arrives. Until the first answer the tab shows no dot rather
-       than a guess. The view key is Stash's own `View` value for the
-       route (`views.ts`). */
-    var refractDefaultFilters = null;
-    var refractDefaultFiltersAt = 0;
-    function refractLoadDefaultFilters() {
-        var now = Date.now();
-        if (now - refractDefaultFiltersAt < 30000) { return; }
-        refractDefaultFiltersAt = now;
-        getUiConfig().then(function (ui) {
-            refractDefaultFilters = (ui && ui.defaultFilters) || {};
-            mirrorSidebarExpanded();
-        }, function () {
-            refractDefaultFilters = refractDefaultFilters || {};
-            mirrorSidebarExpanded();
-        });
-    }
-    var REFRACT_VIEW_TABS = {
-        appearswith: "appears_with", childstudios: "children", subgroups: "sub_groups"
-    };
-    function refractListViewKey() {
-        var p = location.pathname.replace(/\/+$/, "");
-        if (p === "/scenes/markers") { return "scene_markers"; }
-        if (p === "/movies") { return "groups"; }
-        var top = /^\/(scenes|performers|studios|tags|groups|galleries|images)$/.exec(p);
-        if (top) { return top[1]; }
-        var tab = /^\/(performer|studio|tag|group|gallerie|movie)s\/[^/]+\/([a-z]+)$/.exec(p);
-        if (!tab) { return null; }
-        var kind = tab[1] === "gallerie" ? "gallery" : tab[1] === "movie" ? "group" : tab[1];
-        return kind + "_" + (REFRACT_VIEW_TABS[tab[2]] || tab[2]);
-    }
-    function refractDefaultCriteriaShown() {
-        var view = refractListViewKey();
-        var def = view && refractDefaultFilters && refractDefaultFilters[view];
-        var of = def && def.object_filter;
-        if (!of) { return 0; }
-        var keys = Object.keys(of);
-        if (!keys.length) { return 0; }
-        var cs = new URLSearchParams(location.search).getAll("c");
-        var hit = 0;
-        for (var i = 0; i < cs.length; i++) {
-            var t = /"type":"([^"]+)"/.exec(cs[i]);
-            var m = /"modifier":"([^"]+)"/.exec(cs[i]);
-            if (!t || !Object.prototype.hasOwnProperty.call(of, t[1])) { continue; }
-            var dm = of[t[1]] && of[t[1]].modifier;
-            if (!dm || !m || dm === m[1]) { hit++; }
-        }
-        return hit;
     }
     /* Closed is the state a list arrives in. Stash remembers the sidebar
        per view (`useSidebarState` keeps `showSidebar` in the interface's
@@ -21457,6 +21400,7 @@
         var open = refractSheetOpen(pane);
         pane.__refractWasOpen = open;
         refractSyncSidebarPane(pane);
+        if (open && !was) { refractPlaceOpenTab(pane); }
         if (was && !open) {
             var sheet = refractSheetOf(pane);
             var btn = refractSheetToggle(pane);
@@ -21466,6 +21410,213 @@
             }
         }
     }
+    /* ── The open tab's line, and what it must never sit on ────────────
+       Open, the tab rides the sheet's outer edge 16px below its top, which
+       at most widths is beside the toolbar's empty left end. Between 901
+       and about 1050 it is not: Stash drops the toolbar's search field
+       while the sheet is open, the toolbar re-centres, and its first
+       controls land under the tab (measured at 968: the saved-filter
+       dropdown at 247.6 to 277.6 on `/performers`, the Filter button from
+       264.6 on `/scenes` with its badge standing out above the tab's
+       shoulder, the dropdown from 270.9 on `/tags`; the same on the entity
+       tabs). The author's ruling: there the open tab sits lower on the
+       sheet's edge, below the toolbar, fully attached, and nothing pokes
+       out around it.
+
+       Which case a list is in is a fact of the toolbar's layout at that
+       width on that route, so it is read, not guessed: when the sheet
+       opens (and on a resize while it is open), any visible toolbar
+       control whose box comes within the tab's hit strip plus 12px puts
+       the pane in `data-refract-tab="low"`. The tab's left is the sheet's
+       right edge less the 1px overlap, and the sheet's left is the page
+       gutter on every route, so neither needs the sheet to have finished
+       sliding. Under 576 the phone rule in `12_mobile.css` already drops
+       the tab below the toolbar, so nothing is decided there.
+
+       Low, the tab takes its closed pair moved down by the toolbar's
+       height plus 8px (`--refract-tab-drop`), the phone rule's recipe, so
+       the travel is a straight drop with the slide. The sheet is given a
+       floor (`--refract-sheet-floor`) tall enough to carry the tab 16px
+       clear of its bottom corner at every scroll position: the worse of
+       the resting and the stuck relation between the toolbar's line and
+       the sheet's top, plus the drop, the tab and 16. A short sheet
+       (`/tags`, 145px at 968) grows by the difference rather than leaving
+       the tab hanging past its foot. Both are custom properties on the
+       pane, which React renders with no `style` of its own. */
+    var REFRACT_TAB_REACH = 24;
+    var REFRACT_TAB_CLEAR = 12;
+    function refractPlaceOpenTab(pane) {
+        if (!refractSheetOpen(pane)) { return; }
+        var btn = refractSheetToggle(pane);
+        var sheet = refractSheetOf(pane);
+        var tb = pane.querySelector(".filtered-list-toolbar");
+        if (!btn || !sheet || !tb) { return; }
+        var phone = window.matchMedia("(max-width: 575.98px)").matches;
+        var entity = !!pane.closest(".detail-body");
+        var low = false;
+        if (!phone) {
+            var tabLeft = 12 + sheet.offsetWidth - 1;
+            var reach = tabLeft + REFRACT_TAB_REACH + REFRACT_TAB_CLEAR;
+            var ctl = tb.querySelectorAll("button, input, select, a[href]");
+            for (var i = 0; i < ctl.length && !low; i++) {
+                var r = ctl[i].getBoundingClientRect();
+                if (!r.width || !r.height) { continue; }
+                if (r.right > tabLeft && r.left < reach) { low = true; }
+            }
+        }
+        if (!low && pane.hasAttribute("data-refract-tab")) { pane.removeAttribute("data-refract-tab"); }
+        if (!low && !entity) { return; }
+        var drop = tb.offsetHeight + 8;
+        var rel = 16;
+        if (low || phone) {
+            var ts = getComputedStyle(tb);
+            var ss = getComputedStyle(sheet);
+            var sy = window.scrollY || 0;
+            var tbStick = parseFloat(ts.top) || 0;
+            var tbNow = tb.getBoundingClientRect().top;
+            /* The toolbar's resting line in page coordinates: where it is
+               now if it is not stuck, else the top of the content it
+               starts. */
+            var tbFlow = tbNow > tbStick + 0.5 ? tbNow + sy
+                : tb.parentElement.getBoundingClientRect().top + sy + (parseFloat(ts.marginTop) || 0);
+            var sheetFlow, sheetStick;
+            if (ss.position === "sticky") {
+                sheetFlow = pane.getBoundingClientRect().top + sy + (parseFloat(ss.marginTop) || 0);
+                sheetStick = parseFloat(ss.top) || 0;
+            } else {
+                /* A list route's sheet is fixed: one line at every scroll
+                   position, and at the top of the page that line and the
+                   toolbar's resting one are in the same coordinates. */
+                sheetFlow = sheetStick = sheet.getBoundingClientRect().top;
+            }
+            rel = Math.max(tbFlow - sheetFlow, tbStick - sheetStick) + drop;
+        }
+        if (low) {
+            pane.style.setProperty("--refract-tab-drop", drop.toFixed(1) + "px");
+            pane.style.setProperty("--refract-sheet-floor", Math.ceil(rel + btn.offsetHeight + 16) + "px");
+            if (pane.getAttribute("data-refract-tab") !== "low") { pane.setAttribute("data-refract-tab", "low"); }
+        }
+        /* An entity page's tab leaves with its list: its container ends
+           this far past the list, which is where the open tab sits below
+           the sheet's top plus its own height (`04_filters.css`, the
+           entity-page rules; refractWatchSheetSize below). */
+        if (entity) {
+            var tail = Math.ceil(rel + btn.offsetHeight) + "px";
+            if (pane.style.getPropertyValue("--refract-tab-tail") !== tail) {
+                pane.style.setProperty("--refract-tab-tail", tail);
+            }
+        }
+    }
+
+    /* ── An entity page's sheet: open it where it can be seen ───────────
+       On a performer's, studio's, tag's or group's list tab the sheet
+       rides its list, which starts under the entity's header, so at the
+       top of a tall window it opened mostly below the fold (1440 x 900,
+       performer 705: 126px of a 518px sheet on screen) and below 1000 the
+       browser then jumped the page by about 500px to show the search
+       field Stash focuses (review2-filters N2). When the sheet would not
+       fit where it is, the page first scrolls so the list's toolbar sits
+       on its own sticky line, which is where the sheet pins, and the
+       sheet opens once the scroll has settled: smoothly, or at once under
+       reduced motion. A sheet that already fits opens where it is, and a
+       page that cannot scroll that far opens without waiting. The open
+       itself is Stash's own toggle, clicked once the page is in place. */
+    var refractSheetOpenBypass = false;
+    function refractSheetFits(pane) {
+        var sheet = refractSheetOf(pane);
+        if (!sheet) { return true; }
+        var ss = getComputedStyle(sheet);
+        var line = parseFloat(ss.top) || 0;
+        var maxH = parseFloat(ss.maxHeight);
+        var floorY = line + (isFinite(maxH) ? maxH : window.innerHeight - line);
+        var top = sheet.getBoundingClientRect().top;
+        return top >= 0 && top + sheet.offsetHeight <= floorY + 1;
+    }
+    function setupSidebarOpenScroll() {
+        if (window.__refractSheetOpenScroll) { return; }
+        window.__refractSheetOpenScroll = true;
+        document.addEventListener("click", function (e) {
+            try {
+                if (refractSheetOpenBypass) { return; }
+                var t = e.target;
+                var btn = t && t.closest && t.closest(".sidebar-toggle-button");
+                var pane = btn && btn.closest(".sidebar-pane");
+                if (!pane || refractSheetOpen(pane) || !pane.closest(".detail-body")) { return; }
+                var tb = pane.querySelector(".filtered-list-toolbar");
+                if (!tb || refractSheetFits(pane)) { return; }
+                var delta = tb.getBoundingClientRect().top - (parseFloat(getComputedStyle(tb).top) || 0);
+                var root = document.documentElement;
+                var from = window.scrollY || 0;
+                var to = Math.min(from + delta, root.scrollHeight - window.innerHeight);
+                if (to - from < 1) { return; }
+                e.preventDefault();
+                e.stopPropagation();
+                var done = false;
+                var timer = null;
+                var open = function () {
+                    if (done) { return; }
+                    done = true;
+                    clearTimeout(timer);
+                    window.removeEventListener("scrollend", open);
+                    if (refractSheetOpen(pane) || !document.contains(btn)) { return; }
+                    refractSheetOpenBypass = true;
+                    try { btn.click(); } finally { refractSheetOpenBypass = false; }
+                };
+                if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                    window.scrollTo({ top: to, behavior: "instant" });
+                    open();
+                    return;
+                }
+                window.addEventListener("scrollend", open);
+                timer = setTimeout(open, 900);
+                window.scrollTo({ top: to, behavior: "smooth" });
+            } catch (err) { /* never let this stand between a click and the sheet */ }
+        }, true);
+    }
+
+    /* ── An entity page's sheet at the end of a short list ──────────────
+       The sheet is sticky inside its pane, and a sticky box stops where
+       its margin box meets the end of its containing block. The pane is
+       only as tall as the list or the sheet, so at the bottom of a page
+       whose list is shorter than the window the sheet was pushed up past
+       the window's top edge (600, group 1, scrolled down: sheet top at
+       -15 with the search field's rim cut off, review2-filters N4). A
+       bottom margin of minus the sheet's own height lets the sheet stay on
+       its line until the list's end reaches that line, and no further, so
+       while any of the list is on screen the sheet's top is too; once the
+       list has gone the sheet goes with it. CSS cannot say "minus my own
+       height", so the height is written onto the pane as
+       `--refract-sheet-h` by a ResizeObserver (sections opening and
+       closing change it). The observer writes only a custom property the
+       sheet's own size does not depend on, so it cannot loop. */
+    var refractSheetSizer = null;
+    function refractWatchSheetSize(pane) {
+        var sheet = refractSheetOf(pane);
+        if (!sheet || !window.ResizeObserver || !pane.closest(".detail-body")) { return; }
+        if (!refractSheetSizer) {
+            refractSheetSizer = new ResizeObserver(function (entries) {
+                for (var i = 0; i < entries.length; i++) {
+                    var sh = entries[i].target;
+                    var p = sh.parentElement;
+                    if (!p) { continue; }
+                    var h = sh.offsetHeight + "px";
+                    if (p.style.getPropertyValue("--refract-sheet-h") !== h) {
+                        p.style.setProperty("--refract-sheet-h", h);
+                    }
+                }
+            });
+        }
+        refractSheetSizer.observe(sheet);
+    }
+    var refractTabResizeT = null;
+    function refractOnResizeForTab() {
+        clearTimeout(refractTabResizeT);
+        refractTabResizeT = setTimeout(function () {
+            var panes = document.querySelectorAll(".sidebar-pane:not(.hide-sidebar)");
+            for (var i = 0; i < panes.length; i++) { refractPlaceOpenTab(panes[i]); }
+        }, 150);
+    }
+
     var refractPaneObserver = null;
     function setupSidebarPanes() {
         if (refractPaneObserver) { return; }
@@ -21482,10 +21633,10 @@
                 p.__refractPaneBound = true;
                 p.__refractWasOpen = refractSheetOpen(p);
                 refractPaneObserver.observe(p, { attributes: true, attributeFilter: ["class"] });
-                refractLoadDefaultFilters();
                 refractCloseSheetOnArrival(p);
                 p.__refractWasOpen = refractSheetOpen(p);
                 refractSyncSidebarPane(p);
+                refractWatchSheetSize(p);
             }
         }
         new MutationObserver(function () {
@@ -21493,6 +21644,8 @@
         }).observe(document.body, { childList: true, subtree: true });
         scan();
         setupSidebarKeys();
+        setupSidebarOpenScroll();
+        window.addEventListener("resize", refractOnResizeForTab);
     }
 
     /* ── Filter sidebar: the keyboard ───────────────────────────────────
