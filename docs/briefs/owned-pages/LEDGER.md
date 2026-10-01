@@ -1392,6 +1392,12 @@ This Stash's plugins and the rig, so a reviewer does not re-find them.
 
 One line each, with the lane that closed it and the round.
 
+- **The phone "Sort and view" sheet has no filter row** (review-filters F5).
+  Closed by ruling, 2026-10-01, recorded by phone-multiview: the author meant
+  sort, not filter ("clicking change for the filter section in the menu it just
+  dismisses the menu" was the Sort by row's Change, which phone-sheet fixed).
+  No Filters row is added to the sheet; filters on a phone stay on the
+  toolbar's funnel (Stash's Edit Filter dialog) and the Filters edge tab.
 - **The reveal control's hover was a no-op in `pages/` and `pages-studio/`.**
   Closed on all four controls by studio-fixes-3, round 3
   (`docs/briefs/studio-fixes-3/BUILD_LOG.md`): the studio controls went 11.36 at
@@ -1910,16 +1916,6 @@ LANE_TEMPLATE rule 5's default OFF.
 Built against `review-filters` (53130e2); `docs/briefs/filters-fixes/BUILD_LOG.md`
 has the numbers.
 
-- **The phone "Sort and view" sheet has no filter row** (review-filters F5).
-  Open, waiting on the author. The sheet's groups are Sort by, Saved filters,
-  View and Actions; its one Change row opens the sort field picker, which
-  works. Filters on a phone are reached by the toolbar's funnel (Stash's Edit
-  Filter dialog) and the Filters edge tab. The author's words ("clicking change
-  for the filter section in the menu it just dismisses the menu") read either
-  as the sort row, which phone-sheet fixed, or as a wish to choose a filter
-  from the sheet. **Needs a ruling:** if filters belong in the sheet, a Filters
-  row that opens the sheet or the Edit Filter dialog. Not built by this lane on
-  instruction.
 - **Between 901 and about 1100 the open tab lies over toolbar controls.**
   Stash drops the toolbar's search field while the sheet is open at that width,
   so the toolbar starts at x 231 to 271, and the open tab (261 to 277.7) covers
