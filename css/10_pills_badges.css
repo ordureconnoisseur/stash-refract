@@ -68,9 +68,6 @@ body.stash-liquid-glass :is(
     :where(#performer-page .refract-ph .detail-group .detail-item.stash_ids) a,
     :where(#performer-page .refract-ph-tags) .tag-item,
 
-    /* mobile lane -- read-out: the More sheet's multiview count badge */
-    :where(.refract-mobile-drawer) .refract-drawer-tile-badge,
-
     /* ascension lane -- read-out. The match chip is addressed
        structurally on purpose: it names no Ascension class, so the
        selector survives that plugin renaming its own markup, which it

@@ -120,7 +120,7 @@ body.stash-liquid-glass nav.top-nav .navbar-collapse > .navbar-nav > [data-rb-ev
 /* Within `.navbar-buttons` (utility row), Stats on the LEFT (always
    visible) and Settings on the RIGHT. Logout / Help / Donate cluster
    between them in their original Stash order. */
-body.stash-liquid-glass nav.top-nav .navbar-buttons > a[href="/stats"]       { order: 1; }
+body.stash-liquid-glass nav.top-nav .navbar-buttons > a[href="/stats"]       { order: 2; }  /* 1 is the Multiview item (13_plugins) */
 body.stash-liquid-glass nav.top-nav .navbar-buttons > a[href*="/logout"],
 body.stash-liquid-glass nav.top-nav .navbar-buttons > .logout-button         { order: 50; }
 body.stash-liquid-glass nav.top-nav .navbar-buttons > :has([title="Help"]),

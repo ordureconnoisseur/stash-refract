@@ -162,12 +162,16 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
    --fill-1 rest fill, a 0.06 hairline, --text ink) widened to carry its
    word, because "Multiview" is the plugin's own name for itself and the
    glyph alone is the same 2x2 grid Stash uses for its Wall view mode.
-   The hairline is written on --fg-rgb so light mode keeps it. It sits
-   between the library row (order 2) and the utility buttons (order 3),
-   appended after the buttons in the DOM, so it takes the collapse's
-   order and follows it. Open, it wears the active-route tint (02:~560). */
-body.stash-liquid-glass nav.top-nav > .refract-mvwall-item {
-    order: 2;
+   The hairline is written on --fg-rgb so light mode keeps it. It is a
+   member of the utility row (.navbar-buttons, refract.js appends it
+   there) at order 1, right of Stash's New (order 0) and left of Stats
+   (02_navbar moves Stats to 2). The row is anchored right, so New coming
+   and going on some routes moves nothing to its right: the item keeps
+   one place on every route (review2-multiview R2: it slid 42px when it
+   sat left of the row). The row's own rules give it the 8.4px gap.
+   Open, it wears the active-route tint (02:~560). */
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item {
+    order: 1;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
@@ -191,14 +195,23 @@ body.stash-liquid-glass nav.top-nav > .refract-mvwall-item {
         color var(--dur-enter) ease,
         box-shadow var(--dur-enter) ease;
 }
-body.stash-liquid-glass nav.top-nav > .refract-mvwall-item[hidden] {
-    display: none;
+/* The utility row is also a .navbar-nav, whose members take padding 0
+   !important (02_navbar); the item keeps its own, at the row's
+   specificity plus one. */
+body.stash-liquid-glass nav.top-nav .navbar-buttons > .refract-mvwall-item {
+    padding: 0 10px 0 12px !important;
 }
-body.stash-liquid-glass nav.top-nav > .refract-mvwall-item:hover {
+/* The row's members are display: inline-flex !important (02_navbar), so
+   hiding takes the row's selector plus the attribute, and !important. */
+body.stash-liquid-glass nav.top-nav .navbar-buttons > .refract-mvwall-item[hidden],
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item[hidden] {
+    display: none !important;
+}
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item:hover {
     background: var(--fill-4);
     border-color: rgba(var(--fg-rgb), 0.18);
 }
-body.stash-liquid-glass nav.top-nav > .refract-mvwall-item.is-open {
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item.is-open {
     color: var(--accent-ink);
     background: var(--accent-tint);
     border-color: var(--accent-glow);
@@ -209,7 +222,7 @@ body.stash-liquid-glass nav.top-nav > .refract-mvwall-item.is-open {
 /* The label survives 02's span purge because its class starts with
    refract-; the item is outside `.navbar-buttons`, so 02's font-size 0
    does not reach it either. */
-body.stash-liquid-glass nav.top-nav > .refract-mvwall-item .refract-mvwall-label {
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-label {
     display: inline;
 }
 /* The count: the house counter shape the notification bell wears
@@ -723,9 +736,10 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
         -webkit-backdrop-filter: none !important;
         backdrop-filter: none !important;
     }
-    /* The count on the multiview slot, and on More when the item lives
-       behind it: the same house counter, pinned to the glyph's top-right
-       corner, scaled to the dock icon so it follows the contraction. */
+    /* The count on More while the wall has something on it (multiview
+       lives in the More sheet): the house counter, pinned to the glyph's
+       top-right corner, scaled to the dock icon so it follows the
+       contraction. */
     body.stash-liquid-glass .refract-mobile-dock .refract-dock-badge {
         position: absolute;
         top: calc(50% - var(--dock-icon) / 2 - 7px);
@@ -745,10 +759,298 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
         font-variant-numeric: tabular-nums;
         pointer-events: none;
     }
-    body.stash-liquid-glass .refract-mobile-dock .refract-dock-wall.is-open,
-    body.stash-liquid-glass.refract-mvwall-open .refract-mobile-dock .refract-dock-wall {
-        color: var(--accent-ink) !important;
+
+    /* The Multiview section of the More sheet (the author's ruling,
+       2026-10-01: multiview lives in More on the phone, expanded so it
+       shows what is happening). One card under the sheet's header, above
+       Library, in the same place whether the wall is full or empty so it
+       is found by position. It is the sheet's one live read-out, so it is
+       the one thing in the sheet that sits on a well: --fill-1 with the
+       glass hairline, the rows' own --radius-sm. Everything inside is the
+       sheet's vocabulary (the 36px icon tile, --fs-body 600 titles,
+       muted --fs-sm subs) and the tray's own controls (its primary, its
+       switch), so nothing here is a new component. */
+    body.stash-liquid-glass .refract-mobile-drawer .refract-drawer-mvw {
+        order: -1;
+        flex: 0 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin: 0 0 4px;
+        border-radius: var(--radius-sm);
+        background: var(--fill-1);
+        border: 1px solid var(--glass-border);
+        box-sizing: border-box;
     }
+    body.stash-liquid-glass .refract-drawer-mvw-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-right: 12px;
+    }
+    /* The glance: a button laid out as a grid, so the strip can run under
+       the text column while the icon keeps the rows' left edge. */
+    body.stash-liquid-glass .refract-drawer-mvw-glance {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: 36px minmax(0, 1fr) auto;
+        column-gap: 12px;
+        row-gap: 8px;
+        align-items: center;
+        width: 100%;
+        min-height: 52px;
+        margin: 0;
+        padding: 7px 10px 7px 5px;
+        border: 0;
+        border-radius: calc(var(--radius-sm) - 1px);
+        background: transparent;
+        color: var(--text);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition: background var(--dur-move) ease;
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-glance.is-empty {
+        grid-template-columns: 36px minmax(0, 1fr);
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-glance:active {
+        background: var(--fill-4);
+    }
+    body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .refract-drawer-mvw-glance:focus-visible {
+        outline-offset: -2px !important;
+    }
+    /* The More rows' icon tile, the same 36 / 10 / --fill-2. */
+    body.stash-liquid-glass .refract-drawer-mvw-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: var(--fill-2);
+        border: 1px solid var(--glass-border);
+        box-sizing: border-box;
+        color: var(--text);
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-icon svg {
+        width: 20px;
+        height: 20px;
+        display: block;
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-text {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-title {
+        font-size: var(--fs-body);
+        font-weight: 600;
+        line-height: 1.2;
+        color: var(--text);
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-sub {
+        font-size: var(--fs-sm);
+        line-height: 1.3;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    /* "See all": the way into the tray, in accent ink, followed by the
+       sheet glyph the old Multiview row wore (a panel with its lower part
+       filled: it raises a sheet, it does not go anywhere). */
+    body.stash-liquid-glass .refract-drawer-mvw-all {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        align-self: start;
+        margin-top: 2px;
+        font-size: var(--fs-base);
+        font-weight: 600;
+        color: var(--accent-ink);
+        white-space: nowrap;
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-all::after {
+        content: "";
+        width: 16px;
+        height: 16px;
+        background: currentColor;
+        -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='3'/><path d='M3 13h18v5a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z' fill='black'/></svg>") center / contain no-repeat;
+        mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='3'/><path d='M3 13h18v5a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z' fill='black'/></svg>") center / contain no-repeat;
+    }
+    /* The strip: the first four items at 56 x 32 (16:9), in queue order,
+       then how many more. Scenes and filter cards share one box, the
+       tray's thumb and filter chip, so a resolving thumb holds its slot
+       (6.22 rule 2). */
+    body.stash-liquid-glass .refract-drawer-mvw-strip {
+        grid-column: 2 / 4;
+        display: flex;
+        gap: 6px;
+        min-width: 0;
+        overflow: hidden;
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-th {
+        flex: 0 0 56px;
+        width: 56px;
+        height: 32px;
+        box-sizing: border-box;
+        border-radius: calc(var(--radius-sm) / 2);
+        overflow: hidden;
+        background: var(--fill-3);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-th img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-th.is-filter {
+        background: transparent;
+        border: 1px dashed rgba(var(--accent-rgb), 0.55);
+        color: var(--accent-ink);
+        font-size: var(--fs-xs);
+        font-weight: 700;
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-th.is-more {
+        flex-basis: 40px;
+        width: 40px;
+        background: var(--fill-2);
+        color: var(--text-muted);
+        font-size: var(--fs-sm);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+    }
+    /* Open the wall: the tray's primary, at the card's width. */
+    body.stash-liquid-glass .refract-drawer-mvw .refract-drawer-mvw-open {
+        margin: 0 6px 6px;
+        height: 44px;
+    }
+    /* The switch keeps its 44px reach on touch through the tray's own
+       ::before overlay; it needs no other help here. */
+
+    /* The bubble: a floating read-out (6.18: pill, glass, fixed, inset
+       from the edge) above the dock's right end, where More is, because
+       More is where multiview lives on the phone. Glyph, the change and
+       the total in the house counter; nothing to press (pointer-events
+       none, aria-hidden), so it never stands between a thumb and the
+       dock. It hides while a sheet is open, because the sheet shows the
+       change itself. */
+    body.stash-liquid-glass .refract-mvw-bubble {
+        position: fixed;
+        z-index: var(--z-dock);
+        right: 23px;
+        bottom: calc(var(--refract-dock-footprint) + 8px);
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        height: 34px;
+        padding: 0 8px 0 11px;
+        box-sizing: border-box;
+        border-radius: var(--radius-pill);
+        background: rgba(var(--surface-rgb), 0.92);
+        border: 1px solid var(--glass-border);
+        box-shadow:
+            var(--shadow-xl),
+            inset 0 0 0 1px rgba(var(--accent-rgb), 0.10);
+        -webkit-backdrop-filter: var(--glass-blur-md-sat);
+        backdrop-filter: var(--glass-blur-md-sat);
+        color: var(--text);
+        font-size: var(--fs-body);
+        font-weight: 700;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        visibility: hidden;
+        transform: translateY(8px) scale(0.92);
+        transform-origin: bottom right;
+        /* Leaving: a short fade with a small drop, no overshoot (3.7). */
+        transition:
+            opacity var(--dur-fast) ease,
+            transform var(--dur-fast) var(--ease-glide),
+            visibility 0s linear var(--dur-fast);
+    }
+    body.stash-liquid-glass .refract-mvw-bubble.is-on {
+        opacity: 1;
+        visibility: visible;
+        transform: none;
+        /* Arriving: it pops, the stiffer spring, one element. */
+        transition:
+            opacity var(--dur-enter) ease,
+            transform var(--dur-enter) var(--ease-spring-hard),
+            visibility 0s;
+    }
+    body.stash-liquid-glass.refract-burger-open .refract-mvw-bubble,
+    body.stash-liquid-glass.refract-mvwall-open .refract-mvw-bubble {
+        opacity: 0;
+        visibility: hidden;
+    }
+    body.stash-liquid-glass .refract-mvw-bubble svg {
+        width: 18px;
+        height: 18px;
+        flex: 0 0 18px;
+        color: var(--accent-ink);
+    }
+    /* A removal reads quieter than an add: the glyph in the muted ink. */
+    body.stash-liquid-glass .refract-mvw-bubble.is-remove svg {
+        color: var(--text-muted);
+    }
+    body.stash-liquid-glass .refract-mvw-bubble .refract-mvwall-count {
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        /* Appear and disappear in place: no travel, no scale. */
+        body.stash-liquid-glass .refract-mvw-bubble,
+        body.stash-liquid-glass .refract-mvw-bubble.is-on {
+            transform: none;
+            transition: opacity var(--dur-fast) ease, visibility 0s linear var(--dur-fast);
+        }
+        body.stash-liquid-glass .refract-mvw-bubble.is-on {
+            transition: opacity var(--dur-fast) ease, visibility 0s;
+        }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+        body.stash-liquid-glass .refract-mvw-bubble {
+            background: rgba(var(--surface-rgb), 0.97);
+            -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+        }
+    }
+    body.stash-liquid-glass.refract-lite .refract-mvw-bubble {
+        background: rgba(var(--surface-rgb), 0.97) !important;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+}
+/* The bubble belongs to the phone's dock; above 900 there is none. */
+@media (min-width: 901px) {
+    body.stash-liquid-glass .refract-mvw-bubble {
+        display: none;
+    }
+}
+/* The live region that says what the bubble shows: visually hidden, the
+   standard pattern, never display: none (that would silence it). */
+.refract-mvw-live {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
 }
 
 
