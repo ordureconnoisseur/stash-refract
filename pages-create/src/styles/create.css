@@ -1697,15 +1697,22 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
        platform's own idiom for a filmstrip: fifteen frames wrapped into
        three rows ran under the action bar (measured: the "+" at y 716
        under the bar from 646, so a tap on it added the performer). The
-       chosen frame is scrolled into view by the component. */
+       chosen frame is scrolled into view by the component.
+       The row is only as wide as its frames, so the "+" follows the last
+       one and the pair sits centred under the card, the way it does on
+       the desktop; a growing row pushed the "+" to the screen's right
+       edge with nothing between. Once the frames outgrow the width the
+       row shrinks to fit and scrolls, and the "+" stays in reach. The
+       negative margins mirror the padding on both sides, so the centring
+       is not skewed by the scroller's bleed room. */
     .refract-oc-host .roc-faces-strip {
-        justify-content: flex-start;
+        justify-content: center;
         gap: 8px;
     }
     .refract-oc-host .roc-faces-row {
-        flex: 1 1 auto;
+        flex: 0 1 auto;
         gap: 8px;
-        margin: -4px 0 0 -16px;
+        margin: -4px -8px 0 -16px;
         padding: 10px 8px 10px 16px;
         scroll-snap-type: x proximity;
         scrollbar-width: none;
