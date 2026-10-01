@@ -6576,6 +6576,8 @@
         refractMarkActiveDrawerTile();
         refractSetDockContracted(false);
         refractMarkActiveDockItem();
+        /* The Multiview section reads what it shows as the sheet opens. */
+        try { refractMvwSync(); } catch (e) { /* never block the sheet */ }
     }
     function refractCloseBurger() {
         if (!document.body.classList.contains("refract-burger-open")) { return; }
@@ -6746,11 +6748,11 @@
     function injectMobileDock() {
         if (!document.body) { return false; }
         var items = refractDockItemsFromSelection();
-        /* The multiview slot (refractMvwDockMode) is part of the item set,
-           so a mode flip rebuilds the dock and nothing else does. */
-        var wallMode = refractMvwDockMode(items.length);
-        mvwState.dockMode = wallMode;
-        var sig = items.map(function (x) { return x.key; }).join("|") + "|wall:" + wallMode;
+        /* The dock is the routes and More, on every route: multiview lives
+           in the More sheet on the phone (the author's ruling, 2026-10-01:
+           a sixth slot made the icons shift by route), so nothing about
+           the wall changes the dock's slots. */
+        var sig = items.map(function (x) { return x.key; }).join("|");
         var existing = document.querySelector(".refract-mobile-dock");
         refractSyncDrawerRows(items);
         if (existing) {
@@ -6765,7 +6767,7 @@
         dock.setAttribute("data-sig", sig);
         /* Slot count (items + More) drives the pill arithmetic in
            12_mobile.css; the pill itself is ONE element that slides. */
-        dock.style.setProperty("--dock-count", String(items.length + 1 + (wallMode === "dock" ? 1 : 0)));
+        dock.style.setProperty("--dock-count", String(items.length + 1));
         dock.setAttribute("data-routes", String(items.length));
 
         var html = '<span class="refract-dock-pill" aria-hidden="true"></span>';
@@ -6787,14 +6789,6 @@
                     '</a>';
             }
         }
-        /* The multiview slot sits last before More: it opens a sheet the
-           way More does, so the two sheet doors are neighbours. */
-        if (wallMode === "dock") {
-            html +=
-                '<button type="button" class="refract-dock-item refract-dock-wall" aria-label="Multiview" aria-haspopup="dialog" aria-expanded="' + (mvwState.open ? "true" : "false") + '" aria-controls="refract-mvwall-tray">' +
-                    MVW_GLYPH24 +
-                '</button>';
-        }
         html +=
             '<button type="button" class="refract-dock-item refract-dock-burger" aria-label="All pages" aria-expanded="false">' +
                 '<span class="refract-burger-icon" aria-hidden="true">' +
@@ -6810,15 +6804,15 @@
             /* A tap on the capsule expands it (binge NavChrome: a tap is
                one of the three ways back to the expanded state). */
             refractSetDockContracted(false);
-            var wallSlot = e.target.closest(".refract-dock-wall");
-            if (wallSlot) {
-                e.preventDefault();
-                refractCloseBurger();
-                refractMvwToggle(wallSlot);
-                return;
-            }
             var burger = e.target.closest(".refract-dock-burger");
             if (burger) {
+                /* The multiview tray is opened from More, so while it is up
+                   More wears the X and closes it, the way it closes its own
+                   sheet. */
+                if (mvwState.open) {
+                    refractMvwClose(true);
+                    return;
+                }
                 if (document.body.classList.contains("refract-burger-open")) {
                     refractCloseBurger();
                 } else {
@@ -6896,10 +6890,10 @@
             var burger = dock.querySelector(".refract-dock-burger");
             if (burger) { activeIdx = refractDockSlotIndex(dock, burger); }
         } else if (mvwState.open) {
-            /* The multiview sheet parks the pill on its own slot, the way
-               the More sheet parks it on More. */
-            var wallSlot = dock.querySelector(".refract-dock-wall");
-            if (wallSlot) { activeIdx = refractDockSlotIndex(dock, wallSlot); }
+            /* The multiview tray is a sheet opened from More: the pill
+               parks on More, as it does for the More sheet itself. */
+            var mvBurger = dock.querySelector(".refract-dock-burger");
+            if (mvBurger) { activeIdx = refractDockSlotIndex(dock, mvBurger); }
         }
         var has = activeIdx >= 0;
         if (dock.classList.contains("refract-dock-has-active") !== has) {
@@ -7042,7 +7036,7 @@
         open: false,       /* the tray is showing */
         opener: null,      /* the element that opened it; focus returns here */
         html: "",          /* last rendered tray body, so a pass that changes nothing writes nothing */
-        dockMode: null,    /* "dock" | "more" | "" for the last dock pass */
+        moreHtml: "",      /* last rendered More-sheet section, same reason */
         scenes: {},        /* id -> { title, sub, thumb, missing } from findScenes */
         names: {},         /* "performer:5" -> name */
         pending: {},       /* ids, name keys and count keys being asked for */
@@ -7103,6 +7097,13 @@
         var r = refractMvwRoute();
         return !!(r.home || r.sceneList || r.entityScenes || r.sceneId || q.length > 0);
     }
+    /* Whether the tray may open. On the phone its door is the More
+       sheet's Multiview section, which is there on every route, so the
+       tray follows it; on desktop it follows the navbar item. */
+    function refractMvwTrayAllowed(q) {
+        if (!refractMvwInstalled()) { return false; }
+        return refractDockIsMobile() || refractMvwVisible(q);
+    }
     /* multiView's isFilterAddBtnAllowedHere, read the same way. */
     function refractMvwFilterAllowed() {
         var p = window.location.pathname;
@@ -7148,8 +7149,9 @@
         created_at: "Added", updated_at: "Updated", title: "Title", code: "Studio code",
         details: "Details", director: "Director", url: "URL", path: "Path", captions: "Captions",
         has_markers: "Has markers", is_missing: "Missing", folder: "Folder",
-        stash_id_endpoint: "Stash ID", stash_ids_endpoint: "Stash ID", duplicated: "Duplicated",
-        phash_distance: "Phash", custom_fields: "Custom fields", id: "ID"
+        stash_id_endpoint: "Stash ID", stash_ids_endpoint: "Stash ID", stash_id_count: "Stash ID count",
+        duplicated: "Duplicated", phash_distance: "PHash", phash: "PHash", oshash: "OSHash",
+        checksum: "Checksum", custom_fields: "Custom fields", id: "ID"
     };
     var MVW_CRIT_KIND = {
         path: "str", title: "str", code: "str", details: "str", director: "str", url: "str",
@@ -7159,12 +7161,27 @@
         duration: "time", play_duration: "time", resume_time: "time"
     };
     var MVW_CRIT_DEPTH = { tags: "sub-tags", performer_tags: "sub-tags", studios: "sub-studios", groups: "sub-groups", folder: "subfolders" };
+    /* Initialisms keep their capitals wherever they fall in a label
+       Refract has no name for ("stash_id_count" reads "Stash ID count"). */
+    var MVW_INITIALISMS = { id: "ID", ids: "IDs", url: "URL", urls: "URLs", phash: "PHash", oshash: "OSHash", md5: "MD5" };
     function refractMvwHuman(s) {
         s = String(s == null ? "" : s);
         if (s === "stash_id") { return "Stash ID"; }
-        if (s === "url") { return "URL"; }
         s = s.replace(/[0-9]+$/, "").replace(/_/g, " ");
+        s = s.split(" ").map(function (w) { return MVW_INITIALISMS[w.toLowerCase()] || w; }).join(" ");
         return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+    /* Bit rate as a person reads it: Stash stores bits per second. */
+    function refractMvwBitrate(x) {
+        var n = Number(x);
+        if (!isFinite(n)) { return String(x); }
+        var m = Math.round(n / 10000) / 100;
+        return m + " Mbps";
+    }
+    /* The endpoint as Stash's own pill names it: the host, no scheme or
+       path (https://stashdb.org/graphql reads stashdb.org). */
+    function refractMvwHost(ep) {
+        return String(ep || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
     }
     function refractMvwList(a) { return a.join(", "); }
     /* Stash writes a c-param as JSON with ( ) for { } outside strings
@@ -7232,18 +7249,24 @@
         var type = String(c.type), mod = c.modifier, v = c.value;
         var label = MVW_CRIT_LABELS[type] || refractMvwHuman(type);
         var kind = MVW_CRIT_KIND[type] || "num";
-        /* A rating reads the way the user's Stash shows it: stars when
-           Stash is set to stars (rating100 / 20), the number otherwise. */
-        var stars = type === "rating100" && document.body.classList.contains("refract-rating-system-stars");
+        /* A rating reads on the user's own scale, the one Stash's pill
+           uses (convertToRatingFormat): stars when Stash is set to stars
+           (rating100 / 20), out of ten when it is set to decimal
+           (rating100 / 10). The setting is the body class refract keeps
+           from configuration.ui.ratingSystemOptions. */
+        var isRating = type === "rating100" || type === "rating";
+        var stars = isRating && document.body.classList.contains("refract-rating-system-stars");
         function fmt(x) {
             if (x === undefined || x === null) { return ""; }
             if (stars) { var s = Math.round(x / 2) / 10; return s + (s === 1 ? " star" : " stars"); }
+            if (isRating && typeof x === "number") { return String(Math.round(x) / 10); }
+            if (type === "bitrate") { return refractMvwBitrate(x); }
             if (kind === "time" && typeof x === "number") { return refractMvwDuration(x); }
             return String(x);
         }
         if (mod === "IS_NULL" || mod === "NOT_NULL") {
             var nk = kind === "str" ? "str" : "num";
-            var host = v && typeof v === "object" && v.endpoint ? " on " + String(v.endpoint).replace(/^https?:\/\//, "").replace(/\/.*$/, "") : "";
+            var host = v && typeof v === "object" && v.endpoint ? " on " + refractMvwHost(v.endpoint) : "";
             return label + ": " + refractMvwModText(mod, nk) + host;
         }
         var words = "";
@@ -7269,15 +7292,53 @@
             words = refractMvwHuman(v).toLowerCase().replace(/^stash id$/, "Stash ID").replace(/^url$/, "URL");
         } else if (type === "orientation") {
             words = (Object.prototype.toString.call(v) === "[object Array]" ? v : [v]).join(" or ").toLowerCase();
-        } else if (type === "duplicated" && v && typeof v === "object") {
-            words = v.duplicated === false ? "no" : "yes";
+        } else if (type === "duplicated") {
+            /* Stash 0.31 writes one boolean per field (phash, stash_id,
+               title, url) and reads two older forms: { duplicated } and a
+               bare "true" or "false", both meaning phash (phash.ts
+               setFromSavedCriterion). Each field reads "by X" or "not by
+               X", the way Stash's pill reads "PHash: False". */
+            var dv = v;
+            if (typeof dv === "string" || typeof dv === "boolean") { dv = { phash: dv === true || dv === "true" }; }
+            dv = dv && typeof dv === "object" ? dv : {};
+            var dparts = [];
+            var dnames = [["phash", "PHash"], ["stash_id", "Stash ID"], ["title", "title"], ["url", "URL"]];
+            for (var di = 0; di < dnames.length; di++) {
+                var dval = dv[dnames[di][0]];
+                if (dval === undefined || dval === null) { continue; }
+                var on = dval === true || dval === "true";
+                dparts.push((on ? "by " : "not by ") + dnames[di][1] +
+                    (on && dnames[di][0] === "phash" && dv.distance ? " (distance " + dv.distance + ")" : ""));
+            }
+            if (!dparts.length && dv.duplicated !== undefined && dv.duplicated !== null) {
+                dparts.push((dv.duplicated === true || dv.duplicated === "true" ? "by " : "not by ") + "PHash");
+            }
+            words = dparts.join(", ");
         } else if (type === "custom_fields" && Object.prototype.toString.call(v) === "[object Array]") {
             words = v.map(function (cf) {
                 var val = cf && cf.value !== undefined ? (Object.prototype.toString.call(cf.value) === "[object Array]" ? cf.value.join(", ") : cf.value) : "";
                 return (cf && cf.field) + " " + refractMvwModText(cf && cf.modifier, "str", val, null, String);
             }).join(", ");
-        } else if (type === "stash_id_endpoint" && v && typeof v === "object") {
-            words = refractMvwModText(mod, "str", v.stashID || v.stash_id || "", null, String);
+        } else if ((type === "stash_id_endpoint" || type === "stash_ids_endpoint") && v && typeof v === "object") {
+            /* Stash's pill: the id, then its server in brackets, or only
+               the server when no id is given. Here the server reads "on
+               stashdb.org"; with no id the card says whether the scene is
+               on that server at all. */
+            var sid0 = String(v.stashID || v.stash_id || "");
+            var sh = v.endpoint ? refractMvwHost(v.endpoint) : "";
+            if (sid0) {
+                words = refractMvwModText(mod, "str", sid0, null, String) + (sh ? " on " + sh : "");
+            } else if (mod === "NOT_EQUALS") {
+                words = sh ? "not on " + sh : "none";
+            } else {
+                words = sh ? "on " + sh : "any";
+            }
+        } else if (type === "phash_distance" && v && typeof v === "object") {
+            /* Stash's pill: the hash, then its distance in brackets when
+               the distance is not 0. */
+            var ph = String(v.value || "");
+            var pd = v.distance ? ", distance " + v.distance : "";
+            words = mod === "NOT_EQUALS" ? "not “" + ph + "”" + pd : "“" + ph + "”" + pd;
         } else if (v && typeof v === "object" && v.value !== undefined && v.value !== null && v.value !== "") {
             /* A number or date with an optional second bound. */
             words = refractMvwModText(mod, kind, v.value, v.value2, fmt);
@@ -7569,6 +7630,7 @@
                 refractMvwRender();
                 return;
             }
+            refractMvwArm();
             refractMvwLater(function () {
                 var ar = refractMvwApi("removeAt");
                 if (ar) { ar.removeAt(idx); return; }
@@ -7584,6 +7646,7 @@
                description), so the status line stays quiet. */
             if (el.getAttribute("aria-disabled") === "true") { refractMvwRender(); return; }
             var sid = refractMvwRoute().sceneId;
+            refractMvwArm();
             refractMvwLater(function () {
                 var at = refractMvwApi("toggleScene");
                 if (at && sid) { at.toggleScene(sid); return; }
@@ -7594,6 +7657,7 @@
         }
         if (act === "filter") {
             if (el.getAttribute("aria-disabled") === "true") { refractMvwRender(); return; }
+            refractMvwArm();
             refractMvwLater(function () {
                 var af = refractMvwApi("addFilterSlot");
                 if (af) { af.addFilterSlot(); return; }
@@ -7611,6 +7675,7 @@
         }
         if (act === "clear") {
             if (!q.length) { return; }
+            refractMvwArm();
             refractMvwLater(function () {
                 var ac = refractMvwApi("clear");
                 if (ac) { ac.clear(); return; }
@@ -7774,6 +7839,12 @@
         return out;
     }
     function refractMvwRender() {
+        /* A read landing (thumbnails, names) refreshes the More sheet's
+           glance too, open tray or not. */
+        if (document.body.classList.contains("refract-burger-open")) {
+            var rq = refractMvwQueue();
+            refractMvwSyncMore(rq, refractMvwCounts(rq));
+        }
         if (!mvwState.open) { return; }
         var tray = refractMvwEnsureTray();
         var h = refractMvwBody();
@@ -7836,7 +7907,7 @@
         tray.style.maxHeight = "calc(100vh - " + (top + 12) + "px)";
     }
     function refractMvwOpen(opener) {
-        if (!refractMvwVisible(refractMvwQueue())) { return; }
+        if (!refractMvwTrayAllowed(refractMvwQueue())) { return; }
         refractCloseBurger();
         refractCloseListSheet();
         mvwState.open = true;
@@ -7876,35 +7947,35 @@
     }
     function refractMvwOpenerNow() {
         return refractDockIsMobile()
-            ? document.querySelector(".refract-mobile-dock .refract-dock-wall, .refract-mobile-dock .refract-dock-burger")
+            ? document.querySelector(".refract-mobile-dock .refract-dock-burger")
             : document.getElementById("refract-mvwall-item");
     }
     function refractMvwToggle(opener) {
         if (mvwState.open) { refractMvwClose(true); } else { refractMvwOpen(opener); }
     }
     function refractMvwExpanded(on) {
-        var els = document.querySelectorAll("#refract-mvwall-item, .refract-dock-wall");
-        for (var i = 0; i < els.length; i++) { els[i].setAttribute("aria-expanded", on ? "true" : "false"); }
         var it = document.getElementById("refract-mvwall-item");
-        if (it) { refractSetClass(it, "is-open", !!on); }
+        if (it) {
+            it.setAttribute("aria-expanded", on ? "true" : "false");
+            refractSetClass(it, "is-open", !!on);
+        }
+        /* On the phone the tray rises from More: More wears its X while
+           the tray is up (unless the More sheet itself is what shows). */
+        if (!document.body.classList.contains("refract-burger-open")) { refractSetBurgerState(!!on); }
     }
 
-    /* ── The phone: a dock slot when it fits, else a row behind More ──
-       Measured at 390 (docs/briefs/multiview-wall): the capsule is
-       344 x 58 with 9px end padding, five slots of 65. A sixth slot is
-       54 wide expanded; contracted (44px inset, 8px padding) it is
-       (390 - 88 - 2 - 16) / 6 = 47.3, still over the 44px floor (10.3).
-       A seventh would be 40.6 contracted, so a dock the user has filled
-       to five or six routes sends the item behind More instead, with the
-       count on More. Worked out from the live width, so a narrower phone
-       makes the same call honestly. */
-    function refractMvwDockMode(itemCount) {
-        if (!refractMvwVisible(refractMvwQueue())) { return ""; }
-        var vw = document.documentElement.clientWidth || window.innerWidth || 0;
-        var slots = itemCount + 2; /* the routes, the item, More */
-        var pitch = (vw - 2 * 44 - 2 - 2 * 8) / slots;
-        return pitch >= 44 ? "dock" : "more";
-    }
+    /* ── The phone: a section in the More sheet ──
+       The author's ruling (2026-10-01): the dock keeps its five slots on
+       every route, and multiview lives in More, expanded so it shows what
+       is happening. One card at the top of the sheet, under its header:
+       with something on the wall, a glance (how many scenes and filter
+       cards, the first four as thumbnails, "See all" into the tray) and
+       Open the wall; with nothing on it, one quiet row that says how to
+       pick, with the tray's own switch at its end. Built in the sheet
+       Refract already owns, never in Stash's DOM. More wears the count
+       while the wall has something on it. It is the phone's only door to
+       multiview, so its name carries the count for a screen reader. */
+    var MVW_GLANCE = 4;
     function refractMvwBadge(host, cls, n) {
         if (!host) { return; }
         var b = host.querySelector("." + cls);
@@ -7915,37 +7986,190 @@
             b.parentNode.removeChild(b);
         }
     }
-    function refractMvwSyncDrawer(mode, n) {
+    function refractMvwMoreBody(q, c, picking) {
+        var h;
+        if (!c.total) {
+            /* 6.22 rule 3 in one line: what fills it, from where the user
+               stands. The switch is the tray's own, at the row's end. */
+            var hint = picking ? "Tap + on any scene to add it" : "Turn on, then tap + on any scene";
+            h = '<div class="refract-drawer-mvw-row">' +
+                '<button type="button" class="refract-drawer-mvw-glance is-empty" data-mvwm="tray" aria-haspopup="dialog" aria-controls="refract-mvwall-tray"' +
+                    ' aria-label="Multiview, nothing on the wall. ' + hint + '">' +
+                    '<span class="refract-drawer-mvw-icon" aria-hidden="true">' + MVW_GLYPH24 + '</span>' +
+                    '<span class="refract-drawer-mvw-text"><span class="refract-drawer-mvw-title">Multiview</span>' +
+                    '<span class="refract-drawer-mvw-sub">' + hint + '</span></span>' +
+                '</button>' +
+                '<button type="button" class="refract-mvwall-switch" role="switch" data-mvwm="pick" aria-checked="' + (picking ? "true" : "false") + '" aria-label="Add buttons on cards"></button>' +
+                '</div>';
+            return h;
+        }
+        var strip = "";
+        var shown = Math.min(q.length, MVW_GLANCE);
+        for (var i = 0; i < shown; i++) {
+            var it = q[i];
+            if (typeof it === "string") {
+                var m = mvwState.scenes[it];
+                strip += '<span class="refract-drawer-mvw-th">' + (m && m.thumb ? '<img src="' + refractMvwEsc(m.thumb) + '" alt="" loading="lazy" decoding="async">' : "") + '</span>';
+            } else {
+                strip += '<span class="refract-drawer-mvw-th is-filter">Filter</span>';
+            }
+        }
+        if (q.length > shown) { strip += '<span class="refract-drawer-mvw-th is-more">+' + (q.length - shown) + '</span>'; }
+        var sum = refractMvwSummary(c);
+        h = '<button type="button" class="refract-drawer-mvw-glance" data-mvwm="tray" aria-haspopup="dialog" aria-controls="refract-mvwall-tray"' +
+                ' aria-label="Multiview, ' + refractMvwPlural(c.total, "item", "items") + ' on the wall: ' + refractMvwEsc(sum) + '. See all">' +
+                '<span class="refract-drawer-mvw-icon" aria-hidden="true">' + MVW_GLYPH24 + '</span>' +
+                '<span class="refract-drawer-mvw-text"><span class="refract-drawer-mvw-title">Multiview</span>' +
+                '<span class="refract-drawer-mvw-sub">' + refractMvwEsc(sum) + '</span></span>' +
+                '<span class="refract-drawer-mvw-all" aria-hidden="true">See all</span>' +
+                '<span class="refract-drawer-mvw-strip" aria-hidden="true">' + strip + '</span>' +
+            '</button>' +
+            '<button type="button" class="refract-mvwall-primary refract-drawer-mvw-open" data-mvwm="open">' + MVW_ICONS.play + '<span>Open the wall</span></button>';
+        return h;
+    }
+    function refractMvwMoreAction(act) {
+        if (act === "open") {
+            refractCloseBurger();
+            var ao = refractMvwApi("open");
+            if (ao) { ao.open(); } else { window.open(MVW_PLAYER_URL + "?t=" + Date.now(), "_blank"); }
+            return;
+        }
+        if (act === "tray") {
+            /* One task later, so the tap that closes More cannot reach
+               whatever the closing sheet uncovers. */
+            refractCloseBurger();
+            setTimeout(function () { refractMvwOpen(document.querySelector(".refract-mobile-dock .refract-dock-burger")); }, 0);
+            return;
+        }
+        if (act === "pick") {
+            var want = !refractMvwPicking();
+            refractMvwLater(function () { refractMvwSetPicking(want); });
+        }
+    }
+    function refractMvwSyncMore(q, c) {
         var drawer = document.querySelector(".refract-mobile-drawer");
         var burger = document.querySelector(".refract-mobile-dock .refract-dock-burger");
-        var tile = drawer && drawer.querySelector(".refract-drawer-tile[data-mvwall]");
-        if (mode === "more" && drawer) {
-            if (!tile) {
-                tile = document.createElement("a");
-                tile.className = "refract-drawer-tile";
-                tile.setAttribute("href", "#");
-                tile.setAttribute("data-mvwall", "1");
-                /* Always on: it mirrors no Stash menu route, so the
-                   disabled-route pass must not switch it off. */
-                tile.setAttribute("data-always-on", "1");
-                tile.setAttribute("data-group", "plugins");
-                tile.setAttribute("aria-label", "Multiview");
-                tile.setAttribute("aria-haspopup", "dialog");
-                tile.innerHTML = '<span class="refract-drawer-tile-icon">' + MVW_GLYPH24 + '</span>';
-                drawer.appendChild(tile);
-            }
-            var tb = tile.querySelector(".refract-drawer-tile-badge");
-            if (n > 0) {
-                if (!tb) { tb = document.createElement("span"); tb.className = "refract-drawer-tile-badge refract-chip"; tile.appendChild(tb); }
-                if (tb.textContent !== String(n)) { tb.textContent = String(n); }
-            } else if (tb) { tb.parentNode.removeChild(tb); }
-            refractMvwBadge(burger, "refract-dock-badge", n);
-            if (burger) { burger.setAttribute("aria-label", n > 0 ? "All pages, " + refractMvwPlural(n, "item", "items") + " on the wall" : "All pages"); }
-        } else {
-            if (tile && tile.parentNode) { tile.parentNode.removeChild(tile); }
+        var sec = drawer && drawer.querySelector(".refract-drawer-mvw");
+        if (!refractMvwInstalled() || !drawer) {
+            if (sec && sec.parentNode) { sec.parentNode.removeChild(sec); mvwState.moreHtml = ""; }
             refractMvwBadge(burger, "refract-dock-badge", 0);
             if (burger && burger.getAttribute("aria-label") !== "All pages") { burger.setAttribute("aria-label", "All pages"); }
+            return;
         }
+        if (!sec) {
+            sec = document.createElement("section");
+            sec.className = "refract-drawer-mvw";
+            sec.setAttribute("aria-label", "Multiview");
+            sec.addEventListener("click", function (e) {
+                var b = e.target && e.target.closest ? e.target.closest("[data-mvwm]") : null;
+                if (!b || !sec.contains(b)) { return; }
+                e.preventDefault();
+                refractMvwMoreAction(b.getAttribute("data-mvwm"));
+            });
+            var head = drawer.querySelector(".refract-drawer-head");
+            drawer.insertBefore(sec, head ? head.nextSibling : drawer.firstChild);
+            mvwState.moreHtml = "";
+        }
+        /* Thumbnails are asked for only while More is showing; the read
+           is gated on the queue's own string, so this asks once. */
+        if (c.total && document.body.classList.contains("refract-burger-open")) { refractMvwResolve(q); }
+        var h = refractMvwMoreBody(q, c, refractMvwPicking());
+        if (h !== mvwState.moreHtml) {
+            var ae = document.activeElement;
+            var key = ae && sec.contains(ae) ? ae.getAttribute("data-mvwm") : null;
+            mvwState.moreHtml = h;
+            sec.innerHTML = h;
+            if (key) {
+                var back = sec.querySelector('[data-mvwm="' + key + '"]') || sec.querySelector("[data-mvwm]");
+                if (back) { try { back.focus({ preventScroll: true }); } catch (e) { back.focus(); } }
+            }
+        }
+        refractSetClass(sec, "is-empty", !c.total);
+        refractMvwBadge(burger, "refract-dock-badge", c.total);
+        var bl = c.total > 0 ? "All pages, " + refractMvwPlural(c.total, "item", "items") + " on the wall" : "All pages";
+        if (burger && burger.getAttribute("aria-label") !== bl) { burger.setAttribute("aria-label", bl); }
+    }
+
+    /* ── The phone: a bubble along the dock when the wall changes ──
+       The author's ruling (2026-10-01): glyph and number only, shown for
+       a user's own add or remove, gone by itself, never a target. A
+       change counts as the user's when it lands within three seconds of a
+       press on one of multiView's own buttons (cards, the scene page,
+       the filter and clear doors, which the tray presses too) or a tray
+       action; the queue arriving from config on load, from the five-
+       second poll or from another tab only moves the baseline. Presses
+       in a burst coalesce into one bubble with the latest total. Screen
+       readers get the sentence through one polite live region that is
+       never rebuilt. */
+    var MVW_BUBBLE_MS = 1700;
+    var mvwBub = { last: null, arm: 0, until: 0, poll: null, adds: 0, removes: 0, hide: null, clear: null };
+    function refractMvwArm() {
+        mvwBub.arm++;
+        mvwBub.until = Date.now() + 3000;
+        if (mvwBub.poll) { return; }
+        mvwBub.poll = setInterval(function () {
+            refractMvwBubbleCheck();
+            if (Date.now() > mvwBub.until) { clearInterval(mvwBub.poll); mvwBub.poll = null; mvwBub.arm = 0; }
+        }, 100);
+    }
+    function refractMvwBubbleCheck() {
+        if (!refractMvwInstalled()) { mvwBub.last = null; return; }
+        var t = refractMvwCounts(refractMvwQueue()).total;
+        if (mvwBub.last === null) { mvwBub.last = t; return; }
+        if (t === mvwBub.last) { return; }
+        var d = t - mvwBub.last;
+        mvwBub.last = t;
+        if (!(mvwBub.arm > 0 && Date.now() <= mvwBub.until)) { return; }
+        /* A clear is one press that moves many; never below zero. */
+        mvwBub.arm = Math.max(0, mvwBub.arm - Math.abs(d));
+        refractMvwBubbleShow(d, t);
+    }
+    function refractMvwLive() {
+        var lr = document.getElementById("refract-mvw-live");
+        if (!lr && document.body) {
+            lr = document.createElement("p");
+            lr.id = "refract-mvw-live";
+            lr.className = "refract-mvw-live";
+            lr.setAttribute("role", "status");
+            lr.setAttribute("aria-live", "polite");
+            document.body.appendChild(lr);
+        }
+        return lr;
+    }
+    function refractMvwBubbleShow(d, total) {
+        if (!refractDockIsMobile() || !document.querySelector(".refract-mobile-dock")) { return; }
+        if (d > 0) { mvwBub.adds += d; } else { mvwBub.removes -= d; }
+        var a = mvwBub.adds, r = mvwBub.removes;
+        var said = a && r ? "Added " + a + " and removed " + r
+            : a ? (a === 1 ? "Added to the wall" : "Added " + a + " to the wall")
+            : (total === 0 && r > 1 ? "Cleared the wall" : (r === 1 ? "Removed from the wall" : "Removed " + r + " from the wall"));
+        said += ", " + (total ? total + " on it" : "nothing on it");
+        var lr = refractMvwLive();
+        if (lr) { lr.textContent = said; }
+        var b = document.querySelector(".refract-mvw-bubble");
+        if (!b) {
+            b = document.createElement("div");
+            b.className = "refract-mvw-bubble";
+            b.setAttribute("aria-hidden", "true");
+            b.innerHTML = MVW_GLYPH24 + '<span class="refract-mvw-bubble-d"></span><span class="refract-mvwall-count"></span>';
+            document.body.appendChild(b);
+            void b.offsetWidth;
+        }
+        var dt = (a ? "+" + a : "") + (a && r ? " " : "") + (r ? "−" + r : "");
+        b.querySelector(".refract-mvw-bubble-d").textContent = dt;
+        b.querySelector(".refract-mvwall-count").textContent = String(total);
+        refractSetClass(b, "is-remove", !a);
+        b.classList.add("is-on");
+        clearTimeout(mvwBub.hide);
+        clearTimeout(mvwBub.clear);
+        mvwBub.hide = setTimeout(function () {
+            b.classList.remove("is-on");
+            mvwBub.adds = 0;
+            mvwBub.removes = 0;
+            /* Empty the sentence once it has been read, so the same
+               sentence next time is still a change the region announces. */
+            mvwBub.clear = setTimeout(function () { var l = document.getElementById("refract-mvw-live"); if (l) { l.textContent = ""; } }, 4000);
+        }, MVW_BUBBLE_MS);
     }
 
     /* ── The desktop item ── */
@@ -7967,10 +8191,13 @@
                 refractMvwToggle(item);
             });
         }
-        /* Appended to the navbar itself, the way the phone's New mirror
-           and burger are, and ordered between the library row (order 2)
-           and the utility buttons (order 3) by 02_navbar.css. */
-        if (item.parentNode !== nav) { nav.appendChild(item); }
+        /* A member of the utility row, appended after Stash's own
+           buttons (a node of Refract's own; nothing of Stash's moves) and
+           ordered between New and Stats by 13_plugins.css, so New coming
+           and going by route never moves it (review2-multiview R2). The
+           navbar itself is the fallback if the row is not there. */
+        var row = nav.querySelector(".navbar-buttons") || nav;
+        if (item.parentNode !== row) { row.appendChild(item); }
         return item;
     }
 
@@ -7992,21 +8219,10 @@
             if (item.getAttribute("aria-label") !== al) { item.setAttribute("aria-label", al); }
             refractSetClass(item, "is-open", mvwState.open);
         }
-        /* The dock rebuilds only when its item set changes (its sig
-           carries the mode), so this is a no-op on every pass that does
-           not flip the mode. */
-        var dock = document.querySelector(".refract-mobile-dock");
-        var mode = dock ? refractMvwDockMode(parseInt(dock.getAttribute("data-routes") || "0", 10)) : "";
-        if (dock && mode !== mvwState.dockMode) { mvwState.dockMode = mode; injectMobileDock(); }
-        var ws = document.querySelector(".refract-mobile-dock .refract-dock-wall");
-        if (ws) {
-            refractMvwBadge(ws, "refract-dock-badge", c.total);
-            var dl = "Multiview" + (c.total ? ", " + refractMvwPlural(c.total, "item", "items") + " on the wall" : "");
-            if (ws.getAttribute("aria-label") !== dl) { ws.setAttribute("aria-label", dl); }
-        }
-        refractMvwSyncDrawer(mode, c.total);
+        refractMvwSyncMore(q, c);
+        refractMvwBubbleCheck();
         if (mvwState.open) {
-            if (!vis) { refractMvwClose(false); } else { refractMvwRender(); }
+            if (!refractMvwTrayAllowed(q)) { refractMvwClose(false); } else { refractMvwRender(); }
         }
     }
     function refractMvwBind() {
@@ -8020,7 +8236,7 @@
             if (!mvwState.open) { return; }
             var t = e.target;
             if (!t || !t.closest) { return; }
-            if (t.closest("#refract-mvwall-tray, #refract-mvwall-item, .refract-dock-wall, .refract-drawer-tile[data-mvwall], .refract-burger-scrim")) { return; }
+            if (t.closest("#refract-mvwall-tray, #refract-mvwall-item, .refract-mobile-dock .refract-dock-burger, .refract-burger-scrim")) { return; }
             refractMvwClose(false);
         }, true);
         document.addEventListener("keydown", function (e) {
@@ -8046,6 +8262,16 @@
         /* A multiView that announces its own changes (the API asked for in
            the build log) needs no polling; listening costs nothing today. */
         window.addEventListener("multiview:change", function () { refractMvwSync(); });
+        /* A press on any of multiView's own queue buttons (a card's, the
+           scene page's, the filter and clear doors the tray presses) arms
+           the phone's bubble for the change it is about to make. Capture
+           phase, so it is armed before multiView's handler runs; nothing
+           is stopped or changed. */
+        document.addEventListener("click", function (e) {
+            var t = e.target;
+            if (t && t.closest && t.closest(".mv-add-btn, #mv-scene-btn, #mv-filter-add-btn, #mv-clear-queue")) { refractMvwArm(); }
+        }, true);
+        refractMvwLive();
         /* Another tab (the player) changed the queue. */
         window.addEventListener("storage", function (e) {
             if (!e || e.key === MVW_QUEUE_KEY || e.key === MVW_PICK_KEY) { refractMvwSync(); }
@@ -8150,14 +8376,6 @@
             }
             var tile = t.closest(".refract-drawer-tile");
             if (!tile) { return; }
-            /* The multiview row (only there when the dock has no room for
-               its slot): close More, open the multiview sheet from More. */
-            if (tile.hasAttribute("data-mvwall")) {
-                e.preventDefault();
-                refractCloseBurger();
-                refractMvwOpen(document.querySelector(".refract-mobile-dock .refract-dock-burger"));
-                return;
-            }
             /* Action tiles (DiceR roll, SFWSwitch toggle) mirror a plugin's
                navbar CONTROL, not a route. Forward the click to the live
                source button (re-queried each time; it persists in the navbar)
