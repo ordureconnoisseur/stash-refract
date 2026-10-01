@@ -7090,16 +7090,30 @@
        window.alert, so the tray says so first and never drives them. */
     var MVW_MAX = 16;
     var MVW_FULL = "The wall is full at 16. Remove something first.";
-    /* The 2x2 wall glyph from the approved mock (stroke 1.5 on a 14 grid). */
-    var MVW_GLYPH = '<svg class="refract-mvwall-glyph" width="1em" height="1em" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="1.5" width="4.5" height="4.5" rx="1"/><rect x="8" y="1.5" width="4.5" height="4.5" rx="1"/><rect x="1.5" y="8" width="4.5" height="4.5" rx="1"/><rect x="8" y="8" width="4.5" height="4.5" rx="1"/></svg>';
-    /* The same glyph on the dock's 24 grid at stroke 2, the family the
-       dock's route icons are drawn in (MOBILE_NAV_ICONS). */
-    var MVW_GLYPH24 = '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>';
+    /* One icon family for every multiview surface: the dock's own hand
+       (MOBILE_NAV_ICONS), drawn on a 24 grid at stroke 2 with round caps
+       and joins, sized by CSS. At the navbar's 14px that is a 1.17px
+       line, the Stats and Settings icons beside it; at the More sheet's
+       20px it is the rows' 1.67. The old 14-grid glyph at stroke 1.5
+       drew a 1.5px line, a third heavier than its neighbours. The wall
+       glyph's squares sit at 2.57 and 14.57, 6.86 wide, which at 14px is
+       1.5 and 8.5, 4 wide: every edge on a half pixel, so the 1.17px line
+       lands crisp at 1x where the round-number drawing went to grey. */
+    var MVW_GLYPH24 = '<svg class="refract-mvwall-glyph" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.57" y="2.57" width="6.86" height="6.86" rx="1.2"/><rect x="14.57" y="2.57" width="6.86" height="6.86" rx="1.2"/><rect x="2.57" y="14.57" width="6.86" height="6.86" rx="1.2"/><rect x="14.57" y="14.57" width="6.86" height="6.86" rx="1.2"/></svg>';
+    var MVW_SVG = '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
     var MVW_ICONS = {
-        play: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1.8v8.4L10 6z"/></svg>',
-        plus: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 2v8M2 6h8"/></svg>',
-        minus: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 6h8"/></svg>',
-        x: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8"/></svg>'
+        /* Filled and stroked, so its corners round like the dock's Scenes
+           triangle. Its box sits 0.75 right of the grid centre: a
+           triangle's mass is in its base, and box-centred it reads left. */
+        play: MVW_SVG + '<path d="M7.5 5.5v13l10.5-6.5z" fill="currentColor"/></svg>',
+        plus: MVW_SVG + '<path d="M12 5v14M5 12h14"/></svg>',
+        minus: MVW_SVG + '<path d="M5 12h14"/></svg>',
+        x: MVW_SVG + '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
+        /* The More rows' chevron (12_mobile's mask), as markup. */
+        chev: MVW_SVG + '<path d="M9 6l6 6-6 6"/></svg>',
+        /* A filter card: the funnel, the same line as the rest. */
+        filter: MVW_SVG + '<path d="M4 5h16l-6.2 7.4V18l-3.6 1.8v-7.4z"/></svg>',
+        trash: MVW_SVG + '<path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2h9.2l.9-12.2M10.2 10.5v5.2M13.8 10.5v5.2"/></svg>'
     };
     var mvwState = {
         open: false,       /* the tray is showing */
@@ -7803,7 +7817,7 @@
                     var fcan = !!refractMvwApi("removeAt");
                     var freason = "Remove filter cards in the player.";
                     h += '<li class="refract-mvwall-row is-filter">' +
-                        '<span class="refract-mvwall-fthumb" aria-hidden="true">Filter</span>' +
+                        '<span class="refract-mvwall-fthumb" aria-hidden="true">' + MVW_ICONS.filter + '</span>' +
                         '<span class="refract-mvwall-rt"><span class="refract-mvwall-rtitle" title="' + refractMvwEsc(ftxt) + '">' + refractMvwEsc(ftxt) + '</span>' +
                         '<span class="refract-mvwall-rsub">' + refractMvwEsc(refractMvwFilterSub(it.filter || {})) + '</span></span>' +
                         '<button type="button" class="refract-mvwall-x" data-mvw="remove" data-index="' + i + '"' +
@@ -7864,7 +7878,7 @@
             '<button type="button" class="refract-mvwall-switch" role="switch" data-mvw="pick" aria-checked="' + (picking ? "true" : "false") + '"' +
             ' aria-labelledby="refract-mvwall-swlabel" aria-describedby="refract-mvwall-swhelp"></button></div>';
         if (c.total) {
-            h += '<button type="button" class="refract-mvwall-clear" data-mvw="clear">Clear the wall</button>';
+            h += '<button type="button" class="refract-mvwall-clear" data-mvw="clear">' + MVW_ICONS.trash + '<span>Clear the wall</span></button>';
         }
         return h;
     }
@@ -8049,7 +8063,7 @@
         if (!host) { return; }
         var b = host.querySelector("." + cls);
         if (n > 0) {
-            if (!b) { b = document.createElement("span"); b.className = cls; b.setAttribute("aria-hidden", "true"); host.appendChild(b); }
+            if (!b) { b = document.createElement("span"); b.className = cls + " refract-mvw-count"; b.setAttribute("aria-hidden", "true"); host.appendChild(b); }
             if (b.textContent !== String(n)) { b.textContent = String(n); }
         } else if (b && b.parentNode) {
             b.parentNode.removeChild(b);
@@ -8080,7 +8094,7 @@
                 var m = mvwState.scenes[it];
                 strip += '<span class="refract-drawer-mvw-th">' + (m && m.thumb ? '<img src="' + refractMvwEsc(m.thumb) + '" alt="" loading="lazy" decoding="async">' : "") + '</span>';
             } else {
-                strip += '<span class="refract-drawer-mvw-th is-filter">Filter</span>';
+                strip += '<span class="refract-drawer-mvw-th is-filter">' + MVW_ICONS.filter + '</span>';
             }
         }
         if (q.length > shown) { strip += '<span class="refract-drawer-mvw-th is-more">+' + (q.length - shown) + '</span>'; }
@@ -8090,7 +8104,7 @@
                 '<span class="refract-drawer-mvw-icon" aria-hidden="true">' + MVW_GLYPH24 + '</span>' +
                 '<span class="refract-drawer-mvw-text"><span class="refract-drawer-mvw-title">Multiview</span>' +
                 '<span class="refract-drawer-mvw-sub">' + refractMvwEsc(sum) + '</span></span>' +
-                '<span class="refract-drawer-mvw-all" aria-hidden="true">See all</span>' +
+                '<span class="refract-drawer-mvw-chev" aria-hidden="true">' + MVW_ICONS.chev + '</span>' +
                 '<span class="refract-drawer-mvw-strip" aria-hidden="true">' + strip + '</span>' +
             '</button>' +
             '<button type="button" class="refract-mvwall-primary refract-drawer-mvw-open" data-mvwm="open">' + MVW_ICONS.play + '<span>Open the wall</span></button>';
@@ -8220,7 +8234,7 @@
             b = document.createElement("div");
             b.className = "refract-mvw-bubble";
             b.setAttribute("aria-hidden", "true");
-            b.innerHTML = MVW_GLYPH24 + '<span class="refract-mvw-bubble-d"></span><span class="refract-mvwall-count"></span>';
+            b.innerHTML = MVW_GLYPH24 + '<span class="refract-mvw-bubble-d"></span><span class="refract-mvwall-count refract-mvw-count"></span>';
             document.body.appendChild(b);
             void b.offsetWidth;
         }
@@ -8254,7 +8268,7 @@
             item.setAttribute("aria-haspopup", "dialog");
             item.setAttribute("aria-expanded", "false");
             item.setAttribute("aria-controls", "refract-mvwall-tray");
-            item.innerHTML = MVW_GLYPH + '<span class="refract-mvwall-label">Multiview</span><span class="refract-mvwall-count" aria-hidden="true"></span>';
+            item.innerHTML = MVW_GLYPH24 + '<span class="refract-mvwall-label">Multiview</span><span class="refract-mvwall-count refract-mvw-count" aria-hidden="true"></span>';
             item.addEventListener("click", function (e) {
                 e.preventDefault();
                 refractMvwToggle(item);

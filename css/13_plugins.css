@@ -178,7 +178,11 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item {
     gap: var(--gap-md);
     height: var(--nav-btn-size);
     margin: 0 var(--nav-gap) 0 var(--gap-md);
-    padding: 0 10px 0 12px;
+    /* Ends balanced by ink, not by box: the glyph's ink starts 1.5px
+       inside its 14px box and the count's fill is its own edge, so 8 on
+       the left and 9 on the right put both 10px from the outer edge
+       (it measured 13.5 against 11, and read as crowding the count). */
+    padding: 0 9px 0 8px;
     box-sizing: border-box;
     border-radius: var(--radius-sm);
     background: var(--fill-1);
@@ -199,7 +203,7 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item {
    !important (02_navbar); the item keeps its own, at the row's
    specificity plus one. */
 body.stash-liquid-glass nav.top-nav .navbar-buttons > .refract-mvwall-item {
-    padding: 0 10px 0 12px !important;
+    padding: 0 9px 0 8px !important;
 }
 /* The row's members are display: inline-flex !important (02_navbar), so
    hiding takes the row's selector plus the attribute, and !important. */
@@ -225,9 +229,17 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item.is-open {
 body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-label {
     display: inline;
 }
-/* The count: the house counter shape the notification bell wears
-   (02:~283), a solid accent pill. Hidden at zero: a counter reading 0 is
-   noise, and the drawer badge it replaces also hid at zero.
+/* The count: ONE component for every multiview count (the navbar
+   item, More's badge on the dock, the bubble's total), so the three read
+   as the same object at every size of screen. A solid accent pill 17px
+   high, as wide as it is high for one digit and a pill for two, with
+   tabular numerals. Hidden at zero: a counter reading 0 is noise.
+   17, not 16 or 18, because the numerals' ink is 7px tall at 1x (and
+   5px wide for most digits): an odd box is the only one an odd ink can
+   sit dead centre in, and at 2x both are even. The numerals are centred
+   on their ink, measured from pixels (DESIGN_SYSTEM 3.5 rule 5), not on
+   the line box: a box-centred line puts digits half a pixel high
+   because the box reserves descender room they never use.
    Its numerals are BLACK, not the bell's white, because here the
    number is the only visible carrier of the count (3.9 reading text,
    4.5:1) and white on the solid accent measures 1.92 (yellow), 2.28
@@ -235,23 +247,29 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-label {
    (red), 3.96 (purple): it fails in all eight. Black on the same fills
    is 5.3 (purple) to 10.9 (yellow), a pass in all eight (P2). The fill
    is a fixed accent in both modes, so the ink is a fixed literal. */
-body.stash-liquid-glass .refract-mvwall-count {
+body.stash-liquid-glass .refract-mvw-count {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
+    flex: 0 0 auto;
+    min-width: 17px;
+    height: 17px;
+    /* 2px on top only: the numerals measured 1.0px high (ink 4 above,
+       6 below in the 17px pill); this lowers the centred line box by
+       exactly 1px. Read off the pixels, not the arithmetic. */
+    padding: 2px 5px 0;
     box-sizing: border-box;
     border-radius: var(--radius-pill);
     background: var(--accent);
     color: #000;
     font-size: var(--fs-xs);
     font-weight: 700;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0;
+    text-align: center;
 }
-body.stash-liquid-glass .refract-mvwall-count:empty {
+body.stash-liquid-glass .refract-mvw-count:empty {
     display: none;
 }
 /* Light mode re-points --accent to the deeper shade (14_light:167-178),
@@ -261,7 +279,7 @@ body.stash-liquid-glass .refract-mvwall-count:empty {
    (purple), 5.17 (blue), 4.92 (yellow), 4.83 (red), 4.60 (pink). So those
    five take white and the other three (orange is the unclassed default)
    keep black. The dock and drawer counts follow the same table. */
-body.stash-liquid-glass.refract-light:is(.refract-blue, .refract-pink, .refract-red, .refract-yellow, .refract-purple) :is(.refract-mvwall-count, .refract-mobile-dock .refract-dock-badge) {
+body.stash-liquid-glass.refract-light:is(.refract-blue, .refract-pink, .refract-red, .refract-yellow, .refract-purple) .refract-mvw-count {
     color: #fff;
 }
 
@@ -366,13 +384,17 @@ body.stash-liquid-glass .refract-mvwall-sum {
    accent fill with white text; white on the yellow and green presets is
    under 4.5:1, and 6.5's recipe reads in all eight (P2). */
 body.stash-liquid-glass .refract-mvwall-primary {
+    position: relative;
     flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: var(--gap-md);
-    margin: 0 12px;
-    height: 38px;
+    gap: 6px;
+    /* On the tray's 16px content column, the column the title, the
+       thumbnails and the switch text all start on. */
+    margin: 0 16px;
+    height: 36px;
+    padding: 0 16px;
     border-radius: var(--radius-pill);
     background: var(--accent-tint);
     border: 1px solid var(--accent-glow);
@@ -386,6 +408,15 @@ body.stash-liquid-glass .refract-mvwall-primary:hover {
     background: rgba(var(--accent-rgb), 0.22);
     box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.35);
     color: var(--text);
+}
+/* Every multiview glyph is the one 24-grid family (refract.js
+   MVW_ICONS), sized here: 14px beside --fs-base words, a 1.17px line,
+   the navbar icons' own weight. */
+body.stash-liquid-glass :is(.refract-mvwall-primary, .refract-mvwall-ghost, .refract-mvwall-clear) svg {
+    flex: 0 0 14px;
+    width: 14px;
+    height: 14px;
+    display: block;
 }
 
 /* The house eyebrow (6.13). */
@@ -410,12 +441,15 @@ body.stash-liquid-glass .refract-mvwall-list {
     margin: 0;
     padding: 0 0 2px;
 }
+/* Right padding 7: the remove glyph's ink then ends 16px inside the
+   tray, on the header count's right edge, one right edge for the
+   column of numbers and the column of controls. */
 body.stash-liquid-glass .refract-mvwall-row {
     display: flex;
     align-items: center;
     gap: 10px;
     min-height: 42px;
-    padding: 6px 8px 6px 16px;
+    padding: 6px 7px 6px 16px;
     box-sizing: border-box;
 }
 /* Thumb and filter chip share one 52 x 30 box, so a resolving row, a
@@ -439,14 +473,21 @@ body.stash-liquid-glass .refract-mvwall-thumb img {
     height: 100%;
     object-fit: cover;
 }
+/* A filter card's tile is the thumbnail's box filled with the accent
+   tint and the funnel, not a dashed outline around a 10px word: the
+   same object as a scene's picture, told apart by colour and glyph.
+   Dashes stay with the door below, which adds a slot. */
 body.stash-liquid-glass .refract-mvwall-fthumb {
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px dashed rgba(var(--accent-rgb), 0.55);
+    background: var(--accent-tint);
     color: var(--accent-ink);
-    font-size: var(--fs-xs);
-    font-weight: 700;
+}
+body.stash-liquid-glass .refract-mvwall-fthumb svg {
+    width: 16px;
+    height: 16px;
+    display: block;
 }
 body.stash-liquid-glass .refract-mvwall-rt {
     flex: 1 1 auto;
@@ -493,7 +534,10 @@ body.stash-liquid-glass .refract-mvwall-row.is-resolving .refract-mvwall-rtitle 
 /* Remove: a quiet round glyph, the row's only control. Unavailable (no
    multiView door for it) is aria-disabled rather than disabled, so its
    reason still shows on hover and a tap still says why in the status
-   line. */
+   line. The glyph is the family's x at 16px (it was a 10px glyph in
+   --text-muted, which read as decoration, not a control); its ink is
+   between the muted and the full text so it reads as a control without
+   outranking the titles. */
 body.stash-liquid-glass .refract-mvwall-x {
     position: relative;
     flex: 0 0 28px;
@@ -506,9 +550,14 @@ body.stash-liquid-glass .refract-mvwall-x {
     border: 0;
     border-radius: var(--radius-pill);
     background: transparent;
-    color: var(--text-muted);
+    color: rgba(var(--fg-rgb), 0.72);
     cursor: pointer;
     transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+body.stash-liquid-glass .refract-mvwall-x svg {
+    width: 16px;
+    height: 16px;
+    display: block;
 }
 body.stash-liquid-glass .refract-mvwall-x:hover {
     background: var(--fill-4);
@@ -520,7 +569,7 @@ body.stash-liquid-glass .refract-mvwall-x[aria-disabled="true"] {
 }
 body.stash-liquid-glass .refract-mvwall-x[aria-disabled="true"]:hover {
     background: transparent;
-    color: var(--text-muted);
+    color: rgba(var(--fg-rgb), 0.72);
 }
 
 /* The dashed door: add this list as a filter card, or on a scene page
@@ -531,8 +580,8 @@ body.stash-liquid-glass .refract-mvwall-ghost {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
-    margin: 10px 12px 0;
+    gap: 6px;
+    margin: 10px 16px 0;
     height: 36px;
     border-radius: var(--radius-pill);
     border: 1px dashed rgba(var(--accent-rgb), 0.55);
@@ -647,25 +696,33 @@ body.stash-liquid-glass .refract-mvwall-note {
 body.stash-liquid-glass .refract-mvwall-note:empty {
     display: none;
 }
-/* Clear the wall: quiet, at the foot, left-aligned under the switch
-   text, never dressed as a peer of Open. */
+/* Clear the wall: a control, not a caption. The quiet danger recipe
+   (6.5: the tray is the wall's edit surface): danger ink and the
+   family's bin at rest, the danger tint under it on hover, never
+   primary weight and never a peer of Open. Its words start on the 16px
+   column (6 of margin plus 10 of padding), so the tint bleeds outward
+   from the column rather than pushing the words in. */
 body.stash-liquid-glass .refract-mvwall-clear {
     order: 2;
     flex: 0 0 auto;
     align-self: flex-start;
-    margin: 0 8px 10px;
-    padding: 0 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 10px 6px;
+    padding: 0 10px;
     height: 32px;
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--text-muted);
-    font-size: var(--fs-sm);
+    color: var(--danger-ink);
+    font-size: var(--fs-base);
+    font-weight: 600;
     cursor: pointer;
+    transition: background var(--dur-fast) ease;
 }
 body.stash-liquid-glass .refract-mvwall-clear:hover {
-    color: var(--text);
-    background: var(--fill-3);
+    background: rgba(var(--danger-rgb), 0.12);
 }
 body.stash-liquid-glass .refract-mvwall-empty {
     padding: 2px 16px 0;
@@ -737,27 +794,49 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
         backdrop-filter: none !important;
     }
     /* The count on More while the wall has something on it (multiview
-       lives in the More sheet): the house counter, pinned to the glyph's
-       top-right corner, scaled to the dock icon so it follows the
-       contraction. */
+       lives in the More sheet): the one count component (.refract-mvw-
+       count above), pinned over the glyph's top-right corner and scaled
+       with the dock icon so it follows the contraction. Where it
+       overlaps the three lines it is cut out of them: a 2px gap masked
+       out of the glyph (below), so the badge and the lines read as two
+       shapes rather than one smudge. A painted ring in the dock's colour
+       was tried and read as a dark outline, because the dock is 0.72
+       glass and over a bright picture its ground is lighter than any
+       fixed ring; a mask has no colour to get wrong.
+       While More's sheet (or the tray it opens) is up, the badge goes:
+       the button is an X then, and a number on a close control reads as
+       a count of things to close; the card at the top of the sheet says
+       the same number in words, and it sat on the X and across the
+       active pill's rim. It comes back when the sheet closes. */
     body.stash-liquid-glass .refract-mobile-dock .refract-dock-badge {
         position: absolute;
-        top: calc(50% - var(--dock-icon) / 2 - 7px);
-        left: calc(50% + var(--dock-icon) / 2 - 9px);
-        min-width: 16px;
-        height: 16px;
-        padding: 0 4px;
-        box-sizing: border-box;
-        border-radius: var(--radius-pill);
-        background: var(--accent);
-        /* Black numerals: see .refract-mvwall-count above. */
-        color: #000;
-        font-size: var(--fs-xs);
-        font-weight: 700;
-        line-height: 16px;
-        text-align: center;
-        font-variant-numeric: tabular-nums;
+        top: calc(50% - var(--dock-icon) / 2 - 7.5px);
+        left: calc(50% + var(--dock-icon) / 2 - 9.5px);
         pointer-events: none;
+        transition: opacity var(--dur-fast) ease, transform var(--dur-fast) var(--ease-glide);
+    }
+    /* The cut-out. The badge's centre, in the glyph's own box: the badge
+       is placed from the slot centre (left icon/2 - 9.5, top -icon/2 -
+       7.5, half its 17px added back), the glyph is icon - 4 wide and
+       icon x 0.62 tall about the same centre, so the centre falls at
+       (icon - 3, 1 - icon x 0.19); 26px: (23, -3.94), measured 23.0 and
+       -3.94. Radius 8.5 + 2. Only while the badge shows and the button
+       is the three lines, not the X. */
+    body.stash-liquid-glass .refract-mobile-dock .refract-dock-burger:not(.is-open):has(.refract-dock-badge) .refract-burger-icon {
+        -webkit-mask: radial-gradient(circle 10.5px at calc(var(--dock-icon) - 3px) calc(1px - var(--dock-icon) * 0.19), transparent 10px, #000 10.5px);
+        mask: radial-gradient(circle 10.5px at calc(var(--dock-icon) - 3px) calc(1px - var(--dock-icon) * 0.19), transparent 10px, #000 10.5px);
+    }
+    body.stash-liquid-glass:is(.refract-burger-open, .refract-mvwall-open) .refract-mobile-dock .refract-dock-badge {
+        opacity: 0;
+        transform: scale(0.6);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        body.stash-liquid-glass .refract-mobile-dock .refract-dock-badge {
+            transition: opacity var(--dur-fast) ease;
+        }
+        body.stash-liquid-glass:is(.refract-burger-open, .refract-mvwall-open) .refract-mobile-dock .refract-dock-badge {
+            transform: none;
+        }
     }
 
     /* The Multiview section of the More sheet (the author's ruling,
@@ -765,28 +844,40 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
        shows what is happening). One card under the sheet's header, above
        Library, in the same place whether the wall is full or empty so it
        is found by position. It is the sheet's one live read-out, so it is
-       the one thing in the sheet that sits on a well: --fill-1 with the
-       glass hairline, the rows' own --radius-sm. Everything inside is the
-       sheet's vocabulary (the 36px icon tile, --fs-body 600 titles,
-       muted --fs-sm subs) and the tray's own controls (its primary, its
-       switch), so nothing here is a new component. */
+       the one thing in the sheet that sits on a well: a quiet fill, no
+       outline (borders are spent by role: the sheet has the rim, the
+       icon tile has the rows' rim, and inside the card the thumbnails
+       are the content). The rows' own --radius-sm. It keeps the rows'
+       columns exactly: icon tile at the rows' 6px inset, title on their
+       label column, chevron on their chevron column, so the card reads
+       as the first row of the sheet grown taller. Everything inside is
+       the sheet's vocabulary (the 36px icon tile, --fs-body 600 titles,
+       muted --fs-sm subs, the chevron) and the tray's own controls (its
+       primary, its switch), so nothing here is a new component. */
     body.stash-liquid-glass .refract-mobile-drawer .refract-drawer-mvw {
         order: -1;
         flex: 0 0 auto;
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 0;
         margin: 0 0 4px;
         border-radius: var(--radius-sm);
-        background: var(--fill-1);
-        border: 1px solid var(--glass-border);
+        background: var(--fill-3);
+        border: 0;
         box-sizing: border-box;
+    }
+    /* Light: one step lighter. Light's ramp is black at 0.04 to 0.10
+       over a white sheet, and --fill-3 there read as a grey slab beside
+       rows that sit on the white; --fill-2 keeps the well without the
+       weight. */
+    body.stash-liquid-glass.refract-light .refract-mobile-drawer .refract-drawer-mvw {
+        background: var(--fill-2);
     }
     body.stash-liquid-glass .refract-drawer-mvw-row {
         display: flex;
         align-items: center;
         gap: 8px;
-        padding-right: 12px;
+        padding-right: 8px;
     }
     /* The glance: a button laid out as a grid, so the strip can run under
        the text column while the icon keeps the rows' left edge. */
@@ -794,16 +885,18 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
         flex: 1 1 auto;
         min-width: 0;
         display: grid;
-        grid-template-columns: 36px minmax(0, 1fr) auto;
+        grid-template-columns: 36px minmax(0, 1fr) 18px;
         column-gap: 12px;
-        row-gap: 8px;
+        row-gap: 10px;
         align-items: center;
         width: 100%;
         min-height: 52px;
         margin: 0;
-        padding: 7px 10px 7px 5px;
+        /* 6 and 8: the rows' own padding (12_mobile), so the icon tile
+           and the chevron land on the rows' columns. */
+        padding: 8px 8px 8px 6px;
         border: 0;
-        border-radius: calc(var(--radius-sm) - 1px);
+        border-radius: var(--radius-sm);
         background: transparent;
         color: var(--text);
         font: inherit;
@@ -860,32 +953,26 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
         overflow: hidden;
         text-overflow: ellipsis;
     }
-    /* "See all": the way into the tray, in accent ink, followed by the
-       sheet glyph the old Multiview row wore (a panel with its lower part
-       filled: it raises a sheet, it does not go anywhere). */
-    body.stash-liquid-glass .refract-drawer-mvw-all {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        align-self: start;
-        margin-top: 2px;
-        font-size: var(--fs-base);
-        font-weight: 600;
-        color: var(--accent-ink);
-        white-space: nowrap;
+    /* The way into the tray: the rows' chevron, on the rows' chevron
+       column, in their muted ink (it was the words "See all" and a sheet
+       glyph that read as a battery and matched nothing in the sheet).
+       The button's name still ends "See all" for a screen reader. */
+    body.stash-liquid-glass .refract-drawer-mvw-chev {
+        display: flex;
+        width: 18px;
+        height: 18px;
+        color: var(--text-muted);
     }
-    body.stash-liquid-glass .refract-drawer-mvw-all::after {
-        content: "";
-        width: 16px;
-        height: 16px;
-        background: currentColor;
-        -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='3'/><path d='M3 13h18v5a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z' fill='black'/></svg>") center / contain no-repeat;
-        mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='3'/><path d='M3 13h18v5a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z' fill='black'/></svg>") center / contain no-repeat;
+    body.stash-liquid-glass .refract-drawer-mvw-chev svg {
+        width: 18px;
+        height: 18px;
+        display: block;
     }
     /* The strip: the first four items at 56 x 32 (16:9), in queue order,
-       then how many more. Scenes and filter cards share one box, the
-       tray's thumb and filter chip, so a resolving thumb holds its slot
-       (6.22 rule 2). */
+       then how many more, on the title's column. Scenes, filter cards and
+       the "+N" share one family: 32 high, the same 6px radius, one fill
+       ramp, no outlines, so the row reads as pictures with two kinds of
+       stand-in rather than three kinds of box. */
     body.stash-liquid-glass .refract-drawer-mvw-strip {
         grid-column: 2 / 4;
         display: flex;
@@ -898,9 +985,11 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
         width: 56px;
         height: 32px;
         box-sizing: border-box;
+        /* 6px: half the control radius, the scale of a 32px frame (the
+           tray's thumbs use the same). */
         border-radius: calc(var(--radius-sm) / 2);
         overflow: hidden;
-        background: var(--fill-3);
+        background: var(--fill-4);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -911,26 +1000,51 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
         height: 100%;
         object-fit: cover;
     }
+    /* A filter card: the tray's filter tile (accent tint, the funnel). */
     body.stash-liquid-glass .refract-drawer-mvw-th.is-filter {
-        background: transparent;
-        border: 1px dashed rgba(var(--accent-rgb), 0.55);
+        background: var(--accent-tint);
         color: var(--accent-ink);
-        font-size: var(--fs-xs);
-        font-weight: 700;
+    }
+    body.stash-liquid-glass .refract-drawer-mvw-th.is-filter svg {
+        width: 16px;
+        height: 16px;
+        display: block;
     }
     body.stash-liquid-glass .refract-drawer-mvw-th.is-more {
-        flex-basis: 40px;
-        width: 40px;
-        background: var(--fill-2);
-        color: var(--text-muted);
-        font-size: var(--fs-sm);
-        font-weight: 700;
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 40px;
+        padding: 0 8px;
+        color: var(--text);
+        font-size: var(--fs-base);
+        font-weight: 600;
         font-variant-numeric: tabular-nums;
     }
-    /* Open the wall: the tray's primary, at the card's width. */
+    /* Open the wall: the tray's primary, sized to its words and hung on
+       the title's column (the glance's 6px inset, the 36px tile and its
+       12px gap: 54px), so it reads as the card's action rather than a
+       second card under it. Painted at 36px without the rim (the card
+       is a surface already; the tint is enough to say "button"), and
+       reaching the 44px floor through an overlay, the card button's
+       pattern, since a 44px capsule was the heaviest thing in the
+       sheet. */
     body.stash-liquid-glass .refract-drawer-mvw .refract-drawer-mvw-open {
-        margin: 0 6px 6px;
+        align-self: flex-start;
+        /* 8 below, the card's 8 above the icon tile and the strip's 8
+           above this: one inset all round. */
+        margin: 0 0 8px 54px;
+        height: 36px;
+        padding: 0 16px 0 14px;
+        border-color: transparent;
+    }
+    body.stash-liquid-glass .refract-drawer-mvw .refract-drawer-mvw-open::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
         height: 44px;
+        transform: translateY(-50%);
     }
     /* The switch keeps its 44px reach on touch through the tray's own
        ::before overlay; it needs no other help here. */
@@ -949,9 +1063,16 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
         bottom: calc(var(--refract-dock-footprint) + 8px);
         display: inline-flex;
         align-items: center;
-        gap: 7px;
+        /* One composed object: the glyph and the total each sit
+           concentric with their end of the capsule (the glyph's ink and
+           the count's fill both 9px from the outer edge on all three
+           sides), and the change sits between them 8px of clear space
+           from each, read ink to ink in the pixels: 9 / 8 / 8 / 9 from
+           the left rim to the right. It measured 14.4 / 9 / 7 / 9 before,
+           from padding and gaps chosen one at a time. */
+        gap: 6px;
         height: 34px;
-        padding: 0 8px 0 11px;
+        padding: 0 7.5px 0 7px;
         box-sizing: border-box;
         border-radius: var(--radius-pill);
         background: rgba(var(--surface-rgb), 0.92);
@@ -1003,10 +1124,11 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
     body.stash-liquid-glass .refract-mvw-bubble.is-remove svg {
         color: var(--text-muted);
     }
-    body.stash-liquid-glass .refract-mvw-bubble .refract-mvwall-count {
-        min-width: 20px;
-        height: 20px;
-        padding: 0 6px;
+    /* The change: 2px on top lowers its line box 1px, onto the cap
+       centre (its numerals measured 1.0px high); the sides even out the
+       "+" and the digit's own side bearings. */
+    body.stash-liquid-glass .refract-mvw-bubble .refract-mvw-bubble-d {
+        padding: 2px 2px 0 1px;
     }
     @media (prefers-reduced-motion: reduce) {
         /* Appear and disappear in place: no travel, no scale. */
