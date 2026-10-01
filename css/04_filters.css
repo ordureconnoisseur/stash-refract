@@ -1136,6 +1136,17 @@ body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .
    own fill so the hover, lite and reduced-transparency rules, which
    replace the button's whole `background`, cannot erase it. The x is
    the word's axis: 2.8px of padding plus half the 10.08px line. */
+/* Open, the extra 7.3px reaches back over the sheet's own edge instead
+   of out past the tab. Between 901 and about 1100 Stash drops the
+   toolbar's search field while the sheet is open and the toolbar's
+   Filter button starts at x 282 to 265 (measured at 968 on
+   `/performers` and `/scenes`), so a zone reaching right from the tab's
+   277.7 would take that button's first pixels. Leftward it lies over
+   the sheet's 10.5px right padding, where the sheet has no control. */
+body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button::after {
+    left: auto;
+    right: 0;
+}
 body.stash-liquid-glass .sidebar-pane.hide-sidebar .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button[data-refract-filters] {
     padding-bottom: calc(0.7rem + 8px) !important;
 }
