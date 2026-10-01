@@ -5003,6 +5003,7 @@
         var sheet = document.createElement("div");
         sheet.className = "refract-list-sheet";
         sheet.setAttribute("role", "dialog");
+        sheet.setAttribute("aria-modal", "true");
         sheet.setAttribute("aria-label", "Sort and view");
         sheet.addEventListener("click", function (e) {
             var t = e.target;
@@ -5272,7 +5273,48 @@
         /* The Multiview group that used to close this sheet (picking and
            "Add this filter") is gone: the multiview tray carries both, one
            tap from the dock (multiview-wall). */
-        if (sheet.innerHTML !== html) { sheet.innerHTML = html; }
+        if (sheet.innerHTML !== html) {
+            /* A row that re-renders the sheet (direction, per page, cards
+               per row, display mode) replaces the button that had focus;
+               focus goes to the same control in the new markup rather
+               than falling to the page. */
+            var had = document.activeElement;
+            var key = had && sheet.contains(had) && had.getAttribute
+                ? [had.getAttribute("data-sheet-action"), had.getAttribute("data-sheet-value")] : null;
+            sheet.innerHTML = html;
+            if (key && key[0]) {
+                var same = sheet.querySelectorAll('[data-sheet-action="' + esc(key[0]) + '"]');
+                for (var si = 0; si < same.length; si++) {
+                    if (same[si].getAttribute("data-sheet-value") === key[1]) {
+                        try { same[si].focus({ preventScroll: true }); } catch (e) { same[si].focus(); }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    /* Keyboard. The sheet is a modal surface (10.3): opening it moves
+       focus into it, Tab and Shift+Tab cycle inside it, and closing it
+       puts focus back on the sort button that opened it. Before, focus
+       stayed on the sort button behind the scrim and the next Tab went to
+       the first card under it (review2-filters N6). Focus lands on the
+       first row rather than the close button, so Enter does the sheet's
+       first job; the close button is one Shift+Tab away, and Escape
+       closes from anywhere. Closing only moves focus when it was inside
+       the sheet (or nowhere): a tap outside leaves focus where the tap
+       put it, and a row that hands on to Stash's own menu closes the
+       sheet first, so the menu opens from the sort button with focus on
+       it. */
+    function refractListSheetStops(sheet) {
+        var all = sheet.querySelectorAll("button:not([disabled]), a[href], input:not([disabled]), select:not([disabled])");
+        var out = [];
+        for (var i = 0; i < all.length; i++) {
+            if (all[i].getClientRects().length) { out.push(all[i]); }
+        }
+        return out;
+    }
+    function refractFocusQuietly(el) {
+        try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
     }
     function refractOpenListSheet() {
         refractInjectListSheet();
@@ -5281,9 +5323,23 @@
         refractRenderListSheet();
         refractSetDockContracted(false);
         refractSetClass(document.body, "refract-list-sheet-open", true);
+        var sheet = document.querySelector(".refract-list-sheet");
+        if (!sheet) { return; }
+        var stops = refractListSheetStops(sheet);
+        var first = stops.length > 1 ? stops[1] : stops[0];
+        if (first) { refractFocusQuietly(first); }
     }
     function refractCloseListSheet() {
-        refractSetClass(document.body, "refract-list-sheet-open", false);
+        var body = document.body;
+        var was = body.classList.contains("refract-list-sheet-open");
+        refractSetClass(body, "refract-list-sheet-open", false);
+        if (!was) { return; }
+        var sheet = document.querySelector(".refract-list-sheet");
+        var ae = document.activeElement;
+        if (!sheet || (ae && ae !== body && !sheet.contains(ae))) { return; }
+        var tb = refractListToolbar();
+        var back = tb && tb.querySelector(".sort-by-select .dropdown-toggle");
+        if (back) { refractFocusQuietly(back); }
     }
     /* On phones the sort half of the group opens the sheet instead of
        Stash's dropdown; the sheet's own "Change" row reaches the dropdown
@@ -5323,7 +5379,20 @@
             }
         }, true);
         document.addEventListener("keydown", function (e) {
-            if (e.key === "Escape" && document.body.classList.contains("refract-list-sheet-open")) { refractCloseListSheet(); }
+            if (!document.body.classList.contains("refract-list-sheet-open")) { return; }
+            if (e.key === "Escape") { refractCloseListSheet(); return; }
+            if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) { return; }
+            var sheet = document.querySelector(".refract-list-sheet");
+            var stops = sheet ? refractListSheetStops(sheet) : [];
+            if (!stops.length) { return; }
+            var at = stops.indexOf(document.activeElement);
+            var next = e.shiftKey
+                ? (at <= 0 ? stops[stops.length - 1] : null)
+                : (at < 0 || at === stops.length - 1 ? stops[0] : null);
+            if (next) {
+                e.preventDefault();
+                refractFocusQuietly(next);
+            }
         });
     }
     /* Per pass: the caption's "N per page" and the search placeholder's
