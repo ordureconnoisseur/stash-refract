@@ -7308,7 +7308,7 @@
     function refractMvwFilterSub(f) {
         var n = mvwState.counts[refractMvwFilterKey(f)];
         if (typeof n !== "number") { return "Played at random"; }
-        if (n === 0) { return "No scenes match, so this card stays empty"; }
+        if (n === 0) { return "No scenes match this filter"; }
         return (n === 1 ? "1 scene" : n.toLocaleString() + " scenes") + ", played at random";
     }
 
@@ -7601,7 +7601,7 @@
                     var ftxt = refractMvwFilterText(it.filter || {});
                     var fcan = !!refractMvwApi("removeAt");
                     var freason = "Remove filter cards in the player.";
-                    h += '<li class="refract-mvwall-row">' +
+                    h += '<li class="refract-mvwall-row is-filter">' +
                         '<span class="refract-mvwall-fthumb" aria-hidden="true">Filter</span>' +
                         '<span class="refract-mvwall-rt"><span class="refract-mvwall-rtitle" title="' + refractMvwEsc(ftxt) + '">' + refractMvwEsc(ftxt) + '</span>' +
                         '<span class="refract-mvwall-rsub">' + refractMvwEsc(refractMvwFilterSub(it.filter || {})) + '</span></span>' +

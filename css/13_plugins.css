@@ -460,6 +460,20 @@ body.stash-liquid-glass .refract-mvwall-rsub {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+/* A filter card's words are all it has to tell it apart, and the part
+   that matters (the modifier, the second criterion) is often past the
+   first line at 300: two lines for the title, and the count may wrap.
+   A scene row keeps the mock's single line; its thumbnail names it. */
+body.stash-liquid-glass .refract-mvwall-row.is-filter .refract-mvwall-rtitle {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+body.stash-liquid-glass .refract-mvwall-row.is-filter .refract-mvwall-rsub {
+    white-space: normal;
+}
 body.stash-liquid-glass .refract-mvwall-row.is-resolving .refract-mvwall-rtitle {
     color: var(--text-muted);
 }
