@@ -1896,14 +1896,53 @@ One line each, with the lane that closed it and the round.
   width; Open and Clear live in the tray.
 ## Owned create page (lane owned-create)
 
-Rows raised by `docs/briefs/owned-create/BUILD_LOG.md` section 4, in full there:
-`/scenes/new` through the same `ImageInput` door (recommended as its own lane, not
-built); no unsaved-changes prompt on the owned create page; "Use Stash's form"
-does not carry the draft; "Add and start another" and tag creation not run end to
-end; Stash's stash-ID search modal not offered (reachable through Stash's form);
-no-image preview; performance not measured; the development fixtures on
-:9992/:9994/:9995/:9996 no longer exist on disk; default ON here against
-LANE_TEMPLATE rule 5's default OFF.
+Rows first raised by `docs/briefs/owned-create/BUILD_LOG.md` section 4,
+corrected by the round-2 review (`docs/briefs/review2-create/REVIEW.md`
+section 7, review2-create at 22b617d) and the create-fixes-3 lane.
+
+Still open:
+
+- `/scenes/new` through the same `ImageInput` door: not built (recommended as
+  its own lane).
+- "Use Stash's form" does not carry the draft beyond the name. Now said on
+  the link ("with the name only", "everything else here is left behind"),
+  and from the search stage a kept, changed draft is asked about first
+  (create-fixes-3, review2-create N3).
+- The preview with no picture is an empty ground with the name
+  (review2-create N12; `shots/d1440-r5-sparse.png` there).
+- Default ON here against LANE_TEMPLATE rule 5's default OFF: the author's
+  decision, untouched.
+- The development fixtures on :9992/:9994/:9995/:9996 no longer exist on
+  disk.
+- Carried from the fix lanes, not built: the query-sourced pill slots stay
+  dashes on the preview (create-fix); react-select menus at 0.9 alpha with no
+  blur over the drawer, the theme's 28px end band, and the drawer's 26-field
+  single column on a phone with no section index (create-mint).
+- **The theme's dock bypasses the router's leave prompt** (create-fixes-2
+  open item; a separate lane, dock-router, owns it). Still live on `60a6e50`
+  per review2-create; the dock-router fix is in `entity-pages` at `a74c620`
+  and needs its own re-check on this page.
+- **A one-row sideways scroller and the mouse wheel** is a theme-wide
+  question: any one-row scroller the house adds meets review2-create N1. The
+  create page answers it locally (a vertical wheel moves the faces row while
+  it can move, then hands the wheel back to the page; create-fixes-3). A
+  shared helper would be the theme's call.
+
+Closed:
+
+- No unsaved-changes prompt on the owned create page: closed by create-fix,
+  measured again by review2-create including the kept draft.
+- "Add and start another" and tag creation not run end to end: run end to
+  end with local answers (review-create, create-fixes-2).
+- Performance not measured: measured (create-fixes-2).
+- Stash's stash-ID search modal not offered: a kept departure, reachable
+  through the hand-back to Stash's form (judged to hold by review2-create
+  section 4).
+- **Scraper reads that come back empty are composed as records**
+  (review2-create N2): the read record now keeps the picked result's name
+  and its own link where the read lacks them, drops a site front-page link,
+  and a read with no name on either side is reported as unreadable rather
+  than composed (create-fixes-3).
 
 ### filters-fixes lane, 2026-10-01
 
