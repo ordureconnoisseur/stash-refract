@@ -14326,10 +14326,11 @@
        values still do not fit at the smallest, the back would drop the
        trailing pills; here that would hide what the author just typed
        (all five on a 250px phone card kept three, measured), so the strip
-       wraps instead, into centred rows at the largest of the same steps
-       that holds them in two rows (all five: 1 on the 340px desktop card,
-       0.85 on the phone's 250px), so no value is lost and the pills are
-       not shrunk to fit a row they no longer have to share. */
+       wraps instead, into two centred rows at 0.85 (0.7 if two rows need
+       it): no value is lost, and the pills are not shrunk to fit a row
+       they no longer share. Not 1: two rows at full size covered a
+       quarter of the phone's card (95 of 374px, measured), and 0.85 is
+       the step the list's own four pills take on that card. */
     function refractFitDraftStrip(row) {
         row.classList.remove("refract-pc-stats-wrap");
         row.style.setProperty("--pc-badge-scale", 1);
@@ -14341,8 +14342,9 @@
             if (row.scrollWidth <= avail + 1) { return; }
         }
         row.classList.add("refract-pc-stats-wrap");
-        for (var j = 0; j < STEPS.length; j++) {
-            row.style.setProperty("--pc-badge-scale", STEPS[j]);
+        var WRAP_STEPS = [0.85, 0.7];
+        for (var j = 0; j < WRAP_STEPS.length; j++) {
+            row.style.setProperty("--pc-badge-scale", WRAP_STEPS[j]);
             var tops = [];
             for (var c = 0; c < row.children.length; c++) {
                 var t = row.children[c].offsetTop;

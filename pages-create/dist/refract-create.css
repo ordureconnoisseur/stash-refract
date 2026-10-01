@@ -796,9 +796,8 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
    0.85, 0.7). One departure: where the values still do not fit at 0.7
    the back drops its trailing pills, which here would hide what the
    author just typed (all five on the phone's 250px card kept three,
-   measured), so the strip wraps to two centred rows instead, at the
-   largest of the same steps that holds them (refract.js
-   `refractFitDraftStrip`). Classic (no playing card) keeps
+   measured), so the strip wraps to two centred rows at 0.85 instead
+   (0.7 if two rows need it; refract.js `refractFitDraftStrip`). Classic (no playing card) keeps
    its own quiet chin pills, centred, wrapping the same way. */
 body.stash-liquid-glass.refract-perf-layout-card .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen {
     justify-content: center !important;
