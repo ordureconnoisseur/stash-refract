@@ -1873,3 +1873,48 @@ end; Stash's stash-ID search modal not offered (reachable through Stash's form);
 no-image preview; performance not measured; the development fixtures on
 :9992/:9994/:9995/:9996 no longer exist on disk; default ON here against
 LANE_TEMPLATE rule 5's default OFF.
+
+### filters-fixes lane, 2026-10-01
+
+Built against `review-filters` (53130e2); `docs/briefs/filters-fixes/BUILD_LOG.md`
+has the numbers.
+
+- **The phone "Sort and view" sheet has no filter row** (review-filters F5).
+  Open, waiting on the author. The sheet's groups are Sort by, Saved filters,
+  View and Actions; its one Change row opens the sort field picker, which
+  works. Filters on a phone are reached by the toolbar's funnel (Stash's Edit
+  Filter dialog) and the Filters edge tab. The author's words ("clicking change
+  for the filter section in the menu it just dismisses the menu") read either
+  as the sort row, which phone-sheet fixed, or as a wish to choose a filter
+  from the sheet. **Needs a ruling:** if filters belong in the sheet, a Filters
+  row that opens the sheet or the Edit Filter dialog. Not built by this lane on
+  instruction.
+- **Between 901 and about 1100 the open tab lies over toolbar controls.**
+  Stash drops the toolbar's search field while the sheet is open at that width,
+  so the toolbar starts at x 231 to 271, and the open tab (261 to 277.7) covers
+  the last 16px of the saved-filters dropdown and, on `/scenes`, the first
+  12.7px of the Filter button. The sheet already covers the dropdown's left end
+  (the sheet-float coverage ruling), and both have twins inside the sheet. The
+  tab's hit zone reaches back over the sheet's padding there, not onto the
+  button. Dropping the tab below the toolbar at that width would hang it 22px
+  past `/tags`' 145px sheet at the top of the page, which is the separation the
+  author ruled out. **Recommendation:** leave, or ask whether the toolbar should
+  keep Stash's open-sidebar width there now that the sheet floats. Rule P6.
+- **44px tab hit area at 390 is not built.** The hit area is 24px (a
+  transparent `::after`), 22.5 beside the toolbar because the toolbar keeps its
+  own hits from x 22.5. 44 would take the first 21.5px of the search field.
+  This replaces the filters-tab row's 18.9px exemption: the 24px floor is now
+  met everywhere except the 1.5px the toolbar keeps.
+- **The active-filter dot matches the view's default filter by type and
+  modifier, not value**, and only for criteria the URL carries. An entity tab
+  whose stored default carries criteria that do not appear in its URL would
+  show the dot for them; none on this instance. Rule 6.11.
+- Closed by this lane: the aria-expanded mirror that never fired (tab-travel),
+  the open tab's hover (tab-travel), the uppercase accessible name
+  (filters-tab), the closed tab's shadow lost on focus (tab-travel), the
+  first Escape doing nothing in the search field (filter-sidebar), the
+  3.8px top line at 768 to 900 (sheet-float), the detail-page tab inset
+  (filters-tab), the 18.9px short axis (filters-tab), and review-filters F1 to
+  F4 and F6 to F10. The toolbar's first click still only dismisses, as the
+  sheet-float row chose; navigation, the dock and the pager now act on the
+  first click.
