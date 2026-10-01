@@ -1529,7 +1529,7 @@ body.refract-light .refract-oc-host select.roc-select {
 /* With the drawer open below 1100px the centred pair would put the card
    under the panel (at 968: card 98 to 438, panel from 396; review-create
    F10). The pair steps to the page's left edge while the panel is open,
-   and the panel gives up width down to 420px, so the card stays whole
+   and the panel gives up width down to 400px, so the card stays whole
    beside the form it follows. The Mint's panel is 560px; it narrows only
    where keeping 560 would hide the card. */
 @media (min-width: 769px) and (max-width: 1100px) {
@@ -1540,7 +1540,10 @@ body.refract-light .refract-oc-host select.roc-select {
         align-items: flex-start;
     }
     .refract-oc-host .roc-drawer {
-        width: min(560px, max(420px, calc(100vw - 404px)));
+        /* 416 = the card's left edge (28) + the card (340) + a 24px gap +
+           the panel's 12px inset + 12px of air: at 807 the panel is 400
+           wide and clears the card by 27px, at 968 it is 552. */
+        width: min(560px, max(400px, calc(100vw - 416px)));
     }
 }
 
@@ -1717,6 +1720,20 @@ body.refract-light .refract-oc-host select.roc-select {
     .refract-oc-host .roc-kept .roc-link,
     .refract-oc-host .roc-return .roc-link {
         min-height: 44px;
+    }
+    /* The drawer's form too: fields, Stash's pickers and date button, the
+       small add buttons, the remove crosses and the tag chips. */
+    .refract-oc-host .roc-row .form-control,
+    .refract-oc-host .roc-stash-control .react-select__control,
+    .refract-oc-host .roc-stash-control .input-group > .input-group-append > .btn,
+    .refract-oc-host .roc-btn.is-small,
+    .refract-oc-host button.roc-chip,
+    .refract-oc-host .roc-form .collapse-button {
+        min-height: 44px;
+    }
+    .refract-oc-host .roc-icon-btn {
+        width: 44px;
+        height: 44px;
     }
 }
 
