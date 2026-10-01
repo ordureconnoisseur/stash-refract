@@ -3542,6 +3542,66 @@
         };
     }
 
+    /* ── Navigating through the app's router ──────────────────────────
+       Every in-app navigation Refract starts (the phone dock, the More
+       sheet, the navbar "+", the list sheet's New, the media strip, the
+       categories overlay, the card chips) goes through refractNavigate.
+       It used to be history.pushState plus a synthetic popstate. React
+       Router then saw a "pop" it had not made: a Prompt (Stash's edit
+       forms with unsaved changes, the owned create page) still asked, but
+       on Cancel the router could not put the URL back, because the entry
+       pushed behind its back carries no key it knows. The URL stayed at
+       the new path over the old page, and a second tap did nothing (the
+       path already matched). Stash's own navbar links call the router's
+       history.push, which asks BEFORE anything changes: Cancel leaves URL
+       and page alone, OK navigates once.
+
+       The history object is the router's own, read with useHistory()
+       from Stash's copy of react-router (PluginApi.libraries) by a
+       component that renders nothing, mounted beside the settings host
+       on the always-mounted navbar patch points below. Before it mounts
+       (the first moment of boot, a Stash that will not take the patch),
+       the old route is the fallback, so nothing that navigated before
+       stops navigating. */
+    var refractRouterHistory = null;
+    function RefractRouterHistoryGrab() {
+        var lib = PluginApi.libraries && PluginApi.libraries.ReactRouterDOM;
+        /* The same branch on every render: the library does not come and
+           go, so the hook count never changes. */
+        var h = lib && typeof lib.useHistory === "function" ? lib.useHistory() : null;
+        if (h && typeof h.push === "function") { refractRouterHistory = h; }
+        return null;
+    }
+    function refractNavigate(href) {
+        if (!href) { return false; }
+        var loc = window.location;
+        var before = loc.pathname + loc.search + loc.hash;
+        if (refractRouterHistory) {
+            refractRouterHistory.push(href);
+        } else {
+            window.history.pushState(null, "", href);
+            window.dispatchEvent(new PopStateEvent("popstate"));
+        }
+        /* history.push asks a Prompt synchronously (window.confirm), so by
+           here the answer is in: true means the location moved. */
+        return (loc.pathname + loc.search + loc.hash) !== before;
+    }
+    /* An anchor Refract built for an in-app path: a plain left click goes
+       through the router like Stash's own Link; a modified click, a
+       middle click or a new-tab anchor keeps the browser's behaviour. */
+    function refractRouterLinkClick(e, a) {
+        if (!a || e.defaultPrevented) { return false; }
+        if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { return false; }
+        var target = a.getAttribute("target");
+        if (target && target !== "_self") { return false; }
+        var href = a.getAttribute("href") || "";
+        if (href.charAt(0) !== "/" || href.charAt(1) === "/" || href.indexOf("/plugin/") === 0) { return false; }
+        e.preventDefault();
+        var loc = window.location;
+        if (loc.pathname + loc.search + loc.hash !== href) { refractNavigate(href); }
+        return true;
+    }
+
     /* The settings panel component and where it ended up mounted.
        Published at module scope so the Interface-section injector can
        mount it directly if the navbar portal host never arrives. */
@@ -3689,7 +3749,8 @@
                 var next = args.pop();
                 var orig = next.apply(null, args);
                 return R3.createElement(R3.Fragment, null, orig,
-                    R3.createElement(RefractInterfacePortalHost, { key: "refract-settings-host" }));
+                    R3.createElement(RefractInterfacePortalHost, { key: "refract-settings-host" }),
+                    R3.createElement(RefractRouterHistoryGrab, { key: "refract-router-history" }));
             });
         });
     }
@@ -5052,8 +5113,7 @@
         if (action === "new" && value) {
             refractCloseListSheet();
             if (window.location.pathname !== value) {
-                window.history.pushState(null, "", value);
-                window.dispatchEvent(new PopStateEvent("popstate"));
+                refractNavigate(value);
             }
             return;
         }
@@ -6414,13 +6474,12 @@
         btn.setAttribute("title", label);
         btn.innerHTML = PLUS_SVG;
 
-        // SPA-navigate via pushState rather than full reload.
+        // Navigate through the app's router (refractNavigate), not a full reload.
         btn.addEventListener("click", function (e) {
             e.preventDefault();
             var target = btn.getAttribute("href");
             if (target && window.location.pathname !== target) {
-                window.history.pushState(null, "", target);
-                window.dispatchEvent(new PopStateEvent("popstate"));
+                refractNavigate(target);
             }
         });
 
@@ -6527,8 +6586,8 @@
 
     /* Mobile drawer - body-level overlay built from a hardcoded item
        list. Independent of Stash's navbar DOM (which we hide entirely
-       on mobile). Each tile is an <a> whose click triggers SPA nav via
-       pushState + popstate (Stash's React Router responds to popstate). */
+       on mobile). Each tile is an <a> whose click navigates through the
+       app's router (refractNavigate), so a leave prompt can hold it. */
     /* Home is first and `always: true`. Stash's navbar carries no Home
        LINK - only the brand, which the phone layout hides with the rest
        of the navbar - so before this tile there was no way to reach the
@@ -6789,8 +6848,7 @@
             refractCloseBurger();
             var href = tile.getAttribute("data-href");
             if (href && window.location.pathname !== href) {
-                window.history.pushState(null, "", href);
-                window.dispatchEvent(new PopStateEvent("popstate"));
+                refractNavigate(href);
             }
         });
 
@@ -8065,8 +8123,9 @@
                 e.preventDefault();
                 refractCloseBurger();
                 if (window.location.pathname !== "/settings" || window.location.search.indexOf("tab=interface") === -1) {
-                    window.history.pushState(null, "", "/settings?tab=interface");
-                    window.dispatchEvent(new PopStateEvent("popstate"));
+                    /* A leave prompt answered Cancel keeps this page: no
+                       settings section will appear, so do not wait for one. */
+                    if (!refractNavigate("/settings?tab=interface")) { return; }
                 }
                 var tries = 0;
                 (function seek() {
@@ -8114,10 +8173,10 @@
             /* target="_blank" tiles (plugin launcher buttons like binge/
                desire/forage/Stash TV, which open a standalone app in a new
                tab rather than an in-app route) get the native anchor click
-               behaviour - no preventDefault, no fake SPA nav. Faking a
-               pushState+popstate to a static plugin-asset path that no
-               React Router route matches would just rewrite the URL bar
-               and do nothing, silently breaking the tile. */
+               behaviour - no preventDefault, no router navigation. Pushing
+               a static plugin-asset path that no React Router route
+               matches would just rewrite the URL bar and do nothing,
+               silently breaking the tile. */
             if (tile.getAttribute("target") === "_blank") {
                 refractCloseBurger();
                 return;
@@ -8126,8 +8185,7 @@
             var href = tile.getAttribute("data-href");
             refractCloseBurger();
             if (href && window.location.pathname !== href) {
-                window.history.pushState(null, "", href);
-                window.dispatchEvent(new PopStateEvent("popstate"));
+                refractNavigate(href);
             }
         });
 
@@ -8784,6 +8842,7 @@
         a.innerHTML =
             '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>' +
             '<span>See All</span>';
+        a.addEventListener("click", function (e) { refractRouterLinkClick(e, a); });
         panel.appendChild(a);
         return true;
     }
@@ -9076,6 +9135,7 @@
             cells[j].querySelector(".refract-eh-kin-name").textContent = shown[j].name || "Untitled";
             cells[j].querySelector(".refract-eh-kin-count").textContent =
                 refractEpNum(shown[j].scene_count || 0);
+            cells[j].addEventListener("click", function (e) { refractRouterLinkClick(e, e.currentTarget); });
         }
         var more = wrap.querySelector(".refract-eh-kin-more");
         if (counts.list.length <= REFRACT_EP_KIN_CAP) {
@@ -10755,8 +10815,8 @@
         return s.length <= 12 ? s : "";
     }
 
-    /* Media-strip click -> open the scene/image. SPA-navigate via pushState +
-       popstate (Stash's React Router responds to popstate), but leave
+    /* Media-strip click -> open the scene/image through the app's router
+       (refractNavigate), but leave
        ctrl/cmd/middle-click to the native href so new-tab still works. */
     function refractMediaNavClick(e) {
         var a = (e.target && e.target.closest) ? e.target.closest(".refract-cb-media-item") : null;
@@ -10767,8 +10827,7 @@
         e.preventDefault();
         e.stopPropagation();
         if (window.location.pathname + window.location.search !== href) {
-            window.history.pushState(null, "", href);
-            window.dispatchEvent(new PopStateEvent("popstate"));
+            refractNavigate(href);
         }
     }
 
@@ -11257,7 +11316,7 @@
                     state.parent = { name: tag.sort_name || tag.name, id: tag.id, _children: kids };
                     renderGrid(kids, true);
                 } else {
-                    window.location.assign("/tags/" + encodeURIComponent(tag.id));
+                    refractNavigate("/tags/" + encodeURIComponent(tag.id));
                 }
             });
         });
@@ -13413,7 +13472,16 @@
         return m ? parseInt(m[1], 10) : null;
     }
 
-    function stopProp(e) { e.stopPropagation(); }
+    /* The chips and pills Refract adds to cards sit inside Stash's card
+       link, so they stop the click there; a plain click then goes through
+       the router (refractRouterLinkClick) instead of the full page load an
+       unhandled anchor makes, which would drop an edit form's unsaved
+       changes without the leave prompt. */
+    function stopProp(e) {
+        e.stopPropagation();
+        var a = e.currentTarget;
+        if (a && a.tagName === "A") { refractRouterLinkClick(e, a); }
+    }
 
     function injectPerformerCircles(card, performers, tagCount, sceneId, oCount, tagInfo) {
         if (card.querySelector(".stash-performer-circles")) { return; }
@@ -16981,6 +17049,11 @@
             }
         });
         refractTagPopupEl.addEventListener("mouseleave", refractHideTagPopupSoon);
+        /* The cloned chips are plain anchors: route them like the card's. */
+        refractTagPopupEl.addEventListener("click", function (e) {
+            var chip = e.target && e.target.closest ? e.target.closest("a.stash-tag-popup-chip") : null;
+            if (chip) { refractRouterLinkClick(e, chip); }
+        });
         return refractTagPopupEl;
     }
 
