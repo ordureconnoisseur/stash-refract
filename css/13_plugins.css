@@ -534,10 +534,11 @@ body.stash-liquid-glass .refract-mvwall-row.is-resolving .refract-mvwall-rtitle 
 /* Remove: a quiet round glyph, the row's only control. Unavailable (no
    multiView door for it) is aria-disabled rather than disabled, so its
    reason still shows on hover and a tap still says why in the status
-   line. The glyph is the family's x at 16px (it was a 10px glyph in
-   --text-muted, which read as decoration, not a control); its ink is
+   line. The glyph is the family's x at 18px (it was a 10px glyph in
+   --text-muted, which read as decoration, not a control), in an ink
    between the muted and the full text so it reads as a control without
-   outranking the titles. */
+   outranking the titles. Measured from pixels in its live state; the
+   unavailable state is aria-disabled at 0.45 and exempt from 3.9. */
 body.stash-liquid-glass .refract-mvwall-x {
     position: relative;
     flex: 0 0 28px;
@@ -554,9 +555,10 @@ body.stash-liquid-glass .refract-mvwall-x {
     cursor: pointer;
     transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
 }
+/* 18px: a 1.5px line, the More rows' chevron weight. */
 body.stash-liquid-glass .refract-mvwall-x svg {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     display: block;
 }
 body.stash-liquid-glass .refract-mvwall-x:hover {
