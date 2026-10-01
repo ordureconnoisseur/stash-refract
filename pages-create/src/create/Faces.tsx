@@ -11,9 +11,14 @@ import { PlusGlyph } from "./parts";
    Here the choice is made before anything is saved, and the image sent
    with performerCreate is the ringed one.
 
-   The strip is one row as wide as the stage (the Mint's 58px frames), so a
-   record with fifteen images shows all fifteen at once on a desktop; it
-   wraps only where the stage is narrower. "No picture" is a worded choice
+   The strip is one row at every width (the Mint's 58px frames, "one row"):
+   as wide as the stage, centred while the frames fit, and scrolling
+   sideways when they do not, with the edge that hides more frames faded so
+   the overflow reads as "more this way" rather than a cut. Popular
+   performers carry 17, 31 and more pictures; a wrapped strip left one frame
+   and the "+" orphaned on a second row (review-create F3). The "+" sits
+   outside the scroller, so adding a picture never needs a scroll to the
+   end of 31 frames. "No picture" is a worded choice
    in the caption rather than a frame with a cross on it, and "+" opens a
    small panel ABOVE the strip, so adding a link or a file never happens
    below the fold.
@@ -47,15 +52,40 @@ export const Faces: React.FC<{
     const wrap = useRef<HTMLDivElement>(null);
     const plus = useRef<HTMLButtonElement>(null);
     const row = useRef<HTMLDivElement>(null);
+    const [edges, setEdges] = useState({ start: false, end: false });
 
-    /* Where the strip scrolls sideways (a phone), keep the chosen frame in
-       view. Only the row's own scrollLeft moves; the page does not. */
+    /* Which edges hide frames: each one fades. Read on scroll and on any
+       change of the row's size (a resize, a frame added). */
+    useEffect(() => {
+        const r = row.current;
+        if (!r) return undefined;
+        const read = () => {
+            const max = r.scrollWidth - r.clientWidth;
+            const start = max > 1 && r.scrollLeft > 1;
+            const end = max > 1 && r.scrollLeft < max - 1;
+            setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
+        };
+        read();
+        r.addEventListener("scroll", read, { passive: true });
+        const RO = (window as unknown as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
+        const ro = RO ? new RO(read) : null;
+        if (ro) ro.observe(r);
+        window.addEventListener("resize", read);
+        return () => {
+            r.removeEventListener("scroll", read);
+            if (ro) ro.disconnect();
+            window.removeEventListener("resize", read);
+        };
+    }, [frames.length]);
+
+    /* Where the strip scrolls sideways, keep the chosen frame in view. Only
+       the row's own scrollLeft moves; the page does not. */
     useEffect(() => {
         const r = row.current;
         if (!r || r.scrollWidth <= r.clientWidth) return;
         const el = r.querySelector(".roc-face.is-chosen") as HTMLElement | null;
         if (!el) return;
-        const left = el.offsetLeft - r.offsetLeft;
+        const left = el.getBoundingClientRect().left - r.getBoundingClientRect().left + r.scrollLeft;
         if (left < r.scrollLeft || left + el.offsetWidth > r.scrollLeft + r.clientWidth) {
             r.scrollLeft = Math.max(0, left - (r.clientWidth - el.offsetWidth) / 2);
         }
@@ -182,24 +212,31 @@ export const Faces: React.FC<{
                 </div>
             ) : null}
 
-            <div className="roc-faces-row" ref={row} role="group" aria-label="Choose the picture to store">
-                {frames.map((f, i) => (
-                    <button
-                        key={i + f.src.slice(0, 80)}
-                        type="button"
-                        className={"roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : "")}
-                        aria-pressed={i === chosen}
-                        aria-label={
-                            (f.origin === "record" ? "Picture " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") +
-                            (broken[f.src] ? ", did not load" : "")
-                        }
-                        style={{ width: size.w, height: size.h }}
-                        onClick={() => choose(i)}
-                    >
-                        <img src={f.src} alt="" loading="lazy" onError={() => markBroken(f.src)} />
-                        {broken[f.src] ? <span className="roc-face-broken">Did not load</span> : null}
-                    </button>
-                ))}
+            <div className="roc-faces-strip">
+                <div
+                    className={"roc-faces-row" + (edges.start ? " fade-start" : "") + (edges.end ? " fade-end" : "")}
+                    ref={row}
+                    role="group"
+                    aria-label="Choose the picture to store"
+                >
+                    {frames.map((f, i) => (
+                        <button
+                            key={i + f.src.slice(0, 80)}
+                            type="button"
+                            className={"roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : "")}
+                            aria-pressed={i === chosen}
+                            aria-label={
+                                (f.origin === "record" ? "Picture " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") +
+                                (broken[f.src] ? ", did not load" : "")
+                            }
+                            style={{ width: size.w, height: size.h }}
+                            onClick={() => choose(i)}
+                        >
+                            <img src={f.src} alt="" loading="lazy" onError={() => markBroken(f.src)} />
+                            {broken[f.src] ? <span className="roc-face-broken">Did not load</span> : null}
+                        </button>
+                    ))}
+                </div>
                 <button
                     ref={plus}
                     type="button"

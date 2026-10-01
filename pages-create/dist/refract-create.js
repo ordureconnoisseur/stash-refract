@@ -933,12 +933,34 @@ var RefractCreate = function(exports) {
     const wrap = useRef(null);
     const plus = useRef(null);
     const row = useRef(null);
+    const [edges, setEdges] = useState({ start: false, end: false });
+    useEffect(() => {
+      const r = row.current;
+      if (!r) return void 0;
+      const read = () => {
+        const max = r.scrollWidth - r.clientWidth;
+        const start2 = max > 1 && r.scrollLeft > 1;
+        const end = max > 1 && r.scrollLeft < max - 1;
+        setEdges((e) => e.start === start2 && e.end === end ? e : { start: start2, end });
+      };
+      read();
+      r.addEventListener("scroll", read, { passive: true });
+      const RO = window.ResizeObserver;
+      const ro = RO ? new RO(read) : null;
+      if (ro) ro.observe(r);
+      window.addEventListener("resize", read);
+      return () => {
+        r.removeEventListener("scroll", read);
+        if (ro) ro.disconnect();
+        window.removeEventListener("resize", read);
+      };
+    }, [frames.length]);
     useEffect(() => {
       const r = row.current;
       if (!r || r.scrollWidth <= r.clientWidth) return;
       const el = r.querySelector(".roc-face.is-chosen");
       if (!el) return;
-      const left = el.offsetLeft - r.offsetLeft;
+      const left = el.getBoundingClientRect().left - r.getBoundingClientRect().left + r.scrollLeft;
       if (left < r.scrollLeft || left + el.offsetWidth > r.scrollLeft + r.clientWidth) {
         r.scrollLeft = Math.max(0, left - (r.clientWidth - el.offsetWidth) / 2);
       }
@@ -1029,20 +1051,29 @@ var RefractCreate = function(exports) {
         "aria-hidden": "true",
         onChange: onFile
       }
-    )), err ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", role: "alert" }, err) : null) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-faces-row", ref: row, role: "group", "aria-label": "Choose the picture to store" }, frames.map((f, i) => /* @__PURE__ */ R.createElement(
-      "button",
+    )), err ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", role: "alert" }, err) : null) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-faces-strip" }, /* @__PURE__ */ R.createElement(
+      "div",
       {
-        key: i + f.src.slice(0, 80),
-        type: "button",
-        className: "roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : ""),
-        "aria-pressed": i === chosen,
-        "aria-label": (f.origin === "record" ? "Picture " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") + (broken[f.src] ? ", did not load" : ""),
-        style: { width: size.w, height: size.h },
-        onClick: () => choose(i)
+        className: "roc-faces-row" + (edges.start ? " fade-start" : "") + (edges.end ? " fade-end" : ""),
+        ref: row,
+        role: "group",
+        "aria-label": "Choose the picture to store"
       },
-      /* @__PURE__ */ R.createElement("img", { src: f.src, alt: "", loading: "lazy", onError: () => markBroken(f.src) }),
-      broken[f.src] ? /* @__PURE__ */ R.createElement("span", { className: "roc-face-broken" }, "Did not load") : null
-    )), /* @__PURE__ */ R.createElement(
+      frames.map((f, i) => /* @__PURE__ */ R.createElement(
+        "button",
+        {
+          key: i + f.src.slice(0, 80),
+          type: "button",
+          className: "roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : ""),
+          "aria-pressed": i === chosen,
+          "aria-label": (f.origin === "record" ? "Picture " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") + (broken[f.src] ? ", did not load" : ""),
+          style: { width: size.w, height: size.h },
+          onClick: () => choose(i)
+        },
+        /* @__PURE__ */ R.createElement("img", { src: f.src, alt: "", loading: "lazy", onError: () => markBroken(f.src) }),
+        broken[f.src] ? /* @__PURE__ */ R.createElement("span", { className: "roc-face-broken" }, "Did not load") : null
+      ))
+    ), /* @__PURE__ */ R.createElement(
       "button",
       {
         ref: plus,
