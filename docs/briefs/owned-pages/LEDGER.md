@@ -2016,6 +2016,6 @@ Built against `review-review2-filters` (6573007) and the overseer's rulings;
   toolbar's search field** while the sheet slides over the same field (the
   sheet-float coverage ruling). Nothing is under the tab at rest. Recorded,
   not a defect.
-- Still open from earlier rows: F5 (phone sheet filter row, waiting on the
-  author), the 44px hit area at 390, the toolbar's first click only
+- Still open from earlier rows (F5 is closed by ruling, see above):
+  the 44px hit area at 390, the toolbar's first click only
   dismissing (sheet-float), and the 0.8px headroom pin at 1440 (tab-travel).
