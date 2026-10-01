@@ -181,8 +181,18 @@ interface Baseline {
 function dropMessage(kept: Kept): string {
     const who = kept.draft.name.trim() || "this performer";
     return kept.picked
-        ? "Drop your changes to " + who + "? They are not saved anywhere. Cancel keeps them; pick " + who + "'s card again to go back to them."
-        : "Drop what you filled in for " + who + "? It is not saved anywhere. Cancel keeps it.";
+        ? "Drop your changes to " + who + "? They are not saved anywhere. Cancel keeps them, and \"Go back to them\" under the search field returns to them."
+        : "Drop what you filled in for " + who + "? It is not saved anywhere. Cancel keeps it, and \"Go back to it\" under the search field returns to it.";
+}
+
+/* Asked before the hand-back to Stash's form drops a kept, changed draft
+   (review2-create N3): the stage has just said the draft is kept, and
+   Stash's form takes only the name. */
+function handBackMessage(kept: Kept): string {
+    const who = kept.draft.name.trim() || "this performer";
+    return kept.picked
+        ? "Drop your changes to " + who + " and open Stash's form? They are not saved anywhere and do not go across. Cancel keeps them."
+        : "Drop what you filled in for " + who + " and open Stash's form? It is not saved anywhere and does not go across. Cancel keeps it.";
 }
 
 function leaveMessage(name: string, byHand: boolean): string {
@@ -667,14 +677,17 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
 
     /* "Use Stash's form": Stash's PerformerCreate reads a name from ?q=
        (its own supported way in), and nothing else can be carried without
-       writing into its form from outside React. The link's own words say
-       so, which is why choosing it asks nothing more. */
+       writing into its form from outside React. On the composed stage the
+       link's own words say so, which is why choosing it there asks nothing
+       more. From the search stage a kept, changed draft is out of sight, so
+       it asks first, like every other way that would drop it. */
     const useStashForm = useCallback(() => {
+        if (phase === "stage" && kept && keptDirty && !window.confirm(handBackMessage(kept))) return;
         const typed = query.trim();
         const name = phase === "composed" ? draft.name.trim() : looksLikeLink(typed) ? "" : typed;
         leaving.current = true;
         onUseStashForm(name);
-    }, [phase, draft.name, query, onUseStashForm]);
+    }, [phase, draft.name, query, onUseStashForm, kept, keptDirty]);
 
     const add = useCallback(
         async (andNew: boolean) => {
@@ -837,7 +850,12 @@ const Composed: React.FC<{
     topRef: React.RefObject<HTMLDivElement>;
 }> = (p) => {
     const settledDraft = useSettled(p.draft, 250);
-    const perf = cardPerformer(settledDraft, p.imageSrc, "new");
+    /* The card gets the chosen picture only while it has not failed: a
+       failed one would print the browser's broken-image text over the
+       card's name (review2-create N4). The frame and the caption say it did
+       not load; the card shows what Stash would draw with no picture. */
+    const cardImage = p.imageSrc && !p.broken[p.imageSrc] ? p.imageSrc : null;
+    const perf = cardPerformer(settledDraft, cardImage, "new");
     /* Everything the theme reads off the card when it decorates it, the
        tag count included: the theme builds the stat strip once per card, so
        a Tags pill (when the author's pill slots carry one) would otherwise
@@ -850,7 +868,7 @@ const Composed: React.FC<{
         perf.birthdate,
         perf.death_date,
         (perf.tags as unknown[]).length,
-        p.imageSrc ? p.imageSrc.slice(0, 120) + p.imageSrc.length : "",
+        cardImage ? cardImage.slice(0, 120) + cardImage.length : "",
     ].join("|");
     const sourceName = p.picked && p.picked.source ? p.picked.source.name : "";
     const savingNow = p.saving.status === "saving";
@@ -900,7 +918,7 @@ const Composed: React.FC<{
 
     return (
         <div className={"roc-page roc-composed" + (savingNow ? " is-saving" : "") + (p.drawer ? " has-drawer" : "")}>
-            <Ambient src={p.imageSrc} />
+            <Ambient src={cardImage} />
             <div className="roc-mint" ref={stageRef} tabIndex={-1} aria-label={"New performer: " + name}>
                 <p className="roc-mint-top">
                     <button type="button" className="roc-link is-quiet roc-back-to" onClick={p.backToSearch} disabled={savingNow}>

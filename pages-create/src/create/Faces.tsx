@@ -59,11 +59,51 @@ export const Faces: React.FC<{
        can take several seconds each on a cold cache. */
     const [loaded, setLoaded] = useState<Record<string, boolean>>({});
 
+    /* Which frames are in the row's view (or within a frame of it). A
+       frame past the visible edge is `loading="lazy"` and does not start
+       until it is scrolled near, so it is not "on its way" yet: it gets no
+       sweep, and the re-read below does not wait for it (review2-create N7
+       measured 15 off-screen sweeps and the 700ms re-read running for as
+       long as the page was composed). Without IntersectionObserver every
+       frame counts as in view. */
+    const [inView, setInView] = useState<Record<string, boolean> | null>(null);
+    useEffect(() => {
+        const r = row.current;
+        const IO = (window as unknown as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+        if (!r || !IO) {
+            setInView(null);
+            return undefined;
+        }
+        const io = new IO(
+            (entries) => {
+                setInView((cur) => {
+                    let n = cur;
+                    entries.forEach((e) => {
+                        const f = frames[Number((e.target as HTMLElement).getAttribute("data-face"))];
+                        if (!f) return;
+                        const src = f.src;
+                        const v = e.isIntersecting;
+                        if (!!(n && n[src]) === v) return;
+                        if (n === cur) n = { ...(cur || {}) };
+                        (n as Record<string, boolean>)[src] = v;
+                    });
+                    return n || {};
+                });
+            },
+            { root: r, rootMargin: "0px 80px" }
+        );
+        r.querySelectorAll(".roc-face[data-face]").forEach((el) => io.observe(el));
+        return () => io.disconnect();
+    }, [frames]);
+    const visible = (src: string) => inView === null || !!inView[src];
+
     /* A load event is not always seen (a picture already in the memory
-       cache can finish before the frame listens), so the frames are also
-       read directly: complete with pixels is loaded. Re-read while any
-       frame is still waiting, then stop. */
-    const waiting = frames.some((f) => !loaded[f.src] && !broken[f.src]);
+       cache can finish before the frame listens), so the frames in view are
+       also read directly: complete with pixels is loaded. Re-read while a
+       frame in view is still waiting, for at most 20 seconds (a picture
+       that arrives later still says so through its load event); scrolling
+       more frames into view starts it again. */
+    const waiting = frames.some((f) => visible(f.src) && !loaded[f.src] && !broken[f.src]);
     useEffect(() => {
         if (!waiting) return undefined;
         const read = () => {
@@ -83,9 +123,38 @@ export const Faces: React.FC<{
             });
         };
         read();
-        const t = window.setInterval(read, 700);
+        let ticks = 0;
+        const t = window.setInterval(() => {
+            ticks += 1;
+            read();
+            if (ticks >= 28) window.clearInterval(t);
+        }, 700);
         return () => window.clearInterval(t);
-    }, [waiting, frames, broken]);
+    }, [waiting, frames, broken, inView]);
+
+    /* A plain mouse wheel over the row moves it sideways (review2-create
+       N1: the commonest desktop gesture did nothing, so frames past 16 were
+       out of reach without Shift). Only a vertical wheel, only while the
+       row can still move that way: at either end the wheel goes on to the
+       page as usual. A sideways wheel or trackpad swipe, Shift and Ctrl
+       (zoom) are the browser's own and left alone. */
+    useEffect(() => {
+        const r = row.current;
+        if (!r) return undefined;
+        const onWheel = (e: WheelEvent) => {
+            if (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+            if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+            const max = r.scrollWidth - r.clientWidth;
+            if (max <= 1) return;
+            const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * r.clientWidth : e.deltaY;
+            if (step > 0 && r.scrollLeft >= max - 1) return;
+            if (step < 0 && r.scrollLeft <= 1) return;
+            e.preventDefault();
+            r.scrollLeft = Math.max(0, Math.min(max, r.scrollLeft + step));
+        };
+        r.addEventListener("wheel", onWheel, { passive: false });
+        return () => r.removeEventListener("wheel", onWheel);
+    }, []);
 
     /* Which edges hide frames: each one fades. Read on scroll and on any
        change of the row's size (a resize, a frame added). */
@@ -245,7 +314,7 @@ export const Faces: React.FC<{
                 </div>
             ) : null}
 
-            <div className="roc-faces-strip">
+            <div className={"roc-faces-strip" + (frames.length ? "" : " is-empty")}>
                 <div
                     className={"roc-faces-row" + (edges.start ? " fade-start" : "") + (edges.end ? " fade-end" : "")}
                     ref={row}
@@ -259,8 +328,9 @@ export const Faces: React.FC<{
                             className={
                                 "roc-face" +
                                 (i === chosen ? " is-chosen" : "") +
-                                (broken[f.src] ? " is-broken" : loaded[f.src] ? "" : " is-loading")
+                                (broken[f.src] ? " is-broken" : loaded[f.src] ? "" : visible(f.src) ? " is-loading" : " is-pending")
                             }
+                            data-face={i}
                             aria-busy={!broken[f.src] && !loaded[f.src]}
                             aria-pressed={i === chosen}
                             aria-label={

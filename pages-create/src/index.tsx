@@ -232,6 +232,41 @@ function pageRoot(): HTMLElement | null {
     }
 }
 
+/* After the hand-back the author is in Stash's form, so focus goes to its
+   Name field (or its first field), not to <body> (review2-create N10).
+   Stash's form shows once the body class is gone, a render or two later,
+   so this looks for a visible field for at most a second. Focus only: the
+   field is Stash's, and nothing in it is read or written. */
+function focusStashForm(): void {
+    let tries = 0;
+    const look = () => {
+        tries += 1;
+        const root = pageRoot();
+        const pick = (sel: string): HTMLElement | null => {
+            if (!root) return null;
+            const all = root.querySelectorAll(sel);
+            for (let i = 0; i < all.length; i++) {
+                const el = all[i] as HTMLElement;
+                if (el.closest("." + HOST_CLASS)) continue;
+                const r = el.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0) return el;
+            }
+            return null;
+        };
+        const el = pick('input[name="name"]') || pick("form input:not([type=hidden]), form select, form textarea");
+        if (el) {
+            try {
+                el.focus({ preventScroll: true });
+            } catch {
+                /* ignore */
+            }
+            return;
+        }
+        if (tries < 20) window.setTimeout(look, 50);
+    };
+    window.setTimeout(look, 0);
+}
+
 function usePortalContainer(active: boolean): HTMLElement | null {
     const [node, setNode] = useState<HTMLElement | null>(null);
     useEffect(() => {
@@ -334,6 +369,7 @@ const CreateHost: React.FC = () => {
                     } catch {
                         /* ignore */
                     }
+                    focusStashForm();
                 }}
             />
         </RefractErrorBoundary>,

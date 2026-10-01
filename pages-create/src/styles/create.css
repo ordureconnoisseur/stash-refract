@@ -242,7 +242,7 @@ body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .refract-oc-host .
     height: 56px;
 }
 .refract-oc-host .roc-stage.has-answer .roc-field-input {
-    font-size: 1.4286rem;
+    font-size: var(--fs-xl);
 }
 
 .refract-oc-host .roc-field-wrap {
@@ -276,12 +276,15 @@ body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .refract-oc-host .
     background: transparent;
     color: var(--roc-ink);
     font: inherit;
-    /* The Mint: 24px/500 in a 64px field on arrival, 20px in the 56px
-       field once there is an answer. Neither size is a rung of the ladder
-       (21 and 28 are); the field is the page's one object and the Mint
-       sized it to be read across a room, so the two literals are kept, in
-       rem so they scale with the ladder. */
-    font-size: 1.7143rem;
+    /* The Mint drew 24px in the 64px field on arrival and 20px in the 56px
+       field once there is an answer. Neither is a rung (DESIGN_SYSTEM 3.5
+       rule 1: reach for a step), so each takes the nearest one that keeps
+       the Mint's step down: 20 goes to --fs-xl (21, one pixel off), and 24,
+       which sits between 21 and 28, goes UP to --fs-2xl (28) on arrival,
+       because 21 would make both states one size and lose the step the
+       Mint draws, and the arrival field is the page's one object, sized to
+       be read across a room (review2-create N8). */
+    font-size: var(--fs-2xl);
     font-weight: 500;
     letter-spacing: -0.01em;
     outline: none;
@@ -637,9 +640,32 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     border-color: transparent;
     box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.55);
 }
+/* Reading: the chip keeps its size and says so over itself, at full
+   strength (review2-create N9: the old 0.8 opacity took the muted words
+   to 4.14:1, and swapping the facts for "Reading <source>" widened the
+   chip from 118 to 233px, so the centred row moved under the pointer).
+   The name and facts stay in the flow, hidden, to hold the width. */
 .refract-oc-host .roc-namechip.is-reading {
+    position: relative;
     cursor: default;
-    opacity: 0.8;
+}
+.refract-oc-host .roc-namechip.is-reading > .roc-namechip-name,
+.refract-oc-host .roc-namechip.is-reading > .roc-namechip-facts {
+    visibility: hidden;
+}
+.refract-oc-host .roc-namechip-reading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 14px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--roc-ink);
+    font-size: var(--fs-md);
+    font-weight: 600;
 }
 .refract-oc-host .roc-namechip-name {
     font-size: var(--fs-body);
@@ -1043,6 +1069,15 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
 }
 .refract-oc-host .roc-faces-strip > .roc-face.is-add {
     margin-top: 4px;
+}
+/* No pictures: no row, so the "+" alone sits centred under the card at
+   every width (review2-create N11: on a phone the empty row took the width
+   and pushed it to the right end). */
+.refract-oc-host .roc-faces-strip.is-empty {
+    justify-content: center;
+}
+.refract-oc-host .roc-faces-strip.is-empty > .roc-faces-row {
+    display: none;
 }
 .refract-oc-host .roc-face {
     position: relative;
@@ -1737,12 +1772,35 @@ body.refract-light .refract-oc-host select.roc-select {
 @media (max-width: 768px), (pointer: coarse) {
     .refract-oc-host .roc-back-to,
     .refract-oc-host .roc-faces-cap .roc-link,
-    .refract-oc-host .roc-handback .roc-link,
     .refract-oc-host .roc-plate.is-library .roc-plate-actions .roc-link,
     .refract-oc-host .roc-correct .roc-link,
     .refract-oc-host .roc-kept .roc-link,
     .refract-oc-host .roc-return .roc-link {
         min-height: 44px;
+    }
+    /* The source menu's items (review2-create N5 measured 40). */
+    .refract-oc-host .roc-menu-item {
+        min-height: 44px;
+    }
+    /* The hand-back line reads as one sentence when it wraps on a phone
+       (review2-create N11): the link flows inline with its note, and the
+       44px target is the whole line, through a cover on the link. */
+    .refract-oc-host .roc-handback {
+        position: relative;
+        min-height: 44px;
+        padding: 11px 0;
+        line-height: 1.5;
+    }
+    .refract-oc-host .roc-handback .roc-link {
+        display: inline;
+        min-height: 0;
+        line-height: inherit;
+        vertical-align: baseline;
+    }
+    .refract-oc-host .roc-handback .roc-link::after {
+        content: "";
+        position: absolute;
+        inset: 0;
     }
     /* The drawer's form too: fields, Stash's pickers and date button, the
        small add buttons, the remove crosses and the tag chips. */

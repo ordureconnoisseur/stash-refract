@@ -288,7 +288,31 @@ var RefractCreate = function(exports) {
     });
     const list = d.scrapeSinglePerformer || [];
     if (!list.length) throw new ReadError(source.name + " returned nothing for this result.");
-    return list[0];
+    return mergeRead(source, picked, list[0]);
+  }
+  function empty(v) {
+    return v === null || v === void 0 || typeof v === "string" && !v.trim() || Array.isArray(v) && !v.length;
+  }
+  function frontPage(u) {
+    try {
+      const x = new URL(u);
+      return (x.pathname === "" || x.pathname === "/") && !x.search && !x.hash;
+    } catch {
+      return false;
+    }
+  }
+  function mergeRead(source, picked, read) {
+    const out = { ...read };
+    const from = picked;
+    for (const [k, v] of Object.entries(from)) {
+      if (k === "__typename" || k === "urls") continue;
+      if (empty(out[k]) && !empty(v)) out[k] = v;
+    }
+    const keep = (l) => Array.isArray(l) ? l.filter((u) => typeof u === "string" && u.trim() && !frontPage(u)) : [];
+    const urls = keep(read.urls);
+    out.urls = urls.length ? urls : keep(picked.urls);
+    if (empty(out.name)) throw new ReadError(source.name + " could not read this record.");
+    return out;
   }
   const DUPES_Q = 'query RefractCreateDupes($f: PerformerFilterType) { findPerformers(performer_filter: $f, filter: { per_page: 6, sort: "scenes_count", direction: DESC }) { count performers { id name disambiguation gender scene_count alias_list image_path } } }';
   async function findDupes(name) {
@@ -851,7 +875,8 @@ var RefractCreate = function(exports) {
         onKeyDown: (e) => onKey(e, index)
       },
       /* @__PURE__ */ R.createElement("span", { className: "roc-namechip-name" }, rec.name || "Unnamed"),
-      reading ? /* @__PURE__ */ R.createElement("span", { className: "roc-namechip-facts" }, "Reading ", source ? source.name : "") : facts ? /* @__PURE__ */ R.createElement("span", { className: "roc-namechip-facts" }, facts) : null
+      facts ? /* @__PURE__ */ R.createElement("span", { className: "roc-namechip-facts" }, facts) : null,
+      reading ? /* @__PURE__ */ R.createElement("span", { className: "roc-namechip-reading" }, "Reading ", source ? source.name : "") : null
     ));
   };
   const Stage = (p) => {
@@ -1025,7 +1050,37 @@ var RefractCreate = function(exports) {
     const row = useRef(null);
     const [edges, setEdges] = useState({ start: false, end: false });
     const [loaded, setLoaded] = useState({});
-    const waiting = frames.some((f) => !loaded[f.src] && !broken[f.src]);
+    const [inView, setInView] = useState(null);
+    useEffect(() => {
+      const r = row.current;
+      const IO = window.IntersectionObserver;
+      if (!r || !IO) {
+        setInView(null);
+        return void 0;
+      }
+      const io = new IO(
+        (entries) => {
+          setInView((cur) => {
+            let n = cur;
+            entries.forEach((e) => {
+              const f = frames[Number(e.target.getAttribute("data-face"))];
+              if (!f) return;
+              const src = f.src;
+              const v = e.isIntersecting;
+              if (!!(n && n[src]) === v) return;
+              if (n === cur) n = { ...cur || {} };
+              n[src] = v;
+            });
+            return n || {};
+          });
+        },
+        { root: r, rootMargin: "0px 80px" }
+      );
+      r.querySelectorAll(".roc-face[data-face]").forEach((el) => io.observe(el));
+      return () => io.disconnect();
+    }, [frames]);
+    const visible = (src) => inView === null || !!inView[src];
+    const waiting = frames.some((f) => visible(f.src) && !loaded[f.src] && !broken[f.src]);
     useEffect(() => {
       if (!waiting) return void 0;
       const read = () => {
@@ -1045,9 +1100,31 @@ var RefractCreate = function(exports) {
         });
       };
       read();
-      const t = window.setInterval(read, 700);
+      let ticks = 0;
+      const t = window.setInterval(() => {
+        ticks += 1;
+        read();
+        if (ticks >= 28) window.clearInterval(t);
+      }, 700);
       return () => window.clearInterval(t);
-    }, [waiting, frames, broken]);
+    }, [waiting, frames, broken, inView]);
+    useEffect(() => {
+      const r = row.current;
+      if (!r) return void 0;
+      const onWheel = (e) => {
+        if (e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        const max = r.scrollWidth - r.clientWidth;
+        if (max <= 1) return;
+        const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * r.clientWidth : e.deltaY;
+        if (step > 0 && r.scrollLeft >= max - 1) return;
+        if (step < 0 && r.scrollLeft <= 1) return;
+        e.preventDefault();
+        r.scrollLeft = Math.max(0, Math.min(max, r.scrollLeft + step));
+      };
+      r.addEventListener("wheel", onWheel, { passive: false });
+      return () => r.removeEventListener("wheel", onWheel);
+    }, []);
     useEffect(() => {
       const r = row.current;
       if (!r) return void 0;
@@ -1165,7 +1242,7 @@ var RefractCreate = function(exports) {
         "aria-hidden": "true",
         onChange: onFile
       }
-    )), err ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", role: "alert" }, err) : null) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-faces-strip" }, /* @__PURE__ */ R.createElement(
+    )), err ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", role: "alert" }, err) : null) : null, /* @__PURE__ */ R.createElement("div", { className: "roc-faces-strip" + (frames.length ? "" : " is-empty") }, /* @__PURE__ */ R.createElement(
       "div",
       {
         className: "roc-faces-row" + (edges.start ? " fade-start" : "") + (edges.end ? " fade-end" : ""),
@@ -1178,7 +1255,8 @@ var RefractCreate = function(exports) {
         {
           key: i + f.src.slice(0, 80),
           type: "button",
-          className: "roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : loaded[f.src] ? "" : " is-loading"),
+          className: "roc-face" + (i === chosen ? " is-chosen" : "") + (broken[f.src] ? " is-broken" : loaded[f.src] ? "" : visible(f.src) ? " is-loading" : " is-pending"),
+          "data-face": i,
           "aria-busy": !broken[f.src] && !loaded[f.src],
           "aria-pressed": i === chosen,
           "aria-label": (f.origin === "record" ? "Picture " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") + (broken[f.src] ? ", did not load" : ""),
@@ -1792,7 +1870,11 @@ var RefractCreate = function(exports) {
   }
   function dropMessage(kept) {
     const who = kept.draft.name.trim() || "this performer";
-    return kept.picked ? "Drop your changes to " + who + "? They are not saved anywhere. Cancel keeps them; pick " + who + "'s card again to go back to them." : "Drop what you filled in for " + who + "? It is not saved anywhere. Cancel keeps it.";
+    return kept.picked ? "Drop your changes to " + who + '? They are not saved anywhere. Cancel keeps them, and "Go back to them" under the search field returns to them.' : "Drop what you filled in for " + who + '? It is not saved anywhere. Cancel keeps it, and "Go back to it" under the search field returns to it.';
+  }
+  function handBackMessage(kept) {
+    const who = kept.draft.name.trim() || "this performer";
+    return kept.picked ? "Drop your changes to " + who + " and open Stash's form? They are not saved anywhere and do not go across. Cancel keeps them." : "Drop what you filled in for " + who + " and open Stash's form? It is not saved anywhere and does not go across. Cancel keeps it.";
   }
   function leaveMessage(name, byHand) {
     const who = name.trim() || "this performer";
@@ -2189,11 +2271,12 @@ var RefractCreate = function(exports) {
     );
     const prompt = PromptC ? /* @__PURE__ */ R.createElement(PromptC, { when: dirty, message: promptMessage }) : null;
     const useStashForm = useCallback(() => {
+      if (phase === "stage" && kept && keptDirty && !window.confirm(handBackMessage(kept))) return;
       const typed = query.trim();
       const name = phase === "composed" ? draft.name.trim() : looksLikeLink(typed) ? "" : typed;
       leaving.current = true;
       onUseStashForm(name);
-    }, [phase, draft.name, query, onUseStashForm]);
+    }, [phase, draft.name, query, onUseStashForm, kept, keptDirty]);
     const add = useCallback(
       async (andNew) => {
         const p = validate(draft);
@@ -2315,7 +2398,8 @@ var RefractCreate = function(exports) {
   };
   const Composed = (p) => {
     const settledDraft = useSettled(p.draft, 250);
-    const perf = cardPerformer(settledDraft, p.imageSrc, "new");
+    const cardImage = p.imageSrc && !p.broken[p.imageSrc] ? p.imageSrc : null;
+    const perf = cardPerformer(settledDraft, cardImage, "new");
     const cardKey = [
       perf.name,
       perf.disambiguation,
@@ -2324,7 +2408,7 @@ var RefractCreate = function(exports) {
       perf.birthdate,
       perf.death_date,
       perf.tags.length,
-      p.imageSrc ? p.imageSrc.slice(0, 120) + p.imageSrc.length : ""
+      cardImage ? cardImage.slice(0, 120) + cardImage.length : ""
     ].join("|");
     const sourceName = p.picked && p.picked.source ? p.picked.source.name : "";
     const savingNow = p.saving.status === "saving";
@@ -2353,7 +2437,7 @@ var RefractCreate = function(exports) {
       "Add and start another"
     )));
     const stageRef = p.topRef;
-    return /* @__PURE__ */ R.createElement("div", { className: "roc-page roc-composed" + (savingNow ? " is-saving" : "") + (p.drawer ? " has-drawer" : "") }, /* @__PURE__ */ R.createElement(Ambient, { src: p.imageSrc }), /* @__PURE__ */ R.createElement("div", { className: "roc-mint", ref: stageRef, tabIndex: -1, "aria-label": "New performer: " + name }, /* @__PURE__ */ R.createElement("p", { className: "roc-mint-top" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet roc-back-to", onClick: p.backToSearch, disabled: savingNow }, /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true", className: "roc-back-glyph" }), "Back to search")), /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-page roc-composed" + (savingNow ? " is-saving" : "") + (p.drawer ? " has-drawer" : "") }, /* @__PURE__ */ R.createElement(Ambient, { src: cardImage }), /* @__PURE__ */ R.createElement("div", { className: "roc-mint", ref: stageRef, tabIndex: -1, "aria-label": "New performer: " + name }, /* @__PURE__ */ R.createElement("p", { className: "roc-mint-top" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet roc-back-to", onClick: p.backToSearch, disabled: savingNow }, /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true", className: "roc-back-glyph" }), "Back to search")), /* @__PURE__ */ R.createElement(
       LibraryPlate,
       {
         name: p.draft.name,
@@ -2531,6 +2615,34 @@ var RefractCreate = function(exports) {
       return null;
     }
   }
+  function focusStashForm() {
+    let tries = 0;
+    const look = () => {
+      tries += 1;
+      const root = pageRoot();
+      const pick = (sel) => {
+        if (!root) return null;
+        const all = root.querySelectorAll(sel);
+        for (let i = 0; i < all.length; i++) {
+          const el2 = all[i];
+          if (el2.closest("." + HOST_CLASS)) continue;
+          const r = el2.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) return el2;
+        }
+        return null;
+      };
+      const el = pick('input[name="name"]') || pick("form input:not([type=hidden]), form select, form textarea");
+      if (el) {
+        try {
+          el.focus({ preventScroll: true });
+        } catch {
+        }
+        return;
+      }
+      if (tries < 20) window.setTimeout(look, 50);
+    };
+    window.setTimeout(look, 0);
+  }
   function usePortalContainer(active) {
     const [node, setNode] = useState(null);
     useEffect(() => {
@@ -2616,6 +2728,7 @@ var RefractCreate = function(exports) {
               window.scrollTo(0, 0);
             } catch {
             }
+            focusStashForm();
           }
         }
       )),

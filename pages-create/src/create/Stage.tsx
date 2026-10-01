@@ -277,11 +277,8 @@ const NameChip: React.FC<{
                 onKeyDown={(e) => onKey(e, index)}
             >
                 <span className="roc-namechip-name">{rec.name || "Unnamed"}</span>
-                {reading ? (
-                    <span className="roc-namechip-facts">Reading {source ? source.name : ""}</span>
-                ) : facts ? (
-                    <span className="roc-namechip-facts">{facts}</span>
-                ) : null}
+                {facts ? <span className="roc-namechip-facts">{facts}</span> : null}
+                {reading ? <span className="roc-namechip-reading">Reading {source ? source.name : ""}</span> : null}
             </button>
         </li>
     );

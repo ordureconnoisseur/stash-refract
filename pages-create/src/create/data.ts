@@ -139,7 +139,44 @@ export async function readRecord(source: Source, picked: Scraped): Promise<Scrap
     });
     const list = d.scrapeSinglePerformer || [];
     if (!list.length) throw new ReadError(source.name + " returned nothing for this result.");
-    return list[0];
+    return mergeRead(source, picked, list[0]);
+}
+
+function empty(v: unknown): boolean {
+    return v === null || v === undefined || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.length);
+}
+
+/* A link that is only a site's front page ("https://www.pornhub.com/") says
+   nothing about the performer; a scraper that could not read the record
+   answers with one. */
+function frontPage(u: string): boolean {
+    try {
+        const x = new URL(u);
+        return (x.pathname === "" || x.pathname === "/") && !x.search && !x.hash;
+    } catch {
+        return false;
+    }
+}
+
+/* The read record, with what the picked result already showed kept where
+   the read lacks it (review2-create N2: Pornhub read "Kenzie Anne" back as
+   `{name: null, urls: ["https://www.pornhub.com/"]}` and the page composed
+   a nameless performer). Stash's own scrape flow never clears a name the
+   form holds; here the chip's name stays. Front-page links are dropped from
+   both, not invented into the record. A read with no name on either side
+   is not a record. */
+export function mergeRead(source: Source, picked: Scraped, read: Scraped): Scraped {
+    const out: Record<string, unknown> = { ...(read as unknown as Record<string, unknown>) };
+    const from = picked as unknown as Record<string, unknown>;
+    for (const [k, v] of Object.entries(from)) {
+        if (k === "__typename" || k === "urls") continue;
+        if (empty(out[k]) && !empty(v)) out[k] = v;
+    }
+    const keep = (l: unknown) => (Array.isArray(l) ? (l as unknown[]).filter((u) => typeof u === "string" && u.trim() && !frontPage(u)) : []) as string[];
+    const urls = keep(read.urls);
+    out.urls = urls.length ? urls : keep(picked.urls);
+    if (empty(out.name)) throw new ReadError(source.name + " could not read this record.");
+    return out as unknown as Scraped;
 }
 
 /* ---------- your library ---------- */
