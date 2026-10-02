@@ -6559,7 +6559,6 @@
         }
         if (btn.getAttribute("href") !== href) { btn.setAttribute("href", href); }
         if (btn.getAttribute("aria-label") !== label) { btn.setAttribute("aria-label", label); }
-        if (btn.getAttribute("title") !== label) { btn.setAttribute("title", label); }
         return true;
     }
 
