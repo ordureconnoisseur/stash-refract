@@ -5190,17 +5190,12 @@
         /* Stash's "New" lives in the top navbar, which phones retired on
            2026-07-28, so creating a performer, studio, tag, group or
            gallery had been impossible on a phone since then (P6). The
-           sheet's Actions group carries it as its first, primary row,
-           only when the live link exists and the route allows it (the
-           same two conditions the old navbar mirror used). */
-        var newLink = refractRouteAllowsNew() ? document.querySelector('nav.top-nav a[href$="/new"]') : null;
-        var newHref = newLink && newLink.getAttribute("href");
-        var newNoun = "";
-        if (newHref) {
-            var seg = newHref.replace(/\/new$/, "").split("/").filter(Boolean).pop() || "";
-            var nouns = { performers: "performer", studios: "studio", tags: "tag", groups: "group", movies: "group", galleries: "gallery", scenes: "scene", images: "image" };
-            newNoun = nouns[seg] || "";
-        }
+           sheet's Actions group carries it as its primary row, only
+           where Stash itself offers New (refractListNewHref). Since
+           phone-new the list toolbar's "+" is the first door and this
+           row is the backup. */
+        var newHref = refractListNewHref();
+        var newNoun = refractNewNoun(newHref);
         var hasOps = !!tb.querySelector(".list-operations .dropdown-toggle");
         var viewBtns = refractViewModeButtons(tb);
         /* The reshuffle button only exists while the sort IS random, so
@@ -6486,79 +6481,84 @@
         return true;
     }
 
-    /* Mirror Stash's native "/new" button (contextual + button used to
-       add new scenes/performers/etc.) as a refract-styled .refract-mobile-new
-       anchor positioned just left of the burger. Tracks the native button's
-       current href and updates as the route changes. Removes itself on
-       routes where Stash itself wouldn't show a new button.
+    /* ── New, on the phone list toolbar ────────────────────────────
+       Stash offers "New" as a link in its top navbar, which phones
+       retired on 2026-07-28, so below 900 the only way to it was the
+       last group of the sort sheet. The list toolbar now carries it as
+       a "+" beside the search field (the author's ruling, phone-new);
+       the sheet row stays as the backup.
 
-       We can't read the native button's visibility (we hide its parent
-       wholesale on mobile), so the route-whitelist below mirrors the
-       set Stash renders the new button on. */
+       Shown only where Stash itself offers New. MainNavbar renders the
+       link when the pathname, trailing slash stripped, is EXACTLY one of
+       its userCreatable routes (scenes, groups, galleries, performers,
+       studios, tags): never on /images, never on /scenes/123 or a
+       performer's Scenes tab. The live link is that answer, so it is
+       read rather than re-derived; the route list below only bounds it
+       to list views. The link keeps Stash's `?q=` (the search term the
+       create form pre-fills from), which is why it is matched by path
+       and not by `$="/new"`, which a search term would defeat.
+
+       The nav is display:none on phones but still rendered, so the link
+       is present at every width. The old `.refract-mobile-new` mirror
+       that sat next to the top-nav burger is gone: it lived inside that
+       hidden nav below 900 and was display:none above it, so it never
+       painted anywhere after the retirement. */
     var NEW_BUTTON_ROUTES = [
         "/scenes", "/performers", "/studios", "/tags",
         "/galleries", "/images", "/groups", "/movies"
     ];
-    function refractRouteAllowsNew() {
-        var path = window.location.pathname;
-        for (var i = 0; i < NEW_BUTTON_ROUTES.length; i++) {
-            var prefix = NEW_BUTTON_ROUTES[i];
-            if (path === prefix || path.indexOf(prefix + "/") === 0) {
-                return true;
-            }
+    var REFRACT_NEW_NOUNS = {
+        performers: "performer", studios: "studio", tags: "tag", groups: "group",
+        movies: "group", galleries: "gallery", scenes: "scene", images: "image"
+    };
+    function refractListNewHref() {
+        var path = window.location.pathname.replace(/\/+$/, "");
+        if (NEW_BUTTON_ROUTES.indexOf(path) === -1) { return null; }
+        var links = document.querySelectorAll('nav.top-nav a[href*="/new"]');
+        for (var i = 0; i < links.length; i++) {
+            var href = links[i].getAttribute("href") || "";
+            if (href.split("?")[0] === path + "/new") { return href; }
         }
-        return false;
+        return null;
     }
-
-    function injectMobileNewButton() {
-        var nav = document.querySelector("nav.top-nav");
-        if (!nav) { return false; }
-
-        var nativeLink = nav.querySelector('a[href$="/new"]');
-        var existing = nav.querySelector(".refract-mobile-new");
-
-        if (!nativeLink || !refractRouteAllowsNew()) {
-            if (existing) { existing.remove(); }
-            return false;
+    function refractNewNoun(href) {
+        var seg = String(href || "").split("?")[0].replace(/\/new$/, "").split("/").filter(Boolean).pop() || "";
+        return REFRACT_NEW_NOUNS[seg] || "";
+    }
+    function injectListNewButton() {
+        var href = refractListNewHref();
+        var tb = href ? refractListToolbar() : null;
+        var all = document.querySelectorAll(".refract-list-new");
+        for (var i = 0; i < all.length; i++) {
+            if (!tb || all[i].parentNode !== tb) { all[i].parentNode.removeChild(all[i]); }
         }
-
-        var href = nativeLink.getAttribute("href");
-        var label = nativeLink.getAttribute("aria-label")
-            || nativeLink.getAttribute("title")
-            || "New";
-
-        if (existing) {
-            if (existing.getAttribute("href") !== href) {
-                existing.setAttribute("href", href);
-                existing.setAttribute("aria-label", label);
-                existing.setAttribute("title", label);
+        if (!tb) { return false; }
+        var label = "New" + (refractNewNoun(href) ? " " + refractNewNoun(href) : "");
+        var btn = tb.querySelector(":scope > .refract-list-new");
+        if (!btn) {
+            btn = document.createElement("a");
+            btn.className = "refract-list-new";
+            btn.innerHTML = PLUS_SVG;
+            /* A plain tap goes through the app's router, the way Stash's
+               own Link does (no reload, a leave prompt can hold it); a
+               modified or middle click keeps the browser's behaviour. */
+            btn.addEventListener("click", function (e) { refractRouterLinkClick(e, btn); });
+        }
+        /* Right after the search field in the DOM too, not only by CSS
+           order, so Tab reaches it where the eye does (search, New,
+           filter, sort). A toolbar without a search field gets it as
+           its first child, so it still leads. Only Refract's own node ever moves, and only when it is out
+           of place, so the watcher does not loop. */
+        var search = tb.querySelector(":scope > .search-term-input");
+        if (search ? btn.previousSibling !== search : tb.firstChild !== btn) {
+            if (search) {
+                safeInsertBefore(tb, btn, search.nextSibling);
+            } else {
+                safeInsertBefore(tb, btn, tb.firstChild);
             }
-            return true;
         }
-
-        var btn = document.createElement("a");
-        btn.className = "refract-mobile-new";
-        btn.setAttribute("href", href);
-        btn.setAttribute("aria-label", label);
-        btn.setAttribute("title", label);
-        btn.innerHTML = PLUS_SVG;
-
-        // Navigate through the app's router (refractNavigate), not a full reload.
-        btn.addEventListener("click", function (e) {
-            e.preventDefault();
-            var target = btn.getAttribute("href");
-            if (target && window.location.pathname !== target) {
-                refractNavigate(target);
-            }
-        });
-
-        // Insert before the burger so it sits just to its left.
-        var burger = nav.querySelector(".refract-burger");
-        if (burger) {
-            nav.insertBefore(btn, burger);
-        } else {
-            nav.appendChild(btn);
-        }
+        if (btn.getAttribute("href") !== href) { btn.setAttribute("href", href); }
+        if (btn.getAttribute("aria-label") !== label) { btn.setAttribute("aria-label", label); }
         return true;
     }
 
@@ -8646,8 +8646,8 @@
        hardcoded MOBILE_NAV_ITEMS, then builds a tile in our style
        using the plugin's own SVG. Idempotent (skips tiles that exist),
        runs every watcher tick so plugins that mount late get caught.
-       Skips /new contextual buttons - those get mirrored next to the
-       burger via injectMobileNewButton instead. */
+       Skips /new contextual buttons - on phones those are the list
+       toolbar's "+" (injectListNewButton) and the sort sheet's row. */
     var NATIVE_NAV_SKIP = {
         /* Home is a hardcoded MOBILE_NAV_ITEM now, so the `known` check
            above catches the brand anchor first and this entry never
@@ -13553,7 +13553,7 @@
                 safeRun(normalizeLibraryAddButton);
                 safeRun(relocateAddSourceButton);
                 safeRun(injectMobileBurger);
-                safeRun(injectMobileNewButton);
+                safeRun(injectListNewButton);
                 safeRun(injectBurgerScrim);
                 safeRun(injectToolbarDropdownScrim);
                 safeRun(injectMobileDrawer);
@@ -16315,7 +16315,7 @@
                 normalizeLibraryAddButton();
                 relocateAddSourceButton();
                 injectMobileBurger();
-                injectMobileNewButton();
+                injectListNewButton();
                 injectBurgerScrim();
                 injectToolbarDropdownScrim();
                 injectMobileDrawer();
@@ -16351,7 +16351,7 @@
         normalizeLibraryAddButton();
         relocateAddSourceButton();
         injectMobileBurger();
-        injectMobileNewButton();
+        injectListNewButton();
         injectBurgerScrim();
         injectToolbarDropdownScrim();
         injectMobileDrawer();

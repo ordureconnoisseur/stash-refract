@@ -67,7 +67,6 @@
 
 /* Defaults - hidden on wide viewports. */
 body.stash-liquid-glass nav.top-nav .refract-burger,
-body.stash-liquid-glass nav.top-nav .refract-mobile-new,
 body.stash-liquid-glass .refract-burger-scrim,
 body.stash-liquid-glass .refract-mobile-dock,
 body.stash-liquid-glass .refract-mobile-drawer {
@@ -612,59 +611,15 @@ body.stash-liquid-glass .refract-mobile-drawer {
 
     /* ── Hide Stash's navbar children entirely on mobile ──────────────
        Refract builds its own mobile nav from scratch. Keep .navbar-brand
-       (home link), the contextual /new button mirror, and our burger.
+       (home link) and our burger. (Moot since the top bar's own
+       retirement above; kept for the nav's children if it ever returns.)
        (A drawer opt-out was tried 2026-07-28 and pulled the same day:
        an inline icon navbar overflows as soon as a few plugins add nav
        items, and the drawer IS the overflow strategy. Needs a real
        design - e.g. inline icons + overflow-only drawer - before it
        comes back; see VersGeek's forum request.) */
-    body.stash-liquid-glass nav.top-nav > *:not(.navbar-brand):not(.refract-burger):not(.refract-mobile-new) {
+    body.stash-liquid-glass nav.top-nav > *:not(.navbar-brand):not(.refract-burger) {
         display: none !important;
-    }
-
-    /* ── Mobile "New" button - mirror of Stash's /new contextual btn ─ */
-    body.stash-liquid-glass nav.top-nav .refract-mobile-new {
-        display: inline-flex !important;
-        align-items: center;
-        justify-content: center;
-        width: var(--nav-btn-size);
-        height: var(--nav-btn-size);
-        flex: 0 0 auto;
-        background: var(--fill-1);
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        border-radius: var(--radius-sm);
-        color: var(--text);
-        padding: 0;
-        cursor: pointer;
-        position: relative;
-        order: 98;
-        margin-left: auto;
-        margin-right: 0.4rem;
-        text-decoration: none;
-        transition:
-            background var(--dur-move) ease,
-            border-color var(--dur-move) ease,
-            color var(--dur-move) ease,
-            transform var(--dur-fast) var(--ease-spring);
-    }
-    body.stash-liquid-glass nav.top-nav .refract-mobile-new + .refract-burger {
-        /* When New button is present it owns margin-left:auto, so reset
-           burger's so they sit flush together on the far right. */
-        margin-left: 0 !important;
-    }
-    body.stash-liquid-glass nav.top-nav .refract-mobile-new:hover {
-        background: var(--fill-4);
-        border-color: rgba(255, 255, 255, 0.20);
-    }
-    body.stash-liquid-glass nav.top-nav .refract-mobile-new:active {
-        background: var(--accent-tint);
-        border-color: var(--accent-glow);
-        color: var(--accent);
-        transform: scale(0.94);
-    }
-    body.stash-liquid-glass nav.top-nav .refract-mobile-new svg {
-        width: 1.1rem;
-        height: 1.1rem;
     }
 
     /* ── The More sheet (slice 2 of the mobile overhaul; board "Dock: More
@@ -1170,9 +1125,10 @@ body.stash-liquid-glass .refract-mobile-drawer {
         display: none !important;
     }
 
-    /* Plus (+) button in toolbar - already mirrored next to burger in
-       the navbar via .refract-mobile-new. */
-    body.stash-liquid-glass .filtered-list-toolbar a[href$="/new"] {
+    /* A Stash "/new" link inside the toolbar stays hidden: on phones
+       New is Refract's own .refract-list-new (the phone-new block at
+       the end of this file), never a second door beside it. */
+    body.stash-liquid-glass .filtered-list-toolbar a[href$="/new"]:not(.refract-list-new) {
         display: none !important;
     }
 
@@ -2599,5 +2555,126 @@ body.stash-liquid-glass .refract-cols-toggle {
     body.stash-liquid-glass .detail-body .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-container .sidebar-toggle-button {
         top: calc(12px + 44px + 8px + env(safe-area-inset-top, 0px)) !important;
         margin-top: calc(0.3rem + 44px + 8px) !important;
+    }
+}
+
+/* ───────────────────────────────────────────────────────────────────
+   New, on the phone list toolbar (phone-new).
+
+   With the top navbar retired below 900, Stash's contextual "New" had
+   one door left, the last group of the sort sheet, and nobody found it
+   (P6: reachable beats visible, but only just). The author's ruling: a
+   "+" in the list toolbar beside the search field, only where Stash
+   itself offers New; the sheet row stays as the backup. refract.js
+   (injectListNewButton) puts one `a.refract-list-new` in the toolbar,
+   right after the search field in the DOM so Tab meets it in order,
+   on /scenes, /performers, /studios, /tags, /groups and /galleries,
+   href read from Stash's own live link, and removes it everywhere else.
+
+   Geometry is the tier's own: a 44px circle, the search field's 8px
+   right margin, `order: 1` so it follows the search field (also order
+   1, and earlier in the DOM) and precedes the filter | sort pill. The
+   material is the in-page control recipe (fill-2 under a glass-border
+   weight rim, no blur, no shadow) with the primary button's accent laid
+   over it: accent-tint on top of fill-2, an accent-glow rim and the
+   accent ink, so it reads as the one action in a row of finders without
+   the solid fill a primary would shout with. Light mode follows from
+   the tokens (14_light lowers tint and glow and gives --accent-ink its
+   darkened shade). The glyph is the desktop New's PLUS_SVG.
+
+   Width. At 390 the tier is 345 wide; the row was search 200.4 + 8 +
+   filter 44 + sort 92.6 (Random). The "+" costs 52, so the search
+   field rests at 148.4 there, still above its 120 floor. A long sort
+   label (the toggle is capped at 132) would need 120 + 8 + 52 + 44 +
+   132 = 356 > 345 and push the row 11px past its edge, so while the
+   "+" is present the sort group may shrink (its label already
+   ellipsizes) and the search field never goes below 120: measured on
+   "Perceptual Similarity (pHash)", sort 121, search 120, row 345. Measured numbers are in
+   docs/briefs/phone-new/BUILD_LOG.md.
+
+   Typing collapses it with the rest of the row: the existing
+   `:has(.search-term-input:focus-within)` rule zeroes every toolbar
+   child but the search field; the two rules after the floor below
+   keep the floor and the rim from resisting it. The focus ring is
+   09's global one.
+   ─────────────────────────────────────────────────────────────────── */
+body.stash-liquid-glass .refract-list-new {
+    display: none;
+}
+@media (max-width: 900px) {
+    body.stash-liquid-glass .filtered-list-toolbar > .refract-list-new {
+        order: 1;
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 44px !important;
+        width: 44px !important;
+        height: 44px !important;
+        max-width: 44px;
+        max-height: 44px !important;
+        margin: 0 8px 0 0 !important;
+        padding: 0 !important;
+        box-sizing: border-box;
+        border-radius: var(--radius-pill);
+        background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--fill-2);
+        border: 1px solid var(--accent-glow);
+        box-shadow: none;
+        /* !important: without it a link colour rule elsewhere wins and
+           the glyph measured rgba(255,255,255,0.85), --bs-link-color. */
+        color: var(--accent-ink) !important;
+        text-decoration: none;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+    body.stash-liquid-glass .filtered-list-toolbar > .refract-list-new svg {
+        width: 18px;
+        height: 18px;
+        pointer-events: none;
+    }
+    /* Pressed: the primary recipe's hover fill (0.22), the same step
+       the sheet's primary row takes. Hover only where there is one. */
+    body.stash-liquid-glass .filtered-list-toolbar > .refract-list-new:active {
+        background: linear-gradient(rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.22)), var(--fill-2);
+    }
+    @media (hover: hover) {
+        body.stash-liquid-glass .filtered-list-toolbar > .refract-list-new:hover {
+            background: linear-gradient(rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.22)), var(--fill-2);
+        }
+    }
+    /* The house ring, shaped to the circle. */
+    body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .filtered-list-toolbar > .refract-list-new:focus-visible {
+        border-radius: var(--radius-pill);
+    }
+    /* Room for it: the sort group may give way to its label's ellipsis
+       before the search field drops under its floor. */
+    body.stash-liquid-glass .filtered-list-toolbar:has(> .refract-list-new) > .sort-by-select {
+        flex: 0 1 auto !important;
+        min-width: 56px !important;
+    }
+    body.stash-liquid-glass .filtered-list-toolbar:has(> .refract-list-new) > .sort-by-select .input-group-prepend {
+        min-width: 0 !important;
+    }
+    /* While the search field has focus the row hands it everything,
+       as before: the floor above must not hold the sort group open
+       (a min-width outranks the collapse rule's max-width: 0, measured
+       50.4px left standing), and the circle's 1px rim must not leave a
+       2px sliver once its width is zero. (0,5,1) beats both. */
+    body.stash-liquid-glass .filtered-list-toolbar:has(.search-term-input:focus-within) > .sort-by-select {
+        min-width: 0 !important;
+    }
+    body.stash-liquid-glass .filtered-list-toolbar:has(.search-term-input:focus-within) > .refract-list-new {
+        border-width: 0 !important;
+    }
+    /* The narrower field ends its placeholder in an ellipsis rather
+       than cutting a letter in half ("Search performers" at 148). */
+    body.stash-liquid-glass .filtered-list-toolbar:has(> .refract-list-new) .search-term-input input {
+        text-overflow: ellipsis !important;
+    }
+}
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+    body.stash-liquid-glass .filtered-list-toolbar > .refract-list-new {
+        transition: none !important;
     }
 }
