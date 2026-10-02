@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { Dupes } from "./data";
-import { birthYear, countryName, draftFromScraped, cardPerformer, plural } from "./model";
+import { birthYear, countryName, draftFromScraped, cardPerformer, plural, statStrip } from "./model";
 import type { Scraped, Source } from "./model";
 import { Chevron, LibraryPlate, LiveCard } from "./parts";
 
@@ -224,7 +224,7 @@ const Candidate: React.FC<{
     return (
         <li className={"roc-cand" + (ringed ? " is-ringed" : "") + (reading ? " is-reading" : "")} style={style}>
             <div className="roc-cand-frame">
-                <LiveCard performer={cardPerformer(draft, img, "new-" + index)} width={width} cardKey={(img || "") + index} />
+                <LiveCard performer={cardPerformer(draft, img, "new-" + index)} width={width} cardKey={(img || "") + index} strip={statStrip(draft)} />
                 <button
                     type="button"
                     className="roc-cand-hit roc-pick"
