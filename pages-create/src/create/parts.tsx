@@ -17,13 +17,14 @@ import type { LocalPerformer } from "./data";
 
    React 17 does not know `inert`, so it is set on the node from an effect.
 
-   `strip`, given only by the create preview, is the draft's values for the
-   theme's stat strip (model.ts statStrip, possibly empty). Its presence is
-   what tells the theme this card is a performer being created: the theme
-   then draws the pills the form can fill and that have a value, instead of
-   the author's list slots (Rating, O count and Scenes can only be dashes on
-   a performer not yet saved). The search results do not pass it, so their
-   cards keep the list's strip.
+   `strip` is the draft's values for the theme's stat strip (model.ts
+   statStrip, possibly empty). Its presence is what tells the theme this
+   card is a performer being created: the theme then draws the pills the
+   form can fill and that have a value, instead of the author's list slots
+   (Rating, O count and Scenes can only be dashes on a performer not yet
+   saved). The preview passes the form's values; each search result passes
+   its scraped record's, so the results show the age, height, career,
+   measurements and weight that tell two candidates apart.
 */
 export const LiveCard: React.FC<{
     performer: Record<string, unknown>;
