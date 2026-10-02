@@ -16,12 +16,21 @@ import type { LocalPerformer } from "./data";
    own sits over it and carries the name.
 
    React 17 does not know `inert`, so it is set on the node from an effect.
+
+   `strip`, given only by the create preview, is the draft's values for the
+   theme's stat strip (model.ts statStrip, possibly empty). Its presence is
+   what tells the theme this card is a performer being created: the theme
+   then draws the pills the form can fill and that have a value, instead of
+   the author's list slots (Rating, O count and Scenes can only be dashes on
+   a performer not yet saved). The search results do not pass it, so their
+   cards keep the list's strip.
 */
 export const LiveCard: React.FC<{
     performer: Record<string, unknown>;
     width: number;
     cardKey: string;
-}> = ({ performer, width, cardKey }) => {
+    strip?: string;
+}> = ({ performer, width, cardKey, strip }) => {
     const ref = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const el = ref.current;
@@ -30,7 +39,13 @@ export const LiveCard: React.FC<{
     }, []);
     const PerformerCard = stashComponent<{ performer: unknown; cardWidth?: number }>("PerformerCard");
     return (
-        <div className="roc-card" ref={ref} aria-hidden="true" style={{ width }}>
+        <div
+            className="roc-card"
+            ref={ref}
+            aria-hidden="true"
+            style={{ width }}
+            data-refract-draft-stats={strip}
+        >
             {PerformerCard ? (
                 <PerformerCard key={cardKey} performer={performer} cardWidth={width} />
             ) : (

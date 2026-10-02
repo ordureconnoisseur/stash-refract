@@ -11,7 +11,7 @@ import {
     search as searchQ,
 } from "./data";
 import type { Dupes } from "./data";
-import { cardPerformer, draftFromScraped, emptyDraft, sourceKey, toCreateInput, validate } from "./model";
+import { cardPerformer, draftFromScraped, emptyDraft, sourceKey, statStrip, toCreateInput, validate } from "./model";
 import type { Draft, FieldKey, Problems, Scraped, Source } from "./model";
 import { Stage } from "./Stage";
 import type { SearchState } from "./Stage";
@@ -879,10 +879,17 @@ const Composed: React.FC<{
        (review2-create N12, the overseer's ruling). */
     const stock = useDefaultFace(settledDraft.name.trim(), settledDraft.gender || null, !cardImage);
     const perf = cardPerformer(settledDraft, cardImage || stock, "new");
+    /* The values the theme's stat strip shows on this card. Stash's card
+       carries the age and the tag count in its own markup; height, career,
+       measurements and weight it never draws, and the theme reads them for
+       a list card by the performer's id, which a draft does not have. So
+       the page hands the draft's own values over (statStrip in model.ts)
+       and the theme builds this card's strip from them. */
+    const strip = statStrip(settledDraft);
     /* Everything the theme reads off the card when it decorates it, the
-       tag count included: the theme builds the stat strip once per card, so
-       a Tags pill (when the author's pill slots carry one) would otherwise
-       keep the count the card was first drawn with. */
+       strip's values and the tag count included: the theme builds the stat
+       strip once per card, so a changed value has to draw a fresh card or
+       the strip keeps the values the card was first drawn with. */
     const cardKey = [
         perf.name,
         perf.disambiguation,
@@ -891,6 +898,7 @@ const Composed: React.FC<{
         perf.birthdate,
         perf.death_date,
         (perf.tags as unknown[]).length,
+        strip,
         cardImage ? cardImage.slice(0, 120) + cardImage.length : stock.slice(0, 120),
     ].join("|");
     const sourceName = p.picked && p.picked.source ? p.picked.source.name : "";
@@ -960,7 +968,7 @@ const Composed: React.FC<{
 
                 <div className="roc-pair">
                     <div className="roc-card-stage">
-                        <LiveCard performer={perf} width={p.narrow ? 250 : 340} cardKey={cardKey} />
+                        <LiveCard performer={perf} width={p.narrow ? 250 : 340} cardKey={cardKey} strip={strip} />
                         {savingNow ? (
                             <div className="roc-card-saving" role="status">
                                 Adding {name}

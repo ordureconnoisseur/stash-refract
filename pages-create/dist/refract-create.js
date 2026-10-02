@@ -545,6 +545,23 @@ var RefractCreate = function(exports) {
       custom_fields: {}
     };
   }
+  function dateYear(v) {
+    const t = v.trim();
+    return DATE_RE.test(t) ? t.slice(0, 4) : "";
+  }
+  function statStrip(d) {
+    const o = {};
+    const h = d.height_cm.trim();
+    if (/^\d+$/.test(h) && parseInt(h, 10) > 0) o.height_cm = parseInt(h, 10);
+    const w = d.weight.trim();
+    if (/^\d+$/.test(w) && parseInt(w, 10) > 0) o.weight = parseInt(w, 10);
+    const m = d.measurements.trim();
+    if (m) o.measurements = m;
+    const s = dateYear(d.career_start);
+    const e = dateYear(d.career_end);
+    if (s || e) o.career_length = s && e ? s + " - " + e : s ? s + " -" : "- " + e;
+    return Object.keys(o).length ? JSON.stringify(o) : "";
+  }
   function birthYear(date) {
     const m = /^(\d{4})/.exec(date || "");
     return m ? m[1] : "";
@@ -570,7 +587,7 @@ var RefractCreate = function(exports) {
   function plural(n, one, many) {
     return n + " " + (n === 1 ? one : many);
   }
-  const LiveCard = ({ performer, width, cardKey }) => {
+  const LiveCard = ({ performer, width, cardKey, strip }) => {
     const ref = useRef(null);
     useEffect(() => {
       const el = ref.current;
@@ -578,7 +595,17 @@ var RefractCreate = function(exports) {
       el.setAttribute("inert", "");
     }, []);
     const PerformerCard = stashComponent("PerformerCard");
-    return /* @__PURE__ */ R.createElement("div", { className: "roc-card", ref, "aria-hidden": "true", style: { width } }, PerformerCard ? /* @__PURE__ */ R.createElement(PerformerCard, { key: cardKey, performer, cardWidth: width }) : /* @__PURE__ */ R.createElement("div", { className: "roc-card-fallback" }, String(performer.name || "")));
+    return /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        className: "roc-card",
+        ref,
+        "aria-hidden": "true",
+        style: { width },
+        "data-refract-draft-stats": strip
+      },
+      PerformerCard ? /* @__PURE__ */ R.createElement(PerformerCard, { key: cardKey, performer, cardWidth: width }) : /* @__PURE__ */ R.createElement("div", { className: "roc-card-fallback" }, String(performer.name || ""))
+    );
   };
   function pronoun(gender) {
     if (gender === "FEMALE" || gender === "TRANSGENDER_FEMALE") return "her";
@@ -2492,6 +2519,7 @@ var RefractCreate = function(exports) {
     const cardImage = p.imageSrc && !p.broken[p.imageSrc] ? p.imageSrc : null;
     const stock = useDefaultFace(settledDraft.name.trim(), settledDraft.gender || null, !cardImage);
     const perf = cardPerformer(settledDraft, cardImage || stock, "new");
+    const strip = statStrip(settledDraft);
     const cardKey = [
       perf.name,
       perf.disambiguation,
@@ -2500,6 +2528,7 @@ var RefractCreate = function(exports) {
       perf.birthdate,
       perf.death_date,
       perf.tags.length,
+      strip,
       cardImage ? cardImage.slice(0, 120) + cardImage.length : stock.slice(0, 120)
     ].join("|");
     const sourceName = p.picked && p.picked.source ? p.picked.source.name : "";
@@ -2539,7 +2568,7 @@ var RefractCreate = function(exports) {
         open: p.openPerformer,
         onDifferent: () => p.openField("disambiguation")
       }
-    ), /* @__PURE__ */ R.createElement("div", { className: "roc-pair" }, /* @__PURE__ */ R.createElement("div", { className: "roc-card-stage" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: perf, width: p.narrow ? 250 : 340, cardKey }), savingNow ? /* @__PURE__ */ R.createElement("div", { className: "roc-card-saving", role: "status" }, "Adding ", name) : null), /* @__PURE__ */ R.createElement("section", { className: "roc-back", "aria-label": "The record" }, /* @__PURE__ */ R.createElement(Readouts, { draft: p.draft, boxes: p.boxes, unmatched: p.unmatched, open: p.openField }), /* @__PURE__ */ R.createElement("p", { className: "roc-correct" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: () => p.openField("name") }, "Correct something"), /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, "Any line opens the form at that field.")), p.drawer ? null : actions("stage"))), /* @__PURE__ */ R.createElement(
+    ), /* @__PURE__ */ R.createElement("div", { className: "roc-pair" }, /* @__PURE__ */ R.createElement("div", { className: "roc-card-stage" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: perf, width: p.narrow ? 250 : 340, cardKey, strip }), savingNow ? /* @__PURE__ */ R.createElement("div", { className: "roc-card-saving", role: "status" }, "Adding ", name) : null), /* @__PURE__ */ R.createElement("section", { className: "roc-back", "aria-label": "The record" }, /* @__PURE__ */ R.createElement(Readouts, { draft: p.draft, boxes: p.boxes, unmatched: p.unmatched, open: p.openField }), /* @__PURE__ */ R.createElement("p", { className: "roc-correct" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: () => p.openField("name") }, "Correct something"), /* @__PURE__ */ R.createElement("span", { className: "roc-muted" }, "Any line opens the form at that field.")), p.drawer ? null : actions("stage"))), /* @__PURE__ */ R.createElement(
       Faces,
       {
         frames: p.frames,

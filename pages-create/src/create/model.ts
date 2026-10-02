@@ -344,6 +344,35 @@ export function cardPerformer(
     };
 }
 
+/* The year a Stash date starts with, or "" for anything Stash would not
+   take as a date (validate() says so on the field). */
+function dateYear(v: string): string {
+    const t = v.trim();
+    return DATE_RE.test(t) ? t.slice(0, 4) : "";
+}
+
+/* The record fields the theme's stat strip reads for a list card by the
+   performer's id (refract.js, RefractFrontStats: height_cm, career_length,
+   measurements, weight), taken from the draft as Stash will store them, as
+   JSON for the card's wrapper. career_length is what Stash's resolver
+   derives from the two career dates (models.FormatYearRange: "2018 -",
+   "- 2022", "2018 - 2022"), so the pill reads as the list will once the
+   performer is saved. A value the form would refuse is left out. Empty
+   when nothing is set. */
+export function statStrip(d: Draft): string {
+    const o: Record<string, string | number> = {};
+    const h = d.height_cm.trim();
+    if (/^\d+$/.test(h) && parseInt(h, 10) > 0) o.height_cm = parseInt(h, 10);
+    const w = d.weight.trim();
+    if (/^\d+$/.test(w) && parseInt(w, 10) > 0) o.weight = parseInt(w, 10);
+    const m = d.measurements.trim();
+    if (m) o.measurements = m;
+    const s = dateYear(d.career_start);
+    const e = dateYear(d.career_end);
+    if (s || e) o.career_length = s && e ? s + " - " + e : s ? s + " -" : "- " + e;
+    return Object.keys(o).length ? JSON.stringify(o) : "";
+}
+
 export function birthYear(date: string | null | undefined): string {
     const m = /^(\d{4})/.exec(date || "");
     return m ? m[1] : "";
