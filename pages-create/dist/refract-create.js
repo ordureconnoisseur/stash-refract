@@ -587,7 +587,7 @@ var RefractCreate = function(exports) {
   function plural(n, one, many) {
     return n + " " + (n === 1 ? one : many);
   }
-  const LiveCard = ({ performer, width, cardKey, strip }) => {
+  const LiveCard = ({ performer, width, cardKey, strip, fit }) => {
     const ref = useRef(null);
     useEffect(() => {
       const el = ref.current;
@@ -602,7 +602,8 @@ var RefractCreate = function(exports) {
         ref,
         "aria-hidden": "true",
         style: { width },
-        "data-refract-draft-stats": strip
+        "data-refract-draft-stats": strip,
+        "data-refract-draft-fit": fit
       },
       PerformerCard ? /* @__PURE__ */ R.createElement(PerformerCard, { key: cardKey, performer, cardWidth: width }) : /* @__PURE__ */ R.createElement("div", { className: "roc-card-fallback" }, String(performer.name || ""))
     );
@@ -866,7 +867,7 @@ var RefractCreate = function(exports) {
     const label = (rec.name || "Unnamed") + (rec.disambiguation ? " (" + rec.disambiguation + ")" : "") + (facts ? ", " + facts : "") + ", " + counts;
     const mid = (total - 1) / 2;
     const style = fan ? { ["--roc-tilt"]: total > 1 ? (index - mid) * 8 / (total - 1) + "deg" : "0deg", ["--roc-lift"]: total > 1 ? Math.abs(index - mid) * (20 / Math.max(1, total - 1)) + "px" : "0px" } : {};
-    return /* @__PURE__ */ R.createElement("li", { className: "roc-cand" + (ringed ? " is-ringed" : "") + (reading ? " is-reading" : ""), style }, /* @__PURE__ */ R.createElement("div", { className: "roc-cand-frame" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: cardPerformer(draft, img, "new-" + index), width, cardKey: (img || "") + index, strip: statStrip(draft) }), /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("li", { className: "roc-cand" + (ringed ? " is-ringed" : "") + (reading ? " is-reading" : ""), style }, /* @__PURE__ */ R.createElement("div", { className: "roc-cand-frame" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: cardPerformer(draft, img, "new-" + index), width, cardKey: (img || "") + index, strip: statStrip(draft), fit: "row" }), /* @__PURE__ */ R.createElement(
       "button",
       {
         type: "button",

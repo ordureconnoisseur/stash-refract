@@ -787,8 +787,9 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
    The page hands the values over on its own wrapper
    (`data-refract-draft-stats`, parts.tsx LiveCard) and refract.js
    (`initPerformerCards`) builds the strip from them for a card inside that
-   wrapper only; the search results and every list and performer page keep
-   the list's strip. Same pill component, icons and type as the list's.
+   wrapper only; every list and performer page keeps the list's strip. The
+   search results pass their scraped record's values the same way, kept to
+   one row (trailing pills dropped, `data-refract-draft-fit="row"`). Same pill component, icons and type as the list's.
 
    Layout is the card BACK's rule (`16_playing_card.css`,
    `.refract-mb-stats`), because this is a chosen selection, not a fixed
@@ -811,6 +812,9 @@ body.stash-liquid-glass.refract-perf-layout-card .refract-oc-host .performer-car
 body.stash-liquid-glass .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen > *,
 body.stash-liquid-glass .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen > * > span {
     white-space: nowrap !important;
+}
+body.stash-liquid-glass .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen > [hidden] {
+    display: none !important;
 }
 body.stash-liquid-glass.refract-perf-layout-card .refract-oc-host .performer-card .stash-perf-stats.refract-pc-stats-chosen.refract-pc-stats-wrap {
     flex-wrap: wrap !important;

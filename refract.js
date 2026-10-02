@@ -14348,12 +14348,28 @@
     function refractFitDraftStrip(row) {
         row.classList.remove("refract-pc-stats-wrap");
         row.style.setProperty("--pc-badge-scale", 1);
+        for (var u = 0; u < row.children.length; u++) { row.children[u].hidden = false; }
         var avail = row.clientWidth;
         if (!(avail > 0)) { return; }
         var STEPS = [1, 0.85, 0.7];
         for (var i = 0; i < STEPS.length; i++) {
             row.style.setProperty("--pc-badge-scale", STEPS[i]);
             if (row.scrollWidth <= avail + 1) { return; }
+        }
+        /* A search result is a card to choose between, often a phone's
+           two-up 170px card: one row there, and what still does not fit at
+           0.7 is dropped from the end, the card back's own rule. Three rows
+           of pills covered half the picture (measured, StashDB "Mona Azar"
+           at 390). The preview, which holds what the author typed, wraps
+           instead (below). */
+        var host = row.closest("[data-refract-draft-fit]");
+        if (host && host.getAttribute("data-refract-draft-fit") === "row") {
+            /* Hidden, not removed, so a wider card (a turned phone) gets
+               them back on the next fit. */
+            for (var d = row.children.length - 1; d > 0 && row.scrollWidth > avail + 1; d--) {
+                row.children[d].hidden = true;
+            }
+            return;
         }
         row.classList.add("refract-pc-stats-wrap");
         var WRAP_STEPS = [0.85, 0.7];

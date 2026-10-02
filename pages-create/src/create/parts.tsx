@@ -24,14 +24,17 @@ import type { LocalPerformer } from "./data";
    (Rating, O count and Scenes can only be dashes on a performer not yet
    saved). The preview passes the form's values; each search result passes
    its scraped record's, so the results show the age, height, career,
-   measurements and weight that tell two candidates apart.
+   measurements and weight that tell two candidates apart. `fit="row"`
+   (the search results) keeps their strip to one row, dropping from the
+   end what does not fit; the preview wraps to two rows instead.
 */
 export const LiveCard: React.FC<{
     performer: Record<string, unknown>;
     width: number;
     cardKey: string;
     strip?: string;
-}> = ({ performer, width, cardKey, strip }) => {
+    fit?: "row";
+}> = ({ performer, width, cardKey, strip, fit }) => {
     const ref = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const el = ref.current;
@@ -46,6 +49,7 @@ export const LiveCard: React.FC<{
             aria-hidden="true"
             style={{ width }}
             data-refract-draft-stats={strip}
+            data-refract-draft-fit={fit}
         >
             {PerformerCard ? (
                 <PerformerCard key={cardKey} performer={performer} cardWidth={width} />
