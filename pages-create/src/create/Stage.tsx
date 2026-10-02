@@ -224,7 +224,7 @@ const Candidate: React.FC<{
     return (
         <li className={"roc-cand" + (ringed ? " is-ringed" : "") + (reading ? " is-reading" : "")} style={style}>
             <div className="roc-cand-frame">
-                <LiveCard performer={cardPerformer(draft, img, "new-" + index)} width={width} cardKey={(img || "") + index} strip={statStrip(draft)} />
+                <LiveCard performer={cardPerformer(draft, img, "new-" + index)} width={width} cardKey={(img || "") + index} strip={statStrip(draft)} fit="row" />
                 <button
                     type="button"
                     className="roc-cand-hit roc-pick"
