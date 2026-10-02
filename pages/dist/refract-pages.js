@@ -69,7 +69,8 @@
     if (announced["warn:" + what]) return;
     announced["warn:" + what] = true;
     try {
-      console.warn("[refract-pages] " + what, err);
+      if (err === void 0) console.warn("[refract-pages] " + what);
+      else console.warn("[refract-pages] " + what, err);
     } catch {
     }
   }

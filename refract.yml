@@ -49,5 +49,5 @@ ui:
 settings:
   accent:
     displayName: Accent colour
-    description: "Pick the theme accent — Refract injects a swatch picker here."
+    description: "Pick the theme accent. Refract injects a swatch picker here."
     type: STRING

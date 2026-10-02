@@ -75,7 +75,8 @@ var RefractCreate = function(exports) {
     if (announced["warn:" + what]) return;
     announced["warn:" + what] = true;
     try {
-      console.warn("[refract-create] " + what, err);
+      if (err === void 0) console.warn("[refract-create] " + what);
+      else console.warn("[refract-create] " + what, err);
     } catch {
     }
   }

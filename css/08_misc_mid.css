@@ -7667,26 +7667,50 @@ body.stash-liquid-glass #performer-page .refract-ph .performer-head {
    jobs, which is what stops two names on one screen reading as a
    mistake, and the two are 32px apart precisely so the difference is
    legible. */
+/* Who yields, the same answer as the owned page's title (pages.css,
+   .refract-pr-title): the name does not shrink, and the row wraps when
+   name, disambiguation and icons cannot share a line. It was one
+   unwrapping row with the name the only item allowed to give way, so at
+   390 a disambiguated name ("lilijunex (Amateur, 2023-)") kept one
+   letter and an ellipsis while the qualifier and three secondary icon
+   buttons kept their full widths. A name longer than the whole row
+   wraps inside it rather than truncating: this band has no title
+   attribute to carry the rest, and the page has to say whose page it is. */
 body.stash-liquid-glass #performer-page .refract-ph .performer-head > h2 {
     grid-row: 1;
     grid-column: 1 / 3;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--gap-lg);
+    gap: var(--gap-sm) var(--gap-lg);
     margin: 0 !important;
     min-width: 0;
 }
 body.stash-liquid-glass #performer-page .refract-ph .performer-head > h2 > .performer-name {
     display: block !important;
+    flex: 0 0 auto;
     font-size: var(--fs-2xl) !important;
     font-weight: 600;
     line-height: 1.05;
     letter-spacing: -0.02em;
     color: var(--text);
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+/* A qualifier on the name, not part of it: a step down and muted, as on
+   the owned page (.refract-pr-disambiguation). Stash sets it at 0.875em
+   of the 28px title, 24.5px in the title's own colour, which read as a
+   second name. */
+body.stash-liquid-glass #performer-page .refract-ph .performer-head > h2 > .performer-disambiguation {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    font-size: var(--fs-lg);
+    font-weight: 400;
+    line-height: 1.2;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
 }
 /* Stash's collapse chevron. It toggles .detail-header.collapsed, which
    this band has no design for; the band is always expanded and the
@@ -7812,7 +7836,14 @@ body.stash-liquid-glass #performer-page .refract-ph .details-edit {
        name row and the buttons and read as a stray hairline. */
     border-top: 0 !important;
     display: flex !important;
-    flex-wrap: nowrap;
+    /* Wrap, not nowrap. Column 4 is an `auto` track that shares the row
+       with the name, and with seven controls (two of them plugin
+       buttons) it measured 469px against a row that needs about 620:
+       unwrapped and end-justified, the overflow ran LEFT, so at 1440
+       Edit sat on top of the name's link and Twitter buttons. Wrapped,
+       the surplus takes a second line inside the column and nothing
+       crosses into the name's tracks. */
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: var(--gap-sm);

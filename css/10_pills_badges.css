@@ -476,12 +476,42 @@ body.stash-liquid-glass .detail-item-value.stash-ids .stash-id-pill > a {
    it was setting the width of the whole document: measured 821px of page
    inside a 700px viewport, with the uuid the widest thing on the page.
    It wraps now instead of pushing the layout. */
-body.stash-liquid-glass .detail-item-value.stash-ids .stash-id-pill {
-    max-width: 100% !important;
-    flex-wrap: wrap !important;
+/* That wrap never reached the uuid itself: the link kept the pill's
+   `white-space: nowrap`, so `overflow-wrap` had nothing to act on, the
+   pill's narrowest size was still the whole 232px token, and the list
+   took that as its own minimum. On a tag page at 390 the value column is
+   187px; the list measured 233.6, ran 46px past it, and the band's
+   `overflow: hidden` cut both ids mid-uuid with no ellipsis. The studio
+   page did the same at 390, and the scene panel's File Info cut its
+   ids at 1440 as well as 390: the link is `display: flex`, and a flex
+   container never draws `text-overflow`, so the ellipsis the base rule
+   asks for was never painted anywhere.
+
+   So the pill no longer truncates at all. The list and its rows may be
+   narrower than a pill, the label stays a chip on the left at full
+   height, and the uuid takes the rest and breaks where it can, at a
+   hyphen when line breaking allows one there and between any two
+   characters when it does not: the whole id is always on screen and
+   still one link. Line height stays at the recipe's 1, so where the
+   column is wide enough nothing changes, one line at the same height;
+   a uuid is lowercase hex and hyphens, with no descenders to collide. */
+body.stash-liquid-glass .detail-item-value.stash-ids ul,
+body.stash-liquid-glass .detail-item-value.stash-ids li,
+body.stash-liquid-glass .detail-item-value.stash-ids li.row {
+    min-width: 0;
+    max-width: 100%;
 }
-body.stash-liquid-glass .detail-item-value.stash-ids .stash-id-pill > a {
+body.stash-liquid-glass .stash-id-pill {
+    max-width: 100% !important;
+    flex-wrap: nowrap !important;
+}
+body.stash-liquid-glass .stash-id-pill > a,
+body.stash-liquid-glass .stash-id-pill > a:link,
+body.stash-liquid-glass .stash-id-pill > a:visited {
+    flex: 0 1 auto;
+    white-space: normal !important;
     overflow-wrap: anywhere !important;
+    text-align: left;
     min-width: 0 !important;
 }
 
