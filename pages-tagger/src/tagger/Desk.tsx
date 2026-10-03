@@ -1285,7 +1285,7 @@ const Ledger: React.FC<{
     );
 };
 
-const Cell: React.FC<{ r: FieldRow; side: "yours" | "theirs"; s: RowStatus; on: boolean; boxName: string }> = ({ r, side, s, on, boxName }) => {
+export const Cell: React.FC<{ r: FieldRow; side: "yours" | "theirs"; s: RowStatus; on: boolean; boxName: string }> = ({ r, side, s, on, boxName }) => {
     const vals = side === "yours" ? r.yours : r.theirs;
     const other = side === "yours" ? r.theirs : r.yours;
     const cls = "rtg-cell is-" + side;

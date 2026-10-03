@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { RefractErrorBoundary } from "./ErrorBoundary";
-import { announceOnce, missingServices, pluginApi, services, warnOnce } from "./plugin-api";
+import { announceOnce, missingSceneServices, missingServices, pluginApi, sceneServices, services, warnOnce } from "./plugin-api";
 import { ownTaggerEnabled } from "./settings";
 import type { Kind, Rec } from "./tagger/builders";
 import { Desk } from "./tagger/Desk";
+import { SceneDesk } from "./tagger/scenes/SceneDesk";
 import "./styles/tagger.css";
 
 /*
-   Registration: the tagger's three doors.
+   Registration: the tagger's four doors.
 
    Stash 0.31.1 renders each list's body through a patchable component,
    PerformerList / StudioList / TagList, which picks the grid, the table
@@ -25,16 +26,25 @@ import "./styles/tagger.css";
    take the CardGrid points one level down, which the desk never renders),
    so nothing here has to chain with a sibling.
 
-   SceneList is left alone: the scene tagger is the next lane, and the
-   Kind union is where it slots in.
+   SceneList is the fourth door, with one difference: unlike the other
+   three it calls a hook of its own (useMemo, for the list's play queue),
+   so its body still runs in Tagger mode, every render, and its answer
+   (Stash's tagger element, never mounted) is dropped for the desk. That
+   keeps the hook count of the one component instance the same whichever
+   mode is drawn. grid-scenes patches SceneCardGrid, one level down, so
+   nothing chains here either. The scene desk also needs its own set of
+   services (sceneServices()); without them Stash's scene tagger stays.
 */
 
 const TAGGER = 3; /* DisplayMode.Tagger in models/list-filter/types.ts */
 
-const POINTS: Array<{ point: string; kind: Kind; items: string }> = [
+type DoorKind = Kind | "scene";
+
+const POINTS: Array<{ point: string; kind: DoorKind; items: string }> = [
     { point: "PerformerList", kind: "performer", items: "performers" },
     { point: "StudioList", kind: "studio", items: "studios" },
     { point: "TagList", kind: "tag", items: "tags" },
+    { point: "SceneList", kind: "scene", items: "scenes" },
 ];
 
 export const OWNED_BODY_CLASS = "refract-owned-tagger";
@@ -45,7 +55,7 @@ type NextFn = (...a: unknown[]) => React.ReactNode;
    to. */
 const NativeList: React.FC<{ next: NextFn; args: unknown[] }> = ({ next, args }) => <>{next(...args)}</>;
 
-const TaggerHost: React.FC<{ kind: Kind; items: Rec[]; next: NextFn; args: unknown[] }> = ({ kind, items, next, args }) => {
+const TaggerHost: React.FC<{ kind: DoorKind; items: Rec[]; next: NextFn; args: unknown[] }> = ({ kind, items, next, args }) => {
     const [tripped, setTripped] = useState(false);
     const svc = services();
     useEffect(() => {
@@ -57,7 +67,11 @@ const TaggerHost: React.FC<{ kind: Kind; items: Rec[]; next: NextFn; args: unkno
     if (!svc || tripped) return <NativeList next={next} args={args} />;
     return (
         <RefractErrorBoundary fallback={<NativeList next={next} args={args} />} onTrip={() => setTripped(true)}>
-            <Desk kind={kind} items={items} svc={svc} />
+            {kind === "scene" ? (
+                <SceneDesk items={items} svc={svc} ssvc={sceneServices()!} />
+            ) : (
+                <Desk kind={kind} items={items} svc={svc} />
+            )}
         </RefractErrorBoundary>
     );
 };
@@ -80,6 +94,23 @@ function register(): void {
                     return next.apply(this, args);
                 }
                 const list = props[items];
+                if (kind === "scene") {
+                    const native = next.apply(this, args);
+                    const ssvc = sceneServices();
+                    if (!ssvc) {
+                        warnOnce("Stash's scene tagger stays: this Stash lacks " + missingSceneServices().join(", "));
+                        return native;
+                    }
+                    return (
+                        <TaggerHost
+                            key="refract-tagger-scene"
+                            kind={kind}
+                            items={Array.isArray(list) ? (list as Rec[]) : []}
+                            next={next}
+                            args={args}
+                        />
+                    );
+                }
                 return (
                     <TaggerHost
                         key={"refract-tagger-" + kind}

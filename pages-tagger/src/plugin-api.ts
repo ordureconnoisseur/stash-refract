@@ -226,3 +226,83 @@ export function errorText(e: unknown): string {
     if (o.networkError && o.networkError.message) return o.networkError.message;
     return o.message || String(e);
 }
+
+/* ---------- the scene tagger's services, checked on their own ----------
+
+   The scene desk saves through more of Stash than the other three
+   (sceneUpdate, the performer / studio / tag creates and updates its
+   inline rows make, the fingerprint submission), so a Stash that lacks
+   one of these keeps its own scene tagger while the other desks still
+   draw. */
+
+export interface SceneServices {
+    queryScrapeSceneQuery: (source: Record<string, unknown>, q: string) => Promise<GqlResult & { error?: { message: string } }>;
+    queryScrapeScene: (source: Record<string, unknown>, sceneId: string) => Promise<GqlResult & { error?: { message: string } }>;
+    stashBoxSceneBatchQuery: (ids: string[], endpoint: string) => Promise<GqlResult & { error?: { message: string } }>;
+    queryFindPerformer: (id: string) => Promise<GqlResult>;
+    queryFindStudio: (id: string) => Promise<GqlResult>;
+    queryFindTag: (id: string) => Promise<GqlResult>;
+    useSceneUpdate: MutationHook;
+    usePerformerCreate: MutationHook;
+    usePerformerUpdate: MutationHook;
+    useStudioCreate: MutationHook;
+    useStudioUpdate: MutationHook;
+    useTagCreate: MutationHook;
+    useTagUpdate: MutationHook;
+    useSubmitStashBoxFingerprintsMutation: MutationHook;
+    getClient: () => ApolloClientLike;
+    FindPerformersDocument: unknown;
+    FindStudiosDocument: unknown;
+    FindTagsDocument: unknown;
+    GenderEnum: Record<string, string>;
+}
+
+const SCENE_SERVICE_FNS = [
+    "queryScrapeSceneQuery",
+    "queryScrapeScene",
+    "stashBoxSceneBatchQuery",
+    "queryFindPerformer",
+    "queryFindStudio",
+    "queryFindTag",
+    "useSceneUpdate",
+    "usePerformerCreate",
+    "usePerformerUpdate",
+    "useStudioCreate",
+    "useStudioUpdate",
+    "useTagCreate",
+    "useTagUpdate",
+    "getClient",
+];
+const SCENE_GQL_FNS = ["useSubmitStashBoxFingerprintsMutation"];
+const SCENE_GQL_VALUES = ["FindPerformersDocument", "FindStudiosDocument", "FindTagsDocument", "GenderEnum"];
+
+let sceneCached: SceneServices | null | undefined;
+let sceneMissing: string[] = [];
+
+export function sceneServices(): SceneServices | null {
+    if (sceneCached !== undefined) return sceneCached;
+    const ss = stashService();
+    const gq = gqlModule();
+    const missing: string[] = [];
+    const out: Record<string, unknown> = {};
+    SCENE_SERVICE_FNS.forEach((n) => {
+        if (typeof ss[n] === "function") out[n] = ss[n];
+        else missing.push("StashService." + n);
+    });
+    SCENE_GQL_FNS.forEach((n) => {
+        if (typeof gq[n] === "function") out[n] = gq[n];
+        else missing.push("GQL." + n);
+    });
+    SCENE_GQL_VALUES.forEach((n) => {
+        if (gq[n] !== undefined && gq[n] !== null) out[n] = gq[n];
+        else missing.push("GQL." + n);
+    });
+    sceneMissing = missing;
+    sceneCached = missing.length ? null : (out as unknown as SceneServices);
+    return sceneCached;
+}
+
+export function missingSceneServices(): string[] {
+    sceneServices();
+    return sceneMissing;
+}
