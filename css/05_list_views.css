@@ -288,6 +288,93 @@ body.stash-liquid-glass .table-list .studio-data img {
     vertical-align: middle;
 }
 
+/* ── List tables: who the row is about reads first ──────────────────
+   Measured 2026-10-03 at 1440. On the performer table the name was a
+   link and so took the muted link colour (0.55) while the plain-text
+   cells beside it (aliases, country, ethnicity) sat at full 0.92: the
+   row's subject was its quietest word. Name now carries title weight
+   and brightness, the describing cells step down, and aliases, the
+   least needed, step down furthest. */
+body.stash-liquid-glass .table-list td.name-data a {
+    color: var(--text) !important;
+    font-weight: 600;
+}
+body.stash-liquid-glass .table-list td.name-data a:hover {
+    color: var(--accent-bright) !important;
+}
+body.stash-liquid-glass .table-list td.gender-data,
+body.stash-liquid-glass .table-list td.country-data,
+body.stash-liquid-glass .table-list td.ethnicity-data,
+body.stash-liquid-glass .table-list td.career_length-data,
+body.stash-liquid-glass .table-list td.age-data {
+    color: rgba(var(--fg-rgb), 0.7) !important;
+    font-weight: 500;
+}
+body.stash-liquid-glass .table-list td.aliases-data {
+    color: var(--text-muted) !important;
+    font-size: var(--fs-sm);
+}
+/* Fit 1440 (the table was 1,559px in a 1,414px box). The place cells
+   wrap instead of holding "United States of America" on one line, the
+   aliases cap shorter than Stash's 190px, and the cell padding comes
+   in a step. */
+body.stash-liquid-glass .table-list td.country-data,
+body.stash-liquid-glass .table-list td.ethnicity-data,
+body.stash-liquid-glass .table-list td.career_length-data {
+    white-space: normal;
+    min-width: 5.5rem;
+}
+body.stash-liquid-glass .table-list td.aliases-data .ellips-data {
+    max-width: 10rem;
+}
+body.stash-liquid-glass .table-list:has(td.name-data) td,
+body.stash-liquid-glass .table-list:has(td.name-data) th {
+    padding-left: 0.55rem !important;
+    padding-right: 0.55rem !important;
+}
+/* One portrait size for every row: Stash sizes the thumbnail by its
+   height only, so widths ran 50 to 97px down one page and a silhouette
+   placeholder sat beside a landscape still. */
+body.stash-liquid-glass .table-list td.image-data {
+    width: 4.6rem;
+    padding-top: 0.35rem !important;
+    padding-bottom: 0.35rem !important;
+}
+body.stash-liquid-glass .table-list td.image-data img.image-thumbnail {
+    width: 56px;
+    min-width: 56px;
+    height: 84px;
+    object-fit: cover;
+    object-position: center top;
+    border-radius: 6px !important;
+    border: 1px solid var(--glass-border) !important;
+    display: block;
+}
+/* Scene table: the title was capped at Stash's 190px and cut after
+   three words while Tags took 348px. The title gets the room; tags
+   keep two lines of pills in a narrower column. */
+body.stash-liquid-glass .table-list td.title-data .ellips-data {
+    max-width: 24rem;
+}
+body.stash-liquid-glass .table-list td.title-data {
+    min-width: 14rem;
+}
+body.stash-liquid-glass .table-list td.tags-data {
+    width: 16rem;
+    max-width: 16rem;
+}
+/* An unrated row draws five empty stars that read as a zero rating.
+   They stay clickable, shown on the row's hover and on focus, so a
+   rating can still be set from the table. */
+body.stash-liquid-glass .table-list td.rating-data .rating-stars:not(:has(button:not(.star-fill-0))) {
+    opacity: 0;
+    transition: opacity var(--dur-fast) ease;
+}
+body.stash-liquid-glass .table-list tr:hover td.rating-data .rating-stars,
+body.stash-liquid-glass .table-list td.rating-data .rating-stars:focus-within {
+    opacity: 1;
+}
+
 /* ───────────────────────────────────────────────────────────────────
    Settings page
    ─────────────────────────────────────────────────────────────────── */
