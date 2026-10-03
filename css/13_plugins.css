@@ -158,40 +158,38 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 }
 
 /* ── The multiview item (desktop navbar) ─────────────────────────────
-   The navbar item recipe (02_navbar's icon square: --radius-sm, the
-   --fill-1 rest fill, a 0.06 hairline, --text ink) widened to carry its
-   word, because "Multiview" is the plugin's own name for itself and the
-   glyph alone is the same 2x2 grid Stash uses for its Wall view mode.
-   The hairline is written on --fg-rgb so light mode keeps it. It is a
-   member of the utility row (.navbar-buttons, refract.js appends it
-   there) at order 1, right of Stash's New (order 0) and left of Stats
-   (02_navbar moves Stats to 2). The row is anchored right, so New coming
-   and going on some routes moves nothing to its right: the item keeps
-   one place on every route (review2-multiview R2: it slid 42px when it
-   sat left of the row). The row's own rules give it the 8.4px gap.
-   Open, it wears the active-route tint (02:~560). */
+   One of the utility row's icon squares, like Stats and Settings beside
+   it: the row's --nav-btn-size square, no rest fill or hairline, the
+   16px glyph in --text ink. It carried its word "Multiview" on a filled,
+   outlined pill until 2026-10-03, which made it the only labelled and
+   the only boxed thing in a row of bare icons (the author: "looks kinda
+   out of place"). The word stays as the button's accessible name, read
+   by a screen reader and hidden from sight. The count moves to the
+   glyph's top-right corner, the dock's More badge recipe (below), so
+   the two read as the same object.
+   It is a member of the utility row (.navbar-buttons, refract.js
+   appends it there) at order 1, right of Stash's New (order 0) and left
+   of Stats (02_navbar moves Stats to 2). The row is anchored right, so
+   New coming and going on some routes moves nothing to its right: the
+   item keeps one place on every route (review2-multiview R2). Open, it
+   wears the active-route tint (02:~560). */
 body.stash-liquid-glass nav.top-nav .refract-mvwall-item {
     order: 1;
+    position: relative;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
-    gap: var(--gap-md);
+    justify-content: center;
+    width: var(--nav-btn-size);
     height: var(--nav-btn-size);
     margin: 0 var(--nav-gap) 0 var(--gap-md);
-    /* Ends balanced by ink, not by box: the glyph's ink starts 1.5px
-       inside its 14px box and the count's fill is its own edge, so 8 on
-       the left and 9 on the right put both 10px from the outer edge
-       (it measured 13.5 against 11, and read as crowding the count). */
-    padding: 0 9px 0 8px;
+    padding: 0;
     box-sizing: border-box;
     border-radius: var(--radius-sm);
-    background: var(--fill-1);
-    border: 1px solid rgba(var(--fg-rgb), 0.06);
+    background: transparent;
+    border: 1px solid transparent;
     color: var(--text);
-    font-size: var(--fs-base);
-    font-weight: 600;
     line-height: 1;
-    white-space: nowrap;
     cursor: pointer;
     transition:
         background var(--dur-enter) ease,
@@ -200,10 +198,10 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item {
         box-shadow var(--dur-enter) ease;
 }
 /* The utility row is also a .navbar-nav, whose members take padding 0
-   !important (02_navbar); the item keeps its own, at the row's
-   specificity plus one. */
+   !important (02_navbar); written here at the row's specificity too, so
+   the square stays a square whichever rule wins. */
 body.stash-liquid-glass nav.top-nav .navbar-buttons > .refract-mvwall-item {
-    padding: 0 9px 0 8px !important;
+    padding: 0 !important;
 }
 /* The row's members are display: inline-flex !important (02_navbar), so
    hiding takes the row's selector plus the attribute, and !important. */
@@ -213,7 +211,6 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item[hidden] {
 }
 body.stash-liquid-glass nav.top-nav .refract-mvwall-item:hover {
     background: var(--fill-4);
-    border-color: rgba(var(--fg-rgb), 0.18);
 }
 body.stash-liquid-glass nav.top-nav .refract-mvwall-item.is-open {
     color: var(--accent-ink);
@@ -223,11 +220,50 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item.is-open {
         0 0 18px rgba(var(--accent-rgb), 0.45),
         0 0 0 1px rgba(var(--accent-rgb), 0.18) inset;
 }
-/* The label survives 02's span purge because its class starts with
-   refract-; the item is outside `.navbar-buttons`, so 02's font-size 0
-   does not reach it either. */
+/* The glyph at the row's icon size (Stats and Settings measure 16). */
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-glyph {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+}
+/* The word, kept for assistive tech only. */
 body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-label {
-    display: inline;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+/* The count, pinned over the glyph's top-right corner: its centre sits
+   at (21, -3) in the glyph's 16px box, so it overlaps only the corner of
+   the top-right tile, and a 2px gap is masked out of the glyph around
+   it (the dock badge's mask, which has no colour to get wrong over the
+   glass). Placed from the button's centre, so it follows the row's
+   --nav-btn-size steps. Hidden while the tray is open: the button is
+   then the open tray's control, and the tray says the number in words. */
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-count {
+    position: absolute;
+    left: calc(50% + 4.5px);
+    top: calc(50% - 19.5px);
+    pointer-events: none;
+    transition: opacity var(--dur-fast) ease, transform var(--dur-fast) var(--ease-glide);
+}
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item:not(.is-open):has(.refract-mvwall-count:not(:empty)) .refract-mvwall-glyph {
+    -webkit-mask: radial-gradient(circle 10.5px at 21px -3px, transparent 10px, #000 10.5px);
+    mask: radial-gradient(circle 10.5px at 21px -3px, transparent 10px, #000 10.5px);
+}
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item.is-open .refract-mvwall-count {
+    opacity: 0;
+    transform: scale(0.6);
+}
+@media (prefers-reduced-motion: reduce) {
+    body.stash-liquid-glass nav.top-nav .refract-mvwall-item.is-open .refract-mvwall-count {
+        transform: none;
+    }
 }
 /* The count: ONE component for every multiview count (the navbar
    item, More's badge on the dock, the bubble's total), so the three read
