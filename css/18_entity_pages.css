@@ -1010,3 +1010,14 @@ body.stash-liquid-glass.refract-lite .detail-header.refract-eh-banded {
         text-align: left;
     }
 }
+
+/* Entity pages: the body column may shrink to its row. Stash gives
+   `.detail-body` width:100% plus 15px side margins and relies on the
+   flex row shrinking it; a flex item will not shrink below its content
+   min-width, and on the studio page something inside is wider, so at
+   390 the column kept 366px and ran 3px past the screen with a 27px
+   gutter on the left and none on the right (measured 2026-10-03; the
+   tag and group pages shrank to 336px). */
+body.stash-liquid-glass .row > .detail-body {
+    min-width: 0;
+}

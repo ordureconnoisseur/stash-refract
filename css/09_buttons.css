@@ -479,6 +479,13 @@ body.stash-liquid-glass .pagination-container select {
     cursor: pointer !important;
 }
 
+/* A display mode this list does not offer at this width
+   (REFRACT_VIEW_MODES in refract.js stamps the attribute on Stash's own
+   button). Hidden, not removed: the button keeps React's handler. */
+body.stash-liquid-glass .filtered-list-toolbar .btn[data-refract-mode-off] {
+    display: none !important;
+}
+
 /* ── View-mode expand (macOS Hidden Bar style) ───────────────────── */
 body.stash-liquid-glass .stash-view-wrap {
     display: inline-flex !important;

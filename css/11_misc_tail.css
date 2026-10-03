@@ -50,6 +50,45 @@ body.stash-liquid-glass .search-result .scene-details .include-exclude-button {
     left: auto !important;
 }
 
+/* What fixSceneTaggerDetails used to write inline on every pass, as
+   rules (2026-10-03). Its comment said Stash's sheet loaded after the
+   theme and won; the body-class prefix and !important answer that, and
+   the computed values below were measured equal before and after at
+   1440 and 390. */
+body.stash-liquid-glass .search-result .scene-metadata {
+    justify-content: flex-start !important;
+    padding: 0.6rem 0.75rem !important;
+}
+body.stash-liquid-glass .search-result .scene-details {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: flex-start !important;
+    align-self: flex-start !important;
+}
+body.stash-liquid-glass .search-result .scene-details .scene-metadata {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+}
+body.stash-liquid-glass .search-result .scene-metadata .font-weight-bold {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.4rem !important;
+}
+body.stash-liquid-glass .search-result .scene-metadata .font-weight-bold > svg {
+    margin: 0 !important;
+    flex-shrink: 0 !important;
+    width: 1em !important;
+    height: 1em !important;
+}
+body.stash-liquid-glass .search-result .include-exclude-button {
+    position: static !important;
+    transform: none !important;
+    top: auto !important;
+    left: auto !important;
+    bottom: auto !important;
+    right: auto !important;
+}
+
 /* Include / exclude toggle - small inline checkmark, no circle chrome */
 body.stash-liquid-glass .include-exclude-button {
     background: transparent !important;
