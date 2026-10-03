@@ -302,15 +302,17 @@ body.stash-liquid-glass .table-list td.name-data a {
 body.stash-liquid-glass .table-list td.name-data a:hover {
     color: var(--accent-bright) !important;
 }
-body.stash-liquid-glass .table-list td.gender-data,
-body.stash-liquid-glass .table-list td.country-data,
-body.stash-liquid-glass .table-list td.ethnicity-data,
-body.stash-liquid-glass .table-list td.career_length-data,
-body.stash-liquid-glass .table-list td.age-data {
+/* The 04_filters table block colours every td at six-class weight, so
+   these ride its own prefix. */
+body.stash-liquid-glass table.table.table-striped.table-bordered:has(thead th.select-col) td.gender-data,
+body.stash-liquid-glass table.table.table-striped.table-bordered:has(thead th.select-col) td.country-data,
+body.stash-liquid-glass table.table.table-striped.table-bordered:has(thead th.select-col) td.ethnicity-data,
+body.stash-liquid-glass table.table.table-striped.table-bordered:has(thead th.select-col) td.career_length-data,
+body.stash-liquid-glass table.table.table-striped.table-bordered:has(thead th.select-col) td.age-data {
     color: rgba(var(--fg-rgb), 0.7) !important;
     font-weight: 500;
 }
-body.stash-liquid-glass .table-list td.aliases-data {
+body.stash-liquid-glass table.table.table-striped.table-bordered:has(thead th.select-col) td.aliases-data {
     color: var(--text-muted) !important;
     font-size: var(--fs-sm);
 }
