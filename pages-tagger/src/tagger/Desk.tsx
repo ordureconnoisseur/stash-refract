@@ -523,7 +523,8 @@ const DeskBody: React.FC<{
         (local: LocalItem, i: number) => {
             const st = statesRef.current[local.id] || EMPTY;
             if (!st.results || !st.results[i]) return;
-            patch(local.id, { picked: st.picked === i ? undefined : i, byName: false, imageIndex: 0, saveError: undefined });
+            if (st.picked === i) return;
+            patch(local.id, { picked: i, byName: false, imageIndex: 0, saveError: undefined });
         },
         [patch]
     );
@@ -732,9 +733,28 @@ const DeskBody: React.FC<{
                     </section>
                 );
             })}
-            <p className="rtg-keys rtg-quiet">
-                <kbd>J</kbd> <kbd>K</kbd> move, <kbd>/</kbd> search, <kbd>1</kbd>-<kbd>9</kbd> pick, <kbd>Enter</kbd> save, <kbd>S</kbd> skip
-            </p>
+            <dl className="rtg-keys rtg-quiet">
+                <dt>
+                    <kbd>J</kbd> <kbd>K</kbd>
+                </dt>
+                <dd>Next, previous</dd>
+                <dt>
+                    <kbd>/</kbd>
+                </dt>
+                <dd>Search</dd>
+                <dt>
+                    <kbd>1</kbd> to <kbd>9</kbd>
+                </dt>
+                <dd>Pick a result</dd>
+                <dt>
+                    <kbd>Enter</kbd>
+                </dt>
+                <dd>Search, or save the pick</dd>
+                <dt>
+                    <kbd>S</kbd>
+                </dt>
+                <dd>Skip</dd>
+            </dl>
         </nav>
     );
 
@@ -996,7 +1016,7 @@ const Item: React.FC<{
                         {st.saving ? "Saving" : refresh ? "Save changes" : "Save"}
                     </button>
                     {narrow ? (
-                        <button type="button" className="rtg-btn" onClick={() => p.onStep(1)}>
+                        <button type="button" className="rtg-btn is-next" onClick={() => p.onStep(1)}>
                             Next
                         </button>
                     ) : (
