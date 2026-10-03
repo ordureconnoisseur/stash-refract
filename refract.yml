@@ -17,6 +17,7 @@ ui:
     - grid-scenes/dist/refract-scenegrid.js
     - pages-studio/dist/refract-studio.js
     - pages-create/dist/refract-create.js
+    - pages-tagger/dist/refract-tagger.js
   css:
     - css/01_tokens.css
     - css/02_navbar.css
@@ -46,6 +47,7 @@ ui:
     - grid-scenes/dist/refract-scenegrid.css
     - pages-studio/dist/refract-studio.css
     - pages-create/dist/refract-create.css
+    - pages-tagger/dist/refract-tagger.css
 settings:
   accent:
     displayName: Accent colour
