@@ -30,7 +30,8 @@ import {
     useUpdateTag,
 } from "./hooks";
 import { Adapter, ADAPTERS, Candidate, FieldRow, LocalItem, namePick, rank, rowStatus, RowStatus } from "./kinds";
-import { ArrowGlyph, CheckGlyph, initials, LinkGlyph, MoreGlyph, plural, SearchGlyph, useNarrow, Menu } from "./ui";
+import { ArrowGlyph, CheckGlyph, LinkGlyph, MoreGlyph, plural, SearchGlyph, useNarrow, Menu } from "./ui";
+import { ArtImg, EmptyPic, SubjectFacts } from "./facts";
 import { BatchJobs, JobState, SaveAllDialog, FieldsDialog } from "./Batch";
 
 /*
@@ -666,19 +667,16 @@ const DeskBody: React.FC<{
                         Searching {sweep.done} of {sweep.total}. Stop
                     </button>
                 ) : (
-                    <button type="button" className="rtg-btn" disabled={!unsearched} onClick={searchAll}>
+                    <button type="button" className="rtg-btn is-ghost" disabled={!unsearched} onClick={searchAll}>
                         <SearchGlyph />
                         <span>{narrow ? "Search all" : "Search all on this page"}</span>
                     </button>
                 )}
-                <button
-                    type="button"
-                    className="rtg-btn is-primary"
-                    disabled={!readyCount}
-                    onClick={() => setDialog("saveAll")}
-                >
-                    Save ready{readyCount ? " (" + readyCount + ")" : ""}
-                </button>
+                {readyCount ? (
+                    <button type="button" className="rtg-btn is-ready" onClick={() => setDialog("saveAll")}>
+                        Save {readyCount} ready
+                    </button>
+                ) : null}
                 <Menu
                     label="More"
                     glyph={<MoreGlyph />}
@@ -891,9 +889,9 @@ const JobLine: React.FC<{ job: JobState }> = ({ job }) => {
     );
 };
 
-export const Thumb: React.FC<{ A: Adapter; name: string; src: string | null; big?: boolean }> = ({ A, name, src, big }) => (
+export const Thumb: React.FC<{ A: Adapter; name: string; src: string | null; big?: boolean }> = ({ A, src, big }) => (
     <span className={"rtg-thumb is-" + A.kind + (big ? " is-big" : "") + (src ? "" : " is-empty")} aria-hidden="true">
-        {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <span>{initials(name)}</span>}
+        {src ? <ArtImg kind={A.kind} src={src} /> : <EmptyPic kind={A.kind} />}
     </span>
 );
 
@@ -944,6 +942,7 @@ const Item: React.FC<{
                         <a href={A.path + local.id}>{local.name}</a>
                         {local.disambiguation ? <span className="rtg-quiet rtg-dis"> ({local.disambiguation})</span> : null}
                     </h3>
+                    <SubjectFacts kind={A.kind} raw={local.raw} cand={group !== "linked" ? cand : undefined} />
                     {linked && !st.saved ? (
                         <p className="rtg-linked">
                             <CheckGlyph />
@@ -1125,7 +1124,7 @@ const Candidates: React.FC<{ p: React.ComponentProps<typeof Item> }> = ({ p }) =
                             >
                                 {A.kind !== "tag" ? (
                                     <span className={"rtg-cand-img is-" + A.kind}>
-                                        {c.images[0] ? <img src={c.images[0]} alt="" loading="lazy" decoding="async" /> : <span>{initials(c.name)}</span>}
+                                        {c.images[0] ? <img src={c.images[0]} alt="" loading="lazy" decoding="async" /> : <EmptyPic kind={A.kind} />}
                                     </span>
                                 ) : null}
                                 <span className="rtg-cand-body">

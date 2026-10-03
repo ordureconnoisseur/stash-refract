@@ -1,7 +1,7 @@
 var RefractTagger = function(exports) {
   "use strict";
-  const host$1 = window;
-  const React = host$1.PluginApi && host$1.PluginApi.React;
+  const host$2 = window;
+  const React = host$2.PluginApi && host$2.PluginApi.React;
   if (!React) {
     throw new Error("refract-tagger: PluginApi.React is not available");
   }
@@ -258,16 +258,16 @@ var RefractTagger = function(exports) {
     return UUID_PATTERN.test(input.trim());
   }
   function separateNamesAndStashIds(inputs) {
-    const names = [];
+    const names2 = [];
     const stashIds = [];
     inputs.forEach((input) => {
       if (isUUID(input)) {
         stashIds.push(input);
       } else {
-        names.push(input);
+        names2.push(input);
       }
     });
-    return { names, stashIds };
+    return { names: names2, stashIds };
   }
   function cleanAliases(currentName, aliases) {
     const ret = [];
@@ -598,11 +598,11 @@ var RefractTagger = function(exports) {
   }
   function batchAddInput(kind, text, endpointIndex, excludedFields, createParent) {
     if (!text) return null;
-    const { names, stashIds } = splitBatch(text);
-    if (!(names.length > 0 || stashIds.length > 0)) return null;
+    const { names: names2, stashIds } = splitBatch(text);
+    if (!(names2.length > 0 || stashIds.length > 0)) return null;
     if (kind === "performer") {
       return {
-        names: names.length > 0 ? names : void 0,
+        names: names2.length > 0 ? names2 : void 0,
         stash_ids: stashIds.length > 0 ? stashIds : void 0,
         endpoint: endpointIndex,
         refresh: false,
@@ -611,7 +611,7 @@ var RefractTagger = function(exports) {
     }
     if (kind === "studio") {
       return {
-        names: names.length > 0 ? names : void 0,
+        names: names2.length > 0 ? names2 : void 0,
         stash_ids: stashIds.length > 0 ? stashIds : void 0,
         endpoint: endpointIndex,
         refresh: false,
@@ -620,7 +620,7 @@ var RefractTagger = function(exports) {
       };
     }
     return {
-      names: names.length > 0 ? names : void 0,
+      names: names2.length > 0 ? names2 : void 0,
       stash_ids: stashIds.length > 0 ? stashIds : void 0,
       endpoint: endpointIndex,
       refresh: false,
@@ -832,13 +832,13 @@ var RefractTagger = function(exports) {
     return endpoint.match(/(https?:\/\/.*?\/)graphql/)?.[1];
   }
   const DEFAULT_IMAGE = /[?&]default=true/;
-  function str(v) {
+  function str$1(v) {
     if (v === null || v === void 0) return "";
     return String(v).trim();
   }
   function list(v) {
     if (!Array.isArray(v)) return [];
-    return v.map((x) => str(x)).filter(Boolean);
+    return v.map((x) => str$1(x)).filter(Boolean);
   }
   function norm(s) {
     return s.trim().toLowerCase().replace(/\s+/g, " ");
@@ -944,11 +944,11 @@ var RefractTagger = function(exports) {
     configKey: "excludedPerformerFields",
     configToKeys: (n) => n === "height" ? ["height", "height_cm"] : n === "aliases" ? ["aliases", "alias_list"] : [n],
     local: (raw) => {
-      const img = str(raw.image_path);
+      const img = str$1(raw.image_path);
       return {
-        id: str(raw.id),
-        name: str(raw.name),
-        disambiguation: str(raw.disambiguation),
+        id: str$1(raw.id),
+        name: str$1(raw.name),
+        disambiguation: str$1(raw.disambiguation),
         image: img && !DEFAULT_IMAGE.test(img) ? img : null,
         stashIds: raw.stash_ids || [],
         raw
@@ -962,8 +962,8 @@ var RefractTagger = function(exports) {
       const agreements = [];
       let score = 0;
       let conflicts = 0;
-      const name = str(s.name);
-      const aliases = str(s.aliases).split(",").map((a) => a.trim()).filter(Boolean);
+      const name = str$1(s.name);
+      const aliases = str$1(s.aliases).split(",").map((a) => a.trim()).filter(Boolean);
       const nameMatch = norm(name) === norm(local.name);
       const aliasMatch = !nameMatch && (aliases.some((a) => norm(a) === norm(local.name)) || list(L.alias_list).some((a) => norm(a) === norm(name)));
       if (nameMatch) {
@@ -973,23 +973,23 @@ var RefractTagger = function(exports) {
         score += 2;
         agreements.push("Alias");
       }
-      const dis = str(s.disambiguation);
+      const dis = str$1(s.disambiguation);
       if (dis && local.disambiguation && norm(dis) === norm(local.disambiguation)) {
         score += 2;
         agreements.push("Disambiguation");
       }
-      const birth = str(s.birthdate);
-      const age = ageFrom(birth, str(s.death_date));
+      const birth = str$1(s.birthdate);
+      const age = ageFrom(birth, str$1(s.death_date));
       if (age) {
-        const agrees = !!birth && birth === str(L.birthdate);
+        const agrees = !!birth && birth === str$1(L.birthdate);
         facts.push({ key: "age", label: "Age", value: age, agrees });
-        if (!agrees && birth && str(L.birthdate)) conflicts += 1;
+        if (!agrees && birth && str$1(L.birthdate)) conflicts += 1;
         if (agrees) {
           score += 3;
           agreements.push("Birthdate");
         }
       }
-      const h = Number.parseFloat(str(s.height));
+      const h = Number.parseFloat(str$1(s.height));
       if (h > 0) {
         const mine = Number(L.height_cm) || 0;
         const agrees = mine > 0 && Math.abs(mine - h) <= 2;
@@ -1000,31 +1000,31 @@ var RefractTagger = function(exports) {
           agreements.push("Height");
         }
       }
-      const career = careerRange(str(s.career_start), str(s.career_end));
+      const career = careerRange(str$1(s.career_start), str$1(s.career_end));
       if (career) {
-        const agrees = !!year(str(s.career_start)) && year(str(s.career_start)) === year(str(L.career_start));
+        const agrees = !!year(str$1(s.career_start)) && year(str$1(s.career_start)) === year(str$1(L.career_start));
         facts.push({ key: "career", label: "Career", value: career, agrees });
-        if (!agrees && year(str(s.career_start)) && year(str(L.career_start))) conflicts += 1;
+        if (!agrees && year(str$1(s.career_start)) && year(str$1(L.career_start))) conflicts += 1;
         if (agrees) {
           score += 1;
           agreements.push("Career");
         }
       }
-      const m = str(s.measurements);
+      const m = str$1(s.measurements);
       if (m) {
-        const agrees = !!str(L.measurements) && norm(m) === norm(str(L.measurements));
+        const agrees = !!str$1(L.measurements) && norm(m) === norm(str$1(L.measurements));
         facts.push({ key: "measure", label: "Stats", value: m, agrees });
-        if (!agrees && str(L.measurements)) conflicts += 1;
+        if (!agrees && str$1(L.measurements)) conflicts += 1;
         if (agrees) {
           score += 1;
           agreements.push("Measurements");
         }
       }
-      const c = str(s.country);
+      const c = str$1(s.country);
       if (c) {
-        const agrees = !!str(L.country) && c.toUpperCase() === str(L.country).toUpperCase();
+        const agrees = !!str$1(L.country) && c.toUpperCase() === str$1(L.country).toUpperCase();
         facts.push({ key: "country", label: "Country", value: countryName(c), agrees });
-        if (!agrees && str(L.country)) conflicts += 1;
+        if (!agrees && str$1(L.country)) conflicts += 1;
         if (agrees) {
           score += 1;
           agreements.push("Country");
@@ -1035,7 +1035,7 @@ var RefractTagger = function(exports) {
         name,
         disambiguation: dis,
         images: (s.images || []).filter(Boolean),
-        remoteId: str(s.remote_site_id),
+        remoteId: str$1(s.remote_site_id),
         facts,
         agreements,
         score,
@@ -1047,22 +1047,22 @@ var RefractTagger = function(exports) {
       const s = cand.raw;
       const L = local.raw;
       const g = stringToGender(s.gender ?? void 0, true, GENDER_ENUM);
-      const h = Number.parseFloat(str(s.height));
-      const w = Number.parseFloat(str(s.weight));
+      const h = Number.parseFloat(str$1(s.height));
+      const w = Number.parseFloat(str$1(s.weight));
       const theirAliases = cleanAliases(
         local.name,
-        str(s.aliases).split(",").map((a) => a.trim()).filter(Boolean)
+        str$1(s.aliases).split(",").map((a) => a.trim()).filter(Boolean)
       );
       const tags = s.tags || [];
-      const storedTags = tags.filter((t) => t.stored_id).map((t) => str(t.name));
+      const storedTags = tags.filter((t) => t.stored_id).map((t) => str$1(t.name));
       const loose = tags.length - storedTags.length;
       const T = (key, label, yours, theirs, shape = "text") => ({
         key,
         label,
         shape,
         excl: key === "height_cm" ? ["height_cm", "height"] : key === "alias_list" ? ["alias_list", "aliases"] : [key],
-        yours: shape === "list" ? list(yours) : [str(yours)].filter(Boolean),
-        theirs: shape === "list" ? list(theirs) : [str(theirs)].filter(Boolean),
+        yours: shape === "list" ? list(yours) : [str$1(yours)].filter(Boolean),
+        theirs: shape === "list" ? list(theirs) : [str$1(theirs)].filter(Boolean),
         toggle: true
       });
       const rows = [
@@ -1078,10 +1078,10 @@ var RefractTagger = function(exports) {
         T("name", "Name", L.name, s.name),
         T("disambiguation", "Disambiguation", L.disambiguation, s.disambiguation),
         T("alias_list", "Aliases", L.alias_list, theirAliases, "list"),
-        T("gender", "Gender", GENDER_LABEL[str(L.gender)] || str(L.gender), g ? GENDER_LABEL[g] || g : ""),
+        T("gender", "Gender", GENDER_LABEL[str$1(L.gender)] || str$1(L.gender), g ? GENDER_LABEL[g] || g : ""),
         T("birthdate", "Birthdate", L.birthdate, s.birthdate),
         T("death_date", "Death date", L.death_date, s.death_date),
-        T("country", "Country", countryName(str(L.country)), countryName(str(s.country))),
+        T("country", "Country", countryName(str$1(L.country)), countryName(str$1(s.country))),
         T("ethnicity", "Ethnicity", L.ethnicity, s.ethnicity),
         T("hair_color", "Hair colour", L.hair_color, s.hair_color),
         T("eye_color", "Eye colour", L.eye_color, s.eye_color),
@@ -1097,7 +1097,7 @@ var RefractTagger = function(exports) {
         T("details", "Details", L.details, s.details, "long")
       ];
       if (tags.length) {
-        const yoursTags = (L.tags || []).map((t) => str(t.name));
+        const yoursTags = (L.tags || []).map((t) => str$1(t.name));
         rows.push({
           key: "tag_ids",
           label: "Tags",
@@ -1127,10 +1127,10 @@ var RefractTagger = function(exports) {
     configKey: "excludedStudioFields",
     configToKeys: (n) => n === "url" ? ["url", "urls"] : n === "parent_studio" ? ["parent_studio", "parent_id"] : [n],
     local: (raw) => {
-      const img = str(raw.image_path);
+      const img = str$1(raw.image_path);
       return {
-        id: str(raw.id),
-        name: str(raw.name),
+        id: str$1(raw.id),
+        name: str$1(raw.name),
         disambiguation: "",
         image: img && !DEFAULT_IMAGE.test(img) ? img : null,
         stashIds: raw.stash_ids || [],
@@ -1144,7 +1144,7 @@ var RefractTagger = function(exports) {
       const facts = [];
       const agreements = [];
       let score = 0;
-      const name = str(s.name);
+      const name = str$1(s.name);
       const nameMatch = norm(name) === norm(local.name);
       if (nameMatch) {
         score += 4;
@@ -1153,9 +1153,9 @@ var RefractTagger = function(exports) {
         score += 2;
         agreements.push("Alias");
       }
-      const parent = str(s.parent?.name);
+      const parent = str$1(s.parent?.name);
       if (parent) {
-        const mine = str(L.parent_studio?.name);
+        const mine = str$1(L.parent_studio?.name);
         const agrees = !!mine && norm(mine) === norm(parent);
         facts.push({ key: "parent", label: "Part of", value: parent, agrees });
         if (agrees) {
@@ -1184,7 +1184,7 @@ var RefractTagger = function(exports) {
         name,
         disambiguation: "",
         images: s.image ? [s.image] : [],
-        remoteId: str(s.remote_site_id),
+        remoteId: str$1(s.remote_site_id),
         facts,
         agreements,
         score,
@@ -1195,7 +1195,7 @@ var RefractTagger = function(exports) {
       const s = cand.raw;
       const L = local.raw;
       const tags = s.tags || [];
-      const stored = tags.filter((t) => t.stored_id).map((t) => str(t.name));
+      const stored = tags.filter((t) => t.stored_id).map((t) => str$1(t.name));
       const loose = tags.length - stored.length;
       const rows = [
         {
@@ -1207,14 +1207,14 @@ var RefractTagger = function(exports) {
           theirs: cand.images,
           toggle: true
         },
-        { key: "name", label: "Name", shape: "text", excl: ["name"], yours: [local.name], theirs: [str(s.name)], toggle: true },
+        { key: "name", label: "Name", shape: "text", excl: ["name"], yours: [local.name], theirs: [str$1(s.name)], toggle: true },
         {
           key: "parent_id",
           label: "Parent studio",
           shape: "text",
           excl: ["parent_id"],
-          yours: [str(L.parent_studio?.name)].filter(Boolean),
-          theirs: [str(s.parent?.name)].filter(Boolean),
+          yours: [str$1(L.parent_studio?.name)].filter(Boolean),
+          theirs: [str$1(s.parent?.name)].filter(Boolean),
           toggle: true
         },
         { key: "urls", label: "URLs", shape: "list", excl: ["urls"], yours: list(L.urls), theirs: list(s.urls), toggle: true },
@@ -1224,7 +1224,7 @@ var RefractTagger = function(exports) {
           shape: "list",
           excl: ["aliases"],
           yours: list(L.aliases),
-          theirs: str(s.aliases).split(",").map((a) => a.trim()).filter(Boolean),
+          theirs: str$1(s.aliases).split(",").map((a) => a.trim()).filter(Boolean),
           toggle: true
         },
         {
@@ -1232,8 +1232,8 @@ var RefractTagger = function(exports) {
           label: "Details",
           shape: "long",
           excl: ["details"],
-          yours: [str(L.details)].filter(Boolean),
-          theirs: [str(s.details)].filter(Boolean),
+          yours: [str$1(L.details)].filter(Boolean),
+          theirs: [str$1(s.details)].filter(Boolean),
           toggle: true
         }
       ];
@@ -1243,7 +1243,7 @@ var RefractTagger = function(exports) {
           label: "Tags",
           shape: "list",
           excl: ["tag_ids"],
-          yours: (L.tags || []).map((t) => str(t.name)),
+          yours: (L.tags || []).map((t) => str$1(t.name)),
           theirs: stored,
           toggle: true,
           note: loose ? loose + (loose === 1 ? " tag is" : " tags are") + " not in your library and will not be added" : void 0
@@ -1267,10 +1267,10 @@ var RefractTagger = function(exports) {
     configKey: "excludedTagFields",
     configToKeys: (n) => n === "parent_tags" ? ["parent_tags", "parent_ids"] : [n],
     local: (raw) => {
-      const img = str(raw.image_path);
+      const img = str$1(raw.image_path);
       return {
-        id: str(raw.id),
-        name: str(raw.name),
+        id: str$1(raw.id),
+        name: str$1(raw.name),
         disambiguation: "",
         image: img && !DEFAULT_IMAGE.test(img) ? img : null,
         stashIds: raw.stash_ids || [],
@@ -1284,7 +1284,7 @@ var RefractTagger = function(exports) {
       const facts = [];
       const agreements = [];
       let score = 0;
-      const name = str(s.name);
+      const name = str$1(s.name);
       const nameMatch = norm(name) === norm(local.name);
       if (nameMatch) {
         score += 4;
@@ -1293,9 +1293,9 @@ var RefractTagger = function(exports) {
         score += 2;
         agreements.push("Alias");
       }
-      const parent = str(s.parent?.name);
+      const parent = str$1(s.parent?.name);
       if (parent) {
-        const mine = (L.parents || []).map((p) => norm(str(p.name)));
+        const mine = (L.parents || []).map((p) => norm(str$1(p.name)));
         const agrees = mine.indexOf(norm(parent)) !== -1;
         facts.push({ key: "parent", label: "Under", value: parent, agrees });
         if (agrees) {
@@ -1308,9 +1308,9 @@ var RefractTagger = function(exports) {
       return {
         raw,
         name,
-        disambiguation: str(s.description),
+        disambiguation: str$1(s.description),
         images: [],
-        remoteId: str(s.remote_site_id),
+        remoteId: str$1(s.remote_site_id),
         facts,
         agreements,
         score,
@@ -1321,14 +1321,14 @@ var RefractTagger = function(exports) {
       const s = cand.raw;
       const L = local.raw;
       return [
-        { key: "name", label: "Name", shape: "text", excl: ["name"], yours: [local.name], theirs: [str(s.name)], toggle: true },
+        { key: "name", label: "Name", shape: "text", excl: ["name"], yours: [local.name], theirs: [str$1(s.name)], toggle: true },
         {
           key: "description",
           label: "Description",
           shape: "long",
           excl: ["description"],
-          yours: [str(L.description)].filter(Boolean),
-          theirs: [str(s.description)].filter(Boolean),
+          yours: [str$1(L.description)].filter(Boolean),
+          theirs: [str$1(s.description)].filter(Boolean),
           toggle: true
         },
         { key: "aliases", label: "Aliases", shape: "list", excl: ["aliases"], yours: list(L.aliases), theirs: list(s.alias_list), toggle: true },
@@ -1337,8 +1337,8 @@ var RefractTagger = function(exports) {
           label: "Parent tag",
           shape: "list",
           excl: ["parent_ids"],
-          yours: (L.parents || []).map((p) => str(p.name)),
-          theirs: [str(s.parent?.name)].filter(Boolean),
+          yours: (L.parents || []).map((p) => str$1(p.name)),
+          theirs: [str$1(s.parent?.name)].filter(Boolean),
           toggle: true
         }
       ];
@@ -1362,8 +1362,8 @@ var RefractTagger = function(exports) {
     }
     return hit >= 0 && (cands[hit].conflicts || 0) > 0 ? -1 : hit;
   }
-  const host = window;
-  const ReactDOM = host.PluginApi && host.PluginApi.ReactDOM;
+  const host$1 = window;
+  const ReactDOM = host$1.PluginApi && host$1.PluginApi.ReactDOM;
   if (!ReactDOM) {
     throw new Error("refract-tagger: PluginApi.ReactDOM is not available");
   }
@@ -1516,6 +1516,91 @@ var RefractTagger = function(exports) {
     if (!parts.length) return "?";
     return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
   }
+  function str(v) {
+    if (v === null || v === void 0) return "";
+    return String(v).trim();
+  }
+  function names(v) {
+    if (!Array.isArray(v)) return [];
+    return v.map((x) => typeof x === "string" ? x : str(x.name)).filter(Boolean);
+  }
+  function host(u) {
+    try {
+      return new URL(u).hostname.replace(/^www\./, "");
+    } catch {
+      return u;
+    }
+  }
+  const AGREE_KEY = {
+    Birthdate: "age",
+    Height: "height",
+    Career: "career",
+    Measurements: "measure",
+    Country: "country",
+    Parent: "parent",
+    URL: "url"
+  };
+  function subjectFacts(kind, raw) {
+    const out = [];
+    const push = (key, label, value) => {
+      if (value) out.push({ key, label, value });
+    };
+    if (kind === "performer") {
+      push("age", "Age", ageFrom(str(raw.birthdate), str(raw.death_date)));
+      const h = Number(raw.height_cm) || 0;
+      push("height", "Height", h > 0 ? Math.round(h) + "cm" : "");
+      push("career", "Career", careerRange(str(raw.career_start), str(raw.career_end)));
+      push("measure", "Stats", str(raw.measurements));
+      push("country", "Country", countryName(str(raw.country)));
+    } else if (kind === "studio") {
+      push("parent", "Part of", str(raw.parent_studio?.name));
+      const urls = names(raw.urls);
+      push("url", "Site", urls.length ? host(urls[0]) : str(raw.url) ? host(str(raw.url)) : "");
+    } else if (kind === "tag") {
+      push("parent", "Under", names(raw.parents).join(", "));
+    }
+    const n = Number(raw.scene_count);
+    if (n > 0) push("scenes", "Scenes", String(n));
+    return out;
+  }
+  function subjectAliases(kind, raw) {
+    return kind === "performer" ? names(raw.alias_list) : names(raw.aliases);
+  }
+  const SubjectFacts = ({ kind, raw, cand }) => {
+    const facts = subjectFacts(kind, raw);
+    const aliases = subjectAliases(kind, raw);
+    const lit = new Set((cand ? cand.agreements : []).map((a) => AGREE_KEY[a]).filter(Boolean));
+    if (!facts.length && !aliases.length) {
+      return /* @__PURE__ */ R.createElement("p", { className: "rtg-known rtg-quiet" }, "Nothing filled in yet, so the name is all a search has to go on.");
+    }
+    const shown = aliases.slice(0, 3);
+    return /* @__PURE__ */ R.createElement("div", { className: "rtg-known" }, facts.length ? /* @__PURE__ */ R.createElement("span", { className: "rtg-facts" }, facts.map((f) => /* @__PURE__ */ R.createElement("span", { key: f.key, className: "rtg-fact" + (lit.has(f.key) ? " is-agree" : "") }, /* @__PURE__ */ R.createElement("span", { className: "rtg-fact-label" }, f.label), /* @__PURE__ */ R.createElement("span", { className: "rtg-fact-value" }, f.value)))) : null, shown.length ? /* @__PURE__ */ R.createElement("p", { className: "rtg-aka rtg-quiet" }, "Also ", shown.join(", "), aliases.length > shown.length ? " and " + (aliases.length - shown.length) + " more" : "") : null);
+  };
+  const EmptyPic = ({ kind }) => /* @__PURE__ */ R.createElement("svg", { className: "rtg-emptypic", viewBox: "0 0 24 24", "aria-hidden": "true" }, kind === "performer" ? /* @__PURE__ */ R.createElement("path", { d: "M12 12.2a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 21c.6-4.1 3.7-6.6 7.5-6.6s6.9 2.5 7.5 6.6" }) : kind === "studio" ? /* @__PURE__ */ R.createElement("path", { d: "M4 9.5h16V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9.5ZM4 9.5 5.6 4.8l14 1.9-.6 2.8M9.2 5.3l-1 3.9M14.2 6l-1 3.5" }) : kind === "tag" ? /* @__PURE__ */ R.createElement("path", { d: "M3.5 12.6V4.5a1 1 0 0 1 1-1h8.1l8 8a1 1 0 0 1 0 1.4l-7.4 7.4a1 1 0 0 1-1.4 0l-8.3-7.7ZM8.3 8.3h.01" }) : /* @__PURE__ */ R.createElement("path", { d: "M3.5 6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-11ZM10 9.5v5l4-2.5-4-2.5Z" }));
+  const standIns = /* @__PURE__ */ new Map();
+  const ArtImg = ({ kind, src }) => {
+    const [stand, setStand] = useState(() => standIns.get(src) === true);
+    const onLoad = (e) => {
+      if (kind !== "tag" && kind !== "studio") return;
+      const known = standIns.get(src);
+      if (known !== void 0) {
+        if (known) setStand(true);
+        return;
+      }
+      const im = e.currentTarget;
+      if (im.naturalWidth !== 800 || im.naturalHeight !== 800 || !window.fetch) {
+        standIns.set(src, false);
+        return;
+      }
+      window.fetch(src, { credentials: "same-origin" }).then((r) => {
+        const svg = /svg/i.test(r.headers && r.headers.get("content-type") || "");
+        standIns.set(src, svg);
+        if (svg) setStand(true);
+      }).catch(() => standIns.set(src, false));
+    };
+    if (stand) return /* @__PURE__ */ R.createElement(EmptyPic, { kind });
+    return /* @__PURE__ */ R.createElement("img", { src, alt: "", loading: "lazy", decoding: "async", onLoad });
+  };
   const SaveAllDialog = ({ A, items, onClose, save }) => {
     const [off, setOff] = useState({});
     const [busy, setBusy] = useState(false);
@@ -1718,8 +1803,8 @@ var RefractTagger = function(exports) {
   const EMPTY$1 = { imageIndex: 0 };
   function defaultExcluded(A, config) {
     const out = {};
-    const names = config[A.configKey] ?? [];
-    names.forEach((n) => A.configToKeys(n).forEach((k) => out[k] = true));
+    const names2 = config[A.configKey] ?? [];
+    names2.forEach((n) => A.configToKeys(n).forEach((k) => out[k] = true));
     return out;
   }
   const GUARDED = ["parent_ids", "tag_ids"];
@@ -2144,17 +2229,7 @@ var RefractTagger = function(exports) {
         onChange: (e) => setConfig({ ...config, selectedEndpoint: e.currentTarget.value })
       },
       boxes.map((b, i) => /* @__PURE__ */ R.createElement("option", { key: b.endpoint, value: b.endpoint }, b.name || "Stash-Box #" + (i + 1)))
-    )) : null, sweep ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: () => sweepStop.current = true }, "Searching ", sweep.done, " of ", sweep.total, ". Stop") : /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", disabled: !unsearched, onClick: searchAll }, /* @__PURE__ */ R.createElement(SearchGlyph, null), /* @__PURE__ */ R.createElement("span", null, narrow ? "Search all" : "Search all on this page")), /* @__PURE__ */ R.createElement(
-      "button",
-      {
-        type: "button",
-        className: "rtg-btn is-primary",
-        disabled: !readyCount,
-        onClick: () => setDialog("saveAll")
-      },
-      "Save ready",
-      readyCount ? " (" + readyCount + ")" : ""
-    ), /* @__PURE__ */ R.createElement(
+    )) : null, sweep ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: () => sweepStop.current = true }, "Searching ", sweep.done, " of ", sweep.total, ". Stop") : /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-ghost", disabled: !unsearched, onClick: searchAll }, /* @__PURE__ */ R.createElement(SearchGlyph, null), /* @__PURE__ */ R.createElement("span", null, narrow ? "Search all" : "Search all on this page")), readyCount ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-ready", onClick: () => setDialog("saveAll") }, "Save ", readyCount, " ready") : null, /* @__PURE__ */ R.createElement(
       Menu,
       {
         label: "More",
@@ -2275,7 +2350,7 @@ var RefractTagger = function(exports) {
     const pct = job.progress !== void 0 && job.progress !== null ? Math.round(job.progress * 100) : null;
     return /* @__PURE__ */ R.createElement("div", { className: "rtg-job", role: "status" }, /* @__PURE__ */ R.createElement("span", null, job.queued ? "Batch job queued" : job.description || "Batch job running"), pct !== null ? /* @__PURE__ */ R.createElement("span", { className: "rtg-progress-bar is-job" }, /* @__PURE__ */ R.createElement("i", { style: { width: pct + "%" } })) : null, pct !== null ? /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, pct, "%") : null);
   };
-  const Thumb = ({ A, name, src, big }) => /* @__PURE__ */ R.createElement("span", { className: "rtg-thumb is-" + A.kind + (big ? " is-big" : "") + (src ? "" : " is-empty"), "aria-hidden": "true" }, src ? /* @__PURE__ */ R.createElement("img", { src, alt: "", loading: "lazy", decoding: "async" }) : /* @__PURE__ */ R.createElement("span", null, initials(name)));
+  const Thumb = ({ A, src, big }) => /* @__PURE__ */ R.createElement("span", { className: "rtg-thumb is-" + A.kind + (big ? " is-big" : "") + (src ? "" : " is-empty"), "aria-hidden": "true" }, src ? /* @__PURE__ */ R.createElement(ArtImg, { kind: A.kind, src }) : /* @__PURE__ */ R.createElement(EmptyPic, { kind: A.kind }));
   const Item = (p) => {
     const { A, local, st, box, narrow } = p;
     const linked = local.stashIds.find((s) => s.endpoint === box.endpoint);
@@ -2285,7 +2360,7 @@ var RefractTagger = function(exports) {
     const q = st.query ?? local.name;
     const base = boxBase(box.endpoint);
     const remoteLink = (id) => base ? base + A.plural + "/" + id : void 0;
-    return /* @__PURE__ */ R.createElement("section", { className: "rtg-item", "aria-label": local.name }, /* @__PURE__ */ R.createElement("div", { className: "rtg-subject" }, /* @__PURE__ */ R.createElement(Thumb, { A, name: local.name, src: local.image, big: true }), /* @__PURE__ */ R.createElement("div", { className: "rtg-subject-text" }, narrow ? /* @__PURE__ */ R.createElement("p", { className: "rtg-pos rtg-quiet" }, p.position, " of ", p.total) : null, /* @__PURE__ */ R.createElement("h3", { className: "rtg-name" }, /* @__PURE__ */ R.createElement("a", { href: A.path + local.id }, local.name), local.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet rtg-dis" }, " (", local.disambiguation, ")") : null), linked && !st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Linked to ", box.name || "the stash-box"), remoteLink(linked.stash_id) ? /* @__PURE__ */ R.createElement("a", { className: "rtg-ext", href: remoteLink(linked.stash_id), target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Open on ", box.name), /* @__PURE__ */ R.createElement(LinkGlyph, null)) : null) : null, st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked is-saved" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Saved", cand ? " from " + cand.name : "")) : null), narrow ? /* @__PURE__ */ R.createElement("div", { className: "rtg-steps" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => p.onStep(-1), "aria-label": "Previous" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "left" })), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => p.onStep(1), "aria-label": "Next" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "right" }))) : null), group === "linked" && !refresh ? /* @__PURE__ */ R.createElement("div", { className: "rtg-panel rtg-calm" }, /* @__PURE__ */ R.createElement("p", null, st.saved ? local.name + " is linked. The page's list shows the saved values." : local.name + " already has a " + (box.name || "stash-box") + " id. Check it for anything that has changed since."), /* @__PURE__ */ R.createElement("div", { className: "rtg-row-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: p.onRefresh, disabled: st.refreshing }, st.refreshing ? "Reading " + (box.name || "the stash-box") : "Check for updates")), st.error ? /* @__PURE__ */ R.createElement("p", { className: "rtg-bad" }, st.error) : null) : refresh ? /* @__PURE__ */ R.createElement("div", { className: "rtg-refresh-note" }, /* @__PURE__ */ R.createElement("span", null, "Updating from ", box.name || "the stash-box", ": the ledger shows what would change."), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link", onClick: p.onCancelRefresh }, "Cancel")) : /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("section", { className: "rtg-item", "aria-label": local.name }, /* @__PURE__ */ R.createElement("div", { className: "rtg-subject" }, /* @__PURE__ */ R.createElement(Thumb, { A, name: local.name, src: local.image, big: true }), /* @__PURE__ */ R.createElement("div", { className: "rtg-subject-text" }, narrow ? /* @__PURE__ */ R.createElement("p", { className: "rtg-pos rtg-quiet" }, p.position, " of ", p.total) : null, /* @__PURE__ */ R.createElement("h3", { className: "rtg-name" }, /* @__PURE__ */ R.createElement("a", { href: A.path + local.id }, local.name), local.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet rtg-dis" }, " (", local.disambiguation, ")") : null), /* @__PURE__ */ R.createElement(SubjectFacts, { kind: A.kind, raw: local.raw, cand: group !== "linked" ? cand : void 0 }), linked && !st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Linked to ", box.name || "the stash-box"), remoteLink(linked.stash_id) ? /* @__PURE__ */ R.createElement("a", { className: "rtg-ext", href: remoteLink(linked.stash_id), target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Open on ", box.name), /* @__PURE__ */ R.createElement(LinkGlyph, null)) : null) : null, st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked is-saved" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Saved", cand ? " from " + cand.name : "")) : null), narrow ? /* @__PURE__ */ R.createElement("div", { className: "rtg-steps" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => p.onStep(-1), "aria-label": "Previous" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "left" })), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => p.onStep(1), "aria-label": "Next" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "right" }))) : null), group === "linked" && !refresh ? /* @__PURE__ */ R.createElement("div", { className: "rtg-panel rtg-calm" }, /* @__PURE__ */ R.createElement("p", null, st.saved ? local.name + " is linked. The page's list shows the saved values." : local.name + " already has a " + (box.name || "stash-box") + " id. Check it for anything that has changed since."), /* @__PURE__ */ R.createElement("div", { className: "rtg-row-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: p.onRefresh, disabled: st.refreshing }, st.refreshing ? "Reading " + (box.name || "the stash-box") : "Check for updates")), st.error ? /* @__PURE__ */ R.createElement("p", { className: "rtg-bad" }, st.error) : null) : refresh ? /* @__PURE__ */ R.createElement("div", { className: "rtg-refresh-note" }, /* @__PURE__ */ R.createElement("span", null, "Updating from ", box.name || "the stash-box", ": the ledger shows what would change."), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link", onClick: p.onCancelRefresh }, "Cancel")) : /* @__PURE__ */ R.createElement(
       "form",
       {
         className: "rtg-search",
@@ -2352,7 +2427,7 @@ var RefractTagger = function(exports) {
           "aria-selected": on,
           onClick: () => p.onPick(i)
         },
-        A.kind !== "tag" ? /* @__PURE__ */ R.createElement("span", { className: "rtg-cand-img is-" + A.kind }, c.images[0] ? /* @__PURE__ */ R.createElement("img", { src: c.images[0], alt: "", loading: "lazy", decoding: "async" }) : /* @__PURE__ */ R.createElement("span", null, initials(c.name))) : null,
+        A.kind !== "tag" ? /* @__PURE__ */ R.createElement("span", { className: "rtg-cand-img is-" + A.kind }, c.images[0] ? /* @__PURE__ */ R.createElement("img", { src: c.images[0], alt: "", loading: "lazy", decoding: "async" }) : /* @__PURE__ */ R.createElement(EmptyPic, { kind: A.kind })) : null,
         /* @__PURE__ */ R.createElement("span", { className: "rtg-cand-body" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-cand-name" }, c.name), c.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "rtg-cand-dis" }, c.disambiguation) : null, c.facts.length ? /* @__PURE__ */ R.createElement("span", { className: "rtg-facts" }, c.facts.map((f) => /* @__PURE__ */ R.createElement("span", { key: f.key, className: "rtg-fact" + (f.agrees ? " is-agree" : "") }, /* @__PURE__ */ R.createElement("span", { className: "rtg-fact-label" }, f.label), /* @__PURE__ */ R.createElement("span", { className: "rtg-fact-value" }, f.value)))) : null, c.agreements.length ? /* @__PURE__ */ R.createElement("span", { className: "rtg-agrees" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), "Same " + c.agreements.join(", ").toLowerCase()) : null),
         i < 9 ? /* @__PURE__ */ R.createElement("kbd", { className: "rtg-key", "aria-hidden": "true" }, i + 1) : null,
         on ? /* @__PURE__ */ R.createElement("span", { className: "rtg-picked" }, st.byName ? "Picked by name" : "Picked") : null
@@ -3781,7 +3856,16 @@ var RefractTagger = function(exports) {
       const s = states[l.id] || EMPTY;
       return !isLinked(l, endpoint) && !s.saved && !s.searched;
     }).length;
-    const header = /* @__PURE__ */ R.createElement("header", { className: "rtg-head" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-head-title" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-title" }, "Match scenes to ", boxName), /* @__PURE__ */ R.createElement("div", { className: "rtg-progress", "aria-label": linkedCount + " of " + total + " linked on this page" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-progress-bar" }, /* @__PURE__ */ R.createElement("i", { style: { width: total ? 100 * linkedCount / total + "%" : "0%" } })), /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, linkedCount, " of ", total, " on this page linked"))), /* @__PURE__ */ R.createElement("div", { className: "rtg-head-actions" }, boxes.length > 1 ? /* @__PURE__ */ R.createElement("label", { className: "rtg-select" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Stash-box"), /* @__PURE__ */ R.createElement("select", { value: endpoint, onChange: (e) => writeConfig({ ...configRef.current, selectedEndpoint: e.currentTarget.value }) }, boxes.map((b, i) => /* @__PURE__ */ R.createElement("option", { key: b.endpoint, value: b.endpoint }, b.name || "Stash-Box #" + (i + 1))))) : null, pending.length ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-chip-btn", onClick: () => setDialog({ kind: "submit" }) }, plural(pending.length, "fingerprint", "fingerprints"), " to send") : null, sweep ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: () => sweepStop.current = true }, sweep.what === "fingerprints" ? "Matching fingerprints" : "Searching " + sweep.done + " of " + sweep.total, ". Stop") : /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", disabled: !unsearched, onClick: searchAll }, /* @__PURE__ */ R.createElement(SearchGlyph, null), /* @__PURE__ */ R.createElement("span", null, narrow ? "Search all" : "Search all on this page")), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary", disabled: !ready.length, onClick: () => setDialog({ kind: "saveAll" }) }, "Save ready", ready.length ? " (" + ready.length + ")" : ""), /* @__PURE__ */ R.createElement(
+    const header = /* @__PURE__ */ R.createElement("header", { className: "rtg-head" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-head-title" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-title" }, "Match scenes to ", boxName), /* @__PURE__ */ R.createElement("div", { className: "rtg-progress", "aria-label": linkedCount + " of " + total + " linked on this page" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-progress-bar" }, /* @__PURE__ */ R.createElement("i", { style: { width: total ? 100 * linkedCount / total + "%" : "0%" } })), /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, linkedCount, " of ", total, " on this page linked"))), /* @__PURE__ */ R.createElement("div", { className: "rtg-head-actions" }, boxes.length > 1 ? /* @__PURE__ */ R.createElement("label", { className: "rtg-select" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Stash-box"), /* @__PURE__ */ R.createElement("select", { value: endpoint, onChange: (e) => writeConfig({ ...configRef.current, selectedEndpoint: e.currentTarget.value }) }, boxes.map((b, i) => /* @__PURE__ */ R.createElement("option", { key: b.endpoint, value: b.endpoint }, b.name || "Stash-Box #" + (i + 1))))) : null, pending.length ? /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "rtg-chip-btn",
+        "aria-label": plural(pending.length, "fingerprint", "fingerprints") + " to send",
+        onClick: () => setDialog({ kind: "submit" })
+      },
+      narrow ? pending.length + " to send" : plural(pending.length, "fingerprint", "fingerprints") + " to send"
+    ) : null, sweep ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: () => sweepStop.current = true }, sweep.what === "fingerprints" ? "Matching fingerprints" : "Searching " + sweep.done + " of " + sweep.total, ". Stop") : /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-ghost", disabled: !unsearched, onClick: searchAll }, /* @__PURE__ */ R.createElement(SearchGlyph, null), /* @__PURE__ */ R.createElement("span", null, narrow ? "Search all" : "Search all on this page")), ready.length ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-ready", onClick: () => setDialog({ kind: "saveAll" }) }, "Save ", ready.length, " ready") : null, /* @__PURE__ */ R.createElement(
       Menu,
       {
         label: "More",
@@ -3962,7 +4046,7 @@ var RefractTagger = function(exports) {
   }
   const Shot = ({ l, big }) => {
     const src = l.paths && l.paths.screenshot;
-    return /* @__PURE__ */ R.createElement("span", { className: "rtg-shot" + (big ? " is-big" : ""), "aria-hidden": "true" }, src ? /* @__PURE__ */ R.createElement("img", { src, alt: "", loading: "lazy", decoding: "async" }) : null);
+    return /* @__PURE__ */ R.createElement("span", { className: "rtg-shot" + (big ? " is-big" : ""), "aria-hidden": "true" }, src ? /* @__PURE__ */ R.createElement("img", { src, alt: "", loading: "lazy", decoding: "async" }) : /* @__PURE__ */ R.createElement(EmptyPic, { kind: "scene" }));
   };
   const Subject = ({ l, st, narrow, box, position, total, onStep }) => {
     const file = l.files[0];
@@ -3970,8 +4054,15 @@ var RefractTagger = function(exports) {
     const base = boxBase(box.endpoint);
     const fileName = file ? file.path.replace(/^.*[\\/]/, "") : "";
     const title = objectTitle(l);
-    const meta = [clock(file && file.duration), l.studio ? l.studio.name : "", l.date || ""].filter(Boolean).join(", ");
-    return /* @__PURE__ */ R.createElement("div", { className: "rtg-subject is-scene" }, /* @__PURE__ */ R.createElement("a", { className: "rtg-shot-link", href: "/scenes/" + l.id, target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ R.createElement(Shot, { l, big: true }), /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Open the scene")), /* @__PURE__ */ R.createElement("div", { className: "rtg-subject-text" }, narrow ? /* @__PURE__ */ R.createElement("p", { className: "rtg-pos rtg-quiet" }, position, " of ", total) : null, /* @__PURE__ */ R.createElement("h3", { className: "rtg-name" }, /* @__PURE__ */ R.createElement("a", { href: "/scenes/" + l.id }, title)), fileName && fileName !== title ? /* @__PURE__ */ R.createElement("p", { className: "rtg-file rtg-quiet" }, fileName) : null, meta ? /* @__PURE__ */ R.createElement("p", { className: "rtg-meta" }, meta) : null, linked && !st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Linked to ", box.name || "the stash-box"), base ? /* @__PURE__ */ R.createElement("a", { className: "rtg-ext", href: base + "scenes/" + linked.stash_id, target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Open on ", box.name), /* @__PURE__ */ R.createElement(LinkGlyph, null)) : null) : null, st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked is-saved" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Saved")) : null), narrow ? /* @__PURE__ */ R.createElement("div", { className: "rtg-steps" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => onStep(-1), "aria-label": "Previous" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "left" })), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => onStep(1), "aria-label": "Next" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "right" }))) : null);
+    const facts = [
+      ["Length", file && file.duration ? clock(file.duration) : ""],
+      ["Size", file && file.height ? file.height + "p" : ""],
+      ["Studio", l.studio ? l.studio.name : ""],
+      ["Date", l.date || ""],
+      ["Performers", l.performers.length ? String(l.performers.length) : ""],
+      ["Tags", l.tags.length ? String(l.tags.length) : ""]
+    ].filter((f) => !!f[1]);
+    return /* @__PURE__ */ R.createElement("div", { className: "rtg-subject is-scene" }, /* @__PURE__ */ R.createElement("a", { className: "rtg-shot-link", href: "/scenes/" + l.id, target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ R.createElement(Shot, { l, big: true }), /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Open the scene")), /* @__PURE__ */ R.createElement("div", { className: "rtg-subject-text" }, narrow ? /* @__PURE__ */ R.createElement("p", { className: "rtg-pos rtg-quiet" }, position, " of ", total) : null, /* @__PURE__ */ R.createElement("h3", { className: "rtg-name" }, /* @__PURE__ */ R.createElement("a", { href: "/scenes/" + l.id }, title)), fileName && fileName !== title ? /* @__PURE__ */ R.createElement("p", { className: "rtg-file rtg-quiet" }, fileName) : null, facts.length ? /* @__PURE__ */ R.createElement("span", { className: "rtg-facts" }, facts.map(([k, v]) => /* @__PURE__ */ R.createElement("span", { key: k, className: "rtg-fact" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-fact-label" }, k), /* @__PURE__ */ R.createElement("span", { className: "rtg-fact-value" }, v)))) : null, linked && !st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Linked to ", box.name || "the stash-box"), base ? /* @__PURE__ */ R.createElement("a", { className: "rtg-ext", href: base + "scenes/" + linked.stash_id, target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Open on ", box.name), /* @__PURE__ */ R.createElement(LinkGlyph, null)) : null) : null, st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked is-saved" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Saved")) : null), narrow ? /* @__PURE__ */ R.createElement("div", { className: "rtg-steps" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => onStep(-1), "aria-label": "Previous" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "left" })), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => onStep(1), "aria-label": "Next" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "right" }))) : null);
   };
   const Results = ({ l, st, list: list2, boxName, onPick }) => {
     if (st.searching && !list2) {
@@ -4049,10 +4140,10 @@ var RefractTagger = function(exports) {
       return /* @__PURE__ */ R.createElement("section", { className: "rtg-tags" }, /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, "Tags are left alone: the tagger's settings do not set them."));
     }
     const mine = new Set(l.tags.map((t) => t.id));
-    const names = {};
-    l.tags.forEach((t) => names[t.id] = t.name);
+    const names2 = {};
+    l.tags.forEach((t) => names2[t.id] = t.name);
     (res.r.tags || []).forEach((t) => {
-      if (t.stored_id) names[t.stored_id] = t.name;
+      if (t.stored_id) names2[t.stored_id] = t.name;
     });
     const after = new Set(res.tagIDs);
     const added = res.tagIDs.filter((id) => !mine.has(id));
@@ -4076,7 +4167,7 @@ var RefractTagger = function(exports) {
       dropped.length ? dropped.length + " removed" : "",
       missing.length ? missing.length + " not in your library" : ""
     ].filter(Boolean).join(", ");
-    return /* @__PURE__ */ R.createElement("section", { className: "rtg-tags", "aria-label": "Tags" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-tags-head", "aria-expanded": open, onClick: () => setOpen(!open) }, /* @__PURE__ */ R.createElement("span", { className: "rtg-row-label" }, "Tags"), /* @__PURE__ */ R.createElement("span", { className: "rtg-tags-line" }, line || "No tags"), /* @__PURE__ */ R.createElement("span", { className: "rtg-chev" + (open ? " is-open" : ""), "aria-hidden": "true" })), config.tagOperation === "overwrite" && dropped.length ? /* @__PURE__ */ R.createElement("p", { className: "rtg-row-note rtg-bad" }, "The tagger is set to replace tags, so ", dropped.map((t) => t.name).join(", "), " would come off this scene.") : null, open ? /* @__PURE__ */ R.createElement("div", { className: "rtg-tags-body" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-chips" }, res.tagIDs.map((id) => /* @__PURE__ */ R.createElement("span", { key: id, className: "rtg-chip" + (mine.has(id) ? "" : " is-added") }, names[id] || "Tag " + id, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-chip-x", "aria-label": "Leave " + (names[id] || id) + " off", onClick: () => onRemove(id) }, /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true" }, "x")))), dropped.map((t) => /* @__PURE__ */ R.createElement("span", { key: t.id, className: "rtg-chip is-gone" }, t.name))), missing.length ? /* @__PURE__ */ R.createElement("div", { className: "rtg-missing" }, /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, boxName, " has ", plural(missing.length, "tag", "tags"), " your library lacks. Create one, or link it to one of yours."), /* @__PURE__ */ R.createElement("ul", { className: "rtg-missing-list" }, missing.map((t) => /* @__PURE__ */ R.createElement("li", { key: t.name }, /* @__PURE__ */ R.createElement("span", null, t.name), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-small", disabled: !!busy, onClick: () => run("c:" + t.name, () => onCreate(t)) }, busy === "c:" + t.name ? "Creating" : "Create"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link", onClick: () => setLinking(t) }, "Link to one of yours")))), missing.length > 1 ? /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("section", { className: "rtg-tags", "aria-label": "Tags" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-tags-head", "aria-expanded": open, onClick: () => setOpen(!open) }, /* @__PURE__ */ R.createElement("span", { className: "rtg-row-label" }, "Tags"), /* @__PURE__ */ R.createElement("span", { className: "rtg-tags-line" }, line || "No tags"), /* @__PURE__ */ R.createElement("span", { className: "rtg-chev" + (open ? " is-open" : ""), "aria-hidden": "true" })), config.tagOperation === "overwrite" && dropped.length ? /* @__PURE__ */ R.createElement("p", { className: "rtg-row-note rtg-bad" }, "The tagger is set to replace tags, so ", dropped.map((t) => t.name).join(", "), " would come off this scene.") : null, open ? /* @__PURE__ */ R.createElement("div", { className: "rtg-tags-body" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-chips" }, res.tagIDs.map((id) => /* @__PURE__ */ R.createElement("span", { key: id, className: "rtg-chip" + (mine.has(id) ? "" : " is-added") }, names2[id] || "Tag " + id, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-chip-x", "aria-label": "Leave " + (names2[id] || id) + " off", onClick: () => onRemove(id) }, /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true" }, "x")))), dropped.map((t) => /* @__PURE__ */ R.createElement("span", { key: t.id, className: "rtg-chip is-gone" }, t.name))), missing.length ? /* @__PURE__ */ R.createElement("div", { className: "rtg-missing" }, /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, boxName, " has ", plural(missing.length, "tag", "tags"), " your library lacks. Create one, or link it to one of yours."), /* @__PURE__ */ R.createElement("ul", { className: "rtg-missing-list" }, missing.map((t) => /* @__PURE__ */ R.createElement("li", { key: t.name }, /* @__PURE__ */ R.createElement("span", null, t.name), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-small", disabled: !!busy, onClick: () => run("c:" + t.name, () => onCreate(t)) }, busy === "c:" + t.name ? "Creating" : "Create"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link", onClick: () => setLinking(t) }, "Link to one of yours")))), missing.length > 1 ? /* @__PURE__ */ R.createElement(
       "button",
       {
         type: "button",

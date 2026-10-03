@@ -37,6 +37,7 @@ import {
     studioModalSequence,
     tagCreateInput,
 } from "./port";
+import { EmptyPic } from "../facts";
 import { clock, CreatePerformerDialog, CreateStudioDialog, EntityRow, Evidence, evidenceOf, LocalPicker, Meter, readEntity } from "./parts";
 
 /*
@@ -714,8 +715,13 @@ const SceneDeskBody: React.FC<{
                     </label>
                 ) : null}
                 {pending.length ? (
-                    <button type="button" className="rtg-chip-btn" onClick={() => setDialog({ kind: "submit" })}>
-                        {plural(pending.length, "fingerprint", "fingerprints")} to send
+                    <button
+                        type="button"
+                        className="rtg-chip-btn"
+                        aria-label={plural(pending.length, "fingerprint", "fingerprints") + " to send"}
+                        onClick={() => setDialog({ kind: "submit" })}
+                    >
+                        {narrow ? pending.length + " to send" : plural(pending.length, "fingerprint", "fingerprints") + " to send"}
                     </button>
                 ) : null}
                 {sweep ? (
@@ -723,14 +729,16 @@ const SceneDeskBody: React.FC<{
                         {sweep.what === "fingerprints" ? "Matching fingerprints" : "Searching " + sweep.done + " of " + sweep.total}. Stop
                     </button>
                 ) : (
-                    <button type="button" className="rtg-btn" disabled={!unsearched} onClick={searchAll}>
+                    <button type="button" className="rtg-btn is-ghost" disabled={!unsearched} onClick={searchAll}>
                         <SearchGlyph />
                         <span>{narrow ? "Search all" : "Search all on this page"}</span>
                     </button>
                 )}
-                <button type="button" className="rtg-btn is-primary" disabled={!ready.length} onClick={() => setDialog({ kind: "saveAll" })}>
-                    Save ready{ready.length ? " (" + ready.length + ")" : ""}
-                </button>
+                {ready.length ? (
+                    <button type="button" className="rtg-btn is-ready" onClick={() => setDialog({ kind: "saveAll" })}>
+                        Save {ready.length} ready
+                    </button>
+                ) : null}
                 <Menu
                     label="More"
                     glyph={<MoreGlyph />}
@@ -1059,7 +1067,7 @@ const Shot: React.FC<{ l: LocalScene; big?: boolean }> = ({ l, big }) => {
     const src = l.paths && l.paths.screenshot;
     return (
         <span className={"rtg-shot" + (big ? " is-big" : "")} aria-hidden="true">
-            {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : null}
+            {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <EmptyPic kind="scene" />}
         </span>
     );
 };
@@ -1078,7 +1086,18 @@ const Subject: React.FC<{
     const base = boxBase(box.endpoint);
     const fileName = file ? file.path.replace(/^.*[\\/]/, "") : "";
     const title = objectTitle(l);
-    const meta = [clock(file && file.duration), l.studio ? l.studio.name : "", l.date || ""].filter(Boolean).join(", ");
+    /* The scene's own facts in the pills the performer, studio and tag
+       desks use, so the four desks read alike. */
+    const facts: Array<[string, string]> = (
+        [
+            ["Length", file && file.duration ? clock(file.duration) : ""],
+            ["Size", file && file.height ? file.height + "p" : ""],
+            ["Studio", l.studio ? l.studio.name : ""],
+            ["Date", l.date || ""],
+            ["Performers", l.performers.length ? String(l.performers.length) : ""],
+            ["Tags", l.tags.length ? String(l.tags.length) : ""],
+        ] as Array<[string, string]>
+    ).filter((f) => !!f[1]);
     return (
         <div className="rtg-subject is-scene">
             <a className="rtg-shot-link" href={"/scenes/" + l.id} target="_blank" rel="noopener noreferrer">
@@ -1095,7 +1114,16 @@ const Subject: React.FC<{
                     <a href={"/scenes/" + l.id}>{title}</a>
                 </h3>
                 {fileName && fileName !== title ? <p className="rtg-file rtg-quiet">{fileName}</p> : null}
-                {meta ? <p className="rtg-meta">{meta}</p> : null}
+                {facts.length ? (
+                    <span className="rtg-facts">
+                        {facts.map(([k, v]) => (
+                            <span key={k} className="rtg-fact">
+                                <span className="rtg-fact-label">{k}</span>
+                                <span className="rtg-fact-value">{v}</span>
+                            </span>
+                        ))}
+                    </span>
+                ) : null}
                 {linked && !st.saved ? (
                     <p className="rtg-linked">
                         <CheckGlyph />
