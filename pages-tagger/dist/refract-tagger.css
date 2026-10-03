@@ -1293,13 +1293,23 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
 .refract-tg.is-narrow .rtg-head-title {
     padding-right: 44px;
 }
+.refract-tg.is-narrow .rtg-progress {
+    white-space: nowrap;
+}
+.refract-tg.is-narrow .rtg-progress-bar {
+    width: 64px;
+}
+.refract-tg.is-narrow .rtg-head-actions > button.rtg-chip-btn {
+    flex: 0 1 auto;
+    white-space: nowrap;
+}
 .refract-tg.is-narrow .rtg-head-actions {
     width: 100%;
     flex-wrap: nowrap;
     gap: 8px;
 }
 .refract-tg.is-narrow .rtg-head-actions > .rtg-btn,
-.refract-tg.is-narrow .rtg-head-actions > .rtg-chip-btn {
+.refract-tg.is-narrow .rtg-head-actions > button.rtg-chip-btn {
     flex: 1 1 0;
     min-width: 0;
     padding: 0 10px;

@@ -715,8 +715,13 @@ const SceneDeskBody: React.FC<{
                     </label>
                 ) : null}
                 {pending.length ? (
-                    <button type="button" className="rtg-chip-btn" onClick={() => setDialog({ kind: "submit" })}>
-                        {plural(pending.length, "fingerprint", "fingerprints")} to send
+                    <button
+                        type="button"
+                        className="rtg-chip-btn"
+                        aria-label={plural(pending.length, "fingerprint", "fingerprints") + " to send"}
+                        onClick={() => setDialog({ kind: "submit" })}
+                    >
+                        {narrow ? pending.length + " to send" : plural(pending.length, "fingerprint", "fingerprints") + " to send"}
                     </button>
                 ) : null}
                 {sweep ? (
