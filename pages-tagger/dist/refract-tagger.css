@@ -1207,7 +1207,7 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
 }
 
 .refract-tg.is-narrow {
-    padding: 0 16px calc(var(--rtg-bottom) + 96px);
+    padding: 0 16px 16px;
 }
 .refract-tg.is-narrow .rtg-head {
     gap: 10px;
@@ -1300,12 +1300,11 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
     font-weight: 600;
 }
 .refract-tg.is-narrow .rtg-actions {
-    position: fixed;
-    left: 12px;
-    right: 12px;
+    /* Sticky, not fixed: it rides above the dock while the item scrolls
+       and comes to rest at the item's end, so the list's pager below the
+       desk is never under it. */
     bottom: calc(var(--rtg-bottom) + 10px);
     z-index: var(--z-pager, 30);
-    align-self: auto;
     justify-content: space-between;
 }
 .refract-tg.is-narrow .rtg-actions .rtg-btn {
