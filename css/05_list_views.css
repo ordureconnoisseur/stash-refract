@@ -2697,6 +2697,14 @@ body.stash-liquid-glass .card:has(> .PerformerTagger, > .StudioTagger, > .TagTag
     white-space: nowrap;
 }
 
+/* A 220px column left the StashDB pill reading "View on S" beside
+   Refresh and the search field 73px wide; 250px gives five columns at
+   1440 and room for both. */
+body.stash-liquid-glass .TagTagger,
+body.stash-liquid-glass .StudioTagger {
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+
 /* Studio: Stash's first wrapper div is empty, and a logo is wide and
    often transparent, so its frame is 16:9 and the logo is contained,
    not cropped like a tag's photo. */
