@@ -1,0 +1,2439 @@
+var RefractTagger = function(exports) {
+  "use strict";
+  const host$1 = window;
+  const React = host$1.PluginApi && host$1.PluginApi.React;
+  if (!React) {
+    throw new Error("refract-tagger: PluginApi.React is not available");
+  }
+  const R = React;
+  R.createElement;
+  R.cloneElement;
+  R.Fragment;
+  R.Component;
+  R.memo;
+  R.forwardRef;
+  R.createContext;
+  const useState = R.useState;
+  const useEffect = R.useEffect;
+  R.useLayoutEffect;
+  const useMemo = R.useMemo;
+  const useCallback = R.useCallback;
+  const useRef = R.useRef;
+  R.useContext;
+  R.useReducer;
+  R.isValidElement;
+  R.Children;
+  function pluginApi() {
+    return window.PluginApi;
+  }
+  function stashService() {
+    const api = pluginApi();
+    return api && api.utils && api.utils.StashService || {};
+  }
+  function gqlModule() {
+    const api = pluginApi();
+    return api && api.GQL || {};
+  }
+  const SERVICE_FNS = [
+    "stashBoxPerformerQuery",
+    "stashBoxStudioQuery",
+    "stashBoxTagQuery",
+    "mutateStashBoxBatchPerformerTag",
+    "mutateStashBoxBatchStudioTag",
+    "mutateStashBoxBatchTagTag",
+    "queryFindStudio",
+    "queryFindTag",
+    "useStudioCreate",
+    "useTagCreate",
+    "useJobsSubscribe",
+    "useConfiguration",
+    "useConfigureUISetting",
+    "getClient",
+    "evictQueries"
+  ];
+  const SERVICE_LISTS = [
+    "performerMutationImpactedQueries",
+    "studioMutationImpactedQueries"
+  ];
+  const GQL_FNS = [
+    "usePerformerUpdateMutation",
+    "useStudioUpdateMutation",
+    "useTagUpdateMutation",
+    "useFindTagsQuery",
+    "useFindPerformersQuery",
+    "useFindStudiosQuery"
+  ];
+  const GQL_VALUES = [
+    "FindPerformersDocument",
+    "FindStudiosDocument",
+    "FindTagsDocument",
+    "CriterionModifier",
+    "JobStatusUpdateType",
+    "GenderEnum"
+  ];
+  let cached;
+  let missingNames = [];
+  function services() {
+    if (cached !== void 0) return cached;
+    const ss = stashService();
+    const gq = gqlModule();
+    const missing = [];
+    const out = {};
+    SERVICE_FNS.forEach((n) => {
+      if (typeof ss[n] === "function") out[n] = ss[n];
+      else missing.push("StashService." + n);
+    });
+    SERVICE_LISTS.forEach((n) => {
+      if (Array.isArray(ss[n])) out[n] = ss[n];
+      else missing.push("StashService." + n);
+    });
+    GQL_FNS.forEach((n) => {
+      if (typeof gq[n] === "function") out[n] = gq[n];
+      else missing.push("GQL." + n);
+    });
+    GQL_VALUES.forEach((n) => {
+      if (gq[n] !== void 0 && gq[n] !== null) out[n] = gq[n];
+      else missing.push("GQL." + n);
+    });
+    missingNames = missing;
+    cached = missing.length ? null : out;
+    return cached;
+  }
+  function missingServices() {
+    services();
+    return missingNames;
+  }
+  const announced = {};
+  function announceOnce(what) {
+    if (announced[what]) return;
+    announced[what] = true;
+    try {
+      console.info("[refract-tagger] " + what);
+    } catch {
+    }
+  }
+  function warnOnce(what, err) {
+    if (announced["warn:" + what]) return;
+    announced["warn:" + what] = true;
+    try {
+      if (err === void 0) console.warn("[refract-tagger] " + what);
+      else console.warn("[refract-tagger] " + what, err);
+    } catch {
+    }
+  }
+  function errorText(e) {
+    if (!e) return "";
+    if (typeof e === "string") return e;
+    const o = e;
+    if (o.graphQLErrors && o.graphQLErrors.length && o.graphQLErrors[0].message) return o.graphQLErrors[0].message;
+    if (o.networkError && o.networkError.message) return o.networkError.message;
+    return o.message || String(e);
+  }
+  class RefractErrorBoundary extends R.Component {
+    constructor(props) {
+      super(props);
+      this.state = { tripped: false };
+    }
+    static getDerivedStateFromError() {
+      return { tripped: true };
+    }
+    componentDidCatch(error) {
+      warnOnce("owned tagger threw, handing back to Stash's tagger", error);
+      if (this.props.onTrip) {
+        try {
+          this.props.onTrip();
+        } catch {
+        }
+      }
+    }
+    render() {
+      if (this.state.tripped) return this.props.fallback;
+      return this.props.children;
+    }
+  }
+  const OWN_TAGGER_KEY = "refract.ownTagger";
+  function ownTaggerEnabled() {
+    try {
+      return window.localStorage.getItem(OWN_TAGGER_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  }
+  function mergeStashIDs(dest, src) {
+    return dest.filter((i) => !src.find((j) => i.endpoint === j.endpoint)).concat(src);
+  }
+  function excludeFields(data, excluded) {
+    Object.keys(data).forEach((k) => {
+      if (excluded[k] || !data[k]) {
+        data[k] = void 0;
+      }
+    });
+  }
+  const GENDER_ENUM = {
+    Female: "FEMALE",
+    Intersex: "INTERSEX",
+    Male: "MALE",
+    NonBinary: "NON_BINARY",
+    TransgenderFemale: "TRANSGENDER_FEMALE",
+    TransgenderMale: "TRANSGENDER_MALE"
+  };
+  function stringGenderMap(G) {
+    return /* @__PURE__ */ new Map([
+      ["Female", G.Female],
+      ["Male", G.Male],
+      ["Transgender Male", G.TransgenderMale],
+      ["Transgender Female", G.TransgenderFemale],
+      ["Intersex", G.Intersex],
+      ["Non-Binary", G.NonBinary]
+    ]);
+  }
+  function stringToGender(value, caseInsensitive, G = GENDER_ENUM) {
+    if (!value) {
+      return void 0;
+    }
+    const existing = Object.entries(G).find((e) => e[1] === value);
+    if (existing) return existing[1];
+    const map = stringGenderMap(G);
+    const ret = map.get(value);
+    if (ret || false) {
+      return ret;
+    }
+    const asUpper = value.toUpperCase();
+    const foundEntry = Array.from(map.entries()).find((e) => {
+      return e[0].toUpperCase() === asUpper;
+    });
+    if (foundEntry) {
+      return foundEntry[1];
+    }
+    return void 0;
+  }
+  const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[47][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  function isUUID(input) {
+    return UUID_PATTERN.test(input.trim());
+  }
+  function separateNamesAndStashIds(inputs) {
+    const names = [];
+    const stashIds = [];
+    inputs.forEach((input) => {
+      if (isUUID(input)) {
+        stashIds.push(input);
+      } else {
+        names.push(input);
+      }
+    });
+    return { names, stashIds };
+  }
+  function cleanAliases(currentName, aliases) {
+    const ret = [];
+    aliases.forEach((alias) => {
+      if (alias.toLowerCase() !== currentName.toLowerCase() && !ret.find((r) => r.toLowerCase() === alias.toLowerCase())) {
+        ret.push(alias);
+      }
+    });
+    return ret;
+  }
+  function uniq(a) {
+    const out = [];
+    a.forEach((x) => {
+      if (out.indexOf(x) === -1) out.push(x);
+    });
+    return out;
+  }
+  function performerInput(performer, imageIndex, excluded, endpoint, now, G = GENDER_ENUM) {
+    if (!performer.name) {
+      throw new Error("performer name must set");
+    }
+    const images = performer.images ?? [];
+    const performerData = {
+      name: performer.name ?? "",
+      disambiguation: performer.disambiguation ?? "",
+      alias_list: performer.aliases?.split(",").map((a) => a.trim()) ?? void 0,
+      gender: stringToGender(performer.gender ?? void 0, true, G),
+      birthdate: performer.birthdate,
+      ethnicity: performer.ethnicity,
+      eye_color: performer.eye_color,
+      country: performer.country,
+      height_cm: Number.parseFloat(performer.height ?? "") ?? void 0,
+      measurements: performer.measurements,
+      fake_tits: performer.fake_tits,
+      career_start: performer.career_start,
+      career_end: performer.career_end,
+      tattoos: performer.tattoos,
+      piercings: performer.piercings,
+      urls: performer.urls,
+      image: images.length > imageIndex ? images[imageIndex] : void 0,
+      details: performer.details,
+      death_date: performer.death_date,
+      hair_color: performer.hair_color,
+      weight: Number.parseFloat(performer.weight ?? "") ?? void 0
+    };
+    if (Number.isNaN(performerData.weight ?? 0)) {
+      performerData.weight = void 0;
+    }
+    if (Number.isNaN(performerData.height ?? 0)) {
+      performerData.height = void 0;
+    }
+    if (performer.tags) {
+      performerData.tag_ids = performer.tags.map((t) => t.stored_id).filter((t) => t);
+    }
+    const remoteSiteID = performer.remote_site_id;
+    if (remoteSiteID && endpoint) {
+      performerData.stash_ids = [
+        {
+          endpoint,
+          stash_id: remoteSiteID,
+          updated_at: now
+        }
+      ];
+    }
+    Object.keys(performerData).forEach((k) => {
+      if (excluded[k] || !performerData[k]) {
+        performerData[k] = void 0;
+      }
+      if (k == "alias_list" && excluded.aliases) {
+        performerData.alias_list = void 0;
+      }
+    });
+    return performerData;
+  }
+  async function performerMatchSave(performer, input, updatePerformer) {
+    const stashIds = input.stash_ids;
+    if (stashIds?.length) {
+      input.stash_ids = mergeStashIDs(performer.stash_ids, stashIds);
+    }
+    if (input.alias_list) {
+      input.alias_list = cleanAliases(performer.name, input.alias_list);
+    }
+    const updateData = {
+      ...input,
+      id: performer.id
+    };
+    const res = await updatePerformer(updateData);
+    if (!res?.data?.performerUpdate)
+      return {
+        ok: false,
+        message: `Failed to save performer "${performer.name}"`,
+        details: res?.errors?.[0].message === "UNIQUE constraint failed: performers.name" ? "Name already exists" : res?.errors?.[0].message
+      };
+    return { ok: true };
+  }
+  async function performerRefreshSave(existing, input, updatePerformer) {
+    const stashIds = input.stash_ids;
+    if (stashIds?.length) {
+      input.stash_ids = mergeStashIDs(existing.stash_ids, stashIds);
+    }
+    const updateData = {
+      ...input,
+      id: existing.id
+    };
+    const res = await updatePerformer(updateData);
+    if (!res?.data?.performerUpdate)
+      return {
+        ok: false,
+        message: "Failed to save performer",
+        details: res?.errors?.[0]?.message === "UNIQUE constraint failed: performers.name" ? "Name already exists" : res?.errors?.[0]?.message ?? ""
+      };
+    return { ok: true };
+  }
+  function studioInputs(studio, excluded, parentExcludedIn, createParentStudio, parentHasStashIds, endpoint, now) {
+    const sendParentStudio = !parentHasStashIds;
+    const parentExcluded = { ...parentExcludedIn };
+    if (!studio.name) {
+      throw new Error("studio name must set");
+    }
+    const studioData = {
+      name: studio.name,
+      urls: studio.urls,
+      image: studio.image,
+      parent_id: studio.parent?.stored_id,
+      details: studio.details,
+      aliases: studio.aliases?.split(",").map((a) => a.trim()).filter((a) => a),
+      tag_ids: studio.tags?.map((t) => t.stored_id).filter((id) => id)
+    };
+    const remoteSiteID = studio.remote_site_id;
+    const timeNow = now;
+    if (remoteSiteID && endpoint) {
+      studioData.stash_ids = [
+        {
+          endpoint,
+          stash_id: remoteSiteID,
+          updated_at: timeNow
+        }
+      ];
+    }
+    excludeFields(studioData, excluded);
+    let parentData = void 0;
+    if (createParentStudio && sendParentStudio) {
+      if (!studio.parent?.name) {
+        throw new Error("parent studio name must set");
+      }
+      parentData = {
+        name: studio.parent?.name,
+        urls: studio.parent?.urls,
+        image: studio.parent?.image,
+        details: studio.parent?.details,
+        aliases: studio.parent?.aliases?.split(",").map((a) => a.trim()).filter((a) => a),
+        tag_ids: studio.parent?.tags?.map((t) => t.stored_id).filter((id) => id)
+      };
+      const parentRemoteSiteID = studio.parent?.remote_site_id;
+      if (parentRemoteSiteID && endpoint) {
+        parentData.stash_ids = [
+          {
+            endpoint,
+            stash_id: parentRemoteSiteID,
+            updated_at: timeNow
+          }
+        ];
+      }
+      parentExcluded.name = false;
+      excludeFields(parentData, parentExcluded);
+    }
+    return { input: studioData, parent: parentData };
+  }
+  function studioCreateParentDefault(studio, excluded) {
+    return !excluded.parent_id && !!studio.parent;
+  }
+  async function studioSave(studio, input, parentInput, deps) {
+    let parentError;
+    if (parentInput) {
+      try {
+        if (input.parent_id) {
+          const parentUpdateData = {
+            ...parentInput,
+            id: input.parent_id
+          };
+          parentUpdateData.stash_ids = await deps.mergeStudioStashIDs(
+            input.parent_id,
+            parentInput.stash_ids ?? []
+          );
+          await deps.updateStudio(parentUpdateData);
+        } else {
+          const parentRes = await deps.createStudio({
+            variables: { input: parentInput }
+          });
+          input.parent_id = parentRes?.data?.studioCreate?.id;
+        }
+      } catch (e) {
+        parentError = `Failed to save studio "${parentInput.name}": ${deps.errorText(e)}`;
+      }
+    }
+    const updateData = {
+      ...input,
+      id: studio.id
+    };
+    updateData.stash_ids = await deps.mergeStudioStashIDs(studio.id, input.stash_ids ?? []);
+    const res = await deps.updateStudio(updateData);
+    if (!res?.data?.studioUpdate) {
+      const m = res?.errors?.[0]?.message ?? "";
+      return {
+        ok: false,
+        parentError,
+        message: `Failed to save studio "${studio.name}"`,
+        details: m === "UNIQUE constraint failed: studios.name" ? "Name already exists" : m
+      };
+    }
+    return { ok: true, parentError };
+  }
+  function tagInputs(tag, excluded, parentExcludedIn, createParentTag, existingParentId, endpoint, now) {
+    const parentExcluded = { ...parentExcludedIn };
+    const sendParentTag = !existingParentId;
+    if (!tag.name) {
+      throw new Error("tag name must be set");
+    }
+    const parentId = tag.parent?.stored_id ?? existingParentId;
+    const tagData = {
+      name: tag.name,
+      description: tag.description ?? void 0,
+      aliases: tag.alias_list?.filter((a) => a) ?? void 0,
+      parent_ids: parentId ? [parentId] : void 0
+    };
+    const remoteSiteID = tag.remote_site_id;
+    if (remoteSiteID && endpoint) {
+      tagData.stash_ids = [
+        {
+          endpoint,
+          stash_id: remoteSiteID,
+          updated_at: now
+        }
+      ];
+    }
+    excludeFields(tagData, excluded);
+    let parentData = void 0;
+    if (createParentTag && sendParentTag && tag.parent && !tag.parent.stored_id) {
+      parentData = {
+        name: tag.parent.name,
+        description: tag.parent.description ?? void 0
+      };
+      parentExcluded.name = false;
+      excludeFields(parentData, parentExcluded);
+    }
+    return { input: tagData, parent: parentData };
+  }
+  function tagCreateParentDefault(tag, excluded) {
+    return !excluded.parent_ids && !!tag.parent;
+  }
+  async function tagMatchSave(tag, input, parentInput, deps) {
+    if (parentInput) {
+      try {
+        const parentRes = await deps.createTag({
+          variables: { input: parentInput }
+        });
+        input.parent_ids = [parentRes?.data?.tagCreate?.id].filter(
+          Boolean
+        );
+      } catch (e) {
+        return {
+          ok: false,
+          message: `Failed to save tag "${parentInput.name}"`,
+          details: deps.errorText(e)
+        };
+      }
+    }
+    const updateData = {
+      ...input,
+      id: tag.id
+    };
+    updateData.stash_ids = await deps.mergeTagStashIDs(tag.id, input.stash_ids ?? []);
+    const res = await deps.updateTag(updateData);
+    if (!res?.data?.tagUpdate) {
+      const m = res?.errors?.[0]?.message ?? "";
+      return {
+        ok: false,
+        message: `Failed to save tag "${input.name ?? tag.name}"`,
+        details: m === "UNIQUE constraint failed: tags.name" ? "Name already exists" : m
+      };
+    }
+    return { ok: true };
+  }
+  async function tagRefreshSave(existingTag, scrapedName, input, parentInput, deps) {
+    const tagID = existingTag.id;
+    let parentError;
+    if (tagID) {
+      if (parentInput) {
+        try {
+          if (input.parent_ids?.length) {
+          } else {
+            const parentRes = await deps.createTag({
+              variables: { input: parentInput }
+            });
+            const parentID = parentRes?.data?.tagCreate?.id;
+            if (parentID) {
+              input.parent_ids = [parentID];
+            }
+          }
+        } catch (e) {
+          parentError = `Failed to save tag "${parentInput.name}": ${deps.errorText(e)}`;
+        }
+      }
+      if (input.parent_ids) {
+        input.parent_ids = uniq(existingTag.parents.map((p) => p.id).concat(input.parent_ids));
+      }
+      const updateData = {
+        ...input,
+        id: tagID
+      };
+      updateData.stash_ids = await deps.mergeTagStashIDs(tagID, input.stash_ids ?? []);
+      const res = await deps.updateTag(updateData);
+      if (!res?.data?.tagUpdate) {
+        const m = res?.errors?.[0]?.message ?? "";
+        return {
+          ok: false,
+          parentError,
+          message: `Failed to save tag "${scrapedName ?? ""}"`,
+          details: m === "UNIQUE constraint failed: tags.name" ? "Name already exists" : m
+        };
+      }
+    }
+    return { ok: true, parentError };
+  }
+  function splitBatch(text) {
+    const inputs = text.split(",").map((n) => n.trim()).filter((n) => n.length > 0);
+    return separateNamesAndStashIds(inputs);
+  }
+  function batchAddInput(kind, text, endpointIndex, excludedFields, createParent) {
+    if (!text) return null;
+    const { names, stashIds } = splitBatch(text);
+    if (!(names.length > 0 || stashIds.length > 0)) return null;
+    if (kind === "performer") {
+      return {
+        names: names.length > 0 ? names : void 0,
+        stash_ids: stashIds.length > 0 ? stashIds : void 0,
+        endpoint: endpointIndex,
+        refresh: false,
+        createParent: false
+      };
+    }
+    if (kind === "studio") {
+      return {
+        names: names.length > 0 ? names : void 0,
+        stash_ids: stashIds.length > 0 ? stashIds : void 0,
+        endpoint: endpointIndex,
+        refresh: false,
+        exclude_fields: excludedFields ?? [],
+        createParent
+      };
+    }
+    return {
+      names: names.length > 0 ? names : void 0,
+      stash_ids: stashIds.length > 0 ? stashIds : void 0,
+      endpoint: endpointIndex,
+      refresh: false,
+      createParent,
+      exclude_fields: excludedFields ?? []
+    };
+  }
+  function batchUpdateInput(kind, ids, endpointIndex, refresh, excludedFields, createParent) {
+    if (kind === "performer") {
+      return {
+        ids,
+        endpoint: endpointIndex,
+        refresh,
+        exclude_fields: excludedFields ?? [],
+        createParent: false
+      };
+    }
+    if (kind === "studio") {
+      return {
+        ids,
+        endpoint: endpointIndex,
+        refresh,
+        exclude_fields: excludedFields ?? [],
+        createParent
+      };
+    }
+    return {
+      ids,
+      endpoint: endpointIndex,
+      refresh,
+      createParent,
+      exclude_fields: excludedFields ?? []
+    };
+  }
+  function useUpdatePerformer(svc) {
+    const [updatePerformer] = svc.usePerformerUpdateMutation({
+      onError: (errors) => errors,
+      errorPolicy: "all"
+    });
+    return useCallback(
+      (input) => updatePerformer({
+        variables: {
+          input
+        },
+        update: (store, updatedPerformer) => {
+          if (!updatedPerformer.data?.performerUpdate) return;
+          updatedPerformer.data.performerUpdate.stash_ids.forEach((id) => {
+            store.writeQuery({
+              query: svc.FindPerformersDocument,
+              variables: {
+                performer_filter: {
+                  stash_id_endpoint: {
+                    stash_id: id.stash_id,
+                    endpoint: id.endpoint,
+                    modifier: svc.CriterionModifier.Equals
+                  }
+                }
+              },
+              data: {
+                findPerformers: {
+                  count: 1,
+                  performers: [updatedPerformer.data.performerUpdate],
+                  __typename: "FindPerformersResultType"
+                }
+              }
+            });
+          });
+        }
+      }),
+      [updatePerformer, svc]
+    );
+  }
+  function useUpdateStudio(svc) {
+    const [updateStudio] = svc.useStudioUpdateMutation({
+      onError: (errors) => errors,
+      errorPolicy: "all"
+    });
+    return useCallback(
+      (input) => updateStudio({
+        variables: {
+          input
+        },
+        update: (store, updatedStudio) => {
+          if (!updatedStudio.data?.studioUpdate) return;
+          if (updatedStudio.data?.studioUpdate?.parent_studio) {
+            const ac = svc.getClient();
+            svc.evictQueries(ac.cache, svc.studioMutationImpactedQueries);
+          } else {
+            updatedStudio.data.studioUpdate.stash_ids.forEach((id) => {
+              store.writeQuery({
+                query: svc.FindStudiosDocument,
+                variables: {
+                  studio_filter: {
+                    stash_id_endpoint: {
+                      stash_id: id.stash_id,
+                      endpoint: id.endpoint,
+                      modifier: svc.CriterionModifier.Equals
+                    }
+                  }
+                },
+                data: {
+                  findStudios: {
+                    count: 1,
+                    studios: [updatedStudio.data.studioUpdate],
+                    __typename: "FindStudiosResultType"
+                  }
+                }
+              });
+            });
+          }
+        }
+      }),
+      [updateStudio, svc]
+    );
+  }
+  function useUpdateTag(svc) {
+    const [updateTag] = svc.useTagUpdateMutation({
+      onError: (errors) => errors,
+      errorPolicy: "all"
+    });
+    return useCallback(
+      (input) => updateTag({
+        variables: {
+          input
+        },
+        update: (store, updatedTag) => {
+          if (!updatedTag.data?.tagUpdate) return;
+          updatedTag.data.tagUpdate.stash_ids.forEach((id) => {
+            store.writeQuery({
+              query: svc.FindTagsDocument,
+              variables: {
+                tag_filter: {
+                  stash_id_endpoint: {
+                    stash_id: id.stash_id,
+                    endpoint: id.endpoint,
+                    modifier: svc.CriterionModifier.Equals
+                  }
+                }
+              },
+              data: {
+                findTags: {
+                  count: 1,
+                  tags: [updatedTag.data.tagUpdate],
+                  __typename: "FindTagsResultType"
+                }
+              }
+            });
+          });
+        }
+      }),
+      [updateTag, svc]
+    );
+  }
+  async function mergeEntityStashIDs(fetchExisting, id, newStashIDs) {
+    const existing = await fetchExisting(id);
+    if (existing) {
+      return mergeStashIDs(existing, newStashIDs);
+    }
+    return newStashIDs;
+  }
+  function mergeStudioStashIDs(svc) {
+    return (id, newStashIDs) => mergeEntityStashIDs(
+      async (studioId) => (await svc.queryFindStudio(studioId))?.data?.findStudio?.stash_ids,
+      id,
+      newStashIDs
+    );
+  }
+  function mergeTagStashIDs(svc) {
+    return (id, newStashIDs) => mergeEntityStashIDs(
+      async (tagId) => (await svc.queryFindTag(tagId))?.data?.findTag?.stash_ids,
+      id,
+      newStashIDs
+    );
+  }
+  const INITIAL_CONFIG = {
+    blacklist: ["\\sXXX\\s", "1080p", "720p", "2160p", "KTR", "RARBG", "\\scom\\s", "\\[", "\\]"],
+    mode: "auto",
+    setCoverImage: true,
+    setTags: true,
+    tagOperation: "merge",
+    fingerprintQueue: {},
+    excludedPerformerFields: ["name"],
+    markSceneAsOrganizedOnSave: false,
+    excludedStudioFields: ["name"],
+    excludedTagFields: ["name"],
+    createParentStudios: true,
+    createParentTags: true
+  };
+  function useTaggerConfig(svc) {
+    const q = svc.useConfiguration();
+    const [saveUISetting] = svc.useConfigureUISetting();
+    const data = q.data;
+    const config = data?.configuration?.ui?.taggerConfig ?? INITIAL_CONFIG;
+    const boxes = useMemo(() => data?.configuration?.general?.stashBoxes ?? [], [data]);
+    const setConfig = useCallback(
+      (c) => {
+        saveUISetting({ variables: { key: "taggerConfig", value: c } });
+      },
+      [saveUISetting]
+    );
+    return { loading: !data && !!q.loading, config, setConfig, boxes };
+  }
+  function pickEndpoint(boxes, config) {
+    const saved = boxes.findIndex((s) => s.endpoint === config.selectedEndpoint);
+    const index = saved === -1 && boxes.length ? 0 : saved;
+    return { index, box: index >= 0 ? boxes[index] : null };
+  }
+  function boxBase(endpoint) {
+    return endpoint.match(/(https?:\/\/.*?\/)graphql/)?.[1];
+  }
+  const DEFAULT_IMAGE = /[?&]default=true/;
+  function str(v) {
+    if (v === null || v === void 0) return "";
+    return String(v).trim();
+  }
+  function list(v) {
+    if (!Array.isArray(v)) return [];
+    return v.map((x) => str(x)).filter(Boolean);
+  }
+  function norm(s) {
+    return s.trim().toLowerCase().replace(/\s+/g, " ");
+  }
+  function rowStatus(r) {
+    const a = r.yours.filter(Boolean);
+    const b = r.theirs.filter(Boolean);
+    if (!a.length && !b.length) return null;
+    if (!b.length) return "yours";
+    if (!a.length) return "new";
+    if (r.shape === "image") return "differs";
+    const na = a.map(norm).sort();
+    const nb = b.map(norm).sort();
+    if (r.shape === "list") {
+      const same = na.length === nb.length && na.every((x, i) => x === nb[i]);
+      return same ? "same" : "differs";
+    }
+    return na.join("\n") === nb.join("\n") ? "same" : "differs";
+  }
+  function year(d) {
+    const m = /^(\d{4})/.exec(d);
+    return m ? m[1] : "";
+  }
+  function ageFrom(birth, death) {
+    const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birth.trim());
+    if (!b) return "";
+    const endD = death && /^\d{4}-\d{2}-\d{2}$/.test(death.trim()) ? /* @__PURE__ */ new Date(death.trim() + "T00:00:00") : /* @__PURE__ */ new Date();
+    const by = +b[1];
+    const bm = +b[2];
+    const bd = +b[3];
+    let age = endD.getFullYear() - by;
+    if (endD.getMonth() + 1 < bm || endD.getMonth() + 1 === bm && endD.getDate() < bd) age--;
+    return age > 0 && age < 130 ? String(age) : "";
+  }
+  let displayNames;
+  function countryName(code) {
+    if (!code) return "";
+    if (!/^[A-Za-z]{2}$/.test(code)) return code;
+    if (displayNames === void 0) {
+      try {
+        const DN = Intl.DisplayNames;
+        displayNames = DN ? new DN([navigator.language || "en"], { type: "region" }) : null;
+      } catch {
+        displayNames = null;
+      }
+    }
+    try {
+      return displayNames && displayNames.of(code.toUpperCase()) || code;
+    } catch {
+      return code;
+    }
+  }
+  const GENDER_LABEL = {
+    FEMALE: "Female",
+    MALE: "Male",
+    TRANSGENDER_FEMALE: "Transgender female",
+    TRANSGENDER_MALE: "Transgender male",
+    INTERSEX: "Intersex",
+    NON_BINARY: "Non-binary"
+  };
+  function careerRange(s, e) {
+    const a = year(s) || s;
+    const b = year(e) || e;
+    if (!a && !b) return "";
+    return a && b ? a + " - " + b : a ? a + " -" : "- " + b;
+  }
+  function resultList(r, key) {
+    const d = r && r.data;
+    const v = d && d[key];
+    return Array.isArray(v) ? v : [];
+  }
+  const PERFORMER_CONFIG = [
+    ["name", "Name"],
+    ["image", "Image"],
+    ["disambiguation", "Disambiguation"],
+    ["aliases", "Aliases"],
+    ["gender", "Gender"],
+    ["birthdate", "Birthdate"],
+    ["death_date", "Death date"],
+    ["country", "Country"],
+    ["ethnicity", "Ethnicity"],
+    ["hair_color", "Hair colour"],
+    ["eye_color", "Eye colour"],
+    ["height", "Height"],
+    ["weight", "Weight"],
+    ["penis_length", "Penis length"],
+    ["circumcised", "Circumcised"],
+    ["measurements", "Measurements"],
+    ["fake_tits", "Fake tits"],
+    ["tattoos", "Tattoos"],
+    ["piercings", "Piercings"],
+    ["career_start", "Career start"],
+    ["career_end", "Career end"],
+    ["urls", "URLs"],
+    ["details", "Details"]
+  ];
+  const performerAdapter = {
+    kind: "performer",
+    noun: "performer",
+    plural: "performers",
+    path: "/performers/",
+    configFields: PERFORMER_CONFIG,
+    configKey: "excludedPerformerFields",
+    configToKeys: (n) => n === "height" ? ["height", "height_cm"] : n === "aliases" ? ["aliases", "alias_list"] : [n],
+    local: (raw) => {
+      const img = str(raw.image_path);
+      return {
+        id: str(raw.id),
+        name: str(raw.name),
+        disambiguation: str(raw.disambiguation),
+        image: img && !DEFAULT_IMAGE.test(img) ? img : null,
+        stashIds: raw.stash_ids || [],
+        raw
+      };
+    },
+    search: async (svc, q, endpoint) => resultList(await svc.stashBoxPerformerQuery(q, endpoint), "scrapeSinglePerformer"),
+    candidate: (raw, local) => {
+      const s = raw;
+      const L = local.raw;
+      const facts = [];
+      const agreements = [];
+      let score = 0;
+      const name = str(s.name);
+      const aliases = str(s.aliases).split(",").map((a) => a.trim()).filter(Boolean);
+      const nameMatch = norm(name) === norm(local.name);
+      const aliasMatch = !nameMatch && (aliases.some((a) => norm(a) === norm(local.name)) || list(L.alias_list).some((a) => norm(a) === norm(name)));
+      if (nameMatch) {
+        score += 4;
+        agreements.push("Name");
+      } else if (aliasMatch) {
+        score += 2;
+        agreements.push("Alias");
+      }
+      const dis = str(s.disambiguation);
+      if (dis && local.disambiguation && norm(dis) === norm(local.disambiguation)) {
+        score += 2;
+        agreements.push("Disambiguation");
+      }
+      const birth = str(s.birthdate);
+      const age = ageFrom(birth, str(s.death_date));
+      if (age) {
+        const agrees = !!birth && birth === str(L.birthdate);
+        facts.push({ key: "age", label: "Age", value: age, agrees });
+        if (agrees) {
+          score += 3;
+          agreements.push("Birthdate");
+        }
+      }
+      const h = Number.parseFloat(str(s.height));
+      if (h > 0) {
+        const mine = Number(L.height_cm) || 0;
+        const agrees = mine > 0 && Math.abs(mine - h) <= 2;
+        facts.push({ key: "height", label: "Height", value: Math.round(h) + "cm", agrees });
+        if (agrees) {
+          score += 1;
+          agreements.push("Height");
+        }
+      }
+      const career = careerRange(str(s.career_start), str(s.career_end));
+      if (career) {
+        const agrees = !!year(str(s.career_start)) && year(str(s.career_start)) === year(str(L.career_start));
+        facts.push({ key: "career", label: "Career", value: career, agrees });
+        if (agrees) {
+          score += 1;
+          agreements.push("Career");
+        }
+      }
+      const m = str(s.measurements);
+      if (m) {
+        const agrees = !!str(L.measurements) && norm(m) === norm(str(L.measurements));
+        facts.push({ key: "measure", label: "Stats", value: m, agrees });
+        if (agrees) {
+          score += 1;
+          agreements.push("Measurements");
+        }
+      }
+      const c = str(s.country);
+      if (c) {
+        const agrees = !!str(L.country) && c.toUpperCase() === str(L.country).toUpperCase();
+        facts.push({ key: "country", label: "Country", value: countryName(c), agrees });
+        if (agrees) {
+          score += 1;
+          agreements.push("Country");
+        }
+      }
+      return {
+        raw,
+        name,
+        disambiguation: dis,
+        images: (s.images || []).filter(Boolean),
+        remoteId: str(s.remote_site_id),
+        facts,
+        agreements,
+        score,
+        nameMatch
+      };
+    },
+    rows: (local, cand, imageIndex) => {
+      const s = cand.raw;
+      const L = local.raw;
+      const g = stringToGender(s.gender ?? void 0, true, GENDER_ENUM);
+      const h = Number.parseFloat(str(s.height));
+      const w = Number.parseFloat(str(s.weight));
+      const theirAliases = cleanAliases(
+        local.name,
+        str(s.aliases).split(",").map((a) => a.trim()).filter(Boolean)
+      );
+      const tags = s.tags || [];
+      const storedTags = tags.filter((t) => t.stored_id).map((t) => str(t.name));
+      const loose = tags.length - storedTags.length;
+      const T = (key, label, yours, theirs, shape = "text") => ({
+        key,
+        label,
+        shape,
+        excl: key === "height_cm" ? ["height_cm", "height"] : key === "alias_list" ? ["alias_list", "aliases"] : [key],
+        yours: shape === "list" ? list(yours) : [str(yours)].filter(Boolean),
+        theirs: shape === "list" ? list(theirs) : [str(theirs)].filter(Boolean),
+        toggle: true
+      });
+      const rows = [
+        {
+          key: "image",
+          label: "Image",
+          shape: "image",
+          excl: ["image"],
+          yours: local.image ? [local.image] : [],
+          theirs: cand.images.length > imageIndex ? [cand.images[imageIndex]] : [],
+          toggle: true
+        },
+        T("name", "Name", L.name, s.name),
+        T("disambiguation", "Disambiguation", L.disambiguation, s.disambiguation),
+        T("alias_list", "Aliases", L.alias_list, theirAliases, "list"),
+        T("gender", "Gender", GENDER_LABEL[str(L.gender)] || str(L.gender), g ? GENDER_LABEL[g] || g : ""),
+        T("birthdate", "Birthdate", L.birthdate, s.birthdate),
+        T("death_date", "Death date", L.death_date, s.death_date),
+        T("country", "Country", countryName(str(L.country)), countryName(str(s.country))),
+        T("ethnicity", "Ethnicity", L.ethnicity, s.ethnicity),
+        T("hair_color", "Hair colour", L.hair_color, s.hair_color),
+        T("eye_color", "Eye colour", L.eye_color, s.eye_color),
+        T("height_cm", "Height", L.height_cm ? L.height_cm + " cm" : "", h > 0 ? h + " cm" : ""),
+        T("weight", "Weight", L.weight ? L.weight + " kg" : "", w > 0 ? w + " kg" : ""),
+        T("measurements", "Measurements", L.measurements, s.measurements),
+        T("fake_tits", "Fake tits", L.fake_tits, s.fake_tits),
+        T("career_start", "Career start", L.career_start, s.career_start),
+        T("career_end", "Career end", L.career_end, s.career_end),
+        T("tattoos", "Tattoos", L.tattoos, s.tattoos, "long"),
+        T("piercings", "Piercings", L.piercings, s.piercings, "long"),
+        T("urls", "URLs", L.urls, s.urls, "list"),
+        T("details", "Details", L.details, s.details, "long")
+      ];
+      if (tags.length) {
+        const yoursTags = (L.tags || []).map((t) => str(t.name));
+        rows.push({
+          key: "tag_ids",
+          label: "Tags",
+          shape: "list",
+          excl: ["tag_ids"],
+          yours: yoursTags,
+          theirs: storedTags,
+          toggle: true,
+          note: loose ? loose + (loose === 1 ? " tag is" : " tags are") + " not in your library and will not be added" : void 0
+        });
+      }
+      return rows;
+    }
+  };
+  const STUDIO_CONFIG = [
+    ["name", "Name"],
+    ["image", "Image"],
+    ["url", "URL"],
+    ["parent_studio", "Parent studio"]
+  ];
+  const studioAdapter = {
+    kind: "studio",
+    noun: "studio",
+    plural: "studios",
+    path: "/studios/",
+    configFields: STUDIO_CONFIG,
+    configKey: "excludedStudioFields",
+    configToKeys: (n) => n === "url" ? ["url", "urls"] : n === "parent_studio" ? ["parent_studio", "parent_id"] : [n],
+    local: (raw) => {
+      const img = str(raw.image_path);
+      return {
+        id: str(raw.id),
+        name: str(raw.name),
+        disambiguation: "",
+        image: img && !DEFAULT_IMAGE.test(img) ? img : null,
+        stashIds: raw.stash_ids || [],
+        raw
+      };
+    },
+    search: async (svc, q, endpoint) => resultList(await svc.stashBoxStudioQuery(q, endpoint), "scrapeSingleStudio"),
+    candidate: (raw, local) => {
+      const s = raw;
+      const L = local.raw;
+      const facts = [];
+      const agreements = [];
+      let score = 0;
+      const name = str(s.name);
+      const nameMatch = norm(name) === norm(local.name);
+      if (nameMatch) {
+        score += 4;
+        agreements.push("Name");
+      } else if (list(L.aliases).some((a) => norm(a) === norm(name))) {
+        score += 2;
+        agreements.push("Alias");
+      }
+      const parent = str(s.parent?.name);
+      if (parent) {
+        const mine = str(L.parent_studio?.name);
+        const agrees = !!mine && norm(mine) === norm(parent);
+        facts.push({ key: "parent", label: "Part of", value: parent, agrees });
+        if (agrees) {
+          score += 2;
+          agreements.push("Parent");
+        }
+      }
+      const urls = s.urls || [];
+      if (urls.length) {
+        let host2 = "";
+        try {
+          host2 = new URL(urls[0]).hostname.replace(/^www\./, "");
+        } catch {
+          host2 = urls[0];
+        }
+        const mine = list(L.urls).map(norm);
+        const agrees = urls.some((u) => mine.indexOf(norm(u)) !== -1);
+        facts.push({ key: "url", label: "Site", value: host2, agrees });
+        if (agrees) {
+          score += 2;
+          agreements.push("URL");
+        }
+      }
+      return {
+        raw,
+        name,
+        disambiguation: "",
+        images: s.image ? [s.image] : [],
+        remoteId: str(s.remote_site_id),
+        facts,
+        agreements,
+        score,
+        nameMatch
+      };
+    },
+    rows: (local, cand) => {
+      const s = cand.raw;
+      const L = local.raw;
+      const tags = s.tags || [];
+      const stored = tags.filter((t) => t.stored_id).map((t) => str(t.name));
+      const loose = tags.length - stored.length;
+      const rows = [
+        {
+          key: "image",
+          label: "Logo",
+          shape: "image",
+          excl: ["image"],
+          yours: local.image ? [local.image] : [],
+          theirs: cand.images,
+          toggle: true
+        },
+        { key: "name", label: "Name", shape: "text", excl: ["name"], yours: [local.name], theirs: [str(s.name)], toggle: true },
+        {
+          key: "parent_id",
+          label: "Parent studio",
+          shape: "text",
+          excl: ["parent_id"],
+          yours: [str(L.parent_studio?.name)].filter(Boolean),
+          theirs: [str(s.parent?.name)].filter(Boolean),
+          toggle: true
+        },
+        { key: "urls", label: "URLs", shape: "list", excl: ["urls"], yours: list(L.urls), theirs: list(s.urls), toggle: true },
+        {
+          key: "aliases",
+          label: "Aliases",
+          shape: "list",
+          excl: ["aliases"],
+          yours: list(L.aliases),
+          theirs: str(s.aliases).split(",").map((a) => a.trim()).filter(Boolean),
+          toggle: true
+        },
+        {
+          key: "details",
+          label: "Details",
+          shape: "long",
+          excl: ["details"],
+          yours: [str(L.details)].filter(Boolean),
+          theirs: [str(s.details)].filter(Boolean),
+          toggle: true
+        }
+      ];
+      if (tags.length) {
+        rows.push({
+          key: "tag_ids",
+          label: "Tags",
+          shape: "list",
+          excl: ["tag_ids"],
+          yours: (L.tags || []).map((t) => str(t.name)),
+          theirs: stored,
+          toggle: true,
+          note: loose ? loose + (loose === 1 ? " tag is" : " tags are") + " not in your library and will not be added" : void 0
+        });
+      }
+      return rows;
+    }
+  };
+  const TAG_CONFIG = [
+    ["name", "Name"],
+    ["description", "Description"],
+    ["aliases", "Aliases"],
+    ["parent_tags", "Parent tags"]
+  ];
+  const tagAdapter = {
+    kind: "tag",
+    noun: "tag",
+    plural: "tags",
+    path: "/tags/",
+    configFields: TAG_CONFIG,
+    configKey: "excludedTagFields",
+    configToKeys: (n) => n === "parent_tags" ? ["parent_tags", "parent_ids"] : [n],
+    local: (raw) => {
+      const img = str(raw.image_path);
+      return {
+        id: str(raw.id),
+        name: str(raw.name),
+        disambiguation: "",
+        image: img && !DEFAULT_IMAGE.test(img) ? img : null,
+        stashIds: raw.stash_ids || [],
+        raw
+      };
+    },
+    search: async (svc, q, endpoint) => resultList(await svc.stashBoxTagQuery(q, endpoint), "scrapeSingleTag"),
+    candidate: (raw, local) => {
+      const s = raw;
+      const L = local.raw;
+      const facts = [];
+      const agreements = [];
+      let score = 0;
+      const name = str(s.name);
+      const nameMatch = norm(name) === norm(local.name);
+      if (nameMatch) {
+        score += 4;
+        agreements.push("Name");
+      } else if (list(s.alias_list).some((a) => norm(a) === norm(local.name)) || list(L.aliases).some((a) => norm(a) === norm(name))) {
+        score += 2;
+        agreements.push("Alias");
+      }
+      const parent = str(s.parent?.name);
+      if (parent) {
+        const mine = (L.parents || []).map((p) => norm(str(p.name)));
+        const agrees = mine.indexOf(norm(parent)) !== -1;
+        facts.push({ key: "parent", label: "Under", value: parent, agrees });
+        if (agrees) {
+          score += 2;
+          agreements.push("Parent");
+        }
+      }
+      const n = list(s.alias_list).length;
+      if (n) facts.push({ key: "aliases", label: "Aliases", value: String(n) });
+      return {
+        raw,
+        name,
+        disambiguation: str(s.description),
+        images: [],
+        remoteId: str(s.remote_site_id),
+        facts,
+        agreements,
+        score,
+        nameMatch
+      };
+    },
+    rows: (local, cand) => {
+      const s = cand.raw;
+      const L = local.raw;
+      return [
+        { key: "name", label: "Name", shape: "text", excl: ["name"], yours: [local.name], theirs: [str(s.name)], toggle: true },
+        {
+          key: "description",
+          label: "Description",
+          shape: "long",
+          excl: ["description"],
+          yours: [str(L.description)].filter(Boolean),
+          theirs: [str(s.description)].filter(Boolean),
+          toggle: true
+        },
+        { key: "aliases", label: "Aliases", shape: "list", excl: ["aliases"], yours: list(L.aliases), theirs: list(s.alias_list), toggle: true },
+        {
+          key: "parent_ids",
+          label: "Parent tag",
+          shape: "list",
+          excl: ["parent_ids"],
+          yours: (L.parents || []).map((p) => str(p.name)),
+          theirs: [str(s.parent?.name)].filter(Boolean),
+          toggle: true
+        }
+      ];
+    }
+  };
+  const ADAPTERS = {
+    performer: performerAdapter,
+    studio: studioAdapter,
+    tag: tagAdapter
+  };
+  function rank(cands) {
+    return cands.map((c, i) => ({ c, i })).sort((a, b) => b.c.score - a.c.score || a.i - b.i).map((x) => x.c);
+  }
+  function namePick(cands) {
+    let hit = -1;
+    for (let i = 0; i < cands.length; i++) {
+      if (cands[i].nameMatch) {
+        if (hit !== -1) return -1;
+        hit = i;
+      }
+    }
+    return hit;
+  }
+  const host = window;
+  const ReactDOM = host.PluginApi && host.PluginApi.ReactDOM;
+  if (!ReactDOM) {
+    throw new Error("refract-tagger: PluginApi.ReactDOM is not available");
+  }
+  const D = ReactDOM;
+  D.createPortal;
+  D.flushSync;
+  function useNarrow(query = "(max-width: 767.98px)") {
+    const get = () => {
+      try {
+        return window.matchMedia(query).matches;
+      } catch {
+        return false;
+      }
+    };
+    const [v, setV] = useState(get);
+    useEffect(() => {
+      let mq = null;
+      try {
+        mq = window.matchMedia(query);
+      } catch {
+        return void 0;
+      }
+      const f = () => setV(mq.matches);
+      f();
+      if (mq.addEventListener) mq.addEventListener("change", f);
+      else mq.addListener(f);
+      return () => {
+        if (!mq) return;
+        if (mq.removeEventListener) mq.removeEventListener("change", f);
+        else mq.removeListener(f);
+      };
+    }, [query]);
+    return v;
+  }
+  const Dialog = ({ title, onClose, children, actions, wide, busy }) => {
+    const ref = useRef(null);
+    const closeRef = useRef(onClose);
+    closeRef.current = onClose;
+    const busyRef = useRef(busy);
+    busyRef.current = busy;
+    useEffect(() => {
+      const before = document.activeElement;
+      const el = ref.current;
+      if (el) {
+        const first = el.querySelector("textarea, input, select, button.rtg-btn.is-primary, button");
+        (first || el).focus({ preventScroll: true });
+      }
+      const key = (e) => {
+        if (e.key === "Escape" && !busyRef.current) {
+          e.stopPropagation();
+          closeRef.current();
+        }
+      };
+      window.addEventListener("keydown", key, true);
+      return () => {
+        window.removeEventListener("keydown", key, true);
+        try {
+          if (before && before.focus) before.focus({ preventScroll: true });
+        } catch {
+        }
+      };
+    }, []);
+    return D.createPortal(
+      /* @__PURE__ */ R.createElement("div", { className: "rtg-scrim", onMouseDown: (e) => e.target === e.currentTarget && !busy && onClose() }, /* @__PURE__ */ R.createElement(
+        "div",
+        {
+          className: "rtg-dialog" + (wide ? " is-wide" : ""),
+          role: "dialog",
+          "aria-modal": "true",
+          "aria-label": title,
+          ref,
+          tabIndex: -1
+        },
+        /* @__PURE__ */ R.createElement("h2", { className: "rtg-dialog-title" }, title),
+        /* @__PURE__ */ R.createElement("div", { className: "rtg-dialog-body" }, children),
+        actions ? /* @__PURE__ */ R.createElement("div", { className: "rtg-dialog-actions" }, actions) : null
+      )),
+      document.body
+    );
+  };
+  const Menu = ({ label, glyph, items, className }) => {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+      if (!open) return void 0;
+      const down = (e) => {
+        if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+      };
+      const key = (e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          setOpen(false);
+        }
+      };
+      document.addEventListener("mousedown", down);
+      window.addEventListener("keydown", key, true);
+      return () => {
+        document.removeEventListener("mousedown", down);
+        window.removeEventListener("keydown", key, true);
+      };
+    }, [open]);
+    return /* @__PURE__ */ R.createElement("div", { className: "rtg-menu " + (className || ""), ref }, /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "rtg-btn is-quiet",
+        "aria-haspopup": "menu",
+        "aria-expanded": open,
+        onClick: () => setOpen(!open)
+      },
+      glyph,
+      /* @__PURE__ */ R.createElement("span", { className: glyph ? "rtg-sr" : "" }, label)
+    ), open ? /* @__PURE__ */ R.createElement("div", { className: "rtg-menu-pop", role: "menu" }, items.map((it) => /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        key: it.label,
+        type: "button",
+        role: "menuitem",
+        className: "rtg-menu-item",
+        disabled: it.disabled,
+        onClick: () => {
+          setOpen(false);
+          it.onSelect();
+        }
+      },
+      /* @__PURE__ */ R.createElement("span", null, it.label),
+      it.hint ? /* @__PURE__ */ R.createElement("span", { className: "rtg-menu-hint" }, it.hint) : null
+    ))) : null);
+  };
+  const MoreGlyph = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 16 16", width: "16", height: "16", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("circle", { cx: "3.5", cy: "8", r: "1.4", fill: "currentColor" }), /* @__PURE__ */ R.createElement("circle", { cx: "8", cy: "8", r: "1.4", fill: "currentColor" }), /* @__PURE__ */ R.createElement("circle", { cx: "12.5", cy: "8", r: "1.4", fill: "currentColor" }));
+  const SearchGlyph = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 16 16", width: "16", height: "16", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("circle", { cx: "7", cy: "7", r: "4.6", fill: "none", stroke: "currentColor", strokeWidth: "1.6" }), /* @__PURE__ */ R.createElement("path", { d: "M10.4 10.4 14 14", fill: "none", stroke: "currentColor", strokeWidth: "1.6", strokeLinecap: "round" }));
+  const CheckGlyph = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 16 16", width: "14", height: "14", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("path", { d: "M3.5 8.5 6.5 11.5 12.5 4.5", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" }));
+  const LinkGlyph = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 16 16", width: "14", height: "14", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("path", { d: "M9 3h4v4M13 3 7.5 8.5M11 9.5V13H3V5h3.5", fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round" }));
+  const ArrowGlyph = ({ dir }) => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 16 16", width: "16", height: "16", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(
+    "path",
+    {
+      d: dir === "left" ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: "1.7",
+      strokeLinecap: "round",
+      strokeLinejoin: "round"
+    }
+  ));
+  function plural(n, one, many) {
+    return n + " " + (n === 1 ? one : many);
+  }
+  function initials(name) {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return "?";
+    return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+  }
+  const SaveAllDialog = ({ A, items, onClose, save }) => {
+    const [off, setOff] = useState({});
+    const [busy, setBusy] = useState(false);
+    const [done, setDone] = useState({});
+    const [finished, setFinished] = useState(false);
+    const chosen = items.filter((x) => !off[x.local.id]);
+    const ok = Object.values(done).filter((v) => v === true).length;
+    const bad = Object.values(done).filter((v) => v === false).length;
+    const run = async () => {
+      setBusy(true);
+      for (const x of chosen) {
+        const r = await save(x.local);
+        setDone((d) => ({ ...d, [x.local.id]: r }));
+      }
+      setBusy(false);
+      setFinished(true);
+    };
+    return /* @__PURE__ */ R.createElement(
+      Dialog,
+      {
+        title: finished ? "Saved" : "Save " + plural(chosen.length, A.noun, A.plural),
+        onClose,
+        busy,
+        wide: true,
+        actions: finished ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary", onClick: onClose }, "Done") : /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: onClose, disabled: busy }, "Cancel"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary", onClick: run, disabled: busy || !chosen.length }, busy ? "Saving " + (ok + bad + 1) + " of " + chosen.length : "Save " + chosen.length))
+      },
+      /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, finished ? plural(ok, A.noun + " saved", A.plural + " saved") + (bad ? ", " + bad + " not saved. The desk shows why on each one." : ".") : "Each is linked to the record shown and filled in with the fields its ledger has ticked. Untick any you have not checked."),
+      /* @__PURE__ */ R.createElement("ul", { className: "rtg-savelist" }, items.map(({ local, st }) => {
+        const c = st.results && st.picked !== void 0 ? st.results[st.picked] : void 0;
+        const res = done[local.id];
+        return /* @__PURE__ */ R.createElement("li", { key: local.id, className: "rtg-saverow" + (off[local.id] ? " is-off" : "") }, /* @__PURE__ */ R.createElement("label", { className: "rtg-tick" }, /* @__PURE__ */ R.createElement(
+          "input",
+          {
+            type: "checkbox",
+            checked: !off[local.id],
+            disabled: busy || finished,
+            onChange: (e) => {
+              const v = e.currentTarget.checked;
+              setOff((o) => ({ ...o, [local.id]: !v }));
+            }
+          }
+        ), /* @__PURE__ */ R.createElement("span", { className: "rtg-tick-box", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(CheckGlyph, null)), /* @__PURE__ */ R.createElement("span", { className: "rtg-saverow-text" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-saverow-name" }, local.name), /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, " as " + (c ? c.name + (c.disambiguation && A.kind !== "tag" ? " (" + c.disambiguation + ")" : "") : "?")), st.byName ? /* @__PURE__ */ R.createElement("span", { className: "rtg-tag" }, "Picked by name") : null, c && c.agreements.length ? /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet rtg-saverow-why" }, "Same " + c.agreements.join(", ").toLowerCase()) : null)), res === true ? /* @__PURE__ */ R.createElement("span", { className: "rtg-status is-same" }, "Saved") : null, res === false ? /* @__PURE__ */ R.createElement("span", { className: "rtg-status is-bad" }, "Not saved") : null);
+      }))
+    );
+  };
+  const FieldsDialog = ({ A, config, setConfig, onClose }) => {
+    const [ex, setEx] = useState(() => (config[A.configKey] ?? []).slice());
+    const parentKey = A.kind === "studio" ? "createParentStudios" : A.kind === "tag" ? "createParentTags" : null;
+    const [parents, setParents] = useState(parentKey ? !!config[parentKey] : false);
+    return /* @__PURE__ */ R.createElement(
+      Dialog,
+      {
+        title: "Fields to leave alone",
+        onClose,
+        actions: /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: onClose }, "Cancel"), /* @__PURE__ */ R.createElement(
+          "button",
+          {
+            type: "button",
+            className: "rtg-btn is-primary",
+            onClick: () => {
+              const next = { ...config, [A.configKey]: ex };
+              if (parentKey) next[parentKey] = parents;
+              setConfig(next);
+              onClose();
+            }
+          },
+          "Save"
+        ))
+      },
+      /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, "Ticked fields start unticked in every ledger and are never changed by the batch update. This is Stash's own tagger setting, so its tagger follows it too."),
+      /* @__PURE__ */ R.createElement("div", { className: "rtg-fieldgrid" }, A.configFields.map(([key, label]) => /* @__PURE__ */ R.createElement("label", { key, className: "rtg-tick" }, /* @__PURE__ */ R.createElement(
+        "input",
+        {
+          type: "checkbox",
+          checked: ex.indexOf(key) !== -1,
+          onChange: (e) => {
+            const on = e.currentTarget.checked;
+            setEx((cur) => on ? cur.concat(key) : cur.filter((k) => k !== key));
+          }
+        }
+      ), /* @__PURE__ */ R.createElement("span", { className: "rtg-tick-box", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(CheckGlyph, null)), /* @__PURE__ */ R.createElement("span", null, label)))),
+      parentKey ? /* @__PURE__ */ R.createElement("label", { className: "rtg-tick rtg-sep" }, /* @__PURE__ */ R.createElement("input", { type: "checkbox", checked: parents, onChange: (e) => setParents(e.currentTarget.checked) }), /* @__PURE__ */ R.createElement("span", { className: "rtg-tick-box", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(CheckGlyph, null)), /* @__PURE__ */ R.createElement("span", null, "Batch jobs create missing parent ", A.plural)) : null
+    );
+  };
+  const BatchJobs = (props) => props.mode === "add" ? /* @__PURE__ */ R.createElement(BatchAdd, { ...props }) : /* @__PURE__ */ R.createElement(BatchUpdate, { ...props });
+  const parentKeyOf = (A) => A.kind === "studio" ? "createParentStudios" : A.kind === "tag" ? "createParentTags" : null;
+  async function sendJob(svc, A, input) {
+    const fn = A.kind === "performer" ? svc.mutateStashBoxBatchPerformerTag : A.kind === "studio" ? svc.mutateStashBoxBatchStudioTag : svc.mutateStashBoxBatchTagTag;
+    const key = A.kind === "performer" ? "stashBoxBatchPerformerTag" : A.kind === "studio" ? "stashBoxBatchStudioTag" : "stashBoxBatchTagTag";
+    const r = await fn(input);
+    const d = r && r.data;
+    const id = d && d[key];
+    return id ? String(id) : void 0;
+  }
+  const BatchAdd = ({ A, svc, box, epIndex, config, idle, onClose, onJob }) => {
+    const ref = useRef(null);
+    const pk = parentKeyOf(A);
+    const [parents, setParents] = useState(pk ? !!config[pk] : false);
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState("");
+    const go = async () => {
+      const input = batchAddInput(A.kind, ref.current ? ref.current.value : "", epIndex, config[A.configKey], parents);
+      if (!input) {
+        onClose();
+        return;
+      }
+      setBusy(true);
+      try {
+        const id = await sendJob(svc, A, input);
+        if (id) onJob({ id, queued: true });
+        onClose();
+      } catch (e) {
+        setErr(errorText(e));
+        setBusy(false);
+      }
+    };
+    return /* @__PURE__ */ R.createElement(
+      Dialog,
+      {
+        title: "Add " + A.plural + " from " + (box.name || "the stash-box"),
+        onClose,
+        busy,
+        actions: /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: onClose, disabled: busy }, "Cancel"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary", onClick: go, disabled: busy || !idle }, idle ? "Start" : "A job is already running"))
+      },
+      /* @__PURE__ */ R.createElement("label", { className: "rtg-field" }, /* @__PURE__ */ R.createElement("span", null, "Names or ", box.name || "stash-box", " ids, separated by commas"), /* @__PURE__ */ R.createElement("textarea", { ref, className: "rtg-input", rows: 5 })),
+      /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, "Stash looks each one up and creates the ", A.plural, " it finds, as a background job."),
+      pk ? /* @__PURE__ */ R.createElement("label", { className: "rtg-tick" }, /* @__PURE__ */ R.createElement("input", { type: "checkbox", checked: parents, onChange: (e) => setParents(e.currentTarget.checked) }), /* @__PURE__ */ R.createElement("span", { className: "rtg-tick-box", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(CheckGlyph, null)), /* @__PURE__ */ R.createElement("span", null, "Create missing parent ", A.plural)) : null,
+      err ? /* @__PURE__ */ R.createElement("p", { className: "rtg-bad" }, err) : null
+    );
+  };
+  const BatchUpdate = ({
+    A,
+    svc,
+    box,
+    epIndex,
+    config,
+    pageIds,
+    pageLinked,
+    idle,
+    onClose,
+    onJob
+  }) => {
+    const [all, setAll] = useState(false);
+    const [refresh, setRefresh] = useState(false);
+    const pk = parentKeyOf(A);
+    const [parents, setParents] = useState(pk ? !!config[pk] : false);
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState("");
+    const vars = useMemo(() => {
+      const f = {
+        stash_id_endpoint: {
+          endpoint: box.endpoint,
+          modifier: refresh ? svc.CriterionModifier.NotNull : svc.CriterionModifier.IsNull
+        }
+      };
+      const key = A.kind === "performer" ? "performer_filter" : A.kind === "studio" ? "studio_filter" : "tag_filter";
+      return { variables: { [key]: f, filter: { per_page: 0 } } };
+    }, [A, box, refresh, svc]);
+    const useCount = A.kind === "performer" ? svc.useFindPerformersQuery : A.kind === "studio" ? svc.useFindStudiosQuery : svc.useFindTagsQuery;
+    const q = useCount(vars);
+    const qd = q.data;
+    const libraryCount = qd ? (qd.findPerformers || qd.findStudios || qd.findTags || {}).count : void 0;
+    const pageCount = refresh ? pageLinked : pageIds.length - pageLinked;
+    const count = all ? libraryCount : pageCount;
+    const go = async () => {
+      setBusy(true);
+      try {
+        const input = batchUpdateInput(A.kind, all ? void 0 : pageIds, epIndex, refresh, config[A.configKey], parents);
+        const id = await sendJob(svc, A, input);
+        if (id) onJob({ id, queued: true });
+        onClose();
+      } catch (e) {
+        setErr(errorText(e));
+        setBusy(false);
+      }
+    };
+    return /* @__PURE__ */ R.createElement(
+      Dialog,
+      {
+        title: "Update " + A.plural + " from " + (box.name || "the stash-box"),
+        onClose,
+        busy,
+        actions: /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: onClose, disabled: busy }, "Cancel"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary", onClick: go, disabled: busy || !idle || count === 0 }, !idle ? "A job is already running" : count === void 0 ? "Start" : "Update " + plural(count, A.noun, A.plural)))
+      },
+      /* @__PURE__ */ R.createElement("fieldset", { className: "rtg-radios" }, /* @__PURE__ */ R.createElement("legend", null, "Which ", A.plural), /* @__PURE__ */ R.createElement("label", { className: "rtg-radio" }, /* @__PURE__ */ R.createElement("input", { type: "radio", name: "rtg-scope", checked: !all, onChange: () => setAll(false) }), /* @__PURE__ */ R.createElement("span", null, "This page")), /* @__PURE__ */ R.createElement("label", { className: "rtg-radio" }, /* @__PURE__ */ R.createElement("input", { type: "radio", name: "rtg-scope", checked: all, onChange: () => setAll(true) }), /* @__PURE__ */ R.createElement("span", null, "Every ", A.noun, " in your library"))),
+      /* @__PURE__ */ R.createElement("fieldset", { className: "rtg-radios" }, /* @__PURE__ */ R.createElement("legend", null, "Which of those"), /* @__PURE__ */ R.createElement("label", { className: "rtg-radio" }, /* @__PURE__ */ R.createElement("input", { type: "radio", name: "rtg-refresh", checked: !refresh, onChange: () => setRefresh(false) }), /* @__PURE__ */ R.createElement("span", null, "Not linked yet", /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet rtg-radio-help" }, "Stash looks each one up by name and links it to the record it finds."))), /* @__PURE__ */ R.createElement("label", { className: "rtg-radio" }, /* @__PURE__ */ R.createElement("input", { type: "radio", name: "rtg-refresh", checked: refresh, onChange: () => setRefresh(true) }), /* @__PURE__ */ R.createElement("span", null, "Already linked", /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet rtg-radio-help" }, "Stash fills their fields in again from ", box.name || "the stash-box", ".")))),
+      pk ? /* @__PURE__ */ R.createElement("label", { className: "rtg-tick" }, /* @__PURE__ */ R.createElement("input", { type: "checkbox", checked: parents, onChange: (e) => setParents(e.currentTarget.checked) }), /* @__PURE__ */ R.createElement("span", { className: "rtg-tick-box", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(CheckGlyph, null)), /* @__PURE__ */ R.createElement("span", null, "Create missing parent ", A.plural)) : null,
+      /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, count === void 0 ? "Counting" : plural(count, A.noun, A.plural) + " will be processed", ", as a background job. Fields set to be left alone are not changed."),
+      err ? /* @__PURE__ */ R.createElement("p", { className: "rtg-bad" }, err) : null
+    );
+  };
+  const DRY_RUN_KEY = "refract.tagger.dryRun";
+  function dryRun() {
+    try {
+      return window.localStorage.getItem(DRY_RUN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+  const EMPTY = { imageIndex: 0 };
+  function defaultExcluded(A, config) {
+    const out = {};
+    const names = config[A.configKey] ?? [];
+    names.forEach((n) => A.configToKeys(n).forEach((k) => out[k] = true));
+    return out;
+  }
+  function isLinked(local, endpoint) {
+    return local.stashIds.some((s) => s.endpoint === endpoint);
+  }
+  function groupOf(local, st, endpoint) {
+    if (st.saved || isLinked(local, endpoint) && st.mode !== "refresh") return "linked";
+    if (st.picked !== void 0 && st.results && st.results[st.picked]) return "ready";
+    if (st.results && st.results.length) return "candidates";
+    return "needs";
+  }
+  const GROUP_LABEL = {
+    needs: "Needs a match",
+    candidates: "Has candidates",
+    ready: "Ready to save",
+    linked: "Linked"
+  };
+  function stateLine(A, local, st, group) {
+    if (st.saving) return "Saving";
+    if (st.saveError) return "Not saved";
+    if (st.searching) return "Searching";
+    if (st.refreshing) return "Reading StashDB";
+    if (group === "linked") return st.saved ? "Saved" : "Linked";
+    if (group === "ready") return st.byName ? "Picked by name" : "Picked";
+    if (st.error) return "StashDB did not answer";
+    if (st.results && !st.results.length) return "No results";
+    if (st.results) return plural(st.results.length, "candidate", "candidates");
+    if (st.skipped) return "Skipped";
+    return "Not searched";
+  }
+  async function studioParentHasStashIds(svc, scraped) {
+    const id = scraped.parent?.stored_id;
+    if (!id) return false;
+    try {
+      const r = await svc.queryFindStudio(id);
+      const ids = r?.data?.findStudio?.stash_ids;
+      return !!(ids && ids.length > 0);
+    } catch {
+      return false;
+    }
+  }
+  async function tagExistingParentId(svc, scraped) {
+    if (!scraped.parent || scraped.parent.stored_id) return void 0;
+    try {
+      const client = svc.getClient();
+      const r = await client.query({
+        query: svc.FindTagsDocument,
+        variables: {
+          tag_filter: {
+            name: {
+              value: scraped.parent?.name ?? "",
+              modifier: svc.CriterionModifier.Equals
+            }
+          },
+          filter: { per_page: 1 }
+        }
+      });
+      return r?.data?.findTags?.tags?.[0]?.id;
+    } catch {
+      return void 0;
+    }
+  }
+  async function saveOne(kind, local, st, deps) {
+    const cand = st.results && st.picked !== void 0 ? st.results[st.picked] : void 0;
+    if (!cand) return { ok: false, message: "Nothing picked" };
+    const excluded = { ...st.excluded || {} };
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const refresh = st.mode === "refresh";
+    try {
+      if (kind === "performer") {
+        const input2 = performerInput(cand.raw, st.imageIndex, excluded, deps.endpoint, now, deps.svc.GenderEnum);
+        const raw = local.raw;
+        return refresh ? await performerRefreshSave(raw, input2, deps.updatePerformer) : await performerMatchSave(raw, input2, deps.updatePerformer);
+      }
+      if (kind === "studio") {
+        const scraped2 = cand.raw;
+        const has = await studioParentHasStashIds(deps.svc, scraped2);
+        const createParent2 = st.createParent ?? studioCreateParentDefault(scraped2, excluded);
+        const { input: input2, parent: parent2 } = studioInputs(scraped2, excluded, excluded, createParent2, has, deps.endpoint, now);
+        return await studioSave({ id: local.id, name: local.name }, input2, parent2, {
+          updateStudio: deps.updateStudio,
+          createStudio: deps.createStudio,
+          mergeStudioStashIDs: mergeStudioStashIDs(deps.svc),
+          errorText
+        });
+      }
+      const scraped = cand.raw;
+      const existingParentId = await tagExistingParentId(deps.svc, scraped);
+      const createParent = tagCreateParentDefault(scraped, excluded);
+      const { input, parent } = tagInputs(scraped, excluded, excluded, createParent, existingParentId, deps.endpoint, now);
+      const tdeps = {
+        updateTag: deps.updateTag,
+        createTag: deps.createTag,
+        mergeTagStashIDs: mergeTagStashIDs(deps.svc),
+        errorText
+      };
+      if (refresh) {
+        const parents = (local.raw.parents || []).map((p) => ({ id: p.id }));
+        return await tagRefreshSave({ id: local.id, parents }, scraped.name, input, parent, tdeps);
+      }
+      return await tagMatchSave({ id: local.id, name: local.name }, input, parent, tdeps);
+    } catch (e) {
+      return { ok: false, message: "Not saved", details: errorText(e) };
+    }
+  }
+  function useSaveDeps(svc, endpoint) {
+    const updatePerformer = useUpdatePerformer(svc);
+    const updateStudio = useUpdateStudio(svc);
+    const updateTag = useUpdateTag(svc);
+    const [createStudio] = svc.useStudioCreate();
+    const [createTag] = svc.useTagCreate();
+    return useMemo(() => {
+      if (!dryRun()) {
+        return {
+          svc,
+          endpoint,
+          updatePerformer,
+          updateStudio,
+          updateTag,
+          createStudio,
+          createTag
+        };
+      }
+      const log = (what, input) => {
+        console.info("[refract-tagger] dry run, not sent: " + what, JSON.parse(JSON.stringify(input)));
+      };
+      return {
+        svc,
+        endpoint,
+        updatePerformer: async (i) => (log("performerUpdate", i), { data: { performerUpdate: { id: i.id } } }),
+        updateStudio: async (i) => (log("studioUpdate", i), { data: { studioUpdate: { id: i.id } } }),
+        updateTag: async (i) => (log("tagUpdate", i), { data: { tagUpdate: { id: i.id } } }),
+        createStudio: async (o) => (log("studioCreate", o.variables.input), { data: { studioCreate: { id: "dry-run" } } }),
+        createTag: async (o) => (log("tagCreate", o.variables.input), { data: { tagCreate: { id: "dry-run" } } })
+      };
+    }, [svc, endpoint, updatePerformer, updateStudio, updateTag, createStudio, createTag]);
+  }
+  const Desk = ({ kind, items, svc }) => {
+    const A = ADAPTERS[kind];
+    const { loading, config, setConfig, boxes } = useTaggerConfig(svc);
+    const { index: epIndex, box } = pickEndpoint(boxes, config);
+    if (loading) {
+      return /* @__PURE__ */ R.createElement("div", { className: "refract-tg" }, /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet rtg-pad" }, "Reading the tagger's settings"));
+    }
+    if (!box) {
+      return /* @__PURE__ */ R.createElement("div", { className: "refract-tg" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-empty" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-empty-title" }, "Add a stash-box to match ", A.plural), /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, "The tagger links your ", A.plural, " to a stash-box such as StashDB and fills them in from it."), /* @__PURE__ */ R.createElement("a", { className: "rtg-btn is-primary", href: "/settings?tab=metadata-providers#stash-boxes" }, "Open Metadata Providers")));
+    }
+    return /* @__PURE__ */ R.createElement(
+      DeskBody,
+      {
+        key: box.endpoint,
+        A,
+        items,
+        svc,
+        box,
+        epIndex,
+        boxes,
+        config,
+        setConfig
+      }
+    );
+  };
+  const DeskBody = ({ A, items, svc, box, epIndex, boxes, config, setConfig }) => {
+    const endpoint = box.endpoint;
+    const narrow = useNarrow();
+    const locals = useMemo(() => items.map(A.local), [items, A]);
+    const [states, setStates] = useState({});
+    const statesRef = useRef(states);
+    statesRef.current = states;
+    const deps = useSaveDeps(svc, endpoint);
+    const [showLinked, setShowLinked] = useState(false);
+    const [dialog, setDialog] = useState(null);
+    const [sweep, setSweep] = useState(null);
+    const sweepStop = useRef(false);
+    const [job, setJob] = useState(null);
+    const queryRef = useRef(null);
+    const jobs = svc.useJobsSubscribe();
+    useEffect(() => {
+      const ev = jobs.data?.jobsSubscribe;
+      if (!ev || !job || ev.job.id !== job.id) return;
+      if (ev.type !== svc.JobStatusUpdateType.Remove) {
+        setJob({ id: ev.job.id, progress: ev.job.progress, description: ev.job.description });
+      } else {
+        setJob(null);
+        if (A.kind === "tag") return;
+        const impacted = A.kind === "performer" ? svc.performerMutationImpactedQueries : svc.studioMutationImpactedQueries;
+        try {
+          svc.evictQueries(svc.getClient().cache, impacted);
+        } catch (e) {
+          warnOnce("could not refresh the lists after the batch job", e);
+        }
+      }
+    }, [jobs.data]);
+    const patch = useCallback((id, p) => {
+      setStates((all) => {
+        const cur = all[id] || EMPTY;
+        const next = typeof p === "function" ? p(cur) : p;
+        return { ...all, [id]: { ...cur, ...next } };
+      });
+    }, []);
+    const stOf = (id) => states[id] || EMPTY;
+    const grouped = useMemo(() => {
+      const g = { needs: [], candidates: [], ready: [], linked: [] };
+      locals.forEach((l) => g[groupOf(l, states[l.id] || EMPTY, endpoint)].push(l));
+      return g;
+    }, [locals, states, endpoint]);
+    const [activeId, setActiveId] = useState(null);
+    useEffect(() => {
+      if (activeId && locals.some((l) => l.id === activeId)) return;
+      const first = locals.find((l) => !isLinked(l, endpoint)) || locals[0];
+      setActiveId(first ? first.id : null);
+    }, [locals, activeId, endpoint]);
+    const active = locals.find((l) => l.id === activeId) || null;
+    const activeSt = active ? stOf(active.id) : EMPTY;
+    const step = useCallback(
+      (dir) => {
+        if (!locals.length) return;
+        const i = Math.max(0, locals.findIndex((l) => l.id === activeId));
+        const n = (i + dir + locals.length) % locals.length;
+        setActiveId(locals[n].id);
+      },
+      [locals, activeId]
+    );
+    const nextOpen = useCallback(
+      (from) => {
+        if (!locals.length) return;
+        const i = locals.findIndex((l) => l.id === from);
+        for (let k = 1; k <= locals.length; k++) {
+          const l = locals[(i + k + locals.length) % locals.length];
+          const s = statesRef.current[l.id] || EMPTY;
+          if (groupOf(l, s, endpoint) !== "linked" && !s.skipped && l.id !== from) {
+            setActiveId(l.id);
+            return;
+          }
+        }
+      },
+      [locals, endpoint]
+    );
+    const doSearch = useCallback(
+      async (local, q) => {
+        const query = q.trim();
+        if (!query) return;
+        patch(local.id, { searching: true, error: void 0, query });
+        try {
+          const raw = await A.search(svc, query, endpoint);
+          const cands = rank(raw.map((r) => A.candidate(r, local)));
+          const auto = namePick(cands);
+          patch(local.id, (cur) => ({
+            searching: false,
+            results: cands,
+            picked: auto >= 0 ? auto : void 0,
+            byName: auto >= 0,
+            imageIndex: 0,
+            mode: "match",
+            excluded: cur.excluded || defaultExcluded(A, config),
+            saveError: void 0
+          }));
+        } catch (e) {
+          warnOnce("stash-box search failed", e);
+          patch(local.id, { searching: false, error: errorText(e) || "No answer" });
+        }
+      },
+      [A, svc, endpoint, patch, config]
+    );
+    const doRefresh = useCallback(
+      async (local) => {
+        const sid = local.stashIds.find((s) => s.endpoint === endpoint);
+        if (!sid) return;
+        patch(local.id, { refreshing: true, error: void 0 });
+        try {
+          const raw = await A.search(svc, sid.stash_id, endpoint);
+          const first = raw[0];
+          if (!first) {
+            patch(local.id, { refreshing: false, error: "StashDB has no record with this id any more" });
+            return;
+          }
+          const cand = A.candidate({ ...first, stored_id: local.id }, local);
+          patch(local.id, (cur) => ({
+            refreshing: false,
+            results: [cand],
+            picked: 0,
+            byName: false,
+            imageIndex: 0,
+            mode: "refresh",
+            saved: false,
+            excluded: cur.excluded || defaultExcluded(A, config),
+            saveError: void 0
+          }));
+        } catch (e) {
+          patch(local.id, { refreshing: false, error: errorText(e) || "No answer" });
+        }
+      },
+      [A, svc, endpoint, patch, config]
+    );
+    const searchAll = useCallback(async () => {
+      const targets = locals.filter((l) => {
+        const s = statesRef.current[l.id] || EMPTY;
+        return !isLinked(l, endpoint) && !s.saved && !s.results && !s.searching;
+      });
+      if (!targets.length) return;
+      sweepStop.current = false;
+      let done = 0;
+      setSweep({ done, total: targets.length });
+      let next = 0;
+      const worker = async () => {
+        while (!sweepStop.current && next < targets.length) {
+          const l = targets[next++];
+          const s = statesRef.current[l.id] || EMPTY;
+          await doSearch(l, s.query || l.name);
+          done += 1;
+          setSweep({ done, total: targets.length });
+        }
+      };
+      await Promise.all([worker(), worker()]);
+      setSweep(null);
+    }, [locals, endpoint, doSearch]);
+    const doSave = useCallback(
+      async (local, advance) => {
+        const st = statesRef.current[local.id] || EMPTY;
+        if (st.saving || st.picked === void 0) return false;
+        patch(local.id, { saving: true, saveError: void 0 });
+        const out = await saveOne(A.kind, local, st, deps);
+        if (out.ok) {
+          patch(local.id, { saving: false, saved: true, mode: "match", saveError: out.parentError ? { message: out.parentError } : void 0 });
+          if (advance) nextOpen(local.id);
+          return true;
+        }
+        patch(local.id, { saving: false, saveError: { message: out.message, details: out.details } });
+        return false;
+      },
+      [A, deps, patch, nextOpen]
+    );
+    const pick = useCallback(
+      (local, i) => {
+        const st = statesRef.current[local.id] || EMPTY;
+        if (!st.results || !st.results[i]) return;
+        patch(local.id, { picked: st.picked === i ? void 0 : i, byName: false, imageIndex: 0, saveError: void 0 });
+      },
+      [patch]
+    );
+    const skip = useCallback(
+      (local) => {
+        patch(local.id, { skipped: true });
+        nextOpen(local.id);
+      },
+      [patch, nextOpen]
+    );
+    useEffect(() => {
+      const onKey = (e) => {
+        if (dialog) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const t = e.target;
+        const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+        if (typing) {
+          if (e.key === "Escape" && t === queryRef.current) {
+            t.blur();
+            e.preventDefault();
+          }
+          return;
+        }
+        if (!active) return;
+        let handled = true;
+        const st = statesRef.current[active.id] || EMPTY;
+        if (e.key === "j") step(1);
+        else if (e.key === "k") step(-1);
+        else if (e.key === "/") {
+          const el = queryRef.current;
+          if (el) {
+            el.focus();
+            el.select();
+          }
+        } else if (e.key === "s" || e.key === "S") skip(active);
+        else if (e.key === "Enter") {
+          if (st.picked !== void 0) doSave(active, true);
+          else if (groupOf(active, st, endpoint) !== "linked") doSearch(active, st.query || active.name);
+          else handled = false;
+        } else if (/^[1-9]$/.test(e.key)) {
+          pick(active, +e.key - 1);
+        } else handled = false;
+        if (handled) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      };
+      window.addEventListener("keydown", onKey, true);
+      return () => window.removeEventListener("keydown", onKey, true);
+    }, [active, dialog, step, skip, doSave, doSearch, pick, endpoint]);
+    const total = locals.length;
+    const linkedCount = grouped.linked.length;
+    const readyCount = grouped.ready.length;
+    const unsearched = locals.filter((l) => {
+      const s = states[l.id] || EMPTY;
+      return !isLinked(l, endpoint) && !s.saved && !s.results;
+    }).length;
+    const header = /* @__PURE__ */ R.createElement("header", { className: "rtg-head" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-head-title" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-title" }, "Match ", A.plural, " to ", box.name || "your stash-box"), /* @__PURE__ */ R.createElement("div", { className: "rtg-progress", "aria-label": linkedCount + " of " + total + " linked on this page" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-progress-bar" }, /* @__PURE__ */ R.createElement("i", { style: { width: total ? 100 * linkedCount / total + "%" : "0%" } })), /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, linkedCount, " of ", total, " on this page linked"))), /* @__PURE__ */ R.createElement("div", { className: "rtg-head-actions" }, boxes.length > 1 ? /* @__PURE__ */ R.createElement("label", { className: "rtg-select" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Stash-box"), /* @__PURE__ */ R.createElement(
+      "select",
+      {
+        value: box.endpoint,
+        onChange: (e) => setConfig({ ...config, selectedEndpoint: e.currentTarget.value })
+      },
+      boxes.map((b, i) => /* @__PURE__ */ R.createElement("option", { key: b.endpoint, value: b.endpoint }, b.name || "Stash-Box #" + (i + 1)))
+    )) : null, sweep ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: () => sweepStop.current = true }, "Searching ", sweep.done, " of ", sweep.total, ". Stop") : /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", disabled: !unsearched, onClick: searchAll }, /* @__PURE__ */ R.createElement(SearchGlyph, null), /* @__PURE__ */ R.createElement("span", null, narrow ? "Search all" : "Search all on this page")), /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        className: "rtg-btn is-primary",
+        disabled: !readyCount,
+        onClick: () => setDialog("saveAll")
+      },
+      "Save ready",
+      readyCount ? " (" + readyCount + ")" : ""
+    ), /* @__PURE__ */ R.createElement(
+      Menu,
+      {
+        label: "More",
+        glyph: /* @__PURE__ */ R.createElement(MoreGlyph, null),
+        items: [
+          { label: "Add " + A.plural + " from " + (box.name || "the stash-box"), hint: "Batch add", onSelect: () => setDialog("batchAdd") },
+          { label: "Update " + A.plural + " from " + (box.name || "the stash-box"), hint: "Batch update", onSelect: () => setDialog("batchUpdate") },
+          { label: "Fields to leave alone", onSelect: () => setDialog("fields") }
+        ]
+      }
+    )), job ? /* @__PURE__ */ R.createElement(JobLine, { job }) : null, dryRun() ? /* @__PURE__ */ R.createElement("p", { className: "rtg-dry" }, "Dry run: saves are logged to the console and nothing is written.") : null);
+    const queue = narrow ? /* @__PURE__ */ R.createElement("nav", { className: "rtg-strip", "aria-label": "This page's " + A.plural }, locals.map((l) => {
+      const s = states[l.id] || EMPTY;
+      const g = groupOf(l, s, endpoint);
+      return /* @__PURE__ */ R.createElement(
+        "button",
+        {
+          key: l.id,
+          type: "button",
+          className: "rtg-strip-item is-" + g + (l.id === activeId ? " is-active" : ""),
+          "aria-current": l.id === activeId ? "true" : void 0,
+          "aria-label": l.name + ", " + stateLine(A, l, s, g),
+          onClick: () => setActiveId(l.id)
+        },
+        /* @__PURE__ */ R.createElement(Thumb, { A, name: l.name, src: l.image }),
+        /* @__PURE__ */ R.createElement("i", { className: "rtg-dot", "aria-hidden": "true" })
+      );
+    })) : /* @__PURE__ */ R.createElement("nav", { className: "rtg-queue", "aria-label": "This page's " + A.plural }, ["ready", "candidates", "needs", "linked"].map((g) => {
+      const list2 = grouped[g];
+      if (!list2.length) return null;
+      const folded = g === "linked" && !showLinked;
+      return /* @__PURE__ */ R.createElement("section", { key: g, className: "rtg-qgroup is-" + g }, /* @__PURE__ */ R.createElement("h3", { className: "rtg-qhead" }, g === "linked" ? /* @__PURE__ */ R.createElement(
+        "button",
+        {
+          type: "button",
+          className: "rtg-qfold",
+          "aria-expanded": !folded,
+          onClick: () => setShowLinked(!showLinked)
+        },
+        /* @__PURE__ */ R.createElement("span", null, GROUP_LABEL[g]),
+        /* @__PURE__ */ R.createElement("span", { className: "rtg-count" }, list2.length),
+        /* @__PURE__ */ R.createElement("span", { className: "rtg-chev" + (folded ? "" : " is-open"), "aria-hidden": "true" })
+      ) : /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("span", null, GROUP_LABEL[g]), /* @__PURE__ */ R.createElement("span", { className: "rtg-count" }, list2.length))), folded ? null : /* @__PURE__ */ R.createElement("ul", { className: "rtg-qlist" }, list2.map((l) => {
+        const s = states[l.id] || EMPTY;
+        return /* @__PURE__ */ R.createElement("li", { key: l.id }, /* @__PURE__ */ R.createElement(
+          "button",
+          {
+            type: "button",
+            className: "rtg-qitem" + (l.id === activeId ? " is-active" : "") + (s.skipped && g !== "linked" ? " is-skipped" : ""),
+            "aria-current": l.id === activeId ? "true" : void 0,
+            onClick: () => setActiveId(l.id)
+          },
+          /* @__PURE__ */ R.createElement(Thumb, { A, name: l.name, src: l.image }),
+          /* @__PURE__ */ R.createElement("span", { className: "rtg-qtext" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-qname" }, l.name, l.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, " (", l.disambiguation, ")") : null), /* @__PURE__ */ R.createElement("span", { className: "rtg-qstate" + (s.saveError || s.error ? " is-bad" : "") }, stateLine(A, l, s, g)))
+        ));
+      })));
+    }), /* @__PURE__ */ R.createElement("p", { className: "rtg-keys rtg-quiet" }, /* @__PURE__ */ R.createElement("kbd", null, "J"), " ", /* @__PURE__ */ R.createElement("kbd", null, "K"), " move, ", /* @__PURE__ */ R.createElement("kbd", null, "/"), " search, ", /* @__PURE__ */ R.createElement("kbd", null, "1"), "-", /* @__PURE__ */ R.createElement("kbd", null, "9"), " pick, ", /* @__PURE__ */ R.createElement("kbd", null, "Enter"), " save, ", /* @__PURE__ */ R.createElement("kbd", null, "S"), " skip"));
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-tg is-" + A.kind + (narrow ? " is-narrow" : "") }, header, !locals.length ? /* @__PURE__ */ R.createElement("div", { className: "rtg-empty" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-empty-title" }, "No ", A.plural, " on this page"), /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, "Change the filter, or add ", A.plural, " from ", box.name || "the stash-box", " with More.")) : /* @__PURE__ */ R.createElement("div", { className: "rtg-body" }, queue, active ? /* @__PURE__ */ R.createElement(
+      Item,
+      {
+        key: active.id,
+        svc,
+        A,
+        local: active,
+        st: activeSt,
+        box,
+        narrow,
+        queryRef,
+        position: locals.findIndex((l) => l.id === active.id) + 1,
+        total: locals.length,
+        onQuery: (q) => patch(active.id, { query: q }),
+        onSearch: (q) => doSearch(active, q),
+        onRefresh: () => doRefresh(active),
+        onPick: (i) => pick(active, i),
+        onImage: (i) => patch(active.id, { imageIndex: i }),
+        onToggle: (keys, on) => patch(active.id, (cur) => {
+          const ex = { ...cur.excluded || defaultExcluded(A, config) };
+          keys.forEach((k) => {
+            if (on) delete ex[k];
+            else ex[k] = true;
+          });
+          return { excluded: ex };
+        }),
+        onCreateParent: (v) => patch(active.id, { createParent: v }),
+        onSave: () => doSave(active, true),
+        onSkip: () => skip(active),
+        onStep: step,
+        onCancelRefresh: () => patch(active.id, { mode: "match", results: void 0, picked: void 0 })
+      }
+    ) : null), dialog === "saveAll" ? /* @__PURE__ */ R.createElement(
+      SaveAllDialog,
+      {
+        A,
+        items: grouped.ready.map((l) => ({ local: l, st: states[l.id] || EMPTY })),
+        onClose: () => setDialog(null),
+        save: (l) => doSave(l, false)
+      }
+    ) : null, dialog === "fields" ? /* @__PURE__ */ R.createElement(FieldsDialog, { A, config, setConfig, onClose: () => setDialog(null) }) : null, dialog === "batchAdd" || dialog === "batchUpdate" ? /* @__PURE__ */ R.createElement(
+      BatchJobs,
+      {
+        A,
+        svc,
+        mode: dialog === "batchAdd" ? "add" : "update",
+        box,
+        epIndex,
+        config,
+        pageIds: locals.map((l) => l.id),
+        pageLinked: locals.filter((l) => isLinked(l, endpoint)).length,
+        idle: !job,
+        onClose: () => setDialog(null),
+        onJob: setJob
+      }
+    ) : null);
+  };
+  const JobLine = ({ job }) => {
+    const pct = job.progress !== void 0 && job.progress !== null ? Math.round(job.progress * 100) : null;
+    return /* @__PURE__ */ R.createElement("div", { className: "rtg-job", role: "status" }, /* @__PURE__ */ R.createElement("span", null, job.queued ? "Batch job queued" : job.description || "Batch job running"), pct !== null ? /* @__PURE__ */ R.createElement("span", { className: "rtg-progress-bar is-job" }, /* @__PURE__ */ R.createElement("i", { style: { width: pct + "%" } })) : null, pct !== null ? /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, pct, "%") : null);
+  };
+  const Thumb = ({ A, name, src, big }) => /* @__PURE__ */ R.createElement("span", { className: "rtg-thumb is-" + A.kind + (big ? " is-big" : "") + (src ? "" : " is-empty"), "aria-hidden": "true" }, src ? /* @__PURE__ */ R.createElement("img", { src, alt: "", loading: "lazy", decoding: "async" }) : /* @__PURE__ */ R.createElement("span", null, initials(name)));
+  const Item = (p) => {
+    const { A, local, st, box, narrow } = p;
+    const linked = local.stashIds.find((s) => s.endpoint === box.endpoint);
+    const refresh = st.mode === "refresh";
+    const group = groupOf(local, st, box.endpoint);
+    const cand = st.results && st.picked !== void 0 ? st.results[st.picked] : void 0;
+    const q = st.query ?? local.name;
+    const base = boxBase(box.endpoint);
+    const remoteLink = (id) => base ? base + A.plural + "/" + id : void 0;
+    return /* @__PURE__ */ R.createElement("section", { className: "rtg-item", "aria-label": local.name }, /* @__PURE__ */ R.createElement("div", { className: "rtg-subject" }, /* @__PURE__ */ R.createElement(Thumb, { A, name: local.name, src: local.image, big: true }), /* @__PURE__ */ R.createElement("div", { className: "rtg-subject-text" }, narrow ? /* @__PURE__ */ R.createElement("p", { className: "rtg-pos rtg-quiet" }, p.position, " of ", p.total) : null, /* @__PURE__ */ R.createElement("h3", { className: "rtg-name" }, /* @__PURE__ */ R.createElement("a", { href: A.path + local.id }, local.name), local.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet rtg-dis" }, " (", local.disambiguation, ")") : null), linked && !st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Linked to ", box.name || "the stash-box"), remoteLink(linked.stash_id) ? /* @__PURE__ */ R.createElement("a", { className: "rtg-ext", href: remoteLink(linked.stash_id), target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Open on ", box.name), /* @__PURE__ */ R.createElement(LinkGlyph, null)) : null) : null, st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked is-saved" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Saved", cand ? " from " + cand.name : "")) : null), narrow ? /* @__PURE__ */ R.createElement("div", { className: "rtg-steps" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => p.onStep(-1), "aria-label": "Previous" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "left" })), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => p.onStep(1), "aria-label": "Next" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "right" }))) : null), group === "linked" && !refresh ? /* @__PURE__ */ R.createElement("div", { className: "rtg-panel rtg-calm" }, /* @__PURE__ */ R.createElement("p", null, st.saved ? local.name + " is linked. The page's list shows the saved values." : local.name + " already has a " + (box.name || "stash-box") + " id. Check it for anything that has changed since."), /* @__PURE__ */ R.createElement("div", { className: "rtg-row-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: p.onRefresh, disabled: st.refreshing }, st.refreshing ? "Reading " + (box.name || "the stash-box") : "Check for updates")), st.error ? /* @__PURE__ */ R.createElement("p", { className: "rtg-bad" }, st.error) : null) : refresh ? /* @__PURE__ */ R.createElement("div", { className: "rtg-refresh-note" }, /* @__PURE__ */ R.createElement("span", null, "Updating from ", box.name || "the stash-box", ": the ledger shows what would change."), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link", onClick: p.onCancelRefresh }, "Cancel")) : /* @__PURE__ */ R.createElement(
+      "form",
+      {
+        className: "rtg-search",
+        onSubmit: (e) => {
+          e.preventDefault();
+          p.onSearch(q);
+        }
+      },
+      /* @__PURE__ */ R.createElement("label", { className: "rtg-sr", htmlFor: "rtg-q" }, "Search ", box.name),
+      /* @__PURE__ */ R.createElement(
+        "input",
+        {
+          id: "rtg-q",
+          ref: p.queryRef,
+          className: "rtg-input",
+          value: q,
+          onChange: (e) => p.onQuery(e.currentTarget.value),
+          placeholder: "Name to search on " + (box.name || "the stash-box"),
+          autoComplete: "off",
+          spellCheck: false
+        }
+      ),
+      /* @__PURE__ */ R.createElement("button", { type: "submit", className: "rtg-btn", disabled: st.searching || !q.trim() }, st.searching ? "Searching" : "Search")
+    ), !refresh && group !== "linked" ? /* @__PURE__ */ R.createElement(Candidates, { p }) : null, cand && group !== "linked" ? /* @__PURE__ */ R.createElement(
+      Ledger,
+      {
+        svc: p.svc,
+        A,
+        local,
+        st,
+        cand,
+        narrow,
+        boxName: box.name || "StashDB",
+        remote: cand.remoteId ? remoteLink(cand.remoteId) : void 0,
+        onImage: p.onImage,
+        onToggle: p.onToggle,
+        onCreateParent: p.onCreateParent
+      }
+    ) : null, st.saveError ? /* @__PURE__ */ R.createElement("div", { className: "rtg-bad rtg-panel", role: "alert" }, /* @__PURE__ */ R.createElement("strong", null, st.saveError.message || "Not saved"), st.saveError.details ? /* @__PURE__ */ R.createElement("div", null, st.saveError.details) : null) : null, group !== "linked" || refresh ? /* @__PURE__ */ R.createElement("div", { className: "rtg-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: p.onSkip }, "Skip"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary is-big", disabled: !cand || st.saving, onClick: p.onSave }, st.saving ? "Saving" : refresh ? "Save changes" : "Save"), narrow ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: () => p.onStep(1) }, "Next") : /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet rtg-hint" }, cand ? "Enter saves" : "Pick a result to see what saving would change")) : narrow ? /* @__PURE__ */ R.createElement("div", { className: "rtg-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: () => p.onStep(-1) }, "Previous"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary", onClick: () => p.onStep(1) }, "Next")) : null);
+  };
+  const Candidates = ({ p }) => {
+    const { A, st, local, box } = p;
+    if (st.searching && !st.results) {
+      return /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet rtg-pad" }, "Searching ", box.name || "the stash-box", " for ", st.query || local.name);
+    }
+    if (st.error && !st.results) {
+      return /* @__PURE__ */ R.createElement("p", { className: "rtg-bad rtg-pad" }, box.name || "The stash-box", " did not answer (", st.error, "). Search again, or check the stash-box in Settings.");
+    }
+    if (!st.results) {
+      return /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet rtg-pad" }, "Not searched yet. Press ", /* @__PURE__ */ R.createElement("kbd", null, "Enter"), " to search ", box.name || "the stash-box", " for ", st.query || local.name, ".");
+    }
+    if (!st.results.length) {
+      return /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet rtg-pad" }, "No results for ", st.query || local.name, ". Try another spelling, an alias, or the ", box.name || "stash-box", " id.");
+    }
+    const agreeing = st.results.filter((c) => c.score > 0).length;
+    return /* @__PURE__ */ R.createElement("div", { className: "rtg-cands-wrap" }, /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet rtg-cands-note" }, plural(st.results.length, "result", "results"), agreeing && agreeing < st.results.length ? ". The ones whose facts agree with yours come first." : "."), /* @__PURE__ */ R.createElement("ol", { className: "rtg-cands", role: "listbox", "aria-label": "Results" }, st.results.map((c, i) => {
+      const on = st.picked === i;
+      return /* @__PURE__ */ R.createElement("li", { key: c.remoteId || i, className: "rtg-cand" + (on ? " is-picked" : "") }, /* @__PURE__ */ R.createElement(
+        "button",
+        {
+          type: "button",
+          className: "rtg-cand-hit",
+          role: "option",
+          "aria-selected": on,
+          onClick: () => p.onPick(i)
+        },
+        A.kind !== "tag" ? /* @__PURE__ */ R.createElement("span", { className: "rtg-cand-img is-" + A.kind }, c.images[0] ? /* @__PURE__ */ R.createElement("img", { src: c.images[0], alt: "", loading: "lazy", decoding: "async" }) : /* @__PURE__ */ R.createElement("span", null, initials(c.name))) : null,
+        /* @__PURE__ */ R.createElement("span", { className: "rtg-cand-body" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-cand-name" }, c.name), c.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "rtg-cand-dis" }, c.disambiguation) : null, c.facts.length ? /* @__PURE__ */ R.createElement("span", { className: "rtg-facts" }, c.facts.map((f) => /* @__PURE__ */ R.createElement("span", { key: f.key, className: "rtg-fact" + (f.agrees ? " is-agree" : "") }, /* @__PURE__ */ R.createElement("span", { className: "rtg-fact-label" }, f.label), /* @__PURE__ */ R.createElement("span", { className: "rtg-fact-value" }, f.value)))) : null, c.agreements.length ? /* @__PURE__ */ R.createElement("span", { className: "rtg-agrees" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), "Same " + c.agreements.join(", ").toLowerCase()) : null),
+        i < 9 ? /* @__PURE__ */ R.createElement("kbd", { className: "rtg-key", "aria-hidden": "true" }, i + 1) : null,
+        on ? /* @__PURE__ */ R.createElement("span", { className: "rtg-picked" }, st.byName ? "Picked by name" : "Picked") : null
+      ));
+    })));
+  };
+  const STATUS_WORD = {
+    same: "Same",
+    new: "New",
+    differs: "Changes",
+    yours: "Kept"
+  };
+  const Ledger = ({ svc, A, local, st, cand, narrow, boxName, remote, onImage, onToggle, onCreateParent }) => {
+    const [all, setAll] = useState(false);
+    const excluded = st.excluded || {};
+    const refresh = st.mode === "refresh";
+    const rows = useMemo(() => {
+      const r = A.rows(local, cand, st.imageIndex);
+      if (refresh && A.kind === "tag") {
+        const pr = r.find((x) => x.key === "parent_ids");
+        if (pr) pr.theirs = Array.from(new Set(pr.yours.concat(pr.theirs)));
+      }
+      return r;
+    }, [A, local, cand, st.imageIndex, refresh]);
+    const withStatus = rows.map((r) => ({ r, s: rowStatus(r) })).filter((x) => x.s !== null);
+    const isOn = (r) => !r.excl.some((k) => excluded[k]);
+    const adds = withStatus.filter((x) => x.s === "new" && isOn(x.r)).length;
+    const changes = withStatus.filter((x) => x.s === "differs" && isOn(x.r)).length;
+    const shown = narrow && !all ? withStatus.filter((x) => x.s === "new" || x.s === "differs") : withStatus;
+    const hidden = withStatus.length - shown.length;
+    const lead = refresh ? "Updates " + local.name + " from " + boxName : "Links " + local.name + " to " + boxName + " as " + cand.name;
+    const tail = adds || changes ? [adds ? plural(adds, "field added", "fields added") : "", changes ? plural(changes, "field changed", "fields changed") : ""].filter(Boolean).join(", ") : "nothing else changes";
+    return /* @__PURE__ */ R.createElement("section", { className: "rtg-ledger", "aria-label": "What saving changes" }, /* @__PURE__ */ R.createElement("header", { className: "rtg-ledger-head" }, /* @__PURE__ */ R.createElement("p", { className: "rtg-ledger-sum" }, lead, remote ? /* @__PURE__ */ R.createElement("a", { className: "rtg-ext", href: remote, target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Open on ", boxName), /* @__PURE__ */ R.createElement(LinkGlyph, null)) : null, /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, ": ", tail, ".")), !narrow ? /* @__PURE__ */ R.createElement("div", { className: "rtg-ledger-cols", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("span", null), /* @__PURE__ */ R.createElement("span", null, "Yours"), /* @__PURE__ */ R.createElement("span", null, boxName)) : null), /* @__PURE__ */ R.createElement("ul", { className: "rtg-rows" }, shown.map(({ r, s }) => {
+      const on = isOn(r);
+      const canToggle = r.toggle && (s === "new" || s === "differs");
+      return /* @__PURE__ */ R.createElement("li", { key: r.key, className: "rtg-row is-" + s + (on ? "" : " is-off") + " is-" + r.shape }, /* @__PURE__ */ R.createElement("div", { className: "rtg-row-field" }, canToggle ? /* @__PURE__ */ R.createElement("label", { className: "rtg-tick" }, /* @__PURE__ */ R.createElement("input", { type: "checkbox", checked: on, onChange: (e) => onToggle(r.excl, e.currentTarget.checked) }), /* @__PURE__ */ R.createElement("span", { className: "rtg-tick-box", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(CheckGlyph, null)), /* @__PURE__ */ R.createElement("span", { className: "rtg-row-label" }, r.label)) : /* @__PURE__ */ R.createElement("span", { className: "rtg-row-label is-plain" }, r.label), /* @__PURE__ */ R.createElement("span", { className: "rtg-status is-" + s }, on || !canToggle ? STATUS_WORD[s] : "Left alone")), /* @__PURE__ */ R.createElement(Cell, { r, side: "yours", s, on }), r.shape === "image" && cand.images.length > 1 && A.kind === "performer" ? /* @__PURE__ */ R.createElement("div", { className: "rtg-cell is-theirs" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-imgpick", role: "radiogroup", "aria-label": "Image to store" }, cand.images.map((src, i) => /* @__PURE__ */ R.createElement(
+        "button",
+        {
+          key: src + i,
+          type: "button",
+          role: "radio",
+          "aria-checked": st.imageIndex === i,
+          className: "rtg-imgopt" + (st.imageIndex === i ? " is-on" : ""),
+          onClick: () => onImage(i)
+        },
+        /* @__PURE__ */ R.createElement("img", { src, alt: "Image " + (i + 1) + " of " + cand.images.length, loading: "lazy" })
+      )))) : /* @__PURE__ */ R.createElement(Cell, { r, side: "theirs", s, on }), r.note ? /* @__PURE__ */ R.createElement("p", { className: "rtg-row-note rtg-quiet" }, r.note) : null);
+    })), /* @__PURE__ */ R.createElement(ParentNote, { svc, A, cand, st, boxName, onCreateParent }), narrow && (hidden > 0 || all) ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link rtg-allrows", onClick: () => setAll(!all) }, all ? "Show only what changes" : "Show all " + withStatus.length + " fields") : null);
+  };
+  const Cell = ({ r, side, s, on }) => {
+    const vals = side === "yours" ? r.yours : r.theirs;
+    const other = side === "yours" ? r.theirs : r.yours;
+    const cls = "rtg-cell is-" + side;
+    if (!vals.length) {
+      return /* @__PURE__ */ R.createElement("div", { className: cls + " is-none" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, side === "yours" ? "Empty" : "Not on record"));
+    }
+    if (r.shape === "image") {
+      return /* @__PURE__ */ R.createElement("div", { className: cls }, /* @__PURE__ */ R.createElement("img", { className: "rtg-cell-img", src: vals[0], alt: "", loading: "lazy" }));
+    }
+    const writes = on && (s === "differs" || s === "new");
+    if (r.shape === "list") {
+      const otherN = other.map((x) => x.toLowerCase());
+      return /* @__PURE__ */ R.createElement("div", { className: cls }, /* @__PURE__ */ R.createElement("span", { className: "rtg-chips" }, vals.map((v, i) => {
+        const unique = otherN.indexOf(v.toLowerCase()) === -1;
+        const mark = writes && unique ? side === "yours" ? " is-gone" : " is-added" : "";
+        return /* @__PURE__ */ R.createElement("span", { key: v + i, className: "rtg-chip" + mark }, v);
+      })));
+    }
+    const gone = writes && side === "yours" && s === "differs";
+    return /* @__PURE__ */ R.createElement("div", { className: cls + (gone ? " is-gone" : "") + (writes && side === "theirs" ? " is-added" : "") }, /* @__PURE__ */ R.createElement("span", { className: r.shape === "long" ? "rtg-long" : "", title: r.shape === "long" ? vals[0] : void 0 }, vals[0]));
+  };
+  const ParentNote = ({ svc, A, cand, st, boxName, onCreateParent }) => {
+    const excluded = st.excluded || {};
+    const raw = cand.raw;
+    const parent = raw.parent;
+    const off = A.kind === "studio" ? excluded.parent_id : excluded.parent_ids;
+    const [known, setKnown] = useState({ done: false });
+    useEffect(() => {
+      let live = true;
+      setKnown({ done: false });
+      if (!parent || off || A.kind === "performer") return void 0;
+      if (A.kind === "studio") {
+        studioParentHasStashIds(svc, raw).then((has) => live && setKnown({ has, done: true }));
+      } else {
+        tagExistingParentId(svc, raw).then((localId) => live && setKnown({ localId, done: true }));
+      }
+      return () => {
+        live = false;
+      };
+    }, [cand, off]);
+    if (!parent || off || A.kind === "performer" || !known.done) return null;
+    const pname = parent.name || "";
+    if (A.kind === "studio") {
+      if (!parent.stored_id) {
+        return /* @__PURE__ */ R.createElement("p", { className: "rtg-parent" }, "Creates the studio ", pname, " first and sets it as the parent", parent.remote_site_id ? ", linked to " + boxName : "", ".");
+      }
+      if (known.has) return /* @__PURE__ */ R.createElement("p", { className: "rtg-parent rtg-quiet" }, "Sets your studio ", pname, " as the parent. It is already linked.");
+      const on = st.createParent ?? studioCreateParentDefault(raw, excluded);
+      return /* @__PURE__ */ R.createElement("label", { className: "rtg-tick rtg-parent" }, /* @__PURE__ */ R.createElement("input", { type: "checkbox", checked: on, onChange: (e) => onCreateParent(e.currentTarget.checked) }), /* @__PURE__ */ R.createElement("span", { className: "rtg-tick-box", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(CheckGlyph, null)), /* @__PURE__ */ R.createElement("span", null, "Also link your studio ", pname, " to ", boxName, " and fill it in"));
+    }
+    if (parent.stored_id || known.localId) return /* @__PURE__ */ R.createElement("p", { className: "rtg-parent rtg-quiet" }, "Sets your tag ", pname, " as the parent.");
+    return /* @__PURE__ */ R.createElement("p", { className: "rtg-parent" }, "Creates the tag ", pname, " first and sets it as the parent.", parent.remote_site_id ? "" : " " + boxName + " gives it no id, so it is created without a link.");
+  };
+  const TAGGER = 3;
+  const POINTS = [
+    { point: "PerformerList", kind: "performer", items: "performers" },
+    { point: "StudioList", kind: "studio", items: "studios" },
+    { point: "TagList", kind: "tag", items: "tags" }
+  ];
+  const OWNED_BODY_CLASS = "refract-owned-tagger";
+  const NativeList = ({ next, args }) => /* @__PURE__ */ R.createElement(R.Fragment, null, next(...args));
+  const TaggerHost = ({ kind, items, next, args }) => {
+    const [tripped, setTripped] = useState(false);
+    const svc = services();
+    useEffect(() => {
+      if (tripped) return void 0;
+      announceOnce(kind + " tagger drawn by Refract");
+      document.body.classList.add(OWNED_BODY_CLASS);
+      return () => document.body.classList.remove(OWNED_BODY_CLASS);
+    }, [kind, tripped]);
+    if (!svc || tripped) return /* @__PURE__ */ R.createElement(NativeList, { next, args });
+    return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback: /* @__PURE__ */ R.createElement(NativeList, { next, args }), onTrip: () => setTripped(true) }, /* @__PURE__ */ R.createElement(Desk, { kind, items, svc }));
+  };
+  function register() {
+    const api = pluginApi();
+    if (!api || !api.patch || typeof api.patch.instead !== "function" || !api.React) {
+      window.setTimeout(register, 100);
+      return;
+    }
+    POINTS.forEach(({ point, kind, items }) => {
+      try {
+        api.patch.instead(point, function(...args) {
+          const next = args.pop();
+          const props = args[0] || {};
+          const filter = props.filter;
+          if (!filter || filter.displayMode !== TAGGER || !ownTaggerEnabled()) return next.apply(this, args);
+          if (!services()) {
+            warnOnce("Stash's tagger stays: this Stash lacks " + missingServices().join(", "));
+            return next.apply(this, args);
+          }
+          const list2 = props[items];
+          return /* @__PURE__ */ R.createElement(
+            TaggerHost,
+            {
+              key: "refract-tagger-" + kind,
+              kind,
+              items: Array.isArray(list2) ? list2 : [],
+              next,
+              args
+            }
+          );
+        });
+      } catch (e) {
+        warnOnce("could not patch " + point + "; Stash's tagger stays", e);
+      }
+    });
+  }
+  register();
+  exports.OWNED_BODY_CLASS = OWNED_BODY_CLASS;
+  Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+  return exports;
+}({});

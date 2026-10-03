@@ -66,3 +66,7 @@ proxy.pid
 # Owned performer create page bundle: dependencies only. pages-create/dist IS
 # committed, for the same reason pages/dist is.
 pages-create/node_modules/
+
+# Owned tagger bundle: dependencies only. pages-tagger/dist IS committed,
+# for the same reason pages/dist is.
+pages-tagger/node_modules/
