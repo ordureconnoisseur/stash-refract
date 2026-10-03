@@ -1033,6 +1033,9 @@
             var ownCreatePageState = R.useState(isOwnCreatePage());
             var ownCreatePageOn = ownCreatePageState[0];
             var setOwnCreatePageOn = ownCreatePageState[1];
+            var ownTaggerState = R.useState(isOwnTagger());
+            var ownTaggerOn = ownTaggerState[0];
+            var setOwnTaggerOn = ownTaggerState[1];
             /* The create page mounts through a side door (Stash's ImageInput)
                that no Stash release promises to keep. The refract-create
                bundle records here when Stash's create form stood alone,
@@ -1684,6 +1687,13 @@
                 try { localStorage.setItem(OWN_CREATE_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setOwnCreatePageOn(next);
+            }
+
+            function toggleOwnTagger() {
+                var next = !ownTaggerOn;
+                try { localStorage.setItem(OWN_TAGGER_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setOwnTaggerOn(next);
             }
 
 
@@ -3446,6 +3456,14 @@
                             why: createDoorShut ? "Your Stash cannot hand this page over yet" : null
                         }),
                         refractSettingRow(R, {
+                            rowId: "plugin-refract-own-tagger",
+                            toggleId: "refract-own-tagger-toggle",
+                            label: "Tagger for performers, studios and tags",
+                            help: "Refract draws the Tagger view of the performer, studio and tag lists as a match desk: one item at a time, the stash-box's results ranked by the facts that agree with yours, and every field a save would change shown beside yours before you save. Saves go through Stash's own tagger mutations. The scene tagger stays Stash's. Takes effect the next time a list opens in Tagger view.",
+                            checked: ownTaggerOn,
+                            onChange: toggleOwnTagger
+                        }),
+                        refractSettingRow(R, {
                             rowId: "plugin-refract-own-tag-page",
                             toggleId: "refract-own-tag-page-toggle",
                             label: "Tag page",
@@ -3886,6 +3904,12 @@
        this key on every render; refract.js only owns the switch and the
        sync. On by default. */
     var OWN_CREATE_PAGE_KEY = "refract.ownCreatePage";
+    /* Owned tagger: the Tagger display mode of the performer, studio and
+       tag lists, drawn by the refract-tagger bundle through the
+       PerformerList / StudioList / TagList patch points; the bundle reads
+       this key on every render, refract.js only owns the switch and the
+       sync. On by default. */
+    var OWN_TAGGER_KEY = "refract.ownTagger";
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
     var MOBILE_COLS_KEY = "refract.mobileCols";
@@ -4960,7 +4984,8 @@
         OWN_FRONT_PAGE_KEY,
         WEBGL_SCENE_GRID_KEY,
         OWN_STUDIO_PAGE_KEY,
-        OWN_CREATE_PAGE_KEY
+        OWN_CREATE_PAGE_KEY,
+        OWN_TAGGER_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
 
     function isMobileOneCol() {
@@ -5720,6 +5745,9 @@
     }
     function isOwnCreatePage() {
         return refractOwnedSurfaceOn(OWN_CREATE_PAGE_KEY);
+    }
+    function isOwnTagger() {
+        return refractOwnedSurfaceOn(OWN_TAGGER_KEY);
     }
     /* True while the owned studio page is mounted. The page adds the
        class on mount and drops it on unmount and while Stash's edit form
