@@ -722,7 +722,7 @@
     cursor: pointer;
     transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
-.refract-tg .is-tag .rtg-cand-hit {
+.refract-tg.is-tag .rtg-cand-hit {
     width: 220px;
 }
 .refract-tg .rtg-cand-hit:hover {
@@ -800,6 +800,7 @@
 }
 .refract-tg .rtg-fact-label {
     color: var(--text-muted);
+    white-space: nowrap;
 }
 .refract-tg .rtg-fact-value {
     font-weight: 600;
@@ -830,7 +831,7 @@
     border-color: rgba(255, 255, 255, 0.25);
     color: #fff;
 }
-.refract-tg .is-tag .rtg-key {
+.refract-tg.is-tag .rtg-key {
     position: static;
     align-self: flex-start;
     order: -1;
@@ -849,7 +850,7 @@
     font-size: var(--fs-xs);
     font-weight: 700;
 }
-.refract-tg .is-tag .rtg-picked {
+.refract-tg.is-tag .rtg-picked {
     top: 8px;
     right: 8px;
 }
@@ -1016,7 +1017,7 @@
     object-position: 50% 20%;
     background: var(--fill-4);
 }
-.refract-tg .is-studio .rtg-cell-img {
+.refract-tg.is-studio .rtg-cell-img {
     width: 128px;
     height: 72px;
     object-fit: contain;
