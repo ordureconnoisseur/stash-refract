@@ -7248,7 +7248,11 @@
        glyph's squares sit at 2.57 and 14.57, 6.86 wide, which at 14px is
        1.5 and 8.5, 4 wide: every edge on a half pixel, so the 1.17px line
        lands crisp at 1x where the round-number drawing went to grey. */
-    var MVW_GLYPH24 = '<svg class="refract-mvwall-glyph" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.57" y="2.57" width="6.86" height="6.86" rx="1.2"/><rect x="14.57" y="2.57" width="6.86" height="6.86" rx="1.2"/><rect x="2.57" y="14.57" width="6.86" height="6.86" rx="1.2"/><rect x="14.57" y="14.57" width="6.86" height="6.86" rx="1.2"/></svg>';
+    /* The mosaic: four tiles of unequal size, a wall laid out to fit,
+       not the even 2x2 grid Stash draws for its Wall view mode (the
+       author's pick, 2026-10-03). A 1.75 line, finer than the usual 2,
+       because four tiles share a 14px box and the gaps close up at 1x. */
+    var MVW_GLYPH24 = '<svg class="refract-mvwall-glyph" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="10" height="12" rx="2.25"/><rect x="14.5" y="2.5" width="7" height="7" rx="2"/><rect x="14.5" y="11.5" width="7" height="10" rx="2"/><rect x="2.5" y="16.5" width="10" height="5" rx="2"/></svg>';
     var MVW_SVG = '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
     var MVW_ICONS = {
         /* Filled and stroked, so its corners round like the dock's Scenes
