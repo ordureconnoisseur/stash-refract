@@ -126,16 +126,45 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
     color: var(--text);
     text-decoration: none;
 }
+/* One solid button per surface: the item's Save, or a dialog's confirm.
+   Everything else is a fill, a ghost or a tint, so the eye finds the
+   action that writes without reading labels. */
 .refract-tg .rtg-btn.is-primary,
 .rtg-dialog .rtg-btn.is-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+.refract-tg .rtg-btn.is-primary:hover,
+.rtg-dialog .rtg-btn.is-primary:hover {
+    background: var(--accent-bright, var(--accent));
+    border-color: var(--accent-bright, var(--accent));
+    color: #fff;
+}
+/* A Save with nothing picked is not an accent waiting: it is a plain
+   control at rest, and the hint beside it says why. */
+.refract-tg .rtg-btn.is-primary:disabled,
+.rtg-dialog .rtg-btn.is-primary:disabled {
+    background: var(--fill-2);
+    border-color: var(--glass-border);
+    color: var(--text-muted);
+    opacity: 1;
+}
+/* The page's batch save: tinted, present only while something is ready. */
+.refract-tg .rtg-btn.is-ready {
     background: var(--accent-tint);
     border-color: var(--accent-glow);
     color: var(--accent-ink);
 }
-.refract-tg .rtg-btn.is-primary:hover,
-.rtg-dialog .rtg-btn.is-primary:hover {
+.refract-tg .rtg-btn.is-ready:hover {
     background: rgba(var(--accent-rgb), 0.22);
     color: var(--text);
+}
+.refract-tg .rtg-btn.is-ghost {
+    background: transparent;
+}
+.refract-tg .rtg-btn.is-ghost:hover {
+    background: var(--fill-3);
 }
 .refract-tg .rtg-btn.is-big {
     min-height: 44px;
@@ -222,8 +251,8 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
     min-height: 38px;
     padding: 0 30px 0 12px;
     border-radius: var(--radius-sm);
-    border: 1px solid var(--glass-border);
-    background: var(--fill-2);
+    border: 1px solid transparent;
+    background-color: transparent;
     color: var(--text);
     font: inherit;
     font-size: var(--fs-base);
@@ -577,6 +606,29 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
     object-fit: cover;
     object-position: 50% 20%;
 }
+.refract-tg .rtg-thumb.is-empty {
+    background: var(--fill-2);
+    box-shadow: inset 0 0 0 1px var(--fill-4);
+}
+/* A missing picture: the outline of the kind of thing it would show. */
+.refract-tg .rtg-emptypic {
+    width: 58%;
+    max-width: 40px;
+    height: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    color: var(--text-muted);
+    opacity: 0.6;
+}
+.refract-tg .rtg-shot .rtg-emptypic {
+    display: block;
+    margin: auto;
+    height: 100%;
+    max-width: 32px;
+}
 .refract-tg .rtg-thumb.is-studio,
 .refract-tg .rtg-thumb.is-tag {
     width: 42px;
@@ -608,8 +660,24 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
 }
 .refract-tg .rtg-subject {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 16px;
+}
+/* What is known about the item, in the results' own pills. */
+.refract-tg .rtg-known {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 2px 0 0;
+    font-size: var(--fs-base);
+}
+.refract-tg .rtg-aka {
+    margin: 0;
+    font-size: var(--fs-sm);
+    line-height: 1.4;
+}
+.refract-tg .rtg-subject .rtg-facts {
+    gap: 5px;
 }
 .refract-tg .rtg-subject-text {
     display: flex;
@@ -873,6 +941,7 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
 /* ---------- the ledger ---------- */
 
 .refract-tg .rtg-ledger {
+    scroll-margin-top: var(--rtg-sticky-top);
     border-radius: var(--radius);
     border: 1px solid var(--glass-border);
     background: var(--glass-bg);
@@ -1216,23 +1285,37 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
 .refract-tg.is-narrow .rtg-title {
     font-size: var(--fs-lg);
 }
+/* Two rows before the item, not four: the title with the More menu
+   beside it, then one row of the page's actions. */
+.refract-tg.is-narrow .rtg-head {
+    position: relative;
+}
+.refract-tg.is-narrow .rtg-head-title {
+    padding-right: 44px;
+}
 .refract-tg.is-narrow .rtg-head-actions {
     width: 100%;
+    flex-wrap: nowrap;
+    gap: 8px;
 }
-.refract-tg.is-narrow .rtg-head-actions > .rtg-btn {
-    order: 3;
-    flex: 1 1 40%;
+.refract-tg.is-narrow .rtg-head-actions > .rtg-btn,
+.refract-tg.is-narrow .rtg-head-actions > .rtg-chip-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 10px;
 }
 .refract-tg.is-narrow .rtg-head-actions > .rtg-select {
-    order: 1;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
+    min-width: 0;
 }
 .refract-tg.is-narrow .rtg-head-actions > .rtg-select select {
-    width: 100%;
+    max-width: 120px;
+    padding-left: 8px;
 }
 .refract-tg.is-narrow .rtg-head-actions > .rtg-menu {
-    order: 2;
-    margin-left: auto;
+    position: absolute;
+    top: 0;
+    right: 0;
 }
 .refract-tg.is-narrow .rtg-menu-pop {
     right: 0;
@@ -1289,6 +1372,18 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
 }
 .refract-tg.is-narrow .rtg-row-note {
     grid-column: 1 / -1;
+}
+/* A field you have not filled shows StashDB's value alone: "Yours, Empty"
+   on every new row doubled the ledger's height and said nothing the row's
+   "New" does not. */
+.refract-tg.is-narrow .rtg-row.is-new .rtg-cell.is-yours.is-none {
+    display: none;
+}
+.refract-tg.is-narrow .rtg-row.is-new .rtg-cell.is-theirs {
+    grid-column: 1 / -1;
+}
+.refract-tg.is-narrow .rtg-row.is-new .rtg-cell.is-theirs::before {
+    content: none;
 }
 .refract-tg.is-narrow .rtg-cell.is-yours::before,
 .refract-tg.is-narrow .rtg-cell.is-theirs::before {

@@ -158,7 +158,7 @@ const GENDER_LABEL: Record<string, string> = {
     NON_BINARY: "Non-binary",
 };
 
-function careerRange(s: string, e: string): string {
+export function careerRange(s: string, e: string): string {
     const a = year(s) || s;
     const b = year(e) || e;
     if (!a && !b) return "";
