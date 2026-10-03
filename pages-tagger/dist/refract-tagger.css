@@ -1308,8 +1308,7 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
     flex-wrap: nowrap;
     gap: 8px;
 }
-.refract-tg.is-narrow .rtg-head-actions > .rtg-btn,
-.refract-tg.is-narrow .rtg-head-actions > button.rtg-chip-btn {
+.refract-tg.is-narrow .rtg-head-actions > .rtg-btn {
     flex: 1 1 0;
     min-width: 0;
     padding: 0 10px;
