@@ -1669,6 +1669,28 @@ var RefractTagger = function(exports) {
     names.forEach((n) => A.configToKeys(n).forEach((k) => out[k] = true));
     return out;
   }
+  const GUARDED = ["parent_ids", "tag_ids"];
+  function ledgerRows(A, local, cand, st) {
+    const r = A.rows(local, cand, st.imageIndex);
+    if (st.mode === "refresh" && A.kind === "tag") {
+      const pr = r.find((x) => x.key === "parent_ids");
+      if (pr) pr.theirs = Array.from(new Set(pr.yours.concat(pr.theirs)));
+    }
+    return r;
+  }
+  function guardedRow(r) {
+    if (GUARDED.indexOf(r.key) === -1) return false;
+    const theirs = r.theirs.map((x) => x.toLowerCase());
+    return r.yours.some((v) => theirs.indexOf(v.toLowerCase()) === -1);
+  }
+  function effectiveExcluded(A, local, cand, st) {
+    const ex = { ...st.excluded || {} };
+    const touched = st.touched || {};
+    ledgerRows(A, local, cand, st).forEach((r) => {
+      if (guardedRow(r) && !r.excl.some((k) => touched[k])) r.excl.forEach((k) => ex[k] = true);
+    });
+    return ex;
+  }
   function isLinked(local, endpoint) {
     return local.stashIds.some((s) => s.endpoint === endpoint);
   }
@@ -1732,7 +1754,7 @@ var RefractTagger = function(exports) {
   async function saveOne(kind, local, st, deps) {
     const cand = st.results && st.picked !== void 0 ? st.results[st.picked] : void 0;
     if (!cand) return { ok: false, message: "Nothing picked" };
-    const excluded = { ...st.excluded || {} };
+    const excluded = effectiveExcluded(ADAPTERS[kind], local, cand, st);
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const refresh = st.mode === "refresh";
     try {
@@ -2157,11 +2179,13 @@ var RefractTagger = function(exports) {
         onImage: (i) => patch(active.id, { imageIndex: i }),
         onToggle: (keys, on) => patch(active.id, (cur) => {
           const ex = { ...cur.excluded || defaultExcluded(A, config) };
+          const touched = { ...cur.touched || {} };
           keys.forEach((k) => {
             if (on) delete ex[k];
             else ex[k] = true;
+            touched[k] = true;
           });
-          return { excluded: ex };
+          return { excluded: ex, touched };
         }),
         onCreateParent: (v) => patch(active.id, { createParent: v }),
         onSave: () => doSave(active, true),
@@ -2290,16 +2314,9 @@ var RefractTagger = function(exports) {
   };
   const Ledger = ({ svc, A, local, st, cand, narrow, boxName, remote, onImage, onToggle, onCreateParent }) => {
     const [all, setAll] = useState(false);
-    const excluded = st.excluded || {};
     const refresh = st.mode === "refresh";
-    const rows = useMemo(() => {
-      const r = A.rows(local, cand, st.imageIndex);
-      if (refresh && A.kind === "tag") {
-        const pr = r.find((x) => x.key === "parent_ids");
-        if (pr) pr.theirs = Array.from(new Set(pr.yours.concat(pr.theirs)));
-      }
-      return r;
-    }, [A, local, cand, st.imageIndex, refresh]);
+    const rows = useMemo(() => ledgerRows(A, local, cand, st), [A, local, cand, st]);
+    const excluded = effectiveExcluded(A, local, cand, st);
     const withStatus = rows.map((r) => ({ r, s: rowStatus(r) })).filter((x) => x.s !== null);
     const isOn = (r) => !r.excl.some((k) => excluded[k]);
     const adds = withStatus.filter((x) => x.s === "new" && isOn(x.r)).length;
@@ -2322,8 +2339,8 @@ var RefractTagger = function(exports) {
           onClick: () => onImage(i)
         },
         /* @__PURE__ */ R.createElement("img", { src, alt: "Image " + (i + 1) + " of " + cand.images.length, loading: "lazy" })
-      )))) : /* @__PURE__ */ R.createElement(Cell, { r, side: "theirs", s, on, boxName }), r.note ? /* @__PURE__ */ R.createElement("p", { className: "rtg-row-note rtg-quiet" }, r.note) : null);
-    })), /* @__PURE__ */ R.createElement(ParentNote, { svc, A, cand, st, boxName, onCreateParent }), narrow && (hidden > 0 || all) ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link rtg-allrows", onClick: () => setAll(!all) }, all ? "Show only what changes" : "Show all " + withStatus.length + " fields") : null);
+      )))) : /* @__PURE__ */ R.createElement(Cell, { r, side: "theirs", s, on, boxName }), guardedRow(r) ? /* @__PURE__ */ R.createElement("p", { className: "rtg-row-note rtg-quiet" }, boxName, "'s list replaces yours, so ", r.yours.filter((v) => r.theirs.map((x) => x.toLowerCase()).indexOf(v.toLowerCase()) === -1).join(", "), " would be removed. Left alone unless you tick it.") : null, r.note ? /* @__PURE__ */ R.createElement("p", { className: "rtg-row-note rtg-quiet" }, r.note) : null);
+    })), /* @__PURE__ */ R.createElement(ParentNote, { svc, A, cand, st, local, boxName, onCreateParent }), narrow && (hidden > 0 || all) ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link rtg-allrows", onClick: () => setAll(!all) }, all ? "Show only what changes" : "Show all " + withStatus.length + " fields") : null);
   };
   const Cell = ({ r, side, s, on, boxName }) => {
     const vals = side === "yours" ? r.yours : r.theirs;
@@ -2348,8 +2365,8 @@ var RefractTagger = function(exports) {
     const gone = writes && side === "yours" && s === "differs";
     return /* @__PURE__ */ R.createElement("div", { "data-side": label, className: cls + (gone ? " is-gone" : "") + (writes && side === "theirs" ? " is-added" : "") }, /* @__PURE__ */ R.createElement("span", { className: r.shape === "long" ? "rtg-long" : "", title: r.shape === "long" ? vals[0] : void 0 }, vals[0]));
   };
-  const ParentNote = ({ svc, A, cand, st, boxName, onCreateParent }) => {
-    const excluded = st.excluded || {};
+  const ParentNote = ({ svc, A, cand, st, boxName, onCreateParent, local }) => {
+    const excluded = effectiveExcluded(A, local, cand, st);
     const raw = cand.raw;
     const parent = raw.parent;
     const off = A.kind === "studio" ? excluded.parent_id : excluded.parent_ids;

@@ -70,6 +70,9 @@ export interface ItemState {
     byName?: boolean;
     imageIndex: number;
     excluded?: Record<string, boolean>;
+    /* Keys the author has ticked or unticked by hand, which the guarded
+       defaults below no longer touch. */
+    touched?: Record<string, boolean>;
     createParent?: boolean;
     mode?: "match" | "refresh";
     refreshing?: boolean;
@@ -86,6 +89,42 @@ export function defaultExcluded(A: Adapter, config: TaggerConfig): Record<string
     const names = (config[A.configKey] as string[] | undefined) ?? [];
     names.forEach((n) => A.configToKeys(n).forEach((k) => (out[k] = true)));
     return out;
+}
+
+/* The rows a save would take something away from in the library's own
+   structure: a tag's parent tags, an entity's tags. Stash's match writes
+   these as a set, so the record's list replaces yours (TagModal sets
+   parent_ids, the modals set tag_ids). Those rows start unticked when
+   yours has anything the record does not, and the ledger says so; the
+   author can tick them. Everything else starts as Stash's own tagger
+   starts it. The builders are untouched: this only decides the map they
+   are given. */
+const GUARDED = ["parent_ids", "tag_ids"];
+
+export function ledgerRows(A: Adapter, local: LocalItem, cand: Candidate, st: ItemState): FieldRow[] {
+    const r = A.rows(local, cand, st.imageIndex);
+    /* A refresh adds parent tags to the tag's own (TagTagger merges);
+       a new link sets them. */
+    if (st.mode === "refresh" && A.kind === "tag") {
+        const pr = r.find((x) => x.key === "parent_ids");
+        if (pr) pr.theirs = Array.from(new Set(pr.yours.concat(pr.theirs)));
+    }
+    return r;
+}
+
+export function guardedRow(r: FieldRow): boolean {
+    if (GUARDED.indexOf(r.key) === -1) return false;
+    const theirs = r.theirs.map((x) => x.toLowerCase());
+    return r.yours.some((v) => theirs.indexOf(v.toLowerCase()) === -1);
+}
+
+export function effectiveExcluded(A: Adapter, local: LocalItem, cand: Candidate, st: ItemState): Record<string, boolean> {
+    const ex = { ...(st.excluded || {}) };
+    const touched = st.touched || {};
+    ledgerRows(A, local, cand, st).forEach((r) => {
+        if (guardedRow(r) && !r.excl.some((k) => touched[k])) r.excl.forEach((k) => (ex[k] = true));
+    });
+    return ex;
 }
 
 export function isLinked(local: LocalItem, endpoint: string): boolean {
@@ -180,7 +219,7 @@ export async function saveOne(
 ): Promise<UpdateOutcome & { parentError?: string }> {
     const cand = st.results && st.picked !== undefined ? st.results[st.picked] : undefined;
     if (!cand) return { ok: false, message: "Nothing picked" };
-    const excluded = { ...(st.excluded || {}) };
+    const excluded = effectiveExcluded(ADAPTERS[kind], local, cand, st);
     const now = new Date().toISOString();
     const refresh = st.mode === "refresh";
     try {
@@ -789,11 +828,13 @@ const DeskBody: React.FC<{
                             onToggle={(keys, on) =>
                                 patch(active.id, (cur) => {
                                     const ex = { ...(cur.excluded || defaultExcluded(A, config)) };
+                                    const touched = { ...(cur.touched || {}) };
                                     keys.forEach((k) => {
                                         if (on) delete ex[k];
                                         else ex[k] = true;
+                                        touched[k] = true;
                                     });
-                                    return { excluded: ex };
+                                    return { excluded: ex, touched };
                                 })
                             }
                             onCreateParent={(v) => patch(active.id, { createParent: v })}
@@ -1141,18 +1182,9 @@ const Ledger: React.FC<{
     onCreateParent: (v: boolean) => void;
 }> = ({ svc, A, local, st, cand, narrow, boxName, remote, onImage, onToggle, onCreateParent }) => {
     const [all, setAll] = useState(false);
-    const excluded = st.excluded || {};
     const refresh = st.mode === "refresh";
-    const rows = useMemo(() => {
-        const r = A.rows(local, cand, st.imageIndex);
-        /* A refresh adds parent tags to the tag's own (TagTagger merges);
-           a new link sets them. */
-        if (refresh && A.kind === "tag") {
-            const pr = r.find((x) => x.key === "parent_ids");
-            if (pr) pr.theirs = Array.from(new Set(pr.yours.concat(pr.theirs)));
-        }
-        return r;
-    }, [A, local, cand, st.imageIndex, refresh]);
+    const rows = useMemo(() => ledgerRows(A, local, cand, st), [A, local, cand, st]);
+    const excluded = effectiveExcluded(A, local, cand, st);
 
     const withStatus = rows
         .map((r) => ({ r, s: rowStatus(r) }))
@@ -1233,12 +1265,17 @@ const Ledger: React.FC<{
                             ) : (
                                 <Cell r={r} side="theirs" s={s} on={on} boxName={boxName} />
                             )}
+                            {guardedRow(r) ? (
+                                <p className="rtg-row-note rtg-quiet">
+                                    {boxName}'s list replaces yours, so {r.yours.filter((v) => r.theirs.map((x) => x.toLowerCase()).indexOf(v.toLowerCase()) === -1).join(", ")} would be removed. Left alone unless you tick it.
+                                </p>
+                            ) : null}
                             {r.note ? <p className="rtg-row-note rtg-quiet">{r.note}</p> : null}
                         </li>
                     );
                 })}
             </ul>
-            <ParentNote svc={svc} A={A} cand={cand} st={st} boxName={boxName} onCreateParent={onCreateParent} />
+            <ParentNote svc={svc} A={A} cand={cand} st={st} local={local} boxName={boxName} onCreateParent={onCreateParent} />
             {narrow && (hidden > 0 || all) ? (
                 <button type="button" className="rtg-link rtg-allrows" onClick={() => setAll(!all)}>
                     {all ? "Show only what changes" : "Show all " + withStatus.length + " fields"}
@@ -1308,8 +1345,9 @@ const ParentNote: React.FC<{
     st: ItemState;
     boxName: string;
     onCreateParent: (v: boolean) => void;
-}> = ({ svc, A, cand, st, boxName, onCreateParent }) => {
-    const excluded = st.excluded || {};
+    local: LocalItem;
+}> = ({ svc, A, cand, st, boxName, onCreateParent, local }) => {
+    const excluded = effectiveExcluded(A, local, cand, st);
     const raw = cand.raw as ScrapedStudio & ScrapedTag;
     const parent = raw.parent as { stored_id?: string | null; name?: string | null; remote_site_id?: string | null } | null | undefined;
     const off = A.kind === "studio" ? excluded.parent_id : excluded.parent_ids;
