@@ -16461,7 +16461,6 @@
                 nextTick(initFloatingPager);
                 nextTick(disableTableOverflowable);
                 nextTick(markFilledStars);
-                nextTick(fixSceneTaggerDetails);
                 nextTick(initImageCardLightbox);
                 nextTick(unstickyGalleryToolbar);
                 nextTick(initRefractTagEditor);
@@ -16506,116 +16505,53 @@
         syncRoute();
     }
 
-    /* ── Scene Tagger: override Stash's scene-details centering via inline ── */
-    /* Stash's own stylesheet loads after plugin CSS in cascade, so its        */
-    /* justify-content:center and grey background win over CSS-only overrides. */
-    /* Inline setProperty beats everything, including Stash's !important.      */
-    function fixSceneTaggerDetails(root) {
-        var r = root || document;
+    /* The scene tagger's result layout and the tagger headers are CSS
+       now (11_misc_tail.css, 05_list_views.css). Two functions lived
+       here until 2026-10-03: one wrote about thirty inline !important
+       styles on every mutation pass, the other moved the performer
+       tagger's batch buttons into the header row, which detached a
+       React-managed node (the house rule: never move one). The batch
+       row stays where Stash renders it. */
 
-        /* scene-metadata: override Bootstrap's justify-content:center (vertical) so
-           content starts at the top, and restore padding stripped by the global clear. */
-        r.querySelectorAll(".search-result .scene-metadata").forEach(function(el) {
-            el.style.setProperty("justify-content", "flex-start", "important");
-            el.style.setProperty("padding", "0.6rem 0.75rem", "important");
-        });
-
-        /* scene-details: strip Stash's grey glass card and keep thumbnail + metadata side by side.
-           flex-wrap:nowrap prevents metadata from falling below the thumbnail when content is wide. */
-        r.querySelectorAll(".search-result .scene-details").forEach(function(el) {
-            el.style.setProperty("background", "transparent", "important");
-            el.style.setProperty("border", "none", "important");
-            el.style.setProperty("border-radius", "0", "important");
-            el.style.setProperty("box-shadow", "none", "important");
-            el.style.setProperty("backdrop-filter", "none", "important");
-            el.style.setProperty("padding", "0", "important");
-            el.style.setProperty("display", "flex", "important");
-            el.style.setProperty("flex-direction", "row", "important");
-            el.style.setProperty("flex-wrap", "nowrap", "important");
-            el.style.setProperty("align-items", "flex-start", "important");
-            el.style.setProperty("justify-content", "flex-start", "important");
-            el.style.setProperty("align-self", "flex-start", "important");
-        });
-
-        /* scene-metadata: fill the remaining width beside the thumbnail, allow shrinking,
-           prevent content overflow (min-width:0 lets flex shrink past content size). */
-        r.querySelectorAll(".search-result .scene-details .scene-metadata").forEach(function(el) {
-            el.style.setProperty("flex", "1 1 auto", "important");
-            el.style.setProperty("min-width", "0", "important");
-        });
-
-        /* optional-field: flex row, left-aligned - must set display too or
-           justify-content has no effect if Stash overrides display to block   */
-        r.querySelectorAll(".search-result .optional-field").forEach(function(el) {
-            el.style.setProperty("background", "transparent", "important");
-            el.style.setProperty("border", "none", "important");
-            el.style.setProperty("box-shadow", "none", "important");
-            el.style.setProperty("padding", "0", "important");
-            el.style.setProperty("display", "flex", "important");
-            el.style.setProperty("flex-direction", "row", "important");
-            el.style.setProperty("align-items", "center", "important");
-            el.style.setProperty("justify-content", "flex-start", "important");
-        });
-
-        /* fingerprint/phash/md5 rows: normalize icon alignment.
-           Duration + PHashes have .SceneTaggerIcon (Stash-offset), MD5 has .mr-2.
-           Force all .font-weight-bold rows to flex with consistent icon sizing.  */
-        r.querySelectorAll(".search-result .scene-metadata .font-weight-bold").forEach(function(el) {
-            el.style.setProperty("display", "flex", "important");
-            el.style.setProperty("align-items", "center", "important");
-            el.style.setProperty("gap", "0.4rem", "important");
-        });
-        r.querySelectorAll(".search-result .scene-metadata .font-weight-bold > svg").forEach(function(el) {
-            el.style.setProperty("margin", "0", "important");
-            el.style.setProperty("flex-shrink", "0", "important");
-            el.style.setProperty("width", "1em", "important");
-            el.style.setProperty("height", "1em", "important");
-        });
-
-        /* include-exclude-button: pull out of absolute/centered positioning */
-        r.querySelectorAll(".search-result .include-exclude-button").forEach(function(el) {
-            el.style.setProperty("position", "static", "important");
-            el.style.setProperty("transform", "none", "important");
-            el.style.setProperty("top", "auto", "important");
-            el.style.setProperty("left", "auto", "important");
-            el.style.setProperty("bottom", "auto", "important");
-            el.style.setProperty("right", "auto", "important");
-        });
-    }
-
-    /* Initial fixSceneTaggerDetails pass - subsequent passes run via the
-       consolidated mutation watcher at the end of this file. */
-    refractInit(function () { fixSceneTaggerDetails(); });
-
-    /* ── Performer Tagger: relocate batch buttons into header ──────────
-       The PerformerTagger page renders three action buttons (Batch Add,
-       Batch Update, Search All) in their own .ml-auto.mb-3 row above
-       the performer grid. We move them into the .tagger-container-header
-       so they share the row with the Source select + gear icon. */
-    function relocateTaggerBatchButtons(root) {
-        var r = root || document;
-        r.querySelectorAll(".tagger-container-header").forEach(function (header) {
-            if (header.dataset.refractBatchMoved === "1") { return; }
-            /* Find the sibling .card that contains .PerformerTagger and
-               the batch-button row. */
-            var sibling = header.nextElementSibling;
-            while (sibling && !(sibling.classList && sibling.classList.contains("card"))) {
-                sibling = sibling.nextElementSibling;
+    /* Stash's stand-in for a tag with no picture is an 800px SVG of a
+       crossed circle, served from the same /tag/<id>/image URL a real
+       picture would be (no default=true on this build, measured), so
+       the URL cannot tell them apart. A square 800px image is a
+       candidate; one GET of it (the browser already holds it, and the
+       stand-in is 701 bytes) reads its type, and an SVG is marked for
+       05_list_views.css to draw small. The route answers HEAD with 405,
+       hence GET. Once per src. */
+    function refractMarkTaggerPlaceholders() {
+        var imgs = document.querySelectorAll(".TagTagger-tag .tag-card > img, .StudioTagger-studio .studio-card > img");
+        for (var i = 0; i < imgs.length; i++) {
+            var img = imgs[i];
+            var src = img.getAttribute("src") || "";
+            if (!src || img.getAttribute("data-refract-art-src") === src) { continue; }
+            if (!img.complete) {
+                if (!img.hasAttribute("data-refract-art-wait")) {
+                    img.setAttribute("data-refract-art-wait", "");
+                    img.addEventListener("load", function () {
+                        this.removeAttribute("data-refract-art-wait");
+                        refractMarkTaggerPlaceholders();
+                    }, { once: true });
+                }
+                continue;
             }
-            if (!sibling || !sibling.querySelector(":scope > .PerformerTagger")) { return; }
-            var batchRow = sibling.querySelector(":scope > .ml-auto.mb-3");
-            if (!batchRow) { return; }
-            /* Place inside the right-side flex column (which wraps the
-               gear button), before the gear, so the batch buttons and
-               gear group together on the right edge of the header. */
-            var headerRow = header.querySelector(":scope > .d-flex.justify-content-between");
-            if (!headerRow) { return; }
-            var rightCol = headerRow.lastElementChild;
-            rightCol.insertBefore(batchRow, rightCol.firstElementChild);
-            header.dataset.refractBatchMoved = "1";
-        });
+            img.setAttribute("data-refract-art-src", src);
+            if (/[?&]default=true/.test(src)) { img.setAttribute("data-refract-placeholder", ""); continue; }
+            if (img.naturalWidth !== 800 || img.naturalHeight !== 800 || !window.fetch) {
+                img.removeAttribute("data-refract-placeholder");
+                continue;
+            }
+            (function (el, u) {
+                window.fetch(u, { credentials: "same-origin" }).then(function (r) {
+                    if (el.getAttribute("data-refract-art-src") !== u) { return; }
+                    var type = (r.headers && r.headers.get("content-type")) || "";
+                    if (/svg/i.test(type)) { el.setAttribute("data-refract-placeholder", ""); }
+                }).catch(function () { /* leave it as a picture */ });
+            })(img, src);
+        }
     }
-    refractInit(function () { relocateTaggerBatchButtons(); });
 
     /* PerformerTagger search results - inject a close X button so the
        user can dismiss the result overlay without picking a match.
@@ -22419,9 +22355,8 @@
             try { applyPerformerBackControl(); } catch (e) {}
             try { applyBackClasses(); } catch (e) {}
             try { refractEnforceViewModes(); } catch (e) {}
-            try { fixSceneTaggerDetails(); } catch (e) {}
-            try { relocateTaggerBatchButtons(); } catch (e) {}
             try { injectTaggerSearchClose(); } catch (e) {}
+            try { refractMarkTaggerPlaceholders(); } catch (e) {}
             try { applyScenePlayerFixes(); } catch (e) {}
             try { refractEnhanceSourceMenu(); } catch (e) {}
             try { injectPluginToggles(); } catch (e) {}

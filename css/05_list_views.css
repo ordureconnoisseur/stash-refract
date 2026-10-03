@@ -1946,7 +1946,7 @@ body.stash-liquid-glass .PerformerTagger-details .text-left > h5.text-bold {
     letter-spacing: var(--track-tight);
 }
 body.stash-liquid-glass .PerformerTagger-details .text-left > h5.text-bold::before {
-    content: "✓ TAGGED";
+    content: "Tagged";
     font-size: var(--fs-xs);
     text-transform: uppercase;
 }
@@ -1955,7 +1955,7 @@ body.stash-liquid-glass .PerformerTagger-details .text-left > h5.text-bold::befo
    via a ::before on the search input-group (which is the differentiator
    from the tagged UUID-link input-group). */
 body.stash-liquid-glass .PerformerTagger-details > .input-group:not(.PerformerTagger-box-link)::before {
-    content: "⚠ NEEDS MATCH";
+    content: "Needs match";
     display: inline-flex;
     align-items: center;
     background: rgba(245, 158, 11, 0.12);
@@ -2312,7 +2312,8 @@ body.stash-liquid-glass .PerformerTagger-performer-search-item > span {
    are usually icon/swatch-shaped so the thumbnail is 1:1 not 3:4.
    ─────────────────────────────────────────────────────────────────── */
 
-body.stash-liquid-glass .card:has(> .TagTagger) {
+body.stash-liquid-glass .card:has(> .TagTagger),
+body.stash-liquid-glass .card:has(> .StudioTagger) {
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
@@ -2322,7 +2323,8 @@ body.stash-liquid-glass .card:has(> .TagTagger) {
     contain: none !important;
 }
 
-body.stash-liquid-glass .TagTagger {
+body.stash-liquid-glass .TagTagger,
+body.stash-liquid-glass .StudioTagger {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     align-items: start;
@@ -2330,7 +2332,8 @@ body.stash-liquid-glass .TagTagger {
     margin-top: 0.75rem;
 }
 
-body.stash-liquid-glass .TagTagger-tag {
+body.stash-liquid-glass .TagTagger-tag,
+body.stash-liquid-glass .StudioTagger-studio {
     display: flex;
     flex-direction: column;
     background: var(--glass-bg);
@@ -2342,7 +2345,8 @@ body.stash-liquid-glass .TagTagger-tag {
     overflow: hidden;
     transition: border-color var(--dur-move), box-shadow var(--dur-move), transform var(--dur-move);
 }
-body.stash-liquid-glass .TagTagger-tag:hover {
+body.stash-liquid-glass .TagTagger-tag:hover,
+body.stash-liquid-glass .StudioTagger-studio:hover {
     border-color: rgba(var(--accent-rgb), 0.28);
     box-shadow:
         var(--shadow-lg),
@@ -2352,7 +2356,8 @@ body.stash-liquid-glass .TagTagger-tag:hover {
 
 /* .TagTagger-details is the outer wrapper (image + text-block siblings),
    distinct from PerformerTagger where -details IS the text block. */
-body.stash-liquid-glass .TagTagger-details {
+body.stash-liquid-glass .TagTagger-details,
+body.stash-liquid-glass .StudioTagger-details {
     display: flex !important;
     flex-direction: column !important;
     gap: 0 !important;
@@ -2365,7 +2370,8 @@ body.stash-liquid-glass .TagTagger-details {
 }
 
 /* Tag image - 1:1 frame, image absolutely positioned, cover crop */
-body.stash-liquid-glass .TagTagger-tag .tag-card {
+body.stash-liquid-glass .TagTagger-tag .tag-card,
+body.stash-liquid-glass .StudioTagger-studio .studio-card {
     all: unset !important;
     display: block !important;
     width: 100% !important;
@@ -2374,7 +2380,8 @@ body.stash-liquid-glass .TagTagger-tag .tag-card {
     overflow: hidden !important;
     background: var(--glass-bg-strong) !important;
 }
-body.stash-liquid-glass .TagTagger-tag .tag-card > img {
+body.stash-liquid-glass .TagTagger-tag .tag-card > img,
+body.stash-liquid-glass .StudioTagger-studio .studio-card > img {
     all: unset !important;
     position: absolute !important;
     inset: 0 !important;
@@ -2385,12 +2392,14 @@ body.stash-liquid-glass .TagTagger-tag .tag-card > img {
     object-position: center !important;
     transition: filter var(--dur-move), transform var(--dur-settle);
 }
-body.stash-liquid-glass .TagTagger-tag:hover .tag-card > img {
+body.stash-liquid-glass .TagTagger-tag:hover .tag-card > img,
+body.stash-liquid-glass .StudioTagger-studio:hover .studio-card > img {
     filter: saturate(1.15);
 }
 
 /* Details text block - sits below the image, accent-tinted top border */
-body.stash-liquid-glass .TagTagger-details-text {
+body.stash-liquid-glass .TagTagger-details-text,
+body.stash-liquid-glass .StudioTagger-details-text {
     display: flex !important;
     flex-direction: column !important;
     gap: 0 !important;
@@ -2403,14 +2412,17 @@ body.stash-liquid-glass .TagTagger-details-text {
     border-top: 1px solid rgba(var(--accent-rgb), 0.18);
     background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.04) 0%, transparent 100%);
 }
-body.stash-liquid-glass .TagTagger-details-text > .TagTagger-header {
+body.stash-liquid-glass .TagTagger-details-text > .TagTagger-header,
+body.stash-liquid-glass .StudioTagger-details-text > .StudioTagger-header {
     margin-bottom: 0.5rem;
 }
-body.stash-liquid-glass .TagTagger-header {
+body.stash-liquid-glass .TagTagger-header,
+body.stash-liquid-glass .StudioTagger-header {
     text-decoration: none !important;
     color: var(--text) !important;
 }
-body.stash-liquid-glass .TagTagger-header h2 {
+body.stash-liquid-glass .TagTagger-header h2,
+body.stash-liquid-glass .StudioTagger-header h2 {
     font-size: 1rem;
     font-weight: 700;
     line-height: 1.2;
@@ -2421,18 +2433,21 @@ body.stash-liquid-glass .TagTagger-header h2 {
     color: var(--text);
     transition: color var(--dur-move);
 }
-body.stash-liquid-glass .TagTagger-header:hover h2 {
+body.stash-liquid-glass .TagTagger-header:hover h2,
+body.stash-liquid-glass .StudioTagger-header:hover h2 {
     color: var(--accent-bright);
 }
 
-/* "Tag already tagged" → green ✓ TAGGED pill */
-body.stash-liquid-glass .TagTagger-details-text > .text-left:not(.sub-content) {
+/* "Tag already tagged" → green Tagged pill */
+body.stash-liquid-glass .TagTagger-details-text > .text-left:not(.sub-content),
+body.stash-liquid-glass .StudioTagger-details-text > .text-left:not(.sub-content) {
     margin: 0 0 0.5rem 0;
     padding: 0;
     display: flex;
     line-height: 0;
 }
-body.stash-liquid-glass .TagTagger-details-text .text-left > h5.text-bold {
+body.stash-liquid-glass .TagTagger-details-text .text-left > h5.text-bold,
+body.stash-liquid-glass .StudioTagger-details-text .text-left > h5.text-bold {
     display: inline-flex;
     align-items: center;
     background: rgba(34, 197, 94, 0.12);
@@ -2447,15 +2462,17 @@ body.stash-liquid-glass .TagTagger-details-text .text-left > h5.text-bold {
     width: max-content;
     letter-spacing: var(--track-tight);
 }
-body.stash-liquid-glass .TagTagger-details-text .text-left > h5.text-bold::before {
-    content: "✓ TAGGED";
+body.stash-liquid-glass .TagTagger-details-text .text-left > h5.text-bold::before,
+body.stash-liquid-glass .StudioTagger-details-text .text-left > h5.text-bold::before {
+    content: "Tagged";
     font-size: var(--fs-xs);
     text-transform: uppercase;
 }
 
-/* Untagged → amber ⚠ NEEDS MATCH pill, synthesized on the search input-group */
-body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link)::before {
-    content: "⚠ NEEDS MATCH";
+/* Untagged → amber Needs match pill, synthesized on the search input-group */
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link)::before,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link)::before {
+    content: "Needs match";
     display: inline-flex;
     align-items: center;
     background: rgba(245, 158, 11, 0.12);
@@ -2472,15 +2489,18 @@ body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-bo
     letter-spacing: var(--track-tight);
 }
 
-body.stash-liquid-glass .TagTagger-details-text .sub-content {
+body.stash-liquid-glass .TagTagger-details-text .sub-content,
+body.stash-liquid-glass .StudioTagger-details-text .sub-content {
     margin: 0;
 }
-body.stash-liquid-glass .TagTagger-details-text .sub-content:empty {
+body.stash-liquid-glass .TagTagger-details-text .sub-content:empty,
+body.stash-liquid-glass .StudioTagger-details-text .sub-content:empty {
     display: none;
 }
 
 /* StashDB UUID pill (tagged state) */
-body.stash-liquid-glass .TagTagger-box-link {
+body.stash-liquid-glass .TagTagger-box-link,
+body.stash-liquid-glass .StudioTagger-box-link {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: stretch;
@@ -2493,7 +2513,8 @@ body.stash-liquid-glass .TagTagger-box-link {
     padding: 0;
     box-sizing: border-box;
 }
-body.stash-liquid-glass .TagTagger-box-link .input-group-text {
+body.stash-liquid-glass .TagTagger-box-link .input-group-text,
+body.stash-liquid-glass .StudioTagger-box-link .input-group-text {
     min-width: 0;
     min-height: 1.85rem;
     background: transparent !important;
@@ -2503,29 +2524,35 @@ body.stash-liquid-glass .TagTagger-box-link .input-group-text {
     display: flex;
     align-items: center;
 }
-body.stash-liquid-glass .TagTagger-box-link .input-group-text a {
+body.stash-liquid-glass .TagTagger-box-link .input-group-text a,
+body.stash-liquid-glass .StudioTagger-box-link .input-group-text a {
     font-size: 0 !important;
     display: inline-block;
     color: transparent !important;
     text-decoration: none !important;
     transition: opacity var(--dur-move);
 }
-body.stash-liquid-glass .TagTagger-box-link .input-group-text a::before {
+body.stash-liquid-glass .TagTagger-box-link .input-group-text a::before,
+body.stash-liquid-glass .StudioTagger-box-link .input-group-text a::before {
     content: "↗ View on StashDB";
     font-size: var(--fs-xs);
     font-weight: 600;
     color: var(--accent-bright);
     letter-spacing: 0.02em;
 }
-body.stash-liquid-glass .TagTagger-box-link .input-group-text a:hover::before {
+body.stash-liquid-glass .TagTagger-box-link .input-group-text a:hover::before,
+body.stash-liquid-glass .StudioTagger-box-link .input-group-text a:hover::before {
     color: var(--accent-light);
 }
-body.stash-liquid-glass .TagTagger-box-link .input-group-append {
+body.stash-liquid-glass .TagTagger-box-link .input-group-append,
+body.stash-liquid-glass .StudioTagger-box-link .input-group-append {
     display: flex !important;
     align-items: stretch !important;
 }
 body.stash-liquid-glass .TagTagger-box-link > .input-group-append > .btn-primary,
-body.stash-liquid-glass .TagTagger-box-link .btn-primary.btn {
+body.stash-liquid-glass .TagTagger-box-link .btn-primary.btn,
+body.stash-liquid-glass .StudioTagger-box-link > .input-group-append > .btn-primary,
+body.stash-liquid-glass .StudioTagger-box-link .btn-primary.btn {
     all: unset !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -2544,13 +2571,16 @@ body.stash-liquid-glass .TagTagger-box-link .btn-primary.btn {
     transition: background var(--dur-move), color var(--dur-move);
 }
 body.stash-liquid-glass .TagTagger-box-link > .input-group-append > .btn-primary:hover,
-body.stash-liquid-glass .TagTagger-box-link .btn-primary.btn:hover {
+body.stash-liquid-glass .TagTagger-box-link .btn-primary.btn:hover,
+body.stash-liquid-glass .StudioTagger-box-link > .input-group-append > .btn-primary:hover,
+body.stash-liquid-glass .StudioTagger-box-link .btn-primary.btn:hover {
     background: rgba(var(--accent-rgb), 0.14) !important;
     color: var(--accent-light) !important;
 }
 
 /* Untagged search input pill - two-row grid: badge → input+button row */
-body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) {
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link),
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link) {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
@@ -2563,12 +2593,14 @@ body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-bo
     overflow: visible !important;
     box-sizing: border-box;
 }
-body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link)::before {
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link)::before,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link)::before {
     grid-column: 1 / -1;
     grid-row: 1;
     margin-bottom: 0.5rem;
 }
-body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link)::after {
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link)::after,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link)::after {
     content: "";
     grid-column: 1 / -1;
     grid-row: 2;
@@ -2578,7 +2610,8 @@ body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-bo
     pointer-events: none;
     z-index: 0;
 }
-body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) > .text-input {
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) > .text-input,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link) > .text-input {
     grid-column: 1;
     grid-row: 2;
     background: transparent !important;
@@ -2594,18 +2627,22 @@ body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-bo
     box-shadow: none !important;
     min-width: 0;
 }
-body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) > .text-input::placeholder {
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) > .text-input::placeholder,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link) > .text-input::placeholder {
     color: var(--text-muted);
 }
-body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) > .text-input:focus {
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) > .text-input:focus,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link) > .text-input:focus {
     outline: none !important;
     box-shadow: none !important;
 }
-body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link):focus-within::after {
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link):focus-within::after,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link):focus-within::after {
     border-color: rgba(var(--accent-rgb), 0.55);
     background: rgba(var(--accent-rgb), 0.10);
 }
-body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) > .input-group-append {
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) > .input-group-append,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link) > .input-group-append {
     grid-column: 2;
     grid-row: 2;
     display: flex !important;
@@ -2613,7 +2650,9 @@ body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-bo
     z-index: 1;
 }
 body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) .btn-primary,
-body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) .btn-primary.btn {
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) .btn-primary.btn,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link) .btn-primary,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link) .btn-primary.btn {
     all: unset !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -2631,9 +2670,117 @@ body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-bo
     border-left: 1px solid rgba(var(--accent-rgb), 0.18) !important;
     transition: background var(--dur-move), color var(--dur-move);
 }
-body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) .btn-primary:hover {
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) .btn-primary:hover,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link) .btn-primary:hover {
     background: rgba(var(--accent-rgb), 0.14) !important;
     color: var(--accent-light) !important;
+}
+
+/* ── Tagger tidy (2026-10-03) ─────────────────────────────────────
+   The fallback styling for Stash's own taggers, measured at 1440 and
+   390. The studio tagger rides the tag tagger's rules above (same
+   markup, one wrapper div deeper), so the four taggers read as one
+   family instead of three glass ones and a slate one. */
+
+/* Batch Add / Batch Update stay where Stash renders them, the top of
+   the card above the grid, right-aligned. They used to be moved into
+   the header row by script, which detached a React-managed node. */
+body.stash-liquid-glass .card:has(> .PerformerTagger, > .StudioTagger, > .TagTagger) > .ml-auto.mb-3 {
+    display: flex !important;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--gap-md);
+    margin: 0.75rem 0 0 !important;
+}
+body.stash-liquid-glass .card:has(> .PerformerTagger, > .StudioTagger, > .TagTagger) > .ml-auto.mb-3 > .btn {
+    margin: 0 !important;
+    white-space: nowrap;
+}
+
+/* Studio: Stash's first wrapper div is empty, and a logo is wide and
+   often transparent, so its frame is 16:9 and the logo is contained,
+   not cropped like a tag's photo. */
+body.stash-liquid-glass .StudioTagger-details > div:empty {
+    display: none !important;
+}
+body.stash-liquid-glass .StudioTagger-studio .studio-card {
+    aspect-ratio: 16 / 9 !important;
+}
+body.stash-liquid-glass .StudioTagger-studio .studio-card > img {
+    object-fit: contain !important;
+    padding: 1rem 1.25rem !important;
+    box-sizing: border-box !important;
+}
+
+/* Names wrap to two lines: "Advanced Performer Rating" was cut to
+   "Advanced Performe..." in a 220px card. */
+body.stash-liquid-glass .TagTagger-header h2,
+body.stash-liquid-glass .StudioTagger-header h2 {
+    white-space: normal !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+/* The search field looked empty because it was 27px wide: Bootstrap's
+   input-group gives .form-control width 1%, which in the grid these
+   cards use resolves against the cell. The query (the name) shows. */
+body.stash-liquid-glass .TagTagger-details-text > .input-group:not(.TagTagger-box-link) > .text-input,
+body.stash-liquid-glass .StudioTagger-details-text > .input-group:not(.StudioTagger-box-link) > .text-input,
+body.stash-liquid-glass .PerformerTagger-details > .input-group:not(.PerformerTagger-box-link) > .text-input {
+    width: 100% !important;
+}
+
+/* Stash's stand-in picture for a tag with none (an 800px crossed
+   circle) filled the whole square. Marked by
+   refractMarkTaggerPlaceholders; drawn small and quiet. */
+body.stash-liquid-glass .TagTagger-tag .tag-card > img[data-refract-placeholder],
+body.stash-liquid-glass .StudioTagger-studio .studio-card > img[data-refract-placeholder] {
+    object-fit: contain !important;
+    padding: 32% !important;
+    box-sizing: border-box !important;
+    opacity: 0.22;
+}
+
+/* Scene results: an unmatched performer's Create / Skip / select row
+   was 378px in a 336px card at 390, the select cut off at the edge.
+   The select keeps Stash's 18rem where there is room and gives way
+   where there is not. */
+body.stash-liquid-glass .search-result .btn-group {
+    max-width: 100%;
+    min-width: 0;
+}
+body.stash-liquid-glass .search-result .btn-group .performer-select,
+body.stash-liquid-glass .search-result .btn-group .studio-select {
+    width: auto !important;
+    flex: 0 1 18rem;
+    min-width: 7rem;
+}
+
+@media (max-width: 900px) {
+    /* The scene tagger's header on a phone: "Submit 298 Fingerprints"
+       broke over two lines in a 102px button and "Hide unmatched
+       scenes" over three. Buttons hold one line and wrap as whole
+       buttons; the plugin buttons' wrapper drops out of the layout so
+       its buttons share the same gap; the gear keeps the right edge. */
+    body.stash-liquid-glass .tagger-container-header > .d-flex > .d-flex {
+        flex-wrap: wrap;
+        gap: 6px;
+        width: 100%;
+        margin-top: 6px;
+    }
+    body.stash-liquid-glass .tagger-container-header > .d-flex > .d-flex > div.ml-1 {
+        display: contents;
+    }
+    body.stash-liquid-glass .tagger-container-header > .d-flex > .d-flex .btn {
+        white-space: nowrap;
+        margin: 0 !important;
+        font-size: var(--fs-sm) !important;
+        padding: 0.3rem 0.7rem !important;
+    }
+    body.stash-liquid-glass .tagger-container-header > .d-flex > .d-flex > div.ml-2 {
+        margin-left: auto !important;
+    }
 }
 
 /* ── Performer Edit Tags Tab - native taxonomy editor ─────────────────
