@@ -21,6 +21,10 @@
        1440 with the toolbar pinned). */
     --rtg-sticky-top: 120px;
     --rtg-bottom: var(--refract-dock-footprint, 0px);
+    /* Room for Refract's floating pager pill (09_buttons, 12_mobile pin
+       it 1.5rem above the floor, or 10px above the dock; about 44px
+       tall), so the desk's action bar sits above it, not over it. */
+    --rtg-pager-clear: 0px;
     color: var(--rtg-ink);
     font-size: var(--fs-body);
     width: 100%;
@@ -28,6 +32,10 @@
     margin: 0 auto;
     padding: 4px 16px 48px;
     text-align: left;
+}
+
+body:has([data-pager-row="float"]) .refract-tg {
+    --rtg-pager-clear: 62px;
 }
 
 .refract-tg *,
@@ -1083,7 +1091,7 @@
 
 .refract-tg .rtg-actions {
     position: sticky;
-    bottom: calc(var(--rtg-bottom) + 12px);
+    bottom: calc(var(--rtg-bottom) + 12px + var(--rtg-pager-clear));
     z-index: 5;
     display: flex;
     align-items: center;
@@ -1192,7 +1200,7 @@
 }
 
 .refract-tg.is-narrow {
-    padding: 0 16px calc(var(--rtg-bottom) + 96px);
+    padding: 0 16px calc(var(--rtg-bottom) + var(--rtg-pager-clear) + 96px);
 }
 .refract-tg.is-narrow .rtg-head {
     gap: 10px;
@@ -1288,7 +1296,7 @@
     position: fixed;
     left: 12px;
     right: 12px;
-    bottom: calc(var(--rtg-bottom) + 10px);
+    bottom: calc(var(--rtg-bottom) + 10px + var(--rtg-pager-clear));
     z-index: var(--z-pager, 30);
     align-self: auto;
     justify-content: space-between;
