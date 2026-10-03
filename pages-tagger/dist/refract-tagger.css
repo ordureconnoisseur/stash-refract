@@ -1276,17 +1276,12 @@
 }
 .refract-tg.is-narrow .rtg-cell.is-yours::before,
 .refract-tg.is-narrow .rtg-cell.is-theirs::before {
+    content: attr(data-side);
     display: block;
     margin-bottom: 2px;
     color: var(--text-muted);
     font-size: var(--fs-xs);
     font-weight: 600;
-}
-.refract-tg.is-narrow .rtg-cell.is-yours::before {
-    content: "Yours";
-}
-.refract-tg.is-narrow .rtg-cell.is-theirs::before {
-    content: "On record";
 }
 .refract-tg.is-narrow .rtg-actions {
     position: fixed;

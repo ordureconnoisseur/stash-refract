@@ -1212,9 +1212,9 @@ const Ledger: React.FC<{
                                 )}
                                 <span className={"rtg-status is-" + s}>{on || !canToggle ? STATUS_WORD[s] : "Left alone"}</span>
                             </div>
-                            <Cell r={r} side="yours" s={s} on={on} />
+                            <Cell r={r} side="yours" s={s} on={on} boxName={boxName} />
                             {r.shape === "image" && cand.images.length > 1 && A.kind === "performer" ? (
-                                <div className="rtg-cell is-theirs">
+                                <div className="rtg-cell is-theirs" data-side={boxName}>
                                     <div className="rtg-imgpick" role="radiogroup" aria-label="Image to store">
                                         {cand.images.map((src, i) => (
                                             <button
@@ -1231,7 +1231,7 @@ const Ledger: React.FC<{
                                     </div>
                                 </div>
                             ) : (
-                                <Cell r={r} side="theirs" s={s} on={on} />
+                                <Cell r={r} side="theirs" s={s} on={on} boxName={boxName} />
                             )}
                             {r.note ? <p className="rtg-row-note rtg-quiet">{r.note}</p> : null}
                         </li>
@@ -1248,20 +1248,21 @@ const Ledger: React.FC<{
     );
 };
 
-const Cell: React.FC<{ r: FieldRow; side: "yours" | "theirs"; s: RowStatus; on: boolean }> = ({ r, side, s, on }) => {
+const Cell: React.FC<{ r: FieldRow; side: "yours" | "theirs"; s: RowStatus; on: boolean; boxName: string }> = ({ r, side, s, on, boxName }) => {
     const vals = side === "yours" ? r.yours : r.theirs;
     const other = side === "yours" ? r.theirs : r.yours;
     const cls = "rtg-cell is-" + side;
+    const label = side === "yours" ? "Yours" : boxName;
     if (!vals.length) {
         return (
-            <div className={cls + " is-none"}>
+            <div data-side={label} className={cls + " is-none"}>
                 <span className="rtg-quiet">{side === "yours" ? "Empty" : "Not on record"}</span>
             </div>
         );
     }
     if (r.shape === "image") {
         return (
-            <div className={cls}>
+            <div data-side={label} className={cls}>
                 <img className="rtg-cell-img" src={vals[0]} alt="" loading="lazy" />
             </div>
         );
@@ -1272,7 +1273,7 @@ const Cell: React.FC<{ r: FieldRow; side: "yours" | "theirs"; s: RowStatus; on: 
     if (r.shape === "list") {
         const otherN = other.map((x) => x.toLowerCase());
         return (
-            <div className={cls}>
+            <div data-side={label} className={cls}>
                 <span className="rtg-chips">
                     {vals.map((v, i) => {
                         const unique = otherN.indexOf(v.toLowerCase()) === -1;
@@ -1289,7 +1290,7 @@ const Cell: React.FC<{ r: FieldRow; side: "yours" | "theirs"; s: RowStatus; on: 
     }
     const gone = writes && side === "yours" && s === "differs";
     return (
-        <div className={cls + (gone ? " is-gone" : "") + (writes && side === "theirs" ? " is-added" : "")}>
+        <div data-side={label} className={cls + (gone ? " is-gone" : "") + (writes && side === "theirs" ? " is-added" : "")}>
             <span className={r.shape === "long" ? "rtg-long" : ""} title={r.shape === "long" ? vals[0] : undefined}>
                 {vals[0]}
             </span>

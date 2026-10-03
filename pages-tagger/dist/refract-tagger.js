@@ -2311,7 +2311,7 @@ var RefractTagger = function(exports) {
     return /* @__PURE__ */ R.createElement("section", { className: "rtg-ledger", "aria-label": "What saving changes" }, /* @__PURE__ */ R.createElement("header", { className: "rtg-ledger-head" }, /* @__PURE__ */ R.createElement("p", { className: "rtg-ledger-sum" }, lead, remote ? /* @__PURE__ */ R.createElement("a", { className: "rtg-ext", href: remote, target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Open on ", boxName), /* @__PURE__ */ R.createElement(LinkGlyph, null)) : null, /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, ": ", tail, ".")), !narrow ? /* @__PURE__ */ R.createElement("div", { className: "rtg-ledger-cols", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("span", null), /* @__PURE__ */ R.createElement("span", null, "Yours"), /* @__PURE__ */ R.createElement("span", null, boxName)) : null), /* @__PURE__ */ R.createElement("ul", { className: "rtg-rows" }, shown.map(({ r, s }) => {
       const on = isOn(r);
       const canToggle = r.toggle && (s === "new" || s === "differs");
-      return /* @__PURE__ */ R.createElement("li", { key: r.key, className: "rtg-row is-" + s + (on ? "" : " is-off") + " is-" + r.shape }, /* @__PURE__ */ R.createElement("div", { className: "rtg-row-field" }, canToggle ? /* @__PURE__ */ R.createElement("label", { className: "rtg-tick" }, /* @__PURE__ */ R.createElement("input", { type: "checkbox", checked: on, onChange: (e) => onToggle(r.excl, e.currentTarget.checked) }), /* @__PURE__ */ R.createElement("span", { className: "rtg-tick-box", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(CheckGlyph, null)), /* @__PURE__ */ R.createElement("span", { className: "rtg-row-label" }, r.label)) : /* @__PURE__ */ R.createElement("span", { className: "rtg-row-label is-plain" }, r.label), /* @__PURE__ */ R.createElement("span", { className: "rtg-status is-" + s }, on || !canToggle ? STATUS_WORD[s] : "Left alone")), /* @__PURE__ */ R.createElement(Cell, { r, side: "yours", s, on }), r.shape === "image" && cand.images.length > 1 && A.kind === "performer" ? /* @__PURE__ */ R.createElement("div", { className: "rtg-cell is-theirs" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-imgpick", role: "radiogroup", "aria-label": "Image to store" }, cand.images.map((src, i) => /* @__PURE__ */ R.createElement(
+      return /* @__PURE__ */ R.createElement("li", { key: r.key, className: "rtg-row is-" + s + (on ? "" : " is-off") + " is-" + r.shape }, /* @__PURE__ */ R.createElement("div", { className: "rtg-row-field" }, canToggle ? /* @__PURE__ */ R.createElement("label", { className: "rtg-tick" }, /* @__PURE__ */ R.createElement("input", { type: "checkbox", checked: on, onChange: (e) => onToggle(r.excl, e.currentTarget.checked) }), /* @__PURE__ */ R.createElement("span", { className: "rtg-tick-box", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(CheckGlyph, null)), /* @__PURE__ */ R.createElement("span", { className: "rtg-row-label" }, r.label)) : /* @__PURE__ */ R.createElement("span", { className: "rtg-row-label is-plain" }, r.label), /* @__PURE__ */ R.createElement("span", { className: "rtg-status is-" + s }, on || !canToggle ? STATUS_WORD[s] : "Left alone")), /* @__PURE__ */ R.createElement(Cell, { r, side: "yours", s, on, boxName }), r.shape === "image" && cand.images.length > 1 && A.kind === "performer" ? /* @__PURE__ */ R.createElement("div", { className: "rtg-cell is-theirs", "data-side": boxName }, /* @__PURE__ */ R.createElement("div", { className: "rtg-imgpick", role: "radiogroup", "aria-label": "Image to store" }, cand.images.map((src, i) => /* @__PURE__ */ R.createElement(
         "button",
         {
           key: src + i,
@@ -2322,30 +2322,31 @@ var RefractTagger = function(exports) {
           onClick: () => onImage(i)
         },
         /* @__PURE__ */ R.createElement("img", { src, alt: "Image " + (i + 1) + " of " + cand.images.length, loading: "lazy" })
-      )))) : /* @__PURE__ */ R.createElement(Cell, { r, side: "theirs", s, on }), r.note ? /* @__PURE__ */ R.createElement("p", { className: "rtg-row-note rtg-quiet" }, r.note) : null);
+      )))) : /* @__PURE__ */ R.createElement(Cell, { r, side: "theirs", s, on, boxName }), r.note ? /* @__PURE__ */ R.createElement("p", { className: "rtg-row-note rtg-quiet" }, r.note) : null);
     })), /* @__PURE__ */ R.createElement(ParentNote, { svc, A, cand, st, boxName, onCreateParent }), narrow && (hidden > 0 || all) ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link rtg-allrows", onClick: () => setAll(!all) }, all ? "Show only what changes" : "Show all " + withStatus.length + " fields") : null);
   };
-  const Cell = ({ r, side, s, on }) => {
+  const Cell = ({ r, side, s, on, boxName }) => {
     const vals = side === "yours" ? r.yours : r.theirs;
     const other = side === "yours" ? r.theirs : r.yours;
     const cls = "rtg-cell is-" + side;
+    const label = side === "yours" ? "Yours" : boxName;
     if (!vals.length) {
-      return /* @__PURE__ */ R.createElement("div", { className: cls + " is-none" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, side === "yours" ? "Empty" : "Not on record"));
+      return /* @__PURE__ */ R.createElement("div", { "data-side": label, className: cls + " is-none" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, side === "yours" ? "Empty" : "Not on record"));
     }
     if (r.shape === "image") {
-      return /* @__PURE__ */ R.createElement("div", { className: cls }, /* @__PURE__ */ R.createElement("img", { className: "rtg-cell-img", src: vals[0], alt: "", loading: "lazy" }));
+      return /* @__PURE__ */ R.createElement("div", { "data-side": label, className: cls }, /* @__PURE__ */ R.createElement("img", { className: "rtg-cell-img", src: vals[0], alt: "", loading: "lazy" }));
     }
     const writes = on && (s === "differs" || s === "new");
     if (r.shape === "list") {
       const otherN = other.map((x) => x.toLowerCase());
-      return /* @__PURE__ */ R.createElement("div", { className: cls }, /* @__PURE__ */ R.createElement("span", { className: "rtg-chips" }, vals.map((v, i) => {
+      return /* @__PURE__ */ R.createElement("div", { "data-side": label, className: cls }, /* @__PURE__ */ R.createElement("span", { className: "rtg-chips" }, vals.map((v, i) => {
         const unique = otherN.indexOf(v.toLowerCase()) === -1;
         const mark = writes && unique ? side === "yours" ? " is-gone" : " is-added" : "";
         return /* @__PURE__ */ R.createElement("span", { key: v + i, className: "rtg-chip" + mark }, v);
       })));
     }
     const gone = writes && side === "yours" && s === "differs";
-    return /* @__PURE__ */ R.createElement("div", { className: cls + (gone ? " is-gone" : "") + (writes && side === "theirs" ? " is-added" : "") }, /* @__PURE__ */ R.createElement("span", { className: r.shape === "long" ? "rtg-long" : "", title: r.shape === "long" ? vals[0] : void 0 }, vals[0]));
+    return /* @__PURE__ */ R.createElement("div", { "data-side": label, className: cls + (gone ? " is-gone" : "") + (writes && side === "theirs" ? " is-added" : "") }, /* @__PURE__ */ R.createElement("span", { className: r.shape === "long" ? "rtg-long" : "", title: r.shape === "long" ? vals[0] : void 0 }, vals[0]));
   };
   const ParentNote = ({ svc, A, cand, st, boxName, onCreateParent }) => {
     const excluded = st.excluded || {};
