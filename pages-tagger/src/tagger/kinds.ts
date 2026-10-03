@@ -52,6 +52,10 @@ export interface Candidate {
     agreements: string[];
     score: number;
     nameMatch: boolean;
+    /* Facts both sides have that disagree. A name match with any of
+       these is someone else with the same name, so the desk will not
+       pick it by itself. */
+    conflicts?: number;
 }
 
 export type RowShape = "text" | "list" | "image" | "long";
@@ -238,6 +242,7 @@ export const performerAdapter: Adapter = {
         const facts: Fact[] = [];
         const agreements: string[] = [];
         let score = 0;
+        let conflicts = 0;
         const name = str(s.name);
         const aliases = str(s.aliases)
             .split(",")
@@ -265,6 +270,7 @@ export const performerAdapter: Adapter = {
         if (age) {
             const agrees = !!birth && birth === str(L.birthdate);
             facts.push({ key: "age", label: "Age", value: age, agrees });
+            if (!agrees && birth && str(L.birthdate)) conflicts += 1;
             if (agrees) {
                 score += 3;
                 agreements.push("Birthdate");
@@ -275,6 +281,7 @@ export const performerAdapter: Adapter = {
             const mine = Number(L.height_cm) || 0;
             const agrees = mine > 0 && Math.abs(mine - h) <= 2;
             facts.push({ key: "height", label: "Height", value: Math.round(h) + "cm", agrees });
+            if (!agrees && mine > 0) conflicts += 1;
             if (agrees) {
                 score += 1;
                 agreements.push("Height");
@@ -284,6 +291,7 @@ export const performerAdapter: Adapter = {
         if (career) {
             const agrees = !!year(str(s.career_start)) && year(str(s.career_start)) === year(str(L.career_start));
             facts.push({ key: "career", label: "Career", value: career, agrees });
+            if (!agrees && year(str(s.career_start)) && year(str(L.career_start))) conflicts += 1;
             if (agrees) {
                 score += 1;
                 agreements.push("Career");
@@ -293,6 +301,7 @@ export const performerAdapter: Adapter = {
         if (m) {
             const agrees = !!str(L.measurements) && norm(m) === norm(str(L.measurements));
             facts.push({ key: "measure", label: "Stats", value: m, agrees });
+            if (!agrees && str(L.measurements)) conflicts += 1;
             if (agrees) {
                 score += 1;
                 agreements.push("Measurements");
@@ -302,6 +311,7 @@ export const performerAdapter: Adapter = {
         if (c) {
             const agrees = !!str(L.country) && c.toUpperCase() === str(L.country).toUpperCase();
             facts.push({ key: "country", label: "Country", value: countryName(c), agrees });
+            if (!agrees && str(L.country)) conflicts += 1;
             if (agrees) {
                 score += 1;
                 agreements.push("Country");
@@ -316,6 +326,7 @@ export const performerAdapter: Adapter = {
             facts,
             agreements,
             score,
+            conflicts,
             nameMatch,
         };
     },
@@ -649,8 +660,10 @@ export function rank(cands: Candidate[]): Candidate[] {
 }
 
 /* The one candidate the desk may pick by itself: the only result whose
-   name is the local item's name. Picked, never saved: the queue says it
-   was picked by name, and Save all lists it for a yes. */
+   name is the local item's name, and only when none of its facts
+   contradicts what the item already has (a StashDB "Mia Skye" born in
+   another year is another Mia Skye). Picked, never saved: the queue
+   says it was picked by name, and Save all lists it for a yes. */
 export function namePick(cands: Candidate[]): number {
     let hit = -1;
     for (let i = 0; i < cands.length; i++) {
@@ -659,5 +672,5 @@ export function namePick(cands: Candidate[]): number {
             hit = i;
         }
     }
-    return hit;
+    return hit >= 0 && (cands[hit].conflicts || 0) > 0 ? -1 : hit;
 }
