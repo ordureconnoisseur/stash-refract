@@ -234,23 +234,19 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-label {
     white-space: nowrap;
     border: 0;
 }
-/* The count, pinned over the glyph's top-right corner: its centre sits
-   at (20, -4) in the glyph's 14px box, so it overlaps only the corner of
-   the top-right tile, and a 2px gap is masked out of the glyph around
-   it (the dock badge's mask, which has no colour to get wrong over the
-   glass). Placed from the button's centre, so it follows the row's
-   --nav-btn-size steps. Hidden while the tray is open: the button is
-   then the open tray's control, and the tray says the number in words. */
+/* The count, off the glyph's top-right corner: its centre sits at
+   (21, -5) in the glyph's 14px box, 2px clear of the mosaic's small
+   top-right tile, so nothing of the glyph is cut away (a masked gap
+   took most of that 4px tile). Placed from the button's centre, so it
+   follows the row's --nav-btn-size steps. Hidden while the tray is
+   open: the button is then the open tray's control, and the tray says
+   the number in words. */
 body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-count {
     position: absolute;
-    left: calc(50% + 4.5px);
-    top: calc(50% - 19.5px);
+    left: calc(50% + 5.5px);
+    top: calc(50% - 20.5px);
     pointer-events: none;
     transition: opacity var(--dur-fast) ease, transform var(--dur-fast) var(--ease-glide);
-}
-body.stash-liquid-glass nav.top-nav .refract-mvwall-item:not(.is-open):has(.refract-mvwall-count:not(:empty)) .refract-mvwall-glyph {
-    -webkit-mask: radial-gradient(circle 10.5px at 20px -4px, transparent 10px, #000 10.5px);
-    mask: radial-gradient(circle 10.5px at 20px -4px, transparent 10px, #000 10.5px);
 }
 body.stash-liquid-glass nav.top-nav .refract-mvwall-item.is-open .refract-mvwall-count {
     opacity: 0;
