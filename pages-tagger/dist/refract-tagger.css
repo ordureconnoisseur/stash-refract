@@ -21,10 +21,6 @@
        1440 with the toolbar pinned). */
     --rtg-sticky-top: 120px;
     --rtg-bottom: var(--refract-dock-footprint, 0px);
-    /* Room for Refract's floating pager pill (09_buttons, 12_mobile pin
-       it 1.5rem above the floor, or 10px above the dock; about 44px
-       tall), so the desk's action bar sits above it, not over it. */
-    --rtg-pager-clear: 0px;
     color: var(--rtg-ink);
     font-size: var(--fs-body);
     width: 100%;
@@ -34,8 +30,19 @@
     text-align: left;
 }
 
-body:has([data-pager-row="float"]) .refract-tg {
-    --rtg-pager-clear: 62px;
+/* The one rule that reaches outside the desk. Refract floats the list's
+   pager as a pill pinned above the floor (09_buttons) or the dock
+   (12_mobile), exactly where the desk pins its Skip / Save bar, and the
+   two cannot share the spot (measured 28px of overlap at 390). While the
+   desk is drawn the pager goes back into the page's flow, after the desk:
+   still Stash's own node in Stash's own place, only no longer fixed. */
+body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
+    position: static !important;
+    left: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    margin: 8px auto 0 !important;
+    width: fit-content !important;
 }
 
 .refract-tg *,
@@ -1091,7 +1098,7 @@ body:has([data-pager-row="float"]) .refract-tg {
 
 .refract-tg .rtg-actions {
     position: sticky;
-    bottom: calc(var(--rtg-bottom) + 12px + var(--rtg-pager-clear));
+    bottom: calc(var(--rtg-bottom) + 12px);
     z-index: 5;
     display: flex;
     align-items: center;
@@ -1200,7 +1207,7 @@ body:has([data-pager-row="float"]) .refract-tg {
 }
 
 .refract-tg.is-narrow {
-    padding: 0 16px calc(var(--rtg-bottom) + var(--rtg-pager-clear) + 96px);
+    padding: 0 16px calc(var(--rtg-bottom) + 96px);
 }
 .refract-tg.is-narrow .rtg-head {
     gap: 10px;
@@ -1296,7 +1303,7 @@ body:has([data-pager-row="float"]) .refract-tg {
     position: fixed;
     left: 12px;
     right: 12px;
-    bottom: calc(var(--rtg-bottom) + 10px + var(--rtg-pager-clear));
+    bottom: calc(var(--rtg-bottom) + 10px);
     z-index: var(--z-pager, 30);
     align-self: auto;
     justify-content: space-between;
