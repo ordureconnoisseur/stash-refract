@@ -36,6 +36,12 @@ export interface Evidence {
     phashBest: number | null;
     length: "matches" | "match" | "off" | null;
     lengthText: string;
+    /* Strong enough for the desk to pick the result by itself: the same
+       file hash, or a perceptual hash within 8 bits AND a length within
+       5s. A perceptual hash alone is not: a 1:21 clip matched a 30 minute
+       scene's pHash within 4 bits (measured on this library), the length
+       3:16 off. Stash shows both as matches; the desk only picks the
+       first kind, and shows the rest for the author to judge. */
     printed: boolean;
 }
 
@@ -47,9 +53,9 @@ export function evidenceOf(r: ScrapedScene, local: LocalScene): Evidence {
     let length: Evidence["length"] = null;
     if (d) {
         length = d.kind;
-        if (d.kind === "matches") lengthText = d.matchCount + " of " + d.durationsLength + " lengths within 5s";
-        else if (d.kind === "match") lengthText = "Same length";
-        else lengthText = "Length off by " + clock(d.number || 0.4).replace(/^0:/, "") + (d.number < 60 ? "s" : "");
+        if (d.kind === "matches") lengthText = d.matchCount + " of " + d.durationsLength + " within 5s";
+        else if (d.kind === "match") lengthText = "Same";
+        else lengthText = "Off by " + (d.number < 60 ? d.number + "s" : clock(d.number));
     }
     return {
         hash: fp.checksumMatch,
@@ -57,7 +63,7 @@ export function evidenceOf(r: ScrapedScene, local: LocalScene): Evidence {
         phashBest: fp.phashMatches.length ? fp.phashMatches[0][1] : null,
         length,
         lengthText,
-        printed: fp.checksumMatch || fp.phashMatches.length > 0,
+        printed: fp.checksumMatch || (fp.phashMatches.length > 0 && (length === "matches" || length === "match")),
     };
 }
 
@@ -72,7 +78,7 @@ export const Meter: React.FC<{ ev: Evidence; compact?: boolean }> = ({ ev, compa
     const said = [
         ev.hash ? "file hash matches" : "",
         ev.phash ? plural(ev.phash, "perceptual hash", "perceptual hashes") + " match" : "",
-        ev.lengthText ? ev.lengthText.toLowerCase() : "",
+        ev.lengthText ? "length " + ev.lengthText.toLowerCase() : "",
     ]
         .filter(Boolean)
         .join(", ");

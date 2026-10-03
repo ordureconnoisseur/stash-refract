@@ -1498,7 +1498,7 @@ const SaveReadyDialog: React.FC<{
             <p className="rtg-quiet">
                 {finished
                     ? plural(ok, "scene saved", "scenes saved") + (bad ? ", " + bad + " not saved. The desk shows why on each one." : ".")
-                    : "A scene is picked by fingerprint when the record shares its file hash, or a perceptual hash within 8 bits of the file's (Stash's own threshold). Each saves exactly what its ledger shows. Untick any you have not checked."}
+                    : "A scene is picked by fingerprint when the record has the same file hash, or a perceptual hash within 8 bits of the file's (Stash's own threshold) and a length within 5 seconds. Each saves exactly what its ledger shows. Untick any you have not checked."}
             </p>
             <ul className="rtg-savelist">
                 {items.map(({ l, r, by, ev }) => {

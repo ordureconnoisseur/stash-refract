@@ -3052,9 +3052,9 @@ var RefractTagger = function(exports) {
     let length = null;
     if (d) {
       length = d.kind;
-      if (d.kind === "matches") lengthText = d.matchCount + " of " + d.durationsLength + " lengths within 5s";
-      else if (d.kind === "match") lengthText = "Same length";
-      else lengthText = "Length off by " + clock(d.number || 0.4).replace(/^0:/, "") + (d.number < 60 ? "s" : "");
+      if (d.kind === "matches") lengthText = d.matchCount + " of " + d.durationsLength + " within 5s";
+      else if (d.kind === "match") lengthText = "Same";
+      else lengthText = "Off by " + (d.number < 60 ? d.number + "s" : clock(d.number));
     }
     return {
       hash: fp.checksumMatch,
@@ -3062,7 +3062,7 @@ var RefractTagger = function(exports) {
       phashBest: fp.phashMatches.length ? fp.phashMatches[0][1] : null,
       length,
       lengthText,
-      printed: fp.checksumMatch || fp.phashMatches.length > 0
+      printed: fp.checksumMatch || fp.phashMatches.length > 0 && (length === "matches" || length === "match")
     };
   }
   const Meter = ({ ev, compact }) => {
@@ -3070,7 +3070,7 @@ var RefractTagger = function(exports) {
     const said = [
       ev.hash ? "file hash matches" : "",
       ev.phash ? plural(ev.phash, "perceptual hash", "perceptual hashes") + " match" : "",
-      ev.lengthText ? ev.lengthText.toLowerCase() : ""
+      ev.lengthText ? "length " + ev.lengthText.toLowerCase() : ""
     ].filter(Boolean).join(", ");
     return /* @__PURE__ */ R.createElement("span", { className: "rtg-ev" + (compact ? " is-compact" : ""), role: "img", "aria-label": said ? "Evidence: " + said : "No fingerprint evidence" }, seg(ev.hash, false, "Hash", ev.hash ? "Same file" : "No match"), seg(ev.phash > 0, false, "pHash", ev.phash ? ev.phashBest === 0 ? "Exact" : ev.phash + " within " + ev.phashBest + " bits" : "No match"), seg(ev.length === "matches" || ev.length === "match", ev.length === "off", "Length", ev.lengthText || "Unknown"));
   };
@@ -4128,7 +4128,7 @@ var RefractTagger = function(exports) {
         wide: true,
         actions: finished ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary", onClick: onClose }, "Done") : /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: onClose, disabled: busy }, "Cancel"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary", onClick: run, disabled: busy || !chosen.length }, busy ? "Saving " + (ok + bad + 1) + " of " + chosen.length : "Save " + chosen.length))
       },
-      /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, finished ? plural(ok, "scene saved", "scenes saved") + (bad ? ", " + bad + " not saved. The desk shows why on each one." : ".") : "A scene is picked by fingerprint when the record shares its file hash, or a perceptual hash within 8 bits of the file's (Stash's own threshold). Each saves exactly what its ledger shows. Untick any you have not checked."),
+      /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, finished ? plural(ok, "scene saved", "scenes saved") + (bad ? ", " + bad + " not saved. The desk shows why on each one." : ".") : "A scene is picked by fingerprint when the record has the same file hash, or a perceptual hash within 8 bits of the file's (Stash's own threshold) and a length within 5 seconds. Each saves exactly what its ledger shows. Untick any you have not checked."),
       /* @__PURE__ */ R.createElement("ul", { className: "rtg-savelist" }, items.map(({ l, r, by, ev }) => {
         const res = done[l.id];
         return /* @__PURE__ */ R.createElement("li", { key: l.id, className: "rtg-saverow" + (off[l.id] ? " is-off" : "") }, /* @__PURE__ */ R.createElement("label", { className: "rtg-tick" }, /* @__PURE__ */ R.createElement(

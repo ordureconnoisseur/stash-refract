@@ -1630,6 +1630,18 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
     max-width: 220px;
 }
 
+/* Covers are landscape: the ledger's portrait well (72 x 96, for
+   performers) cropped a scene cover to a third of itself. */
+.refract-tg.is-scene .rtg-cell-img {
+    width: 176px;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+}
+.refract-tg.is-scene.is-narrow .rtg-cell-img {
+    width: 100%;
+}
+
 /* The record's studio and performers. */
 .refract-tg .rtg-entities,
 .refract-tg .rtg-tags {
@@ -1964,15 +1976,23 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
 .refract-tg .rtg-strip.is-scenes .rtg-shot {
     width: 88px;
 }
+/* The screenshot beside the title, not above it: full width it took
+   190px and pushed the results under the fold (measured at 390). */
 .refract-tg.is-narrow .rtg-subject.is-scene {
     flex-wrap: wrap;
-}
-.refract-tg.is-narrow .rtg-subject.is-scene .rtg-shot-link {
-    flex: 1 1 100%;
-    order: -1;
+    gap: 10px 12px;
 }
 .refract-tg.is-narrow .rtg-subject.is-scene .rtg-shot.is-big {
-    width: 100%;
+    width: 128px;
+    border-radius: 9px;
+}
+.refract-tg.is-narrow .rtg-subject.is-scene .rtg-subject-text {
+    flex: 1 1 140px;
+}
+.refract-tg.is-narrow .rtg-subject.is-scene .rtg-steps {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    margin-top: -6px;
 }
 .refract-tg.is-narrow .rtg-subject.is-scene .rtg-name {
     font-size: var(--fs-lg);
