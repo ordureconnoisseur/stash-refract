@@ -50,6 +50,20 @@ body.stash-liquid-glass .wall-item .lineargradient {
 body.stash-liquid-glass .wall-item:hover .lineargradient {
     opacity: 1;
 }
+/* A marker wall's title and time are the only thing a marker tile
+   says, so they stay on without a hover (measured 2026-10-03: every
+   label was at opacity 0 on /scenes/markers). A shorter gradient than
+   the hover one keeps most of the picture clear. The body class comes
+   from refractEnforceViewModes. */
+body.stash-liquid-glass.refract-list-kind-markers .wall-item .lineargradient {
+    opacity: 1;
+    background: linear-gradient(
+        to top,
+        rgba(0, 0, 0, 0.8) 0%,
+        rgba(0, 0, 0, 0.32) 20%,
+        transparent 38%
+    ) !important;
+}
 body.stash-liquid-glass .wall-item .lineargradient footer {
     pointer-events: auto;
 }

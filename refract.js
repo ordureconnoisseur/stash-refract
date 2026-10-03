@@ -5072,6 +5072,121 @@
         var key = svg ? svg.getAttribute("data-icon") : "";
         return REFRACT_VIEW_MODE_LABELS[key] || ("View " + (i + 1));
     }
+    /* Which display modes each list offers, by what the list holds and
+       by width. Measured 2026-10-03 (every route x mode at 1440 and
+       390): List is a table 900 to 1,560px wide that a phone shows as a
+       cover and a name, and Wall keeps its titles behind a hover a
+       phone cannot do, so a phone gets Grid (plus Wall on images, whose
+       wall is the natural way to browse pictures). On desktop the tag
+       table is mostly zero counts and the gallery wall a ragged last
+       row with a tile-sized placeholder, so those two go too. Tagger is
+       not this table's call: it stays wherever Stash offers it. A label
+       the table does not know (a mode a later Stash adds) is allowed.
+
+       "phone" is the dock's width, the same one that hides Stash's
+       buttons and puts Display mode in the sort sheet. */
+    var REFRACT_VIEW_MODES = {
+        scenes:     { phone: ["Grid"],         desk: ["Grid", "List", "Wall"] },
+        performers: { phone: ["Grid"],         desk: ["Grid", "List"] },
+        tags:       { phone: ["Grid"],         desk: ["Grid"] },
+        studios:    { phone: ["Grid"],         desk: ["Grid"] },
+        galleries:  { phone: ["Grid"],         desk: ["Grid", "List"] },
+        images:     { phone: ["Grid", "Wall"], desk: ["Grid", "Wall"] },
+        markers:    { phone: ["Grid"],         desk: ["Grid", "Wall"] },
+        groups:     { phone: ["Grid"],         desk: ["Grid"] }
+    };
+    var REFRACT_LIST_KIND_SEGMENTS = {
+        scenes: "scenes", performers: "performers", appearswith: "performers",
+        studios: "studios", childstudios: "studios",
+        tags: "tags", childtags: "tags", subtags: "tags",
+        galleries: "galleries", images: "images", markers: "markers",
+        groups: "groups", movies: "groups", subgroups: "groups", containinggroups: "groups"
+    };
+    /* What the list on screen holds, from the path's last word: an
+       entity page always carries its tab in the path (/performers/705
+       routes to /performers/705/scenes), so /tags/350/markers is a
+       marker list and /scenes/markers one too. */
+    function refractListKind() {
+        var parts = (window.location.pathname || "").split("/").filter(function (p) { return p && !/^\d+$/.test(p); });
+        var last = parts.length ? parts[parts.length - 1].toLowerCase() : "";
+        return REFRACT_LIST_KIND_SEGMENTS[last] || "";
+    }
+    function refractViewModeAllowed(label, kind) {
+        if (label === "Tagger" || label === "Grid") { return true; }
+        var rule = REFRACT_VIEW_MODES[kind === undefined ? refractListKind() : kind];
+        if (!rule) { return true; }
+        var known = ["List", "Wall"];
+        if (known.indexOf(label) === -1) { return true; }
+        return (refractDockIsMobile() ? rule.phone : rule.desk).indexOf(label) !== -1;
+    }
+    function refractViewModeIsActive(b) {
+        return b.classList.contains("active") || b.classList.contains("btn-primary") ||
+            b.getAttribute("aria-pressed") === "true";
+    }
+    /* Marks the modes this list does not offer (the attribute hides
+       Stash's own button, 09_buttons.css; the expander and the sheet
+       skip them) and, when the list is showing one of them, presses
+       Stash's own Grid button. That covers a saved filter, a shared
+       link, a disp= parameter and a phone turned from landscape.
+       Also a list with NO mode lit: /studios?disp=1 asks for a List the
+       studio list does not have and draws Stash's placeholder "TODO"
+       heading with neither button active. That case waits one pass, so
+       a toolbar mid-render (no button lit for a frame) is not read as
+       it. One press per list state: a press that does not take is not
+       repeated in a loop. Nothing moves; the press is Stash's own
+       handler, as a click on the button would be. */
+    var refractViewModeForced = "";
+    var refractViewModeUnlit = "";
+    function refractEnforceViewModes() {
+        var kind = refractListKind();
+        if (document.body) {
+            var want = kind ? "refract-list-kind-" + kind : "";
+            var cls = document.body.className.match(/\brefract-list-kind-[a-z]+\b/);
+            if ((cls ? cls[0] : "") !== want) {
+                if (cls) { document.body.classList.remove(cls[0]); }
+                if (want) { document.body.classList.add(want); }
+            }
+        }
+        var tb = refractListToolbar();
+        var btns = refractViewModeButtons(tb);
+        if (!btns) { refractViewModeUnlit = ""; return; }
+        var grid = null;
+        var lit = null;
+        for (var i = 0; i < btns.length; i++) {
+            var label = refractViewModeLabel(btns[i], i);
+            var ok = refractViewModeAllowed(label, kind);
+            if (ok) {
+                if (btns[i].hasAttribute("data-refract-mode-off")) { btns[i].removeAttribute("data-refract-mode-off"); }
+            } else if (!btns[i].hasAttribute("data-refract-mode-off")) {
+                btns[i].setAttribute("data-refract-mode-off", "");
+            }
+            if (label === "Grid") { grid = btns[i]; }
+            if (refractViewModeIsActive(btns[i])) { lit = { btn: btns[i], ok: ok }; }
+        }
+        if (!grid) { return; }
+        var state = window.location.pathname + window.location.search + "|" + (refractDockIsMobile() ? "p" : "d");
+        var press = false;
+        if (lit) {
+            refractViewModeUnlit = "";
+            press = !lit.ok;
+        } else if (REFRACT_VIEW_MODES[kind]) {
+            press = refractViewModeUnlit === state;
+            refractViewModeUnlit = state;
+            if (!press) { setTimeout(refractEnforceViewModes, 400); }
+        }
+        if (!press || refractViewModeForced === state) { return; }
+        refractViewModeForced = state;
+        refractListSheetBypass = true;
+        try { grid.click(); } finally { refractListSheetBypass = false; }
+    }
+    refractInit(function () {
+        refractEnforceViewModes();
+        refractDockIsMobile();
+        var mq = refractDockMq;
+        var onChange = function () { refractEnforceViewModes(); };
+        if (mq && mq.addEventListener) { mq.addEventListener("change", onChange); }
+        else if (mq && mq.addListener) { mq.addListener(onChange); }
+    });
 
     function refractSheetProxy(sel) {
         var tb = refractListToolbar();
@@ -5243,12 +5358,18 @@
             var vItems = [];
             var vCur = "0";
             for (var vi2 = 0; vi2 < viewBtns.length; vi2++) {
-                vItems.push({ v: String(vi2), l: refractViewModeLabel(viewBtns[vi2], vi2) });
+                var vLabel = refractViewModeLabel(viewBtns[vi2], vi2);
+                if (!refractViewModeAllowed(vLabel)) { continue; }
+                vItems.push({ v: String(vi2), l: vLabel });
                 if (viewBtns[vi2].classList.contains("active") ||
                     viewBtns[vi2].classList.contains("btn-primary")) { vCur = String(vi2); }
             }
-            html += '<div class="refract-sheet-row"><span class="refract-sheet-label">Display mode</span>' +
-                seg(vItems, vCur, "view-mode") + '</div>';
+            /* Only the modes this list offers at this width
+               (REFRACT_VIEW_MODES); one left is no choice, so no row. */
+            if (vItems.length > 1) {
+                html += '<div class="refract-sheet-row"><span class="refract-sheet-label">Display mode</span>' +
+                    seg(vItems, vCur, "view-mode") + '</div>';
+            }
         }
         if (hasOps || newHref || hasShuffle || hasPlay) {
             html += '<div class="refract-sheet-group">Actions</div>';
@@ -15870,6 +15991,8 @@
                 current.forEach(function (btn) {
                     /* Skip the currently active view - it's shown in the indicator */
                     if (btn === activeBtn) { return; }
+                    /* And the modes this list does not offer (REFRACT_VIEW_MODES). */
+                    if (btn.hasAttribute("data-refract-mode-off")) { return; }
                     var label = btn.getAttribute("aria-label") || btn.getAttribute("title") || "";
                     var svg   = btn.querySelector("svg");
                     var opt   = document.createElement("button");
@@ -22295,6 +22418,7 @@
             try { applyStudioTextPrefix(); } catch (e) {}
             try { applyPerformerBackControl(); } catch (e) {}
             try { applyBackClasses(); } catch (e) {}
+            try { refractEnforceViewModes(); } catch (e) {}
             try { fixSceneTaggerDetails(); } catch (e) {}
             try { relocateTaggerBatchButtons(); } catch (e) {}
             try { injectTaggerSearchClose(); } catch (e) {}
