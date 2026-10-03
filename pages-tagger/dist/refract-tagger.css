@@ -17,7 +17,9 @@
     --rtg-muted: var(--text-muted, rgba(255, 255, 255, 0.55));
     --rtg-rim: var(--glass-border, rgba(255, 255, 255, 0.12));
     --rtg-rim-hi: var(--glass-border-bright, rgba(255, 255, 255, 0.22));
-    --rtg-sticky-top: 72px;
+    /* Below the navbar and the list's floating toolbar (measured 107px at
+       1440 with the toolbar pinned). */
+    --rtg-sticky-top: 120px;
     --rtg-bottom: var(--refract-dock-footprint, 0px);
     color: var(--rtg-ink);
     font-size: var(--fs-body);
@@ -964,7 +966,8 @@
     color: var(--accent-ink);
     font-weight: 600;
 }
-.refract-tg .rtg-row.is-off .rtg-cell.is-theirs {
+.refract-tg .rtg-row.is-off.is-new .rtg-cell.is-theirs,
+.refract-tg .rtg-row.is-off.is-differs .rtg-cell.is-theirs {
     opacity: 0.45;
 }
 .refract-tg .rtg-row.is-off .rtg-status {
@@ -1201,7 +1204,19 @@
     width: 100%;
 }
 .refract-tg.is-narrow .rtg-head-actions > .rtg-btn {
-    flex: 1 1 0;
+    order: 3;
+    flex: 1 1 40%;
+}
+.refract-tg.is-narrow .rtg-head-actions > .rtg-select {
+    order: 1;
+    flex: 1 1 auto;
+}
+.refract-tg.is-narrow .rtg-head-actions > .rtg-select select {
+    width: 100%;
+}
+.refract-tg.is-narrow .rtg-head-actions > .rtg-menu {
+    order: 2;
+    margin-left: auto;
 }
 .refract-tg.is-narrow .rtg-menu-pop {
     right: 0;
