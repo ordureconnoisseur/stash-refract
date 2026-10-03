@@ -160,7 +160,7 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 /* ── The multiview item (desktop navbar) ─────────────────────────────
    One of the utility row's icon squares, like Stats and Settings beside
    it: the row's --nav-btn-size square, no rest fill or hairline, the
-   16px glyph in --text ink. It carried its word "Multiview" on a filled,
+   glyph at the row's --nav-icon-size (14px, as Stats) in --text ink. It carried its word "Multiview" on a filled,
    outlined pill until 2026-10-03, which made it the only labelled and
    the only boxed thing in a row of bare icons (the author: "looks kinda
    out of place"). The word stays as the button's accessible name, read
@@ -197,10 +197,12 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item {
         color var(--dur-enter) ease,
         box-shadow var(--dur-enter) ease;
 }
-/* The utility row is also a .navbar-nav, whose members take padding 0
-   !important (02_navbar); written here at the row's specificity too, so
-   the square stays a square whichever rule wins. */
+/* The utility row is also a .navbar-nav, whose members take width auto
+   and padding 0 !important (02_navbar); the min-width is what keeps the
+   item the row's square (it measured 18px wide without it, the glyph's
+   own width). */
 body.stash-liquid-glass nav.top-nav .navbar-buttons > .refract-mvwall-item {
+    min-width: var(--nav-btn-size) !important;
     padding: 0 !important;
 }
 /* The row's members are display: inline-flex !important (02_navbar), so
@@ -220,12 +222,6 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item.is-open {
         0 0 18px rgba(var(--accent-rgb), 0.45),
         0 0 0 1px rgba(var(--accent-rgb), 0.18) inset;
 }
-/* The glyph at the row's icon size (Stats and Settings measure 16). */
-body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-glyph {
-    width: 16px;
-    height: 16px;
-    flex: 0 0 auto;
-}
 /* The word, kept for assistive tech only. */
 body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-label {
     position: absolute;
@@ -239,7 +235,7 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-label {
     border: 0;
 }
 /* The count, pinned over the glyph's top-right corner: its centre sits
-   at (21, -3) in the glyph's 16px box, so it overlaps only the corner of
+   at (21, -3) in the glyph's box, so it overlaps only the corner of
    the top-right tile, and a 2px gap is masked out of the glyph around
    it (the dock badge's mask, which has no colour to get wrong over the
    glass). Placed from the button's centre, so it follows the row's
