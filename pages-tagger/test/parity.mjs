@@ -722,5 +722,9 @@ for (const [kind, src, mut, , cfgKey] of kinds) {
     }
 }
 
+/* ---------- the scene tagger (parity-scenes.mjs) ---------- */
+const { sceneParity } = await import(pathToFileURL(join(here, "parity-scenes.mjs")).href);
+await sceneParity({ show, slice, matchClose, check, ts, tmp, here, NOW, GQL, FakeDate, ref });
+
 console.log(`parity: ${pass} equal, ${fail} different (Stash ${TAG})`);
 process.exit(fail ? 1 : 0);

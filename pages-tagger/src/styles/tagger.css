@@ -1476,6 +1476,552 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
     line-height: 1.7;
 }
 
+/* ---------- the scene desk ----------
+
+   Scenes are landscape, so the desk's portrait thumbs become 16:9
+   screenshots, and the one bold element of this desk is the evidence
+   meter: three segments (Hash, pHash, Length) lit in the accent where
+   StashDB's fingerprints agree with the file, each said in words beside
+   it. Everything else reuses the desk above. */
+
+.refract-tg .rtg-shot {
+    flex: 0 0 auto;
+    display: block;
+    width: 64px;
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--fill-4);
+}
+.refract-tg .rtg-shot img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.refract-tg .rtg-shot.is-big {
+    width: 240px;
+    border-radius: 12px;
+}
+.refract-tg .rtg-shot-link {
+    flex: 0 0 auto;
+    display: block;
+    border-radius: 12px;
+}
+.refract-tg .rtg-shot-link:focus-visible {
+    outline: 2px solid var(--accent-bright);
+    outline-offset: 2px;
+}
+.refract-tg .rtg-subject.is-scene {
+    align-items: flex-start;
+}
+.refract-tg .rtg-subject.is-scene .rtg-name {
+    font-size: var(--fs-xl);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+.refract-tg .rtg-file {
+    margin: 0;
+    font-size: var(--fs-sm);
+    overflow-wrap: anywhere;
+}
+.refract-tg .rtg-meta {
+    margin: 0;
+    font-size: var(--fs-base);
+    font-variant-numeric: tabular-nums;
+}
+.refract-tg .rtg-search.is-scene {
+    max-width: 820px;
+}
+.refract-tg .rtg-search.is-scene .rtg-input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.refract-tg .rtg-qitem.is-scene .rtg-shot {
+    width: 72px;
+}
+.refract-tg .rtg-qitem.is-scene .rtg-qname {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    font-size: var(--fs-base);
+}
+
+/* Results: wider tiles, the record's cover on top. */
+.refract-tg .rtg-cand.is-scene .rtg-cand-hit {
+    width: 248px;
+}
+.refract-tg .rtg-cand-img.is-scene {
+    aspect-ratio: 16 / 9;
+}
+.refract-tg .rtg-cand-img.is-scene img {
+    object-position: 50% 50%;
+}
+.refract-tg .rtg-cand.is-scene .rtg-cand-name {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.refract-tg .rtg-cand-who {
+    color: var(--text-muted);
+    font-size: var(--fs-sm);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* The evidence meter. */
+.refract-tg .rtg-ev,
+.rtg-dialog .rtg-ev {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    margin-top: 4px;
+}
+.refract-tg .rtg-ev-seg,
+.rtg-dialog .rtg-ev-seg {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.refract-tg .rtg-ev-seg > i,
+.rtg-dialog .rtg-ev-seg > i {
+    display: block;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--fill-4);
+}
+.refract-tg .rtg-ev-seg.is-on > i,
+.rtg-dialog .rtg-ev-seg.is-on > i {
+    background: var(--accent-bright);
+    box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.45);
+}
+.refract-tg .rtg-ev-seg.is-off > i,
+.rtg-dialog .rtg-ev-seg.is-off > i {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--danger-ink, #f87171);
+}
+.refract-tg .rtg-ev-label,
+.rtg-dialog .rtg-ev-label {
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    color: var(--text-muted);
+}
+.refract-tg .rtg-ev-seg.is-on .rtg-ev-label,
+.rtg-dialog .rtg-ev-seg.is-on .rtg-ev-label {
+    color: var(--accent-ink);
+}
+.refract-tg .rtg-ev-text {
+    font-size: var(--fs-xs);
+    line-height: 1.3;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+}
+.refract-tg .rtg-ev-seg.is-on .rtg-ev-text {
+    color: var(--text);
+}
+.rtg-dialog .rtg-ev.is-compact {
+    flex-basis: 100%;
+    max-width: 220px;
+}
+
+/* Covers are landscape: the ledger's portrait well (72 x 96, for
+   performers) cropped a scene cover to a third of itself. */
+.refract-tg.is-scene .rtg-cell-img {
+    width: 176px;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+}
+.refract-tg.is-scene.is-narrow .rtg-cell-img {
+    width: 100%;
+}
+
+/* The record's studio and performers. */
+.refract-tg .rtg-entities,
+.refract-tg .rtg-tags {
+    border-radius: var(--radius);
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+}
+.refract-tg .rtg-erows {
+    list-style: none;
+    margin: 0;
+    padding: 4px 18px;
+}
+.refract-tg .rtg-erow {
+    display: grid;
+    grid-template-columns: minmax(160px, 0.8fr) minmax(0, 2fr);
+    align-items: center;
+    gap: 8px 18px;
+    min-height: 52px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--fill-3);
+}
+.refract-tg .rtg-erow:last-child {
+    border-bottom: 0;
+}
+.refract-tg .rtg-erow-theirs {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.refract-tg .rtg-erow-kind {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+}
+.refract-tg .rtg-erow-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.refract-tg .rtg-erow-name a,
+.refract-tg .rtg-erow-state a {
+    color: inherit;
+}
+.refract-tg .rtg-erow-yours {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    min-width: 0;
+}
+.refract-tg .rtg-erow-state {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+}
+.refract-tg .rtg-erow.is-set .rtg-erow-state svg {
+    flex: 0 0 auto;
+    color: var(--accent-bright);
+    transform: translateY(2px);
+}
+.refract-tg .rtg-erow-acts {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+.refract-tg .rtg-entities-note {
+    margin: 0;
+    padding: 0 18px 12px;
+    font-size: var(--fs-sm);
+}
+.refract-tg .rtg-entities > .rtg-bad {
+    margin: 0;
+    padding: 0 18px 12px;
+}
+.refract-tg .rtg-btn.is-small,
+.rtg-dialog .rtg-btn.is-small {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: var(--fs-sm);
+}
+
+/* The picker: one of yours. */
+.refract-tg .rtg-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+}
+.refract-tg .rtg-picker .rtg-link {
+    align-self: flex-start;
+}
+.refract-tg .rtg-picker-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 260px;
+    overflow-y: auto;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--glass-border);
+    background: var(--fill-2);
+}
+.refract-tg .rtg-picker-none {
+    padding: 8px 10px;
+    font-size: var(--fs-sm);
+}
+.refract-tg .rtg-picker-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 4px 10px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.refract-tg .rtg-picker-item:hover,
+.refract-tg .rtg-picker-item:focus-visible {
+    background: var(--fill-4);
+    outline: none;
+}
+.refract-tg .rtg-mini {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 34px;
+    border-radius: 5px;
+    overflow: hidden;
+    background: var(--fill-4);
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    color: var(--text-muted);
+}
+.refract-tg .rtg-mini.is-studio {
+    width: 40px;
+    height: 26px;
+}
+.refract-tg .rtg-mini img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.refract-tg .rtg-mini.is-studio img {
+    object-fit: contain;
+}
+
+/* Tags: one line, opened for the list. */
+.refract-tg .rtg-tags > p {
+    margin: 0;
+    padding: 12px 18px;
+}
+.refract-tg .rtg-tags-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 18px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.refract-tg .rtg-tags-head .rtg-chev {
+    margin-left: auto;
+}
+.refract-tg .rtg-tags-line {
+    color: var(--text-muted);
+    font-size: var(--fs-base);
+}
+.refract-tg .rtg-tags > .rtg-row-note {
+    margin: -4px 0 0;
+    padding: 0 18px 10px;
+}
+.refract-tg .rtg-tags-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 0 18px 16px;
+}
+.refract-tg .rtg-chip-x {
+    margin: 0 -4px 0 4px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    opacity: 0.6;
+    cursor: pointer;
+}
+.refract-tg .rtg-chip-x:hover,
+.refract-tg .rtg-chip-x:focus-visible {
+    opacity: 1;
+}
+.refract-tg .rtg-tags-body .rtg-chip {
+    display: inline-flex;
+    align-items: center;
+}
+.refract-tg .rtg-missing {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--fill-3);
+}
+.refract-tg .rtg-missing p {
+    margin: 0;
+}
+.refract-tg .rtg-missing-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+}
+.refract-tg .rtg-missing-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+.refract-tg .rtg-missing-list li > span {
+    min-width: 140px;
+    font-weight: 600;
+}
+.refract-tg .rtg-linking {
+    width: 100%;
+    max-width: 420px;
+}
+
+/* Header: the fingerprint queue as a quiet chip. */
+.refract-tg .rtg-chip-btn {
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--glass-border);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+.refract-tg .rtg-chip-btn:hover,
+.refract-tg .rtg-chip-btn:focus-visible {
+    color: var(--text);
+    border-color: var(--glass-border-bright);
+}
+.refract-tg .rtg-remove {
+    order: 2;
+}
+
+/* Dialogs. */
+.rtg-dialog .rtg-imgpick {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 3px 3px 6px;
+}
+.rtg-dialog .rtg-imgopt {
+    flex: 0 0 auto;
+    width: 72px;
+    height: 96px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--fill-4);
+    opacity: 0.6;
+    cursor: pointer;
+}
+.rtg-dialog .rtg-imgopt img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 20%;
+}
+.rtg-dialog .rtg-imgopt.is-on {
+    opacity: 1;
+    box-shadow: 0 0 0 2px var(--accent-bright);
+}
+.rtg-dialog .rtg-facts-list {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 14px;
+    margin: 0;
+}
+.rtg-dialog .rtg-facts-list dt {
+    color: var(--text-muted);
+    font-weight: 400;
+}
+.rtg-dialog .rtg-facts-list dd {
+    margin: 0;
+}
+.rtg-dialog .rtg-studio-logo {
+    display: block;
+    max-width: 200px;
+    max-height: 80px;
+    object-fit: contain;
+}
+.rtg-dialog .rtg-genders {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.rtg-dialog .rtg-genders legend {
+    margin-bottom: 4px;
+    font-size: var(--fs-base);
+    font-weight: 600;
+}
+.rtg-dialog textarea.rtg-input {
+    width: 100%;
+    resize: vertical;
+    font: inherit;
+}
+
+/* Phone. */
+.refract-tg .rtg-strip.is-scenes .rtg-shot {
+    width: 88px;
+}
+/* The screenshot beside the title, not above it: full width it took
+   190px and pushed the results under the fold (measured at 390). */
+.refract-tg.is-narrow .rtg-subject.is-scene {
+    flex-wrap: wrap;
+    gap: 10px 12px;
+}
+.refract-tg.is-narrow .rtg-subject.is-scene .rtg-shot.is-big {
+    width: 128px;
+    border-radius: 9px;
+}
+.refract-tg.is-narrow .rtg-subject.is-scene .rtg-subject-text {
+    flex: 1 1 140px;
+}
+.refract-tg.is-narrow .rtg-subject.is-scene .rtg-steps {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    margin-top: -6px;
+}
+.refract-tg.is-narrow .rtg-subject.is-scene .rtg-name {
+    font-size: var(--fs-lg);
+}
+.refract-tg.is-narrow .rtg-search.is-scene {
+    flex-wrap: wrap;
+}
+.refract-tg.is-narrow .rtg-search.is-scene .rtg-input {
+    flex: 1 1 100%;
+}
+.refract-tg.is-narrow .rtg-search.is-scene .rtg-btn {
+    flex: 1 1 40%;
+}
+.refract-tg.is-narrow .rtg-cand.is-scene .rtg-cand-hit {
+    width: 240px;
+}
+.refract-tg.is-narrow .rtg-erows {
+    padding: 4px 14px;
+}
+.refract-tg.is-narrow .rtg-erow {
+    grid-template-columns: minmax(0, 1fr);
+}
+.refract-tg.is-narrow .rtg-tags-head,
+.refract-tg.is-narrow .rtg-tags-body,
+.refract-tg.is-narrow .rtg-entities-note {
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .refract-tg *,
     .rtg-dialog * {
