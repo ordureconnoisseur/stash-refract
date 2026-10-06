@@ -8450,7 +8450,21 @@
             if (item.hidden !== !vis) { item.hidden = !vis; }
             var cnt = item.querySelector(".refract-mvwall-count");
             var t = c.total ? String(c.total) : "";
-            if (cnt && cnt.textContent !== t) { cnt.textContent = t; }
+            if (cnt && cnt.textContent !== t) {
+                /* The number shows for a moment on a change, then hides
+                   (13_plugins.css). Not on the first pass, which is the
+                   page loading, not a change. */
+                if (mvwState.navCountSeen) {
+                    refractSetClass(item, "is-flash", true);
+                    clearTimeout(mvwState.navFlashT);
+                    mvwState.navFlashT = setTimeout(function () {
+                        refractSetClass(item, "is-flash", false);
+                    }, 1600);
+                }
+                cnt.textContent = t;
+            }
+            mvwState.navCountSeen = true;
+            refractSetClass(item, "has-items", c.total > 0);
             var al = "Multiview" + (c.total ? ", " + refractMvwPlural(c.total, "item", "items") + " on the wall" : "");
             if (item.getAttribute("aria-label") !== al) { item.setAttribute("aria-label", al); }
             refractSetClass(item, "is-open", mvwState.open);
