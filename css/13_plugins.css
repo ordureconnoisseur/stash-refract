@@ -255,41 +255,49 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item.has-items {
 body.stash-liquid-glass nav.top-nav .refract-mvwall-item.has-items .refract-mvwall-glyph {
     filter: drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.55));
 }
-/* The number: plain accent numerals at the glyph's bottom-right, no
-   pill. Hidden at rest to keep the row quiet; it shows for a moment
-   when the count changes (.is-flash, set by refractMvwSync) and while
-   the button is hovered or focused. Hidden while the tray is open: the
-   tray says the number in words. */
+/* The number takes the glyph's place: for a moment when the count
+   changes (.is-flash, set by refractMvwSync) and while the button is
+   hovered or focused, the mosaic shrinks away and the count grows in
+   at the same centre, then they swap back. Nothing hangs off the
+   square (the author found a pill, then a corner number, clunky).
+   Hidden while the tray is open: the tray says the number in words. */
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-glyph {
+    transition:
+        filter var(--dur-enter) ease,
+        opacity var(--dur-enter) ease,
+        transform var(--dur-enter) var(--ease-glide);
+}
 body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-count {
     position: absolute;
-    right: -4px;
-    bottom: 0;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     min-width: 0;
     height: auto;
     padding: 0;
     background: none;
     border-radius: 0;
     color: var(--accent-ink);
-    font-size: var(--fs-sm);
+    font-size: calc(var(--mvw-glyph) * 0.77);
     font-weight: 800;
-    text-shadow: 0 0 3px var(--bg-1), 0 0 6px var(--bg-1);
     pointer-events: none;
     opacity: 0;
-    transform: translateY(3px) scale(0.8);
+    transform: scale(0.55);
     transition: opacity var(--dur-enter) ease, transform var(--dur-enter) var(--ease-glide);
 }
-body.stash-liquid-glass nav.top-nav .refract-mvwall-item.is-flash .refract-mvwall-count,
-body.stash-liquid-glass nav.top-nav .refract-mvwall-item:hover .refract-mvwall-count,
-body.stash-liquid-glass nav.top-nav .refract-mvwall-item:focus-visible .refract-mvwall-count {
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item.has-items:is(.is-flash, :hover, :focus-visible):not(.is-open) .refract-mvwall-count {
     opacity: 1;
     transform: none;
 }
-body.stash-liquid-glass nav.top-nav .refract-mvwall-item.is-open .refract-mvwall-count {
+body.stash-liquid-glass nav.top-nav .refract-mvwall-item.has-items:is(.is-flash, :hover, :focus-visible):not(.is-open) .refract-mvwall-glyph {
     opacity: 0;
+    transform: scale(0.6);
 }
 @media (prefers-reduced-motion: reduce) {
-    body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-count {
-        transform: none;
+    body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-count,
+    body.stash-liquid-glass nav.top-nav .refract-mvwall-item .refract-mvwall-glyph {
+        transform: none !important;
     }
 }
 /* The count: ONE component for every multiview count (the navbar
