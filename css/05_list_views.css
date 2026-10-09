@@ -3499,12 +3499,25 @@ body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) .search-it
 /* The well. A fixed aspect, filled, so the cards line up on a shared
    baseline whatever the source images do -- which also retires the
    letterboxing that Stash's `object-fit: contain` produced from stills
-   ranging 304x171 to 1920x1280 in one result set. */
+   ranging 304x171 to 1920x1280 in one result set.
+   The aspect sits on the holder and the picture fills it, rather than
+   aspect-ratio on the <img> itself: iOS Safari laid the cards out at
+   16:9 but painted each still at its own shape, so a 5:4 one ran over
+   the caption and out through the bottom of its card (the author's
+   phone, 2026-10-09). A div's aspect-ratio has no such dispute. */
+body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) .scene-image-container {
+    position: relative;
+    aspect-ratio: var(--refract-sr-aspect);
+    overflow: hidden;
+    /* 16px card minus 6px padding */
+    border-radius: 10px;
+}
 body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) .scene-image-container img {
+    position: absolute;
+    inset: 0;
     display: block;
     width: 100% !important;
-    height: auto !important;
-    aspect-ratio: var(--refract-sr-aspect);
+    height: 100% !important;
     min-width: 0 !important;
     max-width: none !important;
     max-height: none !important;
@@ -3513,8 +3526,7 @@ body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) .scene-ima
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
-    /* 16px card minus 6px padding */
-    border-radius: 10px !important;
+    border-radius: 0 !important;
 }
 
 /* ── Performers: portrait, five up ──────────────────────────────── */
@@ -4025,6 +4037,22 @@ body.stash-liquid-glass :is(.PerformerScrapeModal-list-container, .SceneScrapeMo
    end of that field. */
 body.stash-liquid-glass .SceneScrapeModal-list-container > .mt-1 {
     right: 60px;
+}
+/* A phone has no room for both: the chip took 190px of a 307px field
+   and left the query truncated after three words. There the count
+   comes down to a quiet line under the field, and the field gets its
+   width back. */
+@media (max-width: 575.98px) {
+    body.stash-liquid-glass .modal-body .SceneScrapeModal .input-group > .text-input,
+    body.stash-liquid-glass .modal-body .PerformerScrapeModal .text-input {
+        padding-right: 16px;
+    }
+    body.stash-liquid-glass :is(.PerformerScrapeModal-list-container, .SceneScrapeModal-list-container) > .mt-1 {
+        position: static;
+        margin: -8px 0 var(--gap-lg) !important;
+        padding: 0 4px;
+        background: none;
+    }
 }
 
 /* ── Reduced motion ─────────────────────────────────────────────── */
