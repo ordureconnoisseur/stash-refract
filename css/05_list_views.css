@@ -3500,11 +3500,14 @@ body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) .search-it
    baseline whatever the source images do -- which also retires the
    letterboxing that Stash's `object-fit: contain` produced from stills
    ranging 304x171 to 1920x1280 in one result set.
-   The aspect sits on the holder and the picture fills it, rather than
-   aspect-ratio on the <img> itself: iOS Safari laid the cards out at
-   16:9 but painted each still at its own shape, so a 5:4 one ran over
-   the caption and out through the bottom of its card (the author's
-   phone, 2026-10-09). A div's aspect-ratio has no such dispute. */
+   The holder carries the aspect too, and clips: iOS Safari laid the
+   cards out at 16:9 but painted each still at its own shape, so a 5:4
+   one ran over the caption and out through the bottom of its card (the
+   author's phone, 2026-10-09). A div's aspect-ratio with overflow
+   hidden holds whatever the picture does. The picture stays in flow
+   with its own aspect, because the cards size from it: an absolutely
+   placed one left the holder empty while the column measured itself,
+   and the caption landed on top of the still. */
 body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) .scene-image-container {
     position: relative;
     aspect-ratio: var(--refract-sr-aspect);
@@ -3513,11 +3516,10 @@ body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) .scene-ima
     border-radius: 10px;
 }
 body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) .scene-image-container img {
-    position: absolute;
-    inset: 0;
     display: block;
     width: 100% !important;
-    height: 100% !important;
+    height: auto !important;
+    aspect-ratio: var(--refract-sr-aspect);
     min-width: 0 !important;
     max-width: none !important;
     max-height: none !important;
