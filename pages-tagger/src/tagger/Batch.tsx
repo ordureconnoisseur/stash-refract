@@ -123,9 +123,11 @@ export const SaveAllDialog: React.FC<{
 export const FieldsDialog: React.FC<{
     A: Adapter;
     config: TaggerConfig;
-    setConfig: (c: TaggerConfig) => void;
+    setConfig: (c: TaggerConfig) => Promise<string>;
     onClose: () => void;
 }> = ({ A, config, setConfig, onClose }) => {
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState("");
     const [ex, setEx] = useState<string[]>(() => ((config[A.configKey] as string[] | undefined) ?? []).slice());
     const parentKey = A.kind === "studio" ? "createParentStudios" : A.kind === "tag" ? "createParentTags" : null;
     const [parents, setParents] = useState<boolean>(parentKey ? !!config[parentKey] : false);
@@ -133,22 +135,31 @@ export const FieldsDialog: React.FC<{
         <Dialog
             title="Fields to leave alone"
             onClose={onClose}
+            busy={busy}
             actions={
                 <>
-                    <button type="button" className="rtg-btn" onClick={onClose}>
+                    <button type="button" className="rtg-btn" onClick={onClose} disabled={busy}>
                         Cancel
                     </button>
                     <button
                         type="button"
                         className="rtg-btn is-primary"
-                        onClick={() => {
+                        disabled={busy}
+                        onClick={async () => {
                             const next: TaggerConfig = { ...config, [A.configKey]: ex };
                             if (parentKey) next[parentKey] = parents;
-                            setConfig(next);
-                            onClose();
+                            setBusy(true);
+                            setErr("");
+                            const why = await setConfig(next);
+                            if (!why) {
+                                onClose();
+                                return;
+                            }
+                            setErr(why);
+                            setBusy(false);
                         }}
                     >
-                        Save
+                        {busy ? "Saving" : "Save"}
                     </button>
                 </>
             }
@@ -183,6 +194,11 @@ export const FieldsDialog: React.FC<{
                     </span>
                     <span>Batch jobs create missing parent {A.plural}</span>
                 </label>
+            ) : null}
+            {err ? (
+                <p className="rtg-bad" role="alert">
+                    Not saved: {err}
+                </p>
             ) : null}
         </Dialog>
     );

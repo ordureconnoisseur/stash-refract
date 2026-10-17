@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import { errorText } from "../plugin-api";
 import type { GqlResult, Services } from "../plugin-api";
 import { mergeStashIDs, Rec, StashIdInput } from "./builders";
 
@@ -234,10 +235,12 @@ interface ConfigData {
     };
 }
 
+const NOT_SAVED = "Stash did not save the setting";
+
 export function useTaggerConfig(svc: Services): {
     loading: boolean;
     config: TaggerConfig;
-    setConfig: (c: TaggerConfig) => void;
+    setConfig: (c: TaggerConfig) => Promise<string>;
     boxes: StashBox[];
 } {
     const q = svc.useConfiguration();
@@ -245,9 +248,16 @@ export function useTaggerConfig(svc: Services): {
     const data = q.data as ConfigData | undefined;
     const config = (data?.configuration?.ui?.taggerConfig as TaggerConfig | undefined) ?? INITIAL_CONFIG;
     const boxes = useMemo(() => data?.configuration?.general?.stashBoxes ?? [], [data]);
+    /* Resolves to "" once Stash has the setting, else to why not, so the
+       caller can say so instead of looking saved. */
     const setConfig = useCallback(
-        (c: TaggerConfig) => {
-            saveUISetting({ variables: { key: "taggerConfig", value: c } });
+        async (c: TaggerConfig): Promise<string> => {
+            try {
+                const r = await saveUISetting({ variables: { key: "taggerConfig", value: c } });
+                return r && r.errors && r.errors.length ? r.errors[0].message || NOT_SAVED : "";
+            } catch (e) {
+                return errorText(e) || NOT_SAVED;
+            }
         },
         [saveUISetting]
     );

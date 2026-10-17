@@ -657,6 +657,7 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
     flex-direction: column;
     gap: 18px;
     min-width: 0;
+    scroll-margin-top: var(--rtg-sticky-top);
 }
 .refract-tg .rtg-subject {
     display: flex;
@@ -986,6 +987,12 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
 }
 .refract-tg .rtg-row:last-child {
     border-bottom: 0;
+}
+/* A row brought into view (the bar's "more rows" link, or a tick taking
+   focus) stops clear of the sticky action bar, not under it. */
+.refract-tg .rtg-row,
+.refract-tg .rtg-row input {
+    scroll-margin-bottom: calc(var(--rtg-bottom) + 92px);
 }
 .refract-tg .rtg-row-field {
     display: flex;
@@ -1565,6 +1572,40 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
 }
 .rtg-dialog .rtg-saverow-name {
     font-weight: 600;
+}
+/* Scene rows: the evidence meter takes a column of its own, so every
+   row's bars line up however long the file name before them runs. */
+.rtg-dialog .rtg-saverow .rtg-tick {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.rtg-dialog .rtg-saverow-text.has-meter {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 168px;
+    align-items: center;
+    column-gap: 18px;
+    min-width: 0;
+}
+.rtg-dialog .rtg-saverow-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.rtg-dialog .rtg-saverow-text.has-meter .rtg-ev {
+    margin-top: 0;
+}
+@media (max-width: 575.98px) {
+    .rtg-dialog .rtg-saverow-text.has-meter {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 6px;
+    }
+    .rtg-dialog .rtg-saverow-text.has-meter .rtg-ev {
+        width: 168px;
+    }
 }
 .rtg-dialog .rtg-saverow-why {
     flex-basis: 100%;

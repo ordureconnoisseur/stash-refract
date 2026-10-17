@@ -3,7 +3,7 @@ import { errorText, Rec, SceneServices, Services, warnOnce } from "./deps";
 import { performerInput, studioInputs } from "../builders";
 import { boxBase, pickEndpoint, StashBox, TaggerConfig, useTaggerConfig } from "../hooks";
 import { FieldRow, rowStatus, RowStatus } from "../kinds";
-import { Cell } from "../Desk";
+import { bringToTop, Cell, scrollToLastRow, useRowsUnderBar } from "../Desk";
 import { ArrowGlyph, CheckGlyph, Dialog, LinkGlyph, Menu, MoreGlyph, plural, SearchGlyph, useNarrow } from "../ui";
 import {
     afterPerformerCreate,
@@ -179,7 +179,7 @@ export const SceneDesk: React.FC<{ items: Rec[]; svc: Services; ssvc: SceneServi
             box={box}
             boxes={boxes}
             config={config as unknown as SceneTaggerConfig}
-            setConfig={setConfig as unknown as (c: SceneTaggerConfig) => void}
+            setConfig={setConfig as unknown as (c: SceneTaggerConfig) => Promise<string>}
         />
     );
 };
@@ -190,8 +190,11 @@ const SceneDeskBody: React.FC<{
     box: StashBox;
     boxes: StashBox[];
     config: SceneTaggerConfig;
-    setConfig: (c: SceneTaggerConfig) => void;
+    setConfig: (c: SceneTaggerConfig) => Promise<string>;
 }> = ({ items, ssvc, box, boxes, config, setConfig }) => {
+    const [cfgErr, setCfgErr] = useState("");
+    const itemRef = useRef<HTMLElement>(null);
+    const barRef = useRef<HTMLDivElement>(null);
     const endpoint = box.endpoint;
     const boxName = box.name || "StashDB";
     const narrow = useNarrow();
@@ -221,14 +224,19 @@ const SceneDeskBody: React.FC<{
     useEffect(() => {
         configRef.current = config;
     }, [config]);
+    /* Resolves to "" once Stash has it, else to why not; a refusal also
+       shows under the header, since the fingerprint queue writes here
+       with no dialog open to say so. */
     const writeConfig = useCallback(
-        (c: SceneTaggerConfig) => {
+        async (c: SceneTaggerConfig): Promise<string> => {
             configRef.current = c;
             if (dryRun()) {
                 dryLog("configureUISetting taggerConfig", c);
-                return;
+                return "";
             }
-            setConfig(c);
+            const why = await setConfig(c);
+            setCfgErr(why);
+            return why;
         },
         [setConfig]
     );
@@ -293,6 +301,9 @@ const SceneDeskBody: React.FC<{
         setActiveId(first ? first.id : null);
     }, [visible, activeId, endpoint]);
     const active = visible.find((l) => l.id === activeId) || null;
+    const activeKey = active ? active.id : "";
+    const below = useRowsUnderBar(itemRef, barRef, activeKey);
+    useEffect(() => bringToTop(itemRef.current), [activeKey]);
 
     const step = useCallback(
         (dir: 1 | -1) => {
@@ -863,6 +874,11 @@ const SceneDeskBody: React.FC<{
     return (
         <div className={"refract-tg is-scene" + (narrow ? " is-narrow" : "")}>
             {header}
+            {cfgErr ? (
+                <p className="rtg-bad" role="alert">
+                    A tagger setting was not saved: {cfgErr}
+                </p>
+            ) : null}
             {!visible.length ? (
                 <div className="rtg-empty">
                     <h2 className="rtg-empty-title">No scenes on this page</h2>
@@ -872,7 +888,7 @@ const SceneDeskBody: React.FC<{
                 <div className="rtg-body">
                     {queue}
                     {active ? (
-                        <section className="rtg-item" aria-label={objectTitle(active)} key={active.id}>
+                        <section className="rtg-item" aria-label={objectTitle(active)} key={active.id} ref={itemRef}>
                             <Subject l={active} st={st} narrow={narrow} box={box} position={visible.indexOf(active) + 1} total={visible.length} onStep={step} />
                             <form
                                 className="rtg-search is-scene"
@@ -982,7 +998,7 @@ const SceneDeskBody: React.FC<{
                                 </div>
                             ) : null}
 
-                            <div className="rtg-actions">
+                            <div className="rtg-actions" ref={barRef}>
                                 <button type="button" className="rtg-btn" onClick={() => skip(active)}>
                                     Skip
                                 </button>
@@ -998,7 +1014,13 @@ const SceneDeskBody: React.FC<{
                                         <button type="button" className="rtg-link rtg-remove" onClick={() => remove(active)}>
                                             Remove from view
                                         </button>
-                                        <span className="rtg-quiet rtg-hint">{res ? "Enter saves" : "Pick a result to see what saving would change"}</span>
+                                        {below ? (
+                                            <button type="button" className="rtg-link rtg-hint" onClick={() => scrollToLastRow(itemRef.current)}>
+                                                {plural(below, "more row", "more rows")} under this bar
+                                            </button>
+                                        ) : (
+                                            <span className="rtg-quiet rtg-hint">{res ? "Enter saves" : "Pick a result to see what saving would change"}</span>
+                                        )}
                                     </>
                                 )}
                             </div>
@@ -1039,7 +1061,7 @@ const SceneDeskBody: React.FC<{
                 <SubmitDialog count={pending.length} boxName={boxName} onClose={() => setDialog(null)} submit={doSubmit} />
             ) : null}
             {dialog && dialog.kind === "settings" ? (
-                <SettingsDialog config={config} G={G} onClose={() => setDialog(null)} save={(c) => writeConfig(c)} />
+                <SettingsDialog config={config} G={G} onClose={() => setDialog(null)} save={writeConfig} />
             ) : null}
         </div>
     );
@@ -1546,11 +1568,13 @@ const SaveReadyDialog: React.FC<{
                                 <span className="rtg-tick-box" aria-hidden="true">
                                     <CheckGlyph />
                                 </span>
-                                <span className="rtg-saverow-text">
-                                    <span className="rtg-saverow-name">{objectTitle(l)}</span>
-                                    <span className="rtg-quiet">{" as " + (r ? r.title || "an untitled record" : "?")}</span>
-                                    <span className="rtg-tag">{by === "fingerprint" ? "Picked by fingerprint" : "Picked by hand"}</span>
-                                    {ev ? <Meter ev={ev} compact /> : null}
+                                <span className="rtg-saverow-text has-meter">
+                                    <span className="rtg-saverow-line">
+                                        <span className="rtg-saverow-name">{objectTitle(l)}</span>
+                                        <span className="rtg-quiet">{" as " + (r ? r.title || "an untitled record" : "?")}</span>
+                                        <span className="rtg-tag">{by === "fingerprint" ? "Picked by fingerprint" : "Picked by hand"}</span>
+                                    </span>
+                                    {ev ? <Meter ev={ev} compact /> : <span />}
                                 </span>
                             </label>
                             {res === true ? <span className="rtg-status is-same">Saved</span> : null}
@@ -1612,8 +1636,10 @@ const SettingsDialog: React.FC<{
     config: SceneTaggerConfig;
     G: Record<string, string>;
     onClose: () => void;
-    save: (c: SceneTaggerConfig) => void;
+    save: (c: SceneTaggerConfig) => Promise<string>;
 }> = ({ config, G, onClose, save }) => {
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState("");
     const [c, setC] = useState<SceneTaggerConfig>({ ...config });
     const [black, setBlack] = useState((config.blacklist || []).join("\n"));
     const genders: Array<[string, string]> = [
@@ -1640,26 +1666,35 @@ const SettingsDialog: React.FC<{
             title="Tagger settings"
             onClose={onClose}
             wide
+            busy={busy}
             actions={
                 <>
-                    <button type="button" className="rtg-btn" onClick={onClose}>
+                    <button type="button" className="rtg-btn" onClick={onClose} disabled={busy}>
                         Cancel
                     </button>
                     <button
                         type="button"
                         className="rtg-btn is-primary"
-                        onClick={() => {
-                            save({
+                        disabled={busy}
+                        onClick={async () => {
+                            setBusy(true);
+                            setErr("");
+                            const why = await save({
                                 ...c,
                                 blacklist: black
                                     .split("\n")
                                     .map((x) => x.trim())
                                     .filter(Boolean),
                             });
-                            onClose();
+                            if (!why) {
+                                onClose();
+                                return;
+                            }
+                            setErr(why);
+                            setBusy(false);
                         }}
                     >
-                        Save settings
+                        {busy ? "Saving" : "Save settings"}
                     </button>
                 </>
             }
@@ -1699,6 +1734,11 @@ const SettingsDialog: React.FC<{
                 <span>Words left out of the search, one pattern per line</span>
                 <textarea className="rtg-input" rows={5} value={black} onChange={(e) => setBlack(e.currentTarget.value)} spellCheck={false} />
             </label>
+            {err ? (
+                <p className="rtg-bad" role="alert">
+                    Not saved: {err}
+                </p>
+            ) : null}
         </Dialog>
     );
 };
