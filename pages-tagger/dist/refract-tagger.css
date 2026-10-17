@@ -605,6 +605,7 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
     flex-direction: column;
     gap: 18px;
     min-width: 0;
+    scroll-margin-top: var(--rtg-sticky-top);
 }
 .refract-tg .rtg-subject {
     display: flex;
@@ -917,6 +918,12 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
 }
 .refract-tg .rtg-row:last-child {
     border-bottom: 0;
+}
+/* A row brought into view (the bar's "more rows" link, or a tick taking
+   focus) stops clear of the sticky action bar, not under it. */
+.refract-tg .rtg-row,
+.refract-tg .rtg-row input {
+    scroll-margin-bottom: calc(var(--rtg-bottom) + 92px);
 }
 .refract-tg .rtg-row-field {
     display: flex;
