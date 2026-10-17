@@ -352,8 +352,9 @@ const DeskBody: React.FC<{
     epIndex: number;
     boxes: StashBox[];
     config: TaggerConfig;
-    setConfig: (c: TaggerConfig) => void;
+    setConfig: (c: TaggerConfig) => Promise<string>;
 }> = ({ A, items, svc, box, epIndex, boxes, config, setConfig }) => {
+    const [cfgErr, setCfgErr] = useState("");
     const endpoint = box.endpoint;
     const narrow = useNarrow();
     const locals = useMemo(() => items.map(A.local), [items, A]);
@@ -651,7 +652,10 @@ const DeskBody: React.FC<{
                         <span className="rtg-sr">Stash-box</span>
                         <select
                             value={box.endpoint}
-                            onChange={(e) => setConfig({ ...config, selectedEndpoint: e.currentTarget.value })}
+                            onChange={async (e) => {
+                                setCfgErr("");
+                                setCfgErr(await setConfig({ ...config, selectedEndpoint: e.currentTarget.value }));
+                            }}
                         >
                             {boxes.map((b, i) => (
                                 <option key={b.endpoint} value={b.endpoint}>
@@ -800,6 +804,11 @@ const DeskBody: React.FC<{
     return (
         <div className={"refract-tg is-" + A.kind + (narrow ? " is-narrow" : "")}>
             {header}
+            {cfgErr ? (
+                <p className="rtg-bad" role="alert">
+                    The stash-box choice was not saved: {cfgErr}
+                </p>
+            ) : null}
             {!locals.length ? (
                 <div className="rtg-empty">
                     <h2 className="rtg-empty-title">No {A.plural} on this page</h2>
@@ -929,9 +938,25 @@ const Item: React.FC<{
     const q = st.query ?? local.name;
     const base = boxBase(box.endpoint);
     const remoteLink = (id: string) => (base ? base + A.plural + "/" + id : undefined);
+    const itemRef = useRef<HTMLElement>(null);
+    const barRef = useRef<HTMLDivElement>(null);
+    const below = useRowsUnderBar(itemRef, barRef);
+
+    /* The item is keyed, so this runs once per item. One that opens with
+       its own header scrolled away (after a save low on the last one,
+       or a pick from far down the queue) is brought back to its top. */
+    useEffect(() => {
+        const el = itemRef.current;
+        if (!el) return;
+        const stuck = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+        if (el.getBoundingClientRect().top < stuck) {
+            const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            el.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+        }
+    }, []);
 
     return (
-        <section className="rtg-item" aria-label={local.name}>
+        <section className="rtg-item" aria-label={local.name} ref={itemRef}>
             <div className="rtg-subject">
                 <Thumb A={A} name={local.name} src={local.image} big />
                 <div className="rtg-subject-text">
@@ -1049,7 +1074,7 @@ const Item: React.FC<{
             ) : null}
 
             {group !== "linked" || refresh ? (
-                <div className="rtg-actions">
+                <div className="rtg-actions" ref={barRef}>
                     <button type="button" className="rtg-btn" onClick={p.onSkip}>
                         Skip
                     </button>
@@ -1059,6 +1084,18 @@ const Item: React.FC<{
                     {narrow ? (
                         <button type="button" className="rtg-btn is-next" onClick={() => p.onStep(1)}>
                             Next
+                        </button>
+                    ) : below ? (
+                        <button
+                            type="button"
+                            className="rtg-link rtg-hint"
+                            onClick={() => {
+                                const rows = itemRef.current ? itemRef.current.querySelectorAll(".rtg-ledger .rtg-row") : [];
+                                const last = rows[rows.length - 1];
+                                if (last) last.scrollIntoView({ block: "end", behavior: "smooth" });
+                            }}
+                        >
+                            {plural(below, "more row", "more rows")} under this bar
                         </button>
                     ) : (
                         <span className="rtg-quiet rtg-hint">{cand ? "Enter saves" : "Pick a result to see what saving would change"}</span>
@@ -1077,6 +1114,42 @@ const Item: React.FC<{
         </section>
     );
 };
+
+/* How many ledger rows the sticky action bar is covering right now, so
+   the bar can say so instead of hiding what a save would change. */
+function useRowsUnderBar(itemRef: React.RefObject<HTMLElement>, barRef: React.RefObject<HTMLElement>): number {
+    const [n, setN] = useState(0);
+    useEffect(() => {
+        let raf = 0;
+        const measure = () => {
+            raf = 0;
+            const item = itemRef.current;
+            const bar = barRef.current;
+            if (!item || !bar) return setN(0);
+            const top = bar.getBoundingClientRect().top;
+            let c = 0;
+            item.querySelectorAll(".rtg-ledger .rtg-row").forEach((r) => {
+                if (r.getBoundingClientRect().bottom > top + 2) c++;
+            });
+            setN(c);
+        };
+        const later = () => {
+            if (!raf) raf = requestAnimationFrame(measure);
+        };
+        later();
+        window.addEventListener("scroll", later, { passive: true });
+        window.addEventListener("resize", later);
+        const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(later) : null;
+        if (ro && itemRef.current) ro.observe(itemRef.current);
+        return () => {
+            if (raf) cancelAnimationFrame(raf);
+            window.removeEventListener("scroll", later);
+            window.removeEventListener("resize", later);
+            if (ro) ro.disconnect();
+        };
+    }, [itemRef, barRef]);
+    return n;
+}
 
 const Candidates: React.FC<{ p: React.ComponentProps<typeof Item> }> = ({ p }) => {
     const { A, st, local, box } = p;
