@@ -2310,15 +2310,7 @@ var RefractTagger = function(exports) {
     const itemRef = useRef(null);
     const barRef = useRef(null);
     const below = useRowsUnderBar(itemRef, barRef);
-    useEffect(() => {
-      const el = itemRef.current;
-      if (!el) return;
-      const stuck = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-      if (el.getBoundingClientRect().top < stuck) {
-        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        el.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
-      }
-    }, []);
+    useEffect(() => bringToTop(itemRef.current), []);
     return /* @__PURE__ */ R.createElement("section", { className: "rtg-item", "aria-label": local.name, ref: itemRef }, /* @__PURE__ */ R.createElement("div", { className: "rtg-subject" }, /* @__PURE__ */ R.createElement(Thumb, { A, name: local.name, src: local.image, big: true }), /* @__PURE__ */ R.createElement("div", { className: "rtg-subject-text" }, narrow ? /* @__PURE__ */ R.createElement("p", { className: "rtg-pos rtg-quiet" }, p.position, " of ", p.total) : null, /* @__PURE__ */ R.createElement("h3", { className: "rtg-name" }, /* @__PURE__ */ R.createElement("a", { href: A.path + local.id }, local.name), local.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet rtg-dis" }, " (", local.disambiguation, ")") : null), linked && !st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Linked to ", box.name || "the stash-box"), remoteLink(linked.stash_id) ? /* @__PURE__ */ R.createElement("a", { className: "rtg-ext", href: remoteLink(linked.stash_id), target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Open on ", box.name), /* @__PURE__ */ R.createElement(LinkGlyph, null)) : null) : null, st.saved ? /* @__PURE__ */ R.createElement("p", { className: "rtg-linked is-saved" }, /* @__PURE__ */ R.createElement(CheckGlyph, null), /* @__PURE__ */ R.createElement("span", null, "Saved", cand ? " from " + cand.name : "")) : null), narrow ? /* @__PURE__ */ R.createElement("div", { className: "rtg-steps" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => p.onStep(-1), "aria-label": "Previous" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "left" })), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-icon-btn", onClick: () => p.onStep(1), "aria-label": "Next" }, /* @__PURE__ */ R.createElement(ArrowGlyph, { dir: "right" }))) : null), group === "linked" && !refresh ? /* @__PURE__ */ R.createElement("div", { className: "rtg-panel rtg-calm" }, /* @__PURE__ */ R.createElement("p", null, st.saved ? local.name + " is linked. The page's list shows the saved values." : local.name + " already has a " + (box.name || "stash-box") + " id. Check it for anything that has changed since."), /* @__PURE__ */ R.createElement("div", { className: "rtg-row-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: p.onRefresh, disabled: st.refreshing }, st.refreshing ? "Reading " + (box.name || "the stash-box") : "Check for updates")), st.error ? /* @__PURE__ */ R.createElement("p", { className: "rtg-bad" }, st.error) : null) : refresh ? /* @__PURE__ */ R.createElement("div", { className: "rtg-refresh-note" }, /* @__PURE__ */ R.createElement("span", null, "Updating from ", box.name || "the stash-box", ": the ledger shows what would change."), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link", onClick: p.onCancelRefresh }, "Cancel")) : /* @__PURE__ */ R.createElement(
       "form",
       {
@@ -2363,17 +2355,13 @@ var RefractTagger = function(exports) {
       {
         type: "button",
         className: "rtg-link rtg-hint",
-        onClick: () => {
-          const rows = itemRef.current ? itemRef.current.querySelectorAll(".rtg-ledger .rtg-row") : [];
-          const last = rows[rows.length - 1];
-          if (last) last.scrollIntoView({ block: "end", behavior: "smooth" });
-        }
+        onClick: () => scrollToLastRow(itemRef.current)
       },
       plural(below, "more row", "more rows"),
       " under this bar"
     ) : /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet rtg-hint" }, cand ? "Enter saves" : "Pick a result to see what saving would change")) : narrow ? /* @__PURE__ */ R.createElement("div", { className: "rtg-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: () => p.onStep(-1) }, "Previous"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary", onClick: () => p.onStep(1) }, "Next")) : null);
   };
-  function useRowsUnderBar(itemRef, barRef) {
+  function useRowsUnderBar(itemRef, barRef, key) {
     const [n, setN] = useState(0);
     useEffect(() => {
       let raf = 0;
@@ -2403,8 +2391,21 @@ var RefractTagger = function(exports) {
         window.removeEventListener("resize", later);
         if (ro) ro.disconnect();
       };
-    }, [itemRef, barRef]);
+    }, [itemRef, barRef, key]);
     return n;
+  }
+  function bringToTop(el) {
+    if (!el) return;
+    const stuck = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+    if (el.getBoundingClientRect().top < stuck) {
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+    }
+  }
+  function scrollToLastRow(item) {
+    const rows = item ? item.querySelectorAll(".rtg-ledger .rtg-row") : [];
+    const last = rows[rows.length - 1];
+    if (last) last.scrollIntoView({ block: "end", behavior: "smooth" });
   }
   const Candidates = ({ p }) => {
     const { A, st, local, box } = p;
@@ -3418,6 +3419,9 @@ var RefractTagger = function(exports) {
     );
   };
   const SceneDeskBody = ({ items, ssvc, box, boxes, config, setConfig }) => {
+    const [cfgErr, setCfgErr] = useState("");
+    const itemRef = useRef(null);
+    const barRef = useRef(null);
     const endpoint = box.endpoint;
     const boxName = box.name || "StashDB";
     const narrow = useNarrow();
@@ -3443,13 +3447,15 @@ var RefractTagger = function(exports) {
       configRef.current = config;
     }, [config]);
     const writeConfig = useCallback(
-      (c) => {
+      async (c) => {
         configRef.current = c;
         if (dryRun()) {
           dryLog("configureUISetting taggerConfig", c);
-          return;
+          return "";
         }
-        setConfig(c);
+        const why = await setConfig(c);
+        setCfgErr(why);
+        return why;
       },
       [setConfig]
     );
@@ -3505,6 +3511,9 @@ var RefractTagger = function(exports) {
       setActiveId(first ? first.id : null);
     }, [visible, activeId, endpoint]);
     const active = visible.find((l) => l.id === activeId) || null;
+    const activeKey = active ? active.id : "";
+    const below = useRowsUnderBar(itemRef, barRef, activeKey);
+    useEffect(() => bringToTop(itemRef.current), [activeKey]);
     const step = useCallback(
       (dir) => {
         if (!visible.length) return;
@@ -3915,7 +3924,7 @@ var RefractTagger = function(exports) {
     const list2 = active ? results[active.id] : void 0;
     const picked = active && list2 && st.picked !== void 0 ? list2[st.picked] : void 0;
     const res = active && picked ? resolve(active, picked, st.choices[st.picked] || NO_CHOICE, config, G) : null;
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-tg is-scene" + (narrow ? " is-narrow" : "") }, header, !visible.length ? /* @__PURE__ */ R.createElement("div", { className: "rtg-empty" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-empty-title" }, "No scenes on this page"), /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, removedCount ? "Every scene here was removed from the view. Show them again from More." : "Change the filter to bring scenes here.")) : /* @__PURE__ */ R.createElement("div", { className: "rtg-body" }, queue, active ? /* @__PURE__ */ R.createElement("section", { className: "rtg-item", "aria-label": objectTitle(active), key: active.id }, /* @__PURE__ */ R.createElement(Subject, { l: active, st, narrow, box, position: visible.indexOf(active) + 1, total: visible.length, onStep: step }), /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-tg is-scene" + (narrow ? " is-narrow" : "") }, header, cfgErr ? /* @__PURE__ */ R.createElement("p", { className: "rtg-bad", role: "alert" }, "A tagger setting was not saved: ", cfgErr) : null, !visible.length ? /* @__PURE__ */ R.createElement("div", { className: "rtg-empty" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-empty-title" }, "No scenes on this page"), /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, removedCount ? "Every scene here was removed from the view. Show them again from More." : "Change the filter to bring scenes here.")) : /* @__PURE__ */ R.createElement("div", { className: "rtg-body" }, queue, active ? /* @__PURE__ */ R.createElement("section", { className: "rtg-item", "aria-label": objectTitle(active), key: active.id, ref: itemRef }, /* @__PURE__ */ R.createElement(Subject, { l: active, st, narrow, box, position: visible.indexOf(active) + 1, total: visible.length, onStep: step }), /* @__PURE__ */ R.createElement(
       "form",
       {
         className: "rtg-search is-scene",
@@ -3996,7 +4005,7 @@ var RefractTagger = function(exports) {
         onCreate: (t) => createTagFor(active, st.picked, t, res.tagIDs),
         onLink: (t, id) => linkTagFor(active, st.picked, t, id, res.tagIDs)
       }
-    )) : null, st.saveError ? /* @__PURE__ */ R.createElement("div", { className: "rtg-bad rtg-panel", role: "alert" }, /* @__PURE__ */ R.createElement("strong", null, "Not saved"), /* @__PURE__ */ R.createElement("div", null, st.saveError)) : null, /* @__PURE__ */ R.createElement("div", { className: "rtg-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: () => skip(active) }, "Skip"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary is-big", disabled: !res || !!st.saving, onClick: () => doSave(active, true) }, st.saving ? "Saving" : "Save"), narrow ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-next", onClick: () => step(1) }, "Next") : /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link rtg-remove", onClick: () => remove(active) }, "Remove from view"), /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet rtg-hint" }, res ? "Enter saves" : "Pick a result to see what saving would change")))) : null), dialog && dialog.kind === "performer" && active ? /* @__PURE__ */ R.createElement(
+    )) : null, st.saveError ? /* @__PURE__ */ R.createElement("div", { className: "rtg-bad rtg-panel", role: "alert" }, /* @__PURE__ */ R.createElement("strong", null, "Not saved"), /* @__PURE__ */ R.createElement("div", null, st.saveError)) : null, /* @__PURE__ */ R.createElement("div", { className: "rtg-actions", ref: barRef }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: () => skip(active) }, "Skip"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-primary is-big", disabled: !res || !!st.saving, onClick: () => doSave(active, true) }, st.saving ? "Saving" : "Save"), narrow ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn is-next", onClick: () => step(1) }, "Next") : /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link rtg-remove", onClick: () => remove(active) }, "Remove from view"), below ? /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-link rtg-hint", onClick: () => scrollToLastRow(itemRef.current) }, plural(below, "more row", "more rows"), " under this bar") : /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet rtg-hint" }, res ? "Enter saves" : "Pick a result to see what saving would change")))) : null), dialog && dialog.kind === "performer" && active ? /* @__PURE__ */ R.createElement(
       CreatePerformerDialog,
       {
         performer: dialog.p,
@@ -4024,7 +4033,7 @@ var RefractTagger = function(exports) {
         onClose: () => setDialog(null),
         save: (l) => doSave(l, false)
       }
-    ) : null, dialog && dialog.kind === "submit" ? /* @__PURE__ */ R.createElement(SubmitDialog, { count: pending.length, boxName, onClose: () => setDialog(null), submit: doSubmit }) : null, dialog && dialog.kind === "settings" ? /* @__PURE__ */ R.createElement(SettingsDialog, { config, G, onClose: () => setDialog(null), save: (c) => writeConfig(c) }) : null);
+    ) : null, dialog && dialog.kind === "submit" ? /* @__PURE__ */ R.createElement(SubmitDialog, { count: pending.length, boxName, onClose: () => setDialog(null), submit: doSubmit }) : null, dialog && dialog.kind === "settings" ? /* @__PURE__ */ R.createElement(SettingsDialog, { config, G, onClose: () => setDialog(null), save: writeConfig }) : null);
   };
   function stateLine(l, s, g, list2) {
     if (s.saving) return "Saving";
@@ -4222,7 +4231,7 @@ var RefractTagger = function(exports) {
               setOff((o) => ({ ...o, [l.id]: !v }));
             }
           }
-        ), /* @__PURE__ */ R.createElement("span", { className: "rtg-tick-box", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(CheckGlyph, null)), /* @__PURE__ */ R.createElement("span", { className: "rtg-saverow-text" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-saverow-name" }, objectTitle(l)), /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, " as " + (r ? r.title || "an untitled record" : "?")), /* @__PURE__ */ R.createElement("span", { className: "rtg-tag" }, by === "fingerprint" ? "Picked by fingerprint" : "Picked by hand"), ev ? /* @__PURE__ */ R.createElement(Meter, { ev, compact: true }) : null)), res === true ? /* @__PURE__ */ R.createElement("span", { className: "rtg-status is-same" }, "Saved") : null, res === false ? /* @__PURE__ */ R.createElement("span", { className: "rtg-status is-bad" }, "Not saved") : null);
+        ), /* @__PURE__ */ R.createElement("span", { className: "rtg-tick-box", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement(CheckGlyph, null)), /* @__PURE__ */ R.createElement("span", { className: "rtg-saverow-text has-meter" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-saverow-line" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-saverow-name" }, objectTitle(l)), /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, " as " + (r ? r.title || "an untitled record" : "?")), /* @__PURE__ */ R.createElement("span", { className: "rtg-tag" }, by === "fingerprint" ? "Picked by fingerprint" : "Picked by hand")), ev ? /* @__PURE__ */ R.createElement(Meter, { ev, compact: true }) : /* @__PURE__ */ R.createElement("span", null))), res === true ? /* @__PURE__ */ R.createElement("span", { className: "rtg-status is-same" }, "Saved") : null, res === false ? /* @__PURE__ */ R.createElement("span", { className: "rtg-status is-bad" }, "Not saved") : null);
       }))
     );
   };
@@ -4262,6 +4271,8 @@ var RefractTagger = function(exports) {
     );
   };
   const SettingsDialog = ({ config, G, onClose, save }) => {
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState("");
     const [c, setC] = useState({ ...config });
     const [black, setBlack] = useState((config.blacklist || []).join("\n"));
     const genders = [
@@ -4281,20 +4292,29 @@ var RefractTagger = function(exports) {
         title: "Tagger settings",
         onClose,
         wide: true,
-        actions: /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: onClose }, "Cancel"), /* @__PURE__ */ R.createElement(
+        busy,
+        actions: /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: onClose, disabled: busy }, "Cancel"), /* @__PURE__ */ R.createElement(
           "button",
           {
             type: "button",
             className: "rtg-btn is-primary",
-            onClick: () => {
-              save({
+            disabled: busy,
+            onClick: async () => {
+              setBusy(true);
+              setErr("");
+              const why = await save({
                 ...c,
                 blacklist: black.split("\n").map((x) => x.trim()).filter(Boolean)
               });
-              onClose();
+              if (!why) {
+                onClose();
+                return;
+              }
+              setErr(why);
+              setBusy(false);
             }
           },
-          "Save settings"
+          busy ? "Saving" : "Save settings"
         ))
       },
       /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, "These are Stash's own scene tagger settings; its tagger reads the same ones."),
@@ -4309,7 +4329,8 @@ var RefractTagger = function(exports) {
           (on) => setC({ ...c, performerGenders: on ? Array.from(new Set(chosen.concat([v]))) : chosen.filter((x) => x !== v) })
         )
       )),
-      /* @__PURE__ */ R.createElement("label", { className: "rtg-field" }, /* @__PURE__ */ R.createElement("span", null, "Words left out of the search, one pattern per line"), /* @__PURE__ */ R.createElement("textarea", { className: "rtg-input", rows: 5, value: black, onChange: (e) => setBlack(e.currentTarget.value), spellCheck: false }))
+      /* @__PURE__ */ R.createElement("label", { className: "rtg-field" }, /* @__PURE__ */ R.createElement("span", null, "Words left out of the search, one pattern per line"), /* @__PURE__ */ R.createElement("textarea", { className: "rtg-input", rows: 5, value: black, onChange: (e) => setBlack(e.currentTarget.value), spellCheck: false })),
+      err ? /* @__PURE__ */ R.createElement("p", { className: "rtg-bad", role: "alert" }, "Not saved: ", err) : null
     );
   };
   function blobToDataUrl(b) {

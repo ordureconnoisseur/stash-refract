@@ -945,15 +945,7 @@ const Item: React.FC<{
     /* The item is keyed, so this runs once per item. One that opens with
        its own header scrolled away (after a save low on the last one,
        or a pick from far down the queue) is brought back to its top. */
-    useEffect(() => {
-        const el = itemRef.current;
-        if (!el) return;
-        const stuck = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
-        if (el.getBoundingClientRect().top < stuck) {
-            const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            el.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
-        }
-    }, []);
+    useEffect(() => bringToTop(itemRef.current), []);
 
     return (
         <section className="rtg-item" aria-label={local.name} ref={itemRef}>
@@ -1089,11 +1081,7 @@ const Item: React.FC<{
                         <button
                             type="button"
                             className="rtg-link rtg-hint"
-                            onClick={() => {
-                                const rows = itemRef.current ? itemRef.current.querySelectorAll(".rtg-ledger .rtg-row") : [];
-                                const last = rows[rows.length - 1];
-                                if (last) last.scrollIntoView({ block: "end", behavior: "smooth" });
-                            }}
+                            onClick={() => scrollToLastRow(itemRef.current)}
                         >
                             {plural(below, "more row", "more rows")} under this bar
                         </button>
@@ -1117,7 +1105,7 @@ const Item: React.FC<{
 
 /* How many ledger rows the sticky action bar is covering right now, so
    the bar can say so instead of hiding what a save would change. */
-function useRowsUnderBar(itemRef: React.RefObject<HTMLElement>, barRef: React.RefObject<HTMLElement>): number {
+export function useRowsUnderBar(itemRef: React.RefObject<HTMLElement>, barRef: React.RefObject<HTMLElement>, key?: string): number {
     const [n, setN] = useState(0);
     useEffect(() => {
         let raf = 0;
@@ -1147,8 +1135,26 @@ function useRowsUnderBar(itemRef: React.RefObject<HTMLElement>, barRef: React.Re
             window.removeEventListener("resize", later);
             if (ro) ro.disconnect();
         };
-    }, [itemRef, barRef]);
+    }, [itemRef, barRef, key]);
     return n;
+}
+
+/* Scrolls an item back to its top when it opens with its header above
+   the sticky line; scroll-margin-top on .rtg-item is that line. */
+export function bringToTop(el: HTMLElement | null): void {
+    if (!el) return;
+    const stuck = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+    if (el.getBoundingClientRect().top < stuck) {
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        el.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+    }
+}
+
+/* The bar's link to the rows it covers. */
+export function scrollToLastRow(item: HTMLElement | null): void {
+    const rows = item ? item.querySelectorAll(".rtg-ledger .rtg-row") : [];
+    const last = rows[rows.length - 1];
+    if (last) last.scrollIntoView({ block: "end", behavior: "smooth" });
 }
 
 const Candidates: React.FC<{ p: React.ComponentProps<typeof Item> }> = ({ p }) => {
