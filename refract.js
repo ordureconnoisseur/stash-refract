@@ -4961,7 +4961,11 @@
         WEBGL_SCENE_GRID_KEY,
         OWN_STUDIO_PAGE_KEY,
         OWN_CREATE_PAGE_KEY
-    ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS);
+    ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS)
+        /* Once each. COUNTRY_MODE_KEY is in both lists, and the boot pull
+           read its own write on the second pass as an edit made mid-pull,
+           so every fresh browser pushed the whole copy straight back. */
+        .filter(function (k, i, all) { return all.indexOf(k) === i; });
 
     function isMobileOneCol() {
         try { return localStorage.getItem(MOBILE_COLS_KEY) === "1"; } catch (e) { return false; }
