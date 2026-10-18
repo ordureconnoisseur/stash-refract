@@ -1164,9 +1164,6 @@ body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .
    0.32 to 0.08 alpha. This one is a literal because it is directional,
    so it takes the same 0.25 ratio by hand: 0.35 x 0.25 = 0.09.
    Recompute it if the shadow tokens move. */
-body.stash-liquid-glass.refract-light .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
-    box-shadow: 4px 0 16px rgba(0, 0, 0, 0.09) !important;
-}
 /* Hover is the tag sidebar's, which is also this file's own toolbar
    `.btn-secondary:hover` recipe: accent tint, accent rim, accent ink.
    `--accent-ink` rather than `--accent-bright`, which 3.1 rule 4
@@ -1310,9 +1307,6 @@ body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-
    open, with the light partner of the closed shadow. */
 body.stash-liquid-glass .sidebar-pane .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button.btn:focus {
     box-shadow: 4px 0 16px rgba(0, 0, 0, 0.35) !important;
-}
-body.stash-liquid-glass.refract-light .sidebar-pane .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button.btn:focus {
-    box-shadow: 4px 0 16px rgba(0, 0, 0, 0.09) !important;
 }
 body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button.btn:focus {
     box-shadow: var(--shadow-2xl) !important;

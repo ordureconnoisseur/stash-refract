@@ -323,9 +323,6 @@ body.stash-liquid-glass {
 html:has(body.stash-liquid-glass) {
     background-color: var(--bg-1, #111) !important;
 }
-html:has(body.stash-liquid-glass.refract-light) {
-    background-color: #fafafa !important;
-}
 
 /* Some Stash views set explicit fonts; force them back to theme font. */
 body.stash-liquid-glass .card-section-title,

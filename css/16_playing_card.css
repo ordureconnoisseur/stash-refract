@@ -2364,8 +2364,3 @@ body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-p
 
    This block is scoped to .refract-light and self-contained, so it can
    move to 14_light whole when that file is free. Move it. */
-body.stash-liquid-glass.refract-light .refract-cb {
-    --text: rgba(255, 255, 255, 0.92);
-    --text-muted: rgba(255, 255, 255, 0.55);
-    --fg-rgb: 255, 255, 255;
-}

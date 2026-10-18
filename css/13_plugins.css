@@ -350,9 +350,6 @@ body.stash-liquid-glass .refract-mvw-count:empty {
    (purple), 5.17 (blue), 4.92 (yellow), 4.83 (red), 4.60 (pink). So those
    five take white and the other three (orange is the unclassed default)
    keep black. The dock and drawer counts follow the same table. */
-body.stash-liquid-glass.refract-light:is(.refract-blue, .refract-pink, .refract-red, .refract-yellow, .refract-purple) .refract-mvw-count {
-    color: #fff;
-}
 
 /* ── The tray ────────────────────────────────────────────────────────
    One component: a popover hung under the item on desktop (refract.js
@@ -943,9 +940,6 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
        over a white sheet, and --fill-3 there read as a grey slab beside
        rows that sit on the white; --fill-2 keeps the well without the
        weight. */
-    body.stash-liquid-glass.refract-light .refract-mobile-drawer .refract-drawer-mvw {
-        background: var(--fill-2);
-    }
     body.stash-liquid-glass .refract-drawer-mvw-row {
         display: flex;
         align-items: center;
@@ -1901,21 +1895,6 @@ body.stash-liquid-glass #performer-page {
        Ascension's originals miss at 2.23:1. */
     --refract-asc-win: #22c55e;
     --refract-asc-loss: #f87171;
-}
-body.stash-liquid-glass.refract-light #performer-page {
-    /* Measured against the CHIP's own fill, not the plate behind it: the
-       chip lays --fill-2 over the panel, so light's real ground is 238
-       and not 252. #15803d clears 4.5 on the plate and misses it on the
-       chip at 4.34, which is the whole reason 3.9 says to measure the
-       ground the element actually sits on. #116534 is 6.17 there; the
-       red already passed at 5.58. */
-    --refract-asc-win: #116534;
-    --refract-asc-loss: #b91c1c;
-}
-@supports (color: color-mix(in srgb, red 50%, black)) {
-    body.stash-liquid-glass.refract-light #performer-page {
-        --refract-ph-tier-ink: color-mix(in srgb, rgb(var(--refract-ph-tier, var(--accent-rgb))) 55%, #000);
-    }
 }
 
 /* Machine storage is not user content. `refract_back` is Refract's own

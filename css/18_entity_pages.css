@@ -685,12 +685,6 @@ body.stash-liquid-glass {
     --refract-eh-grid-hover: rgba(24, 22, 28, 0.86);
 }
 
-body.stash-liquid-glass.refract-light {
-    --refract-eh-veil: 255, 255, 255;
-    --refract-eh-grid: rgba(250, 250, 252, 0.94);
-    --refract-eh-grid-hover: rgba(240, 240, 244, 0.98);
-}
-
 /* -------------------------------------------------------------------
    The band
    -------------------------------------------------------------------
@@ -784,12 +778,6 @@ body.stash-liquid-glass .detail-header.refract-eh-banded .detail-header-image im
    The minority case, a genuinely dark logo, is now the one that
    suffers, and it suffers equally in both modes rather than only in
    one. That is a real trade and it is made knowingly. */
-body.stash-liquid-glass.refract-light .detail-header.refract-eh-banded .detail-header-image img,
-body.stash-liquid-glass.refract-light .detail-header:has(.studio-head) .detail-header-image img,
-body.stash-liquid-glass.refract-light .detail-header:has(.tag-head) .detail-header-image img,
-body.stash-liquid-glass.refract-light .detail-header:has(.group-head) .detail-header-image img {
-    background: rgba(0, 0, 0, 0.55) !important;
-}
 
 @media (prefers-reduced-transparency: reduce) {
     body.stash-liquid-glass .detail-header.refract-eh-banded::before {

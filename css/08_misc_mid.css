@@ -9057,15 +9057,6 @@ body.stash-liquid-glass.refract-pc-hide-score.refract-pc-hide-score #performer-p
    What needs a partner: the read-out cells are a near-opaque dark
    because they sit over a photograph, the fill ramp deliberately does
    not retheme (3.2), and --surface-rgb has no light value at all. */
-body.stash-liquid-glass.refract-light #performer-page .refract-ph-veil {
-    background: linear-gradient(0deg, var(--bg-0) 1%, rgba(255, 255, 255, 0.82) 46%, rgba(255, 255, 255, 0.42) 100%);
-}
-body.stash-liquid-glass.refract-light #performer-page .refract-ph .detail-group {
-    border-color: rgba(0, 0, 0, 0.12) !important;
-}
-body.stash-liquid-glass.refract-light #performer-page .refract-ph .detail-group .detail-item {
-    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
-}
 /* The danger red is a dark-mode red: #f87171 on this band measures
    1.48:1 in light, which is worse than the muted grey it replaced, so
    making Delete red would have traded a legibility problem for a real
@@ -9084,36 +9075,6 @@ body.stash-liquid-glass.refract-light #performer-page .refract-ph .detail-group 
    --danger is a fixed family, not accent-derived, so these stay
    correct across every preset. Recompute them if --danger ever moves:
    they are 70 / 55 / 55 / 40 per cent of #ef4444. */
-body.stash-liquid-glass.refract-light #performer-page .refract-ph .details-edit > .btn.delete,
-body.stash-liquid-glass.refract-light #performer-page .refract-ph .details-edit > .btn.btn-danger {
-    background: rgba(var(--danger-rgb), 0.1) !important;
-    border-color: #a73030 !important;
-    border-color: color-mix(in srgb, var(--danger) 70%, #000) !important;
-    color: #832525 !important;
-    color: color-mix(in srgb, var(--danger) 55%, #000) !important;
-}
-body.stash-liquid-glass.refract-light #performer-page .refract-ph .details-edit > .btn.delete:hover,
-body.stash-liquid-glass.refract-light #performer-page .refract-ph .details-edit > .btn.btn-danger:hover {
-    background: rgba(var(--danger-rgb), 0.18) !important;
-    border-color: #832525 !important;
-    border-color: color-mix(in srgb, var(--danger) 55%, #000) !important;
-    color: #601b1b !important;
-    color: color-mix(in srgb, var(--danger) 40%, #000) !important;
-}
-body.stash-liquid-glass.refract-light #performer-page .refract-ph .name-icons .btn,
-body.stash-liquid-glass.refract-light #performer-page .refract-ph .name-icons .dropdown-toggle {
-    background: rgba(0, 0, 0, 0.05) !important;
-}
-body.stash-liquid-glass.refract-light #performer-page .refract-ph .name-icons .btn:hover,
-body.stash-liquid-glass.refract-light #performer-page .refract-ph .name-icons .dropdown-toggle:hover {
-    background: rgba(0, 0, 0, 0.09) !important;
-}
-body.stash-liquid-glass.refract-light #performer-page .refract-ph-cats__track {
-    background: rgba(0, 0, 0, 0.10);
-}
-body.stash-liquid-glass.refract-light #performer-page .refract-ph-cats__fill {
-    background: rgba(0, 0, 0, 0.45);
-}
 
 /* ── Two islands in the edit form, answered differently ─────────────
 
@@ -9140,13 +9101,6 @@ body.stash-liquid-glass.refract-light #performer-page .refract-ph-cats__fill {
    purple preset's --accent-bright in light is the dark mode's --accent).
    --accent-light is the pale end of the family in both modes and is the
    token drawn for exactly this: a scrim. */
-body.stash-liquid-glass.refract-light #performer-page .refract-pe .performer-head > .details-edit,
-body.stash-liquid-glass.refract-light #performer-page .refract-pe form > .details-edit {
-    border-color: rgba(0, 0, 0, 0.12) !important;
-}
-body.stash-liquid-glass.refract-light #performer-page .refract-pe .refract-pe-crop__side {
-    --accent-ink: var(--accent-light);
-}
 /* The card keeps its own floor: the chin scrim and the neon strip are
    the card's, and the card does not change with the page mode. */
 
