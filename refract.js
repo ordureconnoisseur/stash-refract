@@ -12762,18 +12762,24 @@
        own, together, rather than letting a wrap split them. Tested with
        the class off each time, so the strip goes back to one row as soon
        as it fits. A body class, so nothing of React's is touched. */
+    /* Two steps before a second row. Most strips are only a few pixels
+       short (an unrated scene: 5px), so the first step takes 3px off each
+       side of the count buttons and keeps the one row the strip was
+       designed as; only a long chip ("DIAMOND 4.5": 36px short) gets the
+       second row. */
     var SP_STRIP_WRAPS = "refract-sp-strip-wraps";
+    var SP_STRIP_TIGHT = "refract-sp-strip-tight";
     function sceneStripFit() {
-        var body = document.body;
+        var cl = document.body.classList;
         var strip = document.querySelector(".refract-sp-strip");
-        var was = body.classList.contains(SP_STRIP_WRAPS);
-        if (!strip) {
-            if (was) { body.classList.remove(SP_STRIP_WRAPS); }
-            return;
-        }
-        if (was) { body.classList.remove(SP_STRIP_WRAPS); }
-        var over = strip.scrollWidth > strip.clientWidth + 1;
-        if (over) { body.classList.add(SP_STRIP_WRAPS); }
+        cl.remove(SP_STRIP_WRAPS);
+        cl.remove(SP_STRIP_TIGHT);
+        if (!strip) { return; }
+        if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
+        cl.add(SP_STRIP_TIGHT);
+        if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
+        cl.remove(SP_STRIP_TIGHT);
+        cl.add(SP_STRIP_WRAPS);
     }
     var spStripQueued = false;
     window.addEventListener("resize", function () {

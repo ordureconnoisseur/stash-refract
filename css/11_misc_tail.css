@@ -917,6 +917,8 @@ body.stash-liquid-glass .Lightbox-footer-right .btn.btn-link svg {
         grid-template-columns: minmax(0, 1fr) !important;
         grid-template-rows: auto 44px !important;
         row-gap: 6px !important;
+        /* Stash fixes the footer at 4.5rem; two rows need their height. */
+        height: auto !important;
         min-height: 0 !important;
         padding: 0.6rem 0.5rem 0.5rem 0.85rem !important;
     }
@@ -963,8 +965,9 @@ body.stash-liquid-glass .Lightbox-footer-right .btn.btn-link svg {
         grid-column: 2 !important;
         gap: 0 !important;
     }
-    body.stash-liquid-glass .Lightbox-header-right > .btn,
-    body.stash-liquid-glass .Lightbox-header-right > * > .btn {
+    /* Any depth: Options sits two wrappers down
+       (.Lightbox-header-options > -icon > button). */
+    body.stash-liquid-glass .Lightbox-header-right button {
         min-width: 44px !important;
         min-height: 44px !important;
         padding: 0 !important;
