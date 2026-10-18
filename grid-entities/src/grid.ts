@@ -43,9 +43,9 @@ const BUFFER = 500
 /* The canvas is grown past the root on all four sides so a card's drop shadow
    is not clipped square against it. It used to be 24 sideways and nothing at
    all vertically, against a shadow texture that reaches FRAME_PAD (34) past
-   the card: measured on /studios at 1440 light, the band above the first row
-   read up to 2 grey levels lighter than the DOM's, because the top 5px of
-   that shadow fell outside the canvas. 40 clears the pad on every side.
+   the card: the band above the first row read up to 2 grey levels off the
+   DOM's, because the top 5px of that shadow fell outside the canvas. 40
+   clears the pad on every side.
 
    Vertically it is a bleed rather than an offset, so the surface still covers
    the whole viewport when the grid is mounted flush against the top of the
@@ -253,8 +253,8 @@ export class GridController {
     this.relayout()
   }
 
-  /* The look can change at any moment: light mode and the accent picker are
-     body-class flips that fire no React render at all. Cheap to check, and
+  /* The look can change at any moment: the accent picker is a body-class
+     flip that fires no React render at all. Cheap to check, and
      the alternative is a card that keeps drawing a palette the user has just
      left. */
   refreshConfig(): boolean {
@@ -1098,8 +1098,8 @@ export class GridController {
   }
 
   /* A small, stable read-out for the measuring harness. There is nothing to
-     inspect in a canvas: without this, "is the palette actually the light
-     one" and "did the zoom relayout happen" are unanswerable from a probe,
+     inspect in a canvas: without this, "is the palette actually the
+     user's" and "did the zoom relayout happen" are unanswerable from a probe,
      and 10.1's rule is that an unmeasurable claim is an unproven one. */
   private publishDiagnostics(): void {
     const w = window as unknown as { __refractEntityGrid?: Record<string, unknown> }

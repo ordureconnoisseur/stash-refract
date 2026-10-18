@@ -698,21 +698,21 @@ body.stash-liquid-glass .form-control::placeholder {
      .border-secondary  border-color:     #394b59 !important
      .text-white        color:            #fff    !important
    so the recipe above (not important) lost on all three. Measured at
-   1440 on /scenes and /performers, dark and light, rest, hover and
-   focus: fill and border rgb(57, 75, 89) and text rgb(255, 255, 255)
+   1440 on /scenes and /performers, at rest, hover and focus: fill and
+   border rgb(57, 75, 89) and text rgb(255, 255, 255)
    in every state, while the sheet's Search... fields read the recipe
-   (dark rest rgba(255,255,255,0.04) / border rgba(255,255,255,0.12) /
+   (rest rgba(255,255,255,0.04) / border rgba(255,255,255,0.12) /
    text rgba(255,255,255,0.92)). The focus ring (box-shadow) and the
    placeholder colour already matched, because no utility sets them.
    These two rules restate the recipe's three contested values, and
    only those, at `!important` to beat the three utilities named
-   above; the values are the recipe's own tokens and literal, so light
-   mode follows through the tokens exactly as the Search... fields do
-   (the recipe's focus fill is the literal white 0.06 in both modes,
-   and so is this). No hover rule: the recipe has no hover state and
-   the Search... fields measure identical at rest and under a real
-   pointer. The Save filter dialog's field carries the same utilities
-   but is already won by the modal recipe (0,3,1 !important). */
+   above; the values are the recipe's own tokens and literal, exactly
+   as the Search... fields use them (the recipe's focus fill is the
+   literal white 0.06, and so is this). No hover rule: the recipe has
+   no hover state and the Search... fields measure identical at rest
+   and under a real pointer. The Save filter dialog's field carries the
+   same utilities but is already won by the modal recipe (0,3,1
+   !important). */
 body.stash-liquid-glass .form-control.saved-filter-search-input.bg-secondary {
     background-color: var(--fill-2) !important;
     border-color: var(--glass-border) !important;
@@ -879,9 +879,7 @@ body.stash-liquid-glass .hide-sidebar > .sidebar-pane-content {
    theme where the navbar, this file's own toolbar pill and the
    pagination capsule all float inset from the edge (6.18). It was also
    `rgba(16,16,19,0.7)` (the old block in `08_misc_mid.css`, now
-   deleted): a hand-written dark that `14_light.css` cannot flip, which
-   measured 2.77:1 for every label in the panel in light mode, failing
-   both the 4.5:1 reading floor and the 3:1 non-text floor (3.9).
+   deleted): a hand-written dark outside the surface family (3.2).
 
    So it becomes a floating sheet.
 
@@ -899,10 +897,8 @@ body.stash-liquid-glass .hide-sidebar > .sidebar-pane-content {
    last section while its tag chips sat behind a scrollbar.
 
    The fill is the surface family (3.2) at the same 0.72 the narrow
-   toolbar plate already uses, so it flips to white in light mode for
-   free and pins to near-opaque WHITE in light-plus-lite rather than to
-   a dark slab. Blur is a ladder rung. The shadow is a token, so light
-   quiets it automatically.
+   toolbar plate already uses. Blur is a ladder rung. The shadow is a
+   token.
 
    The shadow is `--shadow-2xl`, not the `--shadow-lg` this sheet shipped
    with. When the sheet reserved a column there was nothing underneath
@@ -917,12 +913,10 @@ body.stash-liquid-glass .hide-sidebar > .sidebar-pane-content {
        --shadow-lg   deepest drop 0.158, 1.30:1 against the card, 37px
        --shadow-xl   deepest drop 0.313, 1.86:1,                   46px
        --shadow-2xl  deepest drop 0.428, 2.72:1,                   73px
-     light  readable reach 24px, 39px and 60px for the same three
 
    1.30:1 over a bright card reads as a line ON the card. 2.72:1 reads
    as a plane above it, which is the fact the sheet now has to carry.
-   3.3: all three are tokens and `14_light.css` redefines `--shadow-2xl`
-   at 0.12 alpha, so light quiets it by the same construction.
+   3.3: all three are tokens.
 
    `z-index` is Stash's own 100, restated here because this design now
    depends on the value rather than inheriting it. Measured on the live
@@ -1030,8 +1024,7 @@ body.stash-liquid-glass .sidebar-footer {
 
    The shadow is directional, thrown to the right off the edge the tab
    is welded to, and no token gives that, so it is the tag sidebar's
-   literal with a light-mode partner below that quiets it by the same
-   ratio `--shadow-lg` takes between the modes (3.3).
+   literal (3.3).
 
    Every declaration is `!important` because `09_buttons.css` loads
    after this file and its `.btn` block sets radius, padding and fill
@@ -1160,18 +1153,12 @@ body.stash-liquid-glass .sidebar-pane.hide-sidebar .sidebar-pane-content .sideba
 body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button svg {
     display: none !important;
 }
-/* Light mode quiets shadows: `14_light.css` takes `--shadow-lg` from
-   0.32 to 0.08 alpha. This one is a literal because it is directional,
-   so it takes the same 0.25 ratio by hand: 0.35 x 0.25 = 0.09.
-   Recompute it if the shadow tokens move. */
 /* Hover is the tag sidebar's, which is also this file's own toolbar
    `.btn-secondary:hover` recipe: accent tint, accent rim, accent ink.
    `--accent-ink` rather than `--accent-bright`, which 3.1 rule 4
    reserves for fills and marks: the word is the sole carrier of its
-   information and owes the 4.5:1 reading floor, and the filter-sidebar
-   lane measured `--accent-bright` on this fill at 2.13 to 3.59 across
-   the eight light presets. `--accent-ink` resolves to
-   `--accent-bright` in dark, so dark is the recipe unchanged. */
+   information and owes the 4.5:1 reading floor. `--accent-ink`
+   resolves to `--accent-bright`, so this is the recipe unchanged. */
 body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button:hover {
     background: var(--accent-tint) !important;
     border-color: var(--accent-glow) !important;
@@ -1251,9 +1238,7 @@ body.stash-liquid-glass .sidebar-pane-content .sidebar-toggle-button-container .
    window edge, which is the right story for a tab welded to the
    window and the wrong one for a tab on a floating sheet: it painted
    a second edge INTO the seam. `--shadow-2xl` has no horizontal
-   offset, so nothing lands in the seam, and light quiets it through
-   the token (3.3) instead of through this block's own light partner
-   above.
+   offset, so nothing lands in the seam (3.3).
 
    z-index 101 is one over the sheet's 100. Measured open at 617 before
    the filter-sidebar lane, the handle was at z 91 underneath the sheet,
@@ -1304,7 +1289,7 @@ body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-toggle-button-
    back to the tab every time the sheet closes from the keyboard, so
    that is most of the time. The ring itself is an `outline` (6.6) and
    is untouched. One `.btn` more than 09's (0,6,1) chain, closed then
-   open, with the light partner of the closed shadow. */
+   open. */
 body.stash-liquid-glass .sidebar-pane .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button.btn:focus {
     box-shadow: 4px 0 16px rgba(0, 0, 0, 0.35) !important;
 }
@@ -2080,7 +2065,7 @@ body.stash-liquid-glass .pagination-index-container .filter-container.pagination
    this lane's tree at 1440 through 390: no fill, no rim, no radius, no
    blur; a 1.5px accent underline fading in from transparent across a 3rem
    tail left of the text and reaching full accent at the right corner
-   (--accent-rgb, so it follows the preset and light mode); weight 500,
+   (--accent-rgb, so it follows the preset); weight 500,
    tracked 0.06em, --text-muted, right-aligned, tabular
    figures, one line. The size is --fs-xs (10.08px) rather than the
    redesign's 0.68rem (9.52px): the audit (05dec9e) put it on the type
@@ -2292,52 +2277,38 @@ body.stash-liquid-glass h3 {
     font-weight: 600;
 }
 
-/* The theme's base link ink, and 3.1 rule 4 in one line: this was a
-   literal white and it never got a light counterpart, so in light mode
-   every plain link that had no more specific rule of its own rendered
-   white on white. Sampled in rendered pixels at 1.02:1 on the studio
-   card caption ("Part of DDF Network" showed as "Part of") and 1.01:1
-   on the scene-marker card title. Two of those cards measured a ground
-   SHARE of 1.00, which is to say the glyphs did not exist on screen.
+/* The theme's base link ink, and 3.1 rule 4 in one line: the
+   foreground channels rather than a literal white. --fg-rgb is
+   255, 255, 255, so the ink is byte-identical to the white it replaced.
 
-   The token is byte-identical in dark -- --fg-rgb is 255, 255, 255
-   there -- so this changes light only, and it flips for free on any
-   dark island that re-points --fg-rgb.
-
-   Enumerated before it was flipped, because a global ink rule cannot be
-   changed on the strength of the two pages that showed the fault. Every
-   element in light mode taking its colour from THIS rule, across twelve
+   Every element taking its colour from THIS rule, across twelve
    routes: 31 studio-card caption links, 24 marker-card titles, and 4
    scene-card studio overlays. Only the overlays sit on artwork, and the
    tell is the one 3.1 rule 4 names -- they are the only ones carrying a
-   text-shadow -- so they keep the light ink below. */
+   text-shadow -- so they keep their own ink below. */
 body.stash-liquid-glass a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link) {
     color: rgba(var(--fg-rgb), 0.85);
     text-decoration: none;
 }
-/* Artwork is not a mode ground (3.1 rule 4). This link sits on a card
-   thumbnail, which does not change with the colour scheme, so its ink
-   stays light in both modes and keeps the shadow that makes it legible
-   over a picture. Deliberately NOT on --fg-rgb.
+/* Artwork is its own ground (3.1 rule 4). This link sits on a card
+   thumbnail, so its ink is a fixed white with the shadow that makes it
+   legible over a picture. Deliberately NOT on --fg-rgb.
 
    The :not() chain is repeated rather than trimmed, and it is the whole
    reason this rule works. Each :not() takes its argument's specificity,
    so the rule above is FIVE classes; the readable short form of this
-   carve-out is three and loses to it. Measured: the first attempt left
-   the overlay black on a light thumbnail at 1.17:1, and it looked like
-   a correct exception in the source.
+   carve-out is three and loses to it. Measured: the first attempt lost
+   to it, and it looked like a correct exception in the source.
 
    Scoped to .grid-card rather than .scene-card, because the overlay was
    never a scene-card element: Stash renders one StudioOverlay component
    from exactly three call sites in v0.31.1 (SceneCard, GalleryCard,
    ImageCard) and every one of them goes through GridCard's `overlays`
    slot, so .grid-card names all three and nothing else. Naming only the
-   scene card left the other two on the flipping token: measured on
+   scene card left the other two on the base rule's ink: measured on
    /studios/1026/galleries and /studios/1026/images at 1440,
-   rgba(255,255,255,0.85) in dark and rgba(0,0,0,0.85) in light, both
-   over the same photograph, both carrying the black shadow that only
-   the light ink has any use for. .grid-card keeps the (0,6,2) the base
-   rule's five classes need to be beaten.
+   rgba(255,255,255,0.85) over the photograph. .grid-card keeps the
+   (0,6,2) the base rule's five classes need to be beaten.
 
    The shadow and the ink alpha are the rest of the fix, and pinning the
    ink alone would have been a regression rather than a fix. Measured
@@ -2345,20 +2316,16 @@ body.stash-liquid-glass a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page
    1440, as the 95th-to-5th luminance spread inside the glyph box (the
    number a reader sees, since shadowed text on a photograph stands on
    its own halo and not on the picture): with Stash's single
-   `0 0 3px #000` the FLIPPING ink was legible on about half of them in
-   each mode and unreadable on the other half, floor 1.60 in light and
-   1.83 in dark, because a black ink dies on a dark cover and a white one
-   dies on a pale cover. Pinning white with that shadow unchanged moved
-   the light floor to 2.53. Four layers and an opaque ink take the floor
-   to 4.70, with dark and light reading the same picture the same way to
-   within 0.2 (JPEG decode noise between runs).
+   `0 0 3px #000` the base ink's floor was 1.83, because a white ink
+   dies on a pale cover. Four layers and an opaque ink take the floor
+   to 4.70.
 
    Two things about the recipe are not obvious and were measured, not
    reasoned. A WIDER halo is worse, not better: .studio-overlay's own
    `opacity: 0.75` means the ink composites at 0.75 over its own shadow,
    so a 12px spread darkens the glyph as much as the ground and the
    floor fell back to 2.49. And the ink is opaque here rather than the
-   0.85 the flipping rule used, because 0.75 effective is already the
+   0.85 the base rule uses, because 0.75 effective is already the
    recede the alpha was for; keeping both took the floor to 4.17. */
 body.stash-liquid-glass .grid-card .studio-overlay a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link) {
     color: rgb(255, 255, 255);

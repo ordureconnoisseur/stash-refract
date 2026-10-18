@@ -2456,9 +2456,7 @@ function bleedSpec(tier: Tier): { color: RGB; alpha: number; blur: number; sprea
    The whole tier halo and the white keyline live inside the breathe
    keyframes, so `animation: none` takes both away, and `03_cards.css` then
    hands the card back the rim every other card has (`--glass-border`,
-   rgba(255,255,255,0.12) in dark; the light sheet says
-   rgba(var(--accent-rgb),0.18), which this bake never has to draw because
-   light mode falls back to the DOM grid). The theme's own reduced-motion
+   rgba(255,255,255,0.12)). The theme's own reduced-motion
    block was broken until polish-3 and this canvas was matching the broken
    one: it froze the halo at alpha 0.86 and kept the tier keyline, so the two
    surfaces disagreed with each other in one direction before and the other

@@ -63,11 +63,9 @@ body.stash-liquid-glass div.video-wrapper {
     flex: 1 1 auto !important;
     min-height: 0 !important;
     max-height: 100% !important;
-    /* 3.3: the drop comes from the token so light is free, and the two
-       layers that are this panel's own compose on top. Hand-written, the
-       drop stayed 0.35 black in light - a heavy shadow under a 0.70 white
-       fill, beside a navbar carrying the token's 0.08. The inset takes
-       --fg-rgb for the same reason. */
+    /* 3.3: the drop comes from the token, and the two layers that are
+       this panel's own compose on top. The inset takes --fg-rgb rather
+       than a literal white. */
     box-shadow:
         var(--shadow-lg),
         0 0 60px -10px rgba(var(--accent-rgb), 0.28),

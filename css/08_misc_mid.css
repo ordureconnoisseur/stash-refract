@@ -77,9 +77,8 @@ body.stash-liquid-glass .wall-item .wall-item-title {
    These two stay hardcoded white through the --fg-rgb sweep, and so
    does .wall-item-title above them. The wall footer sits ON the tile's
    own artwork, not on the page, which is what the dark text-shadows on
-   all three are for. Ink that follows the mode would turn them black
-   over a photograph in light mode -- the mode tells you about the page,
-   and this text is not on the page. Leave them. */
+   all three are for. Page ink describes the page, and this text is
+   not on the page. Leave them. */
 body.stash-liquid-glass .wall-item .wall-item-footer a > .TruncatedText:not(.wall-item-title) {
     font-size: var(--fs-xs);
     color: rgba(255, 255, 255, 0.65) !important;
@@ -218,10 +217,9 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(#scene-edit-details, #
    scrolling behind the buttons so it blurs away instead of overlapping
    legibly, and the background gradient fades to transparent over the
    extra bottom padding so a field dissolves into the frost as it rises
-   into the bar rather than popping under a hard edge. `--glass-bg-strong`
-   is overridden in 14_light.css, so this tracks light/dark automatically.
-   Selector sits later than the `.form-container` rule at equal
-   specificity, so its background wins.
+   into the bar rather than popping under a hard edge. Selector sits
+   later than the `.form-container` rule at equal specificity, so its
+   background wins.
 
    The second selector drops the tab wrapper. Stash reuses this same panel
    for /scenes/new, where there is no `.scene-tabs` around it, so the
@@ -242,11 +240,10 @@ body.stash-liquid-glass :is(#scene-edit-details, #image-edit-details) .edit-butt
        is the same grey as the panel (no band). Earlier attempts banded
        because they used the BODY tone alone (too dark) or a translucent
        glass layer ON TOP of the panel glass (too light / double-glass).
-       Both `--bg-1` and `--glass-bg-strong` flip in 14_light.css, so this
-       tracks the panel in light mode too. No backdrop-filter: an opaque
-       fill makes it pointless and a second blur is what lightened the bar
-       before. Selector sits later than `.form-container` at equal
-       specificity, so its background wins the cascade. */
+       No backdrop-filter: an opaque fill makes it pointless and a second
+       blur is what lightened the bar before. Selector sits later than
+       `.form-container` at equal specificity, so its background wins the
+       cascade. */
     z-index: 11 !important;
     background:
         linear-gradient(var(--glass-bg-strong), var(--glass-bg-strong)),
@@ -1674,21 +1671,16 @@ body.stash-liquid-glass .tag-card .tag-parent-tags + .tag-sub-tags {
 }
 /* The count in "Sub-tag of 2 Tags" is the only place the number appears,
    so it owes the 4.5 reading floor rather than the 3.0 caption one.
-   --accent-bright cannot pay it in light: 3.1 rule 5 puts that token at
-   2.28 to 3.96 there, and sampled on this card against the ground that
-   actually rendered it came back 3.41 and 3.03 on the purple preset.
    --accent-ink is the token for an accent that is INK, and it resolves
-   to --accent-bright in dark, so this is byte-identical there. */
+   to --accent-bright. */
 body.stash-liquid-glass .tag-card .tag-sub-tags a,
 body.stash-liquid-glass .tag-card .tag-parent-tags a {
     color: var(--accent-ink) !important;
     text-decoration: none;
     transition: color var(--dur-fast) ease;
 }
-/* Dark only. --accent-light is high-key TEXT in dark and a pale FILL
-   tint in light (3.1 rule 5, 1.32 to 1.90:1 there), so the hover state
-   would ship invisible in light while looking correct in dark and
-   correct in the source. Its light partner is in 14_light.css. */
+/* The hover lifts the link to --accent-light, which is high-key TEXT
+   (3.1 rule 5). */
 body.stash-liquid-glass .tag-card .tag-sub-tags a:hover,
 body.stash-liquid-glass .tag-card .tag-parent-tags a:hover {
     color: var(--accent-light) !important;
@@ -2361,10 +2353,9 @@ body.stash-liquid-glass .react-select__option--is-selected {
    light-text-on-default-white, so the list looks blank and only the
    OS-highlighted row is legible (this is why macOS, which draws its own
    native menu and ignores the colour, was never affected). Give every
-   option/optgroup an opaque themed surface + text so the whole list reads
-   in both dark and light mode. Tokens (not hard-coded greys) so light mode
-   flips correctly; the narrower per-widget rules (page-size selector,
-   tagger header) keep their own look via higher specificity. */
+   option/optgroup an opaque themed surface + text so the whole list reads.
+   Tokens, not hard-coded greys; the narrower per-widget rules (page-size
+   selector, tagger header) keep their own look via higher specificity. */
 body.stash-liquid-glass select option,
 body.stash-liquid-glass select optgroup {
     background-color: var(--bg-1) !important;
@@ -2485,8 +2476,7 @@ body.stash-liquid-glass .custom-switch .custom-control-input:checked ~ .custom-c
    that declaration without restating them. `:focus-visible`, so it
    answers the keyboard and never a mouse click, which is what every other
    control in 09 does. The input keeps its own ring, harmlessly: at
-   opacity 0 it reaches no pixels either way. Light mode's partner is in
-   14, beside 09's. */
+   opacity 0 it reaches no pixels either way. */
 body.stash-liquid-glass .custom-switch .custom-control-input:focus-visible ~ .custom-control-label::before {
     outline: 2px solid var(--accent-bright) !important;
     outline-offset: 2px !important;
@@ -2641,9 +2631,8 @@ body.stash-liquid-glass [data-pager-row="float"] .pagination .dropdown:has(> but
    one clean pill, and the popover arrow-pip is removed. */
 body.stash-liquid-glass #select_page_popover {
     /* Match the floating pagination capsule exactly (same glass fill + blur)
-       - it's the control this popover springs from and it reads cleanly. Light
-       mode gets an opaque fill via the 14_light popover list; lite mode (no
-       backdrop-filter) gets a solid fill via 15_lite. */
+       - it's the control this popover springs from and it reads cleanly. Lite
+       mode (no backdrop-filter) gets a solid fill via 15_lite. */
     background: var(--glass-bg) !important;
     border: 1px solid var(--glass-border) !important;
     border-radius: var(--radius-pill) !important;
@@ -2917,10 +2906,9 @@ body.stash-liquid-glass .btn.btn-success.disabled {
 
 /* Stash's filter sidebar, its sections and its toggle used to be painted
    here: `rgba(16, 16, 19, 0.7)` plus a small blur. The fill was a
-   hand-written dark that `14_light.css` had no way to flip, so in light
-   mode the panel and every label in it measured 2.77:1. The whole
-   surface moved to `04_filters.css`, which owns the filter chrome, and
-   is now built from tokens. Nothing for the sidebar belongs in this
+   hand-written dark outside the surface family. The whole surface moved
+   to `04_filters.css`, which owns the filter chrome, and is now built
+   from tokens. Nothing for the sidebar belongs in this
    file. */
 
 body.stash-liquid-glass #tasks-panel .tasks-panel-queue,
@@ -8130,9 +8118,7 @@ body.stash-liquid-glass #performer-page .refract-ph .detail-group {
        the mobile lane's 20,20,24 are three RGB points apart and invisible
        under a portrait, but the ALPHAS were what read as different rooms
        when this plate shared a phone screen with the dock's 0.72 and a
-       sheet's 0.92. --surface-rgb also flips in light (255,255,255), which
-       retires the hand-written rgba(252,252,252, A) twin below rather than
-       leaving two rules that have to be kept in step by hand. */
+       sheet's 0.92. */
     background: rgba(var(--surface-rgb), 0.74) !important;
     overflow: hidden;
     -webkit-backdrop-filter: none !important;
@@ -8193,9 +8179,9 @@ body.stash-liquid-glass #performer-page .refract-ph .detail-group .detail-item-v
    band's country tile keeps its plain name. Its own class rather than a
    rule on either host, so there is one chip and not two versions of it.
 
-   The ring is the accent, so it follows every preset; the dark ring
-   under it is what keeps a pale flag (Japan, Poland) off a pale plate
-   in light mode. Sized from the type scale, at the value line's own
+   The ring is the accent, so it follows every preset, and a dark ring
+   under it edges a pale flag (Japan, Poland). Sized from the type
+   scale, at the value line's own
    height, so the chip cannot change a row's height whatever the flag
    or the country name is. */
 body.stash-liquid-glass .refract-flag-chip {
@@ -8214,8 +8200,8 @@ body.stash-liquid-glass .refract-flag-chip {
        percentage radius does not stay round: Chromium resolves the 50%
        against the original box and then expands, so the ring came out
        as a squircle around a circular flag. Invisible on a dark plate,
-       where the drop shadow softens the corners, and obvious in light
-       mode on a pale flag. Measured on Japan, which is the worst case
+       where the drop shadow softens the corners, but a ring that is not
+       round is still wrong. Measured on Japan, which is the worst case
        for both faults at once.
 
        Border-box keeps the chip at the value line's height whatever the
@@ -9047,63 +9033,6 @@ body.stash-liquid-glass.refract-pc-hide-score.refract-pc-hide-score #performer-p
     }
 }
 
-/* ── The marquee in light mode ──────────────────────────────────────
-   These belong in 14_light.css by 3.1, and they are here instead for
-   one reason: that file is being edited in another session as this
-   lands, and staging it would sweep work that is not mine. They are
-   self-contained and scoped to .refract-light, so they can move across
-   whole when the file is free. Move them.
-
-   What needs a partner: the read-out cells are a near-opaque dark
-   because they sit over a photograph, the fill ramp deliberately does
-   not retheme (3.2), and --surface-rgb has no light value at all. */
-/* The danger red is a dark-mode red: #f87171 on this band measures
-   1.48:1 in light, which is worse than the muted grey it replaced, so
-   making Delete red would have traded a legibility problem for a real
-   one. Darkening the ink the way --accent-ink does takes it to 5.0:1
-   against the band's own ground. If a second surface ever needs this,
-   it should become --danger-ink beside --accent-ink rather than be
-   copied. */
-/* Each pair is the pre-111 fallback then the color-mix upgrade, which
-   on a normal property is decided at PARSE time and needs no @supports
-   (7.14). The fallbacks are the mix's own RESOLVED value rather than
-   var(--danger), which is what the token fallbacks in 14_light use: a
-   token cannot know its consumer's ground, but this rule can, and on
-   this band var(--danger) measures 2.04:1 -- barely better than the
-   1.48:1 that started this. Baking the resolved value instead means
-   105-110 renders identically to 111+ rather than merely legibly.
-   --danger is a fixed family, not accent-derived, so these stay
-   correct across every preset. Recompute them if --danger ever moves:
-   they are 70 / 55 / 55 / 40 per cent of #ef4444. */
-
-/* ── Two islands in the edit form, answered differently ─────────────
-
-   Both painted the page's dark ink on their own dark ground in light
-   mode. They are not the same problem, so they do not get the same fix.
-
-   The ACTION PLATE was only an island by accident. It is a sticky
-   toolbar over a form that is otherwise light, and nothing about it
-   wants to be dark -- it was dark because it was written in dark mode
-   and 14_light does not reach it. Measured before: plate
-   rgba(14,13,16,0.92) in both modes with an inherited rgba(0,0,0,0.88),
-   Cancel at 1.26:1, and "EDITING", Clear Image and Save with no ink the
-   pixel pass could separate from the plate at all. Re-pinning four
-   tokens would have kept a dark bar floating in a white form; giving it
-   the light surface family removes the island instead, and every token
-   inside it then resolves the way it does everywhere else in the form.
-   Same formula as the band's own light plate above.
-
-   The CROP GUIDE is a real island and stays one: dashed
-   edges on a 0.55 black scrim over the photograph, which is dark in
-   both modes because the photograph is. Only its ink was wrong -- 1.72:1
-   in light against 4.99 in dark. --accent-ink cannot serve it, because
-   light re-pegs the whole accent family DOWN for a white page (the
-   purple preset's --accent-bright in light is the dark mode's --accent).
-   --accent-light is the pale end of the family in both modes and is the
-   token drawn for exactly this: a scrim. */
-/* The card keeps its own floor: the chin scrim and the neon strip are
-   the card's, and the card does not change with the page mode. */
-
 /* ═══════════════════════════════════════════════════════════════════
    Performer page: the edit form
    ═══════════════════════════════════════════════════════════════════
@@ -9501,11 +9430,9 @@ body.stash-liquid-glass #performer-page .refract-pe .string-list-input .input-gr
    line is the seam on each segment's left. The last segment closes the
    rim on the right and carries the group's outer radius.
 
-   --fill-2 by name rather than the 0.04 it resolves to, because the two
-   modes do not agree on the number: it is 0.04 white in dark and 0.053
-   black in light, and a literal matched the input in one mode and
-   missed it by 0.015 in the other. The token's whole job is "resting
-   fill: inputs, tiles", which is what this is. */
+   --fill-2 by name rather than the 0.04 white it resolves to: the
+   token's whole job is "resting fill: inputs, tiles", which is what
+   this is. */
 body.stash-liquid-glass #performer-page .refract-pe .string-list-input .input-group > .form-control {
     border-right-width: 0 !important;
 }

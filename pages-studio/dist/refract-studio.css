@@ -9,9 +9,9 @@
    out-argue Stash's `.detail-header`, a Bootstrap column and its own
    float; none of that applies here.
 
-   Tokens come from `01_tokens.css` on `body.stash-liquid-glass`, so light
-   mode and the eight accents flip for free and nothing below writes a
-   colour literal. Every number that reproduces the 1.24 band was measured
+   Tokens come from `01_tokens.css` on `body.stash-liquid-glass`, so the
+   eight accents flip for free and nothing below writes a colour
+   literal. Every number that reproduces the 1.24 band was measured
    off the live patched page at 1600x1000 on studio 464 (Brazzers) on
    2026-09-06, with the purple accent live, which is also the check that
    none of it depends on orange.
@@ -53,8 +53,7 @@
     padding: 14px 17.5px;
     border: 1px solid var(--glass-border);
     border-radius: var(--radius);
-    /* The floor. An accent radial over --bg-1, both of which 14_light
-       redefines, so the band flips with the mode for free. */
+    /* The floor. An accent radial over --bg-1. */
     background:
         radial-gradient(
             58% 76% at 18% 22%,
@@ -96,8 +95,7 @@
     opacity: 0.55;
 }
 
-/* The veil, built from channels so light mode inverts it rather than
-   painting a black scrim on a white page. Without it the band competes
+/* The veil, built from channels. Without it the band competes
    with the grid below, which is P1 backwards: measured on real scene
    thumbnails, the material behind this averages luminance 153 against a
    page floor of 10. */
@@ -121,22 +119,15 @@
     );
 }
 
-/* Two local variables, because neither token this needs has a light
-   value: `--bg-0` has no rgb form to build a veil from and the surface
-   family serves a different job. They are opaque-family surfaces, not
-   glass fills, so they do NOT belong to the fill ramp (3.2). Defined
-   here and redefined in the light scope here, rather than reaching into
+/* Local variables, because no token serves this: `--bg-0` has no rgb
+   form to build a veil from and the surface family serves a different
+   job. They are opaque-family surfaces, not glass fills, so they do NOT
+   belong to the fill ramp (3.2). Defined here rather than reaching into
    the token file, which is another lane's. */
 .refract-sr {
     --refract-sr-veil-rgb: 10, 10, 10;
     --refract-sr-plate: rgba(var(--surface-rgb), 0.74);
     --refract-sr-plate-hover: rgba(24, 22, 28, 0.86);
-}
-
-.refract-light .refract-sr {
-    --refract-sr-veil-rgb: 255, 255, 255;
-    --refract-sr-plate: rgba(250, 250, 252, 0.94);
-    --refract-sr-plate-hover: rgba(240, 240, 244, 0.98);
 }
 
 /* ── The mark ──────────────────────────────────────────────────── */
@@ -156,8 +147,8 @@
    the padding and rim would otherwise put the image 22px wider than its
    track. The height cap sits above every ratio that occurs here (1.89:1
    to 5.30:1), so nothing is letterboxed inside a frame it does not fill.
-   The dark ground is deliberate in BOTH modes; LogoPlate.tsx carries the
-   argument and the measurement. */
+   The dark ground is deliberate; LogoPlate.tsx carries the argument and
+   the measurement. */
 .refract-sr-logo-img {
     display: block;
     box-sizing: border-box;
@@ -722,20 +713,16 @@
     white-space: nowrap;
 }
 
-/* THE HOVER WAS WORSE THAN A NO-OP IN LIGHT. It read
-   `color: var(--accent-bright)`, and in dark `--accent-ink` IS
-   `--accent-bright`, so the only thing that moved under a real pointer
-   was the underline: measured on 464, rgb(192,132,252) at rest and
-   rgb(192,132,252) on hover. In light the two tokens differ and the
-   hover moved the wrong way, from rgb(81,28,129) to rgb(168,85,247):
-   rendered pixels on the band's own ground (254,254,254), 11.36 at rest
-   and 3.92 on hover, so hovering took a control that cleared the floor
-   comfortably to below it. Round 2 gave the same rule to the new
-   description disclosure, so the band carried two of them.
+/* THE HOVER WAS A NO-OP. It read `color: var(--accent-bright)`, and
+   `--accent-ink` IS `--accent-bright`, so the only thing that moved
+   under a real pointer was the underline: measured on 464,
+   rgb(192,132,252) at rest and rgb(192,132,252) on hover. Round 2 gave
+   the same rule to the new description disclosure, so the band carried
+   two of them.
 
    The house glaze instead, which is what the tag page's
    `.refract-tr-reveal` and the group page's `.refract-gr-more` took:
-   the ink stays `--accent-ink` in both modes and `--accent-tint`, 6.5's
+   the ink stays `--accent-ink` and `--accent-tint`, 6.5's
    own 0.12 fill, arrives underneath. The underline stays, because it is
    the half that already worked and it survives forced-colors.
 
@@ -1158,8 +1145,8 @@
    This one said 0.12, which is a wash so quiet that it is nearly the
    removal the sentence above says it is not: measured on /studios/464 at
    1600, over the 14px of band above the title where nothing is drawn but
-   the wash, it carried a channel spread of 4.3, 3.5, 2.5 in dark and
-   2.2, 2.9, 4.3 in light. At 0.35 the same strip carries a mark a user
+   the wash, it carried a channel spread of 4.3, 3.5, 2.5. At 0.35 the
+   same strip carries a mark a user
    can see while the ink over it keeps its floor. The numbers are in the
    build log. No `transform: none` beside it, unlike the other three:
    `.refract-sr-blur` has no transform to reset. */
@@ -1186,8 +1173,7 @@
    file is the exception list: elements the theme and Bootstrap already
    claim BY NAME (`a`, `.btn`, `.nav-tabs`), where a correct rule pitched
    below an `!important` recipe is indistinguishable from no rule at all
-   (DESIGN_SYSTEM 10.3, and the performer lane's light pass, which found
-   two of these the same way).
+   (DESIGN_SYSTEM 10.3).
 
    Nothing goes in here on suspicion. Each entry was measured losing.
 */
@@ -1207,16 +1193,14 @@
    Stash's own `details-edit` class on purpose, so 08_misc_mid's
    `.details-edit .btn.btn-secondary` (0,4,1) and `.details-edit
    .btn.btn-primary` (0,4,1) claim it by name and are `!important` too.
-   Pitched at (0,3,1) these rules LOST, silently and only in dark: Edit
-   took the plain accent tint and Auto tag took `--glass-bg` with
-   `--glass-blur-md` riding along, which is a 14px backdrop-filter on a
-   small repeated control and a direct breach of 6.5. Light did not show
-   it, because the light arm below carried `.refract-light` and so
-   already tied. One class deeper ties 08 and this file loads after it,
-   which is the whole mechanism; nothing here is `!important` that was
-   not `!important` before. Measured: dark Auto tag
-   `blur(14px)` -> `none`, dark Edit `rgba(168,85,247,0.12)` -> the
-   composite below, with light unchanged. */
+   Pitched at (0,3,1) these rules LOST, silently: Edit took the plain
+   accent tint and Auto tag took `--glass-bg` with `--glass-blur-md`
+   riding along, which is a 14px backdrop-filter on a small repeated
+   control and a direct breach of 6.5. One class deeper ties 08 and this
+   file loads after it, which is the whole mechanism; nothing here is
+   `!important` that was not `!important` before. Measured: Auto tag
+   `blur(14px)` -> `none`, Edit `rgba(168,85,247,0.12)` -> the composite
+   below. */
 body.stash-liquid-glass .refract-sr-action-row .btn.btn-primary,
 body.stash-liquid-glass .refract-sr-action-row .btn.btn-secondary {
     background:
@@ -1229,18 +1213,11 @@ body.stash-liquid-glass .refract-sr-action-row .btn.btn-secondary {
     backdrop-filter: none;
 }
 
-body.stash-liquid-glass.refract-light .refract-sr-action-row .btn.btn-primary,
-body.stash-liquid-glass.refract-light .refract-sr-action-row .btn.btn-secondary {
-    background:
-        linear-gradient(0deg, var(--accent-tint), var(--accent-tint)),
-        rgba(255, 255, 255, 0.72) !important;
-}
-
 /* Hover, on the same base. Without these the row changed ground under
    the pointer: 08's hover arms are `.details-edit .btn.btn-primary:hover`
    (0,5,1) and `.details-edit .btn.btn-secondary:hover:not(:disabled)`
    (0,6,1), so hovering dropped the composite and went back to the
-   theme's flat fill in BOTH modes. The fill is 6.5's own hover step
+   theme's flat fill. The fill is 6.5's own hover step
    (0.12 to 0.22) rather than a new value, and the `:not(:disabled)` on
    the secondary arm is both the specificity match and the right
    behaviour: a disabled Auto tag does not light up. */
@@ -1255,42 +1232,6 @@ body.stash-liquid-glass .refract-sr-action-row .btn.btn-secondary:hover:not(:dis
         rgba(0, 0, 0, 0.45) !important;
 }
 
-body.stash-liquid-glass.refract-light .refract-sr-action-row .btn.btn-primary:hover,
-body.stash-liquid-glass.refract-light
-    .refract-sr-action-row
-    .btn.btn-secondary:hover:not(:disabled) {
-    background:
-        linear-gradient(
-            0deg,
-            rgba(var(--accent-rgb), 0.22),
-            rgba(var(--accent-rgb), 0.22)
-        ),
-        rgba(255, 255, 255, 0.72) !important;
-}
-
-/* The other half of that hover, and the half the block above forgot: the
-   INK. 08_misc_mid's `.details-edit .btn.btn-secondary:hover:not(:disabled)`
-   sets `color: #fff !important` with no light arm anywhere, so the rules
-   above took the ground into light and left a white label on it.
-   Measured on 464 at 1600 in light, rendered pixels, ground sampled inside
-   the button's own box: 1.40:1 on purple, 1.35 on yellow, 1.36 on blue.
-
-   Edit and Delete escape and are left alone. Edit's light hover ink is
-   `--accent-ink` from 14_light's primary block, which is more specific
-   than 08's; Delete is not a `.btn-secondary` at all and keeps the dark
-   danger ink this file gives it at rest. So the declaration is scoped to
-   the one button that needed it rather than written across the row.
-
-   `--text` is 6.5's own hover step ("text to --text") and the value the
-   resting arm already carries, so the hover changes the ground and not
-   the vocabulary. Scoped to the secondary and pitched one selector above
-   08, which is what it takes to answer an `!important` white. */
-body.stash-liquid-glass.refract-light
-    .refract-sr-action-row
-    .btn.btn-secondary:hover:not(:disabled) {
-    color: var(--text) !important;
-}
-
 /* Delete: the quiet danger recipe, which 6.5 permits inline in a context
    whose contract is changing things. It has to beat the same recipe. */
 body.stash-liquid-glass .refract-sr-action-row .btn.refract-sr-delete {
@@ -1301,35 +1242,15 @@ body.stash-liquid-glass .refract-sr-action-row .btn.refract-sr-delete {
     color: var(--danger-bright) !important;
 }
 
-body.stash-liquid-glass.refract-light .refract-sr-action-row .btn.refract-sr-delete {
-    background:
-        linear-gradient(0deg, rgba(var(--danger-rgb), 0.14), rgba(var(--danger-rgb), 0.14)),
-        rgba(255, 255, 255, 0.72) !important;
-    color: color-mix(in srgb, var(--danger) 55%, #000) !important;
-}
-
 body.stash-liquid-glass .refract-sr-action-row .btn.refract-sr-delete:hover {
     background:
         linear-gradient(0deg, rgba(var(--danger-rgb), 0.24), rgba(var(--danger-rgb), 0.24)),
         rgba(0, 0, 0, 0.45) !important;
 }
 
-/* The light partner, which was missing: with only the rule above, a
-   hover in light swapped the white base for the dark one. Measured on
-   464 in light, `rgba(255,255,255,0.72)` at rest and
-   `rgba(0,0,0,0.45)` under the pointer. One row, two modes, one design
-   is the point of this whole block. */
-body.stash-liquid-glass.refract-light .refract-sr-action-row .btn.refract-sr-delete:hover {
-    background:
-        linear-gradient(0deg, rgba(var(--danger-rgb), 0.24), rgba(var(--danger-rgb), 0.24)),
-        rgba(255, 255, 255, 0.72) !important;
-}
-
 /* The Stash-ID pill is an `<a>`, and the theme pegs every link to
-   `--bs-link-color`, which is `rgba(255,255,255,0.85)` and is NOT
-   flipped for light mode. The performer lane shipped this rule correctly
-   and it rendered white on a near-white pill. Same element, same fault,
-   answered the same way. */
+   `--bs-link-color`, which is `rgba(255,255,255,0.85)`. The performer
+   lane answered the same element the same way. */
 body.stash-liquid-glass .refract-sr-sid-pill,
 body.stash-liquid-glass .refract-sr-parent-link,
 body.stash-liquid-glass .refract-sr-kin-cell {

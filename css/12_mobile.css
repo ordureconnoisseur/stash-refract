@@ -336,9 +336,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
            family (3.2: near-opaque overlays, floating overlay chrome) at
            0.72, the drawer's colour at a lower alpha: worst case pure
            white behind it composites to rgb(86) and the 0.80 icon reads
-           at 5.9:1; light flips the channels to white and black ink reads
-           at 7.5:1 over black artwork. Proposed ledger row; see the
-           BUILD_LOG. */
+           at 5.9:1. Proposed ledger row; see the BUILD_LOG. */
         --refract-dock-fill: rgba(var(--surface-rgb), 0.72);
         background: var(--refract-dock-fill);
         border: 1px solid var(--glass-border);
@@ -435,8 +433,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
         border: none;
         background: transparent;
         /* !important: 04_filters' global anchor rule is (0,6,1) and
-           painted every route slot rgba(255,255,255,0.85) in BOTH modes
-           (white on the white light capsule, measured 1.3:1), and its
+           painted every route slot rgba(255,255,255,0.85), and its
            :hover twin would leave a tapped slot accent-coloured until
            the next tap on touch. The slot's colour is the dock's, not
            the page's. */
@@ -462,8 +459,8 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass .refract-mobile-dock .refract-dock-item:active {
         transform: scale(0.92);
     }
-    /* Active icon takes --accent-ink so the light board passes too
-       (light re-points it to the deeper mix). */
+    /* Active icon takes --accent-ink, the accent shade for ink
+       (3.1 rule 4). */
     body.stash-liquid-glass .refract-mobile-dock .refract-dock-item.is-active,
     body.stash-liquid-glass .refract-mobile-dock .refract-dock-burger.is-open {
         color: var(--accent-ink) !important;
@@ -1539,8 +1536,8 @@ body.stash-liquid-glass .refract-mobile-drawer {
 
 
 /* ───────────────────────────────────────────────────────────────────
-   Home on phones (slice 3 of the mobile overhaul; boards "Home" and
-   "Home, light"). Only the carousels' SURROUNDINGS change here: the
+   Home on phones (slice 3 of the mobile overhaul; board "Home"). Only
+   the carousels' SURROUNDINGS change here: the
    cards themselves are today's cards (03_cards / 16_playing_card are
    out of scope for this lane), so card widths, the description clamp
    and the stat footer the board drew are NOT built; see the BUILD_LOG.
@@ -2582,9 +2579,8 @@ body.stash-liquid-glass .refract-cols-toggle {
    weight rim, no blur, no shadow) with the primary button's accent laid
    over it: accent-tint on top of fill-2, an accent-glow rim and the
    accent ink, so it reads as the one action in a row of finders without
-   the solid fill a primary would shout with. Light mode follows from
-   the tokens (14_light lowers tint and glow and gives --accent-ink its
-   darkened shade). The glyph is the desktop New's PLUS_SVG.
+   the solid fill a primary would shout with. The glyph is the desktop
+   New's PLUS_SVG.
 
    Width. At 390 the tier is 345 wide; the row was search 200.4 + 8 +
    filter 44 + sort 92.6 (Random). The "+" costs 52, so the search

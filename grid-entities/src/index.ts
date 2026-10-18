@@ -112,8 +112,8 @@ export function register(): void {
        hooks are unconditional and always the same count; only the element it
        RETURNS changes, which is an ordinary unmount and mount.
 
-       It polls, because light mode is a body class the toggle flips live and
-       a class change fires no React render. */
+       It polls, because the look is in body classes the settings flip live
+       and a class change fires no React render. */
     const lastReason = new Map<Kind, string | null | undefined>()
 
     function gateReason(kind: Kind, props: InsteadProps): { reason: string | null; page: Described[] | null } {

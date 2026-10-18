@@ -49,9 +49,9 @@ control is more colourful than the thumbnail next to it, the control is wrong.
 The studio eyebrow being the most saturated element in the scene panel is the
 canonical failure.
 
-**P2. One accent, one hue, never assumed.** Eight presets ship, plus light
-mode, plus a custom CSS override. Nothing may depend on orange. Any design that
-reads correctly only in one hue is broken in seven others.
+**P2. One accent, one hue, never assumed.** Eight presets ship, plus a custom
+CSS override. Nothing may depend on orange. Any design that reads correctly
+only in one hue is broken in seven others.
 
 **P3. Emphasis is earned, not applied.** Visual intensity is a function of
 data. A card glows because it is rated 9.8, not because glowing looks good.
@@ -65,7 +65,7 @@ its state. The moment Refract owns a piece of state, it owns every bug in it
 forever.
 
 **P5. Degrade in tiers, not cliffs.** Every effect must have a defined
-behaviour in five conditions: dark, light, lite, `prefers-reduced-motion`,
+behaviour in four conditions: dark, lite, `prefers-reduced-motion`,
 `prefers-reduced-transparency`. "It disappears" is a valid answer. "Nobody
 checked" is not.
 
@@ -101,12 +101,12 @@ Authored in `css/01_tokens.css` on `body.stash-liquid-glass`.
 
 **Neutrals**
 
-| Token | Dark | Light | Job |
-|---|---|---|---|
-| `--bg-0` | `#0a0a0a` | `#ffffff` | page floor, gradient bottom |
-| `--bg-1` | `#111` | `#fafafa` | gradient top, html backstop |
-| `--text` | `rgba(255,255,255,0.92)` | `rgba(0,0,0,0.88)` | primary |
-| `--text-muted` | `rgba(255,255,255,0.55)` | `rgba(0,0,0,0.65)` | secondary |
+| Token | Value | Job |
+|---|---|---|
+| `--bg-0` | `#0a0a0a` | page floor, gradient bottom |
+| `--bg-1` | `#111` | gradient top, html backstop |
+| `--text` | `rgba(255,255,255,0.92)` | primary |
+| `--text-muted` | `rgba(255,255,255,0.55)` | secondary |
 
 The page is not flat `--bg-0`. It is a fixed three-layer field: a soft white
 radial from top-left, a faint accent radial from the right, over a vertical
@@ -114,8 +114,7 @@ radial from top-left, a faint accent radial from the right, over a vertical
 scroll with content. `<html>` is separately pinned to `--bg-1` because iOS
 Safari exposes it under the URL bar and on rubber-band overscroll.
 
-Light mode raises muted text from 0.55 to 0.65 alpha. Accent flavour goes on
-titles, not on secondary text.
+Accent flavour goes on titles, not on secondary text.
 
 **Accent**
 
@@ -128,18 +127,13 @@ Four authored tokens, two derived:
 --accent-rgb    249,115,22 the one that matters
 --accent-glow   rgba(var(--accent-rgb), 0.28)   derived
 --accent-tint   rgba(var(--accent-rgb), 0.12)   derived
---accent-ink    the accent when it is INK                  derived, per mode
+--accent-ink    the accent when it is INK                  derived
 ```
 
-`--accent-ink` exists because neither authored shade can be text on a
-light panel, which rule 4 below says about `--accent-light` and which is
-just as true of the other two. Measured on a modal card fill (`#f4f4f4`)
-across the eight accents: `--accent-bright` lands 1.39 to 2.51:1 and
-`--accent` 1.74 to 3.60, yellow, green and teal worst in both. So the
-token resolves to `--accent-bright` in dark (6.60 to 11.92:1 on the dark
-counterpart) and to `color-mix(in srgb, var(--accent) 55%, #000)` in
-light (5.19 to 8.61). Use it wherever the accent is the ink; keep
-`--accent` and `--accent-bright` for fills, rims and marks, where the
+`--accent-ink` exists so a rule says which job the accent is doing. It
+resolves to `--accent-bright`, which measures 6.60 to 11.92:1 on the modal
+card fill across the eight accents. Use it wherever the accent is the ink;
+keep `--accent` and `--accent-bright` for fills, rims and marks, where the
 contrast bar does not apply.
 
 Presets swap the four on `body.stash-liquid-glass.refract-<name>`: blue, pink,
@@ -148,8 +142,7 @@ red, yellow, purple, green, teal. Everything else resolves through them.
 **Rules**
 
 1. Never write a raw accent hex outside the preset block. Use
-   `rgba(var(--accent-rgb), N)` so custom-CSS overrides and light mode both
-   keep working.
+   `rgba(var(--accent-rgb), N)` so custom-CSS overrides keep working.
 2. The tier palette (section 4) is the only second colour system permitted. It
    is allowed to override the accent, because it is encoding data.
 3. Semantic colour is Bootstrap's and stays Bootstrap's, with one ruled
@@ -161,60 +154,50 @@ red, yellow, purple, green, teal. Everything else resolves through them.
    preset; in that preset, danger reads as emphasis, which is accepted.
    Success and warning remain Bootstrap's until ruled.
 4. **White is not ink; `--fg-rgb` is.** Text colour derivations are written
-   `rgba(var(--fg-rgb), A)`, where the token is `255, 255, 255` in dark and
-   `0, 0, 0` in light, and any island that stays dark inside light mode
-   re-flips it locally, following `--text` wherever `--text` is re-pointed.
-   The evidence: 44 of the theme's 76 hardcoded white text declarations
-   never got their hand-written light counterpart, and two shipped as
-   white-on-white. A token that flips cannot be forgotten. (Ruled
-   2026-08-30; the token ships with the scene lane and reaches every lane
-   at merge.)
+   `rgba(var(--fg-rgb), A)`, where the token is `255, 255, 255`. A
+   hand-written white is a text colour nothing can re-point; a channel
+   token moves every derivation at once. (Ruled 2026-08-30.)
 
-   Text stands on one of three grounds, and only the first two flip:
+   Text stands on one of two grounds:
 
-   - **A mode ground** (panel, page): ink is `rgba(var(--fg-rgb), A)`.
-   - **A dark island inside light** (the player bar, the card back): the
-     island re-flips `--fg-rgb` locally, following `--text`.
-   - **Artwork** (a thumbnail, a wall tile, a photograph): NOT a mode
-     ground at all. Text on imagery keeps its own light ink plus a dark
-     text-shadow, and is never swept onto the flipping token, because the
-     picture does not change with the mode. **The tell is the shadow**:
-     text on a photograph needs one, text on a panel never wants one.
+   - **A panel or the page**: ink is `rgba(var(--fg-rgb), A)`.
+   - **Artwork** (a thumbnail, a wall tile, a photograph): not a theme
+     ground at all. Text on imagery keeps its own white ink plus a dark
+     text-shadow, and is never swept onto the token, because its ground is
+     the picture. **The tell is the shadow**: text on a photograph needs
+     one, text on a panel never wants one.
 
-   And the reason sweeps are scoped by hand, proven on the card back: the
-   one legible string in light mode was a hardcoded white that happened to
-   be right. A grep-driven sweep removes the one declaration that worked
-   and keeps the three that did not. Classify each white against its
-   actual ground; never sweep ink as a batch.
-5. **A token that flips between modes can flip its JOB, not just its
-   value.** `--accent-light` is high-key TEXT in dark and a pale FILL tint
-   in light: measured across the seven presets it is 1.32 to 1.90:1 on the
-   light panel, so a new use of it as text ships invisible in light mode
-   while looking correct in dark and correct in the source. `--accent` is
-   the light-mode text shade at 3.30 to 5.38:1 (this file's habitual
-   `--accent-bright` only reaches 2.28 to 3.96). Any use of an accent token
-   in a role the other mode does not share needs a partner rule in
-   `14_light.css`, and the check is a contrast number, not a look.
+   And the reason sweeps are scoped by hand: a grep-driven sweep cannot
+   tell a white on a panel from a white on a photograph, and moves both.
+   Classify each white against its actual ground; never sweep ink as a
+   batch.
+5. **Each accent token has one job, and a rule picks the token by its
+   job.** `--accent-ink` is the accent as INK: text, links and small glyphs
+   that must clear a reading floor. `--accent-light` is the high-key TEXT
+   shade: text on an accent fill, and the ink lift on a hovered control.
+   `--accent` and `--accent-bright` are fills, rims and marks. Two tokens
+   can resolve to the same colour (`--accent-ink` is `--accent-bright`
+   today) and still be different tokens, because a rule names the role,
+   not the value. The check for any accent used as text is a contrast
+   number, not a look.
 6. **A token's fallback cannot know its consumer's ground; a concrete rule
    can.** When a token needs a pre-support fallback, the only honest value
-   is another token (`--accent-ink: var(--accent)`), because the token
-   serves every surface at once. A rule on ONE known surface may instead
-   bake the resolved value of the thing it falls back from, byte-identical
-   where supported (measured delta 0,0,0 per channel on the performer
-   band), so old browsers get the same pixels rather than merely legible
-   ones. The two-line token fallback is the floor; baking is available
-   wherever the ground is known. A baked literal derived from a token
-   carries a comment saying to recompute it if that token ever moves.
+   is another token, because the token serves every surface at once. A
+   rule on ONE known surface may instead bake the resolved value of the
+   thing it falls back from, byte-identical where supported, so old
+   browsers get the same pixels rather than merely legible ones. The
+   two-line token fallback is the floor; baking is available wherever the
+   ground is known. A baked literal derived from a token carries a comment
+   saying to recompute it if that token ever moves.
 
-   The corollary, proven on the performer band 2026-08-30: **a rule cannot
-   have both the token's identity and its own ground-correct fallback.**
-   The parse-time double declaration only works when the later value is
-   INVALID on the old engine, and a token with its own built-in fallback is
-   always valid, so a baked literal declared before `var(--danger-ink)` is
-   dead on every browser. A rule picks one: the token, accepting the
-   token's ground-blind fallback (2.08:1 on that band), or its own baked
-   pair (5.15:1 there). On a known surface, pick the ground and keep the
-   recompute comment; the token is for surfaces the theme does not know.
+   The corollary: **a rule cannot have both the token's identity and its
+   own ground-correct fallback.** The parse-time double declaration only
+   works when the later value is INVALID on the old engine, and a token
+   with its own built-in fallback is always valid, so a baked literal
+   declared before `var(--token)` is dead on every browser. A rule picks
+   one: the token, accepting the token's ground-blind fallback, or its own
+   baked pair. On a known surface, pick the ground and keep the recompute
+   comment; the token is for surfaces the theme does not know.
 
 ### 3.2 Surfaces
 
@@ -237,25 +220,8 @@ measured background histogram): `--fill-1` 0.03 (hairline tint: rows, wells),
 `--fill-2` 0.04 (resting fill: inputs, tiles), `--fill-3` 0.05 (raised fill:
 chips, list items), `--fill-4` 0.08 (hover and active).
 
-**The ramp flips in light mode on matched perceptual lift, not mirrored
-alpha** (ruled 2026-08-30, live since fc90e7b; reverted for a day by an
-unmerged-branch deploy of `14_light` and restored by the d0f3d13 union
-merge, 2026-08-31 - see 7.13). The L*
-curve is steep near black, so a white alpha lifts a dark ground more than
-the same black alpha drops a light one; naive mirroring makes every light
-fill about 23% weaker than its dark twin (dL* 2.65 against 3.43 at step 1).
-The light values are black alphas computed to match each step's dark dL*
-against the measured grounds (dark panel 26,25,29; light pane 255,255,255):
-0.04 / 0.053 / 0.065 / 0.10 - exact matches, not rounded, because the
-number's job is the invariant, and the fills are SEMANTIC (resting vs raised
-vs hover must read equally in both modes), unlike the depth shadows, which
-light deliberately quiets. They live in `14_light` per section 5's
-token-scope pattern. Retuning either end means recomputing the other from
-the invariant, never copying the alpha across.
-
 The glass fills are a separate vocabulary from the ramp: never alias 0.06 to
-`--glass-bg` or 0.10 to `--glass-bg-strong` in a rule light mode does not
-override, or that surface will frost unexpectedly in light.
+`--glass-bg` or 0.10 to `--glass-bg-strong`.
 
 **Near-opaque overlays use the surface family**: `rgba(var(--surface-rgb), A)`
 with `--surface-rgb: 20, 20, 24` (popovers, menus, floating overlay chrome;
@@ -263,33 +229,22 @@ the alpha stays per use), and `--surface-solid` (`rgba(11,11,11,0.94)`) for
 the modal, which is exactly neutral on purpose (6.14). Two sanctioned surface
 colours, no third.
 
-**The light surface family, EXECUTED and measured 2026-08-30** (94bc238): the family follows the
-channels-not-colours pattern `--fg-rgb` set, so it is two token moves, not a
-new ladder. (1) `14_light` re-points `--surface-rgb` to `255, 255, 255`; the
-per-use alphas stay, and every `rgba(var(--surface-rgb), A)` consumer flips
-with it. (2) `--bg-0-rgb` is added (`10, 10, 10` dark, `255, 255, 255`
-light) for consumers that need the page floor as channels. Measured outcomes: light resolves
-the surface channel to white end-to-end (a consumer div reads
-`rgba(255,255,255,0.92)`), dark is byte-identical to before, and light-plus-
-lite resolves lite's opaque pins to near-opaque WHITE (0.96) with scrims
-staying dark, which is correct and is the P5 condition now actually looked
-at. The classification found no dark islands among the 30 consumers (the
-Lightbox is deliberately light in light mode); what it found instead were
-four ARTWORK consumers (duration pill, carousel chevrons, lite's two card
-pills), which moved onto **`--scrim-rgb`**: the mode-FIXED dark film for
-things sitting on imagery, the third ground's surface counterpart to its
-never-flipping ink. `14_light` must never re-point it. Still open, per the
-ledger: the 17 hand-written near-white overrides retire per-surface in
-measured windows, shrinking to an alpha-only line where light's tuned alpha
-genuinely differs, deleting where it does not. And a lesson from cf's pass
-that binds every such window: **grounds under IMAGES need an eyeball in both
-modes, not just probes** - an image on a mode-flipping ground can vanish
-while every text probe passes (the logo plate defect class). The scene
-lane's icon pass added the small-glyph corollary: a glyph can measure
-perfectly and still read wrong when a feature gap lands under about a
-pixel at render size (an info-i's dot antialiasing into its stem at 13px,
-resolving at 15px with a 1.2px gap). Sub-pixel feature separation is an
-eyeball check at final render size, never a geometry calculation.
+**Two channel tokens sit beside the surface family**, following the
+channels-not-colours pattern `--fg-rgb` set. `--bg-0-rgb` (`10, 10, 10`) is
+the page floor as channels, for consumers that compose it with their own
+alpha. **`--scrim-rgb`** (`20, 20, 24`) is the dark film for things sitting
+on imagery (the duration pill, carousel chevrons, lite's two card pills):
+artwork's surface counterpart to its own white ink (3.1 rule 4). It shares
+its value with `--surface-rgb` today and is still a separate token, because
+a film over a picture answers to the picture and a surface answers to the
+theme. **Grounds under IMAGES need an eyeball, not just probes**: an image
+can vanish against its ground while every text probe passes (the logo plate
+defect class). The scene lane's icon pass added the small-glyph corollary:
+a glyph can measure perfectly and still read wrong when a feature gap lands
+under about a pixel at render size (an info-i's dot antialiasing into its
+stem at 13px, resolving at 15px with a 1.2px gap). Sub-pixel feature
+separation is an eyeball check at final render size, never a geometry
+calculation.
 
 **Blur is a fixed ladder, not a free parameter.** Nine live expressions: five
 plain rungs (`xs` 6px, `sm` 10px, `md` 14px, `xl` 24px, `2xl` 32px) and four
@@ -332,10 +287,9 @@ Six graduated shadows plus two composites:
 --shadow-navbar        depth drop, hairline, inner highlight, two accent halos
 ```
 
-Rule: **shadows come from tokens, so light mode is free.** `14_light.css`
-redefines all eight inside `.refract-light` and every consumer flips
-automatically. A hand-written `box-shadow` is a shadow that will look wrong in
-light mode, and there is no way to find it except by looking.
+Rule: **shadows come from tokens.** A retune of the ladder reaches every
+consumer at once. A hand-written `box-shadow` is a shadow the ladder cannot
+reach, and there is no way to find it except by looking.
 
 Composites needing an accent halo compose `var(--shadow-X)` with inline accent
 layers rather than being written from scratch. `--shadow-navbar` deliberately
@@ -535,9 +489,7 @@ Chrome sometimes paint them out of z-order.
 
 ### 3.9 Contrast
 
-The floors, checked as numbers per 10.1 (and for light mode computed from the
-`14_light.css` token values, since toggling the body class does not probe it
-faithfully):
+The floors, checked as numbers per 10.1:
 
 | Role | Floor | Applies to |
 |---|---|---|
@@ -551,13 +503,10 @@ surface it nominally sits on. The performer band's "white panel" measures
 `--danger`'s passing 3.76:1 into a failing 2.04:1; arithmetic against the
 nominal panel passes things the screen fails.
 
-Both modes, all eight accents; the binding constraint is almost always light
-mode with the yellow preset. Quieter than the floor is possible, but only as a
-**listed exemption in the drift ledger with its reason**, so that subordination
-is a decision someone made and dated, never an accident nobody measured. An
-element that fails its floor in one mode only is the 3.1 rule 4 case: fix it
-with a partner rule in the other mode's scope, not by splitting the
-difference.
+All eight accents, every time. Quieter than the floor is possible, but only as
+a **listed exemption in the drift ledger with its reason**, so that
+subordination is a decision someone made and dated, never an accident nobody
+measured.
 
 ---
 
@@ -615,7 +564,6 @@ switch.
 |---|---|
 | `stash-liquid-glass` | the theme is on. Every selector starts here. |
 | `refract-<hue>` | accent preset: blue, pink, red, yellow, purple, green, teal |
-| `refract-light` | light mode |
 | `refract-lite` | performance mode |
 | `refract-flourish-tiers` | Extravagant rating style |
 | `refract-minimal-cards` | Minimal rating style |
@@ -626,16 +574,13 @@ switch.
 
 **Rules**
 
-1. **Light and lite are orthogonal to accent and to each other.** Eight accents
-   times two colour schemes is sixteen combinations, and lite doubles it again.
-   Nothing may assume a combination.
+1. **Lite is orthogonal to accent.** Eight accents, and lite doubles them to
+   sixteen combinations. Nothing may assume a combination.
 2. **Load order is the arbitration mechanism.** `refract.yml` lists
-   `01_tokens` first, then `02` through `14_light`, then `16_playing_card` and
-   `17_scroll_perf`, and `15_lite` LAST. The numbering no longer matches the
-   order, so read the manifest, not the filenames. Light redefines tokens in
-   its own scope so every consumer flips for free. Lite is the final word on
-   performance and strips effects with `!important` regardless of colour
-   scheme.
+   `01_tokens` first, then `02` through `13_plugins`, then `18_entity_pages`,
+   `16_playing_card` and `17_scroll_perf`, and `15_lite` LAST. The numbering
+   does not match the order, so read the manifest, not the filenames. Lite is
+   the final word on performance and strips effects with `!important`.
 
    `17_scroll_perf.css` is a legacy filename. The document-wide mechanism it
    was named for is gone; all that remains in it is the scoped carousel
@@ -821,7 +766,7 @@ pick the value from the measurement rather than from the arithmetic.
 ### 6.8 Popovers and hover cards
 
 Bootstrap's variables are re-pegged at body level so they cascade everywhere:
-`rgba(20,20,24,0.97)` in dark, `rgba(255,255,255,0.97)` in light, 12px radius.
+`rgba(20,20,24,0.97)`, 12px radius.
 Do not restyle a popover locally; fix the variable.
 
 Refract also injects its own hover cards (performer circles on scene cards, tag
@@ -912,7 +857,7 @@ trade is settled.
   `currentColor` entirely. The heart is drawn as bezier paths for exactly this
   reason.
 - Icons inherit their text colour and therefore theme for free. An icon with a
-  hard-coded fill is wrong in seven accents and light mode.
+  hard-coded fill is wrong in seven accents.
 - **For a glyph you do not own** (a plugin's unicode star with an inline
   hard-coded colour): hide the native glyph and draw a data-URI SVG as a CSS
   mask with `background-color: currentColor`. The element's DOM and handlers
@@ -1187,14 +1132,10 @@ bug.
     any lane migrates onto it, and the token file is superset-checked
     against the deployed copy before every deploy - it must carry every
     lane's vocabulary at once, so "my committed tree" is not enough. Nor
-    is it the only such file: any mode scope two lanes both define tokens
-    in has the same property. On 2026-08-31 a deploy of `14_light.css`
-    from a branch that had not merged the scene lane's work silently
-    reverted the entire light fill flip - 145 `var(--fill-N)` consumers
-    went white-on-white while the deploy's own change measured correct.
-    The superset check (custom-property names, deployed versus candidate)
-    applies to every shared token-defining file, and a deploy of one from
-    an unmerged branch is a revert, whatever the intent.
+    is it the only such file: any file two lanes both define tokens in has
+    the same property. The superset check (custom-property names, deployed
+    versus candidate) applies to every shared token-defining file, and a
+    deploy of one from an unmerged branch is a revert, whatever the intent.
 14. **A shorthand with `!important` erases longhands set anywhere else, at any
    specificity.** `background: x !important` resets `background-image` too,
    and a higher-specificity longhand without `!important` still loses. This
@@ -1228,21 +1169,19 @@ bug.
     title it labels. A row composed for the column needs a cap, a measure,
     or an explicit order, and the check is to measure at 1600 AND at 1100.
 18. **A contrast number is only as good as the ground you measured it
-    against, and `backgroundColor` is not the ground.** Light mode paints
-    the page with `background-image` gradients over a transparent
-    `background-color`, so `getComputedStyle(document.body).backgroundColor`
-    returns `rgba(0, 0, 0, 0)`. Parsed for channels that is black, and
-    every composite built on it inverts: the panel came out mid-grey
-    (179,179,179) instead of white, and two disclosure controls were
-    reported at 2.55:1 when they actually measured between 3.30 and
-    5.38:1 depending on the accent preset. Nothing errored, and the
-    numbers looked entirely ordinary. Sample the rendered pixel instead:
-    screenshot, take the modal colour of a blank region of the surface,
-    and composite the element's computed `color` onto that. The panel's
-    real ground is 255,255,255 and the drawer's is 214,214,214, and
-    neither is derivable from a property read. The one honest tell was
-    that the arithmetic had produced a grey nobody had chosen; treat an
-    unexpected ground as a broken measurement, not a surprising result.
+    against, and `backgroundColor` is not the ground.** The page is
+    painted with `background-image` gradients over a transparent
+    `background-color` (3.1), so
+    `getComputedStyle(document.body).backgroundColor` returns
+    `rgba(0, 0, 0, 0)`. Parsed for channels that is black, and every
+    composite built on it is off by whatever the gradients and the glass
+    above them add. Nothing errors, and the numbers look entirely
+    ordinary. Sample the rendered pixel instead: screenshot, take the
+    modal colour of a blank region of the surface, and composite the
+    element's computed `color` onto that. A real ground is not derivable
+    from a property read. The one honest tell is a ground colour nobody
+    chose; treat an unexpected ground as a broken measurement, not a
+    surprising result.
 19. **Replaced-element physics.** A border or radius on an element whose
     content does not fill its box frames the box, not the picture:
     `object-fit: contain` plus a border produced a 168px frame around a 94px
@@ -1265,21 +1204,19 @@ bug.
     for the next person. A dead rule with a rationale is worse than no
     rule at all.
 18. **A contrast number is only as good as the ground you measured it
-    against, and `backgroundColor` is not the ground.** Light mode paints
-    the page with `background-image` gradients over a transparent
-    `background-color`, so `getComputedStyle(document.body).backgroundColor`
-    returns `rgba(0, 0, 0, 0)`. Parsed for channels that is black, and
-    every composite built on it inverts: the panel came out mid-grey
-    (179,179,179) instead of white, and two disclosure controls were
-    reported at 2.55:1 when they actually measured between 3.30 and
-    5.38:1 depending on the accent preset. Nothing errored, and the
-    numbers looked entirely ordinary. Sample the rendered pixel instead:
-    screenshot, take the modal colour of a blank region of the surface,
-    and composite the element's computed `color` onto that. The panel's
-    real ground is 255,255,255 and the drawer's is 214,214,214, and
-    neither is derivable from a property read. The one honest tell was
-    that the arithmetic had produced a grey nobody had chosen; treat an
-    unexpected ground as a broken measurement, not a surprising result.
+    against, and `backgroundColor` is not the ground.** The page is
+    painted with `background-image` gradients over a transparent
+    `background-color` (3.1), so
+    `getComputedStyle(document.body).backgroundColor` returns
+    `rgba(0, 0, 0, 0)`. Parsed for channels that is black, and every
+    composite built on it is off by whatever the gradients and the glass
+    above them add. Nothing errors, and the numbers look entirely
+    ordinary. Sample the rendered pixel instead: screenshot, take the
+    modal colour of a blank region of the surface, and composite the
+    element's computed `color` onto that. A real ground is not derivable
+    from a property read. The one honest tell is a ground colour nobody
+    chose; treat an unexpected ground as a broken measurement, not a
+    surprising result.
 19. **Balanced braces are not a valid CSS file.** A scripted edit that
     appends a paragraph without opening `/*` leaves prose sitting in the
     stylesheet; the parser error-recovers by skipping to the next thing
@@ -1358,9 +1295,7 @@ bug.
   they omit it rather than draw a control with no effect (6.22's rule, the
   same reason the scope control is not drawn over two zero counts).
   User-confirmed 2026-09-07.
-- Light mode shipped in v1.11.0, and lite still loads last.
 - `scroll-perf` is gone and is not coming back.
-- The B5 toggle desync stays unfixed. It is cosmetic.
 
 ---
 
@@ -1380,16 +1315,14 @@ an explicit date were logged at the ledger's creation, 2026-08-27.
 | Type, sub-scale literals | 31 literal font sizes sit below `--fs-xs` across 16 distinct values from 5.04 to 9.5px, 20 of them clustered in 8.12 to 9.24. The scene panel's own (9.5px tag counts) folded UP to `--fs-xs` rather than down, which removed a size instead of adding a rung, so no `--fs-2xs` was created. Whether the other 30 want one rung or none is a measured pass, not a drive-by. Logged 2026-08-28; revisit with the padding pass. | 3.5 |
 | Contrast | RULED 2026-08-30: brighten. `.st-tag-caption` and `.st-tag-n` go to alpha 0.42, clearing the 3:1 secondary floor. The scene lane is executing; this row closes when the change lands and is measured. | 3.9 |
 | Destructive actions | RULED 2026-08-30: inline delete. 6.5 revised to codify shipped practice - inline destructive actions are legal in edit contexts with the quiet danger recipe (the performer band Delete as built is the reference; string-list compact removes likewise); outside edit contexts the menu law stands. No CSS changed anywhere; the ruling codifies what shipped. | 6.5 |
-| Browser floor | RESOLVED 2026-08-30, ruled baked fallbacks: the documented Chrome 105 floor stands. Both light ink tokens now declare a literal-token fallback first (`--accent-ink: var(--accent)`, `--danger-ink: var(--danger)`, both above their floors) with the color-mix upgrade gated behind `@supports`, so 105-110 gets legible ink instead of a silent drop and 111+ gets the better shade. The performer lane mirrors the pattern for its 08 hand-roll via double declaration. | 3.1, 7.13 |
-| Tag-card heart | RESOLVED 2026-08-30, same day: no defect. The blank captures were a probe artifact - the hover reveal lives on an unclassed ancestor `<a>` at opacity 0, so the element computed visible and topmost while an ancestor kept it unpainted, and the black `fill` was the svg container's inert default (the path carries currentColor and the styled colour reaches it, both modes measured). The sweep still fixed something real: the revealed heart was white-on-white in light mode and is now legible. Method lesson recorded in 10.1. | 10.1 |
+| Browser floor | RESOLVED 2026-08-30, ruled baked fallbacks: the documented Chrome 105 floor stands. A token that needs a pre-support fallback falls back to another token; a rule on a known surface bakes the resolved value instead, so 105-110 gets the same pixels as 111+ rather than a silent drop. | 3.1, 7.13 |
+| Tag-card heart | RESOLVED 2026-08-30, same day: no defect. The blank captures were a probe artifact - the hover reveal lives on an unclassed ancestor `<a>` at opacity 0, so the element computed visible and topmost while an ancestor kept it unpainted, and the black `fill` was the svg container's inert default (the path carries currentColor and the styled colour reaches it, measured). Method lesson recorded in 10.1. | 10.1 |
 | Em dashes | RESOLVED 2026-08-28: 1,091 swept from the shipped source in one mechanical commit (853 in the stylesheets, 236 in refract.js comments, plus two that were live UI strings, one of them a latent crash: `createElement("...")` with the dash as a TAG NAME, saved only by sitting behind a hardcoded-false flag). Zero remain; the `Edit` string-matching trap is gone with them. | 6.21, 7.8 |
 | Motion | Tokenized 2026-08-28 in three passes: the canonical five, then near-duplicates, then the 0.25 to 0.35s residue onto a new `--dur-settle` (shifts up to 14%, the one perceptible-in-principle fold; eyeball drawers and reveals). Remaining literals are deliberate: 0.08s micro-flashes and the player idle 1s fade. | 3.7 |
 | Radius | 17 hand-written `999px`, plus 2px, 3px, 6px, 8px and 10px literals. 9px is removed from this row: where commented as concentric (inner = outer minus padding) it is computed, correct, and exempt per 3.4; uncommented 9px uses still need their derivation stated or a token. | 3.4 |
 | Surfaces | RESOLVED 2026-08-28: the rogue `backdrop-filter` expressions folded to ladder rungs (the 16px saturate(1.1) pair sat behind 94 to 96 percent opaque fills, so the fold is invisible; 8px went to sm). Live shader count now equals the ladder: nine. | 3.2 |
 | Z-index | Values run 0, 1 through 12, then 20, 30, 50, 90, 99, 100, 400, 1050, 1060, 1100, 9999, 10000, each chosen ad hoc. A band map now exists (3.8); nothing has migrated to it yet. | 3.8 |
-| Light fill overrides | OPEN 2026-08-30: the fill flip landed (fc90e7b), was silently reverted in the deploy dir for a day by the surface-family deploy of 14_light from an unmerged branch (2026-08-30 to 08-31, the 7.13 sibling-file trap), and is live again since the d0f3d13 union merge, re-measured at all three scopes both modes. The 26 hand-rolled light fills (0.02 to 0.07 against ramp rungs 0.04 to 0.10) were deliberately NOT retired - each removal is a visible change wanting a per-surface measured look, and the selector-matching classifier is not trustworthy enough to bulk-delete on. Retire them surface by surface in measured windows. | 3.2 |
-| Light surface family | EXECUTED 2026-08-30 (94bc238), measured both modes plus light-and-lite: surface channel flips to white, dark byte-identical, scrims mode-fixed via the new --scrim-rgb, --bg-0-rgb added. Remaining: the 17 near-white overrides retire per-surface (see the fill-overrides row for the same discipline), now redundant where their alpha matches the flipped channel. | 3.2 |
-| Spacing | Gaps tokenized 2026-08-28. Padding/margins: histogram drawn 2026-08-30 (1,420 declarations, 69 distinct rem values forming a near-continuum from 0.1 to 1.5; heaviest: 0.5 at 96, 0.85 at 77, 0.4 at 69, 0.6 at 67, 0.7 at 58, 0.55 at 52). DRAFT scale, pending measurement: nine steps sharing the gap values where they coincide (0.25, 0.4, 0.5, 0.75, 1) plus padding-only steps near 0.15, 0.65, 0.85 and 1.25, fold bands capped at 0.075rem (about 1px); sub-7px pixel paddings and negative margins stay literal (optical and layout-special). Naming (unified --space-* vs parallel --pad-*) and every fold direction are stage-2 decisions, made against the live page. BLOCKED on the deploy dir until the scene lane finishes the fill flip; two lanes cannot measure concurrently. | 3.6 |
+| Spacing | Gaps tokenized 2026-08-28. Padding/margins: histogram drawn 2026-08-30 (1,420 declarations, 69 distinct rem values forming a near-continuum from 0.1 to 1.5; heaviest: 0.5 at 96, 0.85 at 77, 0.4 at 69, 0.6 at 67, 0.7 at 58, 0.55 at 52). DRAFT scale, pending measurement: nine steps sharing the gap values where they coincide (0.25, 0.4, 0.5, 0.75, 1) plus padding-only steps near 0.15, 0.65, 0.85 and 1.25, fold bands capped at 0.075rem (about 1px); sub-7px pixel paddings and negative margins stay literal (optical and layout-special). Naming (unified --space-* vs parallel --pad-*) and every fold direction are stage-2 decisions, made against the live page. Measuring it needs the deploy dir to itself; two lanes cannot measure concurrently. | 3.6 |
 | Specificity | 8,268 `!important` declarations. Largely unavoidable against Bootstrap, but it means load order and class doubling are the only remaining levers. | 5.2 |
 | Type, band labels | The performer band's label rule intends weight 600 (`08_misc_mid` ~7793) but an earlier `font-weight: 500 !important` on `.detail-header .detail-item-title` (~1270) wins, so the whole band runs at 500 - a live 7.20 instance, found when a copied rule and the measured pixels disagreed. The Ascension section header (13_plugins, ascension-reconcile) copies 500 DELIBERATELY to match what is on screen. Fixing the band's weight must take that header with it, or it becomes the only label in the band at a different weight. Logged 2026-09-02. | 3.5, 7.20 |
 | Nested tracks | The Ascension stats row (13_plugins, ascension-reconcile) duplicates the performer band's three column-count breakpoints (`08_misc_mid`: 4 at 1400, 3 at 1200, 2 at 820) because a grid nested inside a cell cannot inherit its parent's track. The two must move together: at 420 with them out of step the tiles measured 55px with streak labels clipped and 28px of overflow. Prescribed remedy when either next moves, or at latest when a third consumer appears: the band publishes `--refract-band-cols` at its breakpoints and every nested grid reads it - custom properties inherit where tracks do not, which retires the class, not the instance. The band is the performer lane's; the property lands there. Logged 2026-09-02. | 3.6 |
@@ -1532,13 +1465,6 @@ A brief that changes a surface has ten sections:
 Before a design ships:
 
 - [ ] Reads correctly in all eight accents, and depends on none of them.
-- [ ] Reads correctly in light mode, checked as a CONTRAST NUMBER against
-      the surface behind it and across all seven presets, not by eye. Light
-      mode cannot be measured by toggling the body class from a probe: the
-      class is mirrored to Stash's server-side UI config and re-read at
-      boot, and toggling it leaves some elements reporting the colour from
-      the previous style pass while their own tokens report the new one.
-      Compute from the token values, or have the mode genuinely on.
 - [ ] Readable in lite mode, with no low-alpha surface left unpinned.
 - [ ] Defined behaviour under `prefers-reduced-motion` and
       `prefers-reduced-transparency`.
@@ -1561,7 +1487,7 @@ Before a design ships:
 - [ ] Every size comes from the type scale, and the surface has six or seven
       size/weight pairs, not twenty.
 - [ ] Every blur comes from the ladder; no new `backdrop-filter` expression.
-- [ ] Every shadow comes from a token, so light mode flips for free.
+- [ ] Every shadow comes from a token.
 - [ ] No `filter: drop-shadow` on a repeated element.
 - [ ] Nothing Stash could do before has become impossible.
 - [ ] Rows centred on cap height, checked in rendered pixels rather than by

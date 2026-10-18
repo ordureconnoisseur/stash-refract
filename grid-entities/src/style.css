@@ -60,12 +60,6 @@
   outline-offset: 2px;
 }
 
-/* Light mode's ring has to be dark to be visible at all: 6.6's house ring is
-   a contrast affordance, not a colour. */
-body.refract-light .refract-eg-hit:focus-visible {
-  outline-color: rgba(0, 0, 0, 0.7);
-}
-
 /* 44px, not the 42 the heart's own halo happened to give it: 10.3 counts
    the floor and Stash's own favourite button is 39.2 x 30.5, so this is the
    larger target either way. The drawn heart is unchanged. */

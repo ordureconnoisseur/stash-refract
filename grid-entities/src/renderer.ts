@@ -206,8 +206,8 @@ export class GridRenderer {
     }
   }
 
-  /* The palette can change under us: the light-mode toggle and the accent
-     picker are both body-class flips that fire no React render. Returns true
+  /* The palette can change under us: the accent picker is a body-class flip
+     that fires no React render. Returns true
      when something a texture depends on moved. */
   refreshTheme(cfg: CardConfig): boolean {
     const next = readTheme()

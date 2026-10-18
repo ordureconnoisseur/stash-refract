@@ -1863,9 +1863,7 @@ function bakeTierFrame(tier: Tier, w: number, h: number, still = false): Texture
      The inner bleed and the white keyline below both live inside the breathe
      keyframes, so `animation: none` takes both away, and `03_cards.css` then
      hands the card back the rim every other card has: `--glass-border`,
-     rgba(255,255,255,0.12) in dark. The light sheet says
-     rgba(var(--accent-rgb),0.18), which this bake never has to draw because
-     light mode falls back to the DOM grid. The sash stays: a `.rating-banner`
+     rgba(255,255,255,0.12). The sash stays: a `.rating-banner`
      is not an animation and the theme's block only takes its animation away. */
   if (still) {
     rr(ctx, 0.5, 0.5, w - 1, h - 1, RADIUS)

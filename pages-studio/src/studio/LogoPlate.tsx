@@ -21,14 +21,11 @@ import type { StudioData } from "./types";
       radius on a box the content does not fill frames the box, so the
       height cap sits above every ratio that actually occurs and nothing
       is letterboxed.
-   3. **The plate stays dark in both modes.** It looks wrong written down
-      and it is right on screen: sampled logo luminance runs 47 to 239, so
+   3. **The plate stays dark.** Sampled logo luminance runs 47 to 239, so
       a plate light enough for a black mark erases a white one, and the
-      marks are overwhelmingly light-on-transparent. Flipping it to white
-      in light mode is what made the Brazzers wordmark vanish into its own
-      ground with only the yellow ZZ left. The minority case, a genuinely
-      dark logo, now suffers equally in both modes rather than only in
-      one. That is a real trade, made knowingly, and it is the theme's.
+      marks are overwhelmingly light-on-transparent. The minority case, a
+      genuinely dark logo, suffers on it. That is a real trade, made
+      knowingly, and it is the theme's.
 
    A studio with no logo draws nothing at all. Stash answers those with a
    placeholder glyph and says so in the query string; 516 of the 2,401

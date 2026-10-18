@@ -9,28 +9,24 @@
    out-argue Stash's `.detail-header`, a float and a Bootstrap column;
    none of that applies here.
 
-   Tokens come from 01_tokens.css on body.stash-liquid-glass, so light
-   mode and the eight accents flip for free and nothing below writes a
-   colour literal. The numbers that reproduce the theme's own steps are
+   Tokens come from 01_tokens.css on body.stash-liquid-glass, so the
+   eight accents flip for free and nothing below writes a colour
+   literal. The numbers that reproduce the theme's own steps are
    the ones measured off the live patched page at 1600x1000 on a fixture
    group with both covers, eighteen scenes and a full record.
 */
 
 /* -- One local surface ------------------------------------------- */
 
-/* The veil, per mode. `--bg-0` has no rgb form to build a film from, and
-   the veil is a deliberate film over a photograph rather than a mode
-   ground (3.1 rule 4), so it is restated per mode rather than retinted.
-   Same shape and the same two values as `--refract-tr-veil-rgb` in
-   pages-tag, `--refract-sr-veil-rgb` in pages-studio and
-   `--refract-eh-veil` in 18_entity_pages, so all four bands are one
-   band. See `.refract-gr-veil` below for what this replaced. */
+/* The veil. `--bg-0` has no rgb form to build a film from, and the veil
+   is a deliberate film over a photograph rather than a ground (3.1 rule
+   4), so it carries its own channels. Same shape and the same value as
+   `--refract-tr-veil-rgb` in pages-tag, `--refract-sr-veil-rgb` in
+   pages-studio and `--refract-eh-veil` in 18_entity_pages, so all four
+   bands are one band. See `.refract-gr-veil` below for what this
+   replaced. */
 body.stash-liquid-glass {
     --refract-gr-veil-rgb: 10, 10, 10;
-}
-
-body.stash-liquid-glass.refract-light {
-    --refract-gr-veil-rgb: 255, 255, 255;
 }
 
 /* -- The page ---------------------------------------------------- */
@@ -136,18 +132,14 @@ body.stash-liquid-glass.refract-light {
    stops as the performer band and the entity band, so the three read as
    one surface. */
 /* THE VEIL IS A TOKEN NOW, and that is a drift fix rather than a
-   visual change. A film over a picture is not a mode ground (3.1 rule
-   4), so it cannot be retinted and has to be stated per mode; four
-   surfaces in this theme state exactly the same three stops and three of
-   them do it through one per-mode rgb variable (`--refract-eh-veil` in
-   18_entity_pages, `--refract-sr-veil-rgb` in pages-studio,
-   `--refract-tr-veil-rgb` in pages-tag). This band was the fourth and
-   wrote its two lower stops as literals and then restated the whole
-   gradient again in a light-mode block in responsive.css: the same
-   decision written twice in two forms, which is what a ledger row is
-   for. Same shape as its three siblings now, and the light block is
-   gone. Values unchanged: 10,10,10 dark and 255,255,255 light are what
-   `--bg-0` already resolved to at the 1% stop in each mode. */
+   visual change. A film over a picture is not a ground (3.1 rule 4), so
+   it cannot be retinted; four surfaces in this theme state exactly the
+   same three stops and three of them do it through one rgb variable
+   (`--refract-eh-veil` in 18_entity_pages, `--refract-sr-veil-rgb` in
+   pages-studio, `--refract-tr-veil-rgb` in pages-tag). This band was the
+   fourth and wrote its two lower stops as literals. Same shape as its
+   three siblings now. Value unchanged: 10,10,10 is what `--bg-0`
+   already resolved to at the 1% stop. */
 .refract-gr-veil {
     position: absolute;
     inset: 0;
@@ -250,7 +242,7 @@ body.stash-liquid-glass.refract-light {
     min-height: 0;
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-lg);
-    /* A cover is artwork, not a mode ground, so it keeps its own plate
+    /* A cover is artwork, not a page ground, so it keeps its own plate
        under it rather than borrowing the page's (DESIGN_SYSTEM 3.1 rule
        4). Sleeve art is regularly transparent PNG. */
     background: rgba(var(--scrim-rgb), 0.42);
@@ -272,7 +264,7 @@ body.stash-liquid-glass.refract-light {
    `--fill-3` at `--text-muted`, which is the read-out plate's own
    material; it read as a caption under the poster rather than as the
    thing that turns the sleeve over. Contrast was never the problem
-   (6.26 dark, 6.87 light); the material was.
+   (6.26); the material was.
 
    What is left below is this control's own geometry: it holds a glyph
    and a word, so it needs the gap the recipe's single-string chips do
@@ -772,10 +764,9 @@ body.stash-liquid-glass.refract-light {
 }
 
 /* The tag page's `.refract-tr-reveal` carries the whole argument. In
-   short: `--accent-bright` and `--accent-ink` are the same colour in
-   dark mode, so this hover changed nothing but the underline, and in
-   light mode it took a readable control under the contrast floor. The
-   ink stays `--accent-ink` and the house glaze arrives underneath. */
+   short: `--accent-bright` and `--accent-ink` are the same colour, so
+   this hover changed nothing but the underline. The ink stays
+   `--accent-ink` and the house glaze arrives underneath. */
 .refract-gr-more:hover {
     background: var(--accent-tint);
     color: var(--accent-ink);
@@ -858,7 +849,7 @@ body.stash-liquid-glass.refract-light {
     margin: 0;
 }
 /*
-   Narrower windows, and the two modes.
+   Narrower windows, and the degraded tiers.
 
    The steps are the theme's own and the owned performer page's, kept
    here so the two owned pages behave the same way as the window shrinks:
@@ -1336,17 +1327,6 @@ body.refract-lite .refract-gr-fill {
         radial-gradient(58% 76% at 18% 22%, rgba(var(--accent-rgb), 0.16) 0%, rgba(var(--accent-rgb), 0) 70%),
         var(--bg-1);
 }
-
-/* -- Light ------------------------------------------------------- */
-
-/* Everything above resolves through tokens, and so does the veil now.
-   This file used to restate the whole gradient here in white, which is
-   the same decision the dark declaration makes, written a second time in
-   a second form. It is one per-mode variable in group.css instead,
-   `--refract-gr-veil-rgb`, which is the shape the theme's other three
-   veils already take. The 46% and 100% stops moved from 0.88 and 0.72 to
-   the family's 0.82 and 0.62 in doing so; measured on group 1 and group
-   3 in light, every text element in the band still clears its floor. */
 /*
    The places the owned group page does have a cascade to beat.
 
@@ -1362,7 +1342,7 @@ body.refract-lite .refract-gr-fill {
      applied and the buttons took the accent tint straight over the
      cover art.
    - `a` inside the record is a link, and the theme pegs every link to
-     `--bs-link-color`, which is a white it does not flip in light mode.
+     `--bs-link-color`, a fixed white.
    - Stash's `LightboxLink` wraps its child in a react-bootstrap
      `Button variant="link"`, so the sleeve is inside a `.btn` that
      arrives with the theme's own button padding, ground and rim. It has
@@ -1423,8 +1403,8 @@ body.refract-lite .refract-gr-fill {
    EVERY VALUE BELOW IS NOW A TOKEN, which it was not. The film was the
    literal `rgba(0, 0, 0, 0.5)` and the glaze a literal 0.16 rising to
    0.26. 3.2 names the sanctioned dark film for something sitting on
-   artwork and it is `--scrim-rgb`, mode-fixed on purpose and exactly
-   this job; 6.5 names the glaze and it is `--accent-tint`, 0.12 filling
+   artwork and it is `--scrim-rgb`, a fixed dark film by design and
+   exactly this job; 6.5 names the glaze and it is `--accent-tint`, 0.12 filling
    to 0.22 on hover. The owned tag and performer pages carry the same
    five literals, so this is the family's drift rather than this page's,
    and the tag page takes the identical edit in this pass. */
@@ -1465,7 +1445,7 @@ body.refract-lite .refract-gr-fill {
 
 /* Every link in the record: the studio, the director, the parent
    release. They are `a` elements, so they inherit the theme's link
-   colour, which is a white that light mode does not flip. */
+   colour, a fixed white, rather than the accent ink they want. */
 #group-page .refract-gr-link {
     color: var(--accent-ink) !important;
     text-decoration: none;
@@ -1480,8 +1460,8 @@ body.refract-lite .refract-gr-fill {
 
    Both halves are the tag page's, verbatim, because the markup is the
    same markup. Stash puts an `<a>` inside every `.tag-item`, so the
-   chip's own `color` cannot reach it and the theme's link colour is a
-   white light mode does not flip. And the recipe's 10px side band
+   chip's own `color` cannot reach it and the theme's link colour, a
+   fixed white, wins instead. And the recipe's 10px side band
    belongs to the chip while the anchor sits inside it: measured on this
    band, the pill reported `cursor: auto` while its anchor reported
    `pointer` and covered 55 to 61 per cent of the pill's area, so two
@@ -1535,34 +1515,4 @@ body.refract-lite .refract-gr-fill {
     #group-page .refract-gr-title .refract-gr-name-icons {
         margin-left: 0 !important;
     }
-}
-
-/* -- Light ------------------------------------------------------- */
-
-/* The half-black base is the right argument with the wrong sign in light
-   mode: the same reasoning wants a half-WHITE base, with the accent and
-   danger tokens as ink over it. */
-/* `--bg-0-rgb` is the page floor in channel form and 14_light re-points
-   it to white, so this is one declaration with the mode supplying the
-   colour rather than a hand-written near-white. `--scrim-rgb` cannot do
-   this job: it is deliberately mode-FIXED (3.2), because most things
-   sitting on artwork want a dark film in both modes, and these buttons
-   are the case that does not. */
-body.refract-light #group-page .refract-gr-action-row .btn-primary,
-body.refract-light #group-page .refract-gr-action-row .refract-gr-delete {
-    background: rgba(var(--bg-0-rgb), 0.78) !important;
-}
-
-body.refract-light #group-page .refract-gr-action-row .btn-primary:hover,
-body.refract-light #group-page .refract-gr-action-row .refract-gr-delete:hover {
-    background: rgba(var(--bg-0-rgb), 0.92) !important;
-}
-
-body.refract-light #group-page .refract-gr-action-row .btn-primary,
-body.refract-light #group-page .refract-gr-action-row .btn-primary:hover {
-    color: var(--accent-ink) !important;
-}
-
-body.refract-light #group-page .refract-gr-action-row .refract-gr-delete {
-    color: var(--danger-ink, var(--danger)) !important;
 }

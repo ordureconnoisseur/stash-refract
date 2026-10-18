@@ -9,7 +9,6 @@ import {
   frontPageEnabled,
   knownGaps,
   modeClass,
-  pageUnsupportedReason,
   readFrontConfig,
   REASON_EMPTY,
   rowKindReason,
@@ -53,16 +52,7 @@ export const page = {
    text promises: "Takes effect the next time you open the home page." A change
    while `/` is open is therefore not applied and not half-applied; it is
    noted, once, in the log, and the next mount reads the key again. The latch
-   is released when the route unmounts.
-
-   LIGHT MODE IS NOT LATCHED, deliberately, and the two are not the same
-   question. The key is a deliberate act by a reader who is looking at the
-   page; `refract-light` is a body class refract.js writes at boot and rewrites
-   when the server copy of the settings lands, which is AFTER this page's first
-   render (`initSettingsSync` reconciles over GraphQL). Latching it would leave
-   a light-mode reader looking at plates baked from the dark palette until they
-   navigated. It stays live, and the row gate above is what makes that
-   handover whole rather than half. */
+   is released when the route unmounts. */
 let switchLatch: boolean | null = null
 let switchDeferred = false
 
@@ -97,7 +87,7 @@ export function noteSwitchChange(): void {
 /** Whether the canvas draws this page at all, and if not, why. */
 export function pageGateReason(): string | null {
   if (!switchOn()) return 'setting off'
-  return pageUnsupportedReason(readFrontConfig())
+  return null
 }
 
 /** The latch, for the harness: an unmeasurable claim is an unproven one. */

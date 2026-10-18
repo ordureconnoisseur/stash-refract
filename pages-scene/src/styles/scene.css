@@ -125,23 +125,10 @@
 /* The specification line: a date and what the file is. Each part is
    omitted rather than drawn empty when the file has no such fact.
 
-   The alpha here is the DARK value only. `.refract-sp-date`, `-fps` and
-   `-res` are renames of Stash's `.date`, `.frame-rate` and
-   `.resolution`, and `14_light.css:1073` pins those three to
-   `var(--text)` inside `.scene-subheader` for light mode. The rename
-   walked out from under that rule silently: measured from rendered
-   pixels on 103836 at 1600, this line read 3.35:1 in light while the
-   theme's own panel read 15.02:1 on the same three facts, a 4.5x
-   divergence between two Refract surfaces in one release. The partner
-   rule below is 3.9's own remedy for an element that fails in one mode:
-   fix it in the other mode's scope, not by splitting the difference.
-
-   And it is 4.5:1 rather than 3:1 that this line is held to. The
-   comment here used to call it secondary support text; on the Details
-   tab this is the only place the date, the frame rate and the
-   resolution appear, which is 3.9's "sole carrier of its information"
-   clause, and 15.02 is the reading the theme's own light rule already
-   took. */
+   It is 4.5:1 rather than 3:1 that this line is held to. The comment
+   here used to call it secondary support text; on the Details tab this
+   is the only place the date, the frame rate and the resolution appear,
+   which is 3.9's "sole carrier of its information" clause. */
 .refract-sp .refract-sp-specs {
     align-items: baseline;
     color: rgba(var(--fg-rgb), 0.45);
@@ -150,15 +137,6 @@
     font-size: var(--fs-sm);
     font-weight: 500;
     margin: 0.5rem 0 0 0;
-}
-
-/* The light-mode partner. The three spans and not the whole line: the
-   separators between them are punctuation and stay at their own alpha,
-   which is what the theme's panel does too. */
-body.stash-liquid-glass.refract-light
-    .refract-sp
-    :is(.refract-sp-date, .refract-sp-fps, .refract-sp-res) {
-    color: var(--text);
 }
 
 .refract-sp .refract-sp-sep::before {
@@ -245,21 +223,18 @@ body.stash-liquid-glass.refract-light
 
    `opacity: 0.75` on the label's `rgba(var(--fg-rgb), 0.42)` composites
    to an effective 0.315, and measured from rendered pixels on 103836 at
-   1600 that is exactly what lands: 107 grey on 39 in dark, which is
-   2.80:1, and 174 on 254 in light, which is 2.20:1. Both are under
-   3.9's 3:1 floor for secondary text, and the round-2 reading that the
-   anti-aliased core never reaches the declared value is not what the
-   pixels say: 39 + 0.315 x 216 is 107 and 254 - 0.315 x 254 is 174, to
-   the grey level. The nominal figure was computed against the panel's
-   nominal surface rather than against the ground the count actually
-   stands on.
+   1600 that is exactly what lands: 107 grey on 39, which is 2.80:1.
+   That is under 3.9's 3:1 floor for secondary text, and the round-2
+   reading that the anti-aliased core never reaches the declared value
+   is not what the pixels say: 39 + 0.315 x 216 is 107, to the grey
+   level. The nominal figure was computed against the panel's nominal
+   surface rather than against the ground the count actually stands on.
 
-   Solving the floor for the ground gives an effective alpha of at least
-   0.417, and 0.42 is the label's own. So the second dimming goes: the
-   count is quieter than its label because it is 600 against 700 and
+   So the second dimming goes and the count takes the label's own 0.42:
+   the count is quieter than its label because it is 600 against 700 and
    sentence figures against tracked uppercase, which is the type doing
-   the work rather than the alpha. Measured after, 129 on 39 is 3.83:1
-   and 147 on 254 is 3.05:1, the same as the label beside it. */
+   the work rather than the alpha. Measured after, 129 on 39 is 3.83:1,
+   the same as the label beside it. */
 .refract-sp .refract-sp-count {
     font-feature-settings: "tnum" 1;
     font-weight: 600;
@@ -268,11 +243,7 @@ body.stash-liquid-glass.refract-light
 /* The one control this panel repeats: a quiet disclosure. It is a text
    button, not a pill, because a pill that mutates nothing and a pill
    that does would then look alike (6.7). */
-/* `--accent-ink` and not `--accent-light`: the light token is high-key
-   TEXT in dark and a pale FILL tint in light (3.1 rule 5), and measured
-   on rendered pixels this control read 1.75:1 in light mode while
-   looking entirely correct in dark and in the source. `--accent-ink` is
-   the accent in its INK role and resolves per mode. */
+/* `--accent-ink`: the accent in its INK role (3.1 rule 5). */
 .refract-sp .refract-sp-more {
     background: none;
     border: 0;
@@ -296,34 +267,24 @@ body.stash-liquid-glass.refract-light
 /* Hovered and unhovered measured IDENTICAL on every property: colour,
    decoration, background, opacity and border. The rule was
    `color: var(--accent-bright)` over `color: var(--accent-ink)`, and
-   `--accent-ink` IS `--accent-bright` in dark (01_tokens:254), so the
-   one property it changed could not change. In light it would have
-   moved the wrong way, from the darkened ink to the pale shade that
-   3.1 rule 5 reserves for fills.
+   `--accent-ink` IS `--accent-bright` (01_tokens:254), so the one
+   property it changed could not change.
 
    The hover now speaks the panel's own language rather than a colour
    nudge: the same accent-tint fill and accent-glow rim the tag chip
    takes, as an inset shadow so the box does not move, plus the ink
-   lifting to the high-key text shade in dark. Three properties, none of
-   which can resolve to what it already was. */
+   lifting to the high-key text shade. Three properties, none of which
+   can resolve to what it already was. */
 .refract-sp .refract-sp-more:hover {
     background: var(--accent-tint);
     box-shadow: inset 0 0 0 1px var(--accent-glow);
-    /* Restated rather than left to the resting rule: in light the ink is
-       already the darkest readable shade of the accent and there is
-       nowhere for it to go, so the fill and the rim carry the state and
-       the ink holds still. Saying so explicitly also stops any rule that
-       pegs a hovered control to `--accent-bright` from pulling it to the
-       pale shade. */
-    color: var(--accent-ink);
 }
 
-/* 3.1 rule 4: the ink move is real in dark and wrong in light, so it
-   takes a partner rule in dark's scope rather than a compromise value.
-   `--accent-light` is high-key TEXT in dark and a pale FILL tint in
-   light, which is exactly the token the disclosures were already caught
-   misusing once. */
-body.stash-liquid-glass:not(.refract-light) .refract-sp .refract-sp-more:hover {
+/* The ink lift, `--accent-light`, the accent's high-key text shade
+   (3.1 rule 5). Written at this weight, with the body class doubled, so
+   a rule that pegs a hovered control to `--accent-bright` cannot pull
+   it back. */
+body.stash-liquid-glass.stash-liquid-glass .refract-sp .refract-sp-more:hover {
     color: var(--accent-light);
 }
 
@@ -394,10 +355,9 @@ body.stash-liquid-glass:not(.refract-light) .refract-sp .refract-sp-more:hover {
 }
 
 /* 0.5, not the theme's ruled 0.42 for its own tag counts: this count
-   sits on a `--fill-4` chip rather than the panel ground, and measured
-   in light it lands at 2.94:1 there, under the 3:1 secondary floor. The
-   figure is the reason the row is ordered as it is, so it clears the
-   floor rather than being quieter. */
+   sits on a `--fill-4` chip rather than the panel ground. The figure is
+   the reason the row is ordered as it is, so it clears the 3:1
+   secondary floor rather than being quieter. */
 .refract-sp .refract-sp-tag-n {
     color: rgba(var(--fg-rgb), 0.5);
     font-feature-settings: "tnum" 1;

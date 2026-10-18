@@ -38,7 +38,6 @@ export interface CardConfig {
   minimal: boolean
   /** Extravagant rating flourish: tier frames, glow, sheen, sparkles, ribbon */
   tiers: boolean
-  light: boolean
   lite: boolean
   reducedMotion: boolean
   /* `prefers-reduced-transparency`. P5 asks for a DEFINED behaviour in five
@@ -94,7 +93,6 @@ export function readCardConfig(): CardConfig {
   return {
     minimal: bodyHas('refract-minimal-cards'),
     tiers: bodyHas('refract-flourish-tiers'),
-    light: bodyHas('refract-light'),
     lite: bodyHas('refract-lite'),
     reducedMotion: reduced,
     reducedTransparency: opaque,
@@ -123,7 +121,6 @@ export function readCardConfig(): CardConfig {
    fallback is indistinguishable from a broken registration. */
 export function unsupportedReason(cfg: CardConfig): string | null {
   if (!cfg.minimal) return 'classic scene card layout'
-  if (cfg.light) return 'light mode'
   /* The studio has three positions, not two, and the third moves the logo out
      of the corner and down beside the count pills. Drawing it in the corner
      anyway would be a card drawn WRONG, which the brief says is a fallback and

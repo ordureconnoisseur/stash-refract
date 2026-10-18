@@ -8,8 +8,8 @@
    "Use Stash's form" drops the class to bring it back untouched.
 
    Tokens only (DESIGN_SYSTEM 3): every colour is a token or a channel
-   token with an alpha, so the eight accents, light mode and lite resolve
-   through the token file. The page spends its boldness in one place, the
+   token with an alpha, so the eight accents and lite resolve through the
+   token file. The page spends its boldness in one place, the
    card and the ringed face under it; the rest is quiet glass.
 */
 
@@ -985,8 +985,8 @@ body.stash-liquid-glass:not(.refract-perf-layout-card) .refract-oc-host .perform
     font-weight: 500;
 }
 /* The stash ID chip is drawn on the panel itself, no fill of its own:
-   accent ink on the chip fill measured 4.38:1 in dark, on the bare
-   panel it clears 4.5. */
+   accent ink on the chip fill measured 4.38:1, on the bare panel it
+   clears 4.5. */
 .refract-oc-host .roc-chip.is-id {
     border-color: var(--accent-glow);
     background: transparent;
@@ -1050,7 +1050,7 @@ body.stash-liquid-glass:not(.refract-perf-layout-card) .refract-oc-host .perform
 }
 /* The one filled control on the page, with the Mint's glow: the house
    primary recipe (6.5) at 48px, plus an accent halo composed onto the
-   depth token so light mode still flips its shadow. */
+   depth token. */
 .refract-oc-host .roc-btn.roc-add-btn {
     min-width: 176px;
     box-shadow: var(--shadow-sm), 0 0 18px rgba(var(--accent-rgb), 0.28);
@@ -1303,8 +1303,7 @@ body.stash-liquid-glass:not(.refract-perf-layout-card) .refract-oc-host .perform
 
 /* The Mint's ambient: a 22 percent radial of the chosen picture's capped
    colour behind the card, two layers crossfading. Fixed to the viewport
-   under the stage; off in light mode (a wash on white reads as a stain,
-   the Mint review 2.13) and in lite. */
+   under the stage; off in lite. */
 .refract-oc-host .roc-ambient {
     position: fixed;
     inset: 0;
@@ -1321,7 +1320,6 @@ body.stash-liquid-glass:not(.refract-perf-layout-card) .refract-oc-host .perform
 .refract-oc-host .roc-ambient > i.is-on {
     opacity: 1;
 }
-body.refract-light .refract-oc-host .roc-ambient,
 body.refract-lite .refract-oc-host .roc-ambient {
     display: none;
 }
@@ -1527,8 +1525,8 @@ body.refract-lite .refract-oc-host .roc-ambient {
 /* ---------- fields: the Refract field recipe ---------- */
 
 /* Refract's own selects: the theme's chevron instead of the browser's
-   arrows. Two fixed inks, one per mode (a background-image cannot read
-   currentColor); the light partner follows. */
+   arrows, in a fixed ink, since a background-image cannot read
+   currentColor. */
 .refract-oc-host select.roc-select {
     -webkit-appearance: none;
     appearance: none;
@@ -1538,9 +1536,6 @@ body.refract-lite .refract-oc-host .roc-ambient {
     background-position: right 12px center;
     background-size: 12px;
     cursor: pointer;
-}
-body.refract-light .refract-oc-host select.roc-select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='rgba(0,0,0,0.6)' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .refract-oc-host select.roc-select option {
     background: rgb(var(--surface-rgb));
@@ -1593,8 +1588,8 @@ body.refract-light .refract-oc-host select.roc-select {
 /* Stash's DateInput: the field and its calendar button read as one pill
    (6.6: the seam edges flatten). Its input also carries Stash's own
    `.text-input` inset shadow (a 1px rgba(16,22,26,0.3) ring and a 1px
-   drop), invisible on dark ground and a grey rim on light; no other field
-   here has it (review-create F8). The house focus ring takes its place. */
+   drop); no other field here has it (review-create F8). The house focus
+   ring takes its place. */
 .refract-oc-host .roc-stash-control .date-input.form-control {
     box-shadow: none;
 }
@@ -1620,11 +1615,10 @@ body.refract-light .refract-oc-host select.roc-select {
 }
 /* The theme paints every input-group button with the glass surface, with
    !important (08_misc_mid: `.input-group .btn`, and the date group's own
-   rim on the left). On dark ground that reads as a fill; in light it is a
-   white box with a rim beside fields filled --fill-2 (review2-create N11).
-   On this page the calendar button takes the field's own fill and rim and
-   no seam rim of its own, so field and button read as one pill in both
-   modes. */
+   rim on the left), which reads as a separate box beside fields filled
+   --fill-2 (review2-create N11). On this page the calendar button takes
+   the field's own fill and rim and no seam rim of its own, so field and
+   button read as one pill. */
 body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > .input-group-append .btn {
     background: var(--fill-2) !important;
     border-color: var(--glass-border) !important;

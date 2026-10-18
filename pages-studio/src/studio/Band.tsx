@@ -15,10 +15,8 @@ import type { StudioData } from "./types";
    floor underneath the mark only has to tint something the page already
    guarantees.
 
-   The floor is an accent radial over `--bg-1`, both of which light mode
-   redefines, so the band flips for free. A veil hardcoded to
-   rgb(10, 10, 10), which is what the performer band uses, would paint a
-   black scrim across a white page.
+   The floor is an accent radial over `--bg-1`, so the band follows the
+   accent for free.
 
    The image layer draws only when there is a real mark; without one the
    band is floor and veil, which still reads as a coloured field. That is

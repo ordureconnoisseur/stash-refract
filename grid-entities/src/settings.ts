@@ -37,7 +37,6 @@ export function gridEnabled(): boolean {
 }
 
 export interface CardConfig {
-  light: boolean
   lite: boolean
   reducedMotion: boolean
   /** Stash's configured rating system, which decides what the banner says.
@@ -57,23 +56,17 @@ export function readCardConfig(): CardConfig {
   }
   const r = ratingOptions()
   return {
-    light: bodyHas('refract-light'),
     lite: bodyHas('refract-lite'),
     reducedMotion: reduced,
     ratingSig: r.type + '/' + r.starPrecision,
   }
 }
 
-/* Unlike the performer grid, LIGHT MODE IS NOT A FALLBACK HERE.
-
-   The performer playing card bakes a dark palette into every texture, so its
-   grid hands light mode back to the DOM. These five cards do not: every
-   colour they use comes from a token that `14_light.css` already redefines
-   (--glass-bg, --glass-border, --text, --fill-1, --shadow-md, the accent
-   set), and the canvas is transparent over the real page, so the glass fill
-   composites against the same ground the DOM card does. Reading the tokens
-   off the live body is therefore the whole of light-mode support, and P2 and
-   section 5 rule 1 both say that is the only correct way to do it.
+/* Every colour these five cards use comes from a token (--glass-bg,
+   --glass-border, --text, --fill-1, --shadow-md, the accent set), and the
+   canvas is transparent over the real page, so the glass fill composites
+   against the same ground the DOM card does. No look is a reason to hand
+   the page back.
 
    Nothing here is a per-type reason. Those live in spec.ts, because they are
    questions about one page of subjects rather than about the look. */
@@ -85,7 +78,6 @@ export function unsupportedReason(_cfg: CardConfig): string | null {
    every cached plate, frame and thumbnail is stale and the grid rebuilds. */
 export function configSignature(cfg: CardConfig, themeSig: string): string {
   return [
-    cfg.light ? 'L' : '-',
     cfg.lite ? 'l' : '-',
     cfg.reducedMotion ? 'm' : '-',
     cfg.ratingSig,

@@ -5,14 +5,14 @@
     { "file": "Type.dc.html", "x": 2000, "y": 0, "w": 900, "h": 1240, "title": "Type" },
 
     { "file": "Surfaces.dc.html", "x": 0, "y": 1600, "w": 900, "h": 1180, "title": "Surfaces and radius" },
-    { "file": "Depth.dc.html", "x": 1000, "y": 1600, "w": 900, "h": 1060, "title": "Depth" },
+    { "file": "Depth.dc.html", "x": 1000, "y": 1600, "w": 900, "h": 880, "title": "Depth" },
     { "file": "Motion.dc.html", "x": 2000, "y": 1600, "w": 900, "h": 1120, "title": "Motion" },
 
     { "file": "Tiers.dc.html", "x": 0, "y": 2940, "w": 900, "h": 1320, "title": "Rating tiers" },
-    { "file": "Modes.dc.html", "x": 1000, "y": 2940, "w": 900, "h": 1180, "title": "Modes" },
+    { "file": "Modes.dc.html", "x": 1000, "y": 2940, "w": 900, "h": 1140, "title": "Modes" },
     { "file": "Components.dc.html", "x": 2000, "y": 2940, "w": 900, "h": 1400, "title": "Component law" },
 
-    { "file": "Drift.dc.html", "x": 1000, "y": 4480, "w": 900, "h": 1480, "title": "Drift and checklist" }
+    { "file": "Drift.dc.html", "x": 1000, "y": 4480, "w": 900, "h": 1420, "title": "Drift and checklist" }
   ],
   "annotations": [
     {

@@ -99,7 +99,7 @@ export const ALL_TIERS: Tier[] = [BRONZE, SILVER, GOLD, DIAMOND, LEGENDARY, PERF
 
 const ACCENT_FALLBACK: RGB = [249, 115, 22]
 
-/* P2: eight accent presets ship, plus light mode, plus a custom CSS
+/* P2: eight accent presets ship, plus a custom CSS
    override. Reading the token is the only way an untiered card is the
    user's colour in all of them. */
 export function readAccent(): RGB {

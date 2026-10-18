@@ -1,11 +1,10 @@
 /* The palette, read off the live page rather than written down.
 
    These five cards are ordinary Refract glass: nothing in them is the
-   playing card's baked dark furniture. Every colour comes from a token, and
-   `14_light.css` redefines every one of those tokens in light mode. So the
+   playing card's baked furniture. Every colour comes from a token, so the
    whole of this file is `getComputedStyle(document.body).getPropertyValue`,
-   and the reward is that eight accents times two colour schemes is one code
-   path instead of sixteen (section 5, rule 1).
+   and the reward is that eight accents are one code path instead of eight
+   (section 5, rule 1).
 
    Every read has a fallback, because a token that resolves to the empty
    string composites to black and 7.18 records what that costs: an entire
@@ -25,11 +24,7 @@ export interface Theme {
       out made the hovered card's gutter eleven grey levels too bright. */
   shadow2xl: { x: number; y: number; blur: number; color: string }
   text: string
-  /** The title's fill. Dark mode paints it in --text; LIGHT MODE DOES NOT:
-      the title computes `color: rgba(0,0,0,0)` with a 110deg accent gradient
-      clipped into the glyphs at `background-size: 300% 100%`, whose visible
-      third at rest is the solid `rgb(var(--accent-rgb))` stop. Measured, not
-      read: the source says `color` and the screen says otherwise. */
+  /** The title's fill, --text. */
   titleFill: string
   /** the details rows and the muted captions */
   textDim: string
@@ -37,24 +32,17 @@ export interface Theme {
   fill1: string
   accentRgb: [number, number, number]
   accentBright: string
-  /** The accent when it is INK (3.1). --accent-bright in dark, and in light
-      a mix that clears the 4.5:1 reading floor, resolved off the live page
-      rather than recomputed here. */
+  /** The accent when it is INK (3.1), resolved off the live page rather
+      than recomputed here. */
   accentInk: string
-  /** The card's own rim. NOT one token across modes: dark takes
-      --glass-border and 14_light.css section 16 repoints the light card to
-      rgba(var(--accent-rgb), 0.18), which is why the light rim measured
-      neutral grey while the source said otherwise. */
+  /** The card's own rim, --glass-border. */
   rim: string
-  /** The count row's ink. --accent-bright in dark; in light that token is
-      2.28 to 3.96:1 on a light card (3.1 rule 5) and the row failed the
-      reading floor at 3.41, so light takes --accent-ink like the theme's own
-      tag caption count does. */
+  /** The count row's ink, --accent-bright. */
   countInk: string
   /** A caption's own LINK, which the caption around it is not. Studio, group,
       gallery and image cards draw it at rgba(var(--fg-rgb), 0.85); the tag
       card draws it in --accent-ink, the only coloured thing in that card
-      body. Both measured on the live card in both modes. */
+      body. Both measured on the live card. */
   captionLink: string
   captionLinkAccent: string
   /** the hr between the card body and the count row, and its opacity */
@@ -62,10 +50,9 @@ export interface Theme {
   ruleOpacity: number
   /** what the accent hover rim uses */
   accentGlow: string
-  light: boolean
 }
 
-const FALLBACK_DARK: Omit<Theme, 'light'> = {
+const FALLBACK: Theme = {
   glassBg: 'rgba(255,255,255,0.06)',
   glassBorder: 'rgba(255,255,255,0.12)',
   radius: 16,
@@ -109,15 +96,12 @@ function colour(cs: CSSStyleDeclaration, name: string, fallback: string): string
 /* `0 4px 24px rgba(0, 0, 0, 0.25)`. The colour is taken as everything from
    the first `rgb`/`#` onwards, so a comma inside `rgba()` cannot split it.
 
-   THE UNIT IS OPTIONAL ON A ZERO, and requiring it cost the whole of light
-   mode's shadow. `--shadow-md` is authored `0 4px 24px rgba(...)`: the first
-   component carries no `px`, so this regex failed on every value the theme
-   actually ships and every card fell back to the hard-coded dark shadow.
-   Dark's own token IS that value, so the fault was invisible there and
-   painted light mode's 0.06 shadow at 0.25, four times over. Measured on
-   /studios at 1440 light: the canvas gutter sat 28.4 levels below the page
-   against the DOM's 13.5. A fallback that silently replaces a real value is
-   the 7.18 failure in miniature, so the parse is now reported too. */
+   THE UNIT IS OPTIONAL ON A ZERO. `--shadow-md` is authored
+   `0 4px 24px rgba(...)`: the first component carries no `px`, so a regex
+   that required it failed on every value the theme actually ships and every
+   card fell back to the hard-coded shadow. A fallback that silently replaces
+   a real value is the 7.18 failure in miniature, so the parse is now
+   reported too. */
 function parseShadow(v: string, fallback: Theme['shadow']): Theme['shadow'] {
   if (!v) return fallback
   const m = /^\s*(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+(.+)$/.exec(v)
@@ -137,7 +121,7 @@ function parseRgbTriple(v: string, fallback: [number, number, number]): [number,
   return fallback
 }
 
-/* `--accent-ink` is authored as a `color-mix()` in light mode, which a 2D
+/* `--accent-ink` may be authored as a `color-mix()`, which a 2D
    canvas cannot parse and which this file must not recompute: 3.1 rule 6 is
    explicit that a value derived from a token belongs to the token, not to its
    consumers. So resolve it the way the screen does, by asking the engine for
@@ -146,8 +130,7 @@ function parseRgbTriple(v: string, fallback: [number, number, number]): [number,
 
    Chrome hands `color-mix` back as `color(srgb r g b)`, which older canvases
    reject, so both forms are normalised to `rgb()` here. If the probe returns
-   nothing usable the caller's own fallback stands, which is the dark shade:
-   readable in dark, and merely quiet rather than invisible in light. */
+   nothing usable the caller's own fallback stands. */
 let inkCacheKey = ''
 let inkCacheVal = ''
 
@@ -184,62 +167,50 @@ function resolveVar(name: string, raw: string, fallback: string): string {
 }
 
 export function readTheme(): Theme {
-  let light = false
-  try {
-    light = !!document.body && document.body.classList.contains('refract-light')
-  } catch {
-    /* treat as dark */
-  }
   let cs: CSSStyleDeclaration
   try {
     cs = getComputedStyle(document.body)
   } catch {
-    return { ...FALLBACK_DARK, light }
+    return { ...FALLBACK }
   }
-  const border = colour(cs, '--glass-border', FALLBACK_DARK.glassBorder)
-  const accent = parseRgbTriple(raw(cs, '--accent-rgb'), FALLBACK_DARK.accentRgb)
-  const text = colour(cs, '--text', FALLBACK_DARK.text)
-  const accentBright = colour(cs, '--accent-bright', FALLBACK_DARK.accentBright)
+  const border = colour(cs, '--glass-border', FALLBACK.glassBorder)
+  const accent = parseRgbTriple(raw(cs, '--accent-rgb'), FALLBACK.accentRgb)
+  const text = colour(cs, '--text', FALLBACK.text)
+  const accentBright = colour(cs, '--accent-bright', FALLBACK.accentBright)
   const accentInk = normaliseColour(
     resolveVar('--accent-ink', raw(cs, '--accent-ink'), accentBright),
   )
-  const fg = parseRgbTriple(raw(cs, '--fg-rgb'), light ? [0, 0, 0] : [255, 255, 255])
+  const fg = parseRgbTriple(raw(cs, '--fg-rgb'), [255, 255, 255])
   const fgInk = (a: number): string =>
     'rgba(' + fg[0] + ',' + fg[1] + ',' + fg[2] + ',' + a + ')'
   return {
-    light,
-    glassBg: colour(cs, '--glass-bg', FALLBACK_DARK.glassBg),
-    titleFill: light ? 'rgb(' + accent[0] + ',' + accent[1] + ',' + accent[2] + ')' : text,
+    glassBg: colour(cs, '--glass-bg', FALLBACK.glassBg),
+    titleFill: text,
     glassBorder: border,
-    radius: px(cs, '--radius', FALLBACK_DARK.radius),
-    radiusSm: px(cs, '--radius-sm', FALLBACK_DARK.radiusSm),
-    shadow: parseShadow(raw(cs, '--shadow-md'), FALLBACK_DARK.shadow),
-    shadow2xl: parseShadow(raw(cs, '--shadow-2xl'), FALLBACK_DARK.shadow2xl),
+    radius: px(cs, '--radius', FALLBACK.radius),
+    radiusSm: px(cs, '--radius-sm', FALLBACK.radiusSm),
+    shadow: parseShadow(raw(cs, '--shadow-md'), FALLBACK.shadow),
+    shadow2xl: parseShadow(raw(cs, '--shadow-2xl'), FALLBACK.shadow2xl),
     text,
-    /* Refract has no --text-dim token; these are what the muted rows resolve
-       to on the live card, measured in each mode. They are NOT the same
-       alpha: dark is .55 and light is .65.
+    /* Refract has no --text-dim token; this is what the muted rows resolve
+       to on the live card.
 
        The caption's own LINK is a separate colour from the caption around
        it, and it is drawn as one: `captionLink` for a studio's parent name,
-       `captionLinkAccent` for a tag's parent count. The white-on-white light
-       reading this file used to record is fixed in the theme, measured on
-       the 1.25 candidate at rgba(0,0,0,0.85) against a 0.65 caption. */
-    textDim: light ? 'rgba(0,0,0,0.65)' : 'rgba(255,255,255,0.55)',
-    fill1: colour(cs, '--fill-1', FALLBACK_DARK.fill1),
+       `captionLinkAccent` for a tag's parent count. */
+    textDim: 'rgba(255,255,255,0.55)',
+    fill1: colour(cs, '--fill-1', FALLBACK.fill1),
     accentRgb: accent,
     accentBright,
     accentInk,
-    /* Measured on the live card, both modes: dark reads --glass-border and
-       matches to one level; light is repointed to the accent at 0.18 by
-       14_light.css section 16, which the canvas was drawing as neutral grey. */
-    rim: light ? 'rgba(' + accent.join(',') + ',0.18)' : border,
-    countInk: light ? accentInk : accentBright,
+    /* Measured on the live card: --glass-border, matching to one level. */
+    rim: border,
+    countInk: accentBright,
     captionLink: fgInk(0.85),
     captionLinkAccent: accentInk,
     ruleColor: border,
     ruleOpacity: 0.6,
-    accentGlow: colour(cs, '--accent-glow', FALLBACK_DARK.accentGlow),
+    accentGlow: colour(cs, '--accent-glow', FALLBACK.accentGlow),
   }
 }
 
@@ -247,7 +218,6 @@ export function readTheme(): Theme {
    every cache is stale. */
 export function themeSignature(t: Theme): string {
   return [
-    t.light ? 'L' : 'D',
     t.glassBg,
     t.glassBorder,
     t.radius,

@@ -7,20 +7,16 @@
    in the bundle is one plain rule per selector against markup this page
    invented, which needs no weight at all.
 
-   The performer lane found both of the classes of defect below the hard
-   way, in light mode, with nothing visible in the source: a rule that
-   ships, is correctly written, and matches nothing on screen is
-   indistinguishable from a rule that was never written (7.20, 10.3).
+   The performer lane found the class of defect below the hard way, with
+   nothing visible in the source: a rule that ships, is correctly
+   written, and matches nothing on screen is indistinguishable from a
+   rule that was never written (7.20, 10.3).
 */
 
 /* The theme pegs every link in the application to `--bs-link-color`,
-   which is `rgba(255,255,255,0.85)` and does NOT flip for light mode. So
-   a performer name, the director and the studio eyebrow are white on
-   white in light mode, and the panel's own colour rule loses to a
-   body-level variable it cannot outrank by specificity. MEASURED on
-   rendered pixels: the studio eyebrow came out at 1.03:1 in light, which
-   is invisible, and nothing in the source said so. Ink follows the
-   flipping channel token instead (3.1 rule 4). */
+   which is `rgba(255,255,255,0.85)`, and the panel's own colour rule
+   loses to a body-level variable it cannot outrank by specificity. Ink
+   follows the channel token instead (3.1 rule 4). */
 body.stash-liquid-glass .refract-sp .refract-sp-names a,
 body.stash-liquid-glass .refract-sp .refract-sp-tag-run a,
 body.stash-liquid-glass .refract-sp .refract-sp-fact dd a {

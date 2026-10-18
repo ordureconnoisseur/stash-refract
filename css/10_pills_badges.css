@@ -72,9 +72,8 @@ body.stash-liquid-glass :is(
        structurally on purpose: it names no Ascension class, so the
        selector survives that plugin renaming its own markup, which it
        has already done once (#190). Joining costs it the state-coloured
-       rim it used to wear; win and loss stay in the ink, measured 7.6:1
-       dark and 6.4:1 light, which is where a read-out's meaning belongs
-       anyway. */
+       rim it used to wear; win and loss stay in the ink, measured 7.6:1,
+       which is where a read-out's meaning belongs anyway. */
     :where(#performer-page .custom-fields .detail-item.custom-field-performer_record .detail-item-value > * > *) > *,
 
     /* ascension lane -- read-out silhouette, control material below: the
@@ -286,18 +285,17 @@ body.stash-liquid-glass .nav-tabs .nav-link .badge {
    above is what it looked like on 2026-09-05 so the next person can
    tell whether it has landed.
 
-   Also measured: the plate is rgba(0,0,0,0.55) in BOTH modes, so it
-   does not flip with the theme the way --fill tokens do. That follows
-   from the ruling rather than contradicting it -- the plate is there to
-   carry a colour, not to be a surface -- but it is worth someone
-   deciding rather than inheriting.
+   Also measured: the plate is a literal rgba(0,0,0,0.55), not a --fill
+   token. That follows from the ruling rather than contradicting it --
+   the plate is there to carry a colour, not to be a surface -- but it
+   is worth someone deciding rather than inheriting.
 
    Before appending to either list, run the recipe audit
    (scratchpad/recipe-audit.py, moving to tools/measure): it lists every
    rule that redeclares a recipe property on a bare member and says
    whether it wins by source order or by !important. The O counter's
-   plate and its light-mode twin were both exactly that, and both were
-   found by looking rather than by reading. */
+   plate was exactly that, and it was found by looking rather than by
+   reading. */
 
 /* The tier chip's height deviation was WITHDRAWN on measurement: it is a
    single row of two spans, not two lines, and it renders DIAMOND | 4.5

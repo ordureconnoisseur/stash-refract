@@ -515,7 +515,7 @@ body.stash-liquid-glass .grid-card.scene-card > .rating-banner {
    did not kept the ribbon offsets under Refract's square badge, so the
    badge sat 47 to 51px OUTSIDE the card's left edge and only 35 to 40
    per cent of it was ever on screen. Measured on the clean fixture at
-   1440 dark: gallery 0.396 visible, group 0.347. The image card is
+   1440: gallery 0.396 visible, group 0.347. The image card is
    pinned separately in 08_misc_mid (it takes a pill, not a badge), and
    .movie-card is the pre-rename alias of .group-card, which the theme
    pairs everywhere else.
@@ -2476,15 +2476,14 @@ body.stash-liquid-glass #group-page .scene-card .card-section {
    whatever the frame happens to be: measured across the fixture's
    eighteen cards the ground behind it ranged from (64,64,63) to
    (157,153,152) on the same page. `--text-muted` read 4.38:1 on the
-   first, under the floor; `--text` read 9.09 there and, being a token
-   that flips, 2.04 in light mode; a fixed white read 2.37 on the second.
-   No ink survives that range on its own. `--scrim-rgb` is 3.2's
-   sanctioned dark film for something sitting on imagery, mode-fixed for
-   exactly this reason, and it is what the duration pill and the carousel
-   chevrons already use. With it the ground is the theme's, not the
-   frame's, and the ratio is 6.2 at worst (a white frame under a 0.72
-   film) and 14.7 at best. The ink is written as a literal on purpose: it
-   must not flip with the mode, because the ground it sits on does not.
+   first, under the floor; `--text` read 9.09 there; a fixed white read
+   2.37 on the second. No ink survives that range on its own.
+   `--scrim-rgb` is 3.2's sanctioned dark film for something sitting on
+   imagery, fixed for exactly this reason, and it is what the duration
+   pill and the carousel chevrons already use. With it the ground is
+   the theme's, not the frame's, and the ratio is 6.2 at worst (a white
+   frame under a 0.72 film) and 14.7 at best. The ink is written as a
+   literal on purpose: the ground it sits on is artwork, not the page.
 
    The reserve on the title is the pill's own width plus a gap, measured
    against "Scene #128", the longest string this library's biggest group

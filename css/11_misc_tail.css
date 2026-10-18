@@ -1045,16 +1045,6 @@ body.stash-liquid-glass .refract-accent-swatch.is-active {
     box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5), 0 0 14px rgba(var(--accent-rgb), 0.6) !important;
 }
 
-/* Light/dark mode toggle - sun (light on) / moon (light off) icon
-   sitting alongside the 8 accent swatches. Distinct visual: glass
-   background with icon inside, warm sun-gradient when active so
-   users can tell at a glance which mode is on. */
-
-/* Navbar light-mode toggle - same sun/moon glyph as the accent-row
-   swatch button, sized to match the other utility buttons in the
-   navbar cluster. Gated by `body.refract-show-light-nav` so users can
-   hide it via the Interface settings (default: shown). */
-
 /* Right-align Refract's per-setting controls within their .setting rows -
    matches the accent-swatches alignment so each control sits next to its
    heading instead of dropping to a new line.
@@ -1107,8 +1097,8 @@ body.stash-liquid-glass .refract-segmented-btn {
        and the anatomy in 09 does not clear them because it was written
        for <a class="nav-link">, which has neither. Stripping these on
        the way to the anatomy left both of this panel's segment rows
-       painting the UA button grey, rgb(240,240,240) with a black rim,
-       in both modes. Reset, not restatement: the anatomy still owns the
+       painting the UA button grey, rgb(240,240,240) with a black rim.
+       Reset, not restatement: the anatomy still owns the
        fill, the rim, the type and the active state. */
     background: none;
     border: 1px solid transparent;
@@ -1252,11 +1242,11 @@ body.stash-liquid-glass .refract-previews-box .refract-preview-band:first-child 
 
    The heading and the switch carry the quietening; the help does NOT. This
    0.62 used to reach the sub-heading as well, where it multiplied into ink
-   already at 0.55 (dark) and 0.65 (light) alpha and took the help to 3.10:1
-   and 2.87:1, under 3.9's 4.5:1 reading floor. The row that is quietened is
-   still the row that has to explain itself, and on these two rows the help
-   is the whole explanation of why the control will not move. The heading
-   survives the multiplier because it starts at 0.92 and 0.88. */
+   already at 0.55 alpha and took the help to 3.10:1, under 3.9's 4.5:1
+   reading floor. The row that is quietened is still the row that has to
+   explain itself, and on these two rows the help is the whole explanation
+   of why the control will not move. The heading survives the multiplier
+   because it starts at 0.92. */
 body.stash-liquid-glass #refract-settings-section .setting.refract-setting-inert > div:first-child h3 {
     opacity: 0.62;
 }
@@ -1440,9 +1430,7 @@ body.stash-liquid-glass .refract-su-body {
 }
 /* !important because 08_misc_mid.css paints every `code` element as a
    dark editor surface, with !important, which is right for a block of
-   code and wrong for one identifier sitting inside a sentence. Same
-   reason the light counterpart lives in 14_light.css: that rule does not
-   lighten, so this one has to say so itself. */
+   code and wrong for one identifier sitting inside a sentence. */
 body.stash-liquid-glass .refract-su-code {
     padding: 0.08em 0.4em !important;
     background: var(--glass-bg-strong) !important;
@@ -1891,10 +1879,8 @@ body.stash-liquid-glass .refract-cc-rail {
     min-height: 30px;
 }
 /* The kind well is a plate and takes a token, the same as the segment
-   well beside it. It was a literal rgba(0,0,0,0.3) with a hand-written
-   light twin in 14_light, which is the pair E exists to retire: the
-   token flips and the twin cannot be forgotten because it is not there.
-   Its own geometry stays -- it holds kind buttons, which are not in the
+   well beside it. It was a literal rgba(0,0,0,0.3). Its own geometry
+   stays -- it holds kind buttons, which are not in the
    tab anatomy, so this is E's rule and not C's. */
 body.stash-liquid-glass .refract-cc-kind {
     display: flex;
@@ -2723,7 +2709,7 @@ body.stash-liquid-glass .refract-cc-reset:hover {
    the concentric pair: a --radius-sm well with 3px of padding holding
    9px items, so the two curves stay parallel. The fill and rim are the
    anatomy's --fill-1 over rgba(--fg-rgb, 0.08), which also gives this
-   panel a well that flips in light instead of a literal black. */
+   panel a token well instead of a literal black. */
 body.stash-liquid-glass .refract-cc-seg {
     display: flex;
     gap: 3px;
@@ -2773,7 +2759,7 @@ body.stash-liquid-glass .refract-cc-group-head > span {
    thing the stage does.
 
    Flat fills and 1px borders only. No blur, no glow, no motion, so it is
-   identical in lite mode, in light mode, and under any of the eight accents.
+   identical in lite mode and under any of the eight accents.
    ═══════════════════════════════════════════════════════════════════════ */
 body.stash-liquid-glass .refract-cc-preset-grid {
     display: grid;
@@ -2888,8 +2874,8 @@ body.stash-liquid-glass .refract-cc-preset-inner {
     --art-strong: rgba(255, 255, 255, 0.58);
     --art-quiet: rgba(255, 255, 255, 0.34);
     /* The logo sits between the two, the halo is the ground colour (it
-       separates crossing bars), and `over` is the winning bar of a crossing.
-       All three were hardcoded white, so light mode drew them invisible. */
+       separates crossing bars), and `over` is the winning bar of a
+       crossing. */
     --art-logo: rgba(255, 255, 255, 0.44);
     --art-halo: rgba(14, 14, 19, 0.9);
     --art-over: rgba(255, 255, 255, 0.95);

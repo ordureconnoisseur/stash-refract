@@ -315,8 +315,7 @@ export const DetailsRow: React.FC<{ details?: string | null }> = ({ details }) =
    the theme's own band has drawn them as meters on this surface since
    1.22. This is that behaviour, from the tag list rather than from the
    DOM: the same split rule (refract.js refractPhCats), the same class
-   names, so `08_misc_mid.css` styles them here unchanged and light mode
-   comes with them.
+   names, so `08_misc_mid.css` styles them here unchanged.
 
    The rest stay chips rather than going behind the patched band's
    "9 tags" count. That difference is the owned page's, it was decided

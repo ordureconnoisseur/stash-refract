@@ -159,8 +159,8 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
       propsRef.current.zoomIndex,
     )
 
-    /* The palette lives in body classes the accent picker and the light
-       toggle flip live, and a class change fires no React render. One poll,
+    /* The palette lives in body classes the accent picker flips live, and a
+       class change fires no React render. One poll,
        four times a second, comparing a short signature; it relayouts only
        when something it actually draws has changed. */
     const look = window.setInterval(() => ctrl.refreshConfig(), 250)

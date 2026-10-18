@@ -139,7 +139,6 @@ export interface CardConfig {
   playingCard: boolean
   /** Extravagant rating flourish: tier frames, ribbon and neon */
   tiers: boolean
-  light: boolean
   lite: boolean
   reducedMotion: boolean
   /* `prefers-reduced-transparency`. P5 asks for a DEFINED behaviour in this
@@ -187,7 +186,6 @@ export function readCardConfig(): CardConfig {
   return {
     playingCard: bodyHas('refract-perf-layout-card'),
     tiers: bodyHas('refract-flourish-tiers'),
-    light: bodyHas('refract-light'),
     lite: bodyHas('refract-lite'),
     reducedMotion: reduced,
     reducedTransparency: opaque,
@@ -210,7 +208,6 @@ export function readCardConfig(): CardConfig {
    fallback is indistinguishable from a broken registration. */
 export function unsupportedReason(cfg: CardConfig): string | null {
   if (!cfg.playingCard) return 'classic performer card layout'
-  if (cfg.light) return 'light mode'
   return null
 }
 
