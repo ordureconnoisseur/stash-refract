@@ -11943,7 +11943,11 @@
                 var items = list.querySelectorAll(".search-item");
                 if (!items.length) {
                     scrapeCollisionNote(list, kind, "", 0, 0);
-                    scrapeEmptyState(list, kind, 0);
+                    /* No cards is not no results: a plain scraper (Freeones,
+                       Pornhub) lists bare names, one <li> each, and counting
+                       cards put "Nothing came back" over the match it found
+                       (2026-10-18). Only a list with no rows is empty. */
+                    scrapeEmptyState(list, kind, list.children.length);
                     continue;
                 }
                 scrapeEmptyState(list, kind, items.length);
