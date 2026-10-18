@@ -12862,6 +12862,49 @@
         }
     }
 
+    /* ── The edit bar folds while it is pinned, 900 and below ──────────
+       With no navbar the bar pins to the top edge, and at 393 it is 225px
+       of four wrapped rows, so pinned it held a quarter of the screen
+       while the form scrolled under it (measured 2026-10-18: 487 of 852px
+       left for the form, with the dock). Pinned, it keeps only what an
+       edit needs mid-form -- who is being edited, Cancel and Save -- and
+       the tools come back at the top, where an edit starts.
+
+       The state is a body class, so no node of React's is touched. The
+       height the fold gives up is paid back as bottom margin, so the
+       form below does not jump when the bar folds or unfolds; the bar's
+       own place in the flow never changes, so the pinned test cannot
+       flip-flop on the fold it causes. */
+    var peFoldMq = window.matchMedia ? window.matchMedia("(max-width: 900px)") : null;
+    var peFoldQueued = false;
+    function performerEditFold() {
+        peFoldQueued = false;
+        var body = document.body;
+        var bar = document.querySelector("#performer-page .refract-pe .performer-head > .details-edit");
+        var was = body.classList.contains("refract-pe-folded");
+        var on = false;
+        if (bar && peFoldMq && peFoldMq.matches && (window.pageYOffset || 0) > 0) {
+            var pin = parseFloat(window.getComputedStyle(bar).top) || 0;
+            on = bar.getBoundingClientRect().top <= pin + 0.5;
+        }
+        if (on === was) { return; }
+        if (on) {
+            var full = bar.offsetHeight;
+            body.classList.add("refract-pe-folded");
+            body.style.setProperty("--refract-pe-fold", Math.max(0, full - bar.offsetHeight) + "px");
+        } else {
+            body.classList.remove("refract-pe-folded");
+            body.style.removeProperty("--refract-pe-fold");
+        }
+    }
+    function queuePerformerEditFold() {
+        if (peFoldQueued) { return; }
+        peFoldQueued = true;
+        window.requestAnimationFrame(function () { safeRun(performerEditFold); });
+    }
+    window.addEventListener("scroll", queuePerformerEditFold, { passive: true });
+    window.addEventListener("resize", queuePerformerEditFold);
+
     function refractPhTeardown(header) {
         header.classList.remove("refract-ph");
         header.style.removeProperty("--refract-ph-shot");
@@ -13761,6 +13804,7 @@
                 safeRun(initScrapeResults);
                 safeRun(initPerformerHeader);
                 safeRun(initPerformerEdit);
+                queuePerformerEditFold();
             } finally {
                 observer.observe(document.body, { childList: true, subtree: true });
             }
