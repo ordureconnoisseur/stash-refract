@@ -4,8 +4,8 @@
 
    Everything is scoped under .refract-tg, the desk's own root, which the
    list component renders where Stash's tagger would be; nothing of Stash's
-   is hidden or moved. Tokens only (DESIGN_SYSTEM 3), so the eight accents,
-   light mode and lite resolve through the token file.
+   is hidden or moved. Tokens only (DESIGN_SYSTEM 3), so the eight accents
+   and lite resolve through the token file.
 
    The boldness is spent in one place: the ledger, where what a save will
    change reads at a glance (struck on your side, marked on theirs). The
