@@ -3466,6 +3466,12 @@ body.stash-liquid-glass .SceneScrapeModal .scene-details {
        axis: every row below the still shrank to the width of its own
        text and sat in the middle of the card. */
     align-items: stretch;
+    /* Stash also lets it wrap, and a wrapping column sizes its one line
+       to its widest row: the cast line, which is one line by design, so
+       a twelve-name cast set the line at 782px, stretched the still to
+       match and laid it over the next card (2026-10-18, measured at 1440
+       and 393). One line, never wrapped, is the card's own width. */
+    flex-wrap: nowrap;
 }
 /* Scene results wrap .scene-details in one more Bootstrap row than
    performer results do. */
