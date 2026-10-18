@@ -9,30 +9,20 @@
    rule there has to out-argue Stash's `.detail-header`, a float, and a
    Bootstrap column; none of that applies here.
 
-   Tokens come from 01_tokens.css on body.stash-liquid-glass, so light
-   mode and the eight accents flip for free and nothing below writes a
-   colour literal that is not a film over a photograph.
+   Tokens come from 01_tokens.css on body.stash-liquid-glass, so the
+   eight accents flip for free and nothing below writes a colour literal
+   that is not a film over a photograph.
 */
 
 /* ── Two local surfaces ────────────────────────────────────────────
-   Neither of these has a token with a light value: `--bg-0` has no rgb
-   form to build a veil from, and the veil is a deliberate FILM over a
-   photograph rather than a mode ground (3.1 rule 4), so it is restated
-   per mode rather than retinted. Same two variables 18_entity_pages
-   defines for the theme's band, same values, so the two bands are the
-   same band. */
+   Neither of these has a token: `--bg-0` has no rgb form to build a veil
+   from, and the veil is a deliberate FILM over a photograph rather than
+   a ground (3.1 rule 4), so it carries its own channels. Same two
+   variables 18_entity_pages defines for the theme's band, same values,
+   so the two bands are the same band. */
 body.stash-liquid-glass {
     --refract-tr-veil-rgb: 10, 10, 10;
     --refract-tr-plate-ground: rgba(0, 0, 0, 0.42);
-}
-
-body.stash-liquid-glass.refract-light {
-    --refract-tr-veil-rgb: 255, 255, 255;
-    /* The plate stays DARK in light mode, which looks wrong written down
-       and is right on screen: a tag still is an arbitrary frame and can
-       be any luminance, and the theme measured the same question on
-       studio logos (sampled 47 to 239) and reached the same answer. */
-    --refract-tr-plate-ground: rgba(0, 0, 0, 0.55);
 }
 
 /* ── The page ──────────────────────────────────────────────────────
@@ -474,16 +464,12 @@ body.stash-liquid-glass.refract-light {
 }
 
 /* THE HOVER USED TO BE A NO-OP AND IT SAID SO NOWHERE. It read
-   `color: var(--accent-bright)`, and in dark mode `--accent-ink` IS
+   `color: var(--accent-bright)`, and `--accent-ink` IS
    `--accent-bright`, so the ink at rest and the ink on hover were the
    same rgb(251,146,60): measured with a real pointer move, the only
-   thing that changed on the whole control was the underline. In light
-   mode it was worse than a no-op, because there `--accent-ink` is
-   `--accent` and `--accent-bright` lands at 1.39 to 2.51:1 on a pale
-   plate (14_light's own numbers), so hovering took a readable control
-   under the floor.
+   thing that changed on the whole control was the underline.
 
-   The ink therefore stays `--accent-ink` in both modes and the change is
+   The ink therefore stays `--accent-ink` and the change is
    the house glaze underneath it: `--accent-tint` is 6.5's own 0.12 fill,
    the same one every button on this page wears at rest, and on a control
    whose resting state is bare text it is the plainest thing that can
@@ -813,7 +799,7 @@ body.stash-liquid-glass.refract-light {
     display: none !important;
 }
 /*
-   Narrower windows, and the modes.
+   Narrower windows, and the degraded tiers.
 
    The steps are the theme's own, kept here so the owned page and the
    patched one behave the same way as the window shrinks: at 1200 the
@@ -1097,8 +1083,7 @@ body.refract-lite .refract-tr-fill {
    invented:
 
    - `a` is a link, and the theme pegs every link to `--bs-link-color`,
-     which is a white it does not flip in light mode. The performer lane
-     measured its endpoint pill rendering white on a near-white pill for
+     a fixed white. The performer lane answered its endpoint pill for
      exactly this reason; the sub-tag chips and the Stash-ID pill here
      are the same shape of element.
    - `.btn` is Bootstrap's, and the theme's button recipe is `!important`
@@ -1119,8 +1104,8 @@ body.refract-lite .refract-tr-fill {
    EVERY VALUE BELOW IS NOW A TOKEN, which it was not. The film was the
    literal `rgba(0, 0, 0, 0.5)` and the glaze a literal 0.16 rising to
    0.26. 3.2 names the sanctioned dark film for something sitting on
-   artwork and it is `--scrim-rgb`, which is mode-fixed on purpose and is
-   exactly this job; 6.5 names the glaze and it is `--accent-tint`, 0.12
+   artwork and it is `--scrim-rgb`, which is a fixed dark film by design
+   and is exactly this job; 6.5 names the glaze and it is `--accent-tint`, 0.12
    filling to 0.22 on hover. The owned performer and group pages carry
    the same five literals, so this is the family's drift rather than this
    page's, and the other two want the same edit. */
@@ -1178,9 +1163,9 @@ body.refract-lite .refract-tr-fill {
    the sub-tag anchors were taking Stash's own link colour. */
 
 /* The chip's ink. Stash puts an `<a>` inside every `.tag-item`, and the
-   theme's link colour is a white that light mode does not flip, so
-   without this the sub-tag and lineage chips are white on a pale chip in
-   light mode. The chip's own `color` cannot reach the anchor. */
+   theme's link colour is a fixed white, so without this the sub-tag and
+   lineage chips take the link colour rather than the chip's. The chip's
+   own `color` cannot reach the anchor. */
 #tag-page.refract-tr .tag-item > a,
 #tag-page.refract-tr .tag-item > a:hover {
     color: var(--text) !important;
@@ -1267,40 +1252,4 @@ body.refract-lite .refract-tr-fill {
    one. */
 #tag-page .refract-tr-extension .custom-fields .detail-item-title {
     font-weight: 600 !important;
-}
-
-/* ── Light ─────────────────────────────────────────────────────────*/
-
-/* The half-black base is the right argument with the wrong sign in light
-   mode: the same reasoning wants a half-WHITE base, with the accent and
-   danger tokens as ink over it. */
-/* `--bg-0-rgb` is the page floor in channel form and 14_light re-points
-   it to white, so this is one declaration with the mode supplying the
-   colour rather than a hand-written near-white. `--scrim-rgb` cannot do
-   this job: it is deliberately mode-FIXED (3.2), because most things
-   sitting on artwork want a dark film in both modes, and these buttons
-   are the case that does not. */
-body.refract-light #tag-page .refract-tr-action-row .btn-primary,
-body.refract-light #tag-page .refract-tr-action-row .btn-secondary,
-body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete {
-    background: rgba(var(--bg-0-rgb), 0.78) !important;
-}
-
-body.refract-light #tag-page .refract-tr-action-row .btn-primary:hover,
-body.refract-light #tag-page .refract-tr-action-row .btn-secondary:hover,
-body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete:hover {
-    background: rgba(var(--bg-0-rgb), 0.92) !important;
-}
-
-body.refract-light #tag-page .refract-tr-action-row .btn-primary,
-body.refract-light #tag-page .refract-tr-action-row .btn-primary:hover {
-    color: var(--accent-ink) !important;
-}
-
-body.refract-light #tag-page .refract-tr-action-row .btn-secondary {
-    color: var(--text) !important;
-}
-
-body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete {
-    color: var(--danger-ink, var(--danger)) !important;
 }

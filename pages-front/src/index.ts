@@ -103,8 +103,8 @@ export function register(): void {
 
     /* One stable component type between Stash and either page, so the gate may
        be re-read on every render without reordering hooks. It polls because
-       the gate's inputs are a localStorage key and body classes the customiser
-       flips live, and neither fires a React render. */
+       the gate's input is a localStorage key, and a change to it fires no
+       React render. */
     let lastPageReason: string | null | undefined
     const PageSwitch: FC<SwitchProps<unknown>> = (p) => {
       const tick = R.useState(0)
@@ -112,9 +112,7 @@ export function register(): void {
         let seen = pageGateReason()
         const t = window.setInterval(() => {
           /* The key is latched for this visit, so a change to it is reported
-             here rather than acted on. The gate below still polls, because
-             light mode is not latched and lands after this page's first
-             render. */
+             here rather than acted on. */
           noteSwitchChange()
           const now = pageGateReason()
           if (now !== seen) {

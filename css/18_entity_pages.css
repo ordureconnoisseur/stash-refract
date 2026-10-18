@@ -149,11 +149,8 @@ body.stash-liquid-glass .group-tabs > .nav-tabs:has(.badge) > .nav-link:not(.act
    08_misc_mid and that treatment is deliberate; this only gives it a
    surface to sit on.
 
-   The fill uses the GLASS tokens, not the fill ramp. `--fill-2` would
-   be correct-looking in dark and invisible in light, because the ramp
-   deliberately does not retheme and 0.04 white on a white panel is
-   nothing (design system 3.2). `--glass-bg` flips to 0.55 white in
-   `14_light` and every consumer follows for free. */
+   The fill uses the GLASS tokens, not the fill ramp (design system
+   3.2). */
 body.stash-liquid-glass .studio-tabs .item-list-header:has(#showSubContent),
 body.stash-liquid-glass .tag-tabs .item-list-header:has(#showSubContent),
 body.stash-liquid-glass .group-tabs .item-list-header:has(#showSubContent) {
@@ -672,23 +669,15 @@ body.stash-liquid-glass .detail-header:has(.group-head) .detail-header-image {
    Phase 4: the band, and the children in the grid slot
    =================================================================== */
 
-/* Two local variables, because neither of the tokens this needs has a
-   light value. `--surface-rgb` has none at all (14_light says so in
-   the scrape-results block), and there is no rgb form of `--bg-0` to
-   build a veil from. Rather than reach into another lane's file for a
-   surface only these rules use, they are defined here and redefined in
-   the light scope here. Both are opaque-family surfaces, not glass
-   fills, so they do NOT belong to the fill ramp (3.2). */
+/* Two local variables, because there is no rgb form of `--bg-0` to
+   build a veil from and the grid's plate is a surface only these rules
+   use. Rather than reach into another lane's file for them, they are
+   defined here. Both are opaque-family surfaces, not glass fills, so
+   they do NOT belong to the fill ramp (3.2). */
 body.stash-liquid-glass {
     --refract-eh-veil: 10, 10, 10;
     --refract-eh-grid: rgba(var(--surface-rgb), 0.74);
     --refract-eh-grid-hover: rgba(24, 22, 28, 0.86);
-}
-
-body.stash-liquid-glass.refract-light {
-    --refract-eh-veil: 255, 255, 255;
-    --refract-eh-grid: rgba(250, 250, 252, 0.94);
-    --refract-eh-grid-hover: rgba(240, 240, 244, 0.98);
 }
 
 /* -------------------------------------------------------------------
@@ -709,12 +698,7 @@ body.stash-liquid-glass.refract-light {
 
    The band draws only when there is a real image: a studio with none
    resolves to `default=true` and the class is never added, so those
-   pages keep the flat glass header they have now.
-
-   Light mode follows for free because both the floor and the veil are
-   built from `--bg-0` and `--bg-1`, which 14_light redefines. A veil
-   hardcoded to rgb(10,10,10), which is what the performer band uses,
-   would paint a black scrim across a white page. */
+   pages keep the flat glass header they have now. */
 body.stash-liquid-glass .detail-header.refract-eh-banded {
     position: relative;
     overflow: hidden;
@@ -765,30 +749,6 @@ body.stash-liquid-glass .detail-header.refract-eh-banded .detail-container {
    plate keeps its own. Sampled logo luminance runs 47 to 239. */
 body.stash-liquid-glass .detail-header.refract-eh-banded .detail-header-image img {
     background: rgba(0, 0, 0, 0.42) !important;
-}
-
-/* The plate stays DARK in light mode, which looks wrong written down
-   and is right on screen. Rendering light mode caught the reason: the
-   plate was flipped to white here, and the Brazzers wordmark is white
-   on transparent, so it vanished into its own ground and only the
-   yellow ZZ survived.
-
-   There is no single ground that serves every logo. Sampled luminance
-   runs 47 to 239, so a plate light enough for a black mark is one that
-   erases a white one. Studio logos are overwhelmingly drawn
-   light-on-transparent, because they are brand marks made for dark
-   sites, so a dark plate serves the majority and matches what dark
-   mode already does successfully. It reads as a deliberate tile on a
-   white page rather than an accident.
-
-   The minority case, a genuinely dark logo, is now the one that
-   suffers, and it suffers equally in both modes rather than only in
-   one. That is a real trade and it is made knowingly. */
-body.stash-liquid-glass.refract-light .detail-header.refract-eh-banded .detail-header-image img,
-body.stash-liquid-glass.refract-light .detail-header:has(.studio-head) .detail-header-image img,
-body.stash-liquid-glass.refract-light .detail-header:has(.tag-head) .detail-header-image img,
-body.stash-liquid-glass.refract-light .detail-header:has(.group-head) .detail-header-image img {
-    background: rgba(0, 0, 0, 0.55) !important;
 }
 
 @media (prefers-reduced-transparency: reduce) {

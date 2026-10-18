@@ -9,28 +9,24 @@
    out-argue Stash's `.detail-header`, a float and a Bootstrap column;
    none of that applies here.
 
-   Tokens come from 01_tokens.css on body.stash-liquid-glass, so light
-   mode and the eight accents flip for free and nothing below writes a
-   colour literal. The numbers that reproduce the theme's own steps are
+   Tokens come from 01_tokens.css on body.stash-liquid-glass, so the
+   eight accents flip for free and nothing below writes a colour
+   literal. The numbers that reproduce the theme's own steps are
    the ones measured off the live patched page at 1600x1000 on a fixture
    group with both covers, eighteen scenes and a full record.
 */
 
 /* -- One local surface ------------------------------------------- */
 
-/* The veil, per mode. `--bg-0` has no rgb form to build a film from, and
-   the veil is a deliberate film over a photograph rather than a mode
-   ground (3.1 rule 4), so it is restated per mode rather than retinted.
-   Same shape and the same two values as `--refract-tr-veil-rgb` in
-   pages-tag, `--refract-sr-veil-rgb` in pages-studio and
-   `--refract-eh-veil` in 18_entity_pages, so all four bands are one
-   band. See `.refract-gr-veil` below for what this replaced. */
+/* The veil. `--bg-0` has no rgb form to build a film from, and the veil
+   is a deliberate film over a photograph rather than a ground (3.1 rule
+   4), so it carries its own channels. Same shape and the same value as
+   `--refract-tr-veil-rgb` in pages-tag, `--refract-sr-veil-rgb` in
+   pages-studio and `--refract-eh-veil` in 18_entity_pages, so all four
+   bands are one band. See `.refract-gr-veil` below for what this
+   replaced. */
 body.stash-liquid-glass {
     --refract-gr-veil-rgb: 10, 10, 10;
-}
-
-body.stash-liquid-glass.refract-light {
-    --refract-gr-veil-rgb: 255, 255, 255;
 }
 
 /* -- The page ---------------------------------------------------- */
@@ -136,18 +132,14 @@ body.stash-liquid-glass.refract-light {
    stops as the performer band and the entity band, so the three read as
    one surface. */
 /* THE VEIL IS A TOKEN NOW, and that is a drift fix rather than a
-   visual change. A film over a picture is not a mode ground (3.1 rule
-   4), so it cannot be retinted and has to be stated per mode; four
-   surfaces in this theme state exactly the same three stops and three of
-   them do it through one per-mode rgb variable (`--refract-eh-veil` in
-   18_entity_pages, `--refract-sr-veil-rgb` in pages-studio,
-   `--refract-tr-veil-rgb` in pages-tag). This band was the fourth and
-   wrote its two lower stops as literals and then restated the whole
-   gradient again in a light-mode block in responsive.css: the same
-   decision written twice in two forms, which is what a ledger row is
-   for. Same shape as its three siblings now, and the light block is
-   gone. Values unchanged: 10,10,10 dark and 255,255,255 light are what
-   `--bg-0` already resolved to at the 1% stop in each mode. */
+   visual change. A film over a picture is not a ground (3.1 rule 4), so
+   it cannot be retinted; four surfaces in this theme state exactly the
+   same three stops and three of them do it through one rgb variable
+   (`--refract-eh-veil` in 18_entity_pages, `--refract-sr-veil-rgb` in
+   pages-studio, `--refract-tr-veil-rgb` in pages-tag). This band was the
+   fourth and wrote its two lower stops as literals. Same shape as its
+   three siblings now. Value unchanged: 10,10,10 is what `--bg-0`
+   already resolved to at the 1% stop. */
 .refract-gr-veil {
     position: absolute;
     inset: 0;
@@ -250,7 +242,7 @@ body.stash-liquid-glass.refract-light {
     min-height: 0;
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-lg);
-    /* A cover is artwork, not a mode ground, so it keeps its own plate
+    /* A cover is artwork, not a page ground, so it keeps its own plate
        under it rather than borrowing the page's (DESIGN_SYSTEM 3.1 rule
        4). Sleeve art is regularly transparent PNG. */
     background: rgba(var(--scrim-rgb), 0.42);
@@ -272,7 +264,7 @@ body.stash-liquid-glass.refract-light {
    `--fill-3` at `--text-muted`, which is the read-out plate's own
    material; it read as a caption under the poster rather than as the
    thing that turns the sleeve over. Contrast was never the problem
-   (6.26 dark, 6.87 light); the material was.
+   (6.26); the material was.
 
    What is left below is this control's own geometry: it holds a glyph
    and a word, so it needs the gap the recipe's single-string chips do
@@ -772,10 +764,9 @@ body.stash-liquid-glass.refract-light {
 }
 
 /* The tag page's `.refract-tr-reveal` carries the whole argument. In
-   short: `--accent-bright` and `--accent-ink` are the same colour in
-   dark mode, so this hover changed nothing but the underline, and in
-   light mode it took a readable control under the contrast floor. The
-   ink stays `--accent-ink` and the house glaze arrives underneath. */
+   short: `--accent-bright` and `--accent-ink` are the same colour, so
+   this hover changed nothing but the underline. The ink stays
+   `--accent-ink` and the house glaze arrives underneath. */
 .refract-gr-more:hover {
     background: var(--accent-tint);
     color: var(--accent-ink);

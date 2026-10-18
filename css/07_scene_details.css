@@ -15,11 +15,9 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
     border-radius: var(--radius) !important;
     -webkit-backdrop-filter: var(--glass-blur-sm);
     backdrop-filter: var(--glass-blur-sm);
-    /* 3.3: the drop comes from the token so light is free, and the two
-       layers that are this panel's own compose on top. Hand-written, the
-       drop stayed 0.35 black in light - a heavy shadow under a 0.70 white
-       fill, beside a navbar carrying the token's 0.08. The inset takes
-       --fg-rgb for the same reason. */
+    /* 3.3: the drop comes from the token, and the two layers that are
+       this panel's own compose on top. The inset takes --fg-rgb rather
+       than a literal white. */
     box-shadow:
         var(--shadow-lg),
         0 0 60px -10px rgba(var(--accent-rgb), 0.28),
@@ -525,11 +523,9 @@ body.stash-liquid-glass .gallery-tabs {
     border-radius: var(--radius) !important;
     -webkit-backdrop-filter: var(--glass-blur-sm);
     backdrop-filter: var(--glass-blur-sm);
-    /* 3.3: the drop comes from the token so light is free, and the two
-       layers that are this panel's own compose on top. Hand-written, the
-       drop stayed 0.35 black in light - a heavy shadow under a 0.70 white
-       fill, beside a navbar carrying the token's 0.08. The inset takes
-       --fg-rgb for the same reason. */
+    /* 3.3: the drop comes from the token, and the two layers that are
+       this panel's own compose on top. The inset takes --fg-rgb rather
+       than a literal white. */
     box-shadow:
         var(--shadow-lg),
         0 0 60px -10px rgba(var(--accent-rgb), 0.28),
@@ -2148,11 +2144,9 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    /* 3.3: the drop comes from the token so light is free, and the two
-       layers that are this panel's own compose on top. Hand-written, the
-       drop stayed 0.35 black in light - a heavy shadow under a 0.70 white
-       fill, beside a navbar carrying the token's 0.08. The inset takes
-       --fg-rgb for the same reason. */
+    /* 3.3: the drop comes from the token, and the two layers that are
+       this panel's own compose on top. The inset takes --fg-rgb rather
+       than a literal white. */
     box-shadow:
         var(--shadow-lg),
         0 0 60px -10px rgba(var(--accent-rgb), 0.28),
@@ -2204,7 +2198,7 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image
    The ring itself now lives in 09_buttons as the theme's one focus law
    (2026-09-04, cohesion audit item 1): every interactive element the
    theme styles takes `outline: 2px solid var(--accent-bright)` at offset
-   2, `--accent-ink` in light. What was here - this panel's own 0.90
+   2. What was here - this panel's own 0.90
    outline, written when 33 controls measured no focus at all - was one
    of the six treatments that audit found, and it is gone.
 

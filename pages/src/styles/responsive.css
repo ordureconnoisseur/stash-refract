@@ -1,5 +1,5 @@
 /*
-   Narrower windows, and the two modes.
+   Narrower windows, and the degraded tiers.
 
    The steps are the theme's own, measured on the patched band and kept
    here so the two pages behave the same way as the window shrinks: at
@@ -392,20 +392,4 @@ body.refract-lite .refract-pr-blur {
         transition: none;
         transform: none;
     }
-}
-
-/* ── Light ─────────────────────────────────────────────────────── */
-
-/* Everything above resolves through tokens, so light flips for free. The
-   one thing that cannot is the veil: it is a deliberate film over a
-   photograph, and a photograph is not a mode ground (DESIGN_SYSTEM 3.1
-   rule 4), so the film has to be re-stated rather than re-tinted. Same
-   stops, white instead of black, which is what the shipped band does. */
-body.refract-light .refract-pr-veil {
-    background: linear-gradient(
-        0deg,
-        var(--bg-0) 1%,
-        rgba(255, 255, 255, 0.88) 46%,
-        rgba(255, 255, 255, 0.72) 100%
-    );
 }

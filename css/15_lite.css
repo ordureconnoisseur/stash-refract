@@ -83,9 +83,8 @@ body.stash-liquid-glass.refract-lite .detail-header {
    blur the sheet reads as a film over the card grid it overlays below
    768, and the handle reads as nothing at all. Pinned with
    `rgba(var(--surface-rgb), A)` rather than the `rgb(35, 35, 35)` above,
-   so light-plus-lite resolves them to near-opaque WHITE instead of a
-   dark slab on a white page (3.2). 0.96 is the alpha the popovers take
-   at the top of this file. */
+   so they stay in the surface family (3.2). 0.96 is the alpha the
+   popovers take at the top of this file. */
 body.stash-liquid-glass.refract-lite .sidebar-pane .sidebar,
 body.stash-liquid-glass.refract-lite .sidebar-pane-content .sidebar-toggle-button-container .sidebar-toggle-button {
     background: rgba(var(--surface-rgb), 0.96) !important;
@@ -379,7 +378,7 @@ body.stash-liquid-glass.refract-lite .row.justify-content-center > .movie-card {
 /* ── 11. Rating drawer: tertiary labels get lite's darker backdrop ──
    Nothing here needs the blur strip -- section 1 already takes it off
    the panel, and the chip and summary band never had one. What lite
-   does change is the ground. In dark mode the drawer sits on a
+   does change is the ground. Without lite the drawer sits on a
    translucent glass panel that is several stops off black, so the two
    tertiary labels written at 0.30 and 0.32 white measured comfortably.
    Lite pins the surface opaque and the ground drops to #000, where the
@@ -387,7 +386,7 @@ body.stash-liquid-glass.refract-lite .row.justify-content-center > .movie-card {
    count and 2.67:1 for the breakdown heading, both under the 3:1 floor.
 
    Lite is a different mode over a different ground, so it gets its own
-   values rather than the dark ones being raised to satisfy it. 0.44
+   values rather than the base ones being raised to satisfy it. 0.44
    clears 4.2:1 against black and is still plainly the quietest text in
    the panel (5). */
 body.stash-liquid-glass.refract-lite .adv-rating-inline-panel .adv-rating-subhead,

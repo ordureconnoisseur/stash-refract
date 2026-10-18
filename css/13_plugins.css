@@ -65,9 +65,9 @@ body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass .mv-picking-toggle
    Only while picking is on (multiView's own gate, restated because the
    rule below would otherwise show them). The mock's 26px glass square:
    8px in from the card's corner, the concentric radius of the card's 16
-   (16px card radius minus the 8px inset, 3.4), the mode-fixed scrim film
-   at 0.72 with a 0.22 white rim, because the button sits on ARTWORK, the
-   third ground that does not flip with the mode (3.1 rule 4). No blur:
+   (16px card radius minus the 8px inset, 3.4), the scrim film at 0.72
+   with a 0.22 white rim, because the button sits on ARTWORK, the third
+   ground (3.1 rule 4). No blur:
    a control repeated on every card gets none (6.5). */
 body.stash-liquid-glass:not(.mv-picking-mode) .mv-add-btn {
     display: none !important;
@@ -317,7 +317,7 @@ body.stash-liquid-glass nav.top-nav .refract-mvwall-item.has-items:is(.is-flash,
    (green), 2.49 (teal), 2.80 (orange), 3.53 (pink), 3.68 (blue), 3.76
    (red), 3.96 (purple): it fails in all eight. Black on the same fills
    is 5.3 (purple) to 10.9 (yellow), a pass in all eight (P2). The fill
-   is a fixed accent in both modes, so the ink is a fixed literal. */
+   is a fixed accent, so the ink is a fixed literal. */
 body.stash-liquid-glass .refract-mvw-count {
     display: inline-flex;
     align-items: center;
@@ -343,17 +343,6 @@ body.stash-liquid-glass .refract-mvw-count {
 body.stash-liquid-glass .refract-mvw-count:empty {
     display: none;
 }
-/* Light mode re-points --accent to the deeper shade (14_light:167-178),
-   and there no single ink passes all eight. Measured by the token values:
-   black reads 5.90 (orange), 6.37 (green), 5.61 (teal) but 3.90 (purple),
-   4.06 (blue), 4.27 (yellow), 4.35 (red), 4.57 (pink); white reads 5.38
-   (purple), 5.17 (blue), 4.92 (yellow), 4.83 (red), 4.60 (pink). So those
-   five take white and the other three (orange is the unclassed default)
-   keep black. The dock and drawer counts follow the same table. */
-body.stash-liquid-glass.refract-light:is(.refract-blue, .refract-pink, .refract-red, .refract-yellow, .refract-purple) .refract-mvw-count {
-    color: #fff;
-}
-
 /* ── The tray ────────────────────────────────────────────────────────
    One component: a popover hung under the item on desktop (refract.js
    places it: navbar bottom + 8, right edge on the item's), a sheet above
@@ -419,8 +408,7 @@ body.stash-liquid-glass.refract-mvwall-open .refract-mvwall-tray {
         backdrop-filter: none;
     }
 }
-/* Lite pins every floating glass platform opaque (15_lite section 4);
-   through --surface-rgb light-plus-lite resolves near-opaque white. */
+/* Lite pins every floating glass platform opaque (15_lite section 4). */
 body.stash-liquid-glass.refract-lite .refract-mvwall-tray {
     background: rgba(var(--surface-rgb), 0.97) !important;
     -webkit-backdrop-filter: none !important;
@@ -938,13 +926,6 @@ body.stash-liquid-glass .refract-mvwall-empty .refract-mvwall-empty-lead {
         background: var(--fill-3);
         border: 0;
         box-sizing: border-box;
-    }
-    /* Light: one step lighter. Light's ramp is black at 0.04 to 0.10
-       over a white sheet, and --fill-3 there read as a grey slab beside
-       rows that sit on the white; --fill-2 keeps the well without the
-       weight. */
-    body.stash-liquid-glass.refract-light .refract-mobile-drawer .refract-drawer-mvw {
-        background: var(--fill-2);
     }
     body.stash-liquid-glass .refract-drawer-mvw-row {
         display: flex;
@@ -1681,7 +1662,7 @@ body.stash-liquid-glass .performer-card .refract-ascension-score {
    0.92: a divider that competes with its own content has stopped being
    structure. Literal white rather than `rgba(var(--fg-rgb), A)` because
    in playing-card mode this line sits on the card PHOTOGRAPH, the third
-   ground of DESIGN_SYSTEM 3.1 rule 4, which does not flip with the mode.
+   ground of DESIGN_SYSTEM 3.1 rule 4.
 
    And it carries its own dark halo, which is the part that took a
    measurement to find. At 0.3 with no halo the hairline measured 1.93:1
@@ -1773,13 +1754,12 @@ body.stash-liquid-glass .performer-card .refract-ascension-unknown {
    row, so the pill is the only place the rank appears and it stays -
    which means its ink has to answer for itself.
 
-   It is a DARK ISLAND: a near-black pill that does not change with the
-   mode, so 3.1 rule 4 says its ink is re-pinned locally rather than
-   taken from the flipping token. Ascension paints it in its own tier
-   colour, which measured 1.78:1 for the rank and 1.71:1 for the score
-   on a bronze performer, identical in light because the pill stays
-   dark; untiered it is a flat grey at 4.08 and 3.83, under the 4.5 the
-   rank owes as the sole carrier of that number.
+   It is a DARK ISLAND: a near-black pill, so 3.1 rule 4 says its ink
+   is re-pinned locally rather than taken from the page's token.
+   Ascension paints it in its own tier colour, which measured 1.78:1 for
+   the rank and 1.71:1 for the score on a bronze performer; untiered it
+   is a flat grey at 4.08 and 3.83, under the 4.5 the rank owes as the
+   sole carrier of that number.
 
    The ink is plain bright, NOT a tier colour, and that is the one real
    decision here. Refract has a tier palette of its own and it would be
@@ -1791,16 +1771,12 @@ body.stash-liquid-glass .performer-card .refract-ascension-unknown {
    rather than either palette.
 
    AFTER, measured stamped against the pill's real ground. The fill is
-   linear-gradient(135deg, #2a2a2a, #1a1a1a) and it is byte-identical in
-   both modes, so one set of numbers covers both: the rank reads 12.37:1
-   on the light stop and 14.82:1 on the dark one, and the count that
-   follows it 5.43:1 and 6.03:1. Note the ground: a first pass walked
-   background-COLOR up the tree, found the pill transparent, landed on
-   the white page and reported 1.00:1 - a fully readable pill scored as
-   invisible ink, because the fill is a background-IMAGE. A ground walk
-   that reads only background-color will do that to any gradient, and it
-   fails toward the alarming answer rather than the reassuring one,
-   which is the only reason it was caught.
+   linear-gradient(135deg, #2a2a2a, #1a1a1a): the rank reads 12.37:1 on
+   the #2a2a2a stop and 14.82:1 on the #1a1a1a one, and the count that
+   follows it 5.43:1 and 6.03:1. Note the ground: the fill is a
+   background-IMAGE, so a ground walk that reads only background-color
+   finds the pill transparent and measures whatever is behind it
+   instead. It will do that to any gradient.
    ═══════════════════════════════════════════════════════════════════ */
 body.stash-liquid-glass #performer-page .quality-group .hon-battle-rank-badge .hon-rank-text {
     color: rgba(255, 255, 255, 0.92) !important;
@@ -1884,38 +1860,15 @@ body.stash-liquid-glass #performer-page .quality-group .hon-battle-rank-badge.re
    untiered performer publishes nothing and the var() fallback takes the
    accent, so the section is never uncoloured.
 
-   The ink shade is separate from the fill channel for the reason 3.1
-   rule 5 gives: a token can flip its JOB between modes. Diamond's
-   165,223,219 measures about 1.4:1 on the light panel and cannot be text
-   there. Light re-points the ink to 55% of the tier mixed toward black
-   (about 5.4:1 on that ground) exactly as --accent-ink does, and the
-   plain value is declared FIRST so an engine without color-mix keeps a
-   legible colour instead of dropping the declaration. */
+   The ink shade is its own property, separate from the fill channel
+   (3.1 rule 5). */
 body.stash-liquid-glass #performer-page {
     --refract-ph-tier-ink: rgb(var(--refract-ph-tier, var(--accent-rgb)));
     /* Win and loss ink for the Ascension stats. Ascension's own #22c55e
-       measures 8.55:1 on the dark plate and passes, so dark keeps it and
-       only light is re-pointed; the same for the loss red. Measured
-       against the plate they actually sit on, not the surface behind it:
-       light values are 4.88:1 and 6.36:1, both over the 4.5 floor that
-       Ascension's originals miss at 2.23:1. */
+       measures 8.55:1 on the dark plate and passes, so it is kept; the
+       same for the loss red. */
     --refract-asc-win: #22c55e;
     --refract-asc-loss: #f87171;
-}
-body.stash-liquid-glass.refract-light #performer-page {
-    /* Measured against the CHIP's own fill, not the plate behind it: the
-       chip lays --fill-2 over the panel, so light's real ground is 238
-       and not 252. #15803d clears 4.5 on the plate and misses it on the
-       chip at 4.34, which is the whole reason 3.9 says to measure the
-       ground the element actually sits on. #116534 is 6.17 there; the
-       red already passed at 5.58. */
-    --refract-asc-win: #116534;
-    --refract-asc-loss: #b91c1c;
-}
-@supports (color: color-mix(in srgb, red 50%, black)) {
-    body.stash-liquid-glass.refract-light #performer-page {
-        --refract-ph-tier-ink: color-mix(in srgb, rgb(var(--refract-ph-tier, var(--accent-rgb))) 55%, #000);
-    }
 }
 
 /* Machine storage is not user content. `refract_back` is Refract's own
@@ -2097,11 +2050,8 @@ body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field
 }
 /* Ascension's pill chrome off. The tiles take NO ground of their own:
    the row they sit in is already the band's plate, so a background here
-   would be a second plate on top of it - and the first attempt proved
-   why that matters, by hardcoding rgba(14,13,16,0.74) and shipping six
-   dark slabs onto the light panel. The ground is the parent's, which
-   flips because the band's does. 3.1 rule 4, learned twice in one
-   surface. */
+   would be a second plate on top of it. The ground is the parent's
+   (3.1 rule 4). */
 body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-hotornot_stats .detail-item-value > * > * {
     display: flex !important;
     flex-direction: column !important;
@@ -2117,13 +2067,9 @@ body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field
 }
 /* The label: the band's, exactly. */
 body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-hotornot_stats .detail-item-value > * > * > *:first-child {
-    /* --text-muted and --text, not a hand-rolled rgba(var(--fg-rgb), A).
-       The channel flips either way, but the ALPHA does not: light raises
-       muted from 0.55 to 0.65 and lowers primary from 0.92 to 0.88, so a
-       hand-written alpha tracked the band in dark and drifted from it in
-       light. Measured before this: these keys sat at 0.55 beside band
-       labels at 0.65 on the same row. The token is the only thing that
-       carries both halves of the flip. */
+    /* --text-muted and --text, not a hand-rolled rgba(var(--fg-rgb), A):
+       the token carries the alpha as well as the channel, so the keys
+       stay matched to the band's labels. */
     font-size: var(--fs-xs) !important;
     font-weight: 600 !important;
     letter-spacing: var(--track-eyebrow) !important;
@@ -2132,10 +2078,8 @@ body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field
     text-align: left !important;
     color: var(--text-muted) !important;
 }
-/* The number: the band's value. This is also what fixes the light-mode
-   legibility finding without a per-release colour list - Ascension's
-   hardcoded #e5e7eb measured 1.21:1 on the light panel, and the band's
-   ink is a token that flips. */
+/* The number: the band's value, in the band's ink rather than
+   Ascension's hardcoded #e5e7eb. */
 body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-hotornot_stats .detail-item-value > * > * > *:last-child {
     font-size: var(--fs-md) !important;
     font-weight: 400 !important;
@@ -2254,8 +2198,8 @@ body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field
 /* The rim used to carry win and loss as well as the ink. It takes the
    recipe's hairline now: a chip whose rim changes colour is a sixth rim
    in a theme that has just agreed on one. The state is not lost, it is
-   in the marker dot and the status word, measured at 7.6:1 dark and
-   6.4:1 light against the chip's own fill. */
+   in the marker dot and the status word, measured at 7.6:1 against the
+   chip's own fill. */
 body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-performer_record .detail-item-value > * > * > * > *:nth-child(2),
 body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-performer_record .detail-item-value > * > * > * > *:nth-child(3) > *:first-child {
     color: var(--refract-asc-ink) !important;
@@ -2517,12 +2461,8 @@ body.stash-liquid-glass .react-datepicker__navigation:hover .react-datepicker__n
 
 /* The plate is the surface token, not a hand-written near-black. That is
    the cohesion fix (3.2 allows two surface colours and the source carried
-   29 families), but it also repairs something: the options inside are
-   `color: var(--text)`, which FLIPS, over a plate that did not. Computed
-   from the token values as 10.3 prescribes for light, black ink at 0.88
-   on rgb(14,14,18) is about 1.05:1 - this dropdown has been unreadable in
-   light mode, not merely off-palette. 14,14,18 to 20,20,24 is invisible
-   in dark. */
+   29 families), and the move from 14,14,18 to 20,20,24 is invisible on
+   screen. */
 /* Month + year dropdown panels (when user clicks the read-view pills).
    Opaque dark background so options are readable; max-height + scroll
    so a 100-year list doesn't extend off-screen; high z-index so it
@@ -2739,10 +2679,7 @@ body.stash-liquid-glass .adv-rating-btn:hover > span[style*="color"] {
 
    So the ink takes the lift rather than the badge taking a plate, which
    would undo that decision. --accent-light is what 3.1 rule 5 calls the
-   high-key TEXT shade in dark - the same token that is a pale FILL tint
-   in light, which is why the light half of this lives in 14_light on
-   --accent-ink instead. Two tokens, each doing the job its own mode
-   gives it, and no new colour. */
+   high-key TEXT shade, so no new colour. */
 body.stash-liquid-glass .adv-rating-btn .adv-rating-btn-badge {
     background: transparent !important;
     color: var(--accent-light) !important;
@@ -2856,23 +2793,22 @@ body.stash-liquid-glass .adv-favourite-btn.adv-favourite-btn--on:hover {
    Empty state: dark glass + white heart. Favourited: pink-tinted
    glass + solid pink heart (same palette as the toolbar variant).
 
-   WHY THE SCRIM IS A BLACK LITERAL AND NOT A FLIPPING TOKEN, which is
+   WHY THE SCRIM IS A BLACK LITERAL AND NOT THE GLASS TOKEN, which is
    the question this comment failed to answer and which cost an audit
    round: this button is positioned over the card's THUMBNAIL, not over
-   the card's panel. 3.1 rule 4 makes artwork a third ground that does
-   not change with the mode, so its scrim must not either. A white heart
-   on dark glass reads on a bright photograph and on a dark one;
-   swapping the plate to --glass-bg would make it near-invisible on pale
-   artwork in light mode, which is a regression that only shows on some
-   images and so survives review.
+   the card's panel. 3.1 rule 4 makes artwork its own ground, with a
+   scrim of its own. A white heart on dark glass reads on a bright
+   photograph and on a dark one; swapping the plate to --glass-bg would
+   make it near-invisible on pale artwork, which is a regression that
+   only shows on some images and so survives review.
 
    The toolbar variant twenty lines above is the opposite case and takes
-   the flipping token, because it sits on a panel. Two hearts, two
+   the glass token, because it sits on a panel. Two hearts, two
    grounds. Measure this one against the pixels of the thumbnail beneath
    it, never against the card: the gate does exactly that and prints the
    panel figure beside it labelled as the wrong reference.
 
-   A non-flipping scrim token would say all this in one word, but it
+   A scrim token would say all this in one word, but it
    belongs in 01_tokens and is a foundations decision; it is on the
    post-ship list rather than invented here. */
 body.stash-liquid-glass .adv-favourite-card-btn {
@@ -3069,8 +3005,7 @@ body.stash-liquid-glass .stash-scribe-modal {
        card reads as solid glass, not see-through. */
     background: rgba(var(--surface-rgb), 0.97) !important;
     /* The rim was a hardcoded white alpha, which is the same defect one
-       property along: it cannot flip, so in light it drew a white line on
-       a white plate. --glass-border is the token that does. */
+       property along. --glass-border is the token for it. */
     border: 1px solid var(--glass-border) !important;
     border-radius: var(--radius) !important;
     -webkit-backdrop-filter: var(--glass-blur-2xl) !important;

@@ -8,8 +8,7 @@
    invented:
 
    - `a` is a link, and the theme pegs every link to `--bs-link-color`,
-     which is a white it does not flip in light mode. The performer lane
-     measured its endpoint pill rendering white on a near-white pill for
+     a fixed white. The performer lane answered its endpoint pill for
      exactly this reason; the sub-tag chips and the Stash-ID pill here
      are the same shape of element.
    - `.btn` is Bootstrap's, and the theme's button recipe is `!important`
@@ -30,8 +29,8 @@
    EVERY VALUE BELOW IS NOW A TOKEN, which it was not. The film was the
    literal `rgba(0, 0, 0, 0.5)` and the glaze a literal 0.16 rising to
    0.26. 3.2 names the sanctioned dark film for something sitting on
-   artwork and it is `--scrim-rgb`, which is mode-fixed on purpose and is
-   exactly this job; 6.5 names the glaze and it is `--accent-tint`, 0.12
+   artwork and it is `--scrim-rgb`, which is a fixed dark film by design
+   and is exactly this job; 6.5 names the glaze and it is `--accent-tint`, 0.12
    filling to 0.22 on hover. The owned performer and group pages carry
    the same five literals, so this is the family's drift rather than this
    page's, and the other two want the same edit. */
@@ -89,9 +88,9 @@
    the sub-tag anchors were taking Stash's own link colour. */
 
 /* The chip's ink. Stash puts an `<a>` inside every `.tag-item`, and the
-   theme's link colour is a white that light mode does not flip, so
-   without this the sub-tag and lineage chips are white on a pale chip in
-   light mode. The chip's own `color` cannot reach the anchor. */
+   theme's link colour is a fixed white, so without this the sub-tag and
+   lineage chips take the link colour rather than the chip's. The chip's
+   own `color` cannot reach the anchor. */
 #tag-page.refract-tr .tag-item > a,
 #tag-page.refract-tr .tag-item > a:hover {
     color: var(--text) !important;
@@ -178,40 +177,4 @@
    one. */
 #tag-page .refract-tr-extension .custom-fields .detail-item-title {
     font-weight: 600 !important;
-}
-
-/* ── Light ─────────────────────────────────────────────────────────*/
-
-/* The half-black base is the right argument with the wrong sign in light
-   mode: the same reasoning wants a half-WHITE base, with the accent and
-   danger tokens as ink over it. */
-/* `--bg-0-rgb` is the page floor in channel form and 14_light re-points
-   it to white, so this is one declaration with the mode supplying the
-   colour rather than a hand-written near-white. `--scrim-rgb` cannot do
-   this job: it is deliberately mode-FIXED (3.2), because most things
-   sitting on artwork want a dark film in both modes, and these buttons
-   are the case that does not. */
-body.refract-light #tag-page .refract-tr-action-row .btn-primary,
-body.refract-light #tag-page .refract-tr-action-row .btn-secondary,
-body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete {
-    background: rgba(var(--bg-0-rgb), 0.78) !important;
-}
-
-body.refract-light #tag-page .refract-tr-action-row .btn-primary:hover,
-body.refract-light #tag-page .refract-tr-action-row .btn-secondary:hover,
-body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete:hover {
-    background: rgba(var(--bg-0-rgb), 0.92) !important;
-}
-
-body.refract-light #tag-page .refract-tr-action-row .btn-primary,
-body.refract-light #tag-page .refract-tr-action-row .btn-primary:hover {
-    color: var(--accent-ink) !important;
-}
-
-body.refract-light #tag-page .refract-tr-action-row .btn-secondary {
-    color: var(--text) !important;
-}
-
-body.refract-light #tag-page .refract-tr-action-row .refract-tr-delete {
-    color: var(--danger-ink, var(--danger)) !important;
 }

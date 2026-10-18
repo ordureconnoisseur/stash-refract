@@ -110,9 +110,8 @@
 
     function applyAccentClass(accent) {
         if (!document.body) { return; }
-        /* Only strip the 7 accent classes - not refract-light or
-           refract-lite, which are orthogonal axes that the accent
-           picker must not clobber. */
+        /* Only strip the 7 accent classes - not refract-lite, an
+           orthogonal axis that the accent picker must not clobber. */
         REFRACT_PRESETS.forEach(function (p) {
             document.body.classList.remove("refract-" + p);
         });
@@ -967,10 +966,6 @@
             var liteState = R.useState(isLiteModeEnabled());
             var liteOn = liteState[0];
             var setLiteOn = liteState[1];
-
-            var lightState = R.useState(isLightModeEnabled());
-            var lightOn = lightState[0];
-            var setLightOn = lightState[1];
 
             var cardStyleState = R.useState(getStoredCardStyle());
             var cardStyle = cardStyleState[0];
@@ -2951,28 +2946,6 @@
             }
 
 
-            function toggleLight() {
-                var next = !lightOn;
-                /* Use View Transitions when supported (Chromium 111+,
-                   Safari 18+, Firefox 137+) - browser snapshots the
-                   current state, runs the DOM change, then crossfades.
-                   Handles all the visual deltas (bg gradient, shadows,
-                   accent glow, text colors) in one smooth fade rather
-                   than instant flash. Fall back to instant on older
-                   browsers. */
-                function commit() {
-                    try { localStorage.setItem(LIGHT_MODE_STORAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
-                    scheduleServerSync();
-                    applyLightModeClass(next);
-                    setLightOn(next);
-                }
-                if (typeof document.startViewTransition === "function") {
-                    document.startViewTransition(commit);
-                } else {
-                    commit();
-                }
-            }
-
             function toggleLite() {
                 var next = !liteOn;
                 try { localStorage.setItem(LITE_MODE_STORAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
@@ -3035,29 +3008,6 @@
                     onClick: function () { pick(preset); }
                 });
             });
-            /* Light/dark mode toggle - sun (light on) / moon (light off)
-               glyph sitting alongside the accent swatches. Sun-gradient
-               active state in 11_misc_tail.css makes the current mode
-               obvious at a glance. View Transitions crossfade the flip
-               on supporting browsers; instant on older ones.
-
-               It is the ninth button in this row and it carries the same two
-               attributes as the eight beside it. The pair went on the colour
-               swatches and stopped there, which left the one control in the
-               section with a painted on-state (.is-active, the sun gradient)
-               and no state a screen reader could hear. */
-            swatches.push(R.createElement("button", {
-                key: "__light",
-                type: "button",
-                className: "refract-accent-swatch refract-light-toggle" + (lightOn ? " is-active" : ""),
-                title: lightOn ? "Switch to dark mode" : "Switch to light mode",
-                "aria-label": "Toggle light/dark mode",
-                "aria-pressed": lightOn,
-                "aria-describedby": accentHelpId,
-                onClick: toggleLight,
-                dangerouslySetInnerHTML: { __html: lightOn ? SUN_ICON_SVG : MOON_ICON_SVG }
-            }));
-
             return R.createElement("div", { className: "plugin-settings" },
                 R.createElement("div", { className: "setting", id: "plugin-refract-accent" },
                     R.createElement("div", null,
@@ -3489,7 +3439,7 @@
                             rowId: "plugin-refract-own-front-page",
                             toggleId: "refract-own-front-page-toggle",
                             label: "Home page rows",
-                            help: "Draw each row of the home page in one piece instead of a card at a time, so a long row scrolls smoothly. Scene and performer rows only; every other row stays exactly as it is. Falls back to the theme's own rows in light mode, and one row at a time on the Classic scene card or the Classic performer layout. Takes effect the next time you open the home page.",
+                            help: "Draw each row of the home page in one piece instead of a card at a time, so a long row scrolls smoothly. Scene and performer rows only; every other row stays exactly as it is. Falls back to one row at a time on the Classic scene card or the Classic performer layout. Takes effect the next time you open the home page.",
                             checked: ownFrontPageOn,
                             onChange: toggleOwnFrontPage
                         }),
@@ -3497,7 +3447,7 @@
                             rowId: "plugin-refract-webgl-scenegrid",
                             toggleId: "refract-webgl-scenegrid-toggle",
                             label: "Scene list",
-                            help: "Draw the scene list in one piece instead of a card at a time, with one hover preview at a time instead of a video for every card on screen. Same cards, same toolbar, same filters. Falls back to the theme's own list on the Classic scene card and in light mode. Takes effect the next time a scene list loads.",
+                            help: "Draw the scene list in one piece instead of a card at a time, with one hover preview at a time instead of a video for every card on screen. Same cards, same toolbar, same filters. Falls back to the theme's own list on the Classic scene card. Takes effect the next time a scene list loads.",
                             checked: webglSceneGridOn,
                             onChange: toggleWebglSceneGrid
                         }),
@@ -3505,7 +3455,7 @@
                             rowId: "plugin-refract-webgl-grid",
                             toggleId: "refract-webgl-grid-toggle",
                             label: "Performer list",
-                            help: "Draw the performer list in one piece instead of a card at a time. Same cards, same toolbar, same filters. Falls back to the theme's own list on the Classic performer card and in light mode. Takes effect the next time a performer list loads.",
+                            help: "Draw the performer list in one piece instead of a card at a time. Same cards, same toolbar, same filters. Falls back to the theme's own list on the Classic performer card. Takes effect the next time a performer list loads.",
                             checked: webglGridOn,
                             onChange: toggleWebglGrid
                         }),
@@ -3779,8 +3729,6 @@
     var VIEW_MINIMISER_STORAGE_KEY = "refract.viewMinimiser";
     var LOGO_URL_STORAGE_KEY = "refract.customLogoUrl";
     var LITE_MODE_STORAGE_KEY = "refract.liteMode";
-    var LIGHT_MODE_STORAGE_KEY = "refract.lightMode";
-    var LIGHT_TOGGLE_NAVBAR_KEY = "refract.lightToggleNavbar";
     var HELP_BUTTON_STORAGE_KEY = "refract.showHelpButton";
     var STUDIO_BANNER_STORAGE_KEY = "refract.studioBanner";
     var PERFORMER_CARD_HOVER_KEY = "refract.performerCardHover";
@@ -4960,6 +4908,16 @@
             localStorage.removeItem("refract.pcHideRating");
         } catch (e) { /* ignore */ }
     })();
+    /* Retired settings: removed from this browser here, and from the
+       server copy by the next sync write, which carries only
+       REFRACT_SYNC_KEYS (initSettingsSync forces one when the server copy
+       still holds any of these). */
+    var REFRACT_RETIRED_KEYS = ["refract.lightMode", "refract.lightToggleNavbar"];
+    (function purgeRetiredKeys() {
+        try {
+            REFRACT_RETIRED_KEYS.forEach(function (k) { localStorage.removeItem(k); });
+        } catch (e) { /* ignore */ }
+    })();
     refractInit(function () { applyCardElemClasses(); });
     refractInit(function () { applyCardSideClasses(); });
     refractInit(function () { applyStudioModeClass(); });
@@ -4969,7 +4927,7 @@
        it's auto-detected from Stash, not a user preference. */
     var REFRACT_SYNC_KEYS = [
         ACCENT_STORAGE_KEY, VIEW_MINIMISER_STORAGE_KEY, LOGO_URL_STORAGE_KEY,
-        LITE_MODE_STORAGE_KEY, LIGHT_MODE_STORAGE_KEY, LIGHT_TOGGLE_NAVBAR_KEY,
+        LITE_MODE_STORAGE_KEY,
         HELP_BUTTON_STORAGE_KEY, STUDIO_BANNER_STORAGE_KEY, PERFORMER_CARD_HOVER_KEY,
         MINIMAL_CARDS_STORAGE_KEY, PERF_CARD_STYLE_KEY, FLOURISH_KEY,
         PLUGIN_SORT_DISABLED_BOTTOM_KEY, HIDE_CENTER_CONTROLS_KEY, SHOW_FILTER_TAGS_KEY,
@@ -5655,23 +5613,12 @@
        toggle cost far more than it saved. (The body.refract-scrolling CSS rules
        were removed from 17_scroll_perf.css in the same change.) */
 
-    /* Light mode - orthogonal to accents. Toggles a white/paper base
-       via the `refract-light` body class; CSS rules in css/14_light.css
-       override tokens + hardcoded shadows. Pairs with any accent.
-       Loads BEFORE 15_lite.css so lite's !important shadow-strip wins
-       when both modes are enabled together. */
-    function isLightModeEnabled() {
-        try {
-            return localStorage.getItem(LIGHT_MODE_STORAGE_KEY) === "1";
-        } catch (e) { return false; }
-    }
     /* Safari on iOS (and Chrome on Android) tint the browser chrome -
        the status-bar strip above the page - from the theme-color meta,
        which Stash never sets, so it renders WHITE against the dark
        theme on phones. Maintain one matching the page's top-edge
-       colour (the --bg-1 end of the body gradient), tracking light
-       mode. */
-    function refractApplyThemeColorMeta(lightOn) {
+       colour (the --bg-1 end of the body gradient). */
+    function refractApplyThemeColorMeta() {
         if (!document.head) { return; }
         var meta = document.querySelector('meta[name="theme-color"]');
         if (!meta) {
@@ -5679,32 +5626,10 @@
             meta.setAttribute("name", "theme-color");
             document.head.appendChild(meta);
         }
-        meta.setAttribute("content", lightOn ? "#fafafa" : "#111111");
+        meta.setAttribute("content", "#111111");
     }
-
-    function applyLightModeClass(on) {
-        if (!document.body) { return; }
-        document.body.classList.toggle("refract-light", !!on);
-        refractApplyThemeColorMeta(!!on);
-    }
-    refractInit(function () { applyLightModeClass(isLightModeEnabled()); });
+    refractInit(function () { refractApplyThemeColorMeta(); });
     refractInit(function () { applyMobileColsClass(isMobileOneCol()); });
-
-    /* Light-mode navbar toggle visibility. Defaults to ON so users can
-       discover light mode without digging into plugin settings. Stash
-       Interface tab gets a switch row (injectInterfaceLightToggleSetting)
-       so it sits alongside other navbar-item visibility toggles. */
-    function isLightToggleNavbarVisible() {
-        try {
-            var v = localStorage.getItem(LIGHT_TOGGLE_NAVBAR_KEY);
-            return v === null || v === "1"; /* default ON when unset */
-        } catch (e) { return true; }
-    }
-    function applyLightToggleNavbarClass(on) {
-        if (!document.body) { return; }
-        document.body.classList.toggle("refract-show-light-nav", !!on);
-    }
-    refractInit(function () { applyLightToggleNavbarClass(isLightToggleNavbarVisible()); });
 
     /* Help button visibility. Refract hides Stash's navbar Help (?) button
        by default; this opt-in toggle re-shows it via the `refract-show-help`
@@ -6192,9 +6117,7 @@
             if (normaliseSceneCorners()) { scheduleServerSync(); }
             applyAccentClass(getStoredAccent());
             applyLiteModeClass(isLiteModeEnabled());
-            applyLightModeClass(isLightModeEnabled());
             applyMobileColsClass(isMobileOneCol());
-            applyLightToggleNavbarClass(isLightToggleNavbarVisible());
             applyHelpButtonClass(isHelpButtonVisible());
             applyStudioBannerClass(isStudioBannerVisible());
             applyPerformerCardHoverClass(isPerformerCardHover());
@@ -6273,8 +6196,13 @@
                 });
                 if (changed) { reapplyRefractSettings(); }
                 /* Anything edited mid-pull goes back up so the server copy
-                   converges instead of staying one change behind. */
-                if (editedInFlight) { scheduleServerSync(); }
+                   converges instead of staying one change behind; so does a
+                   server copy still carrying a retired setting, which the
+                   write leaves out. */
+                var holdsRetired = REFRACT_RETIRED_KEYS.some(function (k) {
+                    return Object.prototype.hasOwnProperty.call(server, k);
+                });
+                if (editedInFlight || holdsRetired) { scheduleServerSync(); }
             } else if (Object.keys(snapshotRefractSettings()).length) {
                 /* No server copy yet - migrate current localStorage up. */
                 scheduleServerSync();
@@ -10158,9 +10086,7 @@
        underneath it. So the attribute selector could never see it, and on a
        performer with no picture the page painted Stash's raw white
        silhouette while every card in the library painted the accent one.
-       Measured on a clean install, light mode: the white shape on the white
-       header plate read 255,255,255 against a 255,255,255 ground. The class
-       is what CSS can match; the src question is answered here. */
+       The class is what CSS can match; the src question is answered here. */
     function refractMarkDefaultFace(el, src) {
         refractSetClass(el, "refract-pp-default", /[?&]default=true/.test(String(src || "")));
     }
@@ -14004,18 +13930,6 @@
         '<path d="M22.855.758L7.875 7.024l12.537 9.733c2.633 2.224 6.377 2.937 9.77 1.518c4.826-2.018 7.096-7.576 5.072-12.413C33.232 1.024 27.68-1.261 22.855.758zm-9.962 17.924L2.05 10.284L.137 23.529a7.993 7.993 0 0 0 2.958 7.803a8.001 8.001 0 0 0 9.798-12.65zm15.339 7.015l-8.156-4.69l-.033 9.223c-.088 2 .904 3.98 2.75 5.041a5.462 5.462 0 0 0 7.479-2.051c1.499-2.644.589-6.013-2.04-7.523z"/>' +
         '</svg>';
 
-    /* Light-mode toggle glyphs - sun (light on) / moon (light off). User-
-       supplied svgrepo icons, normalised to currentColor so they inherit the
-       toggle button's color (incl. the warm-gradient active state). Sun is
-       stroke-based, moon is fill-based. */
-    var SUN_ICON_SVG =
-        '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
-        '<path d="M12 3V4M12 20V21M4 12H3M6.31412 6.31412L5.5 5.5M17.6859 6.31412L18.5 5.5M6.31412 17.69L5.5 18.5001M17.6859 17.69L18.5 18.5001M21 12H20M16 12C16 14.2091 14.2091 16 12 16C9.79086 16 8 14.2091 8 12C8 9.79086 9.79086 8 12 8C14.2091 8 16 9.79086 16 12Z" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>' +
-        '</svg>';
-    var MOON_ICON_SVG =
-        '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
-        '<path d="M21.0672 11.8568L20.4253 11.469L21.0672 11.8568ZM12.1432 2.93276L11.7553 2.29085V2.29085L12.1432 2.93276ZM21.25 12C21.25 17.1086 17.1086 21.25 12 21.25V22.75C17.9371 22.75 22.75 17.9371 22.75 12H21.25ZM12 21.25C6.89137 21.25 2.75 17.1086 2.75 12H1.25C1.25 17.9371 6.06294 22.75 12 22.75V21.25ZM2.75 12C2.75 6.89137 6.89137 2.75 12 2.75V1.25C6.06294 1.25 1.25 6.06294 1.25 12H2.75ZM15.5 14.25C12.3244 14.25 9.75 11.6756 9.75 8.5H8.25C8.25 12.5041 11.4959 15.75 15.5 15.75V14.25ZM20.4253 11.469C19.4172 13.1373 17.5882 14.25 15.5 14.25V15.75C18.1349 15.75 20.4407 14.3439 21.7092 12.2447L20.4253 11.469ZM9.75 8.5C9.75 6.41182 10.8627 4.5828 12.531 3.57467L11.7553 2.29085C9.65609 3.5593 8.25 5.86509 8.25 8.5H9.75ZM12 2.75C11.9115 2.75 11.8077 2.71008 11.7324 2.63168C11.6686 2.56527 11.6538 2.50244 11.6503 2.47703C11.6461 2.44587 11.6482 2.35557 11.7553 2.29085L12.531 3.57467C13.0342 3.27065 13.196 2.71398 13.1368 2.27627C13.0754 1.82126 12.7166 1.25 12 1.25V2.75ZM21.7092 12.2447C21.6444 12.3518 21.5541 12.3539 21.523 12.3497C21.4976 12.3462 21.4347 12.3314 21.3683 12.2676C21.2899 12.1923 21.25 12.0885 21.25 12H22.75C22.75 11.2834 22.1787 10.9246 21.7237 10.8632C21.286 10.804 20.7293 10.9658 20.4253 11.469L21.7092 12.2447Z" fill="currentColor"/>' +
-        '</svg>';
 
     /* People / group icon - used on the minimal-mode performer pill that
        replaces the avatar circle row. */
@@ -21165,113 +21079,6 @@
 
     refractInit(function () { setupTaskJobChevrons(); });
 
-    /* Inject a sun/moon light-mode toggle into the navbar utility cluster
-       (right side, next to the burger / settings cog). Idempotent -
-       skip if already injected. Visibility is gated by CSS via the
-       refract-show-light-nav body class (see applyLightToggleNavbarClass). */
-    function injectNavLightToggle() {
-        var buttons = document.querySelector("nav.top-nav .navbar-buttons");
-        if (!buttons) return;
-        if (buttons.querySelector(":scope > .st-light-toggle-nav")) {
-            /* Already injected - keep the glyph in sync with current state */
-            var existing = buttons.querySelector(":scope > .st-light-toggle-nav");
-            var nowLight = isLightModeEnabled();
-            /* Only mutate when the state actually changed. The global
-               mutation watcher calls this every pass; re-parsing the SVG
-               subtree each time can drop a click whose mousedown/mouseup
-               straddles the innerHTML swap. */
-            var wasLight = existing.classList.contains("is-active");
-            if (wasLight === nowLight && existing.querySelector("svg")) return;
-            existing.classList.toggle("is-active", nowLight);
-            existing.setAttribute("aria-label", nowLight ? "Switch to dark mode" : "Switch to light mode");
-            existing.setAttribute("title", nowLight ? "Switch to dark mode" : "Switch to light mode");
-            existing.innerHTML = nowLight ? SUN_ICON_SVG : MOON_ICON_SVG;
-            return;
-        }
-        var btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn btn-primary minimal nav-utility st-light-toggle-nav";
-        var on = isLightModeEnabled();
-        if (on) btn.classList.add("is-active");
-        btn.setAttribute("aria-label", on ? "Switch to dark mode" : "Switch to light mode");
-        btn.setAttribute("title", on ? "Switch to dark mode" : "Switch to light mode");
-        btn.innerHTML = on ? SUN_ICON_SVG : MOON_ICON_SVG;
-        btn.addEventListener("click", function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            var next = !isLightModeEnabled();
-            function commit() {
-                try { localStorage.setItem(LIGHT_MODE_STORAGE_KEY, next ? "1" : "0"); } catch (err) { /* ignore */ }
-                scheduleServerSync();
-                applyLightModeClass(next);
-                /* Re-sync this button glyph immediately (watcher would
-                   also catch it but feels snappier). */
-                injectNavLightToggle();
-            }
-            if (typeof document.startViewTransition === "function") {
-                document.startViewTransition(commit);
-            } else {
-                commit();
-            }
-        });
-        buttons.appendChild(btn);
-    }
-    refractInit(function () { injectNavLightToggle(); });
-
-    /* Inject a "Show light-mode toggle in navbar" switch row into Stash's
-       Interface tab, alongside the other menu-item visibility toggles.
-       The setting persists to LIGHT_TOGGLE_NAVBAR_KEY and re-applies the
-       body class so the navbar button shows/hides immediately. */
-    function injectInterfaceLightToggleSetting() {
-        var pane = document.querySelector("[id$='-tabpane-interface']");
-        if (!pane) return;
-        if (pane.querySelector(".st-light-nav-setting-row")) return;
-
-        /* Look for the Stash "Menu items" section by heading text; if
-           we can't find it, fall back to the first .setting-section in
-           the pane so we still get visible placement. */
-        var target = null;
-        var sections = pane.querySelectorAll(".setting-section");
-        for (var i = 0; i < sections.length; i++) {
-            var h = sections[i].querySelector("h1, h2, h3, h4, h5, h6");
-            if (h && /menu|navigation/i.test(h.textContent || "")) {
-                target = sections[i].querySelector(".setting-group") || sections[i];
-                break;
-            }
-        }
-        if (!target && sections.length) {
-            target = sections[0].querySelector(".setting-group") || sections[0];
-        }
-        if (!target) return;
-
-        var row = document.createElement("div");
-        row.className = "setting st-light-nav-setting-row";
-        row.innerHTML =
-            '<div>' +
-                '<h3>Light-mode toggle</h3>' +
-                '<div class="sub-heading">Show a sun/moon button in the navbar for quick light-mode switching. ' +
-                'Refract plugin must be enabled.</div>' +
-            '</div>' +
-            '<div>' +
-                '<div class="custom-control custom-switch">' +
-                    '<input type="checkbox" class="custom-control-input" id="st-light-nav-toggle">' +
-                    '<label class="custom-control-label" for="st-light-nav-toggle"></label>' +
-                '</div>' +
-            '</div>';
-
-        var input = row.querySelector("#st-light-nav-toggle");
-        input.checked = isLightToggleNavbarVisible();
-        input.addEventListener("change", function () {
-            var on = !!this.checked;
-            try { localStorage.setItem(LIGHT_TOGGLE_NAVBAR_KEY, on ? "1" : "0"); } catch (e) { /* ignore */ }
-            scheduleServerSync();
-            applyLightToggleNavbarClass(on);
-        });
-
-        target.appendChild(row);
-    }
-    refractInit(function () { injectInterfaceLightToggleSetting(); });
-
     /* Inject a "Help button" switch row into Stash's Interface tab Menu
        Items section, alongside the other menu-item visibility toggles.
        Refract hides Stash's navbar Help (?) button by default; this row
@@ -22535,8 +22342,6 @@
             try { setupNativeTaskGroups(); } catch (e) {}
             try { setupTaskQueuePercent(); } catch (e) {}
             try { setupTaskJobChevrons(); } catch (e) {}
-            try { injectNavLightToggle(); } catch (e) {}
-            try { injectInterfaceLightToggleSetting(); } catch (e) {}
             try { injectInterfaceHelpToggleSetting(); } catch (e) {}
             try { injectInterfaceRefractSection(); } catch (e) {}
             try { setupNavbarReorder(); } catch (e) {}

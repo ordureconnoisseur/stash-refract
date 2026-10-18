@@ -13,7 +13,7 @@
      applied and the buttons took the accent tint straight over the
      cover art.
    - `a` inside the record is a link, and the theme pegs every link to
-     `--bs-link-color`, which is a white it does not flip in light mode.
+     `--bs-link-color`, a fixed white.
    - Stash's `LightboxLink` wraps its child in a react-bootstrap
      `Button variant="link"`, so the sleeve is inside a `.btn` that
      arrives with the theme's own button padding, ground and rim. It has
@@ -74,8 +74,8 @@
    EVERY VALUE BELOW IS NOW A TOKEN, which it was not. The film was the
    literal `rgba(0, 0, 0, 0.5)` and the glaze a literal 0.16 rising to
    0.26. 3.2 names the sanctioned dark film for something sitting on
-   artwork and it is `--scrim-rgb`, mode-fixed on purpose and exactly
-   this job; 6.5 names the glaze and it is `--accent-tint`, 0.12 filling
+   artwork and it is `--scrim-rgb`, a fixed dark film by design and
+   exactly this job; 6.5 names the glaze and it is `--accent-tint`, 0.12 filling
    to 0.22 on hover. The owned tag and performer pages carry the same
    five literals, so this is the family's drift rather than this page's,
    and the tag page takes the identical edit in this pass. */
@@ -116,7 +116,7 @@
 
 /* Every link in the record: the studio, the director, the parent
    release. They are `a` elements, so they inherit the theme's link
-   colour, which is a white that light mode does not flip. */
+   colour, a fixed white, rather than the accent ink they want. */
 #group-page .refract-gr-link {
     color: var(--accent-ink) !important;
     text-decoration: none;
@@ -131,8 +131,8 @@
 
    Both halves are the tag page's, verbatim, because the markup is the
    same markup. Stash puts an `<a>` inside every `.tag-item`, so the
-   chip's own `color` cannot reach it and the theme's link colour is a
-   white light mode does not flip. And the recipe's 10px side band
+   chip's own `color` cannot reach it and the theme's link colour, a
+   fixed white, wins instead. And the recipe's 10px side band
    belongs to the chip while the anchor sits inside it: measured on this
    band, the pill reported `cursor: auto` while its anchor reported
    `pointer` and covered 55 to 61 per cent of the pill's area, so two
@@ -186,34 +186,4 @@
     #group-page .refract-gr-title .refract-gr-name-icons {
         margin-left: 0 !important;
     }
-}
-
-/* -- Light ------------------------------------------------------- */
-
-/* The half-black base is the right argument with the wrong sign in light
-   mode: the same reasoning wants a half-WHITE base, with the accent and
-   danger tokens as ink over it. */
-/* `--bg-0-rgb` is the page floor in channel form and 14_light re-points
-   it to white, so this is one declaration with the mode supplying the
-   colour rather than a hand-written near-white. `--scrim-rgb` cannot do
-   this job: it is deliberately mode-FIXED (3.2), because most things
-   sitting on artwork want a dark film in both modes, and these buttons
-   are the case that does not. */
-body.refract-light #group-page .refract-gr-action-row .btn-primary,
-body.refract-light #group-page .refract-gr-action-row .refract-gr-delete {
-    background: rgba(var(--bg-0-rgb), 0.78) !important;
-}
-
-body.refract-light #group-page .refract-gr-action-row .btn-primary:hover,
-body.refract-light #group-page .refract-gr-action-row .refract-gr-delete:hover {
-    background: rgba(var(--bg-0-rgb), 0.92) !important;
-}
-
-body.refract-light #group-page .refract-gr-action-row .btn-primary,
-body.refract-light #group-page .refract-gr-action-row .btn-primary:hover {
-    color: var(--accent-ink) !important;
-}
-
-body.refract-light #group-page .refract-gr-action-row .refract-gr-delete {
-    color: var(--danger-ink, var(--danger)) !important;
 }

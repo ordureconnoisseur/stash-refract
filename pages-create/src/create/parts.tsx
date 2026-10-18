@@ -168,8 +168,7 @@ export const CrossGlyph: React.FC = () => (
    Two layers crossfade (300ms) so choosing among fifteen faces is a drift,
    not fifteen jumps. A picture from a host that refuses CORS taints the
    canvas; the read throws and the wash simply stays as it was. The CSS
-   turns it off in light mode and lite and drops the fade under reduced
-   motion. */
+   turns it off in lite and drops the fade under reduced motion. */
 function sampleColour(src: string): Promise<string | null> {
     return new Promise((resolve) => {
         const img = new Image();

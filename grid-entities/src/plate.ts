@@ -435,9 +435,7 @@ export function bakeFrame(
      bitmap is not drawn at all: pushing the proxy off the canvas and
      offsetting the shadow back is the obvious form of this trick and it
      measured as no shadow, because Chrome builds the shadow layer from the
-     source's device bounds intersected with the surface. Measured on
-     /studios at 1440 light, gutter 5x5: 248.0 against the DOM's 237.6 with
-     the proxy off-canvas, 237.9 with it on. */
+     source's device bounds intersected with the surface. */
   const [shadowCv, shadowCtx] = makeCanvas(W * 2, H)
   shadowCtx.save()
   setShadow(shadowCtx, theme.shadow.color, theme.shadow.blur, theme.shadow.x - W, theme.shadow.y)
@@ -466,9 +464,6 @@ export function bakeFrame(
   const f = frameFor(kind)
   if (f.border > 0) {
     ctx.save()
-    /* F2(c). Light mode does NOT take --glass-border here: 14_light.css
-       section 16 repoints every card rim to rgba(var(--accent-rgb), 0.18),
-       which is a lilac hairline where this drew neutral grey. */
     ctx.strokeStyle = theme.rim
     ctx.lineWidth = f.border
     rr(ctx, P + f.border / 2, P + f.border / 2, cw - f.border, ch - f.border, theme.radius)
@@ -669,9 +664,7 @@ export function bakePlate(
   const textW = Math.max(1, cardW - 2 * left)
   const slack = cardSlack(kind, d, cardW, cardH, headerH)
   /* A tag card's caption LINK is the accent; every other type's is the ink
-     at 0.85 against a 0.65 caption. Both measured on the live card, both
-     modes; the build log drew the whole caption at one weight because the
-     theme's light link was white on white, and it no longer is. */
+     at 0.85 against the caption. Both measured on the live card. */
   const linkInk = kind === 'tag' ? theme.captionLinkAccent : theme.captionLink
 
   walk(
@@ -755,19 +748,12 @@ export function bakePlate(
    RIGHT-aligned, because the `<a>` inside carries `text-align: right` and
    its box is pinned by the container's `right: 0.7rem`.
 
-   THE INK NO LONGER FLIPS, and it no longer takes Stash's single shadow.
-   When N3 was drawn the theme's own overlay was on the flipping token
-   (`rgba(var(--fg-rgb), 0.85)` under the container's 0.75 opacity) with
-   Stash's `0 0 3px #000`, so the canvas copied that and the flip went on the
-   ledger against 3.1 rule 4: text on ARTWORK keeps its own light ink and a
-   dark halo, because the picture does not change with the mode. theme-polish-2
-   closed it in `04_filters.css` by rescoping the carve-out from `.scene-card`
-   to `.grid-card`, which is all three of Stash's `StudioOverlay` call sites,
-   and the canvas was left drawing the old rule: in light on a dark cover it
-   painted a black label with no halo to stand on, glyph-box spread 1.66
-   against the DOM's 5.10.
+   IT DOES NOT TAKE Stash's single shadow. Text on ARTWORK keeps its own
+   white ink and a dark halo (3.1 rule 4), and theme-polish-2 set that in
+   `04_filters.css` by rescoping the carve-out from `.scene-card` to
+   `.grid-card`, which is all three of Stash's `StudioOverlay` call sites.
 
-   So this is the theme's rule now, both modes:
+   So this is the theme's rule:
 
      color: rgb(255, 255, 255)
      text-shadow: 0 0 2px rgba(0,0,0,.98), 0 0 4px rgba(0,0,0,.95),
@@ -1051,7 +1037,7 @@ export interface ChipHit {
     that mark's right margin; each one after it follows the last with no gap,
     which is what two adjacent inline links with no whitespace between them
     do. The box is 17 tall at `+6`, the inline box of a 14px Albert Sans run,
-    measured identical on the live card at both widths and in both modes. */
+    measured identical on the live card at both widths. */
 export function segmentHits(
   ctx: CanvasRenderingContext2D,
   chip: Chip,
@@ -1160,7 +1146,7 @@ function drawChipLine(
     /* THE SEGMENTED CHIP. One button, one film mark in the count row's own
        ink, then one half per link: its count in the card's caption-link ink
        and its arrow in Stash's `$text-muted`. Three inks in one chip, and
-       all three measured on the live card in both modes.
+       all three measured on the live card.
 
        The marks do NOT take the row's centring: a FontAwesome icon carries
        `vertical-align: -0.125em` against the button's 21px line box, so
@@ -1204,30 +1190,18 @@ function drawChipLine(
       x += w + POPS_GAP()
       continue
     }
-    /* F2(b). --accent-bright is 2.28 to 3.96:1 on a light card (3.1 rule 5)
-       and this row measured 3.41:1, under the 4.5 floor a count owes as the
-       sole carrier of its information. --accent-ink is the token for an
-       accent that is INK and resolves to --accent-bright in dark, so dark is
-       byte-identical and light is the colour the theme's own tag caption
-       count already uses.
+    /* F2(b). The count row's ink is `countInk`, --accent-bright.
 
        The O counter is the exception in both files: 10_pills_badges.css
        pins its ink to --text inside the pill. */
     /* The stripped chip is the one place the theme pins --accent-bright
        rather than the count row's own ink: 08_misc_mid.css sets it on both
-       halves, and it measures rgb(192,132,252) in dark and rgb(168,85,247)
-       in light on the live studio card. The pill keeps --text, which
-       10_pills_badges.css pins inside it. */
-    /* THE BUTTON FORM'S INK IS THE COUNT ROW'S OWN, NOT THE STRIP'S, and
-       only a light-mode measurement separates the two. In dark
-       `--accent-ink` and `--accent-bright` are both `#c084fc` and the live
-       button reports rgb(192,132,252), so either would have passed. In
-       light `--accent-ink` is
-       `color-mix(in srgb, #9333ea 55%, #000)` and `--accent-bright` is
-       `#a855f7`, and the live button reports
-       `color(srgb 0.317059 0.11 0.504706)`, which is `--accent-ink` to the
-       last digit. So the button takes `countInk` like the plain chips beside
-       it, and the stripped O chip stays the one exception. */
+       halves, and it measures rgb(192,132,252) on the live studio card. The
+       pill keeps --text, which 10_pills_badges.css pins inside it. */
+    /* THE BUTTON FORM'S INK IS THE COUNT ROW'S OWN, NOT THE STRIP'S. The
+       live button reports rgb(192,132,252), so the button takes `countInk`
+       like the plain chips beside it, and the stripped O chip stays the one
+       exception. */
     const accent =
       chip.shape === 'strip'
         ? theme.accentBright
@@ -1446,9 +1420,9 @@ export function bakeCheck(checked: boolean, size: number, theme: Theme): Texture
    THE INK IS A LITERAL AND NOT A TOKEN, which is measured rather than
    assumed. `08_misc_mid.css` sets `color: #fff !important` on the button,
    but Stash's own `.fa-icon { color: $text-color }` is on the SVG itself and
-   wins, so the live element reports `fill: rgb(245, 248, 250)` in both
-   modes. The glyph is read over a photograph in both modes and the DOM does
-   not change it, so neither does this.
+   wins, so the live element reports `fill: rgb(245, 248, 250)`. The glyph
+   is read over a photograph and the DOM does not change it, so neither does
+   this.
 
    The shadow reaches past the glyph, so the bitmap is padded and the sprite
    is placed at minus the pad, the way the heart and the checkbox already
@@ -1495,8 +1469,7 @@ export const BANNER_PAD = 26
    STROKING the star (and filling the text) once per layer, so the ring
    itself was drawn five times and the glow was cast from an opaque copy
    every time. Measured on a studio card: 701 lit ring pixels against the
-   DOM's 597, and light was worse than dark because a white stroke laid five
-   times over a near-white card does not disappear the way the DOM's does.
+   DOM's 597.
 
    So each mark is baked ONCE into its own bitmap and every glow layer is
    that bitmap's shadow with the bitmap itself pushed outside the frame -

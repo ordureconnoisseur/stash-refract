@@ -25,17 +25,10 @@
    never a mouse click. The companion rule below removes any ring a
    mouse click would otherwise leave.
 
-   Colour: `--accent-bright` in dark, `--accent-ink` in light (3.1 rule 4;
-   the light partner lives in 14_light). Measured against sampled grounds
-   per 3.9, all eight presets, worst case of four grounds each:
-     dark   --accent-bright   4.50:1  (red on the scene toolbar strip)
-     light  --accent-ink      7.28:1  (green on the same strip)
-   Both clear the 3:1 non-text floor. One cell does not, and it is a
-   token matter rather than this rule's: on Chrome 105-110, where
-   color-mix is unsupported, --accent-ink falls back to --accent and the
-   green preset lands 2.87:1 in light. Logged for foundations; shipping
-   the ring anyway is the right trade, because the alternative on those
-   browsers is the no-focus state this rule exists to end. */
+   Colour: `--accent-bright` (3.1 rule 4). Measured against sampled
+   grounds per 3.9, all eight presets, worst case of four grounds each:
+   4.50:1 (red on the scene toolbar strip), which clears the 3:1
+   non-text floor. */
 body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
 :is(a[href], button, input, select, textarea, summary,
     [tabindex]:not([tabindex="-1"]),
@@ -111,9 +104,8 @@ body.stash-liquid-glass .refract-list-sheet .refract-seg {
     border-radius: var(--radius-sm) !important;
     background: var(--fill-1) !important;
     /* The measured rim is 0.08, not --glass-border's 0.12: keeping the
-       value the strip actually had, but expressed against --fg-rgb so it
-       flips in light instead of staying a white hairline on a white
-       plate (3.3, D8). */
+       value the strip actually had, but expressed against --fg-rgb
+       rather than a literal white (3.3, D8). */
     border: 1px solid rgba(var(--fg-rgb), 0.08) !important;
     padding-top: 3px !important;
     padding-bottom: 3px !important;
@@ -1323,8 +1315,8 @@ body.stash-liquid-glass .adv-rating-inline-panel .rating-label > span:first-chil
    differently on every platform, so the glyph is drawn here (6.12):
    font-size 0 hides the native character and the icon is painted as a
    currentColor mask, which leaves the plugin's DOM and its hover
-   handlers untouched (P4). The mask inherits `color`, so both modes
-   and the hover state come free.
+   handlers untouched (P4). The mask inherits `color`, so the hover
+   state comes free.
 
    Glyph: svgrepo.com, "Warning / Info" set, supplied by the user.
    Licence not verified.

@@ -1,5 +1,5 @@
 /*
-   Narrower windows, and the two modes.
+   Narrower windows, and the degraded tiers.
 
    The steps are the theme's own and the owned performer page's, kept
    here so the two owned pages behave the same way as the window shrinks:
@@ -477,14 +477,3 @@ body.refract-lite .refract-gr-fill {
         radial-gradient(58% 76% at 18% 22%, rgba(var(--accent-rgb), 0.16) 0%, rgba(var(--accent-rgb), 0) 70%),
         var(--bg-1);
 }
-
-/* -- Light ------------------------------------------------------- */
-
-/* Everything above resolves through tokens, and so does the veil now.
-   This file used to restate the whole gradient here in white, which is
-   the same decision the dark declaration makes, written a second time in
-   a second form. It is one per-mode variable in group.css instead,
-   `--refract-gr-veil-rgb`, which is the shape the theme's other three
-   veils already take. The 46% and 100% stops moved from 0.88 and 0.72 to
-   the family's 0.82 and 0.62 in doing so; measured on group 1 and group
-   3 in light, every text element in the band still clears its floor. */

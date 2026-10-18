@@ -4004,8 +4004,8 @@ body.stash-liquid-glass .modal-body .SceneScrapeModal .input-group > .text-input
 /* Geometry only. The fill, the rim and the glyph colour are the house
    primary button (09_buttons), which is a tinted glass block rather
    than a solid accent one -- so this button reads like every other
-   primary action in the theme, and it inherits whatever light mode
-   does for them instead of needing a partner of its own. A solid
+   primary action in the theme, and it changes whenever they do
+   instead of needing rules of its own. A solid
    accent fill would also have needed a text-on-accent colour, and
    there is no token for one that survives all eight accents.
 

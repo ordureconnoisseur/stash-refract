@@ -9,9 +9,9 @@
    out-argue Stash's .detail-header and a Bootstrap column; none of that
    applies here.
 
-   Tokens come from 01_tokens.css on body.stash-liquid-glass, so light
-   mode and the eight accents flip for free and nothing below writes a
-   colour literal. Every number that reproduces the 1.24 band is the one
+   Tokens come from 01_tokens.css on body.stash-liquid-glass, so the
+   eight accents flip for free and nothing below writes a colour
+   literal. Every number that reproduces the 1.24 band is the one
    measured off the live patched page at 1600x1000 on 2026-09-06.
 */
 
@@ -550,10 +550,9 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
    design: `.dropdown-menu` and `.dropdown-item` are already dressed by
    the theme in `04_filters.css` (glass fill, `--glass-border` rim,
    `--radius-sm`, `--shadow-xl`, the xl blur, z-index 1045 so it clears
-   the fixed navbar) and re-dressed for light in `14_light.css`, and
-   `01_tokens.css` strips the blur under reduced transparency and in
-   lite. So this surface reads correctly in all eight accents, in both
-   modes and in all five degradation tiers without one colour being
+   the fixed navbar), and `01_tokens.css` strips the blur under reduced
+   transparency and in lite. So this surface reads correctly in all
+   eight accents and in all five degradation tiers without one colour being
    declared here, and it matches every other menu in Stash because it IS
    the same recipe. The owned scene panel's operations menu is built the
    same way for the same reason.
@@ -943,8 +942,8 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
 /* The criterion meters take the row under the plate, where the patched
    band puts them, and everything below moves down one. The class pair is
    deliberate: `refract-ph-cats` is what 08_misc_mid.css styles, so the
-   meter, its track, its fill, the is-full accent and the light-mode
-   partner rules all apply here unchanged and there is one implementation
+   meter, its track, its fill and the is-full accent all apply here
+   unchanged and there is one implementation
    of the component rather than two. `refract-pr-cats` is only there to
    carry the placement, and it has to tie the theme's own selector on
    specificity to win it on source order. */
@@ -999,10 +998,8 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
 }
 
 /* The same fault the tag, group and studio reveals had, on the page
-   that shipped it first. `--accent-ink` IS `--accent-bright` in dark, so
-   the hover moved nothing but the underline; in light the two differ and
-   it moved the wrong way. Measured on performer 201 at 1600, rendered
-   pixels against the band's own ground: 11.19 at rest, 3.87 on hover.
+   that shipped it first. `--accent-ink` IS `--accent-bright`, so the
+   hover moved nothing but the underline.
    The ink stays `--accent-ink` and the house glaze arrives underneath.
    This control already carries 6px of side padding, so the fill needs no
    help to read as a plate. */

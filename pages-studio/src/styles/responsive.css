@@ -268,8 +268,8 @@
    This one said 0.12, which is a wash so quiet that it is nearly the
    removal the sentence above says it is not: measured on /studios/464 at
    1600, over the 14px of band above the title where nothing is drawn but
-   the wash, it carried a channel spread of 4.3, 3.5, 2.5 in dark and
-   2.2, 2.9, 4.3 in light. At 0.35 the same strip carries a mark a user
+   the wash, it carried a channel spread of 4.3, 3.5, 2.5. At 0.35 the
+   same strip carries a mark a user
    can see while the ink over it keeps its floor. The numbers are in the
    build log. No `transform: none` beside it, unlike the other three:
    `.refract-sr-blur` has no transform to reset. */

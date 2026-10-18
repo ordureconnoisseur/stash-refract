@@ -198,25 +198,16 @@ export const REASON_EMPTY = 'nothing matched, so Stash draws no row here'
 
 /* Every reason the page hands a row back to Stash's own carousel. Each one is
    a look the canvas would draw WRONG rather than merely differently, so the
-   honest answer is the DOM row.
-
-   Light mode is inherited from the grid: every colour in the shared plate
-   bakes is the dark palette. The rest are per row type, because a page can
+   honest answer is the DOM row. They are per row type, because a page can
    hold both kinds and one unsupported look should cost one row, not the page.
 
    Returned as a string so the caller can log which one fired: a silent
-   fallback is indistinguishable from a broken registration. */
-export function pageUnsupportedReason(cfg: FrontConfig): string | null {
-  if (cfg.light) return 'light mode'
-  return null
-}
+   fallback is indistinguishable from a broken registration.
 
-/* The kind is now read off the url Stash built for the row, which is there on
+   The kind is now read off the url Stash built for the row, which is there on
    the row's first render, so `kind` is never a "not yet" here: a row whose
    cards cannot be read at all is answered by `rowKindReason` instead. */
 export function rowUnsupportedReason(cfg: FrontConfig, kind: RowKind): string | null {
-  const page = pageUnsupportedReason(cfg)
-  if (page) return page
   if (kind === 'performer' && !cfg.playingCard) return 'classic performer card layout'
   if (kind === 'scene' && !cfg.refractSceneCard) return 'classic scene card style'
   return null

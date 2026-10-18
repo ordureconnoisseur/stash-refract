@@ -9,30 +9,20 @@
    rule there has to out-argue Stash's `.detail-header`, a float, and a
    Bootstrap column; none of that applies here.
 
-   Tokens come from 01_tokens.css on body.stash-liquid-glass, so light
-   mode and the eight accents flip for free and nothing below writes a
-   colour literal that is not a film over a photograph.
+   Tokens come from 01_tokens.css on body.stash-liquid-glass, so the
+   eight accents flip for free and nothing below writes a colour literal
+   that is not a film over a photograph.
 */
 
 /* ── Two local surfaces ────────────────────────────────────────────
-   Neither of these has a token with a light value: `--bg-0` has no rgb
-   form to build a veil from, and the veil is a deliberate FILM over a
-   photograph rather than a mode ground (3.1 rule 4), so it is restated
-   per mode rather than retinted. Same two variables 18_entity_pages
-   defines for the theme's band, same values, so the two bands are the
-   same band. */
+   Neither of these has a token: `--bg-0` has no rgb form to build a veil
+   from, and the veil is a deliberate FILM over a photograph rather than
+   a ground (3.1 rule 4), so it carries its own channels. Same two
+   variables 18_entity_pages defines for the theme's band, same values,
+   so the two bands are the same band. */
 body.stash-liquid-glass {
     --refract-tr-veil-rgb: 10, 10, 10;
     --refract-tr-plate-ground: rgba(0, 0, 0, 0.42);
-}
-
-body.stash-liquid-glass.refract-light {
-    --refract-tr-veil-rgb: 255, 255, 255;
-    /* The plate stays DARK in light mode, which looks wrong written down
-       and is right on screen: a tag still is an arbitrary frame and can
-       be any luminance, and the theme measured the same question on
-       studio logos (sampled 47 to 239) and reached the same answer. */
-    --refract-tr-plate-ground: rgba(0, 0, 0, 0.55);
 }
 
 /* ── The page ──────────────────────────────────────────────────────
@@ -474,16 +464,12 @@ body.stash-liquid-glass.refract-light {
 }
 
 /* THE HOVER USED TO BE A NO-OP AND IT SAID SO NOWHERE. It read
-   `color: var(--accent-bright)`, and in dark mode `--accent-ink` IS
+   `color: var(--accent-bright)`, and `--accent-ink` IS
    `--accent-bright`, so the ink at rest and the ink on hover were the
    same rgb(251,146,60): measured with a real pointer move, the only
-   thing that changed on the whole control was the underline. In light
-   mode it was worse than a no-op, because there `--accent-ink` is
-   `--accent` and `--accent-bright` lands at 1.39 to 2.51:1 on a pale
-   plate (14_light's own numbers), so hovering took a readable control
-   under the floor.
+   thing that changed on the whole control was the underline.
 
-   The ink therefore stays `--accent-ink` in both modes and the change is
+   The ink therefore stays `--accent-ink` and the change is
    the house glaze underneath it: `--accent-tint` is 6.5's own 0.12 fill,
    the same one every button on this page wears at rest, and on a control
    whose resting state is bare text it is the plainest thing that can

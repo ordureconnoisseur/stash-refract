@@ -397,8 +397,8 @@ export const POPS_H = 24
 
    1 + 10.5 + 5.6 + 14 + 7 + 8.36 + 10.5 + 1 = 57.96, and
    1 + 3 + 21 + 3 + 1 = 29, which is where the row's extra 5px and the
-   card's come from. The INK is the count row's own `--accent-ink`, and only
-   light mode says so: see `drawChipLine` in plate.ts. */
+   card's come from. The INK is the count row's own: see `drawChipLine` in
+   plate.ts. */
 export const BTN_H = 29
 export const BTN_BORDER = 1
 export const BTN_PAD_X = 10.5
@@ -409,8 +409,8 @@ export const BTN_ICON_MR = 7
 
 /* THE RELATED-GROUP BUTTON'S OWN THREE NUMBERS, on the same Bootstrap button
    the tag count is, measured off a live group card on /groups with the
-   read-path fixture. Every one of them is identical at 1440 and 390 and in
-   both modes, which is what makes them constants:
+   read-path fixture. Every one of them is identical at 1440 and 390, which
+   is what makes them constants:
 
      the film mark's box        top + 6.75, 17.5 x 14 (`BTN_FA_TOP`)
      a count's baseline         top + 19 (`BTN_TEXT_BASE`)
@@ -441,7 +441,7 @@ export const ARROW_MR = () => rem(0.25)
     over a half is exactly this and not the whole 29px chip, because that is
     the link Stash gives and the rest of the chip is the button, which
     navigates nowhere on either build. Measured identical at 1440 and 390,
-    dark and light, in all three shapes. */
+    in all three shapes. */
 export const SEG_TOP = 6
 export const SEG_H = 17
 
@@ -460,8 +460,8 @@ export const SEG_WRAP_H = 21
 /** The arrows' colour, and it is NOT a Refract token: Stash's own
     `.related-group-count .fa-icon { color: $text-muted }` compiles the
     literal in, and nothing in `css/` repoints it. Measured
-    `rgb(191, 204, 214)` on the live card in dark AND in light, at 1440 and
-    390, which is what `$text-muted` is. The counts beside them are the
+    `rgb(191, 204, 214)` on the live card, at 1440 and 390, which is what
+    `$text-muted` is. The counts beside them are the
     card's own caption link and the film mark is the count row's ink, so this
     one chip carries three inks. */
 export const ARROW_INK = '#bfccd6'

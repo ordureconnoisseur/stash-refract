@@ -7,8 +7,7 @@
    or Bootstrap already claims by name rather than one this page invented:
 
    - `a` inside the read-out is a link, and the theme pegs every link to
-     `--bs-link-color`, which is a white it does not flip in light mode.
-     Measured: the Stash-ID pill rendered white on a near-white pill.
+     `--bs-link-color`, a fixed white, whatever ground the link sits on.
    - `.btn` is Bootstrap's, and the theme's button recipe is `!important`
      throughout (8,268 of them theme-wide, largely unavoidable against
      Bootstrap). A rule pitched below that loses silently: measured, the
@@ -69,7 +68,7 @@
 }
 
 /* The endpoint pill is a link, so it inherits the theme's link colour,
-   which is a white that light mode does not flip. */
+   a fixed white, rather than the accent ink the pill wants. */
 #performer-page .refract-pr-sid-pill {
     color: var(--accent-ink) !important;
 }
@@ -79,7 +78,7 @@
    Both halves are the owned group band's, verbatim, because the markup
    is the same markup. Stash renders a `<span class="tag-item">` holding
    an `<a>`, so the chip's own `color` cannot reach the text and the
-   theme's link colour is a white light mode does not flip. And the
+   theme's link colour, a fixed white, wins instead. And the
    recipe's 10px side band belongs to the chip while the anchor sits
    inside it: measured on performer 46 at 570, the pill reported
    `cursor: auto` while its anchor reported `pointer` and covered 57.6
@@ -147,37 +146,4 @@
     outline: none !important;
     box-shadow: inset 0 0 0 2px var(--accent-bright),
         inset 0 0 0 4px rgba(0, 0, 0, 0.6) !important;
-}
-
-/* ── Light ─────────────────────────────────────────────────────── */
-
-/* The half-black base is the right argument with the wrong sign in light
-   mode: the same reasoning wants a half-WHITE base, with the accent and
-   danger tokens as ink over it. */
-body.refract-light #performer-page .refract-pr-action-row .btn-primary,
-body.refract-light #performer-page .refract-pr-action-row .btn-secondary,
-body.refract-light #performer-page .refract-pr-action-row .refract-pr-delete {
-    background: rgba(255, 255, 255, 0.78) !important;
-}
-
-body.refract-light #performer-page .refract-pr-action-row .btn-primary:hover {
-    background: rgba(255, 255, 255, 0.92) !important;
-}
-
-body.refract-light #performer-page .refract-pr-action-row .btn-secondary:hover,
-body.refract-light #performer-page .refract-pr-action-row .refract-pr-delete:hover {
-    background: rgba(255, 255, 255, 0.92) !important;
-}
-
-body.refract-light #performer-page .refract-pr-action-row .btn-primary,
-body.refract-light #performer-page .refract-pr-action-row .btn-primary:hover {
-    color: var(--accent-ink) !important;
-}
-
-body.refract-light #performer-page .refract-pr-action-row .btn-secondary {
-    color: var(--text) !important;
-}
-
-body.refract-light #performer-page .refract-pr-action-row .refract-pr-delete {
-    color: var(--danger-ink, var(--danger)) !important;
 }
