@@ -1421,7 +1421,11 @@ body.stash-liquid-glass .refract-mobile-drawer {
        Use CSS Grid on the card row - more deterministic than flex for
        forcing a fixed column count, and not affected by inherited
        width/zoom rules on cards. */
-    body.stash-liquid-glass .row.justify-content-center {
+    /* Not a create page: Create Scene's container is also a centred
+       row (#create-scene-page.row.new-view.justify-content-center), and
+       this grid split it into two 173px tracks, leaving the form 143px
+       wide with 115px inputs on a 393 phone (measured 2026-10-18). */
+    body.stash-liquid-glass .row.justify-content-center:not(.new-view) {
         display: grid !important;
         grid-template-columns: repeat(2, 1fr) !important;
         gap: var(--gap-md) !important;
@@ -2426,7 +2430,7 @@ body.stash-liquid-glass .refract-cols-toggle {
     display: none !important;
 }
 @media (max-width: 768px) {
-    body.stash-liquid-glass.refract-mobile-onecol .row.justify-content-center {
+    body.stash-liquid-glass.refract-mobile-onecol .row.justify-content-center:not(.new-view) {
         grid-template-columns: minmax(0, 1fr) !important;
     }
 }
@@ -2676,5 +2680,67 @@ body.stash-liquid-glass .refract-list-new {
 @media (max-width: 900px) and (prefers-reduced-motion: reduce) {
     body.stash-liquid-glass .filtered-list-toolbar > .refract-list-new {
         transition: none !important;
+    }
+}
+
+/* ── Tools pages on a phone (polish audit, 2026-10-18) ─────────────── */
+
+/* The duplicate checker pins its own pager (08_misc_mid, bottom 1.5rem)
+   rather than using the lists' floating pager, so it never learned to
+   ride above the dock: on a 393 phone it sat at y 794 to 824 over the
+   dock (775 to 829), covering its middle three icons. It takes the
+   lists' offset, and the page reserves the dock under it too. */
+@media (max-width: 900px) {
+    body.stash-liquid-glass.stash-route-sceneduplicatechecker [data-refract-pager="bottom"] {
+        bottom: calc(var(--refract-dock-footprint) + 10px) !important;
+    }
+    body.stash-liquid-glass.stash-route-sceneduplicatechecker [data-refract-pager="bottom"] * {
+        white-space: nowrap !important;
+    }
+    body.stash-liquid-glass.stash-route-sceneduplicatechecker .duplicate-checker[data-refract-dup-enhanced="1"] {
+        padding-bottom: calc(var(--refract-dock-footprint) + 5.5rem) !important;
+    }
+}
+
+@media (max-width: 600px) {
+    /* The missing-phash warning floats beside the title (08_misc_mid);
+       a phone has no room beside a 28px title, and the pill lay over
+       it. Under the title instead, full width, wrapping. */
+    body.stash-liquid-glass.stash-route-sceneduplicatechecker .duplicate-checker > p.lead {
+        position: static !important;
+        height: auto !important;
+        max-width: 100% !important;
+        margin: 0.5rem 0 0.75rem !important;
+        padding: 0.55rem 0.95rem !important;
+        line-height: 1.35 !important;
+        border-radius: var(--radius) !important;
+    }
+
+    /* The scene filename parser lays its labels in Bootstrap's fixed
+       col-2, which is 60px on a phone: "Filename Pattern" broke one
+       syllable a line to 105px tall, "Whitespace characters" to 126,
+       and Find was a 30 by 97 column (measured 2026-10-18). Each label
+       sits above its field, the help text loses its offset, and the
+       Find row's controls size to their content at a 44px height. */
+    body.stash-liquid-glass #parser-container .form-group.row > :is(.col-1, .col-2, .col-8, .col-10) {
+        flex: 0 0 100% !important;
+        max-width: 100% !important;
+    }
+    body.stash-liquid-glass #parser-container .form-group.row > .form-label.col-2 {
+        margin-bottom: 0.35rem !important;
+    }
+    body.stash-liquid-glass #parser-container .form-group.row > .offset-2,
+    body.stash-liquid-glass #parser-container .form-text.offset-2 {
+        margin-left: 0 !important;
+    }
+    body.stash-liquid-glass #parser-container .form-group.row > .btn.col-1,
+    body.stash-liquid-glass #parser-container .form-group.row > .col-1.input-control {
+        flex: 0 0 auto !important;
+        max-width: none !important;
+        width: auto !important;
+        min-height: 44px !important;
+    }
+    body.stash-liquid-glass #parser-container .form-group.row > .btn.col-1 {
+        min-width: 96px !important;
     }
 }

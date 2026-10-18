@@ -2821,6 +2821,35 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .mv-scene-page-btn {
     order: 9 !important;
 }
+/* The counts are data, so they never give up width. They clip their own
+   overflow, which made them the only items in the row that could shrink
+   below their content: beside a long tier chip the play and O pills were
+   squeezed until their numbers went (scene 202, 2026-10-18). */
+body.stash-liquid-glass .scene-tabs .scene-toolbar.refract-sp-strip :is(.count-button, .o-counter) {
+    flex-shrink: 0 !important;
+}
+/* When one row still cannot hold the strip, refract.js sets this class
+   and the counts take a second row together: the ::after that 2689 turns
+   off comes back as a line break between the actions (orders 6 to 10)
+   and the counts, moved to 12. Rating and actions stay on the first row,
+   the two counts sit side by side on the second, and neither is split
+   from the other. */
+body.stash-liquid-glass.refract-sp-strip-wraps .scene-tabs .scene-toolbar.refract-sp-strip {
+    flex-wrap: wrap !important;
+    /* Half the 6px wanted: the break below is a line of its own, zero
+       tall, so the gap falls on both sides of it. */
+    row-gap: 3px !important;
+    border-radius: var(--radius) !important;
+}
+body.stash-liquid-glass.refract-sp-strip-wraps .scene-tabs .scene-toolbar.refract-sp-strip::after {
+    content: "" !important;
+    order: 11 !important;
+    flex: 0 0 100% !important;
+    height: 0 !important;
+}
+body.stash-liquid-glass.refract-sp-strip-wraps .scene-tabs .scene-toolbar.refract-sp-strip :is(.count-button, .o-counter) {
+    order: 12 !important;
+}
 /* Inside the strip the container is the strip. A glass circle around
    each control made three of the five actions read as objects and the
    other two as glyphs, on one row, for no reason a viewer could infer.

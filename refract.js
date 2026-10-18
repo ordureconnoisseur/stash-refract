@@ -6824,7 +6824,7 @@
         { href: "/",               label: "Home",       icon: "home",     always: true },
         { href: "/scenes",         label: "Scenes",     icon: "scenes" },
         { href: "/images",         label: "Images",     icon: "images" },
-        { href: "/groups",         label: "Movies",     icon: "movies",   aliases: ["/movies"] },
+        { href: "/groups",         label: "Groups",     icon: "movies",   aliases: ["/movies"] },
         { href: "/galleries",      label: "Galleries",  icon: "galleries" },
         { href: "/scenes/markers", label: "Markers",    icon: "markers",  aliases: ["/markers"] },
         { href: "/performers",     label: "Performers", icon: "performers" },
@@ -12905,6 +12905,39 @@
     window.addEventListener("scroll", queuePerformerEditFold, { passive: true });
     window.addEventListener("resize", queuePerformerEditFold);
 
+    /* ── Scene strip: the counts never give up their numbers ──────────
+       The play and O pills clip their own overflow, so when the strip
+       ran short they were the items that shrank: beside a 107px
+       "DIAMOND 4.5" chip both were squeezed from 74 and 78px to 52 and
+       55, and the numbers went (scene 202, measured 2026-10-18). They no
+       longer shrink (07_scene_details), and when the one row then cannot
+       hold everything this class gives the counts a second row of their
+       own, together, rather than letting a wrap split them. Tested with
+       the class off each time, so the strip goes back to one row as soon
+       as it fits. A body class, so nothing of React's is touched. */
+    var SP_STRIP_WRAPS = "refract-sp-strip-wraps";
+    function sceneStripFit() {
+        var body = document.body;
+        var strip = document.querySelector(".refract-sp-strip");
+        var was = body.classList.contains(SP_STRIP_WRAPS);
+        if (!strip) {
+            if (was) { body.classList.remove(SP_STRIP_WRAPS); }
+            return;
+        }
+        if (was) { body.classList.remove(SP_STRIP_WRAPS); }
+        var over = strip.scrollWidth > strip.clientWidth + 1;
+        if (over) { body.classList.add(SP_STRIP_WRAPS); }
+    }
+    var spStripQueued = false;
+    window.addEventListener("resize", function () {
+        if (spStripQueued) { return; }
+        spStripQueued = true;
+        window.requestAnimationFrame(function () {
+            spStripQueued = false;
+            safeRun(sceneStripFit);
+        });
+    });
+
     function refractPhTeardown(header) {
         header.classList.remove("refract-ph");
         header.style.removeProperty("--refract-ph-shot");
@@ -16840,6 +16873,17 @@
         spriteLink.target = "_blank";
         spriteLink.rel = "noopener";
         var img = document.createElement("img");
+        /* A scene whose sprite was never generated served a dead image:
+           width 0, and the browser drew its broken-image icon on a black
+           443 by 248 box (measured 2026-10-18). The frame says "nothing
+           here yet" instead, with the hatch the empty wells use. The
+           listener goes on before src so an instant failure is caught. */
+        var markMissing = function () { spriteLink.classList.add("is-missing"); };
+        if (scene.spriteSrc) {
+            img.addEventListener("error", markMissing);
+        } else {
+            markMissing();
+        }
         img.src = scene.spriteSrc || "";
         img.alt = "";
         img.loading = "lazy";
@@ -18051,10 +18095,31 @@
         return n;
     }
 
-    function refractCountSelectedInGroup(group) {
-        var n = 0;
+    /* A group's counts are of distinct tags. A tag with two parents in the
+       same group is a leaf of both subgroups, and summing the subgroups
+       counted it once per parent: 41 "selected" under Performer Attribute
+       for a performer with 23 tags in all, 513 in a group of fewer
+       (measured 2026-10-18). Subgroup counts stay per subgroup, where a
+       tag really is in each. */
+    function refractGroupTagIds(group) {
+        var seen = {};
+        var ids = [];
         for (var i = 0; i < group.subgroups.length; i++) {
-            n += refractCountSelectedInSubgroup(group.subgroups[i]);
+            var leaves = group.subgroups[i].leaves;
+            for (var j = 0; j < leaves.length; j++) {
+                var id = leaves[j].id;
+                if (!seen[id]) { seen[id] = true; ids.push(id); }
+            }
+        }
+        return ids;
+    }
+
+    function refractCountSelectedInGroup(group) {
+        var sel = refractTagEditorState.selectedTagIds;
+        var ids = refractGroupTagIds(group);
+        var n = 0;
+        for (var i = 0; i < ids.length; i++) {
+            if (sel.has(ids[i])) n++;
         }
         return n;
     }
@@ -18138,9 +18203,7 @@
 
             var groupOpen = !!q || s.openGroups.has(group.id);
             var groupSelected = refractCountSelectedInGroup(group);
-            var groupTotal = group.subgroups.reduce(function (sum, sub) {
-                return sum + sub.leaves.length;
-            }, 0);
+            var groupTotal = refractGroupTagIds(group).length;
 
             return '<section class="refract-tag-editor__group' + (groupOpen ? ' is-open' : '') + '" ' +
                 'data-group-id="' + escapeHtml(group.id) + '">' +
@@ -22456,6 +22519,7 @@
             try { injectTaggerSearchClose(); } catch (e) {}
             try { refractMarkTaggerPlaceholders(); } catch (e) {}
             try { applyScenePlayerFixes(); } catch (e) {}
+            try { sceneStripFit(); } catch (e) {}
             try { refractEnhanceSourceMenu(); } catch (e) {}
             try { injectPluginToggles(); } catch (e) {}
             try { sortPluginList(); } catch (e) {}

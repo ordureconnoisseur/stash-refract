@@ -117,6 +117,24 @@ body.stash-liquid-glass .table-list tbody > tr:hover {
     background: rgba(var(--accent-rgb), 0.06) !important;
 }
 
+/* The favourite column. Refract coloured the heart only inside cards
+   (03_cards), so in the table Stash's minimal primary button won and
+   every row drew the same filled accent heart: one favourite looked like
+   six (measured 2026-10-18). The table takes the cards' answer: pink for
+   a favourite, a quiet heart for the rest. */
+body.stash-liquid-glass .table-list .btn.minimal.not-favorite {
+    color: rgba(var(--fg-rgb), 0.22) !important;
+}
+body.stash-liquid-glass .table-list .btn.minimal.not-favorite:hover {
+    color: rgba(var(--fg-rgb), 0.6) !important;
+}
+body.stash-liquid-glass .table-list .btn.minimal.favorite {
+    color: #f472b6 !important;
+}
+body.stash-liquid-glass .table-list .btn.minimal.favorite:hover {
+    color: #fbcfe8 !important;
+}
+
 /* All cells: no borders, no Bootstrap inset-shadow striping */
 body.stash-liquid-glass .table-list td,
 body.stash-liquid-glass .table-list th {
@@ -671,20 +689,26 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
     box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.26) !important;
 }
 
-/* Settings danger buttons: align with liquid-glass orange accent language. */
+/* Settings danger buttons: the danger recipe the edit bars use
+   (08_misc_mid, .details-edit .btn-danger). They wore the accent, the
+   primary recipe, so on Tasks the accent marked exactly the buttons that
+   destroy things -- Clean, Full import ("Wipes the existing database"),
+   Migrate, every Delete -- while Scan, Export and Backup stayed grey
+   (measured 2026-10-18). Red says what they do; the accent goes back to
+   the main action. */
 body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .btn.btn-danger {
-    background: var(--accent-tint) !important;
+    background: rgba(var(--danger-rgb), 0.12) !important;
     background-image: none !important;
-    border: 1px solid var(--accent-glow) !important;
-    color: var(--accent-bright) !important;
+    border: 1px solid rgba(var(--danger-rgb), 0.3) !important;
+    color: var(--danger-bright) !important;
     border-radius: var(--radius-sm) !important;
-    box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.22) !important;
+    box-shadow: none !important;
 }
 body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .btn.btn-danger:hover {
-    background: rgba(var(--accent-rgb), 0.2) !important;
-    border-color: rgba(var(--accent-rgb), 0.55) !important;
-    color: var(--accent-light) !important;
-    box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.32) !important;
+    background: rgba(var(--danger-rgb), 0.22) !important;
+    border-color: rgba(var(--danger-rgb), 0.55) !important;
+    color: #fff !important;
+    box-shadow: none !important;
 }
 
 /* Settings content: primary/action buttons and generic controls. */
