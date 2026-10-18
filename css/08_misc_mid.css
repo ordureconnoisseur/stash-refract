@@ -9597,11 +9597,13 @@ body.stash-liquid-glass #performer-page .refract-pe .string-list-input .input-gr
    waiting on it. */
 /* Two of these exist: Stash renders one above the form and a second
    copy inside it, at the bottom. Only the first is pinned -- pinning
-   both put the same seven controls on screen twice at once. */
+   both put the same seven controls on screen twice at once. And since
+   the first is pinned, it is on screen everywhere the second could be:
+   at the foot of the form both showed together, 84px of repeated
+   buttons at 1440 and 170 at 393 (2026-10-18). The second is hidden,
+   not removed; React still renders it. */
 body.stash-liquid-glass #performer-page .refract-pe form > .details-edit {
-    order: 90;
-    position: static;
-    margin-top: var(--gap-xl) !important;
+    display: none !important;
 }
 /* The plate had no space above it at any width: measured 0px between the
    rating read-out's bottom edge and the plate's top, at 1600, 1300, 1100
@@ -9975,6 +9977,45 @@ body.stash-liquid-glass #performer-page .refract-pe form .text-input.is-invalid 
     }
     body.stash-liquid-glass #performer-page .refract-pe form {
         text-align: left;
+    }
+}
+
+/* ── Pinned to the top edge, folded while pinned: 900 and below ─────
+   The navbar is gone at this width (12_mobile), but the bar still
+   pinned 4.5rem down, its desktop clearance, so the form slid past in
+   a 63px gap above it. It hugs the top as the list toolbar does.
+
+   refract.js sets .refract-pe-folded on body while the bar is pinned
+   here, and then the bar is one line: who is being edited, Cancel,
+   Save. The tools return when the bar unpins at the top of the form.
+   --refract-pe-fold is the height the fold gave up, paid back below
+   the bar so the form does not jump. Placed after the 600 block, which
+   centres this bar, so the folded line can sit left to right again. */
+@media (max-width: 900px) {
+    body.stash-liquid-glass #performer-page .refract-pe .performer-head > .details-edit {
+        top: 0.5rem;
+    }
+    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit {
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        margin-bottom: calc(var(--gap-xl) + var(--refract-pe-fold, 0px)) !important;
+    }
+    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit::before,
+    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit::after {
+        display: none;
+    }
+    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit > :not(.refract-pe-state):not(.btn-primary):not(.btn-success) {
+        display: none !important;
+    }
+    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit > .refract-pe-state {
+        flex: 1 1 auto;
+        margin-right: auto !important;
+        align-items: flex-start;
+        text-align: left;
+    }
+    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit > .btn.btn-primary {
+        flex: none;
+        margin-left: 0 !important;
     }
 }
 
