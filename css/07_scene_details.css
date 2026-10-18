@@ -2828,6 +2828,12 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 body.stash-liquid-glass .scene-tabs .scene-toolbar.refract-sp-strip :is(.count-button, .o-counter) {
     flex-shrink: 0 !important;
 }
+/* A strip a few pixels short first loses 3px of padding on each side of
+   the count buttons (refract.js measures, and stops here if it fits). */
+body.stash-liquid-glass.refract-sp-strip-tight .scene-tabs .scene-toolbar.refract-sp-strip :is(.count-button, .o-counter) button {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+}
 /* When one row still cannot hold the strip, refract.js sets this class
    and the counts take a second row together: the ::after that 2689 turns
    off comes back as a line break between the actions (orders 6 to 10)
