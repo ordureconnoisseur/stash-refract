@@ -384,8 +384,10 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
        recipe pads the pill 10px a side and the buttons inside it pad
        again, which made a one-digit counter 65px with 12px between the
        eye and its number; the buttons own the padding now and the pill
-       has none, 52px. Side padding only, so 07's optical 2px on the
-       number still applies. Weighted past refract-sp-strip-tight's
+       has none, 52px. 07's optical 2px above the number was set for
+       its 11px figures in a 26px pill; at this size it put the figure
+       1px below the glyph's centre (scanned from pixels), so it goes.
+       Weighted past refract-sp-strip-tight's
        4px, because these are already the compact sizes: on a phone the
        ladder's next step is the chip. */
     body.stash-liquid-glass .refract-sp .scene-toolbar .count-button {
@@ -409,6 +411,7 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
         font-size: var(--fs-sm) !important;
         padding-left: 3px !important;
         padding-right: 12px !important;
+        padding-top: 0 !important;
     }
 
     /* The compact chip: the tier's colour and number, not its name. An
