@@ -1436,6 +1436,20 @@ body.stash-liquid-glass .refract-mobile-drawer {
         margin: 0 !important;
     }
 }
+/* 601 to 768 is a tablet, not a big phone: two tracks drew 360px
+   performer cards at 768 and fewer than two rows fit a 1024-tall
+   screen. Here the tracks auto-fill at 170px, the width a phone card
+   already has, so 601 gets three columns (182px) and 768 four (177px).
+   auto-fill rather than auto-fit so the computed track list stays real
+   px values, which the canvas grids read for their column count
+   (gridCols in each grid package's layout.ts). One card per row is a phone setting
+   and does not apply in this band. */
+@media (min-width: 600.02px) and (max-width: 768px) {
+    body.stash-liquid-glass .row.justify-content-center:not(.new-view),
+    body.stash-liquid-glass.refract-mobile-onecol .row.justify-content-center:not(.new-view) {
+        grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)) !important;
+    }
+}
 
 /* ───────────────────────────────────────────────────────────────────
    B2 - the 769-1199.98px band: give the metadata back, stacked.
