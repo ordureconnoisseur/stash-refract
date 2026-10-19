@@ -51,6 +51,18 @@ body.stash-liquid-glass .dropdown-item:active {
 body.stash-liquid-glass .dropdown-divider {
     border-top: 1px solid var(--glass-border);
 }
+/* Bootstrap's danger text class, used by Stash and by plugins that add
+   their own menu items (Undo Autotag's "Reset Autotag Data"), maps to the
+   theme's danger ink instead of Bootstrap's stock red. A danger menu item
+   keeps its red on hover over a danger tint, per the shared recipe. */
+body.stash-liquid-glass .text-danger {
+    color: var(--danger-ink) !important;
+}
+body.stash-liquid-glass .dropdown-item.text-danger:hover,
+body.stash-liquid-glass .dropdown-item.text-danger:focus {
+    background: rgba(var(--danger-rgb), 0.18);
+    color: var(--danger-light) !important;
+}
 
 /* ───────────────────────────────────────────────────────────────────
    Modals + toasts + popovers
