@@ -2803,3 +2803,65 @@ body.stash-liquid-glass .refract-list-new {
         display: block !important;
     }
 }
+
+/* Create Gallery sat in Stash's col-md-6, half the page and flush left,
+   where Create Scene takes a centred col-md-8; and at 992-1199 Stash's
+   lg 7/5 split halved it again, so labels got 71px, "Photographer" ran
+   under its field and "Studio Code" wrapped on both create pages (WC3,
+   WA11). The gallery form takes the scene form's width, and the split,
+   which xl already stacks, stacks at lg too, so the form is one column
+   at every width. */
+@media (min-width: 768px) {
+    body.stash-liquid-glass.stash-route-galleries-new .row.new-view > .col-md-6 {
+        flex: 0 0 66.666667%;
+        max-width: 66.666667%;
+        margin-left: auto;
+        margin-right: auto;
+    }
+}
+@media (min-width: 992px) and (max-width: 1199.98px) {
+    body.stash-liquid-glass .row.new-view form :is(.col-lg-7, .col-lg-5) {
+        flex: 0 0 100%;
+        max-width: 100%;
+    }
+}
+
+/* Gallery Edit at 992-1199: Stash gives the URLs label md 3 / lg 12, so
+   in this band it sat above a full-width field while every other label
+   sat beside its own (WC6). It sits beside here too. Scene Edit stacks
+   all its labels by design and is not touched. */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+    body.stash-liquid-glass .gallery-tabs form .col-form-label.col-lg-12.col-md-3 {
+        flex: 0 0 25%;
+        max-width: 25%;
+    }
+    body.stash-liquid-glass .gallery-tabs form .col-lg-12.col-md-9 {
+        flex: 0 0 75%;
+        max-width: 75%;
+    }
+}
+
+/* Below 1200 the gallery page stacks, with its details panel after all
+   of its images, but the pager stayed fixed at the window's bottom and
+   sat over the Edit form at 901-1199 (WC5). At 900 and below every
+   pager is already in flow; the gallery page takes the same here, so
+   it follows the image grid. */
+@media (min-width: 900.02px) and (max-width: 1199.98px) {
+    body.stash-liquid-glass:has(.main.container-fluid > .row > .gallery-container) .pagination-footer-container {
+        position: static !important;
+        bottom: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    body.stash-liquid-glass:has(.main.container-fluid > .row > .gallery-container) [data-pager-row="float"] {
+        position: static !important;
+        left: auto !important;
+        bottom: auto !important;
+        width: 100% !important;
+        max-width: none !important;
+        margin: var(--gap-lg) 0 0 !important;
+        transform: none !important;
+        flex-direction: row !important;
+        justify-content: center !important;
+    }
+}

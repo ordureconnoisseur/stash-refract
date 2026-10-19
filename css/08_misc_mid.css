@@ -6844,6 +6844,30 @@ body.stash-liquid-glass .job-table.card > ul > li.job.refract-job-expanded {
 body.stash-liquid-glass .job-table.card > ul > li.job:last-child {
     border-bottom: none !important;
 }
+/* Collapsed, the row was a fixed 64px with overflow hidden, and a
+   running job's description, bar and subtask list need more: the second
+   subtask line was cut through the middle at every width, and the
+   chevron, centred on the row's right edge, sat on the end of the
+   progress bar (WD3, 2026-10-19). The row is as tall as its content
+   now, and collapsed it shows only the first subtask, on one line with
+   an ellipsis, so its height still does not move as subtasks tick past.
+   A row with a chevron keeps the chevron's width clear on its right. */
+body.stash-liquid-glass .job-table.card > ul > li.job:not(.refract-job-expanded) {
+    height: auto !important;
+    min-height: 64px !important;
+    max-height: none !important;
+}
+body.stash-liquid-glass .job-table.card > ul > li.job:not(.refract-job-expanded) .job-subtask ~ .job-subtask {
+    display: none !important;
+}
+body.stash-liquid-glass .job-table.card > ul > li.job:not(.refract-job-expanded) .job-subtask {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+body.stash-liquid-glass .job-table.card > ul > li.job:has(> .refract-job-chevron) {
+    padding-right: 2.85rem !important;
+}
 body.stash-liquid-glass .job-table.card > ul > li.job:hover {
     background: var(--fill-1) !important;
 }
@@ -9907,13 +9931,13 @@ body.stash-liquid-glass #performer-page .refract-pe form .text-input.is-invalid 
     }
 }
 
-/* ── Pinned to the top edge, folded while pinned: 900 and below ─────
+/* ── Pinned to the top edge at 900 and below; folded while pinned ──
    The navbar is gone at this width (12_mobile), but the bar still
    pinned 4.5rem down, its desktop clearance, so the form slid past in
    a 63px gap above it. It hugs the top as the list toolbar does.
 
-   refract.js sets .refract-pe-folded on body while the bar is pinned
-   here, and then the bar is one line: who is being edited, Cancel,
+   refract.js sets .refract-pe-folded on body while the bar is pinned,
+   at any width (WB3), and then the bar is one line: who is being edited, Cancel,
    Save. The tools return when the bar unpins at the top of the form.
    --refract-pe-fold is the height the fold gave up, paid back below
    the bar so the form does not jump. Placed after the 600 block, which
@@ -9922,28 +9946,28 @@ body.stash-liquid-glass #performer-page .refract-pe form .text-input.is-invalid 
     body.stash-liquid-glass #performer-page .refract-pe .performer-head > .details-edit {
         top: 0.5rem;
     }
-    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit {
-        flex-wrap: nowrap;
-        justify-content: flex-start;
-        margin-bottom: calc(var(--gap-xl) + var(--refract-pe-fold, 0px)) !important;
-    }
-    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit::before,
-    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit::after {
-        display: none;
-    }
-    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit > :not(.refract-pe-state):not(.btn-primary):not(.btn-success) {
-        display: none !important;
-    }
-    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit > .refract-pe-state {
-        flex: 1 1 auto;
-        margin-right: auto !important;
-        align-items: flex-start;
-        text-align: left;
-    }
-    body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit > .btn.btn-primary {
-        flex: none;
-        margin-left: 0 !important;
-    }
+}
+body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    margin-bottom: calc(var(--gap-xl) + var(--refract-pe-fold, 0px)) !important;
+}
+body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit::before,
+body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit::after {
+    display: none;
+}
+body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit > :not(.refract-pe-state):not(.btn-primary):not(.btn-success) {
+    display: none !important;
+}
+body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit > .refract-pe-state {
+    flex: 1 1 auto;
+    margin-right: auto !important;
+    align-items: flex-start;
+    text-align: left;
+}
+body.stash-liquid-glass.refract-pe-folded #performer-page .refract-pe .performer-head > .details-edit > .btn.btn-primary {
+    flex: none;
+    margin-left: 0 !important;
 }
 
 /* ── The entity tab strip ───────────────────────────────────

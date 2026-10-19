@@ -3507,6 +3507,33 @@ body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) .search-it
     background: var(--accent-tint) !important;
 }
 
+/* Scrapers that return only a name (Freeones, Pornhub) give Stash a
+   bare link button, not a card, and it sat in one 152px cell in Stash's
+   blue (R4). A name has nothing to put in a well, so it is a row the
+   sheet's width, in the cards' fill, rim and hover. */
+body.stash-liquid-glass :is(.PerformerScrapeModal-list, .SceneScrapeModal-list) > li:has(> .btn-link) {
+    grid-column: 1 / -1;
+}
+body.stash-liquid-glass :is(.PerformerScrapeModal-list, .SceneScrapeModal-list) > li > .btn-link {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 0.55rem 0.9rem;
+    text-align: left;
+    border-radius: var(--radius) !important;
+    border: 1px solid var(--glass-border) !important;
+    background: var(--fill-2) !important;
+    color: var(--text) !important;
+    font-weight: 600;
+    text-decoration: none !important;
+    box-shadow: none !important;
+    transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+body.stash-liquid-glass :is(.PerformerScrapeModal-list, .SceneScrapeModal-list) > li > .btn-link:is(:hover, :focus-visible) {
+    border-color: rgba(var(--accent-rgb), 0.55) !important;
+    background: var(--accent-tint) !important;
+    color: var(--text) !important;
+}
+
 /* Not every record carries every field, so captions run to two lines or
    three and the cards would end at different heights. In a row list that
    is invisible; across a sheet a ragged bottom edge reads as damage.

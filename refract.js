@@ -12788,7 +12788,7 @@
         }
     }
 
-    /* ── The edit bar folds while it is pinned, 900 and below ──────────
+    /* ── The edit bar folds while it is pinned ──────────────────────────
        With no navbar the bar pins to the top edge, and at 393 it is 225px
        of four wrapped rows, so pinned it held a quarter of the screen
        while the form scrolled under it (measured 2026-10-18: 487 of 852px
@@ -12800,8 +12800,12 @@
        height the fold gives up is paid back as bottom margin, so the
        form below does not jump when the bar folds or unfolds; the bar's
        own place in the flow never changes, so the pinned test cannot
-       flip-flop on the fold it causes. */
-    var peFoldMq = window.matchMedia ? window.matchMedia("(max-width: 900px)") : null;
+       flip-flop on the fold it causes.
+
+       At every width, not only 900 and below: above it the bar never
+       folded and held 131px pinned at 901-1100 (194 with the navbar,
+       22 percent of a 900px window) and 97 above 1100 (WB3, 2026-10-19).
+       The width it pins at is the stylesheet's, read off the bar. */
     var peFoldQueued = false;
     function performerEditFold() {
         peFoldQueued = false;
@@ -12809,7 +12813,7 @@
         var bar = document.querySelector("#performer-page .refract-pe .performer-head > .details-edit");
         var was = body.classList.contains("refract-pe-folded");
         var on = false;
-        if (bar && peFoldMq && peFoldMq.matches && (window.pageYOffset || 0) > 0) {
+        if (bar && (window.pageYOffset || 0) > 0) {
             var pin = parseFloat(window.getComputedStyle(bar).top) || 0;
             on = bar.getBoundingClientRect().top <= pin + 0.5;
         }

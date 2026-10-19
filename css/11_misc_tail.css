@@ -949,8 +949,14 @@ body.stash-liquid-glass .Lightbox-footer-right .btn.btn-link svg {
    the second row holds the counts and rating at the left with the
    header's buttons over its right, each 44px. Both bars move up by the
    safe area. Nothing moves in the DOM: the header is still laid over
-   the footer, now over its second row. */
-@media (max-width: 600px) {
+   the footer, now over its second row.
+
+   To 900, not 600: the single-row slab has nothing that keeps the
+   title clear of the buttons laid over its right, so at 601 to about
+   900 the filename and the gallery pill ran under Options and Play by
+   up to 113px, worst for long names (WC1, R2). The dock layout's
+   whole band gets the two rows. */
+@media (max-width: 900px) {
     body.stash-liquid-glass .Lightbox-footer {
         bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
         grid-template-columns: minmax(0, 1fr) !important;
@@ -966,6 +972,7 @@ body.stash-liquid-glass .Lightbox-footer-right .btn.btn-link svg {
         grid-column: 1 !important;
         justify-self: stretch !important;
         justify-items: start !important;
+        justify-content: start !important;
         grid-template-columns: minmax(0, auto) auto !important;
         min-width: 0 !important;
     }
@@ -1013,6 +1020,18 @@ body.stash-liquid-glass .Lightbox-footer-right .btn.btn-link svg {
         min-width: 40px !important;
         min-height: 44px !important;
         padding: 0 !important;
+    }
+}
+/* Below 389 the second row is 188px of counts and rating plus four 40px
+   buttons, and the first button ran 14px into the stars at 375 and 29
+   at 360 (R1). The buttons go to 34 and the counts lose their 14px lead,
+   which leaves 5px clear at 360. */
+@media (max-width: 388.98px) {
+    body.stash-liquid-glass .Lightbox-header-right button {
+        min-width: 34px !important;
+    }
+    body.stash-liquid-glass .Lightbox-footer-left {
+        padding-left: 4px !important;
     }
 }
 
