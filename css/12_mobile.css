@@ -851,7 +851,8 @@ body.stash-liquid-glass .refract-mobile-drawer {
    (159px slots) and the sheet was an 836px column of rows with the
    chevron 790px from its label. From 601 the dock stops at 88px a slot,
    centred (458 for five slots), and the sheet is at most 460 wide,
-   right edge on the dock's, so it still rises out of the More button.
+   right edge on the dock's, so it still rises out of the More button;
+   up to that cap it is the dock's own width, so both edges line up.
    The contracted dock keeps its 21px a side of shrink inside the cap.
    refract.js writes the slot count to body as --refract-dock-count so
    the sheet, which is not inside the dock, can find the dock's edge. */
@@ -864,7 +865,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass .refract-mobile-drawer {
         left: auto;
         right: max(12px, calc(50% - var(--refract-dock-count, 5) * 44px - 9px));
-        width: min(460px, calc(100% - 24px));
+        width: min(460px, calc(var(--refract-dock-count, 5) * 88px + 18px), calc(100% - 24px));
         transform-origin: bottom right;
     }
 }
