@@ -6213,9 +6213,6 @@ body.stash-liquid-glass.stash-route-sceneduplicatechecker .duplicate-checker[dat
         justify-content: space-between;
         flex: 1;
     }
-    body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-panel__grid {
-        grid-template-columns: 1fr;
-    }
     body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-summary__reclaim {
         margin-left: 0;
     }
