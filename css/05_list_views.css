@@ -383,6 +383,94 @@ body.stash-liquid-glass .table-list td.tags-data {
     width: 16rem;
     max-width: 16rem;
 }
+/* Below 1400 the three list tables ran wider than their box (scenes
+   1243 in 934 at 960, galleries 1044, performers 1389 at every width
+   to 1399) and the last columns sat out of sight in a sideways scroll
+   nothing pointed to. The title (scenes, galleries) or name
+   (performers) column now takes whatever room is left and ends in an
+   ellipsis; the full text is already in the link's title tooltip.
+   `width: 100%` with `max-width: 1px` is what lets an auto-layout
+   column give up width; min-width is its floor. On performers the
+   place cells and multi-word headers also wrap, since Stash's own
+   `.ellips-data` span kept "United States of America" on one 163px
+   line under the cell's `white-space: normal`. Measured after: scenes
+   1026 in 934 at 960 and fits from 1060; galleries fits from 901;
+   performers 1106 in 1034 at 1060 and fits from 1150. 1440 is
+   unchanged. */
+@media (max-width: 1399.98px) {
+    body.stash-liquid-glass .table-list :is(td.title-data, td.name-data) {
+        width: 100%;
+        max-width: 1px;
+        min-width: 10rem;
+    }
+    body.stash-liquid-glass .table-list td.name-data {
+        min-width: 7rem;
+    }
+    body.stash-liquid-glass .table-list :is(td.title-data, td.name-data) > a {
+        display: block;
+        min-width: 0;
+    }
+    body.stash-liquid-glass .table-list :is(td.title-data, td.name-data) .ellips-data {
+        display: block;
+        max-width: none;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    body.stash-liquid-glass .table-list td.gender-data,
+    body.stash-liquid-glass .table-list :is(td.country-data, td.ethnicity-data, td.career_length-data, td.gender-data) .ellips-data,
+    body.stash-liquid-glass .table-list thead th {
+        white-space: normal;
+    }
+    body.stash-liquid-glass .table-list td.aliases-data .ellips-data {
+        max-width: 6rem;
+    }
+}
+/* Where a table still cannot fit (scenes at 901 to about 1050), its
+   right edge fades while there is more to scroll to, and stops fading
+   at the end. The mask is one box-width wide and travels with the
+   scroll: a scroll-driven animation moves it from 0% to 100% across the
+   table as the scroller goes from start to end, which keeps it pinned
+   over the visible part. With no sideways overflow the timeline is
+   inactive and the base mask is fully opaque, so a table that fits is
+   untouched. Browsers without scroll timelines get no fade and the
+   table as before. The vertical scroll is Stash's (`max-height` on
+   `.table-list`) and stays: the sticky header depends on it. */
+@property --refract-table-fade {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+@supports (animation-timeline: scroll()) {
+    body.stash-liquid-glass .table-list {
+        container-type: inline-size;
+    }
+    body.stash-liquid-glass .table-list > table {
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--refract-table-fade)), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - var(--refract-table-fade)), transparent);
+        -webkit-mask-size: 100cqw 100%;
+        mask-size: 100cqw 100%;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        animation: refract-table-edge linear both;
+        animation-timeline: scroll(nearest inline);
+    }
+    @keyframes refract-table-edge {
+        from {
+            -webkit-mask-position: 0% 0;
+            mask-position: 0% 0;
+            --refract-table-fade: 3.5rem;
+        }
+        92% {
+            --refract-table-fade: 3.5rem;
+        }
+        to {
+            -webkit-mask-position: 100% 0;
+            mask-position: 100% 0;
+            --refract-table-fade: 0px;
+        }
+    }
+}
 /* An unrated row draws five empty stars that read as a zero rating.
    They stay clickable, shown on the row's hover and on focus, so a
    rating can still be set from the table. */
