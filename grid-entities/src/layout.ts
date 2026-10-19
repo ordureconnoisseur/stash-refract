@@ -87,14 +87,20 @@ function numeric(v: string): number {
 /* Refract's mobile rule turns the row into a grid. Read the track count off
    the computed value where the engine resolved it; a container with no
    in-flow items can report the authored value instead, so fall back to the
-   body class that drove the rule in the first place. */
-function gridCols(cs: CSSStyleDeclaration): number {
+   rule itself: on a phone (<= 600) two tracks, or one with the one card per
+   row setting; at 601 to 768 auto-filled 170px tracks, a phone setting no
+   longer applies. */
+function gridCols(cs: CSSStyleDeclaration, contentW: number): number {
   const tracks = cs.gridTemplateColumns.trim()
   if (tracks && tracks !== 'none') {
     const parts = tracks.split(/\s+/).filter((p) => /^[\d.]+px$/.test(p))
     if (parts.length >= 1) return parts.length
   }
   try {
+    if (!window.matchMedia('(max-width: 600px)').matches) {
+      const gap = numeric(cs.columnGap)
+      return Math.max(1, Math.floor((contentW + gap) / (170 + gap)))
+    }
     return document.body.classList.contains('refract-mobile-onecol') ? 1 : 2
   } catch {
     return 2
@@ -130,7 +136,7 @@ export function computeLayout(input: LayoutInput): GridLayout {
   let gapY: number
 
   if (isGrid) {
-    cols = Math.max(1, gridCols(cs))
+    cols = Math.max(1, gridCols(cs, contentW))
     const gapX = numeric(cs.columnGap)
     gapY = numeric(cs.rowGap) || gapX
     cardW = Math.max(1, (contentW - gapX * (cols - 1)) / cols)
