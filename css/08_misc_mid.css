@@ -4919,6 +4919,37 @@ body.stash-liquid-glass .main.container-fluid .stats {
 body.stash-liquid-glass .main.container-fluid .mt-5 > .stats:first-of-type {
     margin-top: 1.5rem !important;
 }
+/* Below 1200 every group of four or five tiles wrapped on its own and
+   left a tile alone on a row: 4+1 at 860, 3+1 and 3+2 at 700, 2+2+1 at
+   480 to 600, with the tile beside a two-line label 7px taller than its
+   neighbours. The groups now share one grid: each row stops being a box
+   (`display: contents`) and its tiles flow into the page's grid in
+   order, so only the very last row can be short (23 tiles here: 4 x 5
+   + 3 at 860, 5 x 4 + 3 at 1059). Plugin blocks that are not tile rows
+   take the full width as before. From 1200 each group fits on one line
+   and keeps its own row. */
+@media (max-width: 1199.98px) {
+    body.stash-liquid-glass .main.container-fluid .mt-5:has(> .stats) {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+        gap: var(--gap-xl);
+    }
+    body.stash-liquid-glass .main.container-fluid .mt-5 > .stats {
+        display: contents !important;
+    }
+    body.stash-liquid-glass .main.container-fluid .mt-5 > .stats > * {
+        align-self: stretch !important;
+        margin: 0 !important;
+    }
+    /* The Ascension block's inline `margin: 2rem auto` would shrink it
+       to its content as a grid item; below 1200 its 1200px cap never
+       applied, so zero side margins keep the width it had. */
+    body.stash-liquid-glass .main.container-fluid .mt-5:has(> .stats) > :not(.stats) {
+        grid-column: 1 / -1;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+}
 
 /* Stat tile - gradient bg with accent corner glow, larger gradient-
    filled numbers, more breathing room. */
