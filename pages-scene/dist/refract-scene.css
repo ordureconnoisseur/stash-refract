@@ -999,48 +999,8 @@ body.stash-liquid-glass.stash-liquid-glass .refract-sp .refract-sp-more:hover {
     }
 }
 
-/* The tab links, and this is the one part of the floor that STAYS at
-   820, because above it the tabs already clear the horizontal band and
-   the treatment would only shrink them.
-
-   In a narrow strip the six items are squeezed to their content, so the
-   room goes on `.nav-item`, which paints nothing (cascade.css), and the
-   link keeps its content width and centres inside it: the narrowest,
-   Edit, stays 26.7 and gains an overlay rather than being stretched to
-   44 and reading as a different tab from the one beside it. Measured,
-   six items at 44 plus the gaps and the strip's padding come to 303.9
-   in a 386px strip, and a seven-tab queue strip to 347.9, so nothing is
-   pushed behind the strip's scroll.
-
-   In the 821 to 1199 band the strip is 620px wide and the items are
-   already 85 to 107 wide, measured, with horizontal bands of 86.25 to
-   107.00. `width: max-content` there buys nothing and costs the look:
-   it took the active plate from 100.3px to about 44 and left the tab
-   row reading as six words with a small pill under one of them. What
-   those widths need is the VERTICAL band, and that is the `min-height`
-   above plus 07's padding restatement, both of which run the whole
-   stacked range.
-
-   From 600 down the tabs fill the strip instead (cascade.css, the phone
-   block), so this starts above it. */
-@media (min-width: 600.02px) and (max-width: 820px) {
-    .refract-sp .nav-tabs .nav-link {
-        margin-inline: auto;
-        position: relative;
-        width: max-content;
-    }
-
-    .refract-sp .nav-tabs .nav-link::after {
-        content: "";
-        display: block;
-        height: 100%;
-        left: 50%;
-        position: absolute;
-        top: 0;
-        transform: translateX(-50%);
-        width: 44px;
-    }
-}
+/* The tab links fill their strip at 900 and below, each plate at least
+   44 wide (cascade.css, the 900 block), so they need no overlay here. */
 
 /* ── Phone, 600 and below ────────────────────────────────────────── */
 
@@ -1236,27 +1196,6 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
     }
 }
 
-/* `07:3194` gives every tab wrapper `min-width: max-content !important`,
-   which is what keeps a label from wrapping and is right. It also means
-   a wrapper cannot be given the room the horizontal touch floor needs
-   without saying `!important` back, which is the note the round-2
-   review asked for in the ledger. The floor is on the WRAPPER, which
-   paints nothing; the link inside keeps its own content width, so no
-   tab plate changes size.
-
-   820 and not 1199.98, because its partner in responsive.css is: above
-   820 the tabs are 85 to 107px wide already and neither rule has
-   anything to buy. An inert rule is indistinguishable from no rule
-   (10.3), so it is not left switched on where it does nothing.
-
-   From 600 down the tabs fill the strip instead (the phone block at the
-   end of this file), so the floor starts above it. */
-@media (min-width: 600.02px) and (max-width: 820px) {
-    body.stash-liquid-glass .refract-sp .nav-tabs .nav-item {
-        min-width: 44px !important;
-    }
-}
-
 /* The column gap belongs to the floor and not to the second line, so it
    runs the whole stacked range.
 
@@ -1375,18 +1314,12 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
      LEGENDARY 4.8 scene still fits a 360px phone on one line. Only if
      that is not enough does the strip wrap (07's counts-on-a-second-row
      state), which no phone measured here reaches.
-   - The strip and the tab strip stop bleeding past the text column.
-     07's -10px bleed lines a strip's CONTENT up with the text in a
-     desktop column; under a full-width phone panel it put both boxes 2px
-     from the screen edge while the text sat at 12. Their edges sit on
-     the text column now and the contents are inset inside them, like
-     the tag chips below. */
+   - The edges and the tab strip are the 900 block's, below. */
 @media (max-width: 600px) {
     body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip {
         column-gap: 0 !important;
         flex-wrap: nowrap !important;
         justify-content: flex-start !important;
-        margin: 0.85rem 0 0 !important;
         padding-left: 5px !important;
         padding-right: 5px !important;
         row-gap: 0 !important;
@@ -1409,13 +1342,6 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
     body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip.st-rating-open .rating-stars {
         margin: 4px -5px 0 !important;
         width: calc(100% + 10px) !important;
-    }
-
-    /* The Advanced Rating panel welded under it bleeds 10px to match
-       07's strip (09_buttons); on the phone it matches this one. */
-    body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip.st-rating-open + .adv-rating-inline-panel.open {
-        margin-left: 0 !important;
-        margin-right: 0 !important;
     }
 
     /* The rating leads and the free space follows it, which is the
@@ -1529,34 +1455,6 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
         width: 16px;
     }
 
-    /* ---- The tab strip ----
-
-       Its 9px sides paid for the bleed; without the bleed the inset is
-       the 3px the well already has top and bottom, so the corners stay
-       concentric all round. The tabs fill the strip, each label with
-       6px either side of it at the least, which is what puts a plate
-       around a word rather than a word with a plate behind it: at 393
-       the plates were 2px wider than their labels. Seven tabs (a play
-       queue adds one) need 350 of the 361 there is; anything narrower
-       than a 380px screen scrolls rather than squeezes. */
-    body.stash-liquid-glass .refract-sp.scene-tabs .nav-tabs {
-        margin-left: 0 !important;
-        margin-right: 0 !important;
-        padding-left: 3px !important;
-        padding-right: 3px !important;
-    }
-
-    body.stash-liquid-glass .refract-sp.scene-tabs .nav-tabs > .nav-item {
-        flex: 1 0 auto !important;
-    }
-
-    body.stash-liquid-glass .refract-sp.scene-tabs .nav-tabs .nav-link {
-        margin-inline: 0 !important;
-        padding-left: 6px !important;
-        padding-right: 6px !important;
-        width: auto !important;
-    }
-
     /* ---- The record ----
 
        Two facts on one line read as one run: "Created At 16 Oct 2026,
@@ -1592,5 +1490,59 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
 
     body.stash-liquid-glass .refract-sp .refract-sp-credit-foot {
         margin-top: 2px !important;
+    }
+}
+
+/* ── 900 and below: the bands sit on the text column ─────────────────
+
+   07's -10px bleed lines a strip's CONTENT up with the text in a desktop
+   column, where the panel has 18.5px of its own inset to bleed into.
+   Under the full-width panel of a phone or a portrait tablet the text is
+   12px from the screen and the bleed put the control strip, the tab
+   strip and the rating panel 2px from it: measured at 393 and at 700.
+   Their edges sit on the text column now and their contents are inset
+   inside them, like the tag chips below them. */
+@media (max-width: 900px) {
+    body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+
+    /* The Advanced Rating panel welded under the strip bleeds 10px to
+       match 07's strip (09_buttons); here it matches this one. */
+    body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip.st-rating-open + .adv-rating-inline-panel.open {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+
+    /* ---- The tab strip ----
+
+       Its 9px sides paid for the bleed; without the bleed the inset is
+       the 3px the well already has top and bottom, so the corners stay
+       concentric all round. The tabs fill the strip, each label with
+       6px either side of it at the least, which is what puts a plate
+       around a word rather than a word with a plate behind it: at 393
+       the plates were 2px wider than their labels. Seven tabs (a play
+       queue adds one) need 335 of the 361 there is at 393; anything
+       narrower than a 370px screen scrolls rather than squeezes. A plate
+       is never narrower than 44, so Edit keeps its touch width as a
+       plate rather than as an overlay. */
+    body.stash-liquid-glass .refract-sp.scene-tabs .nav-tabs {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        padding-left: 3px !important;
+        padding-right: 3px !important;
+    }
+
+    body.stash-liquid-glass .refract-sp.scene-tabs .nav-tabs > .nav-item {
+        flex: 1 0 auto !important;
+    }
+
+    body.stash-liquid-glass .refract-sp.scene-tabs .nav-tabs .nav-link {
+        margin-inline: 0 !important;
+        padding-left: 6px !important;
+        min-width: 44px !important;
+        padding-right: 6px !important;
+        width: auto !important;
     }
 }
