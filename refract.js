@@ -5335,7 +5335,7 @@
             html += '<div class="refract-sheet-row"><span class="refract-sheet-label">Per page</span>' +
                 seg(perOpts.map(function (v) { return { v: v, l: v }; }), sel.value, "per-page") + '</div>';
         }
-        html += '<div class="refract-sheet-row"><span class="refract-sheet-label">Cards per row</span>' +
+        html += '<div class="refract-sheet-row" data-sheet-row="cols"><span class="refract-sheet-label">Cards per row</span>' +
             seg([{ v: "2", l: "Two cards per row", icon: REFRACT_SHEET_ICONS.cols2 }, { v: "1", l: "One card per row", icon: REFRACT_SHEET_ICONS.cols1 }], oneCol ? "1" : "2", "cols") + '</div>';
         /* Display mode. Read off the live group rather than listed here,
            so the row says whatever Stash offers on this route: Grid and

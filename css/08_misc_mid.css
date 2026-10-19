@@ -5818,6 +5818,15 @@ body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-panel__gr
     gap: var(--gap-lg);
     padding: 1rem;
 }
+/* At 601-835 a 380px track left one card per row, 732 by 558 at 800,
+   and a pair of scenes ran 1,150px tall with the comparison lost (WA8).
+   Below 900 the track is 260px, so two cards sit side by side from 601;
+   desktop keeps 380. */
+@media (max-width: 900px) {
+    body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-panel__grid {
+        grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+    }
+}
 
 /* ── Scene card ───────────────────────────────────────────────────── */
 body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-card {
@@ -9413,9 +9422,11 @@ body.stash-liquid-glass #performer-page .refract-pe .string-list-input > .form-g
    the track is 29rem at this root's 14px. That gives two columns and a
    345px input at 968, two and 456 at 1600, three and 373 at 1920 -- it
    still packs, it just stops packing past legibility. Aliases and every
-   other list keep 15rem, where one 31px button is the whole tax. */
+   other list keep 15rem, where one 31px button is the whole tax.
+   The min() lets a column narrower than 29rem (phones, 601-767) take
+   one full-width cell instead of a cell wider than itself. */
 body.stash-liquid-glass #performer-page .refract-pe form > [data-refract-pe="urls"] .string-list-input > .form-group {
-    grid-template-columns: repeat(auto-fill, minmax(29rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(29rem, 100%), 1fr));
 }
 body.stash-liquid-glass #performer-page .refract-pe .string-list-input .input-group {
     min-width: 0;
@@ -9803,6 +9814,16 @@ body.stash-liquid-glass #performer-page .refract-pe form .text-input.is-invalid 
     }
 }
 
+/* 601-767 is the one band where the card still stands beside the head
+   and the form is two-up beside it: a 242px form at 601 and 381 at 740,
+   narrower than the 389 it gets on a 480 phone, so two-up fields came
+   out 115px and Career End read "YYYY-MN" (WB2). Here every row is
+   whole. */
+@media (min-width: 600.02px) and (max-width: 767.98px) {
+    body.stash-liquid-glass #performer-page .refract-pe form > [data-refract-pe] {
+        grid-column: 1 / -1;
+    }
+}
 /* Below 820 the status block takes a line of its own as well. Measured
    at 807: the bar's content box is 718px and the five tools want 674 of
    it, so the 77px "Editing Kesha Ortega" was enough on its own to push

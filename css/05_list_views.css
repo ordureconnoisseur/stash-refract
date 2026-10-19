@@ -431,6 +431,37 @@ body.stash-liquid-glass #settings-menu-container .nav.nav-pills.flex-column .nav
     z-index: 0;
 }
 
+/* The menu is position: fixed at Bootstrap's 25% (sm/md) or 16.67% (xl)
+   of the window, so it was 144px at 576, 175 at 700 and 200 at 1200,
+   and "Metadata Providers" and "Support Stash" wrapped to 58px rows.
+   It takes the same fraction with a 216px floor, which every label fits
+   on one line, and the content column moves its offset with it.
+
+   The content column is a flex item with min-width auto, so Library
+   Sorter's 514px table on the Plugins tab propped it past the row, and
+   .main's overflow-x: clip cut Uninstall, Update and Delete off at
+   576-830. min-width 0 keeps it inside the row; the table scrolls in
+   its own wrapper. */
+@media (min-width: 576px) {
+    body.stash-liquid-glass {
+        --refract-settings-menu: max(216px, 25vw);
+    }
+    body.stash-liquid-glass #settings-menu-container {
+        flex: 0 0 var(--refract-settings-menu) !important;
+        width: var(--refract-settings-menu) !important;
+        max-width: var(--refract-settings-menu) !important;
+    }
+    body.stash-liquid-glass .row:has(> #settings-menu-container) > .col-xl.col-md {
+        margin-left: calc(var(--refract-settings-menu) - 6px) !important;
+        min-width: 0;
+    }
+}
+@media (min-width: 1200px) {
+    body.stash-liquid-glass {
+        --refract-settings-menu: max(216px, 16.6667vw);
+    }
+}
+
 body.stash-liquid-glass .nav.nav-pills.flex-column .nav-item {
     margin: 0.12rem 0;
 }

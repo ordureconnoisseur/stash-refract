@@ -22,18 +22,6 @@
     }
 }
 
-/* Narrow viewports - bump top padding on the main content container
-   so content (especially settings-page sidebar tabs that collapse to
-   the top of the column on narrow widths) doesn't slide under the
-   floating navbar. The navbar's effective bottom is ~56px from the
-   top of the viewport (12px top inset + 2.4rem nav-btn-size + a few
-   px shadow). 4rem (≈64px) gives a safe gap. */
-@media (max-width: 991px) {
-    body.stash-liquid-glass .main.container-fluid {
-        padding-top: 5rem !important;
-    }
-}
-
 /* Narrow-width settings page - sidebar collapses to top; hide the
    Bootstrap-native divider hr that appears at narrow widths and add
    breathing room above the content panel. */
@@ -97,6 +85,12 @@ body.stash-liquid-glass .refract-mobile-drawer {
     }
     body.stash-liquid-glass .main.container-fluid {
         padding-top: 12px !important;
+    }
+    /* Stash's body padding-top (48.75px) clears the fixed navbar, which
+       is gone here, so it left an empty band above every page from 576
+       (Stash zeroes it itself only at <=575). */
+    body.stash-liquid-glass {
+        padding-top: 0 !important;
     }
     /* The sticky filter toolbar pins below the navbar on desktop
        (top: nav-btn-size + 2.6rem); with the top bar retired it should
@@ -1642,6 +1636,17 @@ body.stash-liquid-glass .refract-mobile-drawer {
     }
 }
 
+/* The scene and image strips are a segmented control capped at 620px
+   (07_scene_details), whose items grow to fill it. The rule above packs
+   every strip to its content, which at 601-900 left the six scene tabs
+   at x 34-310 in 11px plates with 330px of empty strip (WA4). Above the
+   phone they fill again; at 600 and below they stay a scroller. */
+@media (min-width: 601px) and (max-width: 900px) {
+    body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .nav-tabs > .nav-item {
+        flex: 1 1 auto !important;
+    }
+}
+
 /* ───────────────────────────────────────────────────────────────────
    The scrolling strip needs a scrollbar on a pointer device.
 
@@ -2426,9 +2431,18 @@ body.stash-liquid-glass .refract-list-sheet {
 body.stash-liquid-glass .refract-cols-toggle {
     display: none !important;
 }
-@media (max-width: 768px) {
+@media (max-width: 600px) {
     body.stash-liquid-glass.refract-mobile-onecol .row.justify-content-center:not(.new-view) {
         grid-template-columns: minmax(0, 1fr) !important;
+    }
+}
+/* The sheet shows to 900, but "two per row" is only true on a phone:
+   at 769-900 the row said "2" over a grid drawing 3 and "1" did nothing
+   (WA7), and 601-768 now fits as many columns as the width takes. The
+   setting and its row both stop at 600. */
+@media (min-width: 600.02px) {
+    body.stash-liquid-glass .refract-list-sheet [data-sheet-row="cols"] {
+        display: none !important;
     }
 }
 
@@ -2712,12 +2726,17 @@ body.stash-liquid-glass .refract-list-new {
         border-radius: var(--radius) !important;
     }
 
+}
+
+@media (max-width: 900px) {
     /* The scene filename parser lays its labels in Bootstrap's fixed
        col-2, which is 60px on a phone: "Filename Pattern" broke one
        syllable a line to 105px tall, "Whitespace characters" to 126,
        and Find was a 30 by 97 column (measured 2026-10-18). Each label
        sits above its field, the help text loses its offset, and the
-       Find row's controls size to their content at a 44px height. */
+       Find row's controls size to their content at a 44px height.
+       Up to 900, not 600: col-2 is still 70 to 91px wide at 601 to 880
+       and broke "Whitespa/ce/characte/rs" the same way. */
     body.stash-liquid-glass #parser-container .form-group.row > :is(.col-1, .col-2, .col-8, .col-10) {
         flex: 0 0 100% !important;
         max-width: 100% !important;
@@ -2738,5 +2757,49 @@ body.stash-liquid-glass .refract-list-new {
     }
     body.stash-liquid-glass #parser-container .form-group.row > .btn.col-1 {
         min-width: 96px !important;
+    }
+}
+
+/* The list filter sheet is a fixed 250px panel over the list's left
+   edge. From 576 Stash moves the toolbar's search into the sheet, so
+   the toolbar packed New, Filter and Sort at x 23 to 192, under the
+   sheet and unpressable until it closed (WA3, 2026-10-19). While the
+   sheet is open in this band they sit at the toolbar's right end. */
+@media (min-width: 576px) and (max-width: 900px) {
+    body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .filtered-list-toolbar {
+        justify-content: flex-end !important;
+    }
+}
+
+/* Stash's scrape compare dialog is modal-lg, which Bootstrap widens to
+   800px only from 992, and its rows are col-lg, so at 501-991 it stayed
+   500px with Existing stacked over Scraped: at 960 it used 500 of 960
+   and the body scrolled (WB6). From 840 there is room for the desktop
+   layout, so the dialog takes 800 and the lg columns act early. Scoped
+   to this dialog; other modal-lg dialogs are unchanged. */
+@media (min-width: 840px) and (max-width: 991.98px) {
+    body.stash-liquid-glass .modal-dialog.scrape-dialog {
+        max-width: 800px;
+    }
+    body.stash-liquid-glass .modal-dialog.scrape-dialog .col-lg-3 {
+        flex: 0 0 25%;
+        max-width: 25%;
+    }
+    body.stash-liquid-glass .modal-dialog.scrape-dialog .col-lg-6 {
+        flex: 0 0 50%;
+        max-width: 50%;
+    }
+    body.stash-liquid-glass .modal-dialog.scrape-dialog .col-lg-9 {
+        flex: 0 0 75%;
+        max-width: 75%;
+    }
+    body.stash-liquid-glass .modal-dialog.scrape-dialog .offset-lg-3 {
+        margin-left: 25%;
+    }
+    body.stash-liquid-glass .modal-dialog.scrape-dialog .d-lg-none {
+        display: none !important;
+    }
+    body.stash-liquid-glass .modal-dialog.scrape-dialog .d-lg-block {
+        display: block !important;
     }
 }
