@@ -12864,6 +12864,11 @@
     function sceneStripFit() {
         var cl = document.body.classList;
         var strip = document.querySelector(".refract-sp-strip");
+        /* The open rating drawer wraps the strip on purpose, so it always
+           measures as fitting; re-measured open, the ladder dropped its
+           steps and the closed row's controls wrapped under the chip.
+           The state measured closed is kept until it closes. */
+        if (strip && strip.classList.contains("st-rating-open")) { return; }
         cl.remove(SP_STRIP_WRAPS);
         cl.remove(SP_STRIP_TIGHT);
         cl.remove(SP_STRIP_COMPACT);

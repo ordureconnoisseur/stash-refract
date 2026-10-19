@@ -299,7 +299,6 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
      the tag chips below. */
 @media (max-width: 600px) {
     body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip {
-        border-radius: var(--radius-pill) !important;
         column-gap: 0 !important;
         flex-wrap: nowrap !important;
         justify-content: flex-start !important;
@@ -309,7 +308,9 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
         row-gap: 0 !important;
     }
 
+    /* Closed it is a pill; open, 07's drawer corners apply. */
     body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip:not(.st-rating-open) {
+        border-radius: var(--radius-pill) !important;
         padding-bottom: 4px !important;
         padding-top: 4px !important;
     }
@@ -324,6 +325,13 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
     body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip.st-rating-open .rating-stars {
         margin: 4px -5px 0 !important;
         width: calc(100% + 10px) !important;
+    }
+
+    /* The Advanced Rating panel welded under it bleeds 10px to match
+       07's strip (09_buttons); on the phone it matches this one. */
+    body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip.st-rating-open + .adv-rating-inline-panel.open {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
     }
 
     /* The rating leads and the free space follows it, which is the
