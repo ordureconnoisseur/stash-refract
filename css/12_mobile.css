@@ -1503,6 +1503,44 @@ body.stash-liquid-glass .refract-mobile-drawer {
     }
 }
 
+/* Stacked media stops at 70% of the screen. Restacked, the player and
+   the still took the full column width at their own aspect, so a 16:9
+   scene at 1060x900 was 1020x574 plus the 122px scrubber, title at y 847
+   and tabs at 961; a portrait image at 1060 was 1018x1357, title at 1491.
+   The page opened on the media and nothing else.
+
+   The player (video plus scrubber) now fits in 70svh: the video's height
+   budget is 70svh less the scrubber's 136, floored at 50svh for short
+   landscape screens, and the player narrows to that 16:9 width, centred,
+   the scrubber with it. The still takes 70svh and its shell hugs it. At
+   1060x900 the scene title sits at 768 and the tabs at 881; the portrait
+   still's title at 764. Portrait phones never reach the cap (a 393 scene
+   is 221 tall), and >=1200 is side by side and untouched. */
+@media (max-width: 1199.98px) {
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs) {
+        --refract-stack-media: max(50svh, calc(70svh - 136px));
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs):not(:has(.scrubber-wrapper)) {
+        --refract-stack-media: 70svh;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs) .scene-player-container .VideoPlayer {
+        width: min(100%, calc(var(--refract-stack-media) * 16 / 9)) !important;
+        margin-inline: auto !important;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs) .video-wrapper {
+        width: 100% !important;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image-container {
+        height: auto !important;
+        width: auto !important;
+        max-width: 100% !important;
+        justify-self: center !important;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image-container > img.image-image {
+        max-height: 70svh !important;
+    }
+}
+
 /* Galleries: the whole range below 1200px, since there is no phone
    fallback for .gallery-tabs anywhere. */
 @media (max-width: 1199.98px) {
