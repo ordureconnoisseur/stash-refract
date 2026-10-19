@@ -61,8 +61,15 @@ body.stash-liquid-glass
    fill, a rim and a radius with weight the theme then matches. Inside
    the panel's own chip the badge is the LABEL, not the chip: the chip
    around it draws the surface. Without these the tag reads as a pill
-   inside a pill. */
-body.stash-liquid-glass .refract-sp .refract-sp-tag .tag-item {
+   inside a pill.
+
+   Tripled and doubled like the label rule above, and for the same
+   reason: at (0,4,1) this lost to the theme's
+   `:is(.scene-tabs, .image-tabs, .gallery-tabs) .tag-item.tag-link.badge
+   .badge-secondary` at (0,6,1), and the badge kept its 0.04 fill, its
+   rim and its pill radius inside the chip. Measured on a phone, every
+   tag was a pill inside a pill. At (0,7,1) it wins. */
+body.stash-liquid-glass .refract-sp .refract-sp-tag.refract-sp-tag.refract-sp-tag .tag-item.tag-item {
     background: none !important;
     border: 0 !important;
     border-radius: 0 !important;
@@ -156,8 +163,11 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
    820 and not 1199.98, because its partner in responsive.css is: above
    820 the tabs are 85 to 107px wide already and neither rule has
    anything to buy. An inert rule is indistinguishable from no rule
-   (10.3), so it is not left switched on where it does nothing. */
-@media (max-width: 820px) {
+   (10.3), so it is not left switched on where it does nothing.
+
+   From 600 down the tabs fill the strip instead (the phone block at the
+   end of this file), so the floor starts above it. */
+@media (min-width: 600.02px) and (max-width: 820px) {
     body.stash-liquid-glass .refract-sp .nav-tabs .nav-item {
         min-width: 44px !important;
     }
@@ -180,6 +190,11 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
     body.stash-liquid-glass .refract-sp .scene-toolbar {
         column-gap: 0 !important;
     }
+}
+
+/* The phone lays the strip out on its own grid (the end of this file),
+   so the 11px room starts above it. */
+@media (min-width: 600.02px) and (max-width: 1199.98px) {
 
     /* And the favourite's right margin, for the reason the block below
        states about its left one: `10_pills_badges.css` gives every
@@ -196,120 +211,280 @@ body.stash-liquid-glass .refract-sp .refract-sp-face:focus-visible {
     }
 }
 
-/* The strip takes a second line below 820, and every declaration that
-   makes it do so is `!important` in 07, so all of them are here.
+/* Stash's external-player button.
 
-   THIS BLOCK IS THE ONE PART OF THE FLOOR THAT KEEPS THE 820 EDGE, and
-   the arithmetic below is why: the second line is bought by the strip
-   being narrow, not by the layout being stacked. At 968 the panel is the
-   full page width and the strip is 911px, where eight 44px targets and
-   the tier chip need about 480, so forcing a break there would spend
-   46px of height on a row that already fits. Everything else in the
-   floor now runs to 1199.98 with the stacked layout it was written for.
+   Stash renders it only for an iPhone, iPad or Android user agent, so
+   the strip was designed without it and it was the one control left in
+   Stash's own idiom: a 26px glass circle with a rim around Font
+   Awesome's solid glyph, beside four bare glyphs from the strip's set.
+   It takes the set now, an outline arrow leaving a box at the same 1.7
+   stroke, and the bare treatment the other actions have. The anchor is
+   the control (the button around it has no handler), so the anchor
+   fills the button and carries the glyph.
 
-   The arithmetic, because it is what forces the decision at phone width.
-   Eight targets sit in that strip once the counters are counted as the
-   two buttons they are, and eight 44px targets need 352px. The tier chip
-   is 75px wide. The row is 368px. There is no single-line answer: either
-   a control stays under the floor, or a control goes behind a scroll, or
-   the strip takes a second line, and only the third loses nothing. At
-   this width the page scrolls anyway, so the 46px it costs is the
-   cheapest thing in the panel.
+   Every declaration here is restating one from 07's
+   `> span > span > button` plate rule or Bootstrap's `px-0 pt-2`
+   utilities, all of which are `!important`. */
+body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn {
+    --ic: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'><path d='M14 3.6h6.4V10'/><path d='M20.4 3.6 11 13'/><path d='M18 13.6v5.2a1.6 1.6 0 0 1-1.6 1.6H5.2a1.6 1.6 0 0 1-1.6-1.6V7.6A1.6 1.6 0 0 1 5.2 6h5.2'/></svg>");
+    width: 22px !important;
+    min-width: 22px !important;
+    height: 22px !important;
+    padding: 0 !important;
+    border-radius: var(--radius-pill) !important;
+    background: none !important;
+    border: 1px solid transparent !important;
+    box-shadow: none !important;
+    color: var(--text) !important;
+}
+body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn:hover {
+    background: var(--fill-3) !important;
+    color: var(--accent-light) !important;
+}
+body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a {
+    align-items: center;
+    color: inherit !important;
+    display: flex;
+    height: 100%;
+    justify-content: center;
+    position: relative;
+    width: 100%;
+}
+body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a > svg {
+    display: none !important;
+}
+body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::before {
+    background-color: currentColor;
+    content: "";
+    display: block;
+    flex: 0 0 14px;
+    height: 14px;
+    -webkit-mask: var(--ic) center / contain no-repeat;
+            mask: var(--ic) center / contain no-repeat;
+    width: 14px;
+}
 
-   `07:2616` pins the strip to `flex-wrap: nowrap` with `row-gap: 0` and
-   a 6px column gap, and `07:2689` cancels the line-break pseudo-element
-   the strip used to carry, with a comment saying the two-row layout is
-   gone with the controls that needed it. Below 820 it is needed again,
-   so it comes back exactly as that comment describes it: a zero-height
-   flex item with a 100% basis, ordered between the tier chip and the
-   button cluster, so the rating leads and the eight controls share the
-   second line with 7.6px to spare. No node is injected.
+/* ── Phones, 600 and below: the strip is one row ────────────────────
 
-   07's `margin-left: auto` on the favourite (07:2917) is handed back:
-   an auto margin on a wrapping row eats the free space of whichever
-   line the item lands on, which would right-align one line and
-   left-align the other. Above 820 the strip does not wrap, so the auto
-   margin is harmless and is left alone; the column gap that used to be
-   stated here has moved up to the block above, because it is part of
-   the floor's arithmetic rather than part of the wrap. Its margin-right
-   has to be said here too, for a different reason: `10_pills_badges.css`
-   gives every control chip `margin: 0` as part of the control-material
-   recipe, and a shorthand resets the side the recipe never meant to
-   talk about. Measured, the favourite ended up 11px from the tier chip
-   and 0 from the organised button, and its hit band read 32.75.
+   It was two lines by design and three in practice. The design counted
+   eight controls and gave every round one 11px of room each side for a
+   44px touch band, which no phone row can hold, so the tier chip took a
+   line of its own; Stash then adds the external-player button on phones
+   only, and the operations menu fell to a third line alone. Measured at
+   393 on scene 208575: 121px tall, the chip alone on line one, six
+   controls on line two, the kebab alone on line three.
 
-   The row gap is 12 and not the 8 it started at because the overlays
-   have to clear each other on the vertical axis as well. The break
-   takes a line of its own, so the gap is paid twice: line one is the
-   24px tier chip, line two the 26px counter pill, and the two centres
-   end up 49px apart, which two 44px overlays clear. Measured at 8, the
-   centres were 41 apart and the tier chip's own band fell to 40.75. */
-/* THE EDGE MOVED FROM 820 TO 519.98, and the block above is why: the
-   second line is bought by the strip being narrow, and 820 is not that
-   width. Below 1200 the strip is the PAGE width, so at 620, 700, 767 and
-   807 the row the arithmetic above calls impossible is 601 to 748px wide
-   and the one line fits with 150 to 300px to spare. It broke anyway, and
-   the author's screenshot at 530 is what that looks like: the rating
-   alone on the first line, the six controls on the second, both inside a
-   9999px pill 86px tall with its right half empty.
+   One row now, by making every control the same compact object:
 
-   The edge is now measured rather than picked. On scene 120480 at every
-   stacked width the control cluster spans 353.8px and the toolbar's own
-   padding and border take 22, so one line needs 375.8 plus the tier
-   chip. The chip is as wide as its longest label: UNRATED 75.30,
-   PERFECT 5 92.70 (scene 2645), LEGENDARY 4.8 120.70 (scene 58961), so
-   the worst case is 496.5px of toolbar. The toolbar is the viewport
-   less 19 at these widths (a 15px scrollbar plus the panel's 2px border
-   each side), so the one line stops fitting below 515.5 and the break
-   comes back at 519.98. Measured after: 38px and one line at 530, 570,
-   620, 700, 767 and 807, which is what the theme's own page and the
-   desktop column have always drawn.
+   - Every control is 32px tall, so the row has one height and the strip
+     is 42. The touch band stays 44 tall (the overlays in responsive.css
+     are centred on the control), and across the row each control's
+     band is its own box, so they tile instead of overlapping.
+   - The actions (favourite, organised, multiview, external player, the
+     menu) are bare glyphs in 32px boxes that may give up 6px each when
+     the row is short. Glyphs go from 14 to 16, one size for the set.
+   - The two counters keep their pill and their accent material, at the
+     row's height, with the number at the body size.
+   - The tier chip keeps its material at the row's height. When the row
+     is still short, refract.js adds `refract-sp-strip-compact`, which
+     drops the tier's NAME and keeps its colour and number, so a
+     LEGENDARY 4.8 scene still fits a 360px phone on one line. Only if
+     that is not enough does the strip wrap (07's counts-on-a-second-row
+     state), which no phone measured here reaches.
+   - The strip and the tab strip stop bleeding past the text column.
+     07's -10px bleed lines a strip's CONTENT up with the text in a
+     desktop column; under a full-width phone panel it put both boxes 2px
+     from the screen edge while the text sat at 12. Their edges sit on
+     the text column now and the contents are inset inside them, like
+     the tag chips below. */
+@media (max-width: 600px) {
+    body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip {
+        border-radius: var(--radius-pill) !important;
+        column-gap: 0 !important;
+        flex-wrap: nowrap !important;
+        justify-content: flex-start !important;
+        margin: 0.85rem 0 0 !important;
+        padding-left: 5px !important;
+        padding-right: 5px !important;
+        row-gap: 0 !important;
+    }
 
-   THE RESIDUE, and it is honest to name it: this is a viewport number
-   standing in for the toolbar's own width, so a library with one more
-   injected button in the strip pushes the real edge up and this one
-   does not follow. The author's own two screenshots show it: at about
-   530 with the Advanced Rating heart present the row breaks, and in the
-   Edit shot at the same width the heart had not been injected yet and
-   the same row fits. A container query on the strip is the standing
-   cure and is on the ledger. */
-@media (max-width: 519.98px) {
-    body.stash-liquid-glass .refract-sp .scene-toolbar {
+    body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip:not(.st-rating-open) {
+        padding-bottom: 4px !important;
+        padding-top: 4px !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip.st-rating-open {
         flex-wrap: wrap !important;
-        /* A two-line block is not a pill. 6.18 gives the pill silhouette
-           to a single floating chooser and 6.23 makes the silhouette the
-           type signal, so a row that has become a block takes the
-           panel's own rectangle instead. --radius 16px, the theme's
-           default. `!important` because 07:2654 sets --radius-pill with
-           one. */
-        border-radius: var(--radius) !important;
-        /* The desktop shape is rating left, controls right, and the
-           wrapped shape keeps it: flex-end right-aligns every line, and
-           the auto margin on the chip eats line one's free space first
-           so the rating stays where it is. Before, line two started at
-           the left edge with 150px of nothing after the kebab at 530 and
-           the leftover control sat alone on the left at 390. 07:2622
-           pins justify-content: flex-start with an !important, so this
-           needs one. */
-        justify-content: flex-end !important;
-        row-gap: 12px !important;
+        padding-top: 4px !important;
     }
 
+    /* The open drawer's band spans the strip edge to edge, sized from
+       07's 9px padding; restated for 5. */
+    body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip.st-rating-open .rating-stars {
+        margin: 4px -5px 0 !important;
+        width: calc(100% + 10px) !important;
+    }
+
+    /* The rating leads and the free space follows it, which is the
+       desktop's shape: there the favourite's auto margin does this. */
     body.stash-liquid-glass .refract-sp .scene-toolbar .st-tier-chip {
-        margin-right: auto !important;
+        flex: 0 0 auto !important;
+        height: 32px !important;
+        margin: 0 auto 0 0 !important;
+        padding: 0 12px !important;
     }
 
-    body.stash-liquid-glass .refract-sp .scene-toolbar::after {
-        content: "" !important;
-        flex-basis: 100% !important;
-        height: 0 !important;
+    body.stash-liquid-glass .refract-sp .scene-toolbar :is(
+        .adv-favourite-btn,
+        .organized-button,
+        .mv-scene-page-btn,
+        .dropdown > .dropdown-toggle,
+        .refract-sp-ext > .btn
+    ),
+    body.stash-liquid-glass .refract-sp .scene-toolbar #operation-menu {
+        flex: 0 1 32px !important;
+        height: 32px !important;
         margin: 0 !important;
-        order: 3 !important;
-        padding: 0 !important;
+        min-width: 26px !important;
+        width: 32px !important;
     }
 
-    body.stash-liquid-glass .refract-sp .scene-toolbar .adv-favourite-btn {
-        margin-left: 11px !important;
-        margin-right: 11px !important;
+    /* The menu's wrapper is the flex item, so it is the one that gives
+       up width, and the toggle fills it. */
+    body.stash-liquid-glass .refract-sp .scene-toolbar div.dropdown {
+        display: flex !important;
+        flex: 0 1 32px !important;
+        min-width: 26px !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .scene-toolbar div.dropdown > .dropdown-toggle,
+    body.stash-liquid-glass .refract-sp .scene-toolbar div.dropdown > #operation-menu {
+        width: 100% !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .scene-toolbar :is(
+        .count-icon,
+        .adv-favourite-btn,
+        .organized-button,
+        .dropdown-toggle,
+        .mv-scene-page-btn
+    )::before,
+    body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::before {
+        flex-basis: 16px !important;
+        height: 16px !important;
+        width: 16px !important;
+    }
+
+    /* The counters: the pill at the row's height, 3px clear of the
+       glyph boxes on each side, so two pills sit 6 apart. Side padding
+       only, so 07's optical 2px on the number still applies and
+       refract-sp-strip-tight can still take the sides in. */
+    body.stash-liquid-glass .refract-sp .scene-toolbar .count-button {
+        flex: 0 0 auto !important;
+        height: 32px !important;
+        margin: 0 3px !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .scene-toolbar .count-button > .btn {
+        height: 32px !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .scene-toolbar .count-button > .count-icon {
+        padding-left: 10px !important;
+        padding-right: 3px !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .scene-toolbar .count-button > .count-value {
+        font-size: var(--fs-sm) !important;
+        padding-left: 3px !important;
+        padding-right: 11px !important;
+    }
+
+    /* The compact chip: the tier's colour and number, not its name. An
+       unrated chip has no number, so it shows the rating star instead
+       of the word. */
+    body.stash-liquid-glass.refract-sp-strip-compact .refract-sp .st-tier-chip[data-rated="1"] .st-tier-name,
+    body.stash-liquid-glass.refract-sp-strip-compact .refract-sp .st-tier-chip .st-tier-value::before {
+        display: none !important;
+    }
+
+    body.stash-liquid-glass.refract-sp-strip-compact .refract-sp .st-tier-chip[data-rated="0"] .st-tier-name {
+        font-size: 0 !important;
+        letter-spacing: 0 !important;
+    }
+
+    body.stash-liquid-glass.refract-sp-strip-compact .refract-sp .st-tier-chip[data-rated="0"] .st-tier-name::before {
+        background-color: currentColor;
+        content: "";
+        display: block;
+        height: 16px;
+        -webkit-mask: var(--st-star-svg) center / contain no-repeat;
+                mask: var(--st-star-svg) center / contain no-repeat;
+        width: 16px;
+    }
+
+    /* ---- The tab strip ----
+
+       Its 9px sides paid for the bleed; without the bleed the inset is
+       the 3px the well already has top and bottom, so the corners stay
+       concentric all round. The tabs fill the strip, each label with
+       6px either side of it at the least, which is what puts a plate
+       around a word rather than a word with a plate behind it: at 393
+       the plates were 2px wider than their labels. Seven tabs (a play
+       queue adds one) need 350 of the 361 there is; anything narrower
+       than a 380px screen scrolls rather than squeezes. */
+    body.stash-liquid-glass .refract-sp.scene-tabs .nav-tabs {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        padding-left: 3px !important;
+        padding-right: 3px !important;
+    }
+
+    body.stash-liquid-glass .refract-sp.scene-tabs .nav-tabs > .nav-item {
+        flex: 1 0 auto !important;
+    }
+
+    body.stash-liquid-glass .refract-sp.scene-tabs .nav-tabs .nav-link {
+        margin-inline: 0 !important;
+        padding-left: 6px !important;
+        padding-right: 6px !important;
+        width: auto !important;
+    }
+
+    /* ---- The record ----
+
+       Two facts on one line read as one run: "Created At 16 Oct 2026,
+       07:49 PM Updated At 16 Oct 2026, 07:52 PM", 5.6px apart. One fact
+       per line. */
+    body.stash-liquid-glass .refract-sp .refract-sp-record {
+        flex-direction: column !important;
+        row-gap: 4px !important;
+    }
+
+    /* ---- The credit ----
+
+       The names took the 44px floor as a min-height, which centred each
+       name in a 44 box under the faces: the ink sat 19px below the disc
+       it names and read as a separate line of text. The floor goes onto
+       an overlay instead, as it does for every control in the strip,
+       and the names sit 8px under the faces. */
+    body.stash-liquid-glass .refract-sp .refract-sp-names a {
+        min-height: 0 !important;
+        position: relative;
+    }
+
+    body.stash-liquid-glass .refract-sp .refract-sp-names a::after {
+        content: "";
+        height: 44px;
+        left: 0;
+        position: absolute;
+        right: 0;
+        top: 50%;
+        transform: translateY(-50%);
+    }
+
+    body.stash-liquid-glass .refract-sp .refract-sp-credit-foot {
+        margin-top: 8px !important;
     }
 }

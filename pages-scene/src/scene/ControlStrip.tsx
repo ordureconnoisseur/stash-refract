@@ -116,7 +116,11 @@ export const ControlStrip: React.FC<{
                 ) : null}
             </span>
             <span className="scene-toolbar-group">
-                <span>{ExternalPlayer ? <ExternalPlayer scene={scene} /> : null}</span>
+                {/* Stash renders this on phones and tablets only. The class is
+                    how the strip finds it to give it the set's glyph. */}
+                <span className="refract-sp-ext">
+                    {ExternalPlayer ? <ExternalPlayer scene={scene} /> : null}
+                </span>
                 <span>
                     <CountButton
                         value={scene.play_count || 0}

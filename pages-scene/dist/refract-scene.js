@@ -541,7 +541,7 @@
           withoutContext: true
         }
       ) : null),
-      /* @__PURE__ */ R.createElement("span", { className: "scene-toolbar-group" }, /* @__PURE__ */ R.createElement("span", null, ExternalPlayer ? /* @__PURE__ */ R.createElement(ExternalPlayer, { scene }) : null), /* @__PURE__ */ R.createElement("span", null, /* @__PURE__ */ R.createElement(
+      /* @__PURE__ */ R.createElement("span", { className: "scene-toolbar-group" }, /* @__PURE__ */ R.createElement("span", { className: "refract-sp-ext" }, ExternalPlayer ? /* @__PURE__ */ R.createElement(ExternalPlayer, { scene }) : null), /* @__PURE__ */ R.createElement("span", null, /* @__PURE__ */ R.createElement(
         CountButton,
         {
           value: scene.play_count || 0,

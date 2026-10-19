@@ -12853,18 +12853,28 @@
        side of the count buttons and keeps the one row the strip was
        designed as; only a long chip ("DIAMOND 4.5": 36px short) gets the
        second row. */
+    /* On a phone there is a step between the two: the tier chip drops
+       its name and keeps its colour and number (the scene bundle's
+       cascade.css, phone block), so a LEGENDARY 4.8 scene still holds
+       one row at 360. Above 600 the class has no rules, the strip does
+       not fit, and the ladder goes on to the second row as before. */
     var SP_STRIP_WRAPS = "refract-sp-strip-wraps";
     var SP_STRIP_TIGHT = "refract-sp-strip-tight";
+    var SP_STRIP_COMPACT = "refract-sp-strip-compact";
     function sceneStripFit() {
         var cl = document.body.classList;
         var strip = document.querySelector(".refract-sp-strip");
         cl.remove(SP_STRIP_WRAPS);
         cl.remove(SP_STRIP_TIGHT);
+        cl.remove(SP_STRIP_COMPACT);
         if (!strip) { return; }
         if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
         cl.add(SP_STRIP_TIGHT);
         if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
+        cl.add(SP_STRIP_COMPACT);
+        if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
         cl.remove(SP_STRIP_TIGHT);
+        cl.remove(SP_STRIP_COMPACT);
         cl.add(SP_STRIP_WRAPS);
     }
     var spStripQueued = false;
