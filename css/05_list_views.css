@@ -726,20 +726,25 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
    destroy things -- Clean, Full import ("Wipes the existing database"),
    Migrate, every Delete -- while Scan, Export and Backup stayed grey
    (measured 2026-10-18). Red says what they do; the accent goes back to
-   the main action. */
+   the main action.
+
+   The same values as that recipe too, at rest and on hover, not a
+   near-copy (0.12 and 0.30 with white hover ink here against 0.10,
+   0.32 and --danger-light there; R5, 2026-10-19). This scope only
+   holds the radius and outranks the settings' own button rules. */
 body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .btn.btn-danger {
-    background: rgba(var(--danger-rgb), 0.12) !important;
+    background: rgba(var(--danger-rgb), 0.10) !important;
     background-image: none !important;
-    border: 1px solid rgba(var(--danger-rgb), 0.3) !important;
+    border: 1px solid rgba(var(--danger-rgb), 0.32) !important;
     color: var(--danger-bright) !important;
     border-radius: var(--radius-sm) !important;
     box-shadow: none !important;
 }
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .btn.btn-danger:hover {
-    background: rgba(var(--danger-rgb), 0.22) !important;
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .btn.btn-danger:is(:hover, :focus) {
+    background: rgba(var(--danger-rgb), 0.18) !important;
     border-color: rgba(var(--danger-rgb), 0.55) !important;
-    color: #fff !important;
-    box-shadow: none !important;
+    color: var(--danger-light) !important;
+    box-shadow: 0 0 12px rgba(var(--danger-rgb), 0.30) !important;
 }
 
 /* Settings content: primary/action buttons and generic controls. */

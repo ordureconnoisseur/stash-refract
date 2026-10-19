@@ -2048,6 +2048,8 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
 }
 .refract-tg .rtg-remove {
     order: 2;
+    /* It wrapped to two lines at 769-900 beside one-line Skip (WA10). */
+    white-space: nowrap;
 }
 
 /* Dialogs. */

@@ -1681,6 +1681,20 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
     }
 }
 
+/* The empty stage centres its field in the window on desktop, and the
+   dock layout runs to 900, so at 769-900 the field sat at y 340 while
+   at 768 it sat at 50 (WB7). The whole dock band starts at the top. */
+@media (max-width: 900px) {
+    .refract-oc-host .roc-stage {
+        padding-top: 28px;
+    }
+    .refract-oc-host .roc-stage:not(.has-answer) {
+        min-height: 0;
+        justify-content: flex-start;
+        padding-bottom: 0;
+    }
+}
+
 /* ---------- phone ---------- */
 
 @media (max-width: 768px) {

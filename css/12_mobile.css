@@ -1546,8 +1546,11 @@ body.stash-liquid-glass .refract-mobile-drawer {
    were noise. Pointer devices at phone width (a narrow desktop window,
    iPad with a trackpad) keep their arrows: the layout is width-driven,
    the arrows are input-driven.
+
+   To 900, not 600: 601-900 has the dock and no navbar, and its rows
+   still wore the desktop's small uppercase eyebrows (WD8, 2026-10-19).
    ─────────────────────────────────────────────────────────────────── */
-@media (max-width: 600px) {
+@media (max-width: 900px) {
     body.stash-liquid-glass .recommendation-row-head {
         min-height: 44px;
         padding: 0 0 0 5px !important;
@@ -2863,5 +2866,15 @@ body.stash-liquid-glass .refract-list-new {
         transform: none !important;
         flex-direction: row !important;
         justify-content: center !important;
+    }
+}
+
+/* Add Studio and Add Tag sit in Stash's col-md-8 flush left, with the
+   right third of the page empty from 768 (WB8). Centred, they take the
+   same column as Create Scene and Create Gallery. */
+@media (min-width: 768px) {
+    body.stash-liquid-glass:is(.stash-route-studios-new, .stash-route-tags-new) .main.container-fluid > .row > .col-md-8 {
+        margin-left: auto;
+        margin-right: auto;
     }
 }
