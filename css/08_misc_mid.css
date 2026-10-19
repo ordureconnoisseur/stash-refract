@@ -8995,6 +8995,15 @@ body.stash-liquid-glass.refract-pc-hide-score.refract-pc-hide-score #performer-p
         min-height: 44px !important;
         min-width: 44px !important;
     }
+    /* The floor makes an entity tab 44 tall, but the link is a block
+       with 5px of top padding, so the label sat at the top of its box:
+       6px above it and 21 below at 393. A flex row centres the label
+       and the count badge in the 44. */
+    body.stash-liquid-glass :is(.performer-tabs, .studio-tabs, .tag-tabs, .group-tabs, .movie-tabs) .nav-tabs .nav-link {
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+    }
     /* The form's fields are controls too, and the one height they share
        is 33.6 by a rule of this lane's own making. Textareas excluded by
        name: they are already taller and a floor says nothing to them. */
