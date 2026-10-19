@@ -335,13 +335,16 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
         padding: 0 12px !important;
     }
 
+    /* The multiview button and the menu are in 07's 22px rule beside
+       `#operation-menu`, which gives that whole list ID weight, so both
+       are named here with ID weight of their own. */
     body.stash-liquid-glass .refract-sp .scene-toolbar :is(
         .adv-favourite-btn,
         .organized-button,
-        .mv-scene-page-btn,
         .dropdown > .dropdown-toggle,
         .refract-sp-ext > .btn
     ),
+    body.stash-liquid-glass .refract-sp .scene-toolbar .mv-scene-page-btn:not(#refract-none),
     body.stash-liquid-glass .refract-sp .scene-toolbar #operation-menu {
         flex: 0 1 32px !important;
         height: 32px !important;
@@ -377,28 +380,35 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
     }
 
     /* The counters: the pill at the row's height, 3px clear of the
-       glyph boxes on each side, so two pills sit 6 apart. Side padding
-       only, so 07's optical 2px on the number still applies and
-       refract-sp-strip-tight can still take the sides in. */
+       glyph boxes on each side, so two pills sit 6 apart. The chip
+       recipe pads the pill 10px a side and the buttons inside it pad
+       again, which made a one-digit counter 65px with 12px between the
+       eye and its number; the buttons own the padding now and the pill
+       has none, 52px. Side padding only, so 07's optical 2px on the
+       number still applies. Weighted past refract-sp-strip-tight's
+       4px, because these are already the compact sizes: on a phone the
+       ladder's next step is the chip. */
     body.stash-liquid-glass .refract-sp .scene-toolbar .count-button {
+        column-gap: 0 !important;
         flex: 0 0 auto !important;
         height: 32px !important;
         margin: 0 3px !important;
+        padding: 0 !important;
     }
 
     body.stash-liquid-glass .refract-sp .scene-toolbar .count-button > .btn {
         height: 32px !important;
     }
 
-    body.stash-liquid-glass .refract-sp .scene-toolbar .count-button > .count-icon {
-        padding-left: 10px !important;
+    body.stash-liquid-glass .refract-sp.scene-tabs .scene-toolbar.refract-sp-strip .count-button > .count-icon {
+        padding-left: 11px !important;
         padding-right: 3px !important;
     }
 
-    body.stash-liquid-glass .refract-sp .scene-toolbar .count-button > .count-value {
+    body.stash-liquid-glass .refract-sp.scene-tabs .scene-toolbar.refract-sp-strip .count-button > .count-value {
         font-size: var(--fs-sm) !important;
         padding-left: 3px !important;
-        padding-right: 11px !important;
+        padding-right: 12px !important;
     }
 
     /* The compact chip: the tier's colour and number, not its name. An
@@ -468,7 +478,8 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
        name in a 44 box under the faces: the ink sat 19px below the disc
        it names and read as a separate line of text. The floor goes onto
        an overlay instead, as it does for every control in the strip,
-       and the names sit 8px under the faces. */
+       and the names sit 8px under the faces (the section's own 6px gap
+       plus 2). */
     body.stash-liquid-glass .refract-sp .refract-sp-names a {
         min-height: 0 !important;
         position: relative;
@@ -485,6 +496,6 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
     }
 
     body.stash-liquid-glass .refract-sp .refract-sp-credit-foot {
-        margin-top: 8px !important;
+        margin-top: 2px !important;
     }
 }
