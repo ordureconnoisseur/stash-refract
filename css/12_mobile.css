@@ -846,6 +846,29 @@ body.stash-liquid-glass .refract-mobile-drawer {
     }
 }
 
+/* Dock and More sheet past phone width. Both were the phone objects
+   stretched to the window: at 860 the dock spread five icons over 814px
+   (159px slots) and the sheet was an 836px column of rows with the
+   chevron 790px from its label. From 601 the dock stops at 88px a slot,
+   centred (458 for five slots), and the sheet is at most 460 wide,
+   right edge on the dock's, so it still rises out of the More button.
+   The contracted dock keeps its 21px a side of shrink inside the cap.
+   refract.js writes the slot count to body as --refract-dock-count so
+   the sheet, which is not inside the dock, can find the dock's edge. */
+@media (min-width: 600.02px) and (max-width: 900px) {
+    body.stash-liquid-glass .refract-mobile-dock {
+        --dock-side: max(var(--dock-inset), calc(50% - var(--dock-count, 5) * 44px - var(--dock-pad) + var(--dock-inset) - 23px));
+        left: var(--dock-side);
+        right: var(--dock-side);
+    }
+    body.stash-liquid-glass .refract-mobile-drawer {
+        left: auto;
+        right: max(12px, calc(50% - var(--refract-dock-count, 5) * 44px - 9px));
+        width: min(460px, calc(100% - 24px));
+        transform-origin: bottom right;
+    }
+}
+
 /* ───────────────────────────────────────────────────────────────────
    Mobile scene-detail layout - player + compact details stacked.
 
@@ -1508,6 +1531,44 @@ body.stash-liquid-glass .refract-mobile-drawer {
         display: block !important;
         min-height: 0 !important;
         flex: initial !important;
+    }
+}
+
+/* Stacked media stops at 70% of the screen. Restacked, the player and
+   the still took the full column width at their own aspect, so a 16:9
+   scene at 1060x900 was 1020x574 plus the 122px scrubber, title at y 847
+   and tabs at 961; a portrait image at 1060 was 1018x1357, title at 1491.
+   The page opened on the media and nothing else.
+
+   The player (video plus scrubber) now fits in 70svh: the video's height
+   budget is 70svh less the scrubber's 136, floored at 50svh for short
+   landscape screens, and the player narrows to that 16:9 width, centred,
+   the scrubber with it. The still takes 70svh and its shell hugs it. At
+   1060x900 the scene title sits at 768 and the tabs at 881; the portrait
+   still's title at 764. Portrait phones never reach the cap (a 393 scene
+   is 221 tall), and >=1200 is side by side and untouched. */
+@media (max-width: 1199.98px) {
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs) {
+        --refract-stack-media: max(50svh, calc(70svh - 136px));
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs):not(:has(.scrubber-wrapper)) {
+        --refract-stack-media: 70svh;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs) .scene-player-container .VideoPlayer {
+        width: min(100%, calc(var(--refract-stack-media) * 16 / 9)) !important;
+        margin-inline: auto !important;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs) .video-wrapper {
+        width: 100% !important;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image-container {
+        height: auto !important;
+        width: auto !important;
+        max-width: 100% !important;
+        justify-self: center !important;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image-container > img.image-image {
+        max-height: 70svh !important;
     }
 }
 

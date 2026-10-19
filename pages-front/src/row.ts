@@ -137,6 +137,40 @@ function slickPreferred(windowWidth: number): number {
   return 5
 }
 
+/* A ROW ENDS ON WHOLE CARDS AND A SET PEEK, NOT ON WHATEVER IS LEFT OVER.
+   At Stash's fixed widths the remainder was arbitrary: 159px of a third scene
+   at 860, a 30px sliver of a fourth at 1060, 269 at 1300, and at 860 the
+   last whole performer card's flip button sat under the Next arrow. So the
+   card gives a little: the strip less a 40px peek is shared between the whole
+   number of cards nearest the natural width, as long as that keeps the card
+   within 0.78 to 1.25 of it. The peek is the Next arrow's 32px and its 4px
+   inset with 4 to spare, so the arrow sits on the next card's edge and never
+   on a whole card. Where neither neighbour fits the range (a phone's 224px
+   performer card, which already shows 135px of the next) or the row has too
+   few cards to fill the strip, the natural width stands. */
+const PEEK = 40
+const FIT_MIN = 0.78
+const FIT_MAX = 1.25
+
+function fitWholeCards(cardW: number, boxW: number, count: number): number {
+  const pitch = cardW + CARD_MARGIN * 2
+  if (count * pitch <= boxW) return cardW
+  const room = boxW - PEEK
+  let best = cardW
+  let bestD = Number.POSITIVE_INFINITY
+  for (const n of [Math.floor(room / pitch), Math.ceil(room / pitch)]) {
+    if (n < 1) continue
+    const w = Math.floor(room / n - CARD_MARGIN * 2)
+    const scale = w / cardW
+    if (scale < FIT_MIN || scale > FIT_MAX) continue
+    if (Math.abs(scale - 1) < bestD) {
+      best = w
+      bestD = Math.abs(scale - 1)
+    }
+  }
+  return best
+}
+
 const SLIDE_MS = 300
 /* The flip's invisible midpoint, where the DOM card adds `refract-show-back`
    inside its own `setTimeout(235)`. `FLIP_PHASE` is seconds in the renderer. */
@@ -382,6 +416,7 @@ export class RowController {
     if (boxW > 0 && this.cardW + CARD_MARGIN * 2 > boxW) {
       this.cardW = Math.max(120, boxW - CARD_MARGIN * 2)
     }
+    this.cardW = fitWholeCards(this.cardW, boxW, this.items.length)
     this.naturalH = natural(this.cardW)
     this.cardH = drawn(this.cardW)
     this.pitch = this.cardW + CARD_MARGIN * 2

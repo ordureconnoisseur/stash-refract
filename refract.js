@@ -6918,6 +6918,9 @@
         /* Slot count (items + More) drives the pill arithmetic in
            12_mobile.css; the pill itself is ONE element that slides. */
         dock.style.setProperty("--dock-count", String(items.length + 1));
+        /* The More sheet lines up with the dock past phone width and is
+           not inside it, so the count goes on body too. */
+        document.body.style.setProperty("--refract-dock-count", String(items.length + 1));
         dock.setAttribute("data-routes", String(items.length));
 
         var html = '<span class="refract-dock-pill" aria-hidden="true"></span>';
