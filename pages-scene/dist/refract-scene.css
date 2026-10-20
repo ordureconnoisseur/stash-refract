@@ -1370,18 +1370,27 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
     ),
     body.stash-liquid-glass .refract-sp .scene-toolbar .mv-scene-page-btn:not(#refract-none),
     body.stash-liquid-glass .refract-sp .scene-toolbar #operation-menu {
-        flex: 0 1 32px !important;
+        flex: 1 1 26px !important;
         height: 32px !important;
         margin: 0 !important;
+        max-width: 32px !important;
         min-width: 26px !important;
         width: 32px !important;
     }
 
     /* The menu's wrapper is the flex item, so it is the one that gives
-       up width, and the toggle fills it. */
+       up width, and the toggle fills it.
+
+       Each action is based at 26 and grows back to 32, rather than based
+       at 32 and shrinking: the open drawer lets the strip wrap, and a
+       wrapping line breaks on the BASIS before anything shrinks. Based
+       at 32, the 360 row of a LEGENDARY 4.8 scene came to 326 of 324 and
+       the menu fell to a line of its own the moment the stars opened.
+       The O count's auto margin takes what is left once they are 32. */
     body.stash-liquid-glass .refract-sp .scene-toolbar div.dropdown {
         display: flex !important;
-        flex: 0 1 32px !important;
+        flex: 1 1 26px !important;
+        max-width: 32px !important;
         min-width: 26px !important;
     }
 
