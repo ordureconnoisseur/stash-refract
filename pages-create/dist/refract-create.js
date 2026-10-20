@@ -2384,7 +2384,7 @@ var RefractCreate = function(exports) {
       onUseStashForm(name);
     }, [phase, draft.name, query, onUseStashForm, kept, keptDirty]);
     const add = useCallback(
-      async (andNew) => {
+      async () => {
         const p = validate(draft);
         if (customError) {
           setDrawer(true);
@@ -2410,23 +2410,8 @@ var RefractCreate = function(exports) {
           toast.success("Added " + draft.name.trim() + " to your library");
           baseline.current = null;
           setKept(null);
-          if (andNew) {
-            setSaving({ status: "idle" });
-            setDrawer(false);
-            setPhase("stage");
-            setPicked(null);
-            setLastPicked(null);
-            setQuery("");
-            setSearch({ status: "idle" });
-            setStageDupes({ count: 0, list: [] });
-            window.setTimeout(() => {
-              const el = document.getElementById("roc-q");
-              if (el) el.focus();
-            }, 0);
-          } else {
-            leaving.current = true;
-            history.push("/performers/" + made.id);
-          }
+          leaving.current = true;
+          history.push("/performers/" + made.id);
         } catch (e) {
           const msg = messageOf(e);
           setSaving({ status: "error", error: msg });
@@ -2542,22 +2527,11 @@ var RefractCreate = function(exports) {
         type: "button",
         className: "roc-btn is-primary is-big roc-add-btn",
         onClick: () => {
-          if (!savingNow) p.add(false);
+          if (!savingNow) p.add();
         },
         "aria-disabled": savingNow
       },
       savingNow ? "Adding " + name : "Add to library"
-    ), /* @__PURE__ */ R.createElement(
-      "button",
-      {
-        type: "button",
-        className: "roc-link",
-        onClick: () => {
-          if (!savingNow) p.add(true);
-        },
-        "aria-disabled": savingNow
-      },
-      "Add and start another"
     )));
     const stageRef = p.topRef;
     return /* @__PURE__ */ R.createElement("div", { className: "roc-page roc-composed" + (savingNow ? " is-saving" : "") + (p.drawer ? " has-drawer" : "") }, /* @__PURE__ */ R.createElement(Ambient, { src: cardImage }), /* @__PURE__ */ R.createElement("div", { className: "roc-mint", ref: stageRef, tabIndex: -1, "aria-label": "New performer: " + name }, /* @__PURE__ */ R.createElement("p", { className: "roc-mint-top" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet roc-back-to", onClick: p.backToSearch, disabled: savingNow }, /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true", className: "roc-back-glyph" }), "Back to search")), /* @__PURE__ */ R.createElement(

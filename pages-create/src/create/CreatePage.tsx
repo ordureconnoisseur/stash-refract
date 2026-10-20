@@ -691,7 +691,7 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
     }, [phase, draft.name, query, onUseStashForm, kept, keptDirty]);
 
     const add = useCallback(
-        async (andNew: boolean) => {
+        async () => {
             const p = validate(draft);
             if (customError) {
                 setDrawer(true);
@@ -717,23 +717,8 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
                 toast.success("Added " + draft.name.trim() + " to your library");
                 baseline.current = null;
                 setKept(null);
-                if (andNew) {
-                    setSaving({ status: "idle" });
-                    setDrawer(false);
-                    setPhase("stage");
-                    setPicked(null);
-                    setLastPicked(null);
-                    setQuery("");
-                    setSearch({ status: "idle" });
-                    setStageDupes({ count: 0, list: [] });
-                    window.setTimeout(() => {
-                        const el = document.getElementById("roc-q");
-                        if (el) el.focus();
-                    }, 0);
-                } else {
-                    leaving.current = true;
-                    history.push("/performers/" + made.id);
-                }
+                leaving.current = true;
+                history.push("/performers/" + made.id);
             } catch (e) {
                 const msg = messageOf(e);
                 setSaving({ status: "error", error: msg });
@@ -862,7 +847,7 @@ const Composed: React.FC<{
     dupes: Dupes;
     openPerformer: (id: string) => void;
     saving: { status: "idle" | "saving" | "error"; error?: string };
-    add: (andNew: boolean) => void;
+    add: () => void;
     backToSearch: () => void;
     useStashForm: () => void;
     narrow: boolean;
@@ -907,7 +892,7 @@ const Composed: React.FC<{
 
     /* The page's actions, drawn once: under the back on the stage, and in
        the drawer's foot while the drawer is open (one set on screen at a
-       time, the Mint's rule). One primary; everything else is words. */
+       time, the Mint's rule). One action: Add to library. */
     const actions = (where: "stage" | "drawer") => (
         <div className={"roc-actions is-" + where}>
             {p.saving.status === "error" ? (
@@ -925,21 +910,11 @@ const Composed: React.FC<{
                     type="button"
                     className="roc-btn is-primary is-big roc-add-btn"
                     onClick={() => {
-                        if (!savingNow) p.add(false);
+                        if (!savingNow) p.add();
                     }}
                     aria-disabled={savingNow}
                 >
                     {savingNow ? "Adding " + name : "Add to library"}
-                </button>
-                <button
-                    type="button"
-                    className="roc-link"
-                    onClick={() => {
-                        if (!savingNow) p.add(true);
-                    }}
-                    aria-disabled={savingNow}
-                >
-                    Add and start another
                 </button>
             </div>
         </div>

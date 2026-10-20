@@ -1025,9 +1025,6 @@ body.stash-liquid-glass:not(.refract-perf-layout-card) .refract-oc-host .perform
     align-items: center;
     gap: var(--gap-sm) var(--gap-lg);
 }
-.refract-oc-host .roc-actions-row .roc-link {
-    padding: 0 4px;
-}
 /* Back to search: navigation, not an action, so it sits above the pair
    at its left edge, out of the action row. */
 .refract-oc-host .roc-mint-top {
@@ -1832,10 +1829,6 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
     .refract-oc-host .roc-mint-top {
         order: -1;
         margin: 0 0 -8px;
-    }
-    .refract-oc-host .roc-actions.is-stage .roc-actions-row .roc-link {
-        flex: none;
-        white-space: nowrap;
     }
     /* The drawer becomes a full-height sheet above the dock. */
     .refract-oc-host .roc-drawer {
