@@ -1297,23 +1297,27 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
    393 on scene 208575: 121px tall, the chip alone on line one, six
    controls on line two, the kebab alone on line three.
 
-   One row now, by making every control the same compact object:
+   One row now, in two groups on the strip's own bar (design C on the
+   2026-10-20 canvas, chosen over a flat bar and a cell grid):
 
+   - The facts lead: the tier chip, then the play and O counts, each a
+     32px chip. The counts take the tag chip's material, not the accent,
+     because they are data like the tags under them. The O count's auto
+     margin is the split, so the actions travel to the far end together
+     whichever plugins add to them.
+   - The actions (favourite, organised, multiview, external player, the
+     menu) are bare 18px glyphs in 32px boxes that may give up 6px each
+     when the row is short.
    - Every control is 32px tall, so the row has one height and the strip
      is 42. The touch band stays 44 tall (the overlays in responsive.css
      are centred on the control), and across the row each control's
      band is its own box, so they tile instead of overlapping.
-   - The actions (favourite, organised, multiview, external player, the
-     menu) are bare glyphs in 32px boxes that may give up 6px each when
-     the row is short. Glyphs go from 14 to 16, one size for the set.
-   - The two counters keep their pill and their accent material, at the
-     row's height, with the number at the body size.
-   - The tier chip keeps its material at the row's height. When the row
-     is still short, refract.js adds `refract-sp-strip-compact`, which
-     drops the tier's NAME and keeps its colour and number, so a
-     LEGENDARY 4.8 scene still fits a 360px phone on one line. Only if
-     that is not enough does the strip wrap (07's counts-on-a-second-row
-     state), which no phone measured here reaches.
+   - The chip is always compact here: the tier's colour, a star and the
+     number, never the name, so every scene draws the same row and a
+     LEGENDARY 4.8 with three-figure counts still fits a 360px phone.
+     Only if that is not enough does the strip wrap (07's
+     counts-on-a-second-row state), which no phone measured here
+     reaches.
    - The edges and the tab strip are the 900 block's, below. */
 @media (max-width: 600px) {
     body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip {
@@ -1344,13 +1348,15 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
         width: calc(100% + 10px) !important;
     }
 
-    /* The rating leads and the free space follows it, which is the
-       desktop's shape: there the favourite's auto margin does this. */
+    /* The rating leads the facts. 07's halo on Legendary and Perfect is
+       for a chip alone in a desktop row; here it spilled 14px over the
+       bar and the count beside it, so the tier speaks in its colour. */
     body.stash-liquid-glass .refract-sp .scene-toolbar .st-tier-chip {
+        box-shadow: none !important;
         flex: 0 0 auto !important;
         height: 32px !important;
-        margin: 0 auto 0 0 !important;
-        padding: 0 12px !important;
+        margin: 0 6px 0 0 !important;
+        padding: 0 9px !important;
     }
 
     /* The multiview button and the menu are in 07's 22px rule beside
@@ -1385,35 +1391,46 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
     }
 
     body.stash-liquid-glass .refract-sp .scene-toolbar :is(
-        .count-icon,
         .adv-favourite-btn,
         .organized-button,
         .dropdown-toggle,
         .mv-scene-page-btn
     )::before,
     body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::before {
-        flex-basis: 16px !important;
-        height: 16px !important;
-        width: 16px !important;
+        flex-basis: 18px !important;
+        height: 18px !important;
+        width: 18px !important;
     }
 
-    /* The counters: the pill at the row's height, 3px clear of the
-       glyph boxes on each side, so two pills sit 6 apart. The chip
-       recipe pads the pill 10px a side and the buttons inside it pad
-       again, which made a one-digit counter 65px with 12px between the
-       eye and its number; the buttons own the padding now and the pill
-       has none, 52px. 07's optical 2px above the number was set for
-       its 11px figures in a 26px pill; at this size it put the figure
-       1px below the glyph's centre (scanned from pixels), so it goes.
-       Weighted past refract-sp-strip-tight's
-       4px, because these are already the compact sizes: on a phone the
-       ladder's next step is the chip. */
+    body.stash-liquid-glass .refract-sp .scene-toolbar .count-icon::before {
+        flex-basis: 15px !important;
+        height: 15px !important;
+        width: 15px !important;
+    }
+
+    /* The counts: the tag chip's material at the row's height, after the
+       tier chip and 6px apart. Ordered ahead of the actions here only;
+       07's wrap state still sends them to a second row, at higher
+       weight. The buttons own the padding and the chip has none, so the
+       glyph and the figure sit 5px apart inside 9px sides. 07's optical
+       2px above the number was set for its 11px figures in a 26px pill;
+       at this size it put the figure 1px below the glyph's centre
+       (scanned from pixels), so it goes. Weighted past
+       refract-sp-strip-tight's 4px, because these are already the
+       compact sizes. */
     body.stash-liquid-glass .refract-sp .scene-toolbar .count-button {
+        background: var(--fill-4) !important;
+        border-color: rgba(var(--fg-rgb), 0.14) !important;
         column-gap: 0 !important;
         flex: 0 0 auto !important;
         height: 32px !important;
-        margin: 0 3px !important;
+        margin: 0 6px 0 0 !important;
+        order: 1 !important;
         padding: 0 !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .scene-toolbar .count-button[data-action="o-counter"] {
+        margin-right: auto !important;
     }
 
     body.stash-liquid-glass .refract-sp .scene-toolbar .count-button > .btn {
@@ -1421,31 +1438,45 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
     }
 
     body.stash-liquid-glass .refract-sp.scene-tabs .scene-toolbar.refract-sp-strip .count-button > .count-icon {
-        padding-left: 11px !important;
-        padding-right: 3px !important;
+        color: var(--text-muted) !important;
+        padding-left: 9px !important;
+        padding-right: 2.5px !important;
     }
 
     body.stash-liquid-glass .refract-sp.scene-tabs .scene-toolbar.refract-sp-strip .count-button > .count-value {
         font-size: var(--fs-sm) !important;
-        padding-left: 3px !important;
-        padding-right: 12px !important;
+        font-weight: 600 !important;
+        padding-left: 2.5px !important;
+        padding-right: 9px !important;
         padding-top: 0 !important;
     }
 
-    /* The compact chip: the tier's colour and number, not its name. An
-       unrated chip has no number, so it shows the rating star instead
-       of the word. */
-    body.stash-liquid-glass.refract-sp-strip-compact .refract-sp .st-tier-chip[data-rated="1"] .st-tier-name,
-    body.stash-liquid-glass.refract-sp-strip-compact .refract-sp .st-tier-chip .st-tier-value::before {
+    /* The chip: the tier's colour, a star and the number, not the name.
+       The star takes the place of 07's hairline between name and number,
+       in the number's own colour. An unrated chip has no number, so it
+       shows the star alone. */
+    body.stash-liquid-glass .refract-sp .st-tier-chip[data-rated="1"] .st-tier-name {
         display: none !important;
     }
 
-    body.stash-liquid-glass.refract-sp-strip-compact .refract-sp .st-tier-chip[data-rated="0"] .st-tier-name {
+    body.stash-liquid-glass .refract-sp .scene-toolbar .st-tier-chip .st-tier-value {
+        gap: 4px !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .scene-toolbar .st-tier-chip .st-tier-value::before {
+        background: currentColor !important;
+        height: 12px !important;
+        -webkit-mask: var(--st-star-svg) center / contain no-repeat;
+                mask: var(--st-star-svg) center / contain no-repeat;
+        width: 12px !important;
+    }
+
+    body.stash-liquid-glass .refract-sp .st-tier-chip[data-rated="0"] .st-tier-name {
         font-size: 0 !important;
         letter-spacing: 0 !important;
     }
 
-    body.stash-liquid-glass.refract-sp-strip-compact .refract-sp .st-tier-chip[data-rated="0"] .st-tier-name::before {
+    body.stash-liquid-glass .refract-sp .st-tier-chip[data-rated="0"] .st-tier-name::before {
         background-color: currentColor;
         content: "";
         display: block;
