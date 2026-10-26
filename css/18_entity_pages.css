@@ -1171,6 +1171,16 @@ body.stash-liquid-glass .detail-header .refract-eh-tier-chip[data-rated="0"] .st
     }
 }
 
+/* The menu's rows take the touch floor under the same condition as the
+   performer page's (pages/src/styles/responsive.css). */
+@media (max-width: 820px), (pointer: coarse) {
+    body.stash-liquid-glass .refract-eh-menu-item {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+    }
+}
+
 @media (max-width: 600px) {
     body.stash-liquid-glass .detail-header .details-edit > .btn.edit,
     body.stash-liquid-glass .detail-header .details-edit > div:not(:empty):not(.refract-eh-more) {
@@ -1180,5 +1190,14 @@ body.stash-liquid-glass .detail-header .refract-eh-tier-chip[data-rated="0"] .st
 
     body.stash-liquid-glass .detail-header .details-edit > div:not(:empty):not(.refract-eh-more) > .btn {
         width: 100%;
+    }
+
+    /* Edit carries the row's 0.85rem side padding itself, and with a
+       zero basis that padding is its starting size, so it came out 26px
+       wider than Auto tag, whose padding is inside a wrapper. The label
+       is centred, so the padding does nothing here. */
+    body.stash-liquid-glass .detail-header .details-edit > .btn.edit {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
     }
 }
