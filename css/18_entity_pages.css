@@ -1201,3 +1201,18 @@ body.stash-liquid-glass .detail-header .refract-eh-tier-chip[data-rated="0"] .st
         padding-right: 0 !important;
     }
 }
+
+/* Chips in Stash's own entity headers (parent tags, sub-tags, a group's
+   tags) take the chip recipe (6.7): --fill-3 under the glass rim. The
+   theme's blanket `.badge` rule in 08 painted them --fill-4, the recipe's
+   hover step, so a tag page's chips were a step lighter than the same
+   tags on a performer or scene page. */
+body.stash-liquid-glass .detail-header :is(.tag-head, .group-head, .studio-head) .tag-item.badge {
+    background: var(--fill-3) !important;
+    border-color: var(--glass-border) !important;
+}
+
+body.stash-liquid-glass .detail-header :is(.tag-head, .group-head, .studio-head) .tag-item.badge:hover {
+    background: var(--fill-4) !important;
+    border-color: var(--glass-border-bright) !important;
+}

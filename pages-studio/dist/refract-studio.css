@@ -723,7 +723,10 @@ body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-rated="0"] .st-ti
     padding: 0 8px;
     font-size: var(--fs-xs);
     font-weight: 600;
-    background: var(--fill-2);
+    /* The chip recipe's resting fill (DESIGN_SYSTEM 6.7: --fill-3 and the
+       glass rim). It was --fill-2, the one Stash ID pill of four on the
+       entity pages that was a step lighter than the rest. */
+    background: var(--fill-3);
     border: 1px solid var(--glass-border);
     border-radius: var(--radius-pill);
     white-space: nowrap;

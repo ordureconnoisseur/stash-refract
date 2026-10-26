@@ -769,7 +769,9 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
     border-radius: var(--radius-pill) !important;
     overflow: hidden !important;
     border: 1px solid var(--glass-border) !important;
-    background: var(--fill-2) !important;
+    /* The chip recipe's resting fill (6.7). --fill-2 put the counts a
+       step lighter than the tier chip and the tags beside them. */
+    background: var(--fill-3) !important;
     display: inline-flex !important;
     align-items: center !important;
 }

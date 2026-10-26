@@ -384,8 +384,8 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
        refract-sp-strip-tight's 4px, because these are already the
        compact sizes. */
     body.stash-liquid-glass .refract-sp .scene-toolbar .count-button {
-        background: var(--fill-4) !important;
-        border-color: rgba(var(--fg-rgb), 0.14) !important;
+        background: var(--fill-3) !important;
+        border-color: var(--glass-border) !important;
         column-gap: 0 !important;
         flex: 0 0 auto !important;
         height: 32px !important;

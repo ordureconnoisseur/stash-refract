@@ -337,8 +337,11 @@ body.stash-liquid-glass.stash-liquid-glass .refract-sp .refract-sp-more:hover {
    and it is quieter than the name it qualifies. */
 .refract-sp .refract-sp-tag {
     align-items: center;
-    background: var(--fill-4);
-    border: 1px solid rgba(var(--fg-rgb), 0.14);
+    /* The chip recipe (6.7): --fill-3 under the glass rim at rest, --fill-4
+       on hover. It rested on --fill-4 under a 0.14 rim, which is the
+       recipe's hover step, so the hover below changed only the rim. */
+    background: var(--fill-3);
+    border: 1px solid var(--glass-border);
     border-radius: var(--radius-pill);
     display: inline-flex;
     font-size: var(--fs-sm);
@@ -355,7 +358,7 @@ body.stash-liquid-glass.stash-liquid-glass .refract-sp .refract-sp-more:hover {
 }
 
 /* 0.5, not the theme's ruled 0.42 for its own tag counts: this count
-   sits on a `--fill-4` chip rather than the panel ground. The figure is
+   sits on a chip rather than the panel ground. The figure is
    the reason the row is ordered as it is, so it clears the 3:1
    secondary floor rather than being quieter. */
 .refract-sp .refract-sp-tag-n {
