@@ -9602,6 +9602,195 @@
         return true;
     }
 
+    /* ── Entity pages: the shared header's "..." menu ─────────────────
+       The performer and studio pages draw their own header, and their
+       action row is Edit, one more action, and a "..." menu that holds
+       Merge, Submit and Delete (the shared entity header, ruled
+       2026-10-26). Stash's own tag, group and (switch off) studio pages
+       still drew every action inline, Delete in red at the end of the
+       row, so the same action sat in two places depending on the page.
+
+       Nothing is moved. Stash's Merge and Delete stay in their row,
+       hidden by a data attribute this marks them with, and a menu built
+       here presses them: the click is Stash's own button's, so its own
+       confirmation dialog and its own mutation are what run (P4). The
+       attribute is re-applied on every pass, which is what keeps it
+       after a React re-render. */
+    var REFRACT_EH_NOUN = { tags: "tag", groups: "group", studios: "studio" };
+
+    function refractEhKind() {
+        var m = refractPathFromLocation().match(/^\/(studios|tags|groups)\/(\d+)/);
+        if (!m) { return null; }
+        if (m[1] === "studios" && refractOwnsStudioPage()) { return null; }
+        if (m[1] === "tags" && refractOwnsTagPage()) { return null; }
+        if (m[1] === "groups" && document.body.classList.contains("refract-owned-group")) { return null; }
+        return m[1];
+    }
+
+    function setupEntityHeaderMenu() {
+        var kind = refractEhKind();
+        var row = kind ? document.querySelector(".detail-header .details-edit") : null;
+        var existing = document.querySelector(".refract-eh-more");
+        if (!row) {
+            if (existing && existing.parentNode) { existing.parentNode.removeChild(existing); }
+            return false;
+        }
+        var del = null, merge = null;
+        for (var i = 0; i < row.children.length; i++) {
+            var c = row.children[i];
+            if (c.tagName !== "BUTTON") { continue; }
+            if (c.classList.contains("delete") || c.classList.contains("btn-danger")) { del = c; }
+            else if (/^merge/i.test((c.textContent || "").trim())) { merge = c; }
+        }
+        if (!del && !merge) { return false; }
+
+        var items = [];
+        if (merge) { items.push({ key: "merge", label: (merge.textContent || "Merge").trim().replace(/\.\.\.$/, "…"), target: merge }); }
+        if (del) { items.push({ key: "delete", label: "Delete " + REFRACT_EH_NOUN[kind] + "…", target: del, danger: true }); }
+        for (var j = 0; j < items.length; j++) {
+            if (items[j].target.getAttribute("data-refract-proxied") !== "1") {
+                items[j].target.setAttribute("data-refract-proxied", "1");
+            }
+        }
+
+        var sig = kind + "|" + items.map(function (it) { return it.key; }).join(",");
+        if (existing && existing.parentNode === row && existing.getAttribute("data-sig") === sig) {
+            existing.__refractTargets = items;
+            return true;
+        }
+        if (existing && existing.parentNode) { existing.parentNode.removeChild(existing); }
+
+        var wrap = document.createElement("div");
+        wrap.className = "dropdown refract-eh-more";
+        wrap.setAttribute("data-sig", sig);
+        wrap.__refractTargets = items;
+        var html = '<button type="button" class="btn btn-secondary refract-eh-more-trigger" id="refract-eh-more-trigger"' +
+                   ' aria-haspopup="menu" aria-expanded="false" aria-label="More actions" title="More actions">' +
+                   '<svg viewBox="0 0 24 24" aria-hidden="true" class="refract-eh-more-dots">' +
+                   '<circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle>' +
+                   '</svg></button>' +
+                   '<div class="dropdown-menu dropdown-menu-right refract-eh-menu" role="menu" aria-labelledby="refract-eh-more-trigger">';
+        for (var k = 0; k < items.length; k++) {
+            if (items[k].danger && k > 0) { html += '<div class="dropdown-divider" role="separator"></div>'; }
+            html += '<button type="button" role="menuitem" tabindex="-1" data-key="' + items[k].key + '"' +
+                    ' class="dropdown-item refract-eh-menu-item' + (items[k].danger ? " is-danger" : "") + '"></button>';
+        }
+        html += '</div>';
+        wrap.innerHTML = html;
+        var btns = wrap.querySelectorAll(".refract-eh-menu-item");
+        for (var b = 0; b < btns.length; b++) { btns[b].textContent = items[b].label; }
+
+        var trigger = wrap.querySelector(".refract-eh-more-trigger");
+        var menu = wrap.querySelector(".refract-eh-menu");
+        function setOpen(open, focusTrigger) {
+            menu.classList.toggle("show", open);
+            trigger.setAttribute("aria-expanded", open ? "true" : "false");
+            if (open) {
+                document.addEventListener("mousedown", onOutside, true);
+                var first = menu.querySelector(".refract-eh-menu-item");
+                if (first) { first.focus(); }
+            } else {
+                document.removeEventListener("mousedown", onOutside, true);
+                if (focusTrigger) { trigger.focus(); }
+            }
+        }
+        function onOutside(e) {
+            if (wrap.contains(e.target)) { return; }
+            setOpen(false, false);
+        }
+        trigger.addEventListener("click", function (e) {
+            e.preventDefault();
+            setOpen(!menu.classList.contains("show"), false);
+        });
+        trigger.addEventListener("keydown", function (e) {
+            if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true, false); }
+        });
+        menu.addEventListener("keydown", function (e) {
+            var list = Array.prototype.slice.call(menu.querySelectorAll(".refract-eh-menu-item"));
+            var at = list.indexOf(document.activeElement);
+            if (e.key === "Escape" || e.key === "Esc") {
+                e.preventDefault(); e.stopPropagation(); setOpen(false, true);
+            } else if (e.key === "ArrowDown") {
+                e.preventDefault(); list[(at + 1) % list.length].focus();
+            } else if (e.key === "ArrowUp") {
+                e.preventDefault(); list[(at - 1 + list.length) % list.length].focus();
+            } else if (e.key === "Tab") {
+                setOpen(false, false);
+            }
+        });
+        menu.addEventListener("click", function (e) {
+            var item = e.target.closest && e.target.closest(".refract-eh-menu-item");
+            if (!item) { return; }
+            setOpen(false, false);
+            var key = item.getAttribute("data-key");
+            var live = wrap.__refractTargets || [];
+            for (var n = 0; n < live.length; n++) {
+                if (live[n].key === key && document.contains(live[n].target)) { live[n].target.click(); }
+            }
+        });
+        row.appendChild(wrap);
+        return true;
+    }
+
+    /* ── Entity pages: the rating chip, on Stash's group page ─────────
+       The performer, studio and scene pages state a rating as one chip
+       that names the tier and opens the stars. Stash's group page drew
+       five 44px stars on a phone, grey on an unrated group, as their own
+       row. The chip is added in front of Stash's control, which stays
+       where Stash put it and is only hidden while the chip is closed;
+       the value is read off the star-fill classes, the same way the
+       scene chip reads it (stRatingFromStars). */
+    function setupEntityRatingChip() {
+        var kind = refractEhKind();
+        var head = kind === "groups" ? document.querySelector(".detail-header .group-head") : null;
+        var stars = head ? head.querySelector(":scope > .rating-stars, :scope > .rating-number") : null;
+        var chip = document.querySelector(".refract-eh-tier-chip");
+        if (!stars) {
+            if (chip && chip.parentNode) { chip.parentNode.removeChild(chip); }
+            return false;
+        }
+        if (!chip || chip.nextElementSibling !== stars) {
+            if (chip && chip.parentNode) { chip.parentNode.removeChild(chip); }
+            chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "st-tier-chip refract-eh-tier-chip";
+            chip.setAttribute("aria-expanded", "false");
+            chip.innerHTML = '<span class="st-tier-name"></span><span class="st-tier-value"></span>';
+            chip.addEventListener("click", function (e) {
+                e.preventDefault();
+                var h = chip.parentNode;
+                var open = h.getAttribute("data-refract-rating") !== "open";
+                h.setAttribute("data-refract-rating", open ? "open" : "closed");
+                chip.setAttribute("aria-expanded", open ? "true" : "false");
+            });
+            head.insertBefore(chip, stars);
+        }
+        if (!head.hasAttribute("data-refract-rating")) { head.setAttribute("data-refract-rating", "closed"); }
+
+        var v = stars.classList.contains("rating-stars") ? stRatingFromStars(stars) : null;
+        if (v === null && stars.classList.contains("rating-number")) {
+            var inp = stars.querySelector("input");
+            var n = inp ? parseFloat(inp.value) : NaN;
+            v = isNaN(n) ? null : n;
+        }
+        var rated = v !== null && v > 0;
+        var tier = rated ? stTierFor(v) : "";
+        var label = rated ? (tier || "Rated") : "Rate";
+        var value = rated ? stRatingDisplay(v) : "";
+        var outOf = document.body.classList.contains("refract-rating-system-stars") ? " of 5" : " of 10";
+        var title = rated ? ("Rated " + value + outOf + (tier ? ", " + tier : "") + ". Change rating")
+                          : "Not rated. Rate this " + REFRACT_EH_NOUN[kind];
+        if (chip.getAttribute("data-tier") !== tier) { chip.setAttribute("data-tier", tier); }
+        if (chip.getAttribute("data-rated") !== (rated ? "1" : "0")) { chip.setAttribute("data-rated", rated ? "1" : "0"); }
+        if (chip.title !== title) { chip.title = title; chip.setAttribute("aria-label", title); }
+        var lab = chip.querySelector(".st-tier-name");
+        var val = chip.querySelector(".st-tier-value");
+        if (lab.textContent !== label) { lab.textContent = label; }
+        if (val.textContent !== value) { val.textContent = value; }
+        val.hidden = !value;
+        return true;
+    }
+
     /* ── Entity pages: capping an unbounded relation row ──────────────
        The sub-tag row has no budget. Measured on the Scene Descriptor
        axis tag, its 1,328 chips render 4,731px tall, which puts the tab
@@ -22377,6 +22566,8 @@
             try { capEntityRelationRows(); } catch (e) {}
             try { injectEntityKin(); } catch (e) {}
             try { setupEntityBand(); } catch (e) {}
+            try { setupEntityHeaderMenu(); } catch (e) {}
+            try { setupEntityRatingChip(); } catch (e) {}
             try { setupSidebarPanes(); } catch (e) {}
             try { mirrorSidebarExpanded(); } catch (e) {}
             try { setupSidebarOutsideClose(); } catch (e) {}
