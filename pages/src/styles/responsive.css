@@ -398,6 +398,21 @@
         min-width: 0;
     }
 
+    /* The theme draws each star across its whole button (08_misc_mid),
+       and the touch floor makes the button 44px, so the drawer showed
+       five 44px stars: the "huge stars" of the 2026-10-26 report. The
+       button keeps its 44 for the finger and the star is drawn at 26 in
+       its middle. Both layers take the same box, so the partial fill's
+       clip, a percentage of the layer, still lands on the same star. */
+    #performer-page .refract-pr-rating .rating-stars button::before,
+    #performer-page .refract-pr-rating .rating-stars button::after {
+        width: 26px;
+        height: 26px;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+    }
+
     /* The record keeps its own left edge, which is the whole point. */
     .refract-pr-grid,
     .refract-pr-details,
