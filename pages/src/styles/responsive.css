@@ -375,6 +375,7 @@
     #performer-page .refract-pr-rating.is-open > .quality-group > :is(.rating-stars, .rating-number) {
         order: 3;
         flex: 0 0 100%;
+        position: relative;
         display: flex;
         justify-content: center;
         align-items: center;
@@ -382,6 +383,19 @@
         border-radius: var(--radius-sm);
         background: var(--fill-2);
         border: 1px solid var(--glass-border);
+    }
+
+    /* Stash puts its score inside the star row, after the fifth star, and
+       holds three characters for it even when the performer is unrated:
+       measured, the five stars sat 20px left of the chip's centre. Pinned
+       to the plate's right edge, it stays on screen and the stars centre
+       on the chip. */
+    #performer-page .refract-pr-rating.is-open .rating-stars .star-rating-number {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        min-width: 0;
     }
 
     /* The record keeps its own left edge, which is the whole point. */

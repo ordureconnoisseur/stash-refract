@@ -1699,6 +1699,7 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
     #performer-page .refract-pr-rating.is-open > .quality-group > :is(.rating-stars, .rating-number) {
         order: 3;
         flex: 0 0 100%;
+        position: relative;
         display: flex;
         justify-content: center;
         align-items: center;
@@ -1706,6 +1707,19 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
         border-radius: var(--radius-sm);
         background: var(--fill-2);
         border: 1px solid var(--glass-border);
+    }
+
+    /* Stash puts its score inside the star row, after the fifth star, and
+       holds three characters for it even when the performer is unrated:
+       measured, the five stars sat 20px left of the chip's centre. Pinned
+       to the plate's right edge, it stays on screen and the stars centre
+       on the chip. */
+    #performer-page .refract-pr-rating.is-open .rating-stars .star-rating-number {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        min-width: 0;
     }
 
     /* The record keeps its own left edge, which is the whole point. */
@@ -1904,6 +1918,37 @@ body.refract-lite .refract-pr-blur {
    the line's gap rather than a private one. */
 #performer-page .refract-pr-action-ext > * {
     display: contents;
+}
+
+/* On a phone the plugins' buttons share the line's width the way Edit
+   and Auto tag share theirs, and a button that carries a second line of
+   detail stacks it under the label instead of beside it. performerSource
+   draws "Better image..." with the master's size beside it, which
+   measured 165px against the 148 each of two buttons gets at 390, so
+   the pair took two rows. The theme's `.details-edit .btn` recipe is
+   !important, so these are too. */
+@media (max-width: 600px) {
+    #performer-page .refract-pr-action-ext .btn {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+        height: auto !important;
+        min-height: 44px !important;
+        padding: 4px 10px !important;
+        display: inline-flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 1px !important;
+        line-height: 1.25 !important;
+    }
+
+    #performer-page .refract-pr-action-ext .btn > span {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        margin: 0 !important;
+    }
 }
 
 /* The lightbox opener is a Bootstrap `.btn.btn-link` Stash renders, and
