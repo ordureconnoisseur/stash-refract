@@ -75,6 +75,16 @@ body.stash-liquid-glass .refract-sr-action-row.details-edit {
     padding-top: 0 !important;
 }
 
+/* The same recipe pads every button 11.9px a side, !important, which in
+   a 28px square left the three dots 2.2px wide. */
+body.stash-liquid-glass .refract-sr-action-row .btn.refract-sr-more-trigger {
+    padding: 0 !important;
+}
+
+body.stash-liquid-glass .refract-sr-more-dots {
+    flex: none;
+}
+
 /* Delete, in the "..." menu, in the danger colour. The theme's
    `.dropdown-item` recipe sets its ink with !important. */
 body.stash-liquid-glass .refract-sr-menu-item.is-danger {

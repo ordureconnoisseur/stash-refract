@@ -225,14 +225,18 @@
         row-gap: var(--gap-md);
     }
 
+    /* The mark, the name, then the actions, then the record (the head
+       moves to row 4 in the stacking block below). */
     .refract-sr-actions {
-        grid-row: 2;
+        grid-row: 3;
         grid-column: 1 / -1;
         justify-self: stretch;
     }
 
-    .refract-sr-head {
-        grid-row: 3;
+    /* Full width, so an open drawer's plate spans the band rather than
+       the chip's own width, which put Stash's score over the fifth star. */
+    .refract-sr-rating {
+        align-self: stretch;
     }
 
     .refract-sr-action-row {
@@ -330,7 +334,7 @@
     }
 
     .refract-sr-head {
-        grid-row: 3;
+        grid-row: 4;
         text-align: left;
     }
 
