@@ -7,18 +7,22 @@ import { useRank } from "./useRank";
 import type { PerformerData } from "./types";
 
 /*
-   What she is in this library: three figures, none of which exists as a
-   single element anywhere else on the page. The scene count lives on a
-   tab, the rank inside a plugin's badge, the career in a detail row.
-   Stated once, in words, at the top of the record.
+   What she is in this library, in the figures the page states nowhere
+   else: the rank (otherwise inside a plugin's badge) and the career
+   (otherwise a detail row). Stated once, in words, at the top of the
+   record.
+
+   The scene count is not one of them. The Scenes tab directly below
+   already carries it, so the header said the same number twice ("2274"
+   over a "Scenes 2.3K" tab), and on a new performer it said "Scenes 0"
+   in a headline face. Dropped on the user's ruling of 2026-10-26; the
+   tab is where the count lives.
 */
 export const StandingRow: React.FC<{ performer: PerformerData }> = ({ performer }) => {
     const rank = useRank(performer.rating100);
     const career = careerRange(performer.career_start, performer.career_end);
-    const scenes = performer.scene_count;
 
     const cells: Array<{ label: string; value: string; tail?: string }> = [];
-    if (scenes != null) cells.push({ label: "Scenes", value: String(scenes) });
     if (rank) {
         cells.push({
             label: "Ranking",

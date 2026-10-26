@@ -1564,9 +1564,7 @@
   const StandingRow = ({ performer }) => {
     const rank = useRank(performer.rating100);
     const career = careerRange(performer.career_start, performer.career_end);
-    const scenes = performer.scene_count;
     const cells = [];
-    if (scenes != null) cells.push({ label: "Scenes", value: String(scenes) });
     if (rank) {
       cells.push({
         label: "Ranking",
