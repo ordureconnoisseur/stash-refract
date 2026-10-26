@@ -1062,7 +1062,7 @@ body.stash-liquid-glass .detail-header .refract-eh-tier-chip {
     align-items: center;
     gap: 6px;
     height: 2rem;
-    margin: 6px 0 4px;
+    margin: 6px 8px 4px 0;
     padding: 0 12px;
     font-family: inherit;
     cursor: pointer;

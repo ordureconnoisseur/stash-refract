@@ -9682,14 +9682,33 @@
 
         var trigger = wrap.querySelector(".refract-eh-more-trigger");
         var menu = wrap.querySelector(".refract-eh-menu");
+        /* Pinned to the window while open. A banded header clips its own
+           overflow for the blurred image, and measured on tag 23 the menu
+           hung below the row and lost everything after its first item.
+           Below the button when there is room, above it when not. */
+        function place() {
+            var r = trigger.getBoundingClientRect();
+            menu.style.position = "fixed";
+            menu.style.left = "auto";
+            menu.style.right = Math.max(8, window.innerWidth - r.right) + "px";
+            var h = menu.offsetHeight;
+            var below = r.bottom + 4;
+            menu.style.top = (below + h > window.innerHeight - 8 && r.top - 4 - h > 8 ? r.top - 4 - h : below) + "px";
+        }
+        function onScroll() { setOpen(false, false); }
         function setOpen(open, focusTrigger) {
             menu.classList.toggle("show", open);
             trigger.setAttribute("aria-expanded", open ? "true" : "false");
             if (open) {
+                place();
+                window.addEventListener("scroll", onScroll, true);
+                window.addEventListener("resize", onScroll);
                 document.addEventListener("mousedown", onOutside, true);
                 var first = menu.querySelector(".refract-eh-menu-item");
-                if (first) { first.focus(); }
+                if (first) { first.focus({ preventScroll: true }); }
             } else {
+                window.removeEventListener("scroll", onScroll, true);
+                window.removeEventListener("resize", onScroll);
                 document.removeEventListener("mousedown", onOutside, true);
                 if (focusTrigger) { trigger.focus(); }
             }
