@@ -1321,8 +1321,14 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
      Only if that is not enough does the strip wrap (07's
      counts-on-a-second-row state), which no phone measured here
      reaches.
-   - The edges and the tab strip are the 900 block's, below. */
-@media (max-width: 600px) {
+   - The edges and the tab strip are the 900 block's, below.
+
+   The same row on desktop, from 1200 up, where the panel is a side
+   column about 360px wide: the width of a phone. It was still the old
+   two-line strip there, the tier chip and four 22px glyphs on one line
+   and the two counts on a second at 26, three heights in 68px. The
+   record and credit rules at the end of this block stay phone-only. */
+@media (max-width: 600px), (min-width: 1200px) {
     body.stash-liquid-glass .refract-sp .scene-toolbar.refract-sp-strip {
         column-gap: 0 !important;
         flex-wrap: nowrap !important;
@@ -1498,6 +1504,9 @@ body.stash-liquid-glass .refract-sp .scene-toolbar .refract-sp-ext > .btn > a::b
         width: 16px;
     }
 
+}
+
+@media (max-width: 600px) {
     /* ---- The record ----
 
        Two facts on one line read as one run: "Created At 16 Oct 2026,
