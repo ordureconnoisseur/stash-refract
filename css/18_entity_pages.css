@@ -1021,7 +1021,7 @@ body.stash-liquid-glass .refract-eh-more-dots {
     flex: none;
 }
 
-body.stash-liquid-glass .detail-header .refract-eh-menu {
+body.stash-liquid-glass .refract-eh-menu {
     right: 0;
     left: auto;
     top: calc(100% + 4px);
@@ -1029,7 +1029,7 @@ body.stash-liquid-glass .detail-header .refract-eh-menu {
     max-width: min(18rem, calc(100vw - 2rem));
 }
 
-body.stash-liquid-glass .detail-header .refract-eh-menu-item {
+body.stash-liquid-glass .refract-eh-menu-item {
     display: block;
     width: 100%;
     text-align: left;
@@ -1041,12 +1041,12 @@ body.stash-liquid-glass .detail-header .refract-eh-menu-item {
     background: none;
 }
 
-body.stash-liquid-glass .detail-header .refract-eh-menu-item.is-danger {
+body.stash-liquid-glass .refract-eh-menu-item.is-danger {
     color: var(--danger-light) !important;
 }
 
 body.stash-liquid-glass .detail-header .refract-eh-more-trigger:focus-visible,
-body.stash-liquid-glass .detail-header .refract-eh-menu-item:focus-visible {
+body.stash-liquid-glass .refract-eh-menu-item:focus-visible {
     outline: 2px solid var(--accent-glow);
     outline-offset: -2px;
 }

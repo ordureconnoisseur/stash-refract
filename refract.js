@@ -9682,11 +9682,16 @@
 
         var trigger = wrap.querySelector(".refract-eh-more-trigger");
         var menu = wrap.querySelector(".refract-eh-menu");
-        /* Pinned to the window while open. A banded header clips its own
-           overflow for the blurred image, and measured on tag 23 the menu
-           hung below the row and lost everything after its first item.
-           Below the button when there is room, above it when not. */
+        /* Lifted to the end of <body> and pinned to the window while open,
+           and put back in the row when it closes. A banded header clips
+           its own overflow for the blurred image (measured on tag 23, the
+           menu lost everything after its first item), and something above
+           the row also makes it the containing block for fixed elements:
+           pinned in place, the menu landed 80px low and 28px left. Only
+           this menu moves, and it is ours, not React's. Below the button
+           when there is room, above it when not. */
         function place() {
+            if (menu.parentNode !== document.body) { document.body.appendChild(menu); }
             var r = trigger.getBoundingClientRect();
             menu.style.position = "fixed";
             menu.style.left = "auto";
@@ -9707,6 +9712,7 @@
                 var first = menu.querySelector(".refract-eh-menu-item");
                 if (first) { first.focus({ preventScroll: true }); }
             } else {
+                if (menu.parentNode !== wrap) { wrap.appendChild(menu); }
                 window.removeEventListener("scroll", onScroll, true);
                 window.removeEventListener("resize", onScroll);
                 document.removeEventListener("mousedown", onOutside, true);
@@ -9714,7 +9720,7 @@
             }
         }
         function onOutside(e) {
-            if (wrap.contains(e.target)) { return; }
+            if (wrap.contains(e.target) || menu.contains(e.target)) { return; }
             setOpen(false, false);
         }
         trigger.addEventListener("click", function (e) {
