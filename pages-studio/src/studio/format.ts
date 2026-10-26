@@ -93,3 +93,29 @@ export function defaultTab(counts: {
     if (counts.children) return "childstudios";
     return "scenes";
 }
+
+/*
+   The tier ladder (DESIGN_SYSTEM section 4), on the 0-10 scale the cards
+   use. Below 5.0 there is no tier, on purpose. The same rungs as the
+   performer and scene pages, so a Gold studio is the same Gold.
+*/
+export type Tier = "perfect" | "legendary" | "diamond" | "gold" | "silver" | "bronze";
+
+export function tierFor(rating100?: number | null): Tier | undefined {
+    if (rating100 === null || rating100 === undefined) return undefined;
+    const v = rating100 / 10;
+    if (v >= 10) return "perfect";
+    if (v >= 9.5) return "legendary";
+    if (v >= 8.5) return "diamond";
+    if (v >= 7.5) return "gold";
+    if (v >= 6.5) return "silver";
+    if (v >= 5) return "bronze";
+    return undefined;
+}
+
+/* The score in whichever system the user chose, so the chip never
+   disagrees with the stars it opens. */
+export function ratingDisplay(rating100: number, starsMode: boolean): string {
+    const v = starsMode ? rating100 / 20 : rating100 / 10;
+    return Math.round(v * 10) % 10 === 0 ? String(Math.round(v)) : v.toFixed(1);
+}

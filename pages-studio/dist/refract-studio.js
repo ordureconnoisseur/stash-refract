@@ -432,6 +432,70 @@
       return () => release(["r"]);
     }, [active]);
   }
+  function num(n) {
+    const v = n || 0;
+    try {
+      return v.toLocaleString();
+    } catch {
+      return String(v);
+    }
+  }
+  const COUNT_UNITS = ["", "K", "M", "B"];
+  function abbreviate(n, on) {
+    const v = n || 0;
+    if (!on) return num(v);
+    let count = v;
+    let unit = 0;
+    let digits = 0;
+    while (count >= 1e3 && unit + 1 < COUNT_UNITS.length) {
+      count /= 1e3;
+      unit += 1;
+      digits = 1;
+    }
+    try {
+      return count.toLocaleString(void 0, { maximumFractionDigits: digits }) + COUNT_UNITS[unit];
+    } catch {
+      return String(Math.round(count)) + COUNT_UNITS[unit];
+    }
+  }
+  function plain(v) {
+    const s = (v || "").trim();
+    return s ? s : null;
+  }
+  function endpointHost(endpoint) {
+    try {
+      return new URL(endpoint).hostname.replace(/^www\./, "");
+    } catch {
+      return endpoint;
+    }
+  }
+  function endpointBase(endpoint) {
+    return endpoint.replace(/\/graphql\/?$/, "");
+  }
+  function defaultTab(counts) {
+    if (counts.scenes) return "scenes";
+    if (counts.galleries) return "galleries";
+    if (counts.images) return "images";
+    if (counts.performers) return "performers";
+    if (counts.groups) return "groups";
+    if (counts.children) return "childstudios";
+    return "scenes";
+  }
+  function tierFor(rating100) {
+    if (rating100 === null || rating100 === void 0) return void 0;
+    const v = rating100 / 10;
+    if (v >= 10) return "perfect";
+    if (v >= 9.5) return "legendary";
+    if (v >= 8.5) return "diamond";
+    if (v >= 7.5) return "gold";
+    if (v >= 6.5) return "silver";
+    if (v >= 5) return "bronze";
+    return void 0;
+  }
+  function ratingDisplay(rating100, starsMode) {
+    const v = starsMode ? rating100 / 20 : rating100 / 10;
+    return Math.round(v * 10) % 10 === 0 ? String(Math.round(v)) : v.toFixed(1);
+  }
   const AUTO_TAG_MESSAGE_IDS = [
     "config.tasks.auto_tag_based_on_filenames",
     "config.tasks.auto_tag_confirm",
@@ -490,14 +554,10 @@
       },
       "Auto tag…"
     ), /* @__PURE__ */ R.createElement(
-      "button",
+      MoreMenu,
       {
-        type: "button",
-        className: "btn refract-sr-delete",
-        onClick: () => setConfirming(true),
-        disabled: !canDestroyStudio
-      },
-      "Delete"
+        items: canDestroyStudio ? [{ key: "delete", label: "Delete studio…", danger: true, run: () => setConfirming(true) }] : []
+      }
     ), AlertModal ? /* @__PURE__ */ R.createElement(
       AlertModal,
       {
@@ -551,6 +611,165 @@
       [id, updateStudio]
     );
   }
+  const MoreMenu = ({ items }) => {
+    const [open, setOpen] = useState(false);
+    const trigger = useRef(null);
+    const menu = useRef(null);
+    const close = useCallback((restoreFocus) => {
+      setOpen(false);
+      if (restoreFocus && trigger.current) {
+        try {
+          trigger.current.focus();
+        } catch {
+        }
+      }
+    }, []);
+    useEffect(() => {
+      if (!open) return void 0;
+      const onDown = (e) => {
+        const t = e.target;
+        if (t && menu.current && menu.current.contains(t)) return;
+        if (t && trigger.current && trigger.current.contains(t)) return;
+        close(false);
+      };
+      document.addEventListener("mousedown", onDown, true);
+      const first = menu.current && menu.current.querySelector(".refract-sr-menu-item");
+      if (first) {
+        try {
+          first.focus();
+        } catch {
+        }
+      }
+      return () => document.removeEventListener("mousedown", onDown, true);
+    }, [open, close]);
+    const onMenuKey = useCallback(
+      (e) => {
+        const els = menu.current ? Array.prototype.slice.call(
+          menu.current.querySelectorAll(".refract-sr-menu-item")
+        ) : [];
+        const at = els.indexOf(document.activeElement);
+        const focusAt = (i) => {
+          if (!els.length) return;
+          els[(i % els.length + els.length) % els.length].focus();
+        };
+        if (e.key === "Escape" || e.key === "Esc") {
+          e.preventDefault();
+          e.stopPropagation();
+          close(true);
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          focusAt(at + 1);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          focusAt(at - 1);
+        } else if (e.key === "Tab") {
+          close(false);
+        }
+      },
+      [close]
+    );
+    if (!items.length) return null;
+    return /* @__PURE__ */ R.createElement("div", { className: "dropdown refract-sr-more-menu" }, /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        ref: trigger,
+        id: "refract-sr-more-trigger",
+        className: "btn btn-secondary refract-sr-more-trigger",
+        "aria-haspopup": "menu",
+        "aria-expanded": open,
+        "aria-label": "More actions",
+        title: "More actions",
+        onClick: () => setOpen((o) => !o),
+        onKeyDown: (e) => {
+          if (e.key === "ArrowDown") {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }
+      },
+      /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", className: "refract-sr-more-dots" }, /* @__PURE__ */ R.createElement("circle", { cx: "5", cy: "12", r: "1.8" }), /* @__PURE__ */ R.createElement("circle", { cx: "12", cy: "12", r: "1.8" }), /* @__PURE__ */ R.createElement("circle", { cx: "19", cy: "12", r: "1.8" }))
+    ), /* @__PURE__ */ R.createElement(
+      "div",
+      {
+        ref: menu,
+        role: "menu",
+        "aria-labelledby": "refract-sr-more-trigger",
+        className: "dropdown-menu dropdown-menu-right refract-sr-menu" + (open ? " show" : ""),
+        onKeyDown: onMenuKey
+      },
+      items.map((it) => /* @__PURE__ */ R.createElement(
+        "button",
+        {
+          type: "button",
+          key: it.key,
+          role: "menuitem",
+          tabIndex: -1,
+          className: "dropdown-item refract-sr-menu-item" + (it.danger ? " is-danger" : ""),
+          onClick: () => {
+            close(false);
+            it.run();
+          }
+        },
+        it.label
+      ))
+    ));
+  };
+  const RatingControl = ({ studio }) => {
+    const [open, setOpen] = useState(false);
+    const box = useRef(null);
+    const chip = useRef(null);
+    const opts = useRatingSystemOptions();
+    const starsMode = opts.type !== "decimal";
+    useEffect(() => {
+      if (!open) return void 0;
+      const onDown = (e) => {
+        const t = e.target;
+        if (t && box.current && box.current.contains(t)) return;
+        setOpen(false);
+      };
+      const onKey = (e) => {
+        if (e.key !== "Escape" && e.key !== "Esc") return;
+        const t = e.target;
+        if (!(t && box.current && box.current.contains(t))) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        try {
+          if (chip.current) chip.current.focus();
+        } catch {
+        }
+      };
+      document.addEventListener("mousedown", onDown, true);
+      document.addEventListener("keydown", onKey, true);
+      return () => {
+        document.removeEventListener("mousedown", onDown, true);
+        document.removeEventListener("keydown", onKey, true);
+      };
+    }, [open]);
+    const r = studio.rating100;
+    const rated = typeof r === "number" && r > 0;
+    const tier = rated ? tierFor(r) : void 0;
+    const value = rated ? ratingDisplay(r, starsMode) : "";
+    const outOf = starsMode ? " of 5" : " of 10";
+    const label = rated ? "Rated " + value + outOf + (tier ? ", " + tier : "") + ". Change rating" : "Not rated. Rate this studio";
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-rating" + (open ? " is-open" : ""), ref: box }, /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        ref: chip,
+        className: "st-tier-chip refract-sr-tier-chip",
+        "aria-expanded": open,
+        "aria-label": label,
+        title: label,
+        "data-tier": tier || "",
+        "data-rated": rated ? "1" : "0",
+        onClick: () => setOpen((o) => !o)
+      },
+      /* @__PURE__ */ R.createElement("span", { className: "st-tier-name" }, rated ? tier || "Rated" : "Rate"),
+      /* @__PURE__ */ R.createElement("span", { className: "st-tier-value", hidden: !value }, value)
+    ), /* @__PURE__ */ R.createElement(QualityGroup, { studio }));
+  };
   const VALID_TABS = [
     "default",
     "scenes",
@@ -615,7 +834,7 @@
       /* @__PURE__ */ R.createElement(BoxIcon, null)
     ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: studio.urls || void 0 }) : null);
   };
-  const Band = ({ studio, children }) => {
+  const Band = ({ studio, children, actions }) => {
     const logo = hasRealLogo(studio);
     return /* @__PURE__ */ R.createElement("div", { className: "refract-sr-band" + (logo ? " has-logo" : "") }, /* @__PURE__ */ R.createElement(
       "div",
@@ -628,57 +847,8 @@
       },
       logo ? /* @__PURE__ */ R.createElement("div", { className: "refract-sr-blur" }) : null,
       /* @__PURE__ */ R.createElement("div", { className: "refract-sr-veil" })
-    ), /* @__PURE__ */ R.createElement(LogoPlate, { studio }), /* @__PURE__ */ R.createElement("h2", { className: "refract-sr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-sr-name studio-name" }, studio.name), /* @__PURE__ */ R.createElement(NameIcons, { studio })), /* @__PURE__ */ R.createElement("div", { className: "refract-sr-head" }, children));
+    ), /* @__PURE__ */ R.createElement(LogoPlate, { studio }), /* @__PURE__ */ R.createElement("h2", { className: "refract-sr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-sr-name studio-name" }, studio.name), /* @__PURE__ */ R.createElement(NameIcons, { studio })), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-sr-actions" }, actions) : null, /* @__PURE__ */ R.createElement("div", { className: "refract-sr-head" }, children));
   };
-  function num(n) {
-    const v = n || 0;
-    try {
-      return v.toLocaleString();
-    } catch {
-      return String(v);
-    }
-  }
-  const COUNT_UNITS = ["", "K", "M", "B"];
-  function abbreviate(n, on) {
-    const v = n || 0;
-    if (!on) return num(v);
-    let count = v;
-    let unit = 0;
-    let digits = 0;
-    while (count >= 1e3 && unit + 1 < COUNT_UNITS.length) {
-      count /= 1e3;
-      unit += 1;
-      digits = 1;
-    }
-    try {
-      return count.toLocaleString(void 0, { maximumFractionDigits: digits }) + COUNT_UNITS[unit];
-    } catch {
-      return String(Math.round(count)) + COUNT_UNITS[unit];
-    }
-  }
-  function plain(v) {
-    const s = (v || "").trim();
-    return s ? s : null;
-  }
-  function endpointHost(endpoint) {
-    try {
-      return new URL(endpoint).hostname.replace(/^www\./, "");
-    } catch {
-      return endpoint;
-    }
-  }
-  function endpointBase(endpoint) {
-    return endpoint.replace(/\/graphql\/?$/, "");
-  }
-  function defaultTab(counts) {
-    if (counts.scenes) return "scenes";
-    if (counts.galleries) return "galleries";
-    if (counts.images) return "images";
-    if (counts.performers) return "performers";
-    if (counts.groups) return "groups";
-    if (counts.children) return "childstudios";
-    return "scenes";
-  }
   let resolved;
   function routerLink() {
     if (resolved !== void 0) return resolved;
@@ -1335,7 +1505,7 @@
       },
       [scope, activeTab, tabCounts, scopeCounts.children, history, studio.id]
     );
-    return /* @__PURE__ */ R.createElement("div", { id: rootId, className: "refract-sr" }, /* @__PURE__ */ R.createElement(Band, { studio }, /* @__PURE__ */ R.createElement(AliasChips, { aliases: studio.aliases }), /* @__PURE__ */ R.createElement(QualityGroup, { studio }), /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("div", { id: rootId, className: "refract-sr" }, /* @__PURE__ */ R.createElement(Band, { studio, actions: /* @__PURE__ */ R.createElement(ActionBar, { studio, onEdit }) }, /* @__PURE__ */ R.createElement(AliasChips, { aliases: studio.aliases }), /* @__PURE__ */ R.createElement(RatingControl, { studio }), /* @__PURE__ */ R.createElement(
       ScopeControl,
       {
         counts: scopeCounts,
@@ -1351,7 +1521,7 @@
         wide: scope.wide,
         extension: extensionHasContent(studio.custom_fields) ? /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: studio.custom_fields }) : null
       }
-    ), /* @__PURE__ */ R.createElement(DetailsRow, { details: studio.details }), /* @__PURE__ */ R.createElement(TagRow, { studio }), activeTab === "childstudios" ? null : /* @__PURE__ */ R.createElement(KinGrid, { studio }), /* @__PURE__ */ R.createElement(ActionBar, { studio, onEdit })), ownTabs ? /* @__PURE__ */ R.createElement(
+    ), /* @__PURE__ */ R.createElement(DetailsRow, { details: studio.details }), /* @__PURE__ */ R.createElement(TagRow, { studio }), activeTab === "childstudios" ? null : /* @__PURE__ */ R.createElement(KinGrid, { studio })), ownTabs ? /* @__PURE__ */ R.createElement(
       StudioTabs,
       {
         studio,

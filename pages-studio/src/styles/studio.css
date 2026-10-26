@@ -41,7 +41,10 @@
 .refract-sr-band {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    /* The last track is the action row's, beside the name (the shared
+       entity header: actions top right on every entity page). */
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 14px;
     /* Items sit at the top of their row rather than stretching to it. A
        grid item fills its row by default, so below 820 the 44px touch
        floor on the name row was stretching the mark's box to 44 while
@@ -70,8 +73,18 @@
 }
 
 .refract-sr-band.has-logo {
-    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-columns: 280px minmax(0, 1fr) auto;
     column-gap: 14px;
+}
+
+.refract-sr-actions {
+    position: relative;
+    z-index: 1;
+    grid-row: 1;
+    grid-column: -2 / -1;
+    justify-self: end;
+    align-self: start;
+    min-width: 0;
 }
 
 .refract-sr-fill {
@@ -221,7 +234,12 @@
 
 /* Brand hues beside the name would be a second palette competing with
    the accent, so the row sits at the muted step and takes its colour
-   back on hover, which is when the colour is doing something. */
+   back on hover, which is when the colour is doing something.
+
+   Bare, the minimal button (6.5), as on the performer, scene and tag
+   pages: no plate at rest, the fill only on hover. Three boxed icons
+   beside the name were three more objects in a header that has to stay
+   quiet around the name. */
 .refract-sr-icon-btn,
 .refract-sr-name-icons .btn,
 .refract-sr-name-icons .dropdown-toggle {
@@ -233,7 +251,7 @@
     justify-content: center;
     border: 0;
     border-radius: var(--radius-sm);
-    background: var(--fill-3);
+    background: none;
     color: var(--text-muted);
     transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
@@ -325,29 +343,158 @@
 
 /* ── The rating ────────────────────────────────────────────────── */
 
-/* Its React children never change; plugins append siblings inside it,
-   and a tree that reconciled past them would destroy them. */
-.refract-sr-quality {
+/* The chip and the group it opens, in one row: the chip, Stash's stars
+   while they are open, then whatever a plugin appended to the group. */
+.refract-sr-rating {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     align-self: flex-start;
-    gap: var(--gap-md);
-    margin-top: 6.3px;
+    gap: var(--gap-sm);
+    margin-top: var(--gap-md);
     min-width: 0;
 }
 
-/* Five identical grey placeholders on 2,400 of 2,401 studio pages is the
-   6.22 failure exactly, so the control is quiet while it holds nothing
-   and comes back at full strength the moment it is reached for or filled
-   (P3). It is never removed: rating a studio has to stay possible (P6). */
-.refract-sr-quality.is-unrated {
-    opacity: 0.4;
-    transition: opacity var(--dur-fast) ease;
+/* The group keeps its element and its one static React child, because
+   plugins append to it, and gives up its box so its children line up
+   with the chip. With no box, the old 0.4 fade on an unrated group has
+   nothing to fade either: the chip's "Rate" is the quiet state now. */
+.refract-sr-rating > .refract-sr-quality {
+    display: contents;
 }
 
-.refract-sr-quality.is-unrated:hover,
-.refract-sr-quality.is-unrated:focus-within {
-    opacity: 1;
+.refract-sr-rating > .refract-sr-tier-chip {
+    order: 0;
+}
+
+.refract-sr-rating > .refract-sr-quality > * {
+    order: 2;
+}
+
+.refract-sr-rating > .refract-sr-quality > :is(.rating-stars, .rating-number) {
+    order: 1;
+}
+
+.refract-sr-rating:not(.is-open) > .refract-sr-quality > :is(.rating-stars, .rating-number) {
+    display: none;
+}
+
+/* The chip. Box and material are the chip recipe's (10_pills_badges);
+   these rules carry the theme's body class so they outweigh it. The
+   tier colours are the scene and performer chips' own values. */
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 2rem;
+    padding: 0 12px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-rating > .refract-sr-quality > .adv-rating-btn {
+    height: 2rem;
+    min-height: 2rem;
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip .st-tier-name {
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: var(--track-eyebrow);
+    line-height: 1.35;
+    color: var(--text-muted);
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip .st-tier-value {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-md);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+    color: var(--text);
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip .st-tier-value::before {
+    content: "";
+    flex: 0 0 auto;
+    width: 1px;
+    height: 12px;
+    background: rgba(255, 255, 255, 0.18);
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip .st-tier-value[hidden] {
+    display: none;
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip:hover,
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[aria-expanded="true"] {
+    background: var(--fill-4);
+    border-color: var(--glass-border-bright);
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip:focus-visible {
+    outline: 2px solid var(--accent-glow);
+    outline-offset: 2px;
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier]:not([data-tier=""]) {
+    background: rgba(var(--tier-color), 0.13);
+    border-color: rgba(var(--tier-color), 0.4);
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier]:not([data-tier=""]):hover,
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier]:not([data-tier=""])[aria-expanded="true"] {
+    background: rgba(var(--tier-color), 0.2);
+    border-color: rgba(var(--tier-color-bright), 0.75);
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier]:not([data-tier=""]) .st-tier-name {
+    color: rgba(var(--tier-color-bright), 0.95);
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier]:not([data-tier=""]) .st-tier-value {
+    color: rgba(var(--tier-color-bright), 1);
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier]:not([data-tier=""]) .st-tier-value::before {
+    background: rgba(var(--tier-color-bright), 0.34);
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier="bronze"] { --tier-color: 215, 148, 92; --tier-color-bright: 240, 180, 130; }
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier="silver"] { --tier-color: 192, 196, 204; --tier-color-bright: 226, 230, 238; }
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier="gold"] { --tier-color: 230, 185, 78; --tier-color-bright: 255, 215, 120; }
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier="diamond"] { --tier-color: 165, 223, 219; --tier-color-bright: 205, 245, 242; }
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier="legendary"] { --tier-color: 244, 114, 182; --tier-color-bright: 255, 160, 210; }
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier="perfect"] { --tier-color: 255, 255, 255; --tier-color-bright: 255, 255, 255; }
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-tier="perfect"] {
+    background: linear-gradient(100deg,
+        rgba(244, 114, 182, 0.18), rgba(96, 165, 250, 0.18), rgba(192, 132, 252, 0.18));
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-rated="0"] .st-tier-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--text);
+}
+
+body.stash-liquid-glass .refract-sr .refract-sr-tier-chip[data-rated="0"] .st-tier-name::before {
+    content: "";
+    width: 14px;
+    height: 14px;
+    background-color: currentColor;
+    -webkit-mask: var(--st-star-svg) center / contain no-repeat;
+            mask: var(--st-star-svg) center / contain no-repeat;
+    opacity: 0.8;
 }
 
 /* ── The scope control ─────────────────────────────────────────── */
@@ -803,19 +950,63 @@
 
 /* ── The actions ───────────────────────────────────────────────── */
 
-/* Last in the band, under a hairline, which is where Stash's own
-   `DetailsEditNavbar` sits on this page and where the theme leaves it.
-   The performer band moved its action row to the top right; the studio
-   page's did not move, and reproducing the position is what keeps the
-   two entity pages recognisably the same object. */
+/* Beside the name, top right, as on the performer page: the shared
+   entity header puts the same three controls in the same place on every
+   entity page. It was last in the band under a hairline, where Stash's
+   own `DetailsEditNavbar` sits, and the performer page had already left
+   that position, so the two pages put their actions in two places. */
 .refract-sr-action-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: var(--gap-sm);
-    margin-top: 11.9px;
-    padding-top: 11.9px;
-    border-top: 1px solid var(--glass-border);
+}
+
+/* Three dots in a square of the row's own height. */
+.refract-sr-action-row .refract-sr-more-trigger {
+    width: 2rem;
+    padding: 0;
+    justify-content: center;
+}
+
+.refract-sr-more-dots {
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
+    display: block;
+}
+
+.refract-sr-more-menu {
+    position: relative;
+    flex: none;
+}
+
+/* Bootstrap's menu, dressed by the theme (04_filters): only where it
+   hangs and how wide it is are this page's to say. */
+.refract-sr-more-menu .refract-sr-menu {
+    right: 0;
+    left: auto;
+    min-width: 12rem;
+    max-width: min(18rem, calc(100vw - 2rem));
+}
+
+.refract-sr-menu-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    white-space: nowrap;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    cursor: pointer;
+    border: 0;
+    background: none;
+}
+
+.refract-sr-more-trigger:focus-visible,
+.refract-sr-menu-item:focus-visible {
+    outline: 2px solid var(--accent-glow);
+    outline-offset: -2px;
 }
 
 .refract-sr-action-row .btn {

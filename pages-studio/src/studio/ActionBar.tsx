@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useCancelFocus } from "../confirmFocus";
 import { useRatingKeybinds } from "../keybinds";
 import { formattedMessage, stashComponent, warnOnce } from "../plugin-api";
@@ -6,9 +6,11 @@ import {
     canDestroyStudio,
     stashService,
     useHistory,
+    useRatingSystemOptions,
     useStudioDestroy,
     useStudioUpdate,
 } from "../stash-service";
+import { ratingDisplay, tierFor } from "./format";
 import type { StudioData } from "./types";
 
 /*
@@ -22,9 +24,12 @@ import type { StudioData } from "./types";
    Stash's own form, which is the whole of the edit decision on this page
    and is described in StudioRoute.
 
-   Delete wears the quiet danger recipe and sits inline, which
-   DESIGN_SYSTEM 6.5 permits in a context whose contract is changing
-   things, and it goes through Stash's own confirmation modal.
+   The row is the shared entity header's (canvas, 2026-10-20): Edit, one
+   more action, and a "..." menu. Delete is the menu's one item here,
+   last and in red, as it is on the performer page, and it still goes
+   through Stash's own confirmation modal. It sat inline as a quiet
+   danger button, which 6.5 permits; the user ruled it into the menu on
+   2026-10-26 so every entity page carries the same three controls.
 */
 
 /*
@@ -152,14 +157,13 @@ export const ActionBar: React.FC<{
             >
                 Auto tag&#8230;
             </button>
-            <button
-                type="button"
-                className="btn refract-sr-delete"
-                onClick={() => setConfirming(true)}
-                disabled={!canDestroyStudio}
-            >
-                Delete
-            </button>
+            <MoreMenu
+                items={
+                    canDestroyStudio
+                        ? [{ key: "delete", label: "Delete studio\u2026", danger: true, run: () => setConfirming(true) }]
+                        : []
+                }
+            />
             {AlertModal ? (
                 <AlertModal
                     show={confirming}
@@ -243,3 +247,219 @@ function useSetRating(id: string) {
         [id, updateStudio]
     );
 }
+
+/*
+   The "..." menu. The performer page's menu, cut to what a studio has:
+   Stash's studio row carries no Merge and no Submit draft, so the menu
+   holds Delete alone. It is still a menu rather than an inline button so
+   the row is the same three controls on every entity page.
+
+   The keyboard answers it the way it answers the performer page's: the
+   arrows walk the items, Escape and Tab close it, and focus goes back to
+   the button that opened it. A press anywhere else closes it.
+*/
+interface MenuItem {
+    key: string;
+    label: string;
+    run: () => void;
+    danger?: boolean;
+}
+
+const MoreMenu: React.FC<{ items: MenuItem[] }> = ({ items }) => {
+    const [open, setOpen] = useState(false);
+    const trigger = useRef<HTMLButtonElement>(null);
+    const menu = useRef<HTMLDivElement>(null);
+
+    const close = useCallback((restoreFocus: boolean) => {
+        setOpen(false);
+        if (restoreFocus && trigger.current) {
+            try {
+                trigger.current.focus();
+            } catch {
+                /* ignore */
+            }
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!open) return undefined;
+        const onDown = (e: MouseEvent) => {
+            const t = e.target as Node | null;
+            if (t && menu.current && menu.current.contains(t)) return;
+            if (t && trigger.current && trigger.current.contains(t)) return;
+            close(false);
+        };
+        document.addEventListener("mousedown", onDown, true);
+        const first = menu.current && menu.current.querySelector<HTMLButtonElement>(".refract-sr-menu-item");
+        if (first) {
+            try {
+                first.focus();
+            } catch {
+                /* ignore */
+            }
+        }
+        return () => document.removeEventListener("mousedown", onDown, true);
+    }, [open, close]);
+
+    const onMenuKey = useCallback(
+        (e: React.KeyboardEvent) => {
+            const els = menu.current
+                ? (Array.prototype.slice.call(
+                      menu.current.querySelectorAll<HTMLButtonElement>(".refract-sr-menu-item")
+                  ) as HTMLButtonElement[])
+                : [];
+            const at = els.indexOf(document.activeElement as HTMLButtonElement);
+            const focusAt = (i: number) => {
+                if (!els.length) return;
+                els[((i % els.length) + els.length) % els.length].focus();
+            };
+            if (e.key === "Escape" || e.key === "Esc") {
+                e.preventDefault();
+                e.stopPropagation();
+                close(true);
+            } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                focusAt(at + 1);
+            } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                focusAt(at - 1);
+            } else if (e.key === "Tab") {
+                close(false);
+            }
+        },
+        [close]
+    );
+
+    if (!items.length) return null;
+
+    return (
+        <div className="dropdown refract-sr-more-menu">
+            <button
+                type="button"
+                ref={trigger}
+                id="refract-sr-more-trigger"
+                className="btn btn-secondary refract-sr-more-trigger"
+                aria-haspopup="menu"
+                aria-expanded={open}
+                aria-label="More actions"
+                title="More actions"
+                onClick={() => setOpen((o) => !o)}
+                onKeyDown={(e) => {
+                    if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        setOpen(true);
+                    }
+                }}
+            >
+                <svg viewBox="0 0 24 24" aria-hidden="true" className="refract-sr-more-dots">
+                    <circle cx="5" cy="12" r="1.8" />
+                    <circle cx="12" cy="12" r="1.8" />
+                    <circle cx="19" cy="12" r="1.8" />
+                </svg>
+            </button>
+            <div
+                ref={menu}
+                role="menu"
+                aria-labelledby="refract-sr-more-trigger"
+                className={"dropdown-menu dropdown-menu-right refract-sr-menu" + (open ? " show" : "")}
+                onKeyDown={onMenuKey}
+            >
+                {items.map((it) => (
+                    <button
+                        type="button"
+                        key={it.key}
+                        role="menuitem"
+                        tabIndex={-1}
+                        className={"dropdown-item refract-sr-menu-item" + (it.danger ? " is-danger" : "")}
+                        onClick={() => {
+                            close(false);
+                            it.run();
+                        }}
+                    >
+                        {it.label}
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+};
+
+/*
+   The rating, as the scene and performer pages state it: one chip that
+   names the tier and the score, and opens the stars.
+
+   It used to be five stars on every studio page, faded to 0.4 while
+   empty because 2,400 of 2,401 studios here are unrated. The chip says
+   "Rate" in that case, which is the same invitation at full strength and
+   a fifth of the width. `QualityGroup` is still the one static child
+   plugins append to; only Stash's own control inside it hides while the
+   chip is closed.
+
+   Escape and a press outside close it. The rating keys keep working.
+*/
+export const RatingControl: React.FC<{ studio: StudioData }> = ({ studio }) => {
+    const [open, setOpen] = useState(false);
+    const box = useRef<HTMLDivElement>(null);
+    const chip = useRef<HTMLButtonElement>(null);
+    const opts = useRatingSystemOptions();
+    const starsMode = opts.type !== "decimal";
+
+    useEffect(() => {
+        if (!open) return undefined;
+        const onDown = (e: MouseEvent) => {
+            const t = e.target as Node | null;
+            if (t && box.current && box.current.contains(t)) return;
+            setOpen(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== "Escape" && e.key !== "Esc") return;
+            const t = e.target as Node | null;
+            if (!(t && box.current && box.current.contains(t))) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+            try {
+                if (chip.current) chip.current.focus();
+            } catch {
+                /* ignore */
+            }
+        };
+        document.addEventListener("mousedown", onDown, true);
+        document.addEventListener("keydown", onKey, true);
+        return () => {
+            document.removeEventListener("mousedown", onDown, true);
+            document.removeEventListener("keydown", onKey, true);
+        };
+    }, [open]);
+
+    const r = studio.rating100;
+    const rated = typeof r === "number" && r > 0;
+    const tier = rated ? tierFor(r) : undefined;
+    const value = rated ? ratingDisplay(r as number, starsMode) : "";
+    const outOf = starsMode ? " of 5" : " of 10";
+    const label = rated
+        ? "Rated " + value + outOf + (tier ? ", " + tier : "") + ". Change rating"
+        : "Not rated. Rate this studio";
+
+    return (
+        <div className={"refract-sr-rating" + (open ? " is-open" : "")} ref={box}>
+            <button
+                type="button"
+                ref={chip}
+                className="st-tier-chip refract-sr-tier-chip"
+                aria-expanded={open}
+                aria-label={label}
+                title={label}
+                data-tier={tier || ""}
+                data-rated={rated ? "1" : "0"}
+                onClick={() => setOpen((o) => !o)}
+            >
+                <span className="st-tier-name">{rated ? tier || "Rated" : "Rate"}</span>
+                <span className="st-tier-value" hidden={!value}>
+                    {value}
+                </span>
+            </button>
+            <QualityGroup studio={studio} />
+        </div>
+    );
+};

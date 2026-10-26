@@ -51,7 +51,7 @@
    a page title that shrinks with the window stops being the title. */
 @media (max-width: 900px) {
     .refract-sr-band.has-logo {
-        grid-template-columns: 112px minmax(0, 1fr);
+        grid-template-columns: 112px minmax(0, 1fr) auto;
         column-gap: var(--gap-lg);
     }
 }
@@ -173,6 +173,102 @@
         min-height: 44px;
         min-width: 44px;
     }
+
+    /* The chip and the plugin button beside it stay pills at 32, and take
+       the 44 as a band on a finger (below). */
+    body.stash-liquid-glass .refract-sr .refract-sr-tier-chip,
+    body.stash-liquid-glass .refract-sr .refract-sr-rating > .refract-sr-quality > .adv-rating-btn {
+        height: 32px;
+        min-height: 32px;
+    }
+
+    /* The theme draws each star across its whole button (08_misc_mid),
+       so a 44px button drew a 44px star. The button keeps its 44 for the
+       finger; the star is drawn at 26 in its middle. Both layers take the
+       same box, so the partial fill's clip still lands on the same star. */
+    .refract-sr .refract-sr-rating .rating-stars button::before,
+    .refract-sr .refract-sr-rating .rating-stars button::after {
+        width: 26px;
+        height: 26px;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+    }
+}
+
+@media (max-width: 820px) and (pointer: coarse) {
+    body.stash-liquid-glass .refract-sr .refract-sr-tier-chip,
+    body.stash-liquid-glass .refract-sr .refract-sr-rating > .refract-sr-quality > .adv-rating-btn {
+        position: relative;
+    }
+
+    body.stash-liquid-glass .refract-sr .refract-sr-tier-chip::after,
+    body.stash-liquid-glass .refract-sr .refract-sr-rating > .refract-sr-quality > .adv-rating-btn::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 100%;
+        min-width: 44px;
+        height: 44px;
+        transform: translate(-50%, -50%);
+    }
+}
+
+/* ── 600: the actions take a row of their own ───────────────────── */
+/* Under the name, full width: Edit and Auto tag share it and "..." is a
+   44px square at the end, the performer page's phone row. Open, the
+   stars take a line of their own under the chip on a quiet plate. */
+@media (max-width: 600px) {
+    .refract-sr-band,
+    .refract-sr-band.has-logo {
+        row-gap: var(--gap-md);
+    }
+
+    .refract-sr-actions {
+        grid-row: 2;
+        grid-column: 1 / -1;
+        justify-self: stretch;
+    }
+
+    .refract-sr-head {
+        grid-row: 3;
+    }
+
+    .refract-sr-action-row {
+        justify-content: flex-start;
+    }
+
+    .refract-sr-action-row > .btn {
+        flex: 1 1 0;
+        min-width: 0;
+        justify-content: center;
+    }
+
+    .refract-sr-action-row .refract-sr-more-trigger {
+        width: 44px;
+    }
+
+    .refract-sr-rating.is-open > .refract-sr-quality > :is(.rating-stars, .rating-number) {
+        order: 3;
+        flex: 0 0 100%;
+        position: relative;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: var(--radius-sm);
+        background: var(--fill-2);
+        border: 1px solid var(--glass-border);
+    }
+
+    .refract-sr-rating.is-open .rating-stars .star-rating-number {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        min-width: 0;
+    }
 }
 
 /* ── 768: two tracks, and fewer cells ───────────────────────────── */
@@ -284,7 +380,7 @@
     .refract-sr-icon-btn,
     .refract-sr-scope-seg,
     .refract-sr-kin-cell,
-    .refract-sr-quality.is-unrated {
+    .refract-sr .refract-sr-tier-chip {
         transition: none;
     }
 }

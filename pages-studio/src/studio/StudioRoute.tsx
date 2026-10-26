@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActionBar, QualityGroup } from "./ActionBar";
+import { ActionBar, RatingControl } from "./ActionBar";
 import { Band } from "./Band";
 import { KinGrid } from "./KinGrid";
 import {
@@ -342,9 +342,9 @@ const StudioView: React.FC<{
                 two-column label list, so they share a vocabulary with the
                 network grid directly below them; and the tags are chips
                 rather than a row in that list. */}
-            <Band studio={studio}>
+            <Band studio={studio} actions={<ActionBar studio={studio} onEdit={onEdit} />}>
                 <AliasChips aliases={studio.aliases} />
-                <QualityGroup studio={studio} />
+                <RatingControl studio={studio} />
                 <ScopeControl
                     counts={scopeCounts}
                     wide={scope.wide}
@@ -375,7 +375,6 @@ const StudioView: React.FC<{
                     it stays. Same shape as the scope control's guard,
                     one line above. */}
                 {activeTab === "childstudios" ? null : <KinGrid studio={studio} />}
-                <ActionBar studio={studio} onEdit={onEdit} />
             </Band>
             {/* Stash's own strip stays when it is still mounted; see
                 useScope.ts for why two of the same list on one page is

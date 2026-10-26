@@ -44,7 +44,11 @@ export const Band: React.FC<{
        and the name; the caller owns that order, because it is a
        composition decision and not a layout one. */
     children?: React.ReactNode;
-}> = ({ studio, children }) => {
+    /* The action row. It sits beside the name, top right, as the
+       performer page's does (the shared entity header), and takes a row
+       of its own under the name on a phone. */
+    actions?: React.ReactNode;
+}> = ({ studio, children, actions }) => {
     const logo = hasRealLogo(studio);
 
     return (
@@ -70,6 +74,7 @@ export const Band: React.FC<{
                 <span className="refract-sr-name studio-name">{studio.name}</span>
                 <NameIcons studio={studio} />
             </h2>
+            {actions ? <div className="refract-sr-actions">{actions}</div> : null}
 
             <div className="refract-sr-head">{children}</div>
         </div>

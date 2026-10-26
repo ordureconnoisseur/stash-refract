@@ -65,20 +65,20 @@ body.stash-liquid-glass .refract-sr-action-row .btn.btn-secondary:hover:not(:dis
         rgba(0, 0, 0, 0.45) !important;
 }
 
-/* Delete: the quiet danger recipe, which 6.5 permits inline in a context
-   whose contract is changing things. It has to beat the same recipe. */
-body.stash-liquid-glass .refract-sr-action-row .btn.refract-sr-delete {
-    background:
-        linear-gradient(0deg, rgba(var(--danger-rgb), 0.14), rgba(var(--danger-rgb), 0.14)),
-        rgba(0, 0, 0, 0.45) !important;
-    border: 1px solid rgba(var(--danger-rgb), 0.4) !important;
-    color: var(--danger-bright) !important;
+/* The row still carries `details-edit`, Stash's class and the anchor
+   plugins look for, and with it the theme's row recipe: a hairline above
+   and 0.85rem of margin and padding, all !important. That recipe is for
+   a row at the foot of the band, and this one sits beside the name. */
+body.stash-liquid-glass .refract-sr-action-row.details-edit {
+    border-top: 0 !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
 }
 
-body.stash-liquid-glass .refract-sr-action-row .btn.refract-sr-delete:hover {
-    background:
-        linear-gradient(0deg, rgba(var(--danger-rgb), 0.24), rgba(var(--danger-rgb), 0.24)),
-        rgba(0, 0, 0, 0.45) !important;
+/* Delete, in the "..." menu, in the danger colour. The theme's
+   `.dropdown-item` recipe sets its ink with !important. */
+body.stash-liquid-glass .refract-sr-menu-item.is-danger {
+    color: var(--danger-light) !important;
 }
 
 /* The Stash-ID pill is an `<a>`, and the theme pegs every link to
@@ -112,7 +112,7 @@ body.stash-liquid-glass .refract-sr-kin-cell:hover {
    that rule adds a 3.5px top margin which put the rating 3.5px below
    where the patched page has it. The section step belongs to the head's
    own rhythm, not to a borrowed class. */
-body.stash-liquid-glass .refract-sr-head > .refract-sr-quality:first-child {
+body.stash-liquid-glass .refract-sr-head > .refract-sr-rating:first-child {
     margin-top: 0 !important;
 }
 
