@@ -65,6 +65,8 @@ interface MenuItem {
     key: string;
     label: string;
     run: () => void;
+    /* Drawn in the danger colour, after a divider, last. */
+    danger?: boolean;
 }
 
 const TRIGGER_ID = "refract-pr-more-trigger";
@@ -72,7 +74,12 @@ const TRIGGER_ID = "refract-pr-more-trigger";
 export const MoreActions: React.FC<{
     performer: PerformerData;
     onHandOver: (why: MoreIntent) => void;
-}> = ({ performer, onHandOver }) => {
+    /* Delete lives here, last and in red (DESIGN_SYSTEM 6.5: destructive
+       actions sit in a menu outside an edit context). Absent when this
+       Stash cannot delete a performer. The confirmation is the action
+       row's, which owns Stash's AlertModal. */
+    onDelete?: () => void;
+}> = ({ performer, onHandOver, onDelete }) => {
     const [open, setOpen] = useState(false);
     /* Which end of the menu takes focus when it opens. A pointer open
        takes the first item too: Chrome matches `:focus-visible` only
@@ -136,8 +143,16 @@ export const MoreActions: React.FC<{
                 run: () => setDraftOpen(true),
             });
         }
+        if (onDelete) {
+            list.push({
+                key: "delete",
+                label: "Delete performer…",
+                run: onDelete,
+                danger: true,
+            });
+        }
         return list;
-    }, [MergeModal, SubmitDraft, boxes.length, onHandOver]);
+    }, [MergeModal, SubmitDraft, boxes.length, onHandOver, onDelete]);
 
     /* Focus lands on the button that opened the menu, which is where the
        user's attention already is, and it lands there whether the menu
@@ -289,21 +304,31 @@ export const MoreActions: React.FC<{
            lane exists to answer. With it, the caret is Stash's, sized by
            the text box and coloured by `currentColor`, which is 6.12's
            rule for free. */
-        <div className="dropdown show-carat refract-pr-more-menu">
+        <div className="dropdown refract-pr-more-menu">
+            {/* Three dots, not the words and a caret: the shared header
+                keeps the row to Edit, one more action and this, and the
+                dots are the menu glyph the canvas gives every entity
+                (2026-10-20). The name stays on aria-label and title. */}
             <button
                 type="button"
                 id={TRIGGER_ID}
                 ref={trigger}
-                className="btn btn-secondary dropdown-toggle refract-pr-more-trigger"
+                className="btn btn-secondary refract-pr-more-trigger"
                 aria-haspopup="menu"
                 aria-expanded={open}
+                aria-label="More actions"
+                title="More actions"
                 onClick={() => {
                     setFocusEnd("first");
                     setOpen((o) => !o);
                 }}
                 onKeyDown={onTriggerKey}
             >
-                More actions
+                <svg viewBox="0 0 24 24" aria-hidden="true" className="refract-pr-more-dots">
+                    <circle cx="5" cy="12" r="1.8" />
+                    <circle cx="12" cy="12" r="1.8" />
+                    <circle cx="19" cy="12" r="1.8" />
+                </svg>
             </button>
             <div
                 ref={menu}
@@ -315,16 +340,20 @@ export const MoreActions: React.FC<{
                 onKeyDown={onMenuKey}
             >
                 {items.map((it) => (
-                    <button
-                        type="button"
-                        key={it.key}
-                        role="menuitem"
-                        tabIndex={-1}
-                        className="dropdown-item refract-pr-menu-item"
-                        onClick={() => runItem(it)}
-                    >
-                        {it.label}
-                    </button>
+                    <React.Fragment key={it.key}>
+                        {it.danger ? <div className="dropdown-divider" role="separator" /> : null}
+                        <button
+                            type="button"
+                            role="menuitem"
+                            tabIndex={-1}
+                            className={
+                                "dropdown-item refract-pr-menu-item" + (it.danger ? " is-danger" : "")
+                            }
+                            onClick={() => runItem(it)}
+                        >
+                            {it.label}
+                        </button>
+                    </React.Fragment>
                 ))}
             </div>
             {/* Stash's dialogs, mounted only once this Stash has them.

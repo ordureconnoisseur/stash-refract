@@ -21,10 +21,13 @@ import type { PerformerData } from "./types";
    this one does not draw as peers, and they live in the More actions
    menu: see MoreActions for how each is reached and why.
 
-   Delete wears the quiet danger recipe and sits inline, which
-   DESIGN_SYSTEM 6.5 permits in a context whose contract is changing
-   things, and it goes through a confirmation, which is Stash's own
-   AlertModal.
+   Delete is the last item in the More menu, in the danger colour, and
+   still goes through a confirmation, which is Stash's own AlertModal.
+   It sat inline as a quiet danger button, which 6.5 permits, and on a
+   phone that gave it a row of its own: the header ran to three rows of
+   buttons. The shared entity header (canvas, 2026-10-20) keeps the row
+   to Edit, one more action and More, and the user ruled Delete into
+   More on 2026-10-26.
 
    The row is also this page's extension point for other people's
    controls. Plugins that add an action to a performer look for
@@ -33,10 +36,10 @@ import type { PerformerData } from "./types";
    `.detail-header`, so that plugin fell through to its last resort and
    pinned two buttons to the bottom-left corner of the window in a fixed
    z-1200 box, over the band at 807 and over the mobile dock at 390.
-   The row now ends in a host carrying that class, and the host is
-   `display: contents`, so an injected control becomes a child of the
-   row itself and takes the row's gap, its button recipe and its ground
-   rather than a private box of its own. Empty, it occupies nothing.
+   The row now ends in a host carrying that class. It takes a line of its
+   own under the row (cascade.css), so another plugin's buttons never
+   push this page's own three on to a second row, and they still take
+   the row's button recipe and ground. Empty, it occupies nothing.
 */
 /*
    Auto tag rewrites metadata from file paths, cannot be undone, and can
@@ -190,22 +193,17 @@ export const ActionBar: React.FC<{
                 not draw as peers, in Stash's order, behind a disclosure
                 (P6: reachable beats visible). See MoreActions for what
                 each item opens and why. */}
-            <MoreActions performer={performer} onHandOver={onHandOver} />
+            <MoreActions
+                performer={performer}
+                onHandOver={onHandOver}
+                onDelete={canDestroyPerformer ? () => setConfirming(true) : undefined}
+            />
             {/* The extension point: `details-edit` is the class every
                 plugin that adds an action to a detail page looks for,
                 and this host is where they land. It is empty until one
-                of them fills it, and `display: contents` keeps it
-                weightless until then. Before Delete, so the destructive
-                control stays the row's last word. */}
+                of them fills it, and takes a line of its own once one
+                does. */}
             <span className="refract-pr-action-ext details-edit" />
-            <button
-                type="button"
-                className="btn refract-pr-delete"
-                onClick={() => setConfirming(true)}
-                disabled={!canDestroyPerformer}
-            >
-                Delete
-            </button>
             {AlertModal ? (
                 <AlertModal
                     show={confirming}

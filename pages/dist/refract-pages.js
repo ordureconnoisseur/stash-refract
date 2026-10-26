@@ -168,7 +168,7 @@
     return ui && ui.ratingSystemOptions || {};
   }
   const TRIGGER_ID = "refract-pr-more-trigger";
-  const MoreActions = ({ performer, onHandOver }) => {
+  const MoreActions = ({ performer, onHandOver, onDelete }) => {
     const [open, setOpen] = useState(false);
     const [focusEnd, setFocusEnd] = useState("first");
     const [mergeOpen, setMergeOpen] = useState(false);
@@ -202,8 +202,16 @@
           run: () => setDraftOpen(true)
         });
       }
+      if (onDelete) {
+        list.push({
+          key: "delete",
+          label: "Delete performer…",
+          run: onDelete,
+          danger: true
+        });
+      }
       return list;
-    }, [MergeModal, SubmitDraft, boxes.length, onHandOver]);
+    }, [MergeModal, SubmitDraft, boxes.length, onHandOver, onDelete]);
     const close = useCallback((restoreFocus) => {
       setOpen(false);
       if (!restoreFocus) return;
@@ -310,22 +318,24 @@
          lane exists to answer. With it, the caret is Stash's, sized by
          the text box and coloured by `currentColor`, which is 6.12's
          rule for free. */
-      /* @__PURE__ */ R.createElement("div", { className: "dropdown show-carat refract-pr-more-menu" }, /* @__PURE__ */ R.createElement(
+      /* @__PURE__ */ R.createElement("div", { className: "dropdown refract-pr-more-menu" }, /* @__PURE__ */ R.createElement(
         "button",
         {
           type: "button",
           id: TRIGGER_ID,
           ref: trigger,
-          className: "btn btn-secondary dropdown-toggle refract-pr-more-trigger",
+          className: "btn btn-secondary refract-pr-more-trigger",
           "aria-haspopup": "menu",
           "aria-expanded": open,
+          "aria-label": "More actions",
+          title: "More actions",
           onClick: () => {
             setFocusEnd("first");
             setOpen((o) => !o);
           },
           onKeyDown: onTriggerKey
         },
-        "More actions"
+        /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", className: "refract-pr-more-dots" }, /* @__PURE__ */ R.createElement("circle", { cx: "5", cy: "12", r: "1.8" }), /* @__PURE__ */ R.createElement("circle", { cx: "12", cy: "12", r: "1.8" }), /* @__PURE__ */ R.createElement("circle", { cx: "19", cy: "12", r: "1.8" }))
       ), /* @__PURE__ */ R.createElement(
         "div",
         {
@@ -335,18 +345,17 @@
           className: "dropdown-menu dropdown-menu-right refract-pr-menu" + (open ? " show" : ""),
           onKeyDown: onMenuKey
         },
-        items.map((it) => /* @__PURE__ */ R.createElement(
+        items.map((it) => /* @__PURE__ */ R.createElement(R.Fragment, { key: it.key }, it.danger ? /* @__PURE__ */ R.createElement("div", { className: "dropdown-divider", role: "separator" }) : null, /* @__PURE__ */ R.createElement(
           "button",
           {
             type: "button",
-            key: it.key,
             role: "menuitem",
             tabIndex: -1,
-            className: "dropdown-item refract-pr-menu-item",
+            className: "dropdown-item refract-pr-menu-item" + (it.danger ? " is-danger" : ""),
             onClick: () => runItem(it)
           },
           it.label
-        ))
+        )))
       ), MergeModal ? /* @__PURE__ */ R.createElement(
         MergeModal,
         {
@@ -506,16 +515,14 @@
         title: performer.ignore_auto_tag ? "Auto tagging is switched off for this performer" : void 0
       },
       "Auto tag…"
-    ), /* @__PURE__ */ R.createElement(MoreActions, { performer, onHandOver }), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-action-ext details-edit" }), /* @__PURE__ */ R.createElement(
-      "button",
+    ), /* @__PURE__ */ R.createElement(
+      MoreActions,
       {
-        type: "button",
-        className: "btn refract-pr-delete",
-        onClick: () => setConfirming(true),
-        disabled: !canDestroyPerformer
-      },
-      "Delete"
-    ), AlertModal ? /* @__PURE__ */ R.createElement(
+        performer,
+        onHandOver,
+        onDelete: canDestroyPerformer ? () => setConfirming(true) : void 0
+      }
+    ), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-action-ext details-edit" }), AlertModal ? /* @__PURE__ */ R.createElement(
       AlertModal,
       {
         show: confirming,
@@ -790,6 +797,21 @@
     if (!p) return null;
     if (/[?&]default=true(&|$)/i.test(p)) return null;
     return p;
+  }
+  function tierFor(rating100) {
+    if (rating100 === null || rating100 === void 0) return void 0;
+    const v = rating100 / 10;
+    if (v >= 10) return "perfect";
+    if (v >= 9.5) return "legendary";
+    if (v >= 8.5) return "diamond";
+    if (v >= 7.5) return "gold";
+    if (v >= 6.5) return "silver";
+    if (v >= 5) return "bronze";
+    return void 0;
+  }
+  function ratingDisplay(rating100, starsMode) {
+    const v = starsMode ? rating100 / 20 : rating100 / 10;
+    return Math.round(v * 10) % 10 === 0 ? String(Math.round(v)) : v.toFixed(1);
   }
   const PHASE_OUT_MS = 235;
   const PHASE_IN_MS = 250;
@@ -1587,6 +1609,67 @@
       }
     ));
   };
+  const RatingControl = ({
+    performer,
+    active = true
+  }) => {
+    const [open, setOpen] = useState(false);
+    const box = useRef(null);
+    const chip = useRef(null);
+    const opts = useRatingSystemOptions();
+    const starsMode = opts.type !== "decimal";
+    useEffect(() => {
+      if (!open) return void 0;
+      const onDown = (e) => {
+        const t = e.target;
+        if (t && box.current && box.current.contains(t)) return;
+        setOpen(false);
+      };
+      const onKey = (e) => {
+        if (e.key !== "Escape" && e.key !== "Esc") return;
+        const t = e.target;
+        if (!(t && box.current && box.current.contains(t))) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        try {
+          if (chip.current) chip.current.focus();
+        } catch {
+        }
+      };
+      document.addEventListener("mousedown", onDown, true);
+      document.addEventListener("keydown", onKey, true);
+      return () => {
+        document.removeEventListener("mousedown", onDown, true);
+        document.removeEventListener("keydown", onKey, true);
+      };
+    }, [open]);
+    useEffect(() => {
+      if (!active) setOpen(false);
+    }, [active]);
+    const r = performer.rating100;
+    const rated = typeof r === "number" && r > 0;
+    const tier = rated ? tierFor(r) : void 0;
+    const value = rated ? ratingDisplay(r, starsMode) : "";
+    const outOf = starsMode ? " of 5" : " of 10";
+    const label = rated ? "Rated " + value + outOf + (tier ? ", " + tier : "") + ". Change rating" : "Not rated. Rate this performer";
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-rating" + (open ? " is-open" : ""), ref: box }, /* @__PURE__ */ R.createElement(
+      "button",
+      {
+        type: "button",
+        ref: chip,
+        className: "st-tier-chip refract-pr-tier-chip",
+        "aria-expanded": open,
+        "aria-label": label,
+        title: label,
+        "data-tier": tier || "",
+        "data-rated": rated ? "1" : "0",
+        onClick: () => setOpen((o) => !o)
+      },
+      /* @__PURE__ */ R.createElement("span", { className: "st-tier-name" }, rated ? tier || "Rated" : "Rate"),
+      /* @__PURE__ */ R.createElement("span", { className: "st-tier-value", hidden: !value }, value)
+    ), /* @__PURE__ */ R.createElement(QualityGroup, { performer, active }));
+  };
   class RefractErrorBoundary extends R.Component {
     constructor(props) {
       super(props);
@@ -1867,7 +1950,7 @@
           owned,
           sparse,
           standing: /* @__PURE__ */ R.createElement(StandingRow, { performer }),
-          quality: /* @__PURE__ */ R.createElement(QualityGroup, { performer, active: owned }),
+          quality: /* @__PURE__ */ R.createElement(RatingControl, { performer, active: owned }),
           actions: /* @__PURE__ */ R.createElement(
             ActionBar,
             {

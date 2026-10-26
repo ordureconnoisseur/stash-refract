@@ -13,7 +13,7 @@ import {
     TagRow,
 } from "./Readout";
 import { PerformerTabs } from "./PerformerTabs";
-import { QualityGroup, StandingRow } from "./StandingRow";
+import { RatingControl, StandingRow } from "./StandingRow";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { usePageKeybinds } from "../keybinds";
 import { useEscapeToReturn, useReturnFromDialog, useReturnFromEdit } from "../useHandBack";
@@ -546,7 +546,7 @@ const PerformerView: React.FC<
                 owned={owned}
                 sparse={sparse}
                 standing={<StandingRow performer={performer} />}
-                quality={<QualityGroup performer={performer} active={owned} />}
+                quality={<RatingControl performer={performer} active={owned} />}
                 actions={
                     <ActionBar
                         performer={performer}

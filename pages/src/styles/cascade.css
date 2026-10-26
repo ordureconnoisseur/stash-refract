@@ -50,21 +50,10 @@
     border-color: var(--glass-border-bright) !important;
 }
 
-/* Quiet danger, inline, in a context whose contract is changing things
-   (DESIGN_SYSTEM 6.5). Never primary weight. */
-#performer-page .refract-pr-action-row .refract-pr-delete {
-    background:
-        linear-gradient(rgba(var(--danger-rgb), 0.16), rgba(var(--danger-rgb), 0.16)),
-        rgba(0, 0, 0, 0.5) !important;
-    border-color: rgba(var(--danger-rgb), 0.4) !important;
+/* Delete, last in the More menu, in the danger colour. The theme's
+   `.dropdown-item` recipe sets its ink with !important. */
+#performer-page .refract-pr-menu-item.is-danger {
     color: var(--danger-light) !important;
-}
-
-#performer-page .refract-pr-action-row .refract-pr-delete:hover {
-    background:
-        linear-gradient(rgba(var(--danger-rgb), 0.26), rgba(var(--danger-rgb), 0.26)),
-        rgba(0, 0, 0, 0.5) !important;
-    border-color: rgba(var(--danger-rgb), 0.6) !important;
 }
 
 /* The endpoint pill is a link, so it inherits the theme's link colour,
@@ -111,14 +100,35 @@
    `details-edit` is Stash's class for this row and the anchor every
    plugin that adds an action to a detail page looks for, so the host
    carries it. It also inherits the theme's whole `.details-edit` recipe,
-   which is written for a row and not for a slot inside one: a flex box
-   with a rule above it and 0.85rem of its own padding, all !important.
-   `display: contents` answers all of it at once by taking the host's box
-   away entirely, so an injected control becomes a child of the action
-   row and takes the row's gap, its button shape and its ground. Empty,
-   the host is nothing at all. An id beats the theme's two classes. */
+   which is written for a row and not for a slot inside one: a rule above
+   it and 0.85rem of its own padding, all !important.
+
+   It takes a full line of its own under the row. It was `display:
+   contents`, which made a plugin's buttons peers of Edit, and on a phone
+   performerSource's two wrapped the page's own three across three rows.
+   On its own line the plugins' controls follow the row's alignment and
+   share its width, and they still take the row's button recipe and
+   ground. Empty, the host is nothing at all. An id beats the theme's
+   two classes. */
 #performer-page .refract-pr-action-ext {
-    display: contents !important;
+    display: flex !important;
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    justify-content: inherit;
+    gap: var(--gap-sm);
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+}
+
+#performer-page .refract-pr-action-ext:empty {
+    display: none !important;
+}
+
+/* A plugin's own wrapper becomes part of the line, so its buttons share
+   the line's gap rather than a private one. */
+#performer-page .refract-pr-action-ext > * {
+    display: contents;
 }
 
 /* The lightbox opener is a Bootstrap `.btn.btn-link` Stash renders, and

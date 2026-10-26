@@ -436,7 +436,12 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
 
 /* Four brand hues beside the name would be a second palette competing
    with the accent. They sit at the muted step and take their own colour
-   back on hover, which is when the colour is doing something. */
+   back on hover, which is when the colour is doing something.
+
+   Bare, the minimal button (6.5): no plate at rest, the fill only on
+   hover. The favourite wore a --fill-3 plate and the link icons beside
+   it did not, so one of four icons read as a button and three as
+   glyphs; the scene and tag pages already draw the heart bare. */
 .refract-pr-icon-btn,
 .refract-pr-name-icons .btn,
 .refract-pr-name-icons .dropdown-toggle {
@@ -448,7 +453,7 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
     justify-content: center;
     border: 0;
     border-radius: var(--radius-sm);
-    background: var(--fill-3);
+    background: none;
     color: var(--text-muted);
     transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
@@ -565,6 +570,24 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
     flex: none;
 }
 
+/* Three dots in a square of the row's own height. The width is the
+   height, so the trigger is one control step wide rather than the width
+   of two words and a caret. */
+.refract-pr-action-row .refract-pr-more-trigger {
+    width: 2rem;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.refract-pr-more-dots {
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
+    display: block;
+}
+
 /* The row is right-aligned inside the band, so a menu hung from the
    toggle's left edge would sit under the controls to its right or push
    the page wider. It hangs from the right edge instead. Stated here
@@ -603,6 +626,12 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
 .refract-pr-menu-item:focus-visible {
     outline: 2px solid var(--accent-glow);
     outline-offset: -2px;
+}
+
+/* The menu's divider: the one line between what changes the record and
+   what removes it. */
+.refract-pr-more-menu .dropdown-divider {
+    margin: 4px 6px;
 }
 
 /* ── Aliases ───────────────────────────────────────────────────── */
@@ -722,25 +751,175 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
     color: var(--text-muted);
 }
 
-/* ── The rating group ──────────────────────────────────────────── */
+/* ── The rating ────────────────────────────────────────────────── */
 
-/* Shares the standing row's grid line, so it takes the same step and
-   stays level with it rather than being pushed below. Its React children
-   never change; plugins append siblings inside it. */
-/* Scoped through the page id because Stash's own `.quality-group` rule
-   is, and a class selector cannot beat an id however many classes it
-   carries. It sits on the standing row's foot so the stars and the
-   figures share one baseline rather than floating at the row's top. */
-#performer-page .refract-pr-head > .quality-group {
+/* The chip and the group it opens. Shares the standing row's grid line,
+   so it takes the same step and stays level with it rather than being
+   pushed below, and it sits on that row's foot so the chip and the
+   figures share one baseline. */
+#performer-page .refract-pr-head > .refract-pr-rating {
     grid-row: 3;
     grid-column: 4;
     justify-self: end;
     align-self: end;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: var(--gap-sm);
     margin-top: calc(var(--gap-xl) * 1.5);
     min-width: 0;
+}
+
+/* The group keeps its element and its one static React child, because
+   plugins append to it (StandingRow.tsx). It gives up its box, so the
+   chip, Stash's stars and whatever a plugin appended are siblings in
+   one row and line up on one centre. Scoped through the page id because
+   Stash's own `.quality-group` rule is. */
+#performer-page .refract-pr-rating > .quality-group {
+    display: contents;
+}
+
+/* Reading order inside the row: the chip, then the stars while they are
+   open, then the plugins' controls. `order` moves nothing in the DOM. */
+#performer-page .refract-pr-rating > .refract-pr-tier-chip {
+    order: 0;
+}
+
+#performer-page .refract-pr-rating > .quality-group > * {
+    order: 2;
+}
+
+#performer-page .refract-pr-rating > .quality-group > :is(.rating-stars, .rating-number) {
+    order: 1;
+}
+
+/* Closed, Stash's own control is hidden and the chip states the score.
+   Only Stash's control: the plugins' nodes in the group stay on screen,
+   which is how Advanced Rating's button sits beside the chip. */
+#performer-page .refract-pr-rating:not(.is-open) > .quality-group > :is(.rating-stars, .rating-number) {
+    display: none;
+}
+
+/* The chip, at the action row's height so the two rows of controls
+   in the head are one size. Box and material are the chip recipe's
+   (10_pills_badges); the tier colours are the scene chip's, from the same
+   values the cards read, so a Gold performer is the same gold. */
+#performer-page .refract-pr-tier-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 2rem;
+    padding: 0 12px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+#performer-page .refract-pr-rating > .quality-group > .adv-rating-btn {
+    height: 2rem;
+    min-height: 2rem;
+}
+
+#performer-page .refract-pr-tier-chip .st-tier-name {
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: var(--track-eyebrow);
+    line-height: 1.35;
+    color: var(--text-muted);
+}
+
+#performer-page .refract-pr-tier-chip .st-tier-value {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-md);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+    color: var(--text);
+}
+
+#performer-page .refract-pr-tier-chip .st-tier-value::before {
+    content: "";
+    flex: 0 0 auto;
+    width: 1px;
+    height: 12px;
+    background: rgba(255, 255, 255, 0.18);
+}
+
+#performer-page .refract-pr-tier-chip .st-tier-value[hidden] {
+    display: none;
+}
+
+#performer-page .refract-pr-tier-chip:hover,
+#performer-page .refract-pr-tier-chip[aria-expanded="true"] {
+    background: var(--fill-4);
+    border-color: var(--glass-border-bright);
+}
+
+#performer-page .refract-pr-tier-chip:focus-visible {
+    outline: 2px solid var(--accent-glow);
+    outline-offset: 2px;
+}
+
+#performer-page .refract-pr-tier-chip[data-tier]:not([data-tier=""]) {
+    background: rgba(var(--tier-color), 0.13);
+    border-color: rgba(var(--tier-color), 0.4);
+}
+
+#performer-page .refract-pr-tier-chip[data-tier]:not([data-tier=""]):hover,
+#performer-page .refract-pr-tier-chip[data-tier]:not([data-tier=""])[aria-expanded="true"] {
+    background: rgba(var(--tier-color), 0.2);
+    border-color: rgba(var(--tier-color-bright), 0.75);
+}
+
+#performer-page .refract-pr-tier-chip[data-tier]:not([data-tier=""]) .st-tier-name {
+    color: rgba(var(--tier-color-bright), 0.95);
+}
+
+#performer-page .refract-pr-tier-chip[data-tier]:not([data-tier=""]) .st-tier-value {
+    color: rgba(var(--tier-color-bright), 1);
+}
+
+#performer-page .refract-pr-tier-chip[data-tier]:not([data-tier=""]) .st-tier-value::before {
+    background: rgba(var(--tier-color-bright), 0.34);
+}
+
+#performer-page .refract-pr-tier-chip[data-tier="bronze"] { --tier-color: 215, 148, 92; --tier-color-bright: 240, 180, 130; }
+#performer-page .refract-pr-tier-chip[data-tier="silver"] { --tier-color: 192, 196, 204; --tier-color-bright: 226, 230, 238; }
+#performer-page .refract-pr-tier-chip[data-tier="gold"] { --tier-color: 230, 185, 78; --tier-color-bright: 255, 215, 120; }
+#performer-page .refract-pr-tier-chip[data-tier="diamond"] { --tier-color: 165, 223, 219; --tier-color-bright: 205, 245, 242; }
+#performer-page .refract-pr-tier-chip[data-tier="legendary"] { --tier-color: 244, 114, 182; --tier-color-bright: 255, 160, 210; }
+#performer-page .refract-pr-tier-chip[data-tier="perfect"] { --tier-color: 255, 255, 255; --tier-color-bright: 255, 255, 255; }
+
+#performer-page .refract-pr-tier-chip[data-tier="perfect"] {
+    background: linear-gradient(100deg,
+        rgba(244, 114, 182, 0.18), rgba(96, 165, 250, 0.18), rgba(192, 132, 252, 0.18));
+}
+
+/* Unrated: "Rate" after a star outline, in the control's own ink. An
+   invitation, with no tier colour and no false emphasis. */
+#performer-page .refract-pr-tier-chip[data-rated="0"] .st-tier-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--text);
+}
+
+#performer-page .refract-pr-tier-chip[data-rated="0"] .st-tier-name::before {
+    content: "";
+    width: 14px;
+    height: 14px;
+    background-color: currentColor;
+    -webkit-mask: var(--st-star-svg) center / contain no-repeat;
+            mask: var(--st-star-svg) center / contain no-repeat;
+    opacity: 0.8;
 }
 
 /* ── The read-out grid ─────────────────────────────────────────── */
@@ -1050,7 +1229,7 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
     display: block;
     min-width: 3ch;
     font-variant-numeric: tabular-nums;
-    font-size: var(--fs-xl);
+    font-size: var(--fs-md);
     font-weight: 600;
     line-height: 1;
     letter-spacing: -0.02em;

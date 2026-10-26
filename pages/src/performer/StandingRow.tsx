@@ -1,8 +1,8 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRatingKeybinds } from "../keybinds";
 import { stashComponent, warnOnce } from "../plugin-api";
-import { canUpdatePerformer, usePerformerUpdate } from "../stash-service";
-import { careerRange } from "./format";
+import { canUpdatePerformer, usePerformerUpdate, useRatingSystemOptions } from "../stash-service";
+import { careerRange, ratingDisplay, tierFor } from "./format";
 import { useRank } from "./useRank";
 import type { PerformerData } from "./types";
 
@@ -102,6 +102,103 @@ export const QualityGroup: React.FC<{ performer: PerformerData; active?: boolean
                 withoutContext
                 disabled={!canUpdatePerformer}
             />
+        </div>
+    );
+};
+
+/*
+   The rating, as the scene page states it: one chip that names the tier
+   and the score, and opens the stars.
+
+   The stars used to be on screen all the time, and on a phone that was a
+   full-width row of five 44px stars with Advanced Rating's button on a
+   row of its own under them: two rows and a stray pill for one figure.
+   The chip says the same figure in one pill, the tier colours it (the
+   theme's one loud idea, P3), and the stars are one tap away.
+
+   The group itself is untouched. `QualityGroup` is still the one static
+   child that plugins append to, so Advanced Rating keeps its anchor and
+   its button, which now sits beside the chip at the chip's height. Only
+   Stash's own rating control inside the group is hidden while the chip
+   is closed (pages.css), never the plugins' nodes.
+
+   Escape closes it, and so does a press anywhere outside it, the way the
+   More menu closes. The rating keys keep working with it closed.
+*/
+export const RatingControl: React.FC<{ performer: PerformerData; active?: boolean }> = ({
+    performer,
+    active = true,
+}) => {
+    const [open, setOpen] = useState(false);
+    const box = useRef<HTMLDivElement>(null);
+    const chip = useRef<HTMLButtonElement>(null);
+    const opts = useRatingSystemOptions();
+    const starsMode = opts.type !== "decimal";
+
+    useEffect(() => {
+        if (!open) return undefined;
+        const onDown = (e: MouseEvent) => {
+            const t = e.target as Node | null;
+            if (t && box.current && box.current.contains(t)) return;
+            setOpen(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== "Escape" && e.key !== "Esc") return;
+            /* Only when the key is ours: Escape elsewhere on the page is
+               the hand-over's "go back", and it must still reach it. */
+            const t = e.target as Node | null;
+            if (!(t && box.current && box.current.contains(t))) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+            try {
+                if (chip.current) chip.current.focus();
+            } catch {
+                /* ignore */
+            }
+        };
+        document.addEventListener("mousedown", onDown, true);
+        document.addEventListener("keydown", onKey, true);
+        return () => {
+            document.removeEventListener("mousedown", onDown, true);
+            document.removeEventListener("keydown", onKey, true);
+        };
+    }, [open]);
+
+    /* A standby band closes its drawer, so the page comes back the way it
+       reads at rest. */
+    useEffect(() => {
+        if (!active) setOpen(false);
+    }, [active]);
+
+    const r = performer.rating100;
+    const rated = typeof r === "number" && r > 0;
+    const tier = rated ? tierFor(r) : undefined;
+    const value = rated ? ratingDisplay(r as number, starsMode) : "";
+    const outOf = starsMode ? " of 5" : " of 10";
+    const label = rated
+        ? "Rated " + value + outOf + (tier ? ", " + tier : "") + ". Change rating"
+        : "Not rated. Rate this performer";
+
+    return (
+        <div className={"refract-pr-rating" + (open ? " is-open" : "")} ref={box}>
+            <button
+                type="button"
+                ref={chip}
+                className="st-tier-chip refract-pr-tier-chip"
+                aria-expanded={open}
+                aria-label={label}
+                title={label}
+                data-tier={tier || ""}
+                data-rated={rated ? "1" : "0"}
+                onClick={() => setOpen((o) => !o)}
+            >
+                <span className="st-tier-name">{rated ? tier || "Rated" : "Rate"}</span>
+                <span className="st-tier-value" hidden={!value}>
+                    {value}
+                </span>
+            </button>
+            <QualityGroup performer={performer} active={active} />
         </div>
     );
 };
