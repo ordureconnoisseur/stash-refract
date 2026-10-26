@@ -1580,6 +1580,16 @@ body.stash-liquid-glass .refract-sr-kin-cell:hover {
    that rule adds a 3.5px top margin which put the rating 3.5px below
    where the patched page has it. The section step belongs to the head's
    own rhythm, not to a borrowed class. */
+/* The rating group gives up its box so the chip, the stars and a
+   plugin's button are one row (studio.css). Stash's own
+   `#studio-page .quality-group { display: inline-flex }` outranks a class
+   rule by its id, and measured, the open stars then filled the group's
+   243px rather than the band's 302, so Stash's score sat on the fifth
+   star. */
+body.stash-liquid-glass .refract-sr .refract-sr-rating > .refract-sr-quality {
+    display: contents !important;
+}
+
 body.stash-liquid-glass .refract-sr-head > .refract-sr-rating:first-child {
     margin-top: 0 !important;
 }

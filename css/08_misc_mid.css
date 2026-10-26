@@ -10043,14 +10043,14 @@ body.stash-liquid-glass :is(.performer-tabs, .studio-tabs, .tag-tabs, .group-tab
    with the scene lane's set). Its own size and padding are gone with
    this rule. */
 
-/* Owned studio page, name icons: the bundle draws every icon beside the
-   name on the same muted plate (pages-studio studio.css), but the theme's
-   .btn.minimal rule won on Stash's external-link toggles, so the heart
-   and calendar sat in plates and the link, Twitter and Instagram icons
-   were bare round buttons in brand colours beside them (WB9). The links
-   take the bundle's plate, hover included. */
+/* Owned studio page, name icons: every icon beside the name takes the
+   bundle's one treatment (pages-studio studio.css), muted, square-cornered
+   and, since the shared entity header (2026-10-26), bare at rest with the
+   fill on hover. The theme's .btn.minimal rule would otherwise make
+   Stash's external-link toggles round buttons in brand colours beside
+   the others (WB9). */
 body.stash-liquid-glass .refract-sr-name-icons .external-links-button .dropdown-toggle.btn {
-    background: var(--fill-3) !important;
+    background: none !important;
     border-radius: var(--radius-sm) !important;
     color: var(--text-muted) !important;
     padding: 0 !important;
