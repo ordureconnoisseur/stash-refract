@@ -25,7 +25,9 @@ body.stash-liquid-glass .dropdown-menu.show.bg-secondary.text-white {
 }
 body.stash-liquid-glass .dropdown-item {
     color: var(--text);
-    border-radius: 8px;
+    /* Concentric with the menu (3.4, 6.8): its 12px --radius-sm less its
+       0.4rem padding. A literal 8px sat 1.6px off. */
+    border-radius: calc(var(--radius-sm) - 0.4rem);
     padding: 0.4rem 0.7rem;
     transition: background var(--dur-instant) ease, color var(--dur-instant) ease;
 }
