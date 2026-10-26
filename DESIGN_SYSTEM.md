@@ -73,6 +73,13 @@ checked" is not.
 legitimate design decision. Losing it is not. Nothing Stash could do before a
 redesign may become impossible after it.
 
+Ruled 2026-09-06, at the 1.24 rollback: **nothing Stash shows may be hidden
+by default without a switch.** A redesign may close something behind a
+disclosure only if the user can turn the disclosure off; closed by default
+with no switch is lost. A disclosure that states its value while closed and
+changes only how the value is reached (the rating chip, 6.24) is not
+hiding. The audit is `docs/briefs/regressions/HIDDEN_INVENTORY.md`.
+
 **P7. Space goes to density.** Nothing dense may sit behind an inner scrollbar
 while whitespace goes unused in the same column. 34 tag chips crushed into 98px
 above 46.5px of dead space is the canonical failure.
@@ -702,15 +709,25 @@ The **minimal** variant (`.btn.minimal`) is the icon-only button: transparent
 fill, transparent border, no shadow, no blur. The glyph is the button. Used for
 the favourite heart and its peers.
 
-Destructive actions, ruled 2026-08-30: **inside an edit context, a
-destructive action may sit inline in a row of peers when it wears the quiet
-danger recipe** - danger tint fill, danger ink (3.1), never primary weight -
-with the performer band's Delete as built as the reference. Repeating rows
-may use compact danger remove buttons (the string-list pattern). Outside
-edit contexts the old law stands: destructive actions live in a menu, not in
-a row of peers. The distinction is the context's own contract: an edit
-surface is where the user came to change things, so a quiet red door there
-is honest; the same door in a browsing row is an ambush.
+Ruled 2026-10-26: **the icons beside an entity's name are minimal buttons.**
+Favourite, organised and external-link icons take no plate at rest,
+`--fill-4` on hover, `--text-muted` until they hold state and their state
+colour when they do. Plated, they read as more pills in a header that
+already had too many.
+
+Destructive actions, ruled 2026-08-30 and revised 2026-10-26: **destructive
+actions live in a menu, not in a row of peers.** On an entity header that
+menu is the "..." menu (6.24): Delete is its last item, after a divider, in
+`--danger-light` ink, named for its object ("Delete performer...") and still
+behind Stash's own confirmation. The performer band's inline Delete, which
+was the reference for the exception below until the revision, moved there.
+**Inside an edit form, a destructive action may sit inline in a row of
+peers when it wears the quiet danger recipe** - danger tint fill, danger ink
+(3.1), never primary weight - and repeating rows may use compact danger
+remove buttons (the string-list pattern). The distinction is the context's
+own contract: an edit form is where the user came to change things, so a
+quiet red door there is honest; the same door in a browsing row is an
+ambush.
 
 A counter that happens to be clickable is a readout, not a button, and must
 not dress like one.
@@ -734,6 +751,10 @@ half flattens its radius. Do not force `border-radius` with `!important` on a
 high-specificity input selector; it blocks the downstream pill-merging rules,
 which is a bug that already shipped once.
 
+The new-performer page has one action (ruled 2026-10-20): "Add to library".
+"Add and start another" was removed. A second submit that differs only in
+where it lands afterwards is not worth a button.
+
 ### 6.7 Pills and chips
 
 `--radius-pill`, `--fs-sm`, glass fill, hairline rim. They are readouts first
@@ -741,6 +762,15 @@ and controls second. A pill that mutates something must look different from a
 pill that reports something. Eleven identical 26px circles in one row
 communicates nothing, and that is exactly what the scene panel action bar
 shipped.
+
+**One chip material** (ruled 2026-10-26). Every read-out chip rests on
+`--fill-3` under `--glass-border` and takes `--fill-4` under
+`--glass-border-bright` on hover: aliases, tags on every page that lists
+them, Stash ID pills, and the play and O counts on the scene strip. A
+control chip, one that changes something, wears `--accent-tint` under
+`--accent-glow`, which keeps the sentence above. A read-out chip resting on
+`--fill-4`, the hover step, or under a 0.14 rim is drift. Photo avatars keep
+their own 2px rim: they are pictures, not chips.
 
 **Line-height must clear the font box (ascent plus descent), or the line box
 must be centred explicitly.** A pill set `line-height: 11.5px` against Albert
@@ -768,6 +798,10 @@ pick the value from the measurement rather than from the arithmetic.
 Bootstrap's variables are re-pegged at body level so they cascade everywhere:
 `rgba(20,20,24,0.97)`, 12px radius.
 Do not restyle a popover locally; fix the variable.
+
+Dropdown menus take `--radius-sm` with 0.4rem of padding (`04_filters.css`),
+so an item's hover plate is concentric (3.4): 12px less 0.4rem, 6.4px. It
+was a literal 8px until 2026-10-26.
 
 Refract also injects its own hover cards (performer circles on scene cards, tag
 popups). Two rules earned there:
@@ -1022,10 +1056,74 @@ when it is:
 
 Ruled 2026-08-30: **tab links take `--radius-sm`.** A tab is a rectangular
 door into a rectangular panel, and a pill-shaped door reads as a button. The
-pill silhouette belongs to the 6.18 floating family: the scope control and
-floating segmented controls stay `--radius-pill`, because they float free of
-any panel they would need to match. The shape is the type signal: rounded
-rectangle = takes you somewhere in place, pill = floating chooser.
+pill silhouette belongs to the 6.18 floating family: floating segmented
+controls stay `--radius-pill`, because they float free of any panel they
+would need to match. The shape is the type signal: rounded rectangle = takes
+you somewhere in place, pill = floating chooser.
+
+Corrected 2026-10-26: **the entity pages' scope control takes
+`--radius-sm`**, as it has since it shipped on 2026-08-29; the ruling above
+named it in the pill family by mistake. It sits in the page flow above the
+tabs and changes the list in place, so by the type signal it is a rounded
+rectangle. Each segment is also a two-line tile, eyebrow over figure: a pill
+end on it is a semicircle as tall as the tile, with the left-aligned label
+inside the curve.
+
+### 6.24 The entity header
+
+Ruled 2026-10-20 and built 2026-10-26: performer, studio, tag and group
+pages share one header.
+
+- **The action row is Edit, at most one more action, then a "..." menu.**
+  The "..." button is a square of the row's own height holding three dots
+  (a 16px glyph), named "More actions" for assistive tech. On desktop the
+  row sits top right beside the name. At 600 and below it takes a
+  full-width row of its own under the name: Edit and the one more action
+  share the width equally and "..." is a 44px square at the end.
+- **The menu** hangs from the trigger's right edge, 4px below it, 12rem to
+  18rem wide and never wider than the viewport less 2rem. It lists the
+  entity's own actions in Stash's order, then a divider, then Delete (6.5).
+  Its items are 44px tall at 820 and below or on a coarse pointer. Arrows
+  walk the items, Home and End jump, Escape closes it and returns focus to
+  the trigger, and Tab or a press outside closes it.
+- **Where Refract does not own the page** (Stash's own tag and group
+  pages), the menu is a proxy (P4): Stash's Merge and Delete stay in their
+  row, hidden, and the items click them, so Stash's own dialogs run. While
+  open, the menu moves to the end of the body, fixed, so no ancestor can
+  clip or offset it; scroll or resize closes it.
+- **Plugin buttons take a line of their own under the row**
+  (performerSource's "Better image..." and "Back image...", any
+  `.details-edit` injector), never between the page's own controls. On a
+  phone they share that line's width and stack their note under their
+  label.
+- **The rating is a chip.** On every entity that has a rating it is the
+  scene page's tier chip: one pill naming the tier and the score, in the
+  tier's colours, that opens the stars as a drawer. Unrated, it reads
+  "Rate". The stars are never drawn full width at rest. On desktop the chip
+  is 2rem tall and the stars open inline beside it. At 820 and below the
+  chip and any plugin button beside it are 32px, with a 44px hit band on
+  coarse pointers; open, the stars take a line of their own on a `--fill-2`
+  plate under a `--glass-border` rim, centred, each star 26px inside its
+  44px target, with Stash's own score pinned to the plate's right edge so it
+  cannot push the stars off centre. Escape and a press outside close the
+  drawer; the rating keys keep working while it is closed.
+- **The rating group keeps its element and its one static React child**,
+  because plugins (Advanced Rating, Ascension) append to it. It gives up its
+  box (`display: contents`) so the chip, the stars and plugin buttons line
+  up as one row.
+- **The performer header states only what the tabs do not**: Ranking and
+  Active. The scene count is the Scenes tab's. The performer page's card
+  stays 340px wide (section 8).
+
+### 6.25 The scene strip
+
+Design C, ruled 2026-10-20 for phones and extended 2026-10-26 to desktop
+from 1200px, where the panel is a column beside the player: the strip is
+one 42px bar. The facts lead (the tier chip as star and number, then the
+play and O counts, each 32px) and the actions follow at the far end
+(favourite, organised, multiview, external player, the menu) as bare 18px
+glyphs in 32px boxes. Between 600 and 1200 the panel sits under the player
+at full width and the strip keeps its earlier layout.
 
 ---
 
@@ -1203,21 +1301,7 @@ bug.
     it rather than outvote it, because a fourth rule leaves the same trap
     for the next person. A dead rule with a rationale is worse than no
     rule at all.
-18. **A contrast number is only as good as the ground you measured it
-    against, and `backgroundColor` is not the ground.** The page is
-    painted with `background-image` gradients over a transparent
-    `background-color` (3.1), so
-    `getComputedStyle(document.body).backgroundColor` returns
-    `rgba(0, 0, 0, 0)`. Parsed for channels that is black, and every
-    composite built on it is off by whatever the gradients and the glass
-    above them add. Nothing errors, and the numbers look entirely
-    ordinary. Sample the rendered pixel instead: screenshot, take the
-    modal colour of a blank region of the surface, and composite the
-    element's computed `color` onto that. A real ground is not derivable
-    from a property read. The one honest tell is a ground colour nobody
-    chose; treat an unexpected ground as a broken measurement, not a
-    surprising result.
-19. **Balanced braces are not a valid CSS file.** A scripted edit that
+19b. **Balanced braces are not a valid CSS file.** A scripted edit that
     appends a paragraph without opening `/*` leaves prose sitting in the
     stylesheet; the parser error-recovers by skipping to the next thing
     it can parse, and what it skips is whatever rule happens to follow.
@@ -1229,7 +1313,7 @@ bug.
     edit, and treat a rule that is present on disk but missing from the
     parsed sheet as a syntax fault ABOVE it, not a specificity problem
     in it.
-20. **A probe that returns nothing is broken until proven otherwise.**
+20b. **A probe that returns nothing is broken until proven otherwise.**
     `sh.cssRules` throws a SecurityError on a cross-origin stylesheet, so
     a `try/catch` around the whole loop rather than the single access
     kills the entire scan at the first foreign sheet: 0 sheets read,
@@ -1253,18 +1337,6 @@ bug.
     never by reading a diff and never with a pattern that could span a
     line break. Only content that fails every marker is actually gone --
     which, across both lanes and one whole day, was exactly one rule.
-
-21. **Balanced braces are not a valid CSS file.** A scripted edit that
-    appends prose without opening its comment leaves that prose in the
-    stylesheet, and the parser error-recovers to the next thing it can
-    parse - eating whatever rule FOLLOWS the fault. Exactly one rule
-    vanished that way, neighbours untouched, and the file passed the
-    brace-balance check these notes used to prescribe. From outside it
-    looks impossible: present on disk, absent from
-    `document.styleSheets`. Count `/*` against `*/` as well as `{`
-    against `}` after every scripted edit, and treat a rule present on
-    disk but missing from the parsed sheet as a syntax fault ABOVE it,
-    never as a specificity problem inside it.
 
 ---
 
@@ -1296,6 +1368,13 @@ bug.
   same reason the scope control is not drawn over two zero counts).
   User-confirmed 2026-09-07.
 - `scroll-perf` is gone and is not coming back.
+- Refract is dark only (ruled 2026-10-18). Light mode, which shipped from
+  1.11.0 to 1.24, is gone with every trace of it. Do not reintroduce a light
+  theme, a theme toggle or light-only rules, and do not flag its absence in
+  an audit. `REFRACT_RETIRED_KEYS` in `refract.js` purges the old settings
+  keys; leave it in place.
+- The performer page's card is 340px wide (2026-10-26). Do not shrink it to
+  make room in the header.
 
 ---
 
@@ -1314,12 +1393,13 @@ an explicit date were logged at the ledger's creation, 2026-08-27.
 | Type, second ladder | RESOLVED 2026-08-28: the panel-local scale is gone and every size in the panel is a scale token. Folded as ruled, with two corrections measurement forced. `--sp-value` had no consumers left and was deleted rather than aliased. 21px was promoted by retuning `--fs-xl` (and moving 28px to `--fs-2xl`) rather than adding an eighth step, because both top rungs had zero consumers theme-wide. Measured before and after: 13 size/weight pairs across 9 distinct sizes became 10 across 5. Logged 2026-08-27. | 3.5 |
 | Type, sub-scale literals | 31 literal font sizes sit below `--fs-xs` across 16 distinct values from 5.04 to 9.5px, 20 of them clustered in 8.12 to 9.24. The scene panel's own (9.5px tag counts) folded UP to `--fs-xs` rather than down, which removed a size instead of adding a rung, so no `--fs-2xs` was created. Whether the other 30 want one rung or none is a measured pass, not a drive-by. Logged 2026-08-28; revisit with the padding pass. | 3.5 |
 | Contrast | RULED 2026-08-30: brighten. `.st-tag-caption` and `.st-tag-n` go to alpha 0.42, clearing the 3:1 secondary floor. The scene lane is executing; this row closes when the change lands and is measured. | 3.9 |
-| Destructive actions | RULED 2026-08-30: inline delete. 6.5 revised to codify shipped practice - inline destructive actions are legal in edit contexts with the quiet danger recipe (the performer band Delete as built is the reference; string-list compact removes likewise); outside edit contexts the menu law stands. No CSS changed anywhere; the ruling codifies what shipped. | 6.5 |
+| Destructive actions | RULED 2026-08-30: inline delete. 6.5 revised to codify shipped practice - inline destructive actions are legal in edit contexts with the quiet danger recipe (the performer band Delete as built is the reference; string-list compact removes likewise); outside edit contexts the menu law stands. No CSS changed anywhere; the ruling codifies what shipped. REVISED 2026-10-26: entity headers put Delete last in the "..." menu, the band Delete moved there, and the inline allowance narrows to edit forms and compact remove buttons in repeating rows. | 6.5, 6.24 |
 | Browser floor | RESOLVED 2026-08-30, ruled baked fallbacks: the documented Chrome 105 floor stands. A token that needs a pre-support fallback falls back to another token; a rule on a known surface bakes the resolved value instead, so 105-110 gets the same pixels as 111+ rather than a silent drop. | 3.1, 7.13 |
 | Tag-card heart | RESOLVED 2026-08-30, same day: no defect. The blank captures were a probe artifact - the hover reveal lives on an unclassed ancestor `<a>` at opacity 0, so the element computed visible and topmost while an ancestor kept it unpainted, and the black `fill` was the svg container's inert default (the path carries currentColor and the styled colour reaches it, measured). Method lesson recorded in 10.1. | 10.1 |
 | Em dashes | RESOLVED 2026-08-28: 1,091 swept from the shipped source in one mechanical commit (853 in the stylesheets, 236 in refract.js comments, plus two that were live UI strings, one of them a latent crash: `createElement("...")` with the dash as a TAG NAME, saved only by sitting behind a hardcoded-false flag). Zero remain; the `Edit` string-matching trap is gone with them. | 6.21, 7.8 |
 | Motion | Tokenized 2026-08-28 in three passes: the canonical five, then near-duplicates, then the 0.25 to 0.35s residue onto a new `--dur-settle` (shifts up to 14%, the one perceptible-in-principle fold; eyeball drawers and reveals). Remaining literals are deliberate: 0.08s micro-flashes and the player idle 1s fade. | 3.7 |
-| Radius | 17 hand-written `999px`, plus 2px, 3px, 6px, 8px and 10px literals. 9px is removed from this row: where commented as concentric (inner = outer minus padding) it is computed, correct, and exempt per 3.4; uncommented 9px uses still need their derivation stated or a token. | 3.4 |
+| Radius | 17 hand-written `999px`, plus 2px, 3px, 6px, 8px and 10px literals. 9px is removed from this row: where commented as concentric (inner = outer minus padding) it is computed, correct, and exempt per 3.4; uncommented 9px uses still need their derivation stated or a token. The shared dropdown item's 8px folded to its concentric 6.4px on 2026-10-26 (6.8), and the scope control's `--radius-sm` was ruled correct the same day (6.23). | 3.4 |
+| Chips | RESOLVED 2026-10-26: the read-out chips off the recipe folded onto it (`--fill-3` under the glass rim): scene tags and counts, the studio Stash ID pill, and tags in Stash's own entity headers. | 6.7 |
 | Surfaces | RESOLVED 2026-08-28: the rogue `backdrop-filter` expressions folded to ladder rungs (the 16px saturate(1.1) pair sat behind 94 to 96 percent opaque fills, so the fold is invisible; 8px went to sm). Live shader count now equals the ladder: nine. | 3.2 |
 | Z-index | Values run 0, 1 through 12, then 20, 30, 50, 90, 99, 100, 400, 1050, 1060, 1100, 9999, 10000, each chosen ad hoc. A band map now exists (3.8); nothing has migrated to it yet. | 3.8 |
 | Spacing | Gaps tokenized 2026-08-28. Padding/margins: histogram drawn 2026-08-30 (1,420 declarations, 69 distinct rem values forming a near-continuum from 0.1 to 1.5; heaviest: 0.5 at 96, 0.85 at 77, 0.4 at 69, 0.6 at 67, 0.7 at 58, 0.55 at 52). DRAFT scale, pending measurement: nine steps sharing the gap values where they coincide (0.25, 0.4, 0.5, 0.75, 1) plus padding-only steps near 0.15, 0.65, 0.85 and 1.25, fold bands capped at 0.075rem (about 1px); sub-7px pixel paddings and negative margins stay literal (optical and layout-special). Naming (unified --space-* vs parallel --pad-*) and every fold direction are stage-2 decisions, made against the live page. Measuring it needs the deploy dir to itself; two lanes cannot measure concurrently. | 3.6 |
