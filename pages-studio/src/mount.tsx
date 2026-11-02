@@ -28,10 +28,9 @@ import { announceOnce, stashComponent, warnOnce } from "./plugin-api";
    `createPortal` separates those two questions. The component tree stays
    where React put it, under Stash's own fiber, with its state and its
    context intact; the DOM lands in a container of ours appended to
-   `#studio-page`. This is the settings panel's pattern exactly
-   (`RefractInterfacePortalHost`, refract.js), which exists for the same
-   reason: a subtree that must stay inside Stash's React tree while
-   painting somewhere else.
+   `#studio-page`. The settings panel used the same pattern until
+   2026-11, for the same reason: a subtree that must stay inside Stash's
+   React tree while painting somewhere else.
 
    Two consequences worth writing down rather than discovering:
 

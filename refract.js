@@ -3526,8 +3526,8 @@
 
        The history object is the router's own, read with useHistory()
        from Stash's copy of react-router (PluginApi.libraries) by a
-       component that renders nothing, mounted beside the settings host
-       on the always-mounted navbar patch points below. Before it mounts
+       component that renders nothing, mounted on the always-mounted
+       navbar patch points below. Before it mounts
        (the first moment of boot, a Stash that will not take the patch),
        the old route is the fallback, so nothing that navigated before
        stops navigating. */
@@ -3570,9 +3570,8 @@
         return true;
     }
 
-    /* The settings panel component and where it ended up mounted.
-       Published at module scope so the Interface-section injector can
-       mount it directly if the navbar portal host never arrives. */
+    /* The settings panel component and whether its section is on screen,
+       at module scope for __refractSettingsDiag. */
     var refractSettingsPanelComponent = null;
     var refractSettingsMountMode = "none";
 
@@ -3612,10 +3611,10 @@
                 return next.apply(null, args);
             }
             /* The full settings panel moved to Settings -> Interface ->
-               Refract (injectInterfaceRefractSection); the plugin panel
-               keeps a quiet pointer so nobody hunts for vanished
-               settings. The #refract hash makes the injector scroll the
-               relocated section into view after the page loads. */
+               Refract (RefractSettingsSection); the plugin panel keeps a
+               quiet pointer so nobody hunts for vanished settings. The
+               #refract hash makes the section scroll itself into view
+               after the page loads. */
             var R2 = PluginApi.React;
             return R2.createElement("div", { className: "refract-settings-moved-note sub-heading" },
                 "Refract's settings have moved to ",
@@ -3625,22 +3624,29 @@
             );
         });
 
-        /* In-tree host for the relocated settings panel. The panel must
-           live inside Stash's React tree (portalled from a patched
-           always-mounted component) rather than a standalone
-           ReactDOM.render root: the real-card preview renders Stash's
-           own SceneCard/PerformerCard, which need the app's
-           ConfigurationProvider / IntlProvider / Router contexts.
-           MainNavBar.UtilityItems is patchable and mounted on every
-           route; the host itself renders nothing in the navbar - it
-           only portals into the injected Interface section container
-           whenever that exists. */
+        /* The relocated settings panel, as the first section of Settings ->
+           Interface. Stash's SettingsInterfacePanel is a patch point (since
+           0.27), so the section renders inside Stash's own panel and its
+           tree: the real-card preview renders Stash's SceneCard and
+           PerformerCard, which need the app's ConfigurationProvider,
+           IntlProvider and Router contexts that a standalone root lacks
+           (crashed 2026-07-26). Until 2026-11 the section was a box
+           injected into the tab and filled by a portal from a host on the
+           navbar, which took a claim-and-heartbeat to stop the navbar's two
+           copies both rendering it, and a poller to explain the empty box
+           when no host arrived. */
         var R3 = PluginApi.React;
         var RefractSettingsPanel = buildAccentSwatchPicker();
         refractSettingsPanelComponent = RefractSettingsPanel;
-        function RefractInterfacePortalHost() {
-            var st = R3.useState(null);
-            var container = st[0], setContainer = st[1];
+        var useStashSettings = PluginApi.hooks && typeof PluginApi.hooks.useSettings === "function" ?
+            PluginApi.hooks.useSettings : null;
+        function RefractSettingsSection() {
+            /* Stash's own sections appear once its settings load; until
+               then the panel is a lone spinner (or an error heading), and
+               the section should not stand above either. The hook is there
+               or not for the life of the page, so the hook count is fixed. */
+            var stash = useStashSettings ? useStashSettings() : null;
+            var ready = !stash || (!stash.loading && !stash.error);
             /* The panel reads every preference into useState at mount, and on
                a fresh device it mounts BEFORE the server pull lands: shipped
                defaults shown as the current state, over a library configured
@@ -3649,6 +3655,7 @@
                every hook re-reads the now-correct localStorage. One remount,
                only ever on the first settle, invisible when nothing changed. */
             var epochSt = R3.useState(refractSyncSettled ? 1 : 0);
+            var ref = R3.useRef(null);
             R3.useEffect(function () {
                 var live = true;
                 refractOnSettingsSynced(function () {
@@ -3656,68 +3663,44 @@
                 });
                 return function () { live = false; };
             }, []);
-            var tokenRef = R3.useRef({});
             R3.useEffect(function () {
-                var t = setInterval(function () {
-                    var c = document.querySelector("#refract-settings-section > .card");
-                    if (!c) {
-                        if (container) { setContainer(null); }
-                        return;
-                    }
-                    /* Stash renders MainNavBar.UtilityItems TWICE (desktop
-                       navbar + the collapsed-menu slot), so two hosts
-                       exist and both would portal the panel - duplicating
-                       every settings row. Claim-with-heartbeat on the
-                       container: the first host to claim renders and
-                       refreshes its claim each tick; the other idles. A
-                       claim older than 2s is stale (its host unmounted)
-                       and can be stolen. */
-                    var claim = c._refractHostClaim;
-                    var now = Date.now();
-                    if (!claim || claim.token === tokenRef.current || (now - claim.at) > 2000) {
-                        c._refractHostClaim = { token: tokenRef.current, at: now };
-                        /* The watcher may have written its "could not attach"
-                           notice into this card. A host turning up later means
-                           it was wrong, so clear it before portalling in. */
-                        if (c._refractNoticeShown) {
-                            c.textContent = "";
-                            c._refractNoticeShown = false;
-                        }
-                        refractSettingsMountMode = "portal";
-                        if (c !== container) { setContainer(c); }
-                    } else if (container) {
-                        setContainer(null);
-                    }
-                }, 400);
-                return function () { clearInterval(t); };
-            }, [container]);
-            if (!container) { return null; }
-            /* No portal, no host. Rendering the panel inline in the navbar
-               instead would put the settings in the wrong place AND outside
-               the section they belong to, so an absent createPortal is a
-               reason to render nothing, not a reason to throw in a render
-               path (which unmounts Stash's tree and blanks the page). */
-            if (!PluginApi.ReactDOM || typeof PluginApi.ReactDOM.createPortal !== "function") {
-                return null;
-            }
-            return PluginApi.ReactDOM.createPortal(
-                R3.createElement(RefractSettingsPanel, { key: "sync-" + epochSt[0] }), container);
+                if (!ready) { return; }
+                refractSettingsMountMode = "interface-panel";
+                /* Deep link from the plugin panel's pointer note. */
+                var t = location.hash === "#refract" ? setTimeout(function () {
+                    if (ref.current) { ref.current.scrollIntoView({ block: "start" }); }
+                }, 60) : 0;
+                return function () { clearTimeout(t); refractSettingsMountMode = "none"; };
+            }, [ready]);
+            if (!ready) { return null; }
+            return R3.createElement("div", {
+                    ref: ref,
+                    id: "refract-settings-section",
+                    className: "setting-section refract-interface-section"
+                },
+                R3.createElement("h1", null, "Refract"),
+                R3.createElement("div", { className: "card" },
+                    R3.createElement(RefractSettingsPanel, { key: "sync-" + epochSt[0] })));
         }
-        /* Registered on two independent patch points. Only one host ever
-           renders the panel -- the claim-with-heartbeat above settles that --
-           but if a plugin replaces one of these components with `instead` and
-           never chains to next, ours goes with it, and the settings become
-           unreachable with no error anywhere. Three points, one survivor --
-           and BooleanSetting is deliberately not in the navbar at all, since
-           it is Stash's own settings row and so renders on the very page the
-           panel belongs to, with the app's providers around it. */
-        ["MainNavBar.UtilityItems", "MainNavBar.MenuItems", "BooleanSetting"].forEach(function (point) {
+        /* At the TOP of the tab (user request 2026-07-26): theme settings
+           are the most-touched thing on this page. */
+        refractPatchInstead("SettingsInterfacePanel", function () {
+            var args = Array.prototype.slice.call(arguments);
+            var next = args.pop();
+            return R3.createElement(R3.Fragment, null,
+                R3.createElement(RefractSettingsSection, { key: "refract-settings" }),
+                next.apply(null, args));
+        });
+        /* The router-history grab renders nothing and must be mounted on
+           every route, so it rides the always-mounted navbar, on two points:
+           a plugin that replaces one with `instead` and never chains to next
+           takes ours with it. */
+        ["MainNavBar.UtilityItems", "MainNavBar.MenuItems"].forEach(function (point) {
             refractPatchInstead(point, function () {
                 var args = Array.prototype.slice.call(arguments);
                 var next = args.pop();
                 var orig = next.apply(null, args);
                 return R3.createElement(R3.Fragment, null, orig,
-                    R3.createElement(RefractInterfacePortalHost, { key: "refract-settings-host" }),
                     R3.createElement(RefractRouterHistoryGrab, { key: "refract-router-history" }));
             });
         });
@@ -21369,78 +21352,9 @@
     }
     refractInit(function () { injectInterfaceHelpToggleSetting(); });
 
-    /* Relocated Refract settings: a full "Refract" section appended to
-       Settings -> Interface, so theme settings live with the rest of the
-       UI options instead of buried behind the Plugins list (user request
-       2026-07-26). Mirrors the native section shape exactly
-       (.setting-section > h1 + .card). The old plugin panel renders a
-       pointer note instead (see the PluginSettings patch). The settings
-       component is built once and mounted with PluginApi.ReactDOM.render;
-       if the SPA rebuilds the pane, the consolidated watcher re-injects. */
-    /* Fallback mount for the settings panel.
-
-       The panel normally arrives by portal from the host patched onto
-       MainNavBar.UtilityItems. On some installs that host never renders
-       -- another plugin replacing the same component with `instead`
-       without chaining to next, or a build that does not apply the
-       patch -- and the symptom is brutal and silent: the Interface tab
-       shows the "Refract" heading with an empty box under it, so every
-       theme setting is unreachable while the theme itself looks fine
-       (reported against 1.22.0, where the card customiser lives behind
-       exactly that box).
-
-       This has to be a poller rather than a one-shot check. Stash
-       re-renders the Interface pane, which discards our injected section
-       (React does not know about it), and the watcher then injects a
-       fresh empty one -- so each card needs its own grace period.
-
-       What it does NOT do is render the panel itself. That was tried and
-       does not work: a root outside Stash's tree has no
-       ConfigurationProvider and no Router, and the panel's own children
-       throw for want of them on a later pass, which takes the whole root
-       down again and leaves the same empty box. Rather than fake a fix,
-       say what happened, so an empty box is at worst a legible one. */
-    var REFRACT_SETTINGS_GRACE_MS = 2500;
-    var refractSettingsWatch = null;
-    function refractMountSettingsFallback() {
-        if (refractSettingsWatch) { return; }
-        var misses = 0;
-        refractSettingsWatch = setInterval(function () {
-            var card = document.querySelector("#refract-settings-section > .card");
-            if (!card) {
-                /* Off the settings page. Stand down rather than poll for
-                   ever; the injector re-arms this when the tab comes back. */
-                misses += 1;
-                if (misses > 20) { clearInterval(refractSettingsWatch); refractSettingsWatch = null; }
-                return;
-            }
-            misses = 0;
-            if (card.firstChild) { card._refractEmptySince = 0; return; }
-            if (!card._refractEmptySince) { card._refractEmptySince = Date.now(); return; }
-            if (Date.now() - card._refractEmptySince < REFRACT_SETTINGS_GRACE_MS) { return; }
-            if (card._refractNoticeShown) { return; }
-            card._refractNoticeShown = true;
-            refractSettingsMountMode = "notice";
-            var note = document.createElement("div");
-            note.className = "refract-settings-unreachable";
-            note.innerHTML =
-                '<div class="refract-su-head">' +
-                '  <span class="refract-su-mark" aria-hidden="true"></span>' +
-                '  <span class="refract-su-title">Refract could not attach its settings to this page</span>' +
-                '</div>' +
-                '<p class="refract-su-body">Another plugin has most likely replaced one of Stash&rsquo;s ' +
-                'navbar or settings components without passing the original through, which takes ' +
-                'Refract&rsquo;s panel down with it. Turning other UI plugins off one at a time will ' +
-                'find which one.</p>' +
-                '<p class="refract-su-body">For the specifics, run <code class="refract-su-code">' +
-                '__refractSettingsDiag()</code> in the browser console. It reports what Refract ' +
-                'could and could not reach.</p>';
-            card.appendChild(note);
-        }, 600);
-    }
-
     /* Why the settings panel is or is not on screen, in one call, so a
-       report of an empty box can be answered without guesswork. */
+       report of a missing section can be answered without guesswork. The
+       section itself is RefractSettingsSection, in registerAccentPatch. */
     window.__refractSettingsDiag = function () {
         var section = document.querySelector("#refract-settings-section");
         var card = section ? section.querySelector(".card") : null;
@@ -21453,47 +21367,9 @@
             panelBuilt: !!refractSettingsPanelComponent,
             pluginApi: typeof PluginApi !== "undefined",
             canPatch: typeof PluginApi !== "undefined" && !!(PluginApi.patch && PluginApi.patch.instead),
-            canRender: typeof PluginApi !== "undefined" && !!(PluginApi.ReactDOM && PluginApi.ReactDOM.render)
+            settingsHook: typeof PluginApi !== "undefined" && !!(PluginApi.hooks && PluginApi.hooks.useSettings)
         };
     };
-
-    function injectInterfaceRefractSection() {
-        if (typeof PluginApi === "undefined" || !PluginApi.React || !PluginApi.ReactDOM) { return; }
-        var pane = document.querySelector("[id$='-tabpane-interface']");
-        if (!pane) { return; }
-        if (pane.querySelector("#refract-settings-section")) { return; }
-        /* Wait for Stash's own sections so we append after them (an empty
-           pane means the tab hasn't finished rendering yet). */
-        if (!pane.querySelector(".setting-section")) { return; }
-
-        var section = document.createElement("div");
-        section.className = "setting-section refract-interface-section";
-        section.id = "refract-settings-section";
-        var h1 = document.createElement("h1");
-        h1.textContent = "Refract";
-        section.appendChild(h1);
-        var card = document.createElement("div");
-        card.className = "card";
-        section.appendChild(card);
-        /* TOP of the Interface tab (user request 2026-07-26): theme
-           settings are the most-touched thing on this page. */
-        pane.insertBefore(section, pane.firstChild);
-        refractMountSettingsFallback();
-
-        /* The panel itself is mounted into this .card by the portal host
-           registered in registerAccentPatch - NOT a standalone
-           ReactDOM.render root. The portal keeps the panel inside
-           Stash's React tree so the real-card preview can render the
-           app's SceneCard/PerformerCard (they need ConfigurationProvider
-           / IntlProvider / Router context, which a standalone root
-           lacks - verified by crash 2026-07-26). */
-
-        /* Deep link from the old plugin-panel note. */
-        if (location.hash === "#refract") {
-            setTimeout(function () { section.scrollIntoView({ block: "start" }); }, 60);
-        }
-    }
-    refractInit(function () { injectInterfaceRefractSection(); });
 
     /* ── Navbar drag-to-reorder (iOS-style) ─────────────────────────────
        Pointer-events + FLIP animation so icons slide out of the way live.
@@ -22579,7 +22455,6 @@
             try { setupTaskQueuePercent(); } catch (e) {}
             try { setupTaskJobChevrons(); } catch (e) {}
             try { injectInterfaceHelpToggleSetting(); } catch (e) {}
-            try { injectInterfaceRefractSection(); } catch (e) {}
             try { setupNavbarReorder(); } catch (e) {}
             try { collapseDetailsTagsOverhaul(); } catch (e) {}
             try { setupOCounterLongPress(); } catch (e) {}
