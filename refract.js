@@ -1005,6 +1005,9 @@
             var sceneMetaState = R.useState(!isSceneMetaHidden());
             var sceneMetaOn = sceneMetaState[0];
             var setSceneMetaOn = sceneMetaState[1];
+            var helpButtonState = R.useState(isHelpButtonVisible());
+            var helpButtonOn = helpButtonState[0];
+            var setHelpButtonOn = helpButtonState[1];
 
             var ownPerfPageState = R.useState(isOwnPerformerPage());
             var ownPerfPageOn = ownPerfPageState[0];
@@ -1619,6 +1622,14 @@
                 scheduleServerSync();
                 applySceneMetaHiddenClass(!next);
                 setSceneMetaOn(next);
+            }
+
+            function toggleHelpButton() {
+                var next = !helpButtonOn;
+                try { localStorage.setItem(HELP_BUTTON_STORAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                applyHelpButtonClass(next);
+                setHelpButtonOn(next);
             }
 
             /* Nothing to apply here: the owned page reads this key on every
@@ -3046,6 +3057,19 @@
                     checked: sceneMetaOn,
                     onChange: toggleSceneMeta
                 }),
+                /* Until 2026-11 this row was planted by hand into Stash's
+                   Menu items group, next to the toggles it resembles, and
+                   on a Stash in another language (where that heading could
+                   not be found by its English name) into whatever section
+                   came first. It is a Refract setting, so it lives here. */
+                refractSettingRow(R, {
+                    rowId: "plugin-refract-help-button",
+                    toggleId: "refract-help-button-toggle",
+                    label: "Help button",
+                    help: "Show Stash's Help (?) button in the navbar. Refract hides it by default; enable to bring it back.",
+                    checked: helpButtonOn,
+                    onChange: toggleHelpButton
+                }),
                 /* == Card customiser ==
                    Everything that changes how scene and performer cards look,
                    collated around the live preview. Same native <details>
@@ -3570,10 +3594,14 @@
         return true;
     }
 
-    /* The settings panel component and whether its section is on screen,
-       at module scope for __refractSettingsDiag. */
+    /* The settings panel component, at module scope for
+       __refractSettingsDiag, and the check that mounts the section on its
+       own when Stash's panel cannot carry it (set in registerAccentPatch,
+       run from runAll). Where the section came from is on the section
+       itself, as data-refract-mount, so the diag reads the page rather
+       than a second copy of it. */
     var refractSettingsPanelComponent = null;
-    var refractSettingsMountMode = "none";
+    var refractSettingsFallbackCheck = null;
 
     /* `instead` is not the same function on every Stash. Up to 0.26 the
        registry held ONE function per component and a second registration
@@ -3595,6 +3623,258 @@
             } catch (e2) { /* ignore */ }
             return false;
         }
+    }
+
+    /* ── Settings rows Refract draws (2026-11-02) ──────────────────────
+       Two of Stash's row components change shape; every other row keeps
+       Stash's markup and takes the same look from css/11_misc_tail.css.
+
+       ChangeButtonSetting: a row whose value Stash printed as a loose line
+       of monospace above an Edit button on every row now shows the value
+       in a field you click, with "Not set" when it is empty. Rows that
+       print no value (custom CSS, preview options, credentials before any
+       are set) or name their own button keep Stash's line and button.
+
+       ModalSetting: Edit opens the row in place, Stash's own field with
+       Cancel and Save under it, instead of a dialog over the page. Enter
+       in a one-line field saves and Escape cancels, as the dialog did.
+
+       Both points arrived in 0.27; on 0.26 Stash's rows stay as they are
+       and only the CSS applies. Each owned row renders under a boundary
+       that falls back to Stash's own row if it throws. */
+    function registerOwnedSettingsRows(R) {
+        var intlLib = PluginApi.libraries && PluginApi.libraries.Intl;
+        var useIntl = intlLib && typeof intlLib.useIntl === "function" ? intlLib.useIntl : null;
+
+        function comps() {
+            try { return PluginApi.components || {}; } catch (e) { return {}; }
+        }
+
+        /* `instead` hands us `next`, the rest of the chain, to call inside
+           the patched component's own render. Choosing between that call
+           and our row on a value that can change would change how many
+           hooks the component runs from one render to the next, which
+           React refuses. So Stash's row is always a component of its own. */
+        function StashRow(p) { return p.run(); }
+
+        function RowBoundary(props) {
+            R.Component.call(this, props);
+            this.state = { err: false };
+        }
+        RowBoundary.prototype = Object.create(R.Component.prototype);
+        RowBoundary.prototype.constructor = RowBoundary;
+        RowBoundary.getDerivedStateFromError = function () { return { err: true }; };
+        RowBoundary.prototype.componentDidCatch = function (e) {
+            try {
+                if (window.console && console.warn) {
+                    console.warn("[refract] settings row fell back to Stash's: " + ((e && e.message) || e));
+                }
+            } catch (e2) { /* ignore */ }
+        };
+        RowBoundary.prototype.render = function () {
+            return this.state.err ?
+                R.createElement(StashRow, { run: this.props.fallback }) :
+                this.props.children;
+        };
+
+        function isBlank(out) {
+            if (out === null || out === undefined || out === false || out === "") { return true; }
+            if (R.isValidElement(out) && out.type === R.Fragment) {
+                var c = out.props ? out.props.children : undefined;
+                return c === undefined || c === null || c === false || (Array.isArray(c) && !c.length);
+            }
+            return false;
+        }
+
+        /* What the field shows, or null for "keep Stash's line and button".
+           renderValue is the row's own statement of whether it has a value
+           to print: the custom CSS row returns null whatever it holds. */
+        function fieldContent(p) {
+            if (p.buttonText || (p.buttonTextID && p.buttonTextID !== "actions.edit")) { return null; }
+            if (typeof p.renderValue !== "function" || typeof p.onChange !== "function") { return null; }
+            var out;
+            try { out = p.renderValue(p.value); } catch (e) { return null; }
+            if (isBlank(out)) { return null; }
+            var v = p.value;
+            if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)) {
+                return { empty: true };
+            }
+            if (Array.isArray(v)) { return { text: v.join(", "), path: false }; }
+            var text = (typeof v === "string" || typeof v === "number") ? String(v) : "";
+            return { node: out, text: text, path: /[\\/]/.test(text) };
+        }
+
+        function headingText(intl, p) {
+            if (p.headingID && intl) {
+                try { return intl.formatMessage({ id: p.headingID }); } catch (e) { return ""; }
+            }
+            return typeof p.heading === "string" ? p.heading : "";
+        }
+
+        function pencil() {
+            return R.createElement("svg", {
+                    className: "refract-setting-field-icon",
+                    "aria-hidden": "true", focusable: "false",
+                    width: 14, height: 14, viewBox: "0 0 24 24", fill: "none",
+                    stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round"
+                },
+                R.createElement("path", { d: "M12 20h9" }),
+                R.createElement("path", { d: "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" }));
+        }
+
+        function headProps(p, extraClass) {
+            return {
+                id: p.id,
+                className: ((p.className || "") + " " + extraClass).trim(),
+                disabled: p.disabled,
+                heading: p.heading,
+                headingID: p.headingID,
+                subHeading: p.subHeading,
+                subHeadingID: p.subHeadingID,
+                tooltipID: p.tooltipID
+            };
+        }
+
+        function RefractFieldRow(props) {
+            var p = props.row;
+            var shown = props.shown;
+            var intl = useIntl ? useIntl() : null;
+            var Setting = comps().Setting;
+            var name = headingText(intl, p);
+            var label = shown.empty ? "Not set" : shown.text;
+            var value = shown.empty ?
+                R.createElement("span", { className: "refract-setting-field-value is-empty" }, "Not set") :
+                R.createElement("span", {
+                        className: "refract-setting-field-value" + (shown.path ? " is-path" : ""),
+                        title: shown.text || undefined
+                    },
+                    R.createElement("bdi", null, shown.node !== undefined ? shown.node : shown.text));
+            return R.createElement(Setting, headProps(p, "refract-setting-has-field"),
+                R.createElement("button", {
+                    type: "button",
+                    className: "refract-setting-field",
+                    disabled: !!p.disabled,
+                    "aria-label": name ? "Edit " + name + (label ? ", " + label : "") : undefined,
+                    onClick: function () { p.onChange(); }
+                }, value, pencil()));
+        }
+
+        function RefractModalRow(props) {
+            var p = props.row;
+            var stash = PluginApi.hooks.useSettings();
+            var intl = useIntl ? useIntl() : null;
+            var editSt = R.useState(false);
+            var curSt = R.useState(undefined);
+            var errSt = R.useState(undefined);
+            var editorRef = R.useRef(null);
+            var editing = editSt[0];
+            R.useEffect(function () {
+                if (!editing || !editorRef.current) { return; }
+                var f = editorRef.current.querySelector(
+                    "input:not([type='hidden']):not([disabled]), textarea:not([disabled]), select:not([disabled])");
+                if (f && typeof f.focus === "function") {
+                    try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); }
+                }
+            }, [editing]);
+            if (p.advanced && !(stash && stash.advancedMode)) { return null; }
+            var c = comps();
+            function msg(id, fallbackText) {
+                if (!intl) { return fallbackText; }
+                try { return intl.formatMessage({ id: id }); } catch (e) { return fallbackText; }
+            }
+            function open() {
+                curSt[1](p.value);
+                errSt[1](undefined);
+                editSt[1](true);
+            }
+            function cancel() {
+                errSt[1](undefined);
+                editSt[1](false);
+            }
+            /* Stash's dialog, step for step: nothing to save until a value
+               exists, validateChange may refuse it with a message for the
+               field, and only an accepted value closes the editor. */
+            function save() {
+                var v = curSt[0];
+                if (v === undefined) { return; }
+                if (typeof p.validateChange === "function") {
+                    try { p.validateChange(v); } catch (e) {
+                        errSt[1]((e && e.message) || String(e));
+                        return;
+                    }
+                }
+                errSt[1](undefined);
+                p.onChange(v);
+                editSt[1](false);
+            }
+            if (!editing) {
+                return R.createElement(c.ChangeButtonSetting, {
+                    id: p.id,
+                    className: p.className,
+                    disabled: p.disabled,
+                    buttonText: p.buttonText,
+                    buttonTextID: p.buttonTextID,
+                    heading: p.heading,
+                    headingID: p.headingID,
+                    subHeading: p.subHeading,
+                    subHeadingID: p.subHeadingID,
+                    tooltipID: p.tooltipID,
+                    value: p.value,
+                    renderValue: p.renderValue,
+                    onChange: open
+                });
+            }
+            function onKeyDown(e) {
+                if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    cancel();
+                } else if (e.key === "Enter" && !e.shiftKey && e.target && e.target.tagName === "INPUT") {
+                    e.preventDefault();
+                    save();
+                }
+            }
+            return R.createElement(c.Setting, headProps(p, "refract-setting-editing"),
+                R.createElement("div", { className: "refract-setting-editor", ref: editorRef, onKeyDown: onKeyDown },
+                    p.renderField(curSt[0], curSt[1], errSt[0]),
+                    R.createElement("div", { className: "refract-setting-editor-actions" },
+                        R.createElement("button", {
+                            type: "button",
+                            className: "refract-setting-cancel",
+                            onClick: cancel
+                        }, msg("actions.cancel", "Cancel")),
+                        R.createElement("button", {
+                            type: "button",
+                            className: "refract-setting-save",
+                            disabled: curSt[0] === undefined,
+                            onClick: save
+                        }, msg("actions.save", "Save")))));
+        }
+
+        refractPatchInstead("ChangeButtonSetting", function () {
+            var args = Array.prototype.slice.call(arguments);
+            var next = args.pop();
+            var props = args[0] || {};
+            var run = function () { return next.apply(null, args); };
+            var shown = comps().Setting ? fieldContent(props) : null;
+            if (!shown) { return R.createElement(StashRow, { run: run }); }
+            return R.createElement(RowBoundary, { fallback: run },
+                R.createElement(RefractFieldRow, { row: props, shown: shown }));
+        });
+
+        refractPatchInstead("ModalSetting", function () {
+            var args = Array.prototype.slice.call(arguments);
+            var next = args.pop();
+            var props = args[0] || {};
+            var run = function () { return next.apply(null, args); };
+            var c = comps();
+            if (!c.Setting || !c.ChangeButtonSetting || typeof props.renderField !== "function" ||
+                    !(PluginApi.hooks && typeof PluginApi.hooks.useSettings === "function")) {
+                return R.createElement(StashRow, { run: run });
+            }
+            return R.createElement(RowBoundary, { fallback: run },
+                R.createElement(RefractModalRow, { row: props }));
+        });
     }
 
     function registerAccentPatch() {
@@ -3640,13 +3920,18 @@
         refractSettingsPanelComponent = RefractSettingsPanel;
         var useStashSettings = PluginApi.hooks && typeof PluginApi.hooks.useSettings === "function" ?
             PluginApi.hooks.useSettings : null;
-        function RefractSettingsSection() {
-            /* Stash's own sections appear once its settings load; until
-               then the panel is a lone spinner (or an error heading), and
-               the section should not stand above either. The hook is there
-               or not for the life of the page, so the hook count is fixed. */
-            var stash = useStashSettings ? useStashSettings() : null;
-            var ready = !stash || (!stash.loading && !stash.error);
+        var routerLib = PluginApi.libraries && PluginApi.libraries.ReactRouterDOM;
+        var useRouterLocation = routerLib && typeof routerLib.useLocation === "function" ?
+            routerLib.useLocation : null;
+
+        function refractOnInterfaceTab(search) {
+            var m = /[?&]tab=([^&#]*)/.exec(search || "");
+            return !!m && m[1] === "interface";
+        }
+
+        /* The section itself, wherever it is hosted. `mount` says by whom,
+           and lands on the section for __refractSettingsDiag. */
+        function RefractSettingsBody(props) {
             /* The panel reads every preference into useState at mount, and on
                a fresh device it mounts BEFORE the server pull lands: shipped
                defaults shown as the current state, over a library configured
@@ -3663,24 +3948,49 @@
                 });
                 return function () { live = false; };
             }, []);
+            /* Deep link from the plugin panel's pointer note. */
             R3.useEffect(function () {
-                if (!ready) { return; }
-                refractSettingsMountMode = "interface-panel";
-                /* Deep link from the plugin panel's pointer note. */
                 var t = location.hash === "#refract" ? setTimeout(function () {
                     if (ref.current) { ref.current.scrollIntoView({ block: "start" }); }
                 }, 60) : 0;
-                return function () { clearTimeout(t); refractSettingsMountMode = "none"; };
-            }, [ready]);
-            if (!ready) { return null; }
+                return function () { clearTimeout(t); };
+            }, []);
             return R3.createElement("div", {
                     ref: ref,
                     id: "refract-settings-section",
-                    className: "setting-section refract-interface-section"
+                    className: "setting-section refract-interface-section",
+                    "data-refract-mount": props.mount
                 },
                 R3.createElement("h1", null, "Refract"),
                 R3.createElement("div", { className: "card" },
                     R3.createElement(RefractSettingsPanel, { key: "sync-" + epochSt[0] })));
+        }
+
+        /* Hosted by Stash's own Interface panel. Two gates, both latched:
+           once the section is up it stays up for the life of the panel.
+
+           Stash's settings: its own sections appear once they load, and
+           until then the panel is a lone spinner the section should not
+           stand above. Latched because the same `error` is set again by any
+           later refetch that fails, and an unmount then would throw away a
+           half-typed value and an open customiser.
+
+           The tab: Stash keeps the Interface pane mounted (hidden) on every
+           settings tab, and the panel fetches and draws two real cards, so
+           it waits until the Interface tab has been opened once. The hooks
+           are there or not for the life of the page, so their count is
+           fixed. */
+        function RefractSettingsSection() {
+            var stash = useStashSettings ? useStashSettings() : null;
+            var loc = useRouterLocation ? useRouterLocation() : window.location;
+            var ready = !stash || (!stash.loading && !stash.error);
+            var upSt = R3.useState(false);
+            var up = upSt[0] || (ready && refractOnInterfaceTab(loc && loc.search));
+            R3.useEffect(function () {
+                if (up && !upSt[0]) { upSt[1](true); }
+            }, [up]);
+            if (!up) { return null; }
+            return R3.createElement(RefractSettingsBody, { mount: "interface-panel" });
         }
         /* At the TOP of the tab (user request 2026-07-26): theme settings
            are the most-touched thing on this page. */
@@ -3691,6 +4001,76 @@
                 R3.createElement(RefractSettingsSection, { key: "refract-settings" }),
                 next.apply(null, args));
         });
+
+        /* When Stash's panel cannot carry the section, it mounts on its own.
+           Two ways that happens. Stash 0.26 has no SettingsInterfacePanel
+           point (or the hooks that came with it in 0.27), so the patch
+           above is registered and never read. And on any version, another
+           plugin can replace the panel without calling next. Either way the
+           Interface tab shows Stash's sections and no Refract, which before
+           this check left every Refract setting with no way in.
+
+           The section then gets a root of its own at the top of the pane.
+           Outside the app's tree the real-card preview has no Router or
+           Intl, so its cards crash into PreviewBoundary and the preview
+           draws its mocks; on 0.26 it draws the mocks anyway, having no
+           cards to borrow. Everything else in the panel needs no context.
+           Without the 0.27 hooks the section mounts as soon as Stash's
+           sections are on the page; with them, after a grace long enough
+           that the in-panel section would have been there. */
+        var fallback = null;
+        var fallbackSince = 0;
+        function unmountFallback() {
+            var fb = fallback;
+            fallback = null;
+            if (!fb) { return; }
+            try { fb.unmount(); } catch (e) { /* the root may already be gone with its pane */ }
+            if (fb.host.parentNode) { fb.host.parentNode.removeChild(fb.host); }
+        }
+        refractSettingsFallbackCheck = function () {
+            if (fallback) {
+                var panelHosted = document.querySelector("#refract-settings-section[data-refract-mount='interface-panel']");
+                if (!document.body.contains(fallback.host) || panelHosted) { unmountFallback(); }
+                return;
+            }
+            var pane = /^\/settings\/?$/.test(location.pathname) && refractOnInterfaceTab(location.search) ?
+                document.querySelector("[id$='-tabpane-interface']") : null;
+            if (!pane || document.getElementById("refract-settings-section") ||
+                    !pane.querySelector(".setting-section")) {
+                fallbackSince = 0;
+                return;
+            }
+            if (useStashSettings) {
+                if (!fallbackSince) {
+                    fallbackSince = Date.now();
+                    setTimeout(function () {
+                        try { refractSettingsFallbackCheck(); } catch (e) { /* ignore */ }
+                    }, 1600);
+                    return;
+                }
+                if (Date.now() - fallbackSince < 1500) { return; }
+            }
+            var host = document.createElement("div");
+            host.className = "refract-settings-fallback-host";
+            pane.insertBefore(host, pane.firstChild);
+            var el = R3.createElement(RefractSettingsBody, { mount: "own-root" });
+            var client = PluginApi.ReactDOMClient;
+            var dom = PluginApi.ReactDOM;
+            try {
+                if (client && typeof client.createRoot === "function") {
+                    var root = client.createRoot(host);
+                    root.render(el);
+                    fallback = { host: host, unmount: function () { root.unmount(); } };
+                } else if (dom && typeof dom.render === "function") {
+                    dom.render(el, host);
+                    fallback = { host: host, unmount: function () { dom.unmountComponentAtNode(host); } };
+                }
+            } catch (e) { fallback = null; }
+            if (!fallback && host.parentNode) { host.parentNode.removeChild(host); }
+        };
+
+        registerOwnedSettingsRows(R3);
+
         /* The router-history grab renders nothing and must be mounted on
            every route, so it rides the always-mounted navbar, on two points:
            a plugin that replaces one with `instead` and never chains to next
@@ -21298,59 +21678,25 @@
 
     refractInit(function () { setupTaskJobChevrons(); });
 
-    /* Inject a "Help button" switch row into Stash's Interface tab Menu
-       Items section, alongside the other menu-item visibility toggles.
-       Refract hides Stash's navbar Help (?) button by default; this row
-       lets the user bring it back. Persists to HELP_BUTTON_STORAGE_KEY
-       and re-applies the body class so the button shows/hides live. */
-    function injectInterfaceHelpToggleSetting() {
-        var pane = document.querySelector("[id$='-tabpane-interface']");
-        if (!pane) return;
-        if (pane.querySelector(".st-help-btn-setting-row")) return;
-
-        /* Find the Stash "Menu items" section by heading text; fall back
-           to the first .setting-section so we still get visible placement. */
-        var target = null;
-        var sections = pane.querySelectorAll(".setting-section");
-        for (var i = 0; i < sections.length; i++) {
-            var h = sections[i].querySelector("h1, h2, h3, h4, h5, h6");
-            if (h && /menu|navigation/i.test(h.textContent || "")) {
-                target = sections[i].querySelector(".setting-group") || sections[i];
-                break;
-            }
+    /* On a phone the settings tabs are one strip that scrolls sideways
+       (css/11_misc_tail.css). Bring the open tab into the strip once per
+       visit to it, without moving the page, so a deep link to a tab off
+       the strip's right edge does not land with its tab out of sight. */
+    var refractRevealedSettingsTab = "";
+    function refractRevealSettingsTab() {
+        if (!/^\/settings\/?$/.test(location.pathname)) { refractRevealedSettingsTab = ""; return; }
+        var nav = document.querySelector("#settings-menu-container .nav");
+        if (!nav || nav.scrollWidth <= nav.clientWidth + 1) { return; }
+        if (refractRevealedSettingsTab === location.search) { return; }
+        var link = nav.querySelector(".nav-link.active");
+        if (!link) { return; }
+        refractRevealedSettingsTab = location.search;
+        var n = nav.getBoundingClientRect();
+        var l = link.getBoundingClientRect();
+        if (l.left < n.left || l.right > n.right) {
+            nav.scrollLeft += (l.left - n.left) - (n.width - l.width) / 2;
         }
-        if (!target && sections.length) {
-            target = sections[0].querySelector(".setting-group") || sections[0];
-        }
-        if (!target) return;
-
-        var row = document.createElement("div");
-        row.className = "setting st-help-btn-setting-row";
-        row.innerHTML =
-            '<div>' +
-                '<h3>Help button</h3>' +
-                '<div class="sub-heading">Show Stash\'s Help (?) button in the navbar. ' +
-                'Refract hides it by default; enable to bring it back.</div>' +
-            '</div>' +
-            '<div>' +
-                '<div class="custom-control custom-switch">' +
-                    '<input type="checkbox" class="custom-control-input" id="st-help-btn-toggle">' +
-                    '<label class="custom-control-label" for="st-help-btn-toggle"></label>' +
-                '</div>' +
-            '</div>';
-
-        var input = row.querySelector("#st-help-btn-toggle");
-        input.checked = isHelpButtonVisible();
-        input.addEventListener("change", function () {
-            var on = !!this.checked;
-            try { localStorage.setItem(HELP_BUTTON_STORAGE_KEY, on ? "1" : "0"); } catch (e) { /* ignore */ }
-            scheduleServerSync();
-            applyHelpButtonClass(on);
-        });
-
-        target.appendChild(row);
     }
-    refractInit(function () { injectInterfaceHelpToggleSetting(); });
 
     /* Why the settings panel is or is not on screen, in one call, so a
        report of a missing section can be answered without guesswork. The
@@ -21363,7 +21709,8 @@
             section: !!section,
             card: !!card,
             cardChildren: card ? card.childNodes.length : 0,
-            mount: refractSettingsMountMode,
+            mount: section ? (section.getAttribute("data-refract-mount") || "unknown") : "none",
+            ownRootHost: !!document.querySelector(".refract-settings-fallback-host"),
             panelBuilt: !!refractSettingsPanelComponent,
             pluginApi: typeof PluginApi !== "undefined",
             canPatch: typeof PluginApi !== "undefined" && !!(PluginApi.patch && PluginApi.patch.instead),
@@ -22454,7 +22801,8 @@
             try { setupNativeTaskGroups(); } catch (e) {}
             try { setupTaskQueuePercent(); } catch (e) {}
             try { setupTaskJobChevrons(); } catch (e) {}
-            try { injectInterfaceHelpToggleSetting(); } catch (e) {}
+            try { if (refractSettingsFallbackCheck) { refractSettingsFallbackCheck(); } } catch (e) {}
+            try { refractRevealSettingsTab(); } catch (e) {}
             try { setupNavbarReorder(); } catch (e) {}
             try { collapseDetailsTagsOverhaul(); } catch (e) {}
             try { setupOCounterLongPress(); } catch (e) {}

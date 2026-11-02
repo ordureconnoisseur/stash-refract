@@ -88,19 +88,24 @@ The card preview keeps its own version of the same trick
 |---|---|---|---|---|---|---|
 | `PluginApi.React`, `PluginApi.ReactDOM` | yes | yes | yes | yes | yes | already checked before use; `registerAccentPatch` retries every 100ms until present |
 | `PluginApi.patch.instead` | yes, **different contract** | yes | yes | yes | yes | **fixed**. Up to 0.26 the registry held ONE function per component and a second registration threw `instead has already been called for X`. 0.27 made it a list and chained them. So on 0.26, another plugin claiming `PluginSettings`, `MainNavBar.UtilityItems`, `MainNavBar.MenuItems` or `BooleanSetting` first turned Refract's registration into a throw at module scope, which aborted the rest of the IIFE: no mutation watcher, no card injection, no navbar work, no settings. Each registration is now its own attempt (`refractPatchInstead`) |
-| patch point `PluginSettings` | absent (added 0.27) | yes | yes | yes | yes | contained. The plugin panel keeps Stash's own broken string-input row instead of Refract's pointer note. Settings still reach the Interface tab through the navbar points |
-| patch point `BooleanSetting` | absent (added 0.27) | yes | yes | yes | yes | contained. One of the three redundant hosts for the settings portal is simply not there; the other two carry it |
-| patch points `MainNavBar.UtilityItems`, `MainNavBar.MenuItems` | yes | yes | yes | yes | yes | if both were replaced by another plugin without chaining, the Interface section shows an empty card and `refractMountSettingsFallback` writes the "could not attach" notice into it. Already handled |
+| patch point `PluginSettings` | absent (added 0.27) | yes | yes | yes | yes | contained. The plugin panel keeps Stash's own broken string-input row instead of Refract's pointer note. Settings still reach the Interface tab, through the own-root fallback below |
+| patch point `SettingsInterfacePanel` | absent (added 0.27) | yes | yes | yes | yes | **guarded** (2026-11). The Refract section renders inside this panel, so on 0.26 the patch is never read. `refractSettingsFallbackCheck` sees Stash's sections on the Interface tab with no Refract section and mounts it in a root of its own at the top of the pane: at once when `PluginApi.hooks.useSettings` is missing (0.26), after 1.5s when it is there (another plugin replaced the panel without calling next). Outside the app tree the card preview draws its mocks. Checked on a throwaway 0.26.2: one section, 23 rows, settings switch and sync, no errors |
+| patch points `ChangeButtonSetting`, `ModalSetting`, `Setting` | absent (added 0.27) | yes | yes | yes | yes | contained. Stash's own rows stay, with Refract's row CSS: values print as Stash's line with an Edit button that opens Stash's dialog, instead of a field that opens in place |
+| patch points `MainNavBar.UtilityItems`, `MainNavBar.MenuItems` | yes | yes | yes | yes | yes | carry only the router-history grab since 2026-11 (the settings section left them). If both were replaced without chaining, Refract's in-app links fall back to full page loads |
 | `PluginApi.components.SceneCard` / `.PerformerCard` | absent (0.26 registers only HoverPopover, TagLink, LoadingIndicator) | yes | yes | yes | yes | contained: `canReal` is false and the preview draws its static mocks. **Hardened**: `PluginApi.components` is now read through a `|| {}`, because that read happens inside a render path where a TypeError unmounts Stash's tree and blanks the page |
 | `PluginApi.loadableComponents.SceneCard` | yes | yes | yes | yes | yes | - |
 | `PluginApi.loadableComponents.PerformerCard` | absent (added 0.28) | yes | yes | yes | yes | **fixed**. `loadComponents` calls `fn()` on every entry it is handed, so the missing one threw inside it and rejected the whole load, taking the SceneCard half of the preview down with it. Refract now passes only the entries the server offers |
 | `PluginApi.utils.loadComponents` | yes | yes | yes | yes | yes | already checked before use |
-| `PluginApi.ReactDOM.createPortal` | yes | yes | yes | yes | yes | **hardened**: checked before use, because the call sits in a render path. A missing portal now renders nothing rather than throwing |
+| `PluginApi.ReactDOM.createPortal` | yes | yes | yes | yes | yes | not used since 2026-11: the settings portal was its only call |
 | `PluginApi.Event.addEventListener("stash:location")` | yes | yes | yes | yes | yes | already checked at all three call sites; the route watcher falls back to the mutation observer |
-| `PluginApi.libraries`, `PluginApi.register`, `PluginApi.hooks`, `PluginApi.GQL` | n/a | n/a | n/a | n/a | n/a | Refract does not use them |
+| `PluginApi.hooks.useSettings` | absent (added 0.27) | yes | yes | yes | yes | checked before use. Its absence is how the settings fallback recognises a Stash without the 0.27 settings points |
+| `PluginApi.libraries.ReactRouterDOM`, `.Intl` | yes | yes | yes | yes | yes | checked before use: the router-history grab, the settings tab check, and the owned rows' headings fall back without them |
+| `PluginApi.ReactDOMClient` | absent | absent | absent | absent | yes (React 18) | the settings fallback uses `createRoot` when it is there and `ReactDOM.render` otherwise |
+| `PluginApi.register`, `PluginApi.GQL` | n/a | n/a | n/a | n/a | n/a | Refract does not use them |
 
 Counts: **4 PluginApi differences on 0.26.2** (`instead` contract,
-`PluginSettings`, `BooleanSetting`, `components.SceneCard`/`PerformerCard`),
+the 0.27 patch points `PluginSettings`, `SettingsInterfacePanel` and the setting
+rows with `hooks.useSettings`, `components.SceneCard`/`PerformerCard`),
 plus `loadableComponents.PerformerCard` absent through 0.27. **1 on 0.27.2**
 (`loadableComponents.PerformerCard`). **0 on 0.28.1 and later.**
 

@@ -3846,3 +3846,280 @@ body.stash-liquid-glass .refract-cc-chip.is-linked {
     border-color: rgba(var(--accent-rgb), 0.85);
     box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.3);
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+   Settings rows (2026-11-02)
+   ═══════════════════════════════════════════════════════════════════
+   Every row name on a settings tab was Stash's 17.5px bold, so a tab read
+   as a stack of headings with the descriptions as footnotes. Names are
+   body size and semi-bold, descriptions sit one step under at the control
+   size and keep to a reading width. Refract draws two kinds of row itself
+   (refract.js, registerOwnedSettingsRows): a value shown in a field you
+   click, and that row opened in place with Cancel and Save. Every other
+   row is Stash's markup with this look. */
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting h3 {
+    font-size: var(--fs-body) !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+}
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting .sub-heading {
+    font-size: var(--fs-base) !important;
+    line-height: 1.5 !important;
+    max-width: 62ch;
+}
+
+/* A value row: name and description on the left, the field on the right,
+   and the field drops under the text when the row is too narrow for both. */
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting.refract-setting-has-field {
+    flex-wrap: wrap;
+    column-gap: 1.5rem;
+    row-gap: var(--gap-lg);
+}
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting.refract-setting-has-field > div:first-child {
+    flex: 1 1 18rem;
+    min-width: 0;
+}
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting.refract-setting-has-field > div:last-child {
+    flex: 0 1 20rem;
+    min-width: 0;
+    display: flex;
+    justify-content: flex-end;
+    text-align: left;
+}
+body.stash-liquid-glass .refract-setting-field {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-md);
+    width: 100%;
+    height: 2.25rem;
+    box-sizing: border-box;
+    padding: 0 0.7rem 0 0.85rem;
+    background: var(--fill-2);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-base);
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--dur-fast), border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+body.stash-liquid-glass .refract-setting-field:hover:not(:disabled) {
+    background: var(--fill-4);
+    border-color: var(--glass-border-bright);
+}
+body.stash-liquid-glass .refract-setting-field:focus-visible {
+    outline: none;
+    border-color: var(--accent-glow);
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.14);
+}
+body.stash-liquid-glass .refract-setting-field:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+body.stash-liquid-glass .refract-setting-field-value {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+/* A path that does not fit loses its start, not its end: the folder that
+   says which one it is sits at the tail. The value is laid out from the
+   right with its own text isolated left-to-right, so the overflow and its
+   ellipsis land on the left. */
+body.stash-liquid-glass .refract-setting-field-value.is-path {
+    direction: rtl;
+    text-align: left;
+}
+body.stash-liquid-glass .refract-setting-field-value > bdi {
+    direction: ltr;
+    unicode-bidi: isolate;
+}
+body.stash-liquid-glass .refract-setting-field-value.is-empty {
+    color: var(--text-muted);
+}
+body.stash-liquid-glass .refract-setting-field-icon {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    transition: color var(--dur-fast);
+}
+body.stash-liquid-glass .refract-setting-field:hover:not(:disabled) .refract-setting-field-icon {
+    color: var(--text);
+}
+
+/* The row opened for editing: Stash's own field across the full row,
+   Cancel and Save under it on the right. */
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting.refract-setting-editing {
+    flex-wrap: wrap;
+    row-gap: var(--gap-lg);
+}
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting.refract-setting-editing > div:first-child,
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting.refract-setting-editing > div:last-child {
+    flex: 1 1 100%;
+    min-width: 0;
+    margin-left: 0;
+    text-align: left;
+}
+body.stash-liquid-glass .refract-setting-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-lg);
+}
+body.stash-liquid-glass .refract-setting-editor .form-control {
+    width: 100%;
+}
+body.stash-liquid-glass .refract-setting-editor-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--gap-sm);
+}
+body.stash-liquid-glass :is(.refract-setting-cancel, .refract-setting-save) {
+    height: 2.25rem;
+    padding: 0 1rem;
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast), box-shadow var(--dur-fast);
+}
+body.stash-liquid-glass .refract-setting-cancel {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-muted);
+}
+body.stash-liquid-glass .refract-setting-cancel:hover {
+    background: var(--fill-3);
+    color: var(--text);
+}
+body.stash-liquid-glass .refract-setting-save {
+    padding: 0 1.15rem;
+    background: var(--accent-tint);
+    border: 1px solid var(--accent-glow);
+    color: var(--accent-bright);
+}
+body.stash-liquid-glass .refract-setting-save:hover:not(:disabled) {
+    background: rgba(var(--accent-rgb), 0.2);
+}
+body.stash-liquid-glass .refract-setting-save:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+body.stash-liquid-glass :is(.refract-setting-cancel, .refract-setting-save):focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
+}
+
+/* Buttons at the end of a row (Download FFmpeg, the Edit that rows with
+   no value to show keep) are one quiet style and one line. Download
+   FFmpeg wrapped to two lines in a grey of its own beside orange Edits on
+   every other row. Tasks, Plugins and the library folder table keep their
+   own buttons: there the button is the point of the row. */
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting > div:last-child > .btn {
+    white-space: nowrap;
+}
+body.stash-liquid-glass :is(#configuration-tabs-tabpane-interface, #configuration-tabs-tabpane-system, #configuration-tabs-tabpane-security, #configuration-tabs-tabpane-services, #configuration-tabs-tabpane-library, #configuration-tabs-tabpane-metadata-providers) .setting-section .setting:not(#stash-table .setting) > div:last-child > .btn:is(.btn-primary, .btn-secondary) {
+    height: 2.25rem;
+    padding: 0 1rem !important;
+    background: var(--fill-3) !important;
+    background-image: none !important;
+    border: 1px solid var(--glass-border) !important;
+    border-radius: var(--radius-sm) !important;
+    box-shadow: none !important;
+    color: var(--text) !important;
+    font-size: var(--fs-base) !important;
+    font-weight: 600 !important;
+}
+body.stash-liquid-glass :is(#configuration-tabs-tabpane-interface, #configuration-tabs-tabpane-system, #configuration-tabs-tabpane-security, #configuration-tabs-tabpane-services, #configuration-tabs-tabpane-library, #configuration-tabs-tabpane-metadata-providers) .setting-section .setting:not(#stash-table .setting) > div:last-child > .btn:is(.btn-primary, .btn-secondary):hover:not(:disabled) {
+    background: var(--fill-4) !important;
+    border-color: var(--glass-border-bright) !important;
+    color: var(--text) !important;
+}
+
+/* A destructive button beside them (Clear API key) keeps its red and takes
+   the same size, and the last button in a row ends on the fields' edge. */
+body.stash-liquid-glass :is(#configuration-tabs-tabpane-interface, #configuration-tabs-tabpane-system, #configuration-tabs-tabpane-security, #configuration-tabs-tabpane-services, #configuration-tabs-tabpane-library, #configuration-tabs-tabpane-metadata-providers) .setting-section .setting:not(#stash-table .setting) > div:last-child > .btn.btn-danger {
+    height: 2.25rem;
+    padding: 0 1rem !important;
+    font-size: var(--fs-base) !important;
+    font-weight: 600 !important;
+}
+body.stash-liquid-glass :is(#configuration-tabs-tabpane-interface, #configuration-tabs-tabpane-system, #configuration-tabs-tabpane-security, #configuration-tabs-tabpane-services, #configuration-tabs-tabpane-library, #configuration-tabs-tabpane-metadata-providers) .setting-section .setting:not(#stash-table .setting) > div:last-child > .btn:last-child {
+    margin-right: 0 !important;
+}
+
+/* Menu items: the eight switches under one heading sit in a well, so they
+   read as one setting's parts rather than eight more rows. Stash renders
+   them as plain rows after the heading row (CheckboxGroup), with their ids
+   on the switch inputs. */
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting-section .setting-group > .setting:has(input[id^="menu-items-"]) {
+    min-height: 2.85rem;
+    margin: 0 !important;
+    padding: 0.35rem 0.85rem !important;
+    background: var(--fill-1);
+    border-left: 1px solid var(--glass-border);
+    border-right: 1px solid var(--glass-border);
+}
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting-section .setting-group > .setting:first-child + .setting:has(input[id^="menu-items-"]) {
+    margin-top: var(--gap-lg) !important;
+    border-top: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting-section .setting-group > .setting:has(input[id^="menu-items-"]):last-child {
+    padding-bottom: 0.35rem !important;
+    border-bottom: 1px solid var(--glass-border) !important;
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting-section .setting-group > .setting:has(input[id^="menu-items-"]) h3 {
+    font-size: var(--fs-base) !important;
+}
+
+/* On a phone the twelve tabs were a column of their own, 690px of it,
+   above every setting. They are one strip that scrolls sideways, 44px
+   tall to the touch, and refract.js brings the open tab into it. */
+@media (max-width: 575.98px) {
+    body.stash-liquid-glass #settings-menu-container .nav.nav-pills.flex-column {
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: var(--gap-2xs);
+        padding: 5px !important;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+    }
+    body.stash-liquid-glass #settings-menu-container .nav.nav-pills.flex-column::-webkit-scrollbar {
+        display: none;
+    }
+    body.stash-liquid-glass #settings-menu-container .nav.nav-pills.flex-column > .nav-item {
+        width: auto;
+        flex: 0 0 auto;
+        margin: 0 !important;
+    }
+    body.stash-liquid-glass #settings-menu-container .nav.nav-pills.flex-column .nav-link {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 0.95rem !important;
+        white-space: nowrap;
+        font-size: var(--fs-base) !important;
+        font-weight: 600;
+    }
+    body.stash-liquid-glass #settings-menu-container .nav.nav-pills.flex-column .advanced-switch {
+        display: flex;
+        align-items: center;
+        gap: var(--gap-md);
+        min-height: 44px;
+        padding: 0 0.75rem;
+        white-space: nowrap;
+    }
+    body.stash-liquid-glass #settings-menu-container .nav.nav-pills.flex-column > hr {
+        display: none;
+    }
+    body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting.refract-setting-has-field > div:first-child,
+    body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting.refract-setting-has-field > div:last-child {
+        flex-basis: 100%;
+    }
+}
