@@ -3433,7 +3433,7 @@
                             rowId: "plugin-refract-own-tagger",
                             toggleId: "refract-own-tagger-toggle",
                             label: "Tagger for performers, studios and tags",
-                            help: "Refract draws the Tagger view of the performer, studio and tag lists as a match desk: one item at a time, the stash-box's results ranked by the facts that agree with yours, and every field a save would change shown beside yours before you save. Saves go through Stash's own tagger mutations. The scene tagger stays Stash's. Takes effect the next time a list opens in Tagger view.",
+                            help: "Refract draws the Tagger view of the performer, studio and tag lists as a match desk: one item at a time, the stash-box's results ranked by the facts that agree with yours, and every field a save would change shown beside yours before you save. Saves go through Stash's own tagger mutations. The scene tagger stays Stash's. Off until you turn it on. Takes effect the next time a list opens in Tagger view.",
                             checked: ownTaggerOn,
                             onChange: toggleOwnTagger
                         }),
@@ -3441,7 +3441,9 @@
                             rowId: "plugin-refract-own-tag-page",
                             toggleId: "refract-own-tag-page-toggle",
                             label: "Tag page",
-                            help: "Your Stash cannot hand the tag page over yet, so there is nothing for this switch to change until a later Stash release adds it. When it does, Refract will draw the tag page instead of restyling Stash's: parent tags move above the name, and the two counts follow whichever tab is open.",
+                            help: tagPointReady
+                                ? "Refract draws the tag page instead of restyling Stash's: parent tags move above the name, and the two counts follow whichever tab is open."
+                                : "Your Stash cannot hand the tag page over yet, so there is nothing for this switch to change until a later Stash release adds it. When it does, Refract will draw the tag page instead of restyling Stash's: parent tags move above the name, and the two counts follow whichever tab is open.",
                             checked: ownTagPageOn,
                             onChange: toggleOwnTagPage,
                             disabled: !tagPointReady,
@@ -3451,7 +3453,9 @@
                             rowId: "plugin-refract-own-group-page",
                             toggleId: "refract-own-group-page-toggle",
                             label: "Group page",
-                            help: "Your Stash cannot hand the group page over yet, so there is nothing for this switch to change until a later Stash release adds it. When it does, Refract will draw the group page instead of restyling Stash's: the covers become one sleeve you can turn over, and the running time, release date and scene count are stated once at the top. Stash's own details collapse, its compact variant and its blurred background image stop applying here.",
+                            help: groupPointReady
+                                ? "Refract draws the group page instead of restyling Stash's: the covers become one sleeve you can turn over, and the running time, release date and scene count are stated once at the top. Stash's own details collapse, its compact variant and its blurred background image stop applying here."
+                                : "Your Stash cannot hand the group page over yet, so there is nothing for this switch to change until a later Stash release adds it. When it does, Refract will draw the group page instead of restyling Stash's: the covers become one sleeve you can turn over, and the running time, release date and scene count are stated once at the top. Stash's own details collapse, its compact variant and its blurred background image stop applying here.",
                             checked: ownGroupPageOn,
                             onChange: toggleOwnGroupPage,
                             disabled: !groupPointReady,
@@ -6159,8 +6163,13 @@
     function isOwnCreatePage() {
         return refractOwnedSurfaceOn(OWN_CREATE_PAGE_KEY);
     }
+    /* The one owned surface that defaults OFF (1.25.0): only an explicit
+       "1" turns it on, so a fresh install keeps Stash's own tagger and
+       sends stash-box no extra requests. */
     function isOwnTagger() {
-        return refractOwnedSurfaceOn(OWN_TAGGER_KEY);
+        try {
+            return localStorage.getItem(OWN_TAGGER_KEY) === "1";
+        } catch (e) { return false; }
     }
     /* True while the owned studio page is mounted. The page adds the
        class on mount and drops it on unmount and while Stash's edit form

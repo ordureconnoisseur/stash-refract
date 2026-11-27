@@ -200,9 +200,9 @@ var RefractTagger = function(exports) {
   const OWN_TAGGER_KEY = "refract.ownTagger";
   function ownTaggerEnabled() {
     try {
-      return window.localStorage.getItem(OWN_TAGGER_KEY) !== "0";
+      return window.localStorage.getItem(OWN_TAGGER_KEY) === "1";
     } catch {
-      return true;
+      return false;
     }
   }
   function mergeStashIDs(dest, src) {
