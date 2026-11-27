@@ -67,8 +67,14 @@ function sourceLabel(s: Source | null): string {
 function statusLine(p: StageProps): string {
     const { search, query, source } = p;
     const src = search.status !== "idle" && search.source ? search.source : source;
-    if (!query.trim()) return "";
+    const typed = query.trim();
+    if (!typed) return "";
     if (search.status === "loading") return "Searching " + (src ? src.name : "");
+    /* Typing does not search (see CreatePage): until Enter, say so. */
+    if (search.status === "idle" || search.q !== typed) {
+        if (/^https?:\/\/\S+$/i.test(typed)) return "Press Enter to read the link";
+        return source ? "Press Enter to search " + sourceLabel(source) : "";
+    }
     if (search.status === "done") {
         if (src && src.kind === "link") return search.results.length ? "Read from the link" : "";
         return search.results.length ? plural(search.results.length, "result", "results") + " on " + sourceLabel(src) : "";
@@ -406,6 +412,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                         value={p.query}
                         onChange={(e) => p.setQuery(e.currentTarget.value)}
                         onKeyDown={onFieldKey}
+                        enterKeyHint="search"
                         aria-describedby="roc-status"
                     />
                     {p.boxes.length || p.scrapers.length ? (
