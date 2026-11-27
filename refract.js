@@ -3388,7 +3388,7 @@
                     R.createElement("summary", { className: "refract-suggestion-summary" },
                         R.createElement("h3", null, "Pages and lists Refract draws"),
                         R.createElement("div", { className: "sub-heading" },
-                            "Refract draws these pages and lists itself instead of restyling Stash's. They are all on where your Stash supports them. Turn one off and the theme's own page or list comes back, and each one falls back there by itself when it meets something it cannot draw. None of them changes your settings or your library; the pages keep the same rating, favourite and delete controls Stash has. Editing always uses Stash's own forms. The rating and edit keys work on these pages too.")
+                            "Refract draws these pages and lists itself instead of restyling Stash's. All of them but the tagger are on where your Stash supports them. Turn one off and the theme's own page or list comes back, and each one falls back there by itself when it meets something it cannot draw. None of them changes your settings or your library; the pages keep the same rating, favourite and delete controls Stash has. Editing always uses Stash's own forms. The rating and edit keys work on these pages too.")
                     ),
                     R.createElement("div", { className: "refract-suggestion-body" },
                         R.createElement("div", { className: "refract-preview-band" },
@@ -3432,8 +3432,8 @@
                         refractSettingRow(R, {
                             rowId: "plugin-refract-own-tagger",
                             toggleId: "refract-own-tagger-toggle",
-                            label: "Tagger for performers, studios and tags",
-                            help: "Refract draws the Tagger view of the performer, studio and tag lists as a match desk: one item at a time, the stash-box's results ranked by the facts that agree with yours, and every field a save would change shown beside yours before you save. Saves go through Stash's own tagger mutations. The scene tagger stays Stash's. Off until you turn it on. Takes effect the next time a list opens in Tagger view.",
+                            label: "Tagger for scenes, performers, studios and tags",
+                            help: "Refract draws the Tagger view of the scene, performer, studio and tag lists as a match desk: one item at a time, the stash-box's results ranked by the facts that agree with yours, and every field a save would change shown beside yours before you save. Saves go through Stash's own mutations, and the scene desk sends fingerprints to the stash-box only when you ask it to. Off until you turn it on. Takes effect the next time a list opens in Tagger view.",
                             checked: ownTaggerOn,
                             onChange: toggleOwnTagger
                         }),
