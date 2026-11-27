@@ -754,8 +754,13 @@ var RefractCreate = function(exports) {
   function statusLine(p) {
     const { search: search2, query, source } = p;
     const src = search2.status !== "idle" && search2.source ? search2.source : source;
-    if (!query.trim()) return "";
+    const typed = query.trim();
+    if (!typed) return "";
     if (search2.status === "loading") return "Searching " + (src ? src.name : "");
+    if (search2.status === "idle" || search2.q !== typed) {
+      if (/^https?:\/\/\S+$/i.test(typed)) return "Press Enter to read the link";
+      return source ? "Press Enter to search " + sourceLabel(source) : "";
+    }
     if (search2.status === "done") {
       if (src && src.kind === "link") return search2.results.length ? "Read from the link" : "";
       return search2.results.length ? plural(search2.results.length, "result", "results") + " on " + sourceLabel(src) : "";
@@ -1005,6 +1010,7 @@ var RefractCreate = function(exports) {
         value: p.query,
         onChange: (e) => p.setQuery(e.currentTarget.value),
         onKeyDown: onFieldKey,
+        enterKeyHint: "search",
         "aria-describedby": "roc-status"
       }
     ), p.boxes.length || p.scrapers.length ? /* @__PURE__ */ R.createElement(
@@ -2101,7 +2107,21 @@ var RefractCreate = function(exports) {
         runSearch(query, source);
         return void 0;
       }
-      timer.current = window.setTimeout(() => runSearch(query, source), 500);
+      const text = query.trim();
+      if (!text) {
+        runSearch(query, source);
+        return void 0;
+      }
+      const mine = seq2.current;
+      timer.current = window.setTimeout(() => {
+        if (looksLikeLink(text)) {
+          setStageDupes({ count: 0, list: [] });
+          return;
+        }
+        findDupes(text).then((d) => {
+          if (seq2.current === mine) setStageDupes(d);
+        }).catch(() => void 0);
+      }, 500);
       return () => window.clearTimeout(timer.current);
     }, [query, sourcesReady]);
     const searchNow = useCallback(() => {

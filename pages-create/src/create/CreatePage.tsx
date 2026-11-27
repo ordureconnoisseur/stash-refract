@@ -323,8 +323,11 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
         []
     );
 
-    /* Searches as you pause, like Stash's own modal (500ms), and at once on
-       Enter, on arrival with a name, and on a change of source. */
+    /* The source is searched on Enter, on arrival with a name, and on a
+       change of source, never on a pause in typing: a stash-box such as
+       StashDB is volunteer-run, and Refract sends it no more than Stash's
+       own pages do. A pause only asks your own library whether the name is
+       already there, which costs the stash-box nothing. */
     const firstRun = useRef(true);
     useEffect(() => {
         if (!sourcesReady) return undefined;
@@ -334,7 +337,23 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
             runSearch(query, source);
             return undefined;
         }
-        timer.current = window.setTimeout(() => runSearch(query, source), 500);
+        const text = query.trim();
+        if (!text) {
+            runSearch(query, source);
+            return undefined;
+        }
+        const mine = seq.current;
+        timer.current = window.setTimeout(() => {
+            if (looksLikeLink(text)) {
+                setStageDupes({ count: 0, list: [] });
+                return;
+            }
+            findDupes(text)
+                .then((d) => {
+                    if (seq.current === mine) setStageDupes(d);
+                })
+                .catch(() => undefined);
+        }, 500);
         return () => window.clearTimeout(timer.current);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [query, sourcesReady]);
