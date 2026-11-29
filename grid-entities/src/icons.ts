@@ -15,8 +15,9 @@
    these marks and a colour emoji ignores `fillStyle`. These are paths.
 
    Sizes: the DOM renders each glyph at 1em of an 11.2px count row, measured
-   11.19 x 11.19 for every square glyph. A FontAwesome icon keeps its own
-   aspect, so the 448x512 box glyph is 0.875em wide. */
+   11.19 x 11.19 for every glyph. 03_cards.css forces that box on the
+   FontAwesome marks too, so the 448x512 box glyph sits 0.875em wide in a
+   1em square rather than advancing at its own aspect. */
 
 export type IconName =
   | 'scene'
@@ -54,11 +55,11 @@ export interface Glyph {
       viewBox's aspect, which is every glyph refract.js rewrites in place:
       those carry an inline `width: 1em; height: 1em`.
 
-      Measured, because it is an advance and not only a look: the three
-      FontAwesome marks inside the related-group button each report
-      17.5 x 14 on a 14px row for two different viewBox aspects (0.875 and
-      0.625), which is 1.25em x 1em both times. A film mark advanced at its
-      ink width of 12.25 would put every mark after it 5.25px left of the
+      Measured, because it is an advance and not only a look: the four
+      FontAwesome marks in the count row (the film, the two arrows and the
+      box) each report 11.19 x 11.19 for two different viewBox aspects
+      (0.875 and 0.625), which is 1em x 1em both times. A film mark advanced
+      at its own aspect would put every mark after it 1.4px left of the
       DOM's. */
   em?: number
   /** stroke width in user units; 0 for a fill-only glyph */
@@ -269,28 +270,29 @@ export const GLYPHS: Record<IconName, Glyph> = {
   /* Stash's own, which refract.js does not rewrite */
   o: { w: 36, h: 36, stroke: 0, clip: true, parts: [{ path: p(SWEAT_DROPS), fill: true }] },
   like: { w: 512, h: 512, stroke: 0, parts: [{ path: p(FA_THUMBS_UP), fill: true }] },
-  organized: { w: 448, h: 512, stroke: 0, parts: [{ path: p(FA_BOX), fill: true }] },
+  organized: { w: 448, h: 512, em: 1, stroke: 0, parts: [{ path: p(FA_BOX), fill: true }] },
   magnify: {
     w: 512,
     h: 512,
     stroke: 0,
     parts: [{ path: p(FA_MAGNIFYING_GLASS), fill: true }],
   },
-  /* The related-group button's three. Measured ink, with the glyph drawn at
-     a 14px box: film 12.25 x 12.25 at +2.62, +0.87 inside its 17.5 x 14
-     element, each arrow 6.57 x 11.81 at +5.47, +1.09 inside its own. */
-  film: { w: 448, h: 512, em: 1.25, stroke: 0, parts: [{ path: p(FA_FILM), fill: true }] },
+  /* The related-group button's three, and with the box above them the four
+     FontAwesome marks in the row. Each is the 1em square 03_cards.css forces
+     on every icon in it (1.25.1; FontAwesome's own 1.25em box was Stash's
+     button, 17.5 x 14 at 14px), and the path is centred in it. */
+  film: { w: 448, h: 512, em: 1, stroke: 0, parts: [{ path: p(FA_FILM), fill: true }] },
   arrowUp: {
     w: 320,
     h: 512,
-    em: 1.25,
+    em: 1,
     stroke: 0,
     parts: [{ path: transformed(FA_ARROW_UP_LONG, SHRINK_4), fill: true }],
   },
   arrowDown: {
     w: 320,
     h: 512,
-    em: 1.25,
+    em: 1,
     stroke: 0,
     parts: [{ path: transformed(FA_ARROW_DOWN_LONG, SHRINK_4), fill: true }],
   },
@@ -318,7 +320,7 @@ export function drawGlyph(
   ctx.translate(x, y)
   /* A box wider than the viewBox's aspect centres the content in it, which
      is `preserveAspectRatio="xMidYMid meet"`, the SVG default. Height-bound
-     in both cases here, because 1.25em is wider than either aspect. */
+     in every case here, because 1em is wider than either aspect. */
   if (g.em !== undefined) ctx.translate((size * g.em - (size * g.w) / g.h) / 2, 0)
   ctx.scale(k, k)
   if (g.clip) {
