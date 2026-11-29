@@ -4493,3 +4493,31 @@ body.stash-liquid-glass .performer-card .card-section.refract-chin-with-rank > .
 body.stash-liquid-glass .performer-card .card-section.refract-chin-with-rank h5.card-section-title {
     margin-right: 3.4rem !important;
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+   IMAGE CROPPERS ON STASH'S PERFORMER HEADER
+   Stash Performer Image Cropper (and its forks) append a button row to
+   `.detail-header-image` and open Cropper.js on Stash's own <img>. On this
+   header that <img> is invisible: the photo stage (`.refract-pp`, z 3) sits
+   over it, and in the card layout the host is the card, with the name
+   banner, the tier ribbon and the chin (z 6) drawn over the picture. So
+   the crop box opened UNDER the stage, where it could not be seen or
+   dragged, and in the card layout the button row sat under the chin.
+
+   Two rules, neither naming a plugin:
+   1. While a Cropper.js box is open in the host, everything Refract draws
+      over the photo steps aside, so the crop box is what is on top. It
+      comes back when the cropper is destroyed (OK or Cancel).
+   2. Anything else appended to the host paints above the card's chrome.
+      The host is a flex box, so its in-flow children take z-index with no
+      change of position, and a plugin's own absolute badge keeps its
+      placement.
+   Reached from Refract's own performer page through Edit, which hands the
+   page to Stash's header for the length of the form.
+   ═══════════════════════════════════════════════════════════════════ */
+body.stash-liquid-glass .detail-header-image.refract-pp-host:has(.cropper-container) > :is(.refract-pp, .refract-ph-chin, .refract-pc-name-banner, .refract-pc-tier-label) {
+    display: none !important;
+}
+body.stash-liquid-glass .detail-header-image.refract-pp-host > :not(.btn-link, .refract-pp, .refract-ph-chin, .refract-pc-name-banner, .refract-pc-tier-label) {
+    z-index: 7;
+}
