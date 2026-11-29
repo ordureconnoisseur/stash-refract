@@ -218,6 +218,8 @@ let contentSlots = 0
 /* Whether the content list has been answered for, either way. Until it has,
    no row is granted anything: see the header. */
 let contentAnswered = false
+/* How many entries of the list belong to another plugin, for the read-out. */
+let pluginEntries = 0
 let askSeq = 0
 
 /* Reset with the page, so a route round trip starts from an empty budget
@@ -232,9 +234,11 @@ export function resetBudget(): void {
   budget = Math.max(0, MAX_CANVAS_ROWS - foreignAtMount)
 }
 
-/** The content list: one order key per row, and whether that row's kind can
-    take a canvas. */
-export function setContentKeys(entries: { key: string; canDraw: boolean }[]): void {
+/** The content list: one order key per row, whether that row's kind can
+    take a canvas, and whether it is a row Stash draws at all. */
+export function setContentKeys(
+  entries: { key: string; canDraw: boolean; stash: boolean }[],
+): void {
   contentKeys = entries.map((e) => e.key)
   contentSlot = []
   contentSlots = 0
@@ -247,7 +251,11 @@ export function setContentKeys(entries: { key: string; canDraw: boolean }[]): vo
     }
   }
   contentAnswered = true
-  setRowLogExpected(contentKeys.length)
+  /* Only Stash's own rows ever speak in the log: another plugin's row has no
+     `FilteredRecommendationRow`, so counting it held every line for the full
+     wait on a page that was already complete. */
+  pluginEntries = entries.filter((e) => !e.stash).length
+  setRowLogExpected(entries.length - pluginEntries)
   reorder()
 }
 
@@ -272,6 +280,7 @@ export function budgetLimits(): {
   foreign: number
   contentRows: number
   drawableRows: number
+  pluginRows: number
   contentAnswered: boolean
 } {
   return {
@@ -283,6 +292,10 @@ export function budgetLimits(): {
        difference between "eleven rows and eight canvases" and "eleven rows,
        one of them a Studios row, and still eight canvases". */
     drawableRows: contentSlots,
+    /* Entries Stash itself draws nothing for, which another plugin fills in
+       its own `FrontPage` patch: Stash Curator's lanes are these. They keep
+       their place in the document order and take no canvas. */
+    pluginRows: pluginEntries,
     contentAnswered,
   }
 }
@@ -560,9 +573,19 @@ export async function loadContinueDefault(): Promise<void> {
     if (Array.isArray(content)) {
       setContentKeys(
         content.map((e) => {
-          if (e && e.__typename === 'SavedFilter') return { key: 'saved', canDraw: true }
-          const cls = modeClass(e?.mode)
-          return { key: 'm:' + cls, canDraw: classDrawn(cls) }
+          if (e && e.__typename === 'SavedFilter') return { key: 'saved', canDraw: true, stash: true }
+          /* NOT A ROW STASH DRAWS. Stash's `Control` renders nothing for an
+             entry that is neither of its two kinds, and the plugin that wrote
+             it (Stash Curator writes `CuratorLane`) swaps its own row in
+             there. It keeps its index, so the rows below it still count
+             their place right, and its key is one no Stash row can claim:
+             as `m:unknown` it was claimable by a Stash row whose url this
+             page does not know the kind of. */
+          if (!e || e.__typename !== 'CustomFilter') {
+            return { key: 'plugin', canDraw: false, stash: false }
+          }
+          const cls = modeClass(e.mode)
+          return { key: 'm:' + cls, canDraw: classDrawn(cls), stash: true }
         }),
       )
     } else {
