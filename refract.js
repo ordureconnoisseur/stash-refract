@@ -13212,10 +13212,12 @@
             }
         }
 
-        /* 3. Fields that do not apply to the gender. Agreed and settled:
-           Penis Length and Circumcised were both rendered at 34px on a
-           female performer. They drop out, and the escape hatch stays
-           because gender can be wrong and the fields are still real. */
+        /* 3. Fields that do not apply to the gender. Penis Length and
+           Circumcised drop out for a performer whose gender is Female, and
+           only for Female: transgender female, non-binary and intersex
+           performers keep them (forum #218, 1.25.1; until then every gender
+           but male lost them). The escape hatch stays because gender can be
+           wrong and the fields are still real. */
         var genderRow = form.querySelector('[data-refract-pe="gender"]');
         var genderSel = genderRow ? genderRow.querySelector("select") : null;
         var na = form.querySelector(".refract-pe-na");
@@ -13234,8 +13236,7 @@
         var applyGender = function () {
             if (form.getAttribute("data-refract-pe-forced")) { return; }
             var v = genderSel ? String(genderSel.value || "") : "";
-            var male = /MALE/.test(v) && !/FEMALE/.test(v);
-            form.classList.toggle("refract-pe-hide-male", !!v && !male);
+            form.classList.toggle("refract-pe-hide-male", v === "FEMALE");
         };
         if (genderSel && !genderSel.getAttribute("data-refract-pe-watch")) {
             genderSel.setAttribute("data-refract-pe-watch", "1");
