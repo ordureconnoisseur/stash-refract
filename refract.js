@@ -14922,8 +14922,13 @@
 
     /* ── Performer card redesign ─────────────────────────────────────── */
 
+    /* The triangle of FontAwesome's circle-play, without the circle. Its
+       viewBox is cropped to the triangle (centred, 0.75 x 0.87 of the box):
+       inside the circle's full 512 box it drew 6 x 7 in the same 15.4px
+       square where the star, cake and drops beside it draw 12 to 15, so the
+       Scenes count read as the small one of the four (1.25.1, forum #216). */
     var PLAY_SVG =
-        '<svg viewBox="0 0 512 512" width="10" height="10" fill="currentColor" aria-hidden="true">' +
+        '<svg viewBox="144 128 256 256" width="10" height="10" fill="currentColor" aria-hidden="true">' +
         '<path d="M188.3 147.1c-7.6 4.2-12.3 12.3-12.3 20.9l0 176c0 8.7 4.7 16.7 12.3 20.9' +
         's16.8 4.1 24.3-.5l144-88c7.1-4.4 11.5-12.1 11.5-20.5s-4.4-16.1-11.5-20.5l-144-88' +
         'c-7.4-4.5-16.7-4.7-24.3-.5z"/></svg>';

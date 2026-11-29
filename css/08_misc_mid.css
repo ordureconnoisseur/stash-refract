@@ -2129,56 +2129,43 @@ body.stash-liquid-glass .movie-card button.favorite-button.btn.favorite {
 }
 
 /* ── Card-popovers O-count alignment ──────────────────────────────
-   .scene-count and .performer-count in the popovers row render as
-   .btn.minimal.btn-primary (transparent background + accent-bright
-   colour, defined in 09_buttons.css). .count-button.increment-only
-   (O count) by default gets the glass-pill treatment from
-   10_pills_badges.css - which is right in the scene toolbar but
-   wrong here, where it sits next to two transparent siblings.
+   On a card the O counter is a count in the footer row like every
+   other, so it takes that row's metrics from 03_cards.css (24 tall,
+   --fs-sm type, an --fs-sm icon) and the row's ink.
 
-   In the card-popovers context, strip the glass pill so the O count
-   reads as transparent + accent like its siblings. */
+   Studio, group, movie, performer and scene cards also strip the
+   control-chip plate 10_pills_badges.css gives it, because there it
+   is a read-out: Stash passes no onIncrement to a card's OCounterButton
+   and refract.js arms its long-press decrement on scene, gallery and
+   image cards only. The image card keeps the plate for that reason.
+
+   This block used to re-dress the stripped halves at 1rem, weight 600
+   and 0.375rem 0.75rem of padding, sized against Stash's 14px button
+   metrics that the rest of the row had already left. Measured on a
+   studio card at 1440 (forum #216): 88.55 x 24 for a one-digit count,
+   14px type and a 14px icon beside 11.2 and 11.2, wide enough to wrap
+   onto a line of its own on a group card. The stripped group keeps a
+   transparent 1px border and no padding, which is the box every bare
+   counter beside it has: Bootstrap's 1px border on its .btn, painted
+   transparent by 09_buttons.css. */
 body.stash-liquid-glass .studio-card .card-popovers > .count-button.increment-only,
 body.stash-liquid-glass .group-card .card-popovers > .count-button.increment-only,
 body.stash-liquid-glass .movie-card .card-popovers > .count-button.increment-only,
 body.stash-liquid-glass .performer-card .card-popovers > .count-button.increment-only,
 body.stash-liquid-glass .scene-card .card-popovers > .count-button.increment-only {
     background: transparent !important;
-    border: none !important;
+    border: 1px solid transparent !important;
+    padding: 0 !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     box-shadow: none !important;
     overflow: visible !important;
 }
-body.stash-liquid-glass .studio-card .card-popovers > .count-button.increment-only .count-icon,
-body.stash-liquid-glass .studio-card .card-popovers > .count-button.increment-only .count-value,
-body.stash-liquid-glass .group-card .card-popovers > .count-button.increment-only .count-icon,
-body.stash-liquid-glass .group-card .card-popovers > .count-button.increment-only .count-value,
-body.stash-liquid-glass .movie-card .card-popovers > .count-button.increment-only .count-icon,
-body.stash-liquid-glass .movie-card .card-popovers > .count-button.increment-only .count-value,
-body.stash-liquid-glass .performer-card .card-popovers > .count-button.increment-only .count-icon,
-body.stash-liquid-glass .performer-card .card-popovers > .count-button.increment-only .count-value,
-body.stash-liquid-glass .scene-card .card-popovers > .count-button.increment-only .count-icon,
-body.stash-liquid-glass .scene-card .card-popovers > .count-button.increment-only .count-value {
+/* The row's ink on every card, the plated image counter included: its
+   number was --text (white) beside orange counts, which is the colour
+   half of the same report. */
+body.stash-liquid-glass .card .card-popovers > .count-button.increment-only :is(.count-icon, .count-value) {
     color: var(--accent-bright) !important;
-    /* Match sibling .btn.minimal.btn-primary - same font-size, weight,
-       padding as scene-count / performer-count buttons in the row. */
-    font-size: 1rem !important;
-    font-weight: 600 !important;
-    padding: 0.375rem 0.75rem !important;
-}
-/* Icon size: scene-count uses Font Awesome's fa-icon at 1em (rendered
-   at ~1rem). The O count's inline SVG renders at width="1em" attr by
-   default but the parent button's 0.8rem font-size made it
-   proportionally smaller. With font-size now 1rem (above), 1em = 1rem
-   matches the FA icon. Explicit override locks both axes. */
-body.stash-liquid-glass .studio-card .card-popovers > .count-button.increment-only .count-icon svg,
-body.stash-liquid-glass .group-card .card-popovers > .count-button.increment-only .count-icon svg,
-body.stash-liquid-glass .movie-card .card-popovers > .count-button.increment-only .count-icon svg,
-body.stash-liquid-glass .performer-card .card-popovers > .count-button.increment-only .count-icon svg,
-body.stash-liquid-glass .scene-card .card-popovers > .count-button.increment-only .count-icon svg {
-    width: 1em !important;
-    height: 1em !important;
 }
 
 /* ───────────────────────────────────────────────────────────────────

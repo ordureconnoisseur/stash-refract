@@ -1945,8 +1945,14 @@ body.stash-liquid-glass .card .card-popovers {
    The boundary, stated so the next person inherits a decision:
      IN, because each is an icon and a number and belongs to the row --
        .count-button (with its .count-icon / .count-value halves),
-       .gallery-count, .image-count, .performer-count, .scene-count,
-       .tag-count.
+       .gallery-count, .group-count, .image-count, .marker-count,
+       .performer-count, .scene-count, .studio-count, .tag-count, and
+       two that are not a single icon and number but still sit in it:
+       .organized (an icon alone) and .related-group-popover-button (a
+       film mark and one count per related-group link, below).
+       A studio, group or performer card's tag count is the same chip
+       with the class on the BUTTON rather than a wrapper; it has its
+       own selector below because its wrapper has no class to list.
      OUT -- .other-copies.extra-scene-info, which shares this container
        on scene cards and is not a counter; it is scene-copy
        information, and it renders unpainted today. If it is ever shown
@@ -1957,8 +1963,19 @@ body.stash-liquid-glass .card .card-popovers {
    Card kinds are NOT listed, on purpose: the invariant belongs to a card
    footer's counter row wherever one exists, and naming the six cards
    that existed when this was written is the failure mode this comment is
-   otherwise arguing against. */
-body.stash-liquid-glass .card .card-popovers > :is(.count-button, .gallery-count, .image-count, .performer-count, .scene-count, .tag-count) {
+   otherwise arguing against.
+
+   The list was six short until 1.25.1 (forum #216: "the containing
+   group count on Group cards is visually inconsistent with the scene
+   count ... the same with the O Count on the Studio cards"). Measured
+   at 1440 before: a group card's tag count and related-group button, a
+   studio card's group and tag counts, a tag card's group, marker and
+   studio counts, and the organized box on gallery and image cards all
+   kept Stash's own button metrics, 29 tall in 14px type with a 14px
+   icon (17.5 wide for the FontAwesome ones), beside counters at 24,
+   11.2 and 11.2. Every one of those lines grew to 29 and its card grew
+   with it. */
+body.stash-liquid-glass .card .card-popovers > :is(.count-button, .gallery-count, .group-count, .image-count, .marker-count, .organized, .performer-count, .related-group-popover-button, .scene-count, .studio-count, .tag-count) {
     display: inline-flex;
     align-items: center;
     height: 24px;
@@ -1969,8 +1986,14 @@ body.stash-liquid-glass .card .card-popovers > :is(.count-button, .gallery-count
        waiting for the first counter Stash renders without one. */
     font-size: var(--fs-sm);
     line-height: 1;
+    /* The row's gap is the only space between counters. The O counter is
+       a ButtonGroup inside the row's own ButtonGroup, so Bootstrap's
+       `.btn-group > .btn-group:not(:first-child) { margin-left: -1px }`
+       reached it and sat it 6px from its neighbour against 7 everywhere
+       else; the recipe's own `margin: 0` loses to that on specificity. */
+    margin: 0;
 }
-body.stash-liquid-glass .card .card-popovers > :is(.count-button, .gallery-count, .image-count, .performer-count, .scene-count, .tag-count) > .btn {
+body.stash-liquid-glass .card .card-popovers > :is(.count-button, .gallery-count, .group-count, .image-count, .marker-count, .organized, .performer-count, .related-group-popover-button, .scene-count, .studio-count, .tag-count) > .btn {
     display: inline-flex !important;
     align-items: center !important;
     gap: var(--gap-xs);
@@ -1980,7 +2003,7 @@ body.stash-liquid-glass .card .card-popovers > :is(.count-button, .gallery-count
     font-size: var(--fs-sm) !important;
     line-height: 1 !important;
 }
-body.stash-liquid-glass .card .card-popovers > :is(.count-button, .gallery-count, .image-count, .performer-count, .scene-count, .tag-count) > .btn svg {
+body.stash-liquid-glass .card .card-popovers > :is(.count-button, .gallery-count, .group-count, .image-count, .marker-count, .organized, .performer-count, .related-group-popover-button, .scene-count, .studio-count, .tag-count) > .btn svg {
     width: var(--fs-sm) !important;
     height: var(--fs-sm) !important;
     /* The row's gap is the row's job. Stash's own icons carry a 7px
@@ -1988,6 +2011,58 @@ body.stash-liquid-glass .card .card-popovers > :is(.count-button, .gallery-count
        counter's icon and its number against 4.2 inside the chip --
        same height and same type, still visibly two different rhythms. */
     margin: 0 !important;
+}
+
+/* The tag count on a studio, group or performer card is the same chip
+   with `.tag-count` on the BUTTON, inside the class-less div Stash's
+   HoverPopover renders as its trigger. The button takes the row's
+   metrics directly. It is `flex` rather than `inline-flex` so that the
+   trigger div holds a block and no line box: an inline button would sit
+   on the div's own 14px strut and the wrapper would measure taller than
+   the chip it carries. Addressed by the button's own class so no
+   `:has()` is needed to reach the wrapper. */
+body.stash-liquid-glass .card .card-popovers > div > .btn.tag-count {
+    display: flex !important;
+    align-items: center !important;
+    gap: var(--gap-xs);
+    height: 24px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: var(--fs-sm) !important;
+    line-height: 1 !important;
+}
+body.stash-liquid-glass .card .card-popovers > div > .btn.tag-count svg {
+    width: var(--fs-sm) !important;
+    height: var(--fs-sm) !important;
+    margin: 0 !important;
+}
+
+/* THE RELATED-GROUP BUTTON is a film mark and then one Stash link per
+   relation: the containing groups (a HoverPopover trigger div around its
+   link) and the sub-groups (a tooltip on its link), each a count and an
+   arrow. The button takes the row's metrics from the list above. Inside
+   it, both halves and the trigger div take the chip's whole 24px height,
+   so the link you aim at and the box the containing-groups list hangs
+   from are the chip's own box rather than a 17px text run inside it.
+
+   The ink is the button's, which is the row's. Stash colours the counts
+   as links (the card's caption link, rgba(255,255,255,0.85) measured)
+   and the arrows `$text-muted` (rgb(191,204,214)), so one chip carried
+   three inks beside counters that carry one. `inherit` rather than the
+   token, so the halves follow the button through its own hover. The
+   `> .btn` step is specificity, not structure: the theme's link ink,
+   `a:not(.btn):not(.nav-link):not(.dropdown-item):not(.page-link)`, is
+   (0,5,2) and outranks the same selector without it. The arrows keep
+   no margin (the `> .btn svg` rule above reaches them): the button's gap
+   spaces the parts, as it does the icon and number of every other chip. */
+body.stash-liquid-glass .card .card-popovers > .related-group-popover-button > .btn :is(.containing-group-count, .related-group-count) {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    color: inherit;
+}
+body.stash-liquid-glass .card .card-popovers > .related-group-popover-button > .btn .related-group-count .fa-icon {
+    color: inherit;
 }
 
 /* Belt-and-braces hide for the Stash-native popovers row + HR below
