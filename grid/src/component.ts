@@ -112,7 +112,10 @@ export const PerformerGrid: FC<GridProps> = (props) => {
     const look = window.setInterval(() => ctrl.refreshConfig(), 250)
 
     /* The container is Stash's own `.row`, so its width follows the sidebar,
-       the window and the zoom slider alike. */
+       the window and the zoom slider alike. It also follows the page's
+       scrollbar, which follows the grid's height, which is why this is a
+       reflow and not a relayout: see sizing.ts for the loop that closes when
+       the cards resize with it. */
     let ro: ResizeObserver | null = null
     if (typeof ResizeObserver !== 'undefined') {
       let lastW = root.clientWidth
@@ -120,7 +123,7 @@ export const PerformerGrid: FC<GridProps> = (props) => {
         const w = root.clientWidth
         if (Math.abs(w - lastW) < 1) return
         lastW = w
-        ctrl.relayout()
+        ctrl.reflow()
       })
       ro.observe(root)
     }
