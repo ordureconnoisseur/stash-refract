@@ -275,8 +275,8 @@ export class GridController {
 
   /* ── layout ───────────────────────────────────────────────────────── */
 
-  private recompute(): void {
-    this.layout = computeLayout({
+  private measure(): GridLayout {
+    return computeLayout({
       root: this.root,
       kind: this.kind,
       count: this.described.length,
@@ -284,7 +284,12 @@ export class GridController {
       zoomWidths: ZOOM_WIDTHS[this.kind],
       heightOf: (i, cardW, headerH) =>
         measureCard(this.kind, this.described[i], cardW, headerH).height,
+      prevSizeW: this.layout?.sizeW,
     })
+  }
+
+  private recompute(next: GridLayout = this.measure()): void {
+    this.layout = next
     this.root.style.height = this.layout.totalH + 'px'
     this.renderer.setCacheBudget(this.layout.cardW)
     this.refreshAnchor()
@@ -310,6 +315,25 @@ export class GridController {
        It is the one genuinely expensive operation here, which is why it is
        on relayout and not on the frame. */
     this.renderer.dropBoxTextures()
+    this.canvasTop = -1
+  }
+
+  /* The row changed width under the grid: the page's scrollbar came or went,
+     the sidebar opened, the window was resized. When the cards keep their
+     size, which is every scrollbar change once sizingWidth holds the width,
+     only their places move, so the box textures stay and nothing blinks. A
+     new size is a full relayout. */
+  reflow(): void {
+    if (!this.ready || !this.layout) return
+    const next = this.measure()
+    if (next.cardW !== this.layout.cardW || next.headerH !== this.layout.headerH) {
+      this.relayout()
+      return
+    }
+    this.clearCards()
+    this.recompute(next)
+    this.canvasWrap.style.width = next.boxW + CANVAS_BLEED * 2 + 'px'
+    this.renderer.resizeView(next.boxW + CANVAS_BLEED * 2, this.viewH + CANVAS_BLEED * 2)
     this.canvasTop = -1
   }
 

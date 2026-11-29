@@ -26,6 +26,7 @@
    sum rather than a multiplication. */
 
 import { headerHeight, headerWidth, type Kind } from './spec'
+import { sizingWidth } from '../../grid/src/sizing'
 
 /* Stash: components/Shared/GridCard/GridCard.tsx calculateCardWidth. The two
    constants are locals in that function, not exports, so they are copied
@@ -51,6 +52,8 @@ export function calculateCardWidth(containerWidth: number, preferredWidth: numbe
 export interface GridLayout {
   cols: number
   cardW: number
+  /** the content width the cards were sized from; never wider than the row */
+  sizeW: number
   /** the thumbnail box, the one part of the card that is a fixed shape */
   headerW: number
   headerH: number
@@ -115,10 +118,13 @@ export interface LayoutInput {
   zoomWidths: number[]
   /** natural height of card i at this card width, from the plate measurer */
   heightOf: (index: number, cardW: number, headerH: number) => number
+  /** the sizeW of the layout this one replaces (see grid/src/sizing.ts); the
+      row's live width still places the cards, only their size is held */
+  prevSizeW?: number
 }
 
 export function computeLayout(input: LayoutInput): GridLayout {
-  const { root, kind, count, zoomIndex, zoomWidths, heightOf } = input
+  const { root, kind, count, zoomIndex, zoomWidths, heightOf, prevSizeW } = input
   const cs = getComputedStyle(root)
   const padL = numeric(cs.paddingLeft)
   const padR = numeric(cs.paddingRight)
@@ -126,6 +132,7 @@ export function computeLayout(input: LayoutInput): GridLayout {
   const padB = numeric(cs.paddingBottom)
   const boxW = root.clientWidth
   const contentW = Math.max(1, boxW - padL - padR)
+  const sizeW = sizingWidth(prevSizeW, contentW)
   const isGrid = cs.display.indexOf('grid') >= 0
 
   let cols: number
@@ -139,7 +146,7 @@ export function computeLayout(input: LayoutInput): GridLayout {
     cols = Math.max(1, gridCols(cs, contentW))
     const gapX = numeric(cs.columnGap)
     gapY = numeric(cs.rowGap) || gapX
-    cardW = Math.max(1, (contentW - gapX * (cols - 1)) / cols)
+    cardW = Math.max(1, (sizeW - gapX * (cols - 1)) / cols)
     pitchX = cardW + gapX
     originX = padL
     originY = padT
@@ -161,13 +168,14 @@ export function computeLayout(input: LayoutInput): GridLayout {
    Treating an unmeasurable row as one card wide keeps every number finite and
    the textures the right size; the ResizeObserver relayouts the moment the
    panel gets its width. */
-    const usable = Math.max(zoomWidths[zi] + CONTAINER_PADDING, contentW)
+    const usable = Math.max(zoomWidths[zi] + CONTAINER_PADDING, sizeW)
     cardW = Math.max(1, calculateCardWidth(usable, zoomWidths[zi]))
     cols = Math.max(1, Math.ceil((usable - CONTAINER_PADDING) / zoomWidths[zi]))
     pitchX = cardW + CARD_MARGIN
     /* justify-content: center, with each card carrying a 5px margin. The
-       slack is exactly CONTAINER_PADDING by construction, but derive it
-       anyway so a future zoom table cannot silently move the first column. */
+       slack is CONTAINER_PADDING when the cards are sized from the live row,
+       and more while a widening is being held, so derive it from the live
+       width rather than assume it. */
     originX = padL + (contentW - cols * pitchX) / 2 + CARD_MARGIN / 2
     originY = padT + CARD_MARGIN / 2
     gapY = CARD_MARGIN
@@ -208,6 +216,7 @@ export function computeLayout(input: LayoutInput): GridLayout {
   return {
     cols,
     cardW,
+    sizeW,
     headerW,
     headerH,
     originX,
