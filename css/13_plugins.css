@@ -4521,3 +4521,31 @@ body.stash-liquid-glass .detail-header-image.refract-pp-host:has(.cropper-contai
 body.stash-liquid-glass .detail-header-image.refract-pp-host > :not(.btn-link, .refract-pp, .refract-ph-chin, .refract-pc-name-banner, .refract-pc-tier-label) {
     z-index: 7;
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+   PERFORMERS TOOLKIT IN THE OWNED PERFORMER PAGE'S PLUGIN HEAD
+   The owned page carries an empty `.performer-head` with the name in a
+   hidden h2 (`.refract-pr-plugin-head`, pages/src/performer/Band.tsx),
+   and the toolkit draws its line under the name and its at-a-glance row
+   into it. Everything it draws there stays as the toolkit draws it but
+   one thing, on phones.
+
+   Under 576px the toolkit folds the performer's facts into one line
+   ("Blonde · Blue · United States · 36  More") because Stash's header
+   lists them at length and the fold stands in for that list. Here the
+   list is Refract's read-out, drawn in full a few rows lower, so the
+   fold repeated it word for word. It is hidden in this box only; on
+   Stash's own header it is untouched.
+
+   The fold was also the toolkit's way to the at-a-glance tiles past the
+   third, which it hides on phones until the fold is opened. With the
+   fold gone those tiles are shown, so nothing the toolkit offers here
+   becomes unreachable. The id in the selector is what outranks the
+   toolkit's own rule, which it has to tie on everything else.
+   ═══════════════════════════════════════════════════════════════════ */
+body.stash-liquid-glass .refract-pr-plugin-head .pt-pfold {
+    display: none !important;
+}
+body.stash-liquid-glass #performer-page .refract-pr-plugin-head[data-pt-tidy]:not([data-pt-facts]) .pt-glance .pt-gl:nth-child(n+4) {
+    display: inline-flex;
+}

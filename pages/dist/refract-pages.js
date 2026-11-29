@@ -1032,7 +1032,7 @@
         id: performer.id,
         favourite: !!performer.favorite
       }
-    ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), standing, quality, children));
+    ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), /* @__PURE__ */ R.createElement("div", { className: "performer-head refract-pr-plugin-head" }, /* @__PURE__ */ R.createElement("h2", { hidden: true }, performer.name)), standing, quality, children));
   };
   function hasCustomFields(values) {
     try {

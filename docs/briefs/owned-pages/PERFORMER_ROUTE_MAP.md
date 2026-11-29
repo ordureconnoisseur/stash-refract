@@ -389,6 +389,23 @@ Nothing here forecloses it.
    does) land in the row and wrap with it instead of floating. Added by the
    performer-fixes lane after the round 1 review found performerSource
    fixed at the top of the band.
+10. **A `div.performer-head` with the name in a hidden `h2`**
+   (`.refract-pr-plugin-head`, `Band.tsx`), its own row under the aliases
+   (and under the actions where they take a row of their own), over the
+   standing row. Header plugins find Stash's page by `.performer-head h2`
+   and insert their rows after it; Performers Toolkit's line under the
+   name and its at-a-glance row land here (forum #217). React renders
+   nothing into it past the `h2`, and it draws nothing (no box, no
+   section step) until something else puts a node in it. It moves
+   nothing above it at any width. On standby it leaves the document with
+   the band, so during a hand-over the plugin finds Stash's own header,
+   and on the way back its nodes come back with the band (one
+   `#pt-strip` in the document at every step, measured). Not provided:
+   `.detail-group` or `.detail-container`, so a plugin that restyles
+   Stash's facts or wants the header's side column still draws nothing
+   here. One plugin-specific rule rides on it, in `css/13_plugins.css`:
+   the toolkit's phone-only folded facts line is hidden in this box,
+   because it repeated the read-out word for word.
 
 ---
 
