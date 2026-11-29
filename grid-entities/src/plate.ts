@@ -6,23 +6,12 @@ import {
   CAPTION_LINE,
   FONT_STACK,
   STAR_PATH,
-  BTN_BORDER,
-  BTN_ICON,
-  BTN_ICON_ML,
-  BTN_ICON_MR,
-  BTN_PAD_X,
-  BTN_SIZE,
-  BTN_FA_TOP,
-  BTN_TEXT_BASE,
-  ARROW_MR,
-  ARROW_INK,
-  SEG_TOP,
-  SEG_H,
   POPS_GAP,
+  POPS_GAP_XS,
   POPS_H,
   POPS_ICON,
   POPS_SIZE,
-  chipH,
+  POPS_WEIGHT,
   RULE_H,
   SECTION_PAD_BOTTOM,
   SECTION_PAD_TOP,
@@ -848,104 +837,54 @@ export function bakeStudioName(name: string, cardW: number): StudioNamePlate | n
 /* The count row. `justify-content: center` across the card's inner width,
    each chip an icon and a number, 24px tall with a 7px gap, measured.
 
-   The numbers are drawn in the accent, the o-counter in the text colour, as
-   the live card does: Refract re-colours the increment-only button on studio
-   and group cards and leaves it alone on gallery and image ones. */
-/* The pill Stash's O counter wears, measured on an image card at 1440:
-   `.count-button.increment-only` is 41 x 24 for a one-digit count, from
-   `border 1px + padding 0 10px` around an icon, a `--gap-xs` (4.2px) gap and
-   the number. The plain counters beside it are bare, so a chip 20px narrower
-   than the DOM's moved every mark in a centred row (N1). */
+   EVERY CHIP IS ONE BOX (1.25.1, forum #216). Bootstrap's 1px border on the
+   chip's `.btn`, which 09_buttons.css paints transparent and does not
+   remove, then an --fs-sm icon, --gap-xs and the number in 600 --fs-sm,
+   all in the row's one ink, `countInk` (--accent-bright). Measured on every
+   card type at 1440 and 390 once 03_cards.css listed every counter: 21.02
+   for a "1" from 1 + 11.19 + 4.2 + 3.63 + 1, against the DOM's 21. The
+   canvas had been setting the number at 500 with a 4px gap, a third of a
+   pixel narrow on every chip, which nothing showed while the chips beside
+   them were 14px buttons.
+
+   The image card's O counter is the one chip with a plate, and the plate is
+   the only thing about it that differs: measured 41 x 24 for a one-digit
+   count, from `border 1px + padding 0 10px` around the same icon, gap and
+   number. Stripped on the other cards it is the plain chip exactly, since
+   08_misc_mid.css restates the same transparent 1px border. */
 const PILL_PAD = 10
 const PILL_BORDER = 1
-
-/* R2. The STRIPPED form of the same button, which studio and group cards
-   wear and which was being drawn as a bare glyph and number 65px too narrow.
-
-   `08_misc_mid.css:2128` takes the fill, the rim, the blur and the shadow
-   off `.count-button.increment-only` on five card types, and then re-dresses
-   both halves: `color: var(--accent-bright); font-size: 1rem;
-   font-weight: 600; padding: 0.375rem 0.75rem`, with the icon forced to
-   `1em` on both axes. The outer group keeps the pill's own `0 10px`. So the
-   chip is not the pill minus its skin and it is not the plain chip either;
-   it is its own set of numbers, and every one of them is measured on a
-   studio card at 1440:
-
-     outer          136.84 .. 225.39   88.55 wide
-     icon half      146.84 .. 181.84   35 = 10.5 + 14 + 10.5
-     gap                             4.19 = --gap-xs
-     value half     186.03 .. 215.39   29.36 = 10.5 + 8.36 + 10.5
-     svg            157.34, 389.02     14 x 14, centred in a 24px row
-
-   which the constants below reproduce to a hundredth. */
-const STRIP_PAD = () => rem(0.75)
-const STRIP_SIZE = () => rem(1)
-const STRIP_ICON = () => rem(1)
+const CHIP_BORDER = 1
 
 function chipGap(chip: Chip): number {
-  if (!chip.value) return 0
-  /* The button form's gap is the icon's own right margin, not a token. */
-  if (chip.shape === 'btn') return BTN_ICON_MR
-  /* `--gap-xs`. 03_cards.css sets it on every counter's `.btn`, and
-     10_pills_badges.css sets the same value inside the O pill, which the
-     strip inherits: measured 4.19 between the two halves. */
-  return chip.shape ? rem(0.3) : 4
+  return chip.value ? POPS_GAP_XS() : 0
 }
 
-function chipFont(chip: Chip): [number, number] {
-  if (chip.shape === 'strip') return [STRIP_SIZE(), 600]
-  if (chip.shape === 'btn') return [BTN_SIZE(), 600]
-  return [POPS_SIZE(), chip.shape === 'pill' ? 600 : 500]
-}
-
-function chipIcon(chip: Chip): number {
-  if (chip.shape === 'strip') return STRIP_ICON()
-  if (chip.shape === 'btn') return BTN_ICON()
-  return POPS_ICON()
-}
-
-/** One half of the related-group button: its count, its arrow's 1.25em box
-    and the arrow's own right margin. The anchor Stash wraps it in measures
-    exactly this: 4.53 + 17.5 + 3.5 = 25.53 for a one-digit containing count
-    on the live card, and the canvas's own metrics give 25.52. */
+/** One half of the related-group button: its count, then its arrow's 1em
+    box. The link Stash wraps it in measures exactly this: 3.63 + 11.19 =
+    14.82 for a one-digit count, 14.81 on the live card. */
 function segmentWidth(ctx: CanvasRenderingContext2D, seg: ChipSegment): number {
-  ctx.font = font(BTN_SIZE(), 600)
+  ctx.font = font(POPS_SIZE(), POPS_WEIGHT)
   track(ctx, 0)
-  return (
-    ctx.measureText(seg.value).width + glyphWidth(seg.icon as IconName, BTN_ICON()) + ARROW_MR()
-  )
+  return ctx.measureText(seg.value).width + glyphWidth(seg.icon as IconName, POPS_ICON())
 }
 
 function chipWidth(ctx: CanvasRenderingContext2D, chip: Chip): number {
-  /* THE SEGMENTED CHIP, which is one button and then one link per half. The
-     button's own padding and its film mark, then every segment. Measured on
-     the live card against all three shapes the data can take: 78.63 with one
-     containing group, 82.42 with two sub-groups, 107.95 with both. */
+  const icon = glyphWidth(chip.icon as IconName, POPS_ICON())
+  /* THE SEGMENTED CHIP: the button's border, its film mark, and then each
+     half a --gap-xs after the part before it. Measured on the live card:
+     32.19 with one containing group, 35.22 with two sub-groups, 51.19 with
+     one of each. */
   if (chip.segments) {
-    let w =
-      (BTN_BORDER + BTN_PAD_X) * 2 +
-      BTN_ICON_ML +
-      glyphWidth(chip.icon as IconName, BTN_ICON()) +
-      BTN_ICON_MR
-    for (const seg of chip.segments) w += segmentWidth(ctx, seg)
+    let w = CHIP_BORDER * 2 + icon
+    for (const seg of chip.segments) w += POPS_GAP_XS() + segmentWidth(ctx, seg)
     return w
   }
-  const [size, weight] = chipFont(chip)
-  ctx.font = font(size, weight)
+  ctx.font = font(POPS_SIZE(), POPS_WEIGHT)
   track(ctx, 0)
   const text = chip.value ? ctx.measureText(chip.value).width : 0
-  const icon = glyphWidth(chip.icon as IconName, chipIcon(chip))
-  if (chip.shape === 'strip') {
-    const p = STRIP_PAD()
-    return PILL_PAD * 2 + p * 4 + icon + chipGap(chip) + text
-  }
-  if (chip.shape === 'pill') {
-    return (PILL_BORDER + PILL_PAD) * 2 + icon + chipGap(chip) + text
-  }
-  if (chip.shape === 'btn') {
-    return (BTN_BORDER + BTN_PAD_X) * 2 + BTN_ICON_ML + icon + chipGap(chip) + text
-  }
-  return 1 + icon + chipGap(chip) + text + 1
+  const edge = chip.shape === 'pill' ? PILL_BORDER + PILL_PAD : CHIP_BORDER
+  return edge * 2 + icon + chipGap(chip) + text
 }
 
 export function chipsWidth(ctx: CanvasRenderingContext2D, chips: Chip[]): number {
@@ -967,9 +906,10 @@ export function chipsWidth(ctx: CanvasRenderingContext2D, chips: Chip[]): number
    is a row running 15px past the card's right edge once it is drawn at its
    real 88.55.
 
-   Greedy, and nothing shrinks: measured on the live card at both widths, the
-   stripped chip is 88.55 at 1440 and 88.55 at 390, so Chrome is not
-   shrinking these items and neither does this. */
+   Greedy, and nothing shrinks: measured on the live card at both widths,
+   the stripped chip was 88.55 at 1440 and 88.55 at 390 when it was still
+   that wide, so Chrome is not shrinking these items and neither does this.
+   It is 24.03 now, and the same studio card fits on one line at 390. */
 export function chipLines(
   ctx: CanvasRenderingContext2D,
   chips: Chip[],
@@ -994,24 +934,12 @@ export function chipLines(
   return out
 }
 
-/** How tall one wrapped LINE of the count row is: its tallest chip. A
-    studio or group card's tag count is a 29px Bootstrap button and the rest
-    are 24, and `.card-popovers` is `align-items: center`, so the line is the
-    button's height and every other chip is centred in it. Measured on the
-    live fixtured studio card: the row box is 29 tall, the button sits at its
-    top and the two plain chips at `+2.5`. */
-export function chipLineH(line: Chip[]): number {
-  let h = POPS_H
-  for (const c of line) h = Math.max(h, chipH(c))
-  return h
-}
-
-/** The height a wrapped count row takes, gaps included. */
+/** The height a wrapped count row takes, gaps included. Every chip is 24,
+    so every line is: the 29px button that used to set a line's height on a
+    studio or group card is now a chip like the rest. */
 export function chipsHeight(lines: Chip[][]): number {
   if (lines.length < 1) return 0
-  let h = POPS_GAP() * (lines.length - 1)
-  for (const line of lines) h += chipLineH(line)
-  return h
+  return POPS_H * lines.length + POPS_GAP() * (lines.length - 1)
 }
 
 /* Where each drawn chip lands inside the card, for the DOM hit layer that
@@ -1033,11 +961,13 @@ export interface ChipHit {
 }
 
 /** Where each half of a segmented chip sits inside the chip's own box. The
-    first starts after the button's padding, its film mark's 1.25em box and
-    that mark's right margin; each one after it follows the last with no gap,
-    which is what two adjacent inline links with no whitespace between them
-    do. The box is 17 tall at `+6`, the inline box of a 14px Albert Sans run,
-    measured identical on the live card at both widths. */
+    first starts after the button's border, its film mark and a --gap-xs;
+    each one after it follows the last with the same gap, which is the
+    button's own flex gap. The box is the chip's full 24: the link is
+    `inline-flex` at the row's height, and so is the HoverPopover trigger
+    around the containing half, so one rect is both the target and the box
+    the list hangs from. Measured identical on the live card at both widths:
+    +16.38 and +35.38 across, 0 down, 24 tall. */
 export function segmentHits(
   ctx: CanvasRenderingContext2D,
   chip: Chip,
@@ -1046,16 +976,11 @@ export function segmentHits(
 ): ChipHit[] {
   if (!chip.segments) return []
   const out: ChipHit[] = []
-  let x =
-    chipX +
-    BTN_BORDER +
-    BTN_PAD_X +
-    BTN_ICON_ML +
-    glyphWidth(chip.icon as IconName, BTN_ICON()) +
-    BTN_ICON_MR
+  let x = chipX + CHIP_BORDER + glyphWidth(chip.icon as IconName, POPS_ICON())
   for (const seg of chip.segments) {
+    x += POPS_GAP_XS()
     const w = segmentWidth(ctx, seg)
-    out.push({ chip, segment: seg, x, y: chipY + SEG_TOP, w, h: SEG_H })
+    out.push({ chip, segment: seg, x, y: chipY, w, h: POPS_H })
     x += w
   }
   return out
@@ -1090,22 +1015,18 @@ export function chipHits(
   const out: ChipHit[] = []
   let rowTop = top
   for (const line of chipLines(ctx, d.chips, boxW)) {
-    const lineH = chipLineH(line)
     let x = inner + Math.max(0, (boxW - chipsWidth(ctx, line)) / 2)
     for (const chip of line) {
       const w = chipWidth(ctx, chip)
-      const h = chipH(chip)
-      /* Centred in the line, which is what `align-items: center` does to a
-         24px chip beside a 29px button. */
-      const y = rowTop + (lineH - h) / 2
-      out.push({ chip, x, y, w, h })
+      const y = rowTop
+      out.push({ chip, x, y, w, h: POPS_H })
       /* The halves come AFTER the chip, so they sit over it in the hit
          layer's own document order and take the pointer where they overlap,
          which is what two links inside a button do. */
       for (const seg of segmentHits(ctx, chip, x, y)) out.push(seg)
       x += w + POPS_GAP()
     }
-    rowTop += lineH + POPS_GAP()
+    rowTop += POPS_H + POPS_GAP()
   }
   return out
 }
@@ -1121,9 +1042,8 @@ function drawChips(
   if (chips.length === 0) return
   let rowTop = top
   for (const line of chipLines(ctx, chips, boxW)) {
-    const lineH = chipLineH(line)
-    drawChipLine(ctx, line, left, rowTop, lineH, boxW, theme)
-    rowTop += lineH + POPS_GAP()
+    drawChipLine(ctx, line, left, rowTop, boxW, theme)
+    rowTop += POPS_H + POPS_GAP()
   }
 }
 
@@ -1132,97 +1052,21 @@ function drawChipLine(
   chips: Chip[],
   left: number,
   top: number,
-  lineH: number,
   boxW: number,
   theme: Theme,
 ): void {
   const total = chipsWidth(ctx, chips)
   let x = left + Math.max(0, (boxW - total) / 2)
-  /* Every chip is centred in the line, tall one and short ones alike, which
-     is `align-items: center` on `.card-popovers`. */
-  const midY = top + lineH / 2
+  const midY = top + POPS_H / 2
+  const size = POPS_ICON()
   for (const chip of chips) {
     const w = chipWidth(ctx, chip)
-    /* THE SEGMENTED CHIP. One button, one film mark in the count row's own
-       ink, then one half per link: its count in the card's caption-link ink
-       and its arrow in Stash's `$text-muted`. Three inks in one chip, and
-       all three measured on the live card.
-
-       The marks do NOT take the row's centring: a FontAwesome icon carries
-       `vertical-align: -0.125em` against the button's 21px line box, so
-       every one of them sits at `+6.75` in the 29px chip rather than at
-       `+7.5`. The counts sit on the line box's own baseline at `+19`. */
-    if (chip.segments) {
-      const chipTop = midY - chipH(chip) / 2
-      const size = BTN_ICON()
-      drawGlyph(
-        ctx,
-        chip.icon as IconName,
-        x + BTN_BORDER + BTN_PAD_X + BTN_ICON_ML,
-        chipTop + BTN_FA_TOP,
-        size,
-        theme.countInk,
-      )
-      let sx =
-        x +
-        BTN_BORDER +
-        BTN_PAD_X +
-        BTN_ICON_ML +
-        glyphWidth(chip.icon as IconName, size) +
-        BTN_ICON_MR
-      ctx.save()
-      ctx.font = font(BTN_SIZE(), 600)
-      track(ctx, 0)
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'alphabetic'
-      for (const seg of chip.segments) {
-        ctx.fillStyle = theme.captionLink
-        ctx.fillText(seg.value, sx, chipTop + BTN_TEXT_BASE)
-        const tw = ctx.measureText(seg.value).width
-        drawGlyph(ctx, seg.icon as IconName, sx + tw, chipTop + BTN_FA_TOP, size, ARROW_INK)
-        sx += tw + glyphWidth(seg.icon as IconName, size) + ARROW_MR()
-        /* `drawGlyph` saves and restores, so the font survives it; the
-           colour is re-set per half for the same reason. */
-        ctx.font = font(BTN_SIZE(), 600)
-        track(ctx, 0)
-      }
-      ctx.restore()
-      x += w + POPS_GAP()
-      continue
-    }
-    /* F2(b). The count row's ink is `countInk`, --accent-bright.
-
-       The O counter is the exception in both files: 10_pills_badges.css
-       pins its ink to --text inside the pill. */
-    /* The stripped chip is the one place the theme pins --accent-bright
-       rather than the count row's own ink: 08_misc_mid.css sets it on both
-       halves, and it measures rgb(192,132,252) on the live studio card. The
-       pill keeps --text, which 10_pills_badges.css pins inside it. */
-    /* THE BUTTON FORM'S INK IS THE COUNT ROW'S OWN, NOT THE STRIP'S. The
-       live button reports rgb(192,132,252), so the button takes `countInk`
-       like the plain chips beside it, and the stripped O chip stays the one
-       exception. */
-    const accent =
-      chip.shape === 'strip'
-        ? theme.accentBright
-        : chip.icon === 'o' || chip.icon === 'like'
-          ? theme.text
-          : theme.countInk
-    const iconSize = chipIcon(chip)
-    const icon = glyphWidth(chip.icon as IconName, iconSize)
-    let ink = x + 1
-    if (chip.shape === 'strip') {
-      ink = x + PILL_PAD + STRIP_PAD()
-    }
-    if (chip.shape === 'btn') {
-      /* Nothing is painted behind it: the button's background is
-         `rgba(0, 0, 0, 0)` and its 1px border is transparent on the live
-         card. The 12px radius and the border are real but invisible, so the
-         only thing they buy is the width and the height, which
-         `chipWidth` and `BTN_H` already carry. The glyph starts a border, a
-         pad and the icon's own left margin in. */
-      ink = x + BTN_BORDER + BTN_PAD_X + BTN_ICON_ML
-    }
+    /* F2(b). The count row's ink is `countInk`, --accent-bright, and since
+       1.25.1 it is every chip's: the image card's O counter was pinned to
+       --text inside its pill and the related-group button carried the
+       card's caption-link ink on its counts and `$text-muted` on its
+       arrows, three inks in one row of one colour. */
+    let ink = x + CHIP_BORDER
     if (chip.shape === 'pill') {
       /* The control chip's material, from the 6.7 recipe: accent tint,
          accent rim at 0.28, --radius-pill, no shadow and no blur. */
@@ -1237,25 +1081,31 @@ function drawChipLine(
       ctx.restore()
       ink = x + PILL_BORDER + PILL_PAD
     }
-    drawGlyph(ctx, chip.icon as IconName, ink, midY - iconSize / 2, iconSize, accent)
-    if (chip.value) {
-      const [size, weight] = chipFont(chip)
-      ctx.save()
-      ctx.font = font(size, weight)
-      track(ctx, 0)
-      ctx.fillStyle = accent
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'middle'
-      /* The strip's two halves each carry their own 0.75rem, so the number
-         starts a whole pad past the icon's box rather than a --gap-xs past
-         the glyph. */
-      const textX =
-        chip.shape === 'strip'
-          ? ink + icon + STRIP_PAD() * 2 + chipGap(chip)
-          : ink + icon + chipGap(chip)
-      ctx.fillText(chip.value, textX, midY + 0.5)
-      ctx.restore()
+    drawGlyph(ctx, chip.icon as IconName, ink, midY - size / 2, size, theme.countInk)
+    let tx = ink + glyphWidth(chip.icon as IconName, size)
+    ctx.save()
+    ctx.font = font(POPS_SIZE(), POPS_WEIGHT)
+    track(ctx, 0)
+    ctx.fillStyle = theme.countInk
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    if (chip.segments) {
+      /* THE SEGMENTED CHIP. The film mark above, then one half per link: a
+         --gap-xs, its count, and its arrow's 1em box straight after. Every
+         mark is centred in the row like any other chip's icon, and every
+         count sits where any other chip's number does. `drawGlyph` saves
+         and restores, so the font and fill survive it. */
+      for (const seg of chip.segments) {
+        tx += POPS_GAP_XS()
+        ctx.fillText(seg.value, tx, midY + 0.5)
+        const tw = ctx.measureText(seg.value).width
+        drawGlyph(ctx, seg.icon as IconName, tx + tw, midY - size / 2, size, theme.countInk)
+        tx += tw + glyphWidth(seg.icon as IconName, size)
+      }
+    } else if (chip.value) {
+      ctx.fillText(chip.value, tx + chipGap(chip), midY + 0.5)
     }
+    ctx.restore()
     x += w + POPS_GAP()
   }
 }

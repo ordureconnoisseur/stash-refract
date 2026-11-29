@@ -4,9 +4,6 @@ import { chipHits, heartPlacement, measureCard } from './plate'
 import {
   HOVER_SCALE,
   SCRUB_H,
-  SEG_TOP,
-  SEG_WRAP_H,
-  SEG_WRAP_TOP,
   ZOOM_WIDTHS,
   checkPlacement,
   describe,
@@ -1051,22 +1048,21 @@ export class GridController {
         this.hits.appendChild(stage)
         stages.push(stage)
         /* A HALF'S LIST HANGS ON THE BOX STASH HANGS ITS OWN ON, which is
-           the trigger div `ContainingGroupsCount` wraps its link in and not
-           the link: 21 tall against the link's 17, and Popper reads the
-           reference's bottom, so the link alone put the list 6px high. The
-           stage is already the right element to be that box - it draws
-           nothing and takes no pointer - so it is positioned over the
-           trigger's own rect and passed as the reference. It joins the
-           card's targets below so it grows with the card on hover, exactly
-           as the DOM's trigger does, and a list that did not would drift
-           the moment the card rose. */
+           the trigger div `ContainingGroupsCount` wraps its link in. Since
+           1.25.1 that div and the link are one box, the chip's full 24
+           (03_cards.css sets both `inline-flex` at the row's height), so
+           the stage takes the half's own rect. It is still the reference
+           rather than the half's button, so it joins the card's targets
+           below and grows with the card on hover, exactly as the DOM's
+           trigger does: a list that did not would drift the moment the card
+           rose. */
         let target: HTMLElement | undefined
         if (seg) {
           stage.style.position = 'absolute'
           stage.style.left = cardX + h.x + 'px'
-          stage.style.top = cardY + h.y - SEG_TOP + SEG_WRAP_TOP + 'px'
+          stage.style.top = cardY + h.y + 'px'
           stage.style.width = h.w + 'px'
-          stage.style.height = SEG_WRAP_H + 'px'
+          stage.style.height = h.h + 'px'
           target = stage
           out.push(stage)
         }

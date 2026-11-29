@@ -379,99 +379,39 @@ export const DESC_MARGIN = () => rem(0.4)
 export const RULE_H = 1
 export const POPS_H = 24
 
-/* THE BOOTSTRAP BUTTON A STUDIO OR GROUP CARD'S TAG COUNT ACTUALLY IS.
+/* EVERY CHIP IN THE ROW IS THE ROW'S OWN 24, and there is no second shape.
 
-   Review round 5's N3. Stash renders it as
-   `button.minimal.tag-count.btn.btn-primary`, with `.tag-count` on the
-   BUTTON, so `08_misc_mid.css`'s compact rule for the count row (which
-   targets a `.tag-count` WRAPPER) does not apply and the button keeps
-   Bootstrap's metrics. Every number here is off the live fixtured studio
-   card at 1440, part by part:
+   Until 1.25.1 several were not. A studio or group card's tag count
+   (`.tag-count` on the BUTTON rather than a wrapper), the group card's
+   related-group button and every count `03_cards.css` did not list kept
+   Stash's Bootstrap button, 29 tall in 14px type, and the studio and group
+   O counter was re-dressed at 1rem by `08_misc_mid.css`. The canvas drew
+   all of that faithfully, which is why the report (forum #216) applied to
+   both builds. The row rule now lists every counter, so every chip is the
+   plain one: a 1px transparent border, an --fs-sm icon, --gap-xs, the
+   number in 600 --fs-sm, and the row's one ink.
 
-     button   57.95 x 29, inline-block, `padding: 3px 10.5px`,
-              `border: 1px solid transparent`, `border-radius: 12px`,
-              `font: 600 14px/21px "Albert Sans"`, `color: rgb(192,132,252)`,
-              transparent background, no shadow and no blur
-     svg      14 x 14, `margin: 0 7px 0 5.6px`
-     span     the count at the same 600 14px, 8.36 wide for one digit
+   THE RELATED-GROUP BUTTON is still one button holding a film mark and one
+   link per relation, each a count and then an arrow. Measured on a live
+   group card at 1440 and 390, identical at both:
 
-   1 + 10.5 + 5.6 + 14 + 7 + 8.36 + 10.5 + 1 = 57.96, and
-   1 + 3 + 21 + 3 + 1 = 29, which is where the row's extra 5px and the
-   card's come from. The INK is the count row's own: see `drawChipLine` in
-   plate.ts. */
-export const BTN_H = 29
-export const BTN_BORDER = 1
-export const BTN_PAD_X = 10.5
-export const BTN_SIZE = () => rem(1)
-export const BTN_ICON = () => rem(1)
-export const BTN_ICON_ML = 5.6
-export const BTN_ICON_MR = 7
+     button     1px border, no padding, --gap-xs between its parts
+     film       11.19 x 11.19 at +1, the 1em square every icon in the row has
+     a half     its count, then its arrow's 1em box with no margin, 24 tall
+     the trigger `.containing-group-count`, the HoverPopover div around the
+                containing half's link, the same box as that link
 
-/* THE RELATED-GROUP BUTTON'S OWN THREE NUMBERS, on the same Bootstrap button
-   the tag count is, measured off a live group card on /groups with the
-   read-path fixture. Every one of them is identical at 1440 and 390, which
-   is what makes them constants:
-
-     the film mark's box        top + 6.75, 17.5 x 14 (`BTN_FA_TOP`)
-     a count's baseline         top + 19 (`BTN_TEXT_BASE`)
-     an arrow's right margin    3.5 (`ARROW_MR`)
-
-   `BTN_FA_TOP` is NOT the row's own centring: a FontAwesome mark carries
-   `vertical-align: -0.125em` against the button's 21px line box, so its box
-   sits 0.75px ABOVE the chip's middle, and the canvas centred it. 0.75px on
-   three marks in one chip.
-
-   `BTN_TEXT_BASE` is read rather than reasoned: the count's own span starts
-   6px below the chip's top and `measureText` reports
-   `fontBoundingBoxAscent: 13` for 600 14px Albert Sans, so the baseline is
-   at 19 and the span's 17px box is that 13 plus a 4px descent. The rest of
-   the row draws its numbers at `midY + 0.5` with `textBaseline: middle`,
-   which puts the same baseline at 19.5.
-
-   `ARROW_MR` is `.related-group-count .fa-icon { margin-right: 0.25rem }`
-   from Stash's own `Groups/styles.scss`, which also zeroes the margin-left
-   the generic `.btn .fa-icon` rule gives it. */
-export const BTN_FA_TOP = 6.75
-export const BTN_TEXT_BASE = 19
-export const ARROW_MR = () => rem(0.25)
-
-/** One half's own box inside the chip, which is the box Stash's
-    `a.related-group-count` reports: 17 tall at `+6`, the inline box of a
-    600 14px Albert Sans run (a 13px ascent and a 4px descent). The target
-    over a half is exactly this and not the whole 29px chip, because that is
-    the link Stash gives and the rest of the chip is the button, which
-    navigates nowhere on either build. Measured identical at 1440 and 390,
-    in all three shapes. */
-export const SEG_TOP = 6
-export const SEG_H = 17
-
-/** And the box Stash's popover actually hangs on, which is NOT that one.
-    `ContainingGroupsCount` wraps its link in `HoverPopover`'s own trigger
-    div, `.containing-group-count`, which `Groups/styles.scss` makes
-    `inline-block`: 21 tall at `+4`, the button's whole line box, against the
-    link's 17 at `+6`. Popper places the list ~7px under its reference's
-    bottom, so anchoring the list on the link opened it 6px high. The two
-    boxes are both reproduced: the link's is the target, the trigger's is the
-    reference. Measured on the live card in the containing and the both
-    shapes. */
-export const SEG_WRAP_TOP = 4
-export const SEG_WRAP_H = 21
-
-/** The arrows' colour, and it is NOT a Refract token: Stash's own
-    `.related-group-count .fa-icon { color: $text-muted }` compiles the
-    literal in, and nothing in `css/` repoints it. Measured
-    `rgb(191, 204, 214)` on the live card, at 1440 and 390, which is what
-    `$text-muted` is. The counts beside them are the
-    card's own caption link and the film mark is the count row's ink, so this
-    one chip carries three inks. */
-export const ARROW_INK = '#bfccd6'
-
-/** How tall one chip is. Only the `btn` form is not the row's own 24. */
-export function chipH(chip: Chip): number {
-  return chip.shape === 'btn' ? BTN_H : POPS_H
-}
+   1 + 11.19 + 4.2 + (3.63 + 11.19) + 1 = 32.21 for one one-digit half, 32.19
+   measured; 51.19 with both. The link and the box the containing-groups list
+   hangs from are now both the chip's full height, so the hit layer's target
+   for a half and the popover's reference are one rect. */
 export const POPS_GAP = () => rem(0.5)
+/** --gap-xs, between a chip's icon and its number and between the parts of
+    the related-group button, set on every counter's `.btn` by 03_cards.css */
+export const POPS_GAP_XS = () => rem(0.3)
 export const POPS_SIZE = () => rem(0.8)
+/** every count's number, which `.btn-primary` sets in 09_buttons.css */
+export const POPS_WEIGHT = 600
 export const POPS_ICON = () => rem(0.8) * 0.999
 
 /* ── the studio overlay ────────────────────────────────────────────────
@@ -680,39 +620,21 @@ export interface Chip {
   /** The DOM chip's tooltip, e.g. "8 Scenes", from Stash's own intl so the
       words are the user's language and the plural rule is Stash's. */
   title: string
-  /** How Stash dresses the O counter, which is a `ButtonGroup.count-button`
-      rather than a bare glyph and number. Two forms, and the card type picks
-      one:
+  /** The one chip in the row that wears a plate: the image card's O
+      counter, which `10_pills_badges.css` dresses as a control chip (accent
+      tint, accent rim, 9999px radius) because refract.js arms a long-press
+      decrement on it there. Measured on an image card at 1440: 41 x 24 for
+      a one-digit count against the plain chip's 21, from `border 1px +
+      padding 0 10px` around the same icon, gap and number. Its ink is the
+      row's, like every other chip's.
 
-      `pill` is the button as `10_pills_badges.css` leaves it, an
-      accent-tinted pill with a rim and a 9999px radius. Measured on an image
-      card at 1440: 41 x 24 for a one-digit count against the plain chip's
-      21.
+      On studio and group cards the same `ButtonGroup.count-button` is
+      stripped back by `08_misc_mid.css` to a transparent 1px border and no
+      padding, which is the plain chip's box exactly, so it takes no shape.
 
-      `strip` is the same button after `08_misc_mid.css` takes the pill back
-      off it on studio, group, movie, performer and scene cards, and it is
-      NOT the plain chip: the fill, the rim and the blur go, the outer group
-      keeps its `0 10px`, and each half is re-set to `font-size: 1rem;
-      font-weight: 600; padding: 0.375rem 0.75rem` with the icon forced to
-      1em. Measured on a studio card at 1440: 88.55 x 24 for a one-digit
-      count, drawn in `--accent-bright`.
-
-      `btn` is a THIRD thing and it is not a Refract choice at all: on a
-      studio card and a group card Stash puts `.tag-count` on the BUTTON
-      itself (`button.minimal.tag-count.btn.btn-primary`) rather than on a
-      wrapper, so `08_misc_mid.css`'s compact treatment, which targets the
-      wrapper, never reaches it and Bootstrap's own button metrics survive.
-      Measured on the live fixtured studio card at 1440: 57.95 x 29 against
-      the 24.38 x 24 and 24.06 x 24 of the scene and performer chips beside
-      it, and the card 290.89 tall against 285.89 without it. On a gallery or
-      image card the same count is `DIV.tag-count > BUTTON`, the class lands
-      on the wrapper, the compact treatment applies, and the plain chip is
-      right.
-
-      Because the row is centred, any of these widths being wrong moves
-      every other mark in it: 20px on an image card, 65px on a studio one,
-      34px for the tag button, and the button's height moves the card. */
-  shape?: 'pill' | 'strip' | 'btn'
+      Because the row is centred, a width that is wrong here moves every
+      other mark in it. */
+  shape?: 'pill'
   /** The hover LIST behind this chip on the DOM card, where it has one.
 
       Stash draws two different things in this row and they are not
@@ -968,10 +890,9 @@ function push(
   type: string,
   href: string | null,
   popover?: ChipPopover,
-  shape?: Chip['shape'],
 ): void {
   if (value > 0) {
-    chips.push({ icon, value: String(value), href, title: ctx.label(type, value), popover, shape })
+    chips.push({ icon, value: String(value), href, title: ctx.label(type, value), popover })
   }
 }
 
@@ -992,6 +913,7 @@ function subs(v: unknown): Subject[] {
    The shape is the card type's. `08_misc_mid.css` strips the pill back on
    studio, group, movie, performer and scene cards, and those five are the
    exact list in that rule, so image is the one card here that keeps it.
+   Stripped, it is the plain chip.
    GALLERY CARDS NEVER REACH THIS FUNCTION: Stash's `GalleryCard` renders no
    `OCounterButton` at all in v0.31.1, only a `PopoverCountButton`, so the
    `kind === 'gallery'` half of the old test was dead. */
@@ -1003,7 +925,7 @@ function pushO(chips: Chip[], kind: Kind, value: number, ctx: DescribeCtx): void
     value: String(value),
     href: null,
     title: sfw ? ctx.msg('o_count_sfw', 'Likes') : ctx.msg('o_count', 'O Count'),
-    shape: kind === 'image' ? 'pill' : 'strip',
+    shape: kind === 'image' ? 'pill' : undefined,
   })
 }
 
@@ -1113,18 +1035,11 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
          what Stash's own `StudioCard` passes and is the difference between
          a list that filters STUDIOS by the tag and one that filters
          scenes. */
-      /* `btn`, not the plain chip: Stash puts `.tag-count` on the button
-         here, so the theme's compact rule misses it. See `BTN_H`. */
-      push(
-        chips,
-        'tag',
-        len(o.tags),
-        ctx,
-        'tag',
-        null,
-        { kind: 'tags', linkType: 'studio', items: subs(o.tags) },
-        'btn',
-      )
+      push(chips, 'tag', len(o.tags), ctx, 'tag', null, {
+        kind: 'tags',
+        linkType: 'studio',
+        items: subs(o.tags),
+      })
       pushO(chips, kind, n(o.o_counter), ctx)
       if (o.organized === true) {
         chips.push({ icon: 'organized', value: '', href: null, title: ctx.msg('organized', 'Organised') })
@@ -1226,17 +1141,11 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
         kind: 'scenes',
         items: subs(o.scenes),
       })
-      /* `btn`, for the same reason the studio card's is. */
-      push(
-        chips,
-        'tag',
-        len(o.tags),
-        ctx,
-        'tag',
-        null,
-        { kind: 'tags', linkType: 'group', items: subs(o.tags) },
-        'btn',
-      )
+      push(chips, 'tag', len(o.tags), ctx, 'tag', null, {
+        kind: 'tags',
+        linkType: 'group',
+        items: subs(o.tags),
+      })
       /* THE RELATED-GROUP CHIP, WHICH IS TWO OF STASH'S LINKS IN ONE BUTTON.
 
          Stash's `RelatedGroupPopoverButton` is one `button.minimal` holding a
@@ -1304,7 +1213,6 @@ export function describe(kind: Kind, o: Subject, ctx: DescribeCtx = NO_CTX): Des
              halves, in the order they are drawn, so a pointer over the mark
              still says what the chip is; each half carries its own. */
           title: segments.map((sg) => sg.title).join(', '),
-          shape: 'btn',
           segments,
         })
       }
