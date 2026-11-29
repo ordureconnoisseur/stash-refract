@@ -693,13 +693,14 @@ body.stash-liquid-glass {
 
 /* -- The synopsis ------------------------------------------------ */
 
-/* The one piece of writing on the page, so it gets a column rather than
-   a table cell: 72ch, which is inside the sub-80 measure the type rules
-   ask for, and six lines with a way past them. The budget comes from
-   the layout, never from the content (DESIGN_SYSTEM 6.4). */
-/* The pair. One column at the synopsis measure, one for the chips,
-   which is the width a wrapping run actually wants. A single occupant
-   takes the whole row rather than half of it. */
+/* The one piece of writing on the page: the full width of the row and
+   six lines with a way past them. The budget comes from the layout,
+   never from the content (DESIGN_SYSTEM 6.4). It had a 72ch measure in
+   1.25.0, which left it in a column down one side of a wide page where
+   Stash's own page runs it the whole width (forum #215). */
+/* The pair. Two thirds for the synopsis, one for the chips, which is the
+   width a wrapping run actually wants. A single occupant takes the whole
+   row rather than part of it. */
 .refract-gr-notes {
     grid-row: 5;
     grid-column: 1 / -1;
@@ -711,7 +712,7 @@ body.stash-liquid-glass {
 }
 
 .refract-gr-notes[data-refract-pair] {
-    grid-template-columns: minmax(0, 72ch) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
 }
 
 .refract-gr-synopsis {
@@ -724,7 +725,7 @@ body.stash-liquid-glass {
 
 .refract-gr-synopsis-body {
     margin: 0;
-    max-width: 72ch;
+    max-width: none;
     font-size: var(--fs-body);
     line-height: 1.55;
     color: var(--text);

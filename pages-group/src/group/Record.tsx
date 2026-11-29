@@ -146,8 +146,10 @@ export const ReadoutGrid: React.FC<{
    ran to 545px of it and the other 964 were empty, which is a paragraph
    in a table cell rather than a paragraph.
 
-   So it gets a column of its own at 72ch and a budget of six lines, with
-   a disclosure past it. The budget is DESIGN_SYSTEM 6.4 (free user text
+   So it gets a budget of six lines with a disclosure past it. It also
+   had a 72ch measure until 1.25.1, which put it in a column down one side
+   of a wide page; users read that as crammed (forum #215), so the text
+   runs the full width of its row again. The budget is DESIGN_SYSTEM 6.4 (free user text
    never sets a surface's height); the disclosure is the same rule's
    second half, "clamp with a visible affordance", which the owned
    performer page does not yet do for Details. Without it a long synopsis
@@ -248,9 +250,8 @@ const TagRow: React.FC<{ group: GroupData }> = ({ group }) => {
    right of both. That is P7 exactly, and it is the fault this whole
    entity-pages effort exists to fix.
 
-   Paired, the synopsis keeps its 72ch measure and the tags take the
-   width beside it, which is the width a wrapping chip run actually
-   wants. When only one of the two exists it takes the whole row: a
+   Paired, the synopsis takes two thirds and the tags the third beside
+   it, which is the width a wrapping chip run actually wants. When only one of the two exists it takes the whole row: a
    grid with an empty first column would put the tags in the middle of
    the band for no reason.
 */

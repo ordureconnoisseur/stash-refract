@@ -246,8 +246,9 @@ export const ReadoutGrid: React.FC<{
    The budget was here from the first build; the way out was not, and a
    clamp without one is not a budget, it is a silent truncation. 6.4's
    second half asks for a visible affordance, so this is the owned group
-   page's synopsis treatment, field for field: six lines, a 72ch measure,
-   "More" to open in place and "Less" to come back. Same words and same
+   page's synopsis treatment, field for field: six lines across the full
+   width (1.25.1; the 72ch measure is gone, forum #215), "More" to open in
+   place and "Less" to come back. Same words and same
    numbers on both pages, because two disclosures that behave alike and
    read differently are two things to learn instead of one.
 */

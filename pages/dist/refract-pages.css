@@ -1115,9 +1115,11 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
 /* ── Details ───────────────────────────────────────────────────── */
 
 /* Free user text gets a budget from the layout, never from the content:
-   six lines and a 72ch measure, the same pair the owned group page gives
-   its synopsis. Never an inner scrollbar, which is the same failure
-   wearing a hat. */
+   six lines across the full width of the band, the same treatment the
+   owned group page gives its synopsis. Never an inner scrollbar, which is
+   the same failure wearing a hat. The 72ch measure it had in 1.25.0 left
+   the text in a column down one side of a wide page, where Stash's own
+   page runs it the whole width (forum #215), so it is gone. */
 /* The criterion meters take the row under the plate, where the patched
    band puts them, and everything below moves down one. The class pair is
    deliberate: `refract-ph-cats` is what 08_misc_mid.css styles, so the
@@ -1144,7 +1146,7 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
 
 .refract-pr-details-body {
     margin: 0;
-    max-width: 72ch;
+    max-width: none;
     font-size: var(--fs-body);
     line-height: 1.5;
     color: var(--text);
