@@ -1032,7 +1032,7 @@
         id: performer.id,
         favourite: !!performer.favorite
       }
-    ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), standing, quality, children));
+    ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), /* @__PURE__ */ R.createElement("div", { className: "performer-head refract-pr-plugin-head" }, /* @__PURE__ */ R.createElement("h2", { hidden: true }, performer.name)), standing, quality, children));
   };
   function hasCustomFields(values) {
     try {
@@ -1690,6 +1690,41 @@
       return this.props.children;
     }
   }
+  function userscriptLibrary() {
+    try {
+      const lib = window.stash7dJx1qP;
+      const target = lib ? lib.stash : void 0;
+      return target && typeof target.dispatchEvent === "function" ? target : null;
+    } catch {
+      return null;
+    }
+  }
+  function here() {
+    return window.location.pathname + window.location.search + window.location.hash;
+  }
+  let lastDown = null;
+  function useStashPageEvent(stashPageUp, eventName) {
+    useEffect(() => {
+      if (!stashPageUp) return void 0;
+      const lib = userscriptLibrary();
+      if (lib) {
+        const record = lib.lastLocationEvents;
+        const said = Array.isArray(record) && record.some((e) => !!e && e.type === eventName);
+        const again = said && !!lastDown && lastDown.record === record && lastDown.at === here();
+        if (again) {
+          try {
+            lib.dispatchEvent(new Event(eventName));
+          } catch (e) {
+            warnOnce("could not repeat " + eventName + " for the userscript library", e);
+          }
+        }
+      }
+      return () => {
+        const gone = userscriptLibrary();
+        lastDown = gone ? { record: gone.lastLocationEvents, at: here() } : null;
+      };
+    }, [stashPageUp, eventName]);
+  }
   const EDIT_SELECTOR = ".detail-header.edit";
   const DIALOG_SELECTOR = ".modal.show";
   function present(selector) {
@@ -1845,6 +1880,7 @@
       } catch {
       }
     }, [mode]);
+    useStashPageEvent(!owning, "page:performer:any");
     const startEdit = useCallback(() => setMode("edit"), []);
     const handOver = useCallback((why) => {
       setIntent(why);

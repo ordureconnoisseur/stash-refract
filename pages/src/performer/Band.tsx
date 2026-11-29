@@ -125,6 +125,19 @@ export const Band: React.FC<{
 
                 <AliasChips aliases={aliases} />
 
+                {/* Stash's header, in name only, for plugins that write
+                    under the name. Header plugins find Stash's page by
+                    `.performer-head h2` and insert their rows after it;
+                    this page draws neither, so they drew nothing here.
+                    The box is the shape they ask for and nothing more:
+                    the class, and the name in a hidden h2. It holds no
+                    Refract content, React renders nothing into it past
+                    the h2, and it shows nothing until something else
+                    puts a node in it (pages.css). Route map item 10. */}
+                <div className="performer-head refract-pr-plugin-head">
+                    <h2 hidden>{performer.name}</h2>
+                </div>
+
                 {standing}
                 {quality}
                 {children}

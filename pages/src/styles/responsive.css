@@ -49,6 +49,15 @@
         justify-content: flex-start;
     }
 
+    /* Under the actions, which keep the row they had: a plugin's line
+       lands below everything Refract placed above it. Same `order` as
+       the actions, so source order puts it after them. */
+    .refract-pr-head > .refract-pr-plugin-head {
+        order: 3;
+        grid-row: auto;
+        grid-column: 1 / -1;
+    }
+
     /* These two still share a row while both are short: the standing
        figures take column 1, the rating column 2. */
     .refract-pr-standing {
