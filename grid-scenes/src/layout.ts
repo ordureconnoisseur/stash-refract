@@ -19,6 +19,8 @@
    6.1's warning about two readers of one question applies to layout as much
    as to settings. */
 
+import { sizingWidth } from '../../grid/src/sizing'
+
 /* Stash: components/Scenes/SceneCardGrid.tsx */
 export const ZOOM_WIDTHS = [280, 340, 480, 640]
 /* Stash: components/Shared/GridCard/GridCard.tsx calculateCardWidth */
@@ -63,6 +65,8 @@ export interface GridLayout {
   rows: number
   cardW: number
   cardH: number
+  /** the content width the cards were sized from; never wider than the row */
+  sizeW: number
   /** distance between one card's left edge and the next one's */
   pitchX: number
   pitchY: number
@@ -104,7 +108,15 @@ function gridCols(cs: CSSStyleDeclaration, contentW: number): number {
   }
 }
 
-export function computeLayout(root: HTMLElement, count: number, zoomIndex: number): GridLayout {
+/* `prevSizeW` is the `sizeW` of the layout this one replaces, which is how the
+   sizing width carries from one relayout to the next (see sizingWidth). The
+   row's live width still places the cards: only their size is held. */
+export function computeLayout(
+  root: HTMLElement,
+  count: number,
+  zoomIndex: number,
+  prevSizeW?: number,
+): GridLayout {
   const cs = getComputedStyle(root)
   const padL = numeric(cs.paddingLeft)
   const padR = numeric(cs.paddingRight)
@@ -112,13 +124,14 @@ export function computeLayout(root: HTMLElement, count: number, zoomIndex: numbe
   const padB = numeric(cs.paddingBottom)
   const boxW = root.clientWidth
   const contentW = Math.max(1, boxW - padL - padR)
+  const sizeW = sizingWidth(prevSizeW, contentW)
   const isGrid = cs.display.indexOf('grid') >= 0
 
   if (isGrid) {
     const cols = Math.max(1, gridCols(cs, contentW))
     const gapX = numeric(cs.columnGap)
     const gapY = numeric(cs.rowGap) || gapX
-    const cardW = Math.max(1, (contentW - gapX * (cols - 1)) / cols)
+    const cardW = Math.max(1, (sizeW - gapX * (cols - 1)) / cols)
     const cardH = cardHeightFor(cardW)
     const rows = Math.max(1, Math.ceil(count / cols))
     return {
@@ -126,6 +139,7 @@ export function computeLayout(root: HTMLElement, count: number, zoomIndex: numbe
       rows,
       cardW,
       cardH,
+      sizeW,
       pitchX: cardW + gapX,
       pitchY: cardH + gapY,
       originX: padL,
@@ -151,15 +165,16 @@ export function computeLayout(root: HTMLElement, count: number, zoomIndex: numbe
    Treating an unmeasurable row as one card wide keeps every number finite and
    the textures the right size; the ResizeObserver relayouts the moment the
    panel gets its width. */
-  const usable = Math.max(preferred + CONTAINER_PADDING, contentW)
+  const usable = Math.max(preferred + CONTAINER_PADDING, sizeW)
   const cols = Math.max(1, Math.ceil((usable - CONTAINER_PADDING) / preferred))
   const cardW = Math.max(1, calculateCardWidth(usable, preferred))
   const cardH = cardHeightFor(cardW)
   const pitchX = cardW + CARD_MARGIN
   const pitchY = cardH + CARD_MARGIN
   /* justify-content: center, with each card carrying a 5px margin. The slack
-     is exactly CONTAINER_PADDING by construction, but derive it anyway so a
-     future zoom table cannot silently move the first column. */
+     is CONTAINER_PADDING when the cards are sized from the live row, and more
+     while a widening is being held, so it is derived from the live width
+     rather than assumed. */
   const originX = padL + (contentW - cols * pitchX) / 2 + CARD_MARGIN / 2
   const originY = padT + CARD_MARGIN / 2
   const rows = Math.max(1, Math.ceil(count / cols))
@@ -168,6 +183,7 @@ export function computeLayout(root: HTMLElement, count: number, zoomIndex: numbe
     rows,
     cardW,
     cardH,
+    sizeW,
     pitchX,
     pitchY,
     originX,
