@@ -406,6 +406,19 @@ Nothing here forecloses it.
    here. One plugin-specific rule rides on it, in `css/13_plugins.css`:
    the toolkit's phone-only folded facts line is hidden in this box,
    because it repeated the read-out word for word.
+11. **The userscript library's page event is repeated when Stash's page
+   comes back.** Plugins on the 7dJx1qP library (the performer and tag
+   image croppers) set up on `page:performer:any` / `page:tag:any`, which
+   the library sends only on a URL change. A second Edit mounts a fresh
+   Stash page at the same URL, so they drew nothing (forum #214).
+   `pageEvent.ts` repeats the event once, on the library's own target,
+   when Stash's page comes up at the same URL and in the same library
+   navigation as a Stash page that has since gone away, and only if the
+   library already sent that event for this navigation. A first Edit
+   after any navigation sends nothing. Stash's `stash:location` is never
+   re-fired: Refract and other plugins act on every one, so plugins on
+   CommunityScriptsUILibrary's `PathElementListener` (which listens to
+   it) are not covered.
 
 ---
 

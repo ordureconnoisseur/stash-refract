@@ -981,6 +981,41 @@
       return this.props.children;
     }
   }
+  function userscriptLibrary() {
+    try {
+      const lib = window.stash7dJx1qP;
+      const target = lib ? lib.stash : void 0;
+      return target && typeof target.dispatchEvent === "function" ? target : null;
+    } catch {
+      return null;
+    }
+  }
+  function here() {
+    return window.location.pathname + window.location.search + window.location.hash;
+  }
+  let lastDown = null;
+  function useStashPageEvent(stashPageUp, eventName) {
+    useEffect(() => {
+      if (!stashPageUp) return void 0;
+      const lib = userscriptLibrary();
+      if (lib) {
+        const record = lib.lastLocationEvents;
+        const said = Array.isArray(record) && record.some((e) => !!e && e.type === eventName);
+        const again = said && !!lastDown && lastDown.record === record && lastDown.at === here();
+        if (again) {
+          try {
+            lib.dispatchEvent(new Event(eventName));
+          } catch (e) {
+            warnOnce("could not repeat " + eventName + " for the userscript library", e);
+          }
+        }
+      }
+      return () => {
+        const gone = userscriptLibrary();
+        lastDown = gone ? { record: gone.lastLocationEvents, at: here() } : null;
+      };
+    }, [stashPageUp, eventName]);
+  }
   const OWN_TAG_PAGE_KEY = "refract.ownTagPage";
   const TAG_PAGE_DEV_MOUNT_KEY = "refract.tagPageDevMount";
   function readSetting(key) {
@@ -1051,6 +1086,7 @@
       } catch {
       }
     }, [mode]);
+    useStashPageEvent(!owning, "page:tag:any");
     const startEdit = useCallback(() => setMode("edit"), []);
     const handOver = useCallback(() => setMode("stash"), []);
     const returnToView = useCallback(() => setMode("view"), []);

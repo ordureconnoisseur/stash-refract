@@ -5,6 +5,7 @@ import { countFor, defaultTabFor, TAB_SPECS, TagTabs } from "./TagTabs";
 import { useEscapeToReturn, useReturnFromEdit } from "./useHandBack";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { usePageKeybinds } from "../keybinds";
+import { useStashPageEvent } from "../pageEvent";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
 import { ownTagPageEnabled } from "../settings";
 import { useUiConfig } from "../stash-service";
@@ -130,6 +131,11 @@ export const TagRoute: React.FC<RouteProps> = (props) => {
             /* ignore */
         }
     }, [mode]);
+
+    /* Whenever Stash's page is the one on screen, a plugin that set up on
+       the userscript library's page event gets to set up on it again if
+       an earlier copy of the page took its work away (pageEvent.ts). */
+    useStashPageEvent(!owning, "page:tag:any");
 
     const startEdit = useCallback(() => setMode("edit"), []);
     const handOver = useCallback(() => setMode("stash"), []);

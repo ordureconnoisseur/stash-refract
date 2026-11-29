@@ -16,6 +16,7 @@ import { PerformerTabs } from "./PerformerTabs";
 import { RatingControl, StandingRow } from "./StandingRow";
 import { RefractErrorBoundary } from "../ErrorBoundary";
 import { usePageKeybinds } from "../keybinds";
+import { useStashPageEvent } from "../pageEvent";
 import { useEscapeToReturn, useReturnFromDialog, useReturnFromEdit } from "../useHandBack";
 import type { MoreIntent } from "./MoreActions";
 import { announceOnce, haveComponents, mousetrap, warnOnce } from "../plugin-api";
@@ -286,6 +287,11 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
             /* ignore */
         }
     }, [mode]);
+
+    /* Whenever Stash's page is the one on screen, a plugin that set up on
+       the userscript library's page event gets to set up on it again if
+       an earlier copy of the page took its work away (pageEvent.ts). */
+    useStashPageEvent(!owning, "page:performer:any");
 
     const startEdit = useCallback(() => setMode("edit"), []);
     const handOver = useCallback((why: MoreIntent) => {
