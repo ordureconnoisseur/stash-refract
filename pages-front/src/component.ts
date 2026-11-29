@@ -577,24 +577,36 @@ export async function loadContinueDefault(): Promise<void> {
 }
 
 /* ── the page ──────────────────────────────────────────────────────────
-   The front page's own component. It renders Stash's page as its only child
-   rather than rebuilding it, and the reason is a measured one: the rows'
-   data comes from `Control`, which resolves a saved filter through
-   `useFindSavedFilter` and builds a `ListFilterModel` out of it. Neither
-   `Control` nor `ListFilterModel` is on the plugin API, and reimplementing
-   the second means reimplementing every criterion's saved-JSON-to-GraphQL
-   translation. On this instance one of the three rows is a saved filter, so
-   that is not a corner case.
+   The front page's own lifetime. Stash's page is rendered as it is rather
+   than rebuilt, and the reason is a measured one: the rows' data comes from
+   `Control`, which resolves a saved filter through `useFindSavedFilter` and
+   builds a `ListFilterModel` out of it. Neither `Control` nor
+   `ListFilterModel` is on the plugin API, and reimplementing the second means
+   reimplementing every criterion's saved-JSON-to-GraphQL translation. On this
+   instance one of the three rows is a saved filter, so that is not a corner
+   case.
 
-   What this component owns instead is real: the body class the theme stands
-   down on, the page-level gate and its log line, and the count of live WebGL
-   contexts the rows draw into. The cards themselves are owned one level down,
-   at `FilteredRecommendationRow`, which is where Stash hands over a finished
-   `ListFilterModel` AND the card elements it built from it. */
-export function makeOwnedFront(): FC<{ next: FC<unknown>; inner: unknown }> {
+   What this owns instead is real: the body class the theme stands down on,
+   the page-level log line, and the count of live WebGL contexts the rows draw
+   into. The cards themselves are owned one level down, at
+   `FilteredRecommendationRow`, which is where Stash hands over a finished
+   `ListFilterModel` AND the card elements it built from it.
+
+   IT IS A HOOK, NOT A COMPONENT, and that is the 1.25.1 fix. It used to be a
+   component that rendered Stash's page as its child, so the `FrontPage`
+   patch returned an element of OUR type with no children. Every other
+   plugin's `after` patch on `FrontPage` is handed whatever the `instead`
+   chain returned, and a plugin that adds home rows does it by finding
+   Stash's `.recommendations-container` in that element and putting its rows
+   into the list. Stash Curator does exactly that, found nothing, and its rows
+   were gone (forum #219). As a hook it runs in FrontPage's own fiber beside
+   Stash's hooks, and the patch returns Stash's tree itself. `owned` is
+   whether the canvas draws this visit; the effect runs while it is. */
+export function makeOwnedFront(): (owned: boolean) => void {
   const R = react()
-  return (p) => {
+  return (owned) => {
     R.useEffect(() => {
+      if (!owned) return undefined
       page.mounted = true
       try {
         document.body.classList.add(BODY_CLASS)
@@ -626,8 +638,7 @@ export function makeOwnedFront(): FC<{ next: FC<unknown>; inner: unknown }> {
           /* ignore */
         }
       }
-    }, [])
-    return R.createElement(p.next, p.inner as Record<string, unknown>) as ReactElement
+    }, [owned])
   }
 }
 

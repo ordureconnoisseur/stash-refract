@@ -88,26 +88,50 @@ export function register(): void {
       if (!c) log('Stash never registered RecommendationRow; rows use a plain header')
     })
 
-    const OwnedFront = makeOwnedFront()
+    const useOwnedFront = makeOwnedFront()
     const CarouselRow = makeCarouselRow()
 
-    /* Stash's own components, rendered as their own component type so that
-       switching between them and ours is an ordinary unmount rather than a
-       change in how many hooks a fiber ran. Calling next() straight from an
-       `instead` function runs STASH's hooks in OUR fiber, and the first time
-       a gate flipped mid-session React would throw "rendered more hooks than
+    /* Stash's own ROW, rendered as its own component type so that switching
+       between it and ours is an ordinary unmount rather than a change in how
+       many hooks a fiber ran. Calling next() straight from an `instead`
+       function runs STASH's hooks in OUR fiber, and the first time a row's
+       gate flipped mid-session React would throw "rendered more hooks than
        during the previous render" and blank the page. The grid's build log
        records the same trap. */
-    const NativePage: FC<SwitchProps<unknown>> = (p) => p.next(p.inner)
     const NativeRow: FC<SwitchProps<RowProps>> = (p) => p.next(p.inner)
 
-    /* One stable component type between Stash and either page, so the gate may
-       be re-read on every render without reordering hooks. It polls because
-       the gate's input is a localStorage key, and a change to it fires no
-       React render. */
+    /* THE PAGE IS THE OTHER WAY ROUND, and has to be (1.25.1, forum #219).
+       Its patch returns STASH'S OWN TREE, unwrapped, because that return
+       value is what every other plugin's `after` patch on `FrontPage` is
+       handed. Stash Curator puts its home rows on the page by finding
+       `.recommendations-container` in it and swapping its own lanes into the
+       list; any plugin that adds rows the supported way does the same. When
+       this returned an element of our own type with Stash's page rendered
+       inside it, there was nothing there to find, and Curator's rows were gone
+       with the switch on or off.
+
+       So the page's hooks run in FrontPage's own fiber, before Stash's, and
+       next() is called on EVERY render whatever the gate says. That is what
+       makes calling it from here safe: the trap above is a call that happens
+       on some renders and not others, and this one never skips. The gate
+       decides only whether the owned page's effect runs, not which hooks do.
+       It also stops a remount the old shape had: with a second plugin's
+       `instead` on this point, Stash hands over a new Proxy as `next` on every
+       render, and rendering it as a component type remounted the page each
+       time.
+
+       It polls because the gate's input is a localStorage key, and a change
+       to it fires no React render. */
     let lastPageReason: string | null | undefined
-    const PageSwitch: FC<SwitchProps<unknown>> = (p) => {
+    const usePageSwitch = (): void => {
       const tick = R.useState(0)
+      const reason = hasGL ? pageGateReason() : 'no WebGL context'
+      if (reason !== lastPageReason) {
+        lastPageReason = reason
+        if (reason) log('falling back to the theme front page: ' + reason)
+        else log('drawing the owned front page')
+      }
+      useOwnedFront(reason === null)
       R.useEffect(() => {
         let seen = pageGateReason()
         const t = window.setInterval(() => {
@@ -129,14 +153,6 @@ export function register(): void {
           releaseSwitch()
         }
       }, [])
-      const reason = hasGL ? pageGateReason() : 'no WebGL context'
-      if (reason !== lastPageReason) {
-        lastPageReason = reason
-        if (reason) log('falling back to the theme front page: ' + reason)
-        else log('drawing the owned front page')
-      }
-      if (reason) return R.createElement(NativePage, p)
-      return R.createElement(OwnedFront, { next: p.next as FC<unknown>, inner: p.inner })
     }
 
     /* Every row's gate decision, published for the harness. A canvas has
@@ -256,10 +272,10 @@ export function register(): void {
     }
 
     try {
-      api.patch!.instead!('FrontPage', function (...args: unknown[]) {
-        const next = args.pop() as NextFn
-        const props = args[0] ?? {}
-        return R.createElement(PageSwitch, { next, inner: props })
+      api.patch!.instead!('FrontPage', function (this: unknown, ...args: unknown[]) {
+        const next = args.pop() as (...a: unknown[]) => ReactElement | null
+        usePageSwitch()
+        return next.apply(this, args)
       })
       log('registered on FrontPage')
     } catch (e) {
