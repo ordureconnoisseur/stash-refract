@@ -4506,8 +4506,10 @@ body.stash-liquid-glass .performer-card .card-section.refract-chin-with-rank h5.
 
    Two rules, neither naming a plugin:
    1. While a Cropper.js box is open in the host, everything Refract draws
-      over the photo steps aside, so the crop box is what is on top. It
-      comes back when the cropper is destroyed (OK or Cancel).
+      over the photo steps aside, so the crop box is what is on top. That
+      includes the edit form's own crop guide, whose side bands and dashed
+      lines otherwise sit over the cropper on any image that is not 2:3.
+      It comes back when the cropper is destroyed (OK or Cancel).
    2. Anything else appended to the host paints above the card's chrome.
       The host is a flex box, so its in-flow children take z-index with no
       change of position, and a plugin's own absolute badge keeps its
@@ -4515,7 +4517,7 @@ body.stash-liquid-glass .performer-card .card-section.refract-chin-with-rank h5.
    Reached from Refract's own performer page through Edit, which hands the
    page to Stash's header for the length of the form.
    ═══════════════════════════════════════════════════════════════════ */
-body.stash-liquid-glass .detail-header-image.refract-pp-host:has(.cropper-container) > :is(.refract-pp, .refract-ph-chin, .refract-pc-name-banner, .refract-pc-tier-label) {
+body.stash-liquid-glass .detail-header-image.refract-pp-host:has(.cropper-container) > :is(.refract-pp, .refract-ph-chin, .refract-pc-name-banner, .refract-pc-tier-label, .refract-pe-crop) {
     display: none !important;
 }
 body.stash-liquid-glass .detail-header-image.refract-pp-host > :not(.btn-link, .refract-pp, .refract-ph-chin, .refract-pc-name-banner, .refract-pc-tier-label) {

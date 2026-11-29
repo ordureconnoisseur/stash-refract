@@ -1706,11 +1706,12 @@
   function useStashPageEvent(stashPageUp, eventName) {
     useEffect(() => {
       if (!stashPageUp) return void 0;
+      const at = here();
       const lib = userscriptLibrary();
       if (lib) {
         const record = lib.lastLocationEvents;
         const said = Array.isArray(record) && record.some((e) => !!e && e.type === eventName);
-        const again = said && !!lastDown && lastDown.record === record && lastDown.at === here();
+        const again = said && !!lastDown && lastDown.record === record && lastDown.at === at;
         if (again) {
           try {
             lib.dispatchEvent(new Event(eventName));
@@ -1721,7 +1722,7 @@
       }
       return () => {
         const gone = userscriptLibrary();
-        lastDown = gone ? { record: gone.lastLocationEvents, at: here() } : null;
+        lastDown = gone ? { record: gone.lastLocationEvents, at } : null;
       };
     }, [stashPageUp, eventName]);
   }

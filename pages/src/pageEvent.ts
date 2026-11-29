@@ -77,6 +77,13 @@ let lastDown: { record: unknown; at: string } | null = null;
 export function useStashPageEvent(stashPageUp: boolean, eventName: string): void {
     useEffect(() => {
         if (!stashPageUp) return undefined;
+        /* The address this page came up at, kept for the cleanup. Read at
+           unmount instead, a performer-to-performer step records the NEW
+           address against the OLD library record (the URL changes before
+           the old page unmounts and before the library's 50 ms poll), and
+           a fast enough mount would then repeat an event the library is
+           about to send itself. */
+        const at = here();
         const lib = userscriptLibrary();
         if (lib) {
             const record = lib.lastLocationEvents;
@@ -84,7 +91,7 @@ export function useStashPageEvent(stashPageUp: boolean, eventName: string): void
                 Array.isArray(record) &&
                 record.some((e) => !!e && (e as Event).type === eventName);
             const again =
-                said && !!lastDown && lastDown.record === record && lastDown.at === here();
+                said && !!lastDown && lastDown.record === record && lastDown.at === at;
             if (again) {
                 try {
                     lib.dispatchEvent(new Event(eventName));
@@ -95,7 +102,7 @@ export function useStashPageEvent(stashPageUp: boolean, eventName: string): void
         }
         return () => {
             const gone = userscriptLibrary();
-            lastDown = gone ? { record: gone.lastLocationEvents, at: here() } : null;
+            lastDown = gone ? { record: gone.lastLocationEvents, at } : null;
         };
     }, [stashPageUp, eventName]);
 }
