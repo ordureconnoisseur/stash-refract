@@ -218,6 +218,8 @@ let contentSlots = 0
 /* Whether the content list has been answered for, either way. Until it has,
    no row is granted anything: see the header. */
 let contentAnswered = false
+/* How many entries of the list belong to another plugin, for the read-out. */
+let pluginEntries = 0
 let askSeq = 0
 
 /* Reset with the page, so a route round trip starts from an empty budget
@@ -232,9 +234,11 @@ export function resetBudget(): void {
   budget = Math.max(0, MAX_CANVAS_ROWS - foreignAtMount)
 }
 
-/** The content list: one order key per row, and whether that row's kind can
-    take a canvas. */
-export function setContentKeys(entries: { key: string; canDraw: boolean }[]): void {
+/** The content list: one order key per row, whether that row's kind can
+    take a canvas, and whether it is a row Stash draws at all. */
+export function setContentKeys(
+  entries: { key: string; canDraw: boolean; stash: boolean }[],
+): void {
   contentKeys = entries.map((e) => e.key)
   contentSlot = []
   contentSlots = 0
@@ -247,7 +251,11 @@ export function setContentKeys(entries: { key: string; canDraw: boolean }[]): vo
     }
   }
   contentAnswered = true
-  setRowLogExpected(contentKeys.length)
+  /* Only Stash's own rows ever speak in the log: another plugin's row has no
+     `FilteredRecommendationRow`, so counting it held every line for the full
+     wait on a page that was already complete. */
+  pluginEntries = entries.filter((e) => !e.stash).length
+  setRowLogExpected(entries.length - pluginEntries)
   reorder()
 }
 
@@ -272,6 +280,7 @@ export function budgetLimits(): {
   foreign: number
   contentRows: number
   drawableRows: number
+  pluginRows: number
   contentAnswered: boolean
 } {
   return {
@@ -283,6 +292,10 @@ export function budgetLimits(): {
        difference between "eleven rows and eight canvases" and "eleven rows,
        one of them a Studios row, and still eight canvases". */
     drawableRows: contentSlots,
+    /* Entries Stash itself draws nothing for, which another plugin fills in
+       its own `FrontPage` patch: Stash Curator's lanes are these. They keep
+       their place in the document order and take no canvas. */
+    pluginRows: pluginEntries,
     contentAnswered,
   }
 }
@@ -560,9 +573,19 @@ export async function loadContinueDefault(): Promise<void> {
     if (Array.isArray(content)) {
       setContentKeys(
         content.map((e) => {
-          if (e && e.__typename === 'SavedFilter') return { key: 'saved', canDraw: true }
-          const cls = modeClass(e?.mode)
-          return { key: 'm:' + cls, canDraw: classDrawn(cls) }
+          if (e && e.__typename === 'SavedFilter') return { key: 'saved', canDraw: true, stash: true }
+          /* NOT A ROW STASH DRAWS. Stash's `Control` renders nothing for an
+             entry that is neither of its two kinds, and the plugin that wrote
+             it (Stash Curator writes `CuratorLane`) swaps its own row in
+             there. It keeps its index, so the rows below it still count
+             their place right, and its key is one no Stash row can claim:
+             as `m:unknown` it was claimable by a Stash row whose url this
+             page does not know the kind of. */
+          if (!e || e.__typename !== 'CustomFilter') {
+            return { key: 'plugin', canDraw: false, stash: false }
+          }
+          const cls = modeClass(e.mode)
+          return { key: 'm:' + cls, canDraw: classDrawn(cls), stash: true }
         }),
       )
     } else {
@@ -577,24 +600,36 @@ export async function loadContinueDefault(): Promise<void> {
 }
 
 /* ── the page ──────────────────────────────────────────────────────────
-   The front page's own component. It renders Stash's page as its only child
-   rather than rebuilding it, and the reason is a measured one: the rows'
-   data comes from `Control`, which resolves a saved filter through
-   `useFindSavedFilter` and builds a `ListFilterModel` out of it. Neither
-   `Control` nor `ListFilterModel` is on the plugin API, and reimplementing
-   the second means reimplementing every criterion's saved-JSON-to-GraphQL
-   translation. On this instance one of the three rows is a saved filter, so
-   that is not a corner case.
+   The front page's own lifetime. Stash's page is rendered as it is rather
+   than rebuilt, and the reason is a measured one: the rows' data comes from
+   `Control`, which resolves a saved filter through `useFindSavedFilter` and
+   builds a `ListFilterModel` out of it. Neither `Control` nor
+   `ListFilterModel` is on the plugin API, and reimplementing the second means
+   reimplementing every criterion's saved-JSON-to-GraphQL translation. On this
+   instance one of the three rows is a saved filter, so that is not a corner
+   case.
 
-   What this component owns instead is real: the body class the theme stands
-   down on, the page-level gate and its log line, and the count of live WebGL
-   contexts the rows draw into. The cards themselves are owned one level down,
-   at `FilteredRecommendationRow`, which is where Stash hands over a finished
-   `ListFilterModel` AND the card elements it built from it. */
-export function makeOwnedFront(): FC<{ next: FC<unknown>; inner: unknown }> {
+   What this owns instead is real: the body class the theme stands down on,
+   the page-level log line, and the count of live WebGL contexts the rows draw
+   into. The cards themselves are owned one level down, at
+   `FilteredRecommendationRow`, which is where Stash hands over a finished
+   `ListFilterModel` AND the card elements it built from it.
+
+   IT IS A HOOK, NOT A COMPONENT, and that is the 1.25.1 fix. It used to be a
+   component that rendered Stash's page as its child, so the `FrontPage`
+   patch returned an element of OUR type with no children. Every other
+   plugin's `after` patch on `FrontPage` is handed whatever the `instead`
+   chain returned, and a plugin that adds home rows does it by finding
+   Stash's `.recommendations-container` in that element and putting its rows
+   into the list. Stash Curator does exactly that, found nothing, and its rows
+   were gone (forum #219). As a hook it runs in FrontPage's own fiber beside
+   Stash's hooks, and the patch returns Stash's tree itself. `owned` is
+   whether the canvas draws this visit; the effect runs while it is. */
+export function makeOwnedFront(): (owned: boolean) => void {
   const R = react()
-  return (p) => {
+  return (owned) => {
     R.useEffect(() => {
+      if (!owned) return undefined
       page.mounted = true
       try {
         document.body.classList.add(BODY_CLASS)
@@ -626,8 +661,7 @@ export function makeOwnedFront(): FC<{ next: FC<unknown>; inner: unknown }> {
           /* ignore */
         }
       }
-    }, [])
-    return R.createElement(p.next, p.inner as Record<string, unknown>) as ReactElement
+    }, [owned])
   }
 }
 
