@@ -251,7 +251,7 @@ export class GridController {
   relayout(): void {
     if (!this.ready || !this.layout) return
     this.preview.clear()
-    this.layout = computeLayout(this.root, this.scenes.length, this.zoomIndex)
+    this.layout = computeLayout(this.root, this.scenes.length, this.zoomIndex, this.layout.sizeW)
     this.root.style.height = this.layout.totalH + 'px'
     this.canvasWrap.style.width = this.layout.boxW + CANVAS_BLEED * 2 + 'px'
     this.viewH = window.innerHeight
@@ -269,10 +269,32 @@ export class GridController {
     this.canvasTop = -1
   }
 
+  /* The row changed width under the grid: the page's scrollbar came or went,
+     the sidebar opened, the window was resized. When the cards keep their
+     size, which is every scrollbar change once sizingWidth holds the width,
+     only their places move, so the baked textures stay and nothing blinks.
+     A new size is a full relayout. */
+  reflow(): void {
+    if (!this.ready || !this.layout) return
+    const next = computeLayout(this.root, this.scenes.length, this.zoomIndex, this.layout.sizeW)
+    if (next.cardW !== this.layout.cardW || next.cardH !== this.layout.cardH) {
+      this.relayout()
+      return
+    }
+    this.preview.clear()
+    this.layout = next
+    this.root.style.height = next.totalH + 'px'
+    this.canvasWrap.style.width = next.boxW + CANVAS_BLEED * 2 + 'px'
+    this.renderer.resizeView(next.boxW + CANVAS_BLEED * 2, this.viewH + CANVAS_BLEED_Y * 2)
+    this.clearCards()
+    this.refreshAnchor()
+    this.canvasTop = -1
+  }
+
   private rebuild(): void {
     if (!this.ready || !this.layout) return
     this.preview.clear()
-    this.layout = computeLayout(this.root, this.scenes.length, this.zoomIndex)
+    this.layout = computeLayout(this.root, this.scenes.length, this.zoomIndex, this.layout.sizeW)
     this.root.style.height = this.layout.totalH + 'px'
     this.clearCards()
     this.refreshAnchor()
