@@ -6765,7 +6765,7 @@
                 var logo = document.createElement("span");
                 logo.className = "refract-custom-logo";
                 logo.dataset.src = logoUrl;
-                var maskUrl = 'url("' + logoUrl.replace(/"/g, '\\"') + '")';
+                var maskUrl = refractCssBgUrl(logoUrl);
                 logo.style.maskImage = maskUrl;
                 logo.style.webkitMaskImage = maskUrl;
                 btn.appendChild(logo);
@@ -9966,7 +9966,7 @@
             }
             return false;
         }
-        var want = 'url("' + src.replace(/"/g, "%22") + '")';
+        var want = refractCssBgUrl(src);
         if (header.style.getPropertyValue("--refract-eh-img") !== want) {
             header.style.setProperty("--refract-eh-img", want);
         }
@@ -10666,7 +10666,7 @@
             var src = im.getAttribute("src") || "";
             if (src && src !== lastSrc) {
                 lastSrc = src;
-                frontCopy.style.backgroundImage = "url('" + src.replace(/'/g, "%27") + "')";
+                frontCopy.style.backgroundImage = refractCssBgUrl(src);
                 refractMarkDefaultFace(frontCopy, src);
                 if (frontCopy._rfxPicSig) { frontCopy._rfxPicSig = "?"; }
             }
@@ -10726,7 +10726,7 @@
                 stage.insertBefore(el, flipBtn);
             }
             var url = String(backPhotoUrl());
-            el.style.backgroundImage = "url('" + url.replace(/'/g, "%27") + "')";
+            el.style.backgroundImage = refractCssBgUrl(url);
             refractPicStageBack(el, url, pid, d, img.getAttribute("src") || "");
             /* The photo is fetched before the turn starts, so the back does
                not land blank and fill in. Bounded: a request that neither
@@ -11241,8 +11241,16 @@
         if (pos) { target.style.setProperty(REFRACT_FACE_ANCHOR, pos); }
         else { target.style.removeProperty(REFRACT_FACE_ANCHOR); }
     }
+    /* A url() for an inline style that holds any URL exactly as given:
+       quotes, backslash, parentheses and control characters (a newline ends
+       a CSS string) are written as CSS escapes, so a stored link can never
+       end the value early or reach the next declaration. Every url() this
+       file builds goes through it; pages-cardpics's cssUrl is the same
+       rule. */
     function refractCssBgUrl(url) {
-        return "url('" + String(url).replace(/'/g, "%27") + "')";
+        return 'url("' + String(url).replace(/[\\"'()\u0000-\u001f\u007f]/g, function (c) {
+            return "\\" + c.charCodeAt(0).toString(16) + " ";
+        }) + '")';
     }
     function refractPaintBack(back, portrait, d) {
         var p = d && d.findPerformer;
@@ -11536,6 +11544,7 @@
     /* `crop` and `img` together, or nothing. Clamped into the picture,
        because the contract promises fractions in [0,1] and a renderer still
        has to survive a value that rounding pushed a hair outside. */
+    var REFRACT_PIC_MIN_CROP = 0.01;
     function refractPicCrop(o) {
         var c = o && o.crop, im = o && o.img;
         if (!c || !im || c.length !== 4 || im.length !== 2) { return null; }
@@ -11546,7 +11555,10 @@
         y = Math.min(Math.max(y, 0), 1);
         w = Math.min(w, 1 - x);
         h = Math.min(h, 1 - y);
-        if (!(w > 0) || !(h > 0)) { return null; }
+        /* Each side at least 1% of the picture: anything smaller would blow
+           a few pixels up to a whole card, so it is read as no crop. Same
+           floor as the grid's cropOf and the sheet's validCrop. */
+        if (!(w >= REFRACT_PIC_MIN_CROP - 1e-6) || !(h >= REFRACT_PIC_MIN_CROP - 1e-6)) { return null; }
         return { crop: [x, y, w, h], img: [W, H] };
     }
     function refractPicPath(o) {
@@ -13951,7 +13963,7 @@
         var psrc = pimg ? (pimg.getAttribute("src") || "") : "";
         if (psrc && fill.getAttribute("data-shot") !== psrc) {
             fill.setAttribute("data-shot", psrc);
-            header.style.setProperty("--refract-ph-shot", 'url("' + psrc.replace(/"/g, "%22") + '")');
+            header.style.setProperty("--refract-ph-shot", refractCssBgUrl(psrc));
         } else if (!psrc && fill.hasAttribute("data-shot")) {
             fill.removeAttribute("data-shot");
             header.style.removeProperty("--refract-ph-shot");

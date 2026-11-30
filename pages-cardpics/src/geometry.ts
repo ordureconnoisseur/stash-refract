@@ -1,4 +1,4 @@
-import type { Crop } from "./contract";
+import { MIN_CROP, type Crop } from "./contract";
 
 /*
    The frame, in the picture's natural pixels. Every operation returns a
@@ -38,10 +38,18 @@ function clampPos(f: Frame, W: number, H: number): Frame {
     };
 }
 
+/* The smallest frame: the deepest zoom, and never under MIN_CROP of the
+   picture on either side, which only a picture many times wider (or
+   taller) than it is high reaches before the zoom limit does. */
+function leastH(W: number, H: number): number {
+    const m = maxSize(W, H);
+    return Math.min(m.h, Math.max(m.h / MAX_ZOOM, MIN_CROP * H, (MIN_CROP * W) / ASPECT));
+}
+
 /* Size from a height, held between the two zoom limits. */
 function sized(h: number, W: number, H: number): { w: number; h: number } {
     const m = maxSize(W, H);
-    const hh = Math.max(m.h / MAX_ZOOM, Math.min(m.h, h));
+    const hh = Math.max(leastH(W, H), Math.min(m.h, h));
     return { w: hh * ASPECT, h: hh };
 }
 
@@ -62,7 +70,7 @@ export function anchoredFrame(W: number, H: number, ax = 0.5, ay = 0.5): Frame {
 export function withZoom(f: Frame, z: number, W: number, H: number): Frame {
     const m = maxSize(W, H);
     const zz = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
-    const h = m.h / zz;
+    const h = Math.max(leastH(W, H), m.h / zz);
     const w = h * ASPECT;
     const cx = f.x + f.w / 2;
     const cy = f.y + f.h / 2;
@@ -91,7 +99,7 @@ export function resized(start: Frame, corner: Corner, px: number, py: number, W:
     const roomH = top ? ay : H - ay;
     h = Math.min(h, roomH, roomW / ASPECT);
     const m = maxSize(W, H);
-    h = Math.max(m.h / MAX_ZOOM, Math.min(m.h, h));
+    h = Math.max(leastH(W, H), Math.min(m.h, h));
     /* The minimum can exceed the room when the fixed corner is right at an
        edge; the frame then slides inward instead of poking out. */
     const w = h * ASPECT;
@@ -104,9 +112,9 @@ export function toCrop(f: Frame, W: number, H: number): Crop {
     return [f.x / W, f.y / H, f.w / W, f.h / H];
 }
 
-/* A stored crop read back against the picture as it is now. If the picture
-   changed shape since (a replaced image keeps its old crop), the fractions
-   no longer make 2:3, so the frame is re-fitted around the same centre. */
+/* A stored crop read back against the picture it was cut from (the caller
+   has checked the size: see `fits`). The fractions were rounded when they
+   were saved, so the frame is re-fitted to 2:3 around the same centre. */
 export function fromCrop(c: Crop, W: number, H: number): Frame {
     const f = { x: c[0] * W, y: c[1] * H, w: c[2] * W, h: c[3] * H };
     const h = Math.sqrt((f.w * f.h) / ASPECT);

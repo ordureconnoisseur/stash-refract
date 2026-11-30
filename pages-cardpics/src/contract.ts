@@ -61,11 +61,18 @@ function finite(n: unknown): n is number {
     return typeof n === "number" && isFinite(n);
 }
 
+/* The smallest crop anybody cut: each side at least 1% of the picture's.
+   Anything smaller would blow a few pixels up to a whole card (a damaged
+   or hand-written value, never a cut from the sheet, whose frame stops
+   here too), so it is read as no crop at all. The grid's cropOf and
+   refract.js's refractPicCrop use the same floor. */
+export const MIN_CROP = 0.01;
+
 export function validCrop(c: unknown): Crop | null {
     if (!Array.isArray(c) || c.length !== 4 || !c.every(finite)) return null;
     const [x, y, w, h] = c as number[];
     const eps = 1e-6;
-    if (x < -eps || y < -eps || w <= 0 || h <= 0) return null;
+    if (x < -eps || y < -eps || w < MIN_CROP - eps || h < MIN_CROP - eps) return null;
     if (x + w > 1 + eps || y + h > 1 + eps) return null;
     return [x, y, w, h];
 }
@@ -105,16 +112,29 @@ export function readBack(cf: CustomFields): BackPicture | null {
     return out;
 }
 
+/* A crop together with the natural size of the picture it was cut from. */
+export interface Cut {
+    crop: Crop;
+    img: Size;
+}
+
+/* THE STALE RULE: a crop belongs to a picture only while that picture has
+   the size the crop was cut from. A picture of any other size was
+   replaced since, and is drawn the way it is drawn with no crop. */
+export function fits(cut: { img?: Size | null } | null | undefined, W: number, H: number): boolean {
+    return !!cut && !!cut.img && Math.round(cut.img[0]) === Math.round(W) && Math.round(cut.img[1]) === Math.round(H);
+}
+
 /* The crop the DEFAULT back (no pick of its own) is drawn with: the
    front's, when the default shows the very picture the front crops, so
    the photograph does not move when the card turns. A back that names its
    picture never borrows it. Same rule as refract.js's refractPicBackCrop
    and the grid's backCrop. */
-export function defaultBackCrop(cf: CustomFields, url: string | null | undefined, image: string | null | undefined): Crop | null {
+export function defaultBackCrop(cf: CustomFields, url: string | null | undefined, image: string | null | undefined): Cut | null {
     const f = readFront(cf);
     if (!f || !url) return null;
     const frontUrl = f.path || image;
-    return frontUrl && samePicture(url, frontUrl) ? f.crop : null;
+    return frontUrl && samePicture(url, frontUrl) ? { crop: f.crop, img: f.img } : null;
 }
 
 /* Stash builds `paths.*` as absolute URLs from the REQUEST host, so a path

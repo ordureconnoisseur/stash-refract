@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { hasCustomFields } from "./api";
-import { defaultBackCrop, readBack, readFront, type Crop } from "./contract";
+import { defaultBackCrop, fits, readBack, readFront, type Crop, type Cut } from "./contract";
 import { cropBackground } from "./geometry";
 import { faceAnchor, pageCard } from "./measure";
-import { pictureSize } from "./picture";
+import { cssUrl, pictureSize } from "./picture";
 import type { Side } from "./Sheet";
 import { defaultBack } from "./sources";
 import { load, usePics } from "./store";
@@ -23,7 +23,7 @@ export interface TilesProps {
 
 function thumbStyle(url: string | null, crop: Crop | null): React.CSSProperties {
     if (!url) return {};
-    const u = `url("${url.replace(/"/g, "%22")}")`;
+    const u = cssUrl(url);
     if (crop) {
         const bg = cropBackground(crop);
         return { backgroundImage: u, backgroundSize: bg.size, backgroundPosition: bg.position };
@@ -75,19 +75,31 @@ export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
     const pickSize = usePictureSize(front && front.path ? front.path : null);
     const pickMissing = !!(front && front.path) && pickSize === null;
 
+    /* A crop is drawn only while its picture has the size it was cut
+       from (the stale rule every card follows). Until that size is known
+       the thumbnail waits, so it never shows one framing and then
+       another. */
+    let frontUrl: string | null = (data ? data.image : image) || null;
+    let frontCut: Cut | null = front ? { crop: front.crop, img: front.img } : null;
+    if (data && front && front.path && pickMissing) {
+        frontUrl = data.hasImage ? data.image : null;
+        frontCut = null;
+    } else if (data && front && front.path) {
+        frontUrl = front.path;
+    }
+    const frontSize = usePictureSize(data && frontCut ? frontUrl : null);
+    const frontWait = !!frontCut && frontSize === undefined;
+    const frontStale = !!frontCut && !frontWait && !(frontSize && fits(frontCut, frontSize.W, frontSize.H));
+    const frontCrop: Crop | null = frontCut && !frontWait && !frontStale ? frontCut.crop : null;
+
     let frontSource = "Performer image";
     let frontAction = "Crop…";
-    let frontUrl: string | null = (data ? data.image : image) || null;
-    let frontCrop: Crop | null = front ? front.crop : null;
     if (data && front && front.path && pickMissing) {
         frontSource = "Your pick is missing";
-        frontUrl = data.hasImage ? data.image : null;
-        frontCrop = null;
     } else if (data && front && front.path) {
-        frontSource = "Your pick, cropped";
-        frontUrl = front.path;
+        frontSource = frontStale ? "Your pick" : "Your pick, cropped";
     } else if (data && front) {
-        frontSource = "Performer image, cropped";
+        frontSource = frontStale ? "Performer image" : "Performer image, cropped";
     } else if (data && !data.hasImage) {
         frontSource = "No image yet";
         frontAction = "Choose…";
@@ -95,17 +107,20 @@ export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
 
     let backSource = " ";
     let backUrl: string | null = null;
-    let backCrop: Crop | null = null;
+    let backCut: Cut | null = null;
     if (back) {
         backSource = "Your pick";
         backUrl = back.path;
-        backCrop = back.crop || null;
+        backCut = back.crop && back.img ? { crop: back.crop, img: back.img } : null;
     } else if (def && data) {
         backSource = def.label + ", your default";
         backUrl = def.url;
         /* The default borrows the front's crop where the cards do. */
-        backCrop = defaultBackCrop(cf, def.url, data.image);
+        backCut = defaultBackCrop(cf, def.url, data.image);
     }
+    const backSize = usePictureSize(backCut ? backUrl : null);
+    const backWait = !!backCut && backSize === undefined;
+    const backCrop: Crop | null = backCut && backSize && fits(backCut, backSize.W, backSize.H) ? backCut.crop : null;
 
     const own = !!back;
     const press = (side: Side) => (e: React.MouseEvent<HTMLButtonElement>) => onOpen(side, e.currentTarget);
@@ -121,7 +136,7 @@ export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
                     onClick={press("front")}
                 >
                     <span className="refract-cp-thumb" aria-hidden="true">
-                        <span style={thumbStyle(data && !data.hasImage && !(front && front.path) ? null : frontUrl, frontCrop)} />
+                        <span style={thumbStyle(frontWait || (data && !data.hasImage && !(front && front.path)) ? null : frontUrl, frontCrop)} />
                     </span>
                     <span className="refract-cp-tiletext">
                         <span className="refract-cp-tilelabel">Front</span>
@@ -137,7 +152,7 @@ export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
                     onClick={press("back")}
                 >
                     <span className="refract-cp-thumb" aria-hidden="true">
-                        <span style={thumbStyle(backUrl, backCrop)} />
+                        <span style={thumbStyle(backWait ? null : backUrl, backCrop)} />
                     </span>
                     <span className="refract-cp-tiletext">
                         <span className="refract-cp-tilelabel">Back</span>

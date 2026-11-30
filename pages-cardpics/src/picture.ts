@@ -66,6 +66,15 @@ export function pictureSize(url: string): Promise<{ W: number; H: number } | nul
     return p;
 }
 
+/* A CSS url() for an inline style that holds any URL exactly as given:
+   quotes, backslash, parentheses and control characters (a newline ends a
+   CSS string) are written as CSS escapes, so a stored link can never end
+   the value early or reach the next declaration. Every url() in this
+   bundle goes through it; refract.js's refractCssBgUrl is the same rule. */
+export function cssUrl(url: string): string {
+    return `url("${String(url).replace(/[\\"'()\u0000-\u001f\u007f]/g, (c) => "\\" + c.charCodeAt(0).toString(16) + " ")}")`;
+}
+
 /* Whether a canvas may draw this picture: always for this Stash's own
    pictures and data URLs, and for a picture from another site only when
    that site allows it (asked with CORS, once per address). The card grid

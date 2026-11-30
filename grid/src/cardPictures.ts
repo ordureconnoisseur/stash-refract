@@ -43,6 +43,12 @@ function obj(raw: unknown): Record<string, unknown> | null {
   }
 }
 
+/* The smallest crop anybody cut: each side at least 1% of the picture's.
+   Anything smaller would blow a few pixels up to a whole card, so it is
+   read as no crop. Same floor as the sheet's validCrop and refract.js's
+   refractPicCrop. */
+export const MIN_CROP = 0.01
+
 /* `crop` and `img` together, or neither. Clamped into the picture: the
    contract promises fractions in [0,1], and a renderer still has to survive
    a value that rounding pushed a hair outside. */
@@ -58,7 +64,7 @@ function cropOf(o: Record<string, unknown> | null): { crop: CropRect; img: [numb
   y = Math.min(Math.max(y, 0), 1)
   w = Math.min(w, 1 - x)
   h = Math.min(h, 1 - y)
-  if (!(w > 0) || !(h > 0)) return null
+  if (!(w >= MIN_CROP - 1e-6) || !(h >= MIN_CROP - 1e-6)) return null
   return { crop: [x, y, w, h], img: [W, H] }
 }
 

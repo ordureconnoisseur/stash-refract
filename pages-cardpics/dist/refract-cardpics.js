@@ -74,11 +74,12 @@
   function finite(n) {
     return typeof n === "number" && isFinite(n);
   }
+  const MIN_CROP = 0.01;
   function validCrop(c) {
     if (!Array.isArray(c) || c.length !== 4 || !c.every(finite)) return null;
     const [x, y, w, h] = c;
     const eps = 1e-6;
-    if (x < -eps || y < -eps || w <= 0 || h <= 0) return null;
+    if (x < -eps || y < -eps || w < MIN_CROP - eps || h < MIN_CROP - eps) return null;
     if (x + w > 1 + eps || y + h > 1 + eps) return null;
     return [x, y, w, h];
   }
@@ -112,11 +113,14 @@
     }
     return out;
   }
+  function fits(cut2, W, H) {
+    return !!cut2 && !!cut2.img && Math.round(cut2.img[0]) === Math.round(W) && Math.round(cut2.img[1]) === Math.round(H);
+  }
   function defaultBackCrop(cf, url, image) {
     const f = readFront(cf);
     if (!f || !url) return null;
     const frontUrl = f.path || image;
-    return frontUrl && samePicture(url, frontUrl) ? f.crop : null;
+    return frontUrl && samePicture(url, frontUrl) ? { crop: f.crop, img: f.img } : null;
   }
   function relPath(u) {
     const s = String(u || "");
@@ -323,9 +327,13 @@
       y: Math.max(0, Math.min(H - f.h, f.y))
     };
   }
+  function leastH(W, H) {
+    const m = maxSize(W, H);
+    return Math.min(m.h, Math.max(m.h / MAX_ZOOM, MIN_CROP * H, MIN_CROP * W / ASPECT));
+  }
   function sized(h, W, H) {
     const m = maxSize(W, H);
-    const hh = Math.max(m.h / MAX_ZOOM, Math.min(m.h, h));
+    const hh = Math.max(leastH(W, H), Math.min(m.h, h));
     return { w: hh * ASPECT, h: hh };
   }
   function clampFrame(f, W, H) {
@@ -341,7 +349,7 @@
   function withZoom(f, z, W, H) {
     const m = maxSize(W, H);
     const zz = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
-    const h = m.h / zz;
+    const h = Math.max(leastH(W, H), m.h / zz);
     const w = h * ASPECT;
     const cx = f.x + f.w / 2;
     const cy = f.y + f.h / 2;
@@ -362,7 +370,7 @@
     const roomH = top ? ay : H - ay;
     h = Math.min(h, roomH, roomW / ASPECT);
     const m = maxSize(W, H);
-    h = Math.max(m.h / MAX_ZOOM, Math.min(m.h, h));
+    h = Math.max(leastH(W, H), Math.min(m.h, h));
     const w = h * ASPECT;
     const x = left ? ax - w : ax;
     const y = top ? ay - h : ay;
@@ -607,6 +615,9 @@
     }
     return p;
   }
+  function cssUrl(url) {
+    return `url("${String(url).replace(/[\\"'()\u0000-\u001f\u007f]/g, (c) => "\\" + c.charCodeAt(0).toString(16) + " ")}")`;
+  }
   const canvasAnswers = /* @__PURE__ */ new Map();
   function canvasAllows(url) {
     if (sameOrigin(url)) return Promise.resolve(true);
@@ -746,7 +757,7 @@
       };
     }, [side, pid, width, gen, styleKnown]);
     const paint = useRef(null);
-    paint.current = url && crop ? { image: `url("${url.replace(/"/g, "%22")}")`, ...cropSize(crop) } : null;
+    paint.current = url && crop ? { image: cssUrl(url), ...cropSize(crop) } : null;
     useEffect(() => {
       const c = cloneRef.current;
       if (!c) return;
@@ -873,7 +884,7 @@
           top,
           width: pw,
           height: ph,
-          backgroundImage: `url("${String(url).replace(/"/g, "%22")}")`
+          backgroundImage: cssUrl(String(url))
         },
         "aria-hidden": "true"
       }
@@ -1040,7 +1051,7 @@
       const ph = d.photos.find((p) => samePicture(p.url, f.path) || samePicture(p.thumb, f.path));
       source = sc ? { kind: "scene", id: sc.id, url: sc.url, title: sc.title } : ph ? { kind: "photo", id: ph.id, url: f.path, title: ph.title } : { kind: "saved", url: f.path };
     }
-    return blank(source, f ? f.crop : null);
+    return blank(source, f ? { crop: f.crop, img: f.img } : null);
   }
   function initialBack(d) {
     const b = readBack(d.cf);
@@ -1055,7 +1066,7 @@
          carry the update time of a save long ago. */
       { kind: "same", url: d.image }
     ) : sc ? { kind: "scene", id: sc.id, url: sc.url, title: sc.title } : ph ? { kind: "photo", id: ph.id, url: b.path, title: ph.title } : { kind: "saved", url: b.path };
-    return blank(source, b.crop || null);
+    return blank(source, b.crop && b.img ? { crop: b.crop, img: b.img } : null);
   }
   function blank(source, pending) {
     return { source, W: 0, H: 0, frame: null, loading: !!source.url, loadError: null, reset: false, pending };
@@ -1122,7 +1133,7 @@
         loadPicture(url).then(
           ({ W, H }) => set((cur) => {
             if (!cur || cur.source.url !== url) return cur;
-            const frame = cur.pending ? fromCrop(cur.pending, W, H) : anchoredFrame(W, H, anchor[0], anchor[1]);
+            const frame = cur.pending && fits(cur.pending, W, H) ? fromCrop(cur.pending.crop, W, H) : anchoredFrame(W, H, anchor[0], anchor[1]);
             return { ...cur, W, H, frame, loading: false, loadError: null, pending: null };
           }),
           (err) => set(
@@ -1179,6 +1190,18 @@
         first.focus();
       }
     };
+    const keyRef = useRef(onKeyDown);
+    keyRef.current = onKeyDown;
+    useEffect(() => {
+      const outside = (e) => {
+        if (e.key !== "Escape" && e.key !== "Tab") return;
+        const root = dialogRef.current;
+        if (root && e.target instanceof Node && root.contains(e.target)) return;
+        keyRef.current(e);
+      };
+      document.addEventListener("keydown", outside, true);
+      return () => document.removeEventListener("keydown", outside, true);
+    }, []);
     const choose = (src) => {
       setError(null);
       setLinkOpen(false);
@@ -1339,7 +1362,7 @@
         disabled: disabledAll,
         onClick: () => choose({ kind: "scene", id: s.id, url: s.url, title: s.title })
       },
-      /* @__PURE__ */ R.createElement("span", { style: { backgroundImage: `url("${s.url.replace(/"/g, "%22")}")` } })
+      /* @__PURE__ */ R.createElement("span", { style: { backgroundImage: cssUrl(s.url) } })
     )) : [];
     const photoCells = data ? data.photos.map((p) => /* @__PURE__ */ R.createElement(
       "button",
@@ -1353,7 +1376,7 @@
         disabled: disabledAll,
         onClick: () => choose({ kind: "photo", id: p.id, url: p.url, title: p.title })
       },
-      /* @__PURE__ */ R.createElement("span", { style: { backgroundImage: `url("${p.thumb.replace(/"/g, "%22")}")` } })
+      /* @__PURE__ */ R.createElement("span", { style: { backgroundImage: cssUrl(p.thumb) } })
     )) : [];
     const savedOption = st && st.source.kind === "saved" ? option("saved", "Your pick", side === "front" ? "Saved for the card" : "Saved for this performer", st.source) : null;
     const linkForm = linkOpen ? /* @__PURE__ */ R.createElement("form", { className: "refract-cp-link", onSubmit: useLink }, /* @__PURE__ */ R.createElement("label", { className: "refract-cp-eyebrow", htmlFor: "refract-cp-link-input" }, "Link to a picture"), /* @__PURE__ */ R.createElement("div", { className: "refract-cp-link-row" }, /* @__PURE__ */ R.createElement(
@@ -1506,7 +1529,7 @@
   };
   function thumbStyle(url, crop) {
     if (!url) return {};
-    const u = `url("${url.replace(/"/g, "%22")}")`;
+    const u = cssUrl(url);
     if (crop) {
       const bg = cropBackground(crop);
       return { backgroundImage: u, backgroundSize: bg.size, backgroundPosition: bg.position };
@@ -1544,35 +1567,45 @@
     const fieldsOk = data ? !data.narrow && hasCustomFields() : true;
     const pickSize = usePictureSize(front && front.path ? front.path : null);
     const pickMissing = !!(front && front.path) && pickSize === null;
+    let frontUrl = (data ? data.image : image) || null;
+    let frontCut = front ? { crop: front.crop, img: front.img } : null;
+    if (data && front && front.path && pickMissing) {
+      frontUrl = data.hasImage ? data.image : null;
+      frontCut = null;
+    } else if (data && front && front.path) {
+      frontUrl = front.path;
+    }
+    const frontSize = usePictureSize(data && frontCut ? frontUrl : null);
+    const frontWait = !!frontCut && frontSize === void 0;
+    const frontStale = !!frontCut && !frontWait && !(frontSize && fits(frontCut, frontSize.W, frontSize.H));
+    const frontCrop = frontCut && !frontWait && !frontStale ? frontCut.crop : null;
     let frontSource = "Performer image";
     let frontAction = "Crop…";
-    let frontUrl = (data ? data.image : image) || null;
-    let frontCrop = front ? front.crop : null;
     if (data && front && front.path && pickMissing) {
       frontSource = "Your pick is missing";
-      frontUrl = data.hasImage ? data.image : null;
-      frontCrop = null;
     } else if (data && front && front.path) {
-      frontSource = "Your pick, cropped";
-      frontUrl = front.path;
+      frontSource = frontStale ? "Your pick" : "Your pick, cropped";
     } else if (data && front) {
-      frontSource = "Performer image, cropped";
+      frontSource = frontStale ? "Performer image" : "Performer image, cropped";
     } else if (data && !data.hasImage) {
       frontSource = "No image yet";
       frontAction = "Choose…";
     }
     let backSource = " ";
     let backUrl = null;
-    let backCrop = null;
+    let backCut = null;
     if (back) {
       backSource = "Your pick";
       backUrl = back.path;
-      backCrop = back.crop || null;
+      backCut = back.crop && back.img ? { crop: back.crop, img: back.img } : null;
     } else if (def && data) {
       backSource = def.label + ", your default";
       backUrl = def.url;
-      backCrop = defaultBackCrop(cf, def.url, data.image);
+      backCut = defaultBackCrop(cf, def.url, data.image);
     }
+    const backSize = usePictureSize(backCut ? backUrl : null);
+    const backWait = !!backCut && backSize === void 0;
+    const backCrop = backCut && backSize && fits(backCut, backSize.W, backSize.H) ? backCut.crop : null;
     const own = !!back;
     const press = (side) => (e) => onOpen(side, e.currentTarget);
     return /* @__PURE__ */ R.createElement("div", { className: "refract-cp-tiles", "data-pid": pid }, /* @__PURE__ */ R.createElement("div", { className: "refract-cp-tilerow" }, /* @__PURE__ */ R.createElement(
@@ -1584,7 +1617,7 @@
         "aria-label": `Front: ${frontSource}. ${frontAction.replace("…", "")}`,
         onClick: press("front")
       },
-      /* @__PURE__ */ R.createElement("span", { className: "refract-cp-thumb", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("span", { style: thumbStyle(data && !data.hasImage && !(front && front.path) ? null : frontUrl, frontCrop) })),
+      /* @__PURE__ */ R.createElement("span", { className: "refract-cp-thumb", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("span", { style: thumbStyle(frontWait || data && !data.hasImage && !(front && front.path) ? null : frontUrl, frontCrop) })),
       /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tiletext" }, /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tilelabel" }, "Front"), /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tilesource" }, frontSource), /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tileaction" }, frontAction))
     ), /* @__PURE__ */ R.createElement(
       "button",
@@ -1595,7 +1628,7 @@
         "aria-label": `Back: ${backSource.trim() || "loading"}. Change`,
         onClick: press("back")
       },
-      /* @__PURE__ */ R.createElement("span", { className: "refract-cp-thumb", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("span", { style: thumbStyle(backUrl, backCrop) })),
+      /* @__PURE__ */ R.createElement("span", { className: "refract-cp-thumb", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("span", { style: thumbStyle(backWait ? null : backUrl, backCrop) })),
       /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tiletext" }, /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tilelabel" }, "Back"), /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tilesource" }, backSource), /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tileaction" }, "Change…"))
     )), pickMissing ? /* @__PURE__ */ R.createElement("p", { className: "refract-cp-tilenote" }, "The picture picked for the front could not be loaded, so the card shows the performer's own image instead.") : null, own ? null : /* @__PURE__ */ R.createElement("p", { className: "refract-cp-tilenote" }, fieldsOk ? "The back follows your default until you pick one for this performer." : "The back follows your default. Keeping a pick for one performer needs Stash 0.28 or newer."));
   };

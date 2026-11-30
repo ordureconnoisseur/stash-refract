@@ -9,7 +9,7 @@ import {
     saveFront,
     type PerformerPics,
 } from "./api";
-import { backValue, defaultBackCrop, frontValue, readBack, readFront, relPath, samePicture, type Crop } from "./contract";
+import { backValue, defaultBackCrop, fits, frontValue, readBack, readFront, relPath, samePicture, type Crop, type Cut } from "./contract";
 import {
     anchoredFrame,
     fromCrop,
@@ -22,7 +22,7 @@ import {
     type Frame,
 } from "./geometry";
 import { faceAnchor, frontZones, largestCardPx, pageCard, type Zone } from "./measure";
-import { canvasAllows, cut, loadPicture, readFile, sameOrigin } from "./picture";
+import { canvasAllows, cssUrl, cut, loadPicture, readFile, sameOrigin } from "./picture";
 import { Preview } from "./Preview";
 import { defaultBack } from "./sources";
 import { Stage } from "./Stage";
@@ -52,6 +52,14 @@ interface Source {
     title?: string;
 }
 
+/* What the key handler reads, from React's event or the document's. */
+interface KeyLike {
+    key: string;
+    shiftKey: boolean;
+    preventDefault(): void;
+    stopPropagation(): void;
+}
+
 interface SideState {
     source: Source;
     W: number;
@@ -62,8 +70,9 @@ interface SideState {
     /* Reset pressed and the frame not moved since. On the front this
        removes the card crop; on the back it saves the picture uncropped. */
     reset: boolean;
-    /* The stored crop, applied once the picture it belongs to has loaded. */
-    pending: Crop | null;
+    /* The stored crop, applied once the picture it belongs to has loaded,
+       and only if that picture still has the size it was cut from. */
+    pending: Cut | null;
 }
 
 type Mode = "crop" | "replace";
@@ -98,7 +107,7 @@ function initialFront(d: PerformerPics): SideState {
               ? { kind: "photo", id: ph.id, url: f.path, title: ph.title }
               : { kind: "saved", url: f.path };
     }
-    return blank(source, f ? f.crop : null);
+    return blank(source, f ? { crop: f.crop, img: f.img } : null);
 }
 
 function initialBack(d: PerformerPics): SideState {
@@ -120,10 +129,10 @@ function initialBack(d: PerformerPics): SideState {
               : ph
                 ? { kind: "photo", id: ph.id, url: b.path, title: ph.title }
                 : { kind: "saved", url: b.path };
-    return blank(source, b.crop || null);
+    return blank(source, b.crop && b.img ? { crop: b.crop, img: b.img } : null);
 }
 
-function blank(source: Source, pending: Crop | null): SideState {
+function blank(source: Source, pending: Cut | null): SideState {
     return { source, W: 0, H: 0, frame: null, loading: !!source.url, loadError: null, reset: false, pending };
 }
 
@@ -224,7 +233,14 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
                 ({ W, H }) =>
                     set((cur) => {
                         if (!cur || cur.source.url !== url) return cur;
-                        const frame = cur.pending ? fromCrop(cur.pending, W, H) : anchoredFrame(W, H, anchor[0], anchor[1]);
+                        /* A crop cut from a picture of another size is
+                           stale (the picture was replaced since): the
+                           frame starts where the card now draws it, with
+                           no crop. */
+                        const frame =
+                            cur.pending && fits(cur.pending, W, H)
+                                ? fromCrop(cur.pending.crop, W, H)
+                                : anchoredFrame(W, H, anchor[0], anchor[1]);
                         return { ...cur, W, H, frame, loading: false, loadError: null, pending: null };
                     }),
                 (err) =>
@@ -257,7 +273,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
         };
     }, []);
 
-    const onKeyDown = (e: React.KeyboardEvent) => {
+    const onKeyDown = (e: KeyLike) => {
         if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();
@@ -287,6 +303,24 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
             first.focus();
         }
     };
+
+    /* Keys pressed while focus is outside the sheet: a control that was
+       removed or disabled under the pointer drops focus to <body>, and a
+       key there never reaches the dialog's own handler. Escape still
+       closes, and Tab comes back in. Inside the sheet, the dialog's own
+       handler has them (its root stops them before the document). */
+    const keyRef = useRef(onKeyDown);
+    keyRef.current = onKeyDown;
+    useEffect(() => {
+        const outside = (e: KeyboardEvent) => {
+            if (e.key !== "Escape" && e.key !== "Tab") return;
+            const root = dialogRef.current;
+            if (root && e.target instanceof Node && root.contains(e.target)) return;
+            keyRef.current(e);
+        };
+        document.addEventListener("keydown", outside, true);
+        return () => document.removeEventListener("keydown", outside, true);
+    }, []);
 
     /* ── Choosing a source ─────────────────────────────────────────────── */
     const choose = (src: Source) => {
@@ -495,7 +529,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
                   disabled={disabledAll}
                   onClick={() => choose({ kind: "scene", id: s.id, url: s.url, title: s.title })}
               >
-                  <span style={{ backgroundImage: `url("${s.url.replace(/"/g, "%22")}")` }} />
+                  <span style={{ backgroundImage: cssUrl(s.url) }} />
               </button>
           ))
         : [];
@@ -511,7 +545,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
                   disabled={disabledAll}
                   onClick={() => choose({ kind: "photo", id: p.id, url: p.url, title: p.title })}
               >
-                  <span style={{ backgroundImage: `url("${p.thumb.replace(/"/g, "%22")}")` }} />
+                  <span style={{ backgroundImage: cssUrl(p.thumb) }} />
               </button>
           ))
         : [];

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { moved, resized, type Corner, type Frame } from "./geometry";
 import type { Zone } from "./measure";
+import { cssUrl } from "./picture";
 
 /*
    The picture and the frame on it. Hand-written, no cropping library: the
@@ -119,7 +120,7 @@ export const Stage: React.FC<Props> = ({ url, W, H, frame, onFrame, zones, locke
                         top,
                         width: pw,
                         height: ph,
-                        backgroundImage: `url("${String(url).replace(/"/g, "%22")}")`,
+                        backgroundImage: cssUrl(String(url)),
                     }}
                     aria-hidden="true"
                 />

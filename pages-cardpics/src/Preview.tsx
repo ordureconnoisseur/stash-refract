@@ -3,6 +3,7 @@ import type { Crop } from "./contract";
 import { cropBackground } from "./geometry";
 import { bridge } from "./api";
 import { backZones, cloneCard, fitLayer, type CardClone, type Zone } from "./measure";
+import { cssUrl } from "./picture";
 
 /*
    The card as it will look: a copy of this page's own card, with the
@@ -140,7 +141,7 @@ export const Preview: React.FC<Props> = ({ side, pid, url, crop, width, offscree
 
     /* What the crop paints, kept for the observer below. */
     const paint = useRef<{ image: string; size: string; position: string } | null>(null);
-    paint.current = url && crop ? { image: `url("${url.replace(/"/g, "%22")}")`, ...cropSize(crop) } : null;
+    paint.current = url && crop ? { image: cssUrl(url), ...cropSize(crop) } : null;
 
     useEffect(() => {
         const c = cloneRef.current;
