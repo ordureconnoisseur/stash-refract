@@ -45,6 +45,9 @@ export interface CardConfig {
       the defaults; a signature that carries it rebakes within one poll
       instead of leaving a stale number on the card. */
   ratingSig: string
+  /** refract-hide-fav-hearts: the "Favourite hearts" switch is off, so a
+      studio or tag card draws no heart at all */
+  hideHearts: boolean
 }
 
 export function readCardConfig(): CardConfig {
@@ -59,6 +62,7 @@ export function readCardConfig(): CardConfig {
     lite: bodyHas('refract-lite'),
     reducedMotion: reduced,
     ratingSig: r.type + '/' + r.starPrecision,
+    hideHearts: bodyHas('refract-hide-fav-hearts'),
   }
 }
 
@@ -82,5 +86,6 @@ export function configSignature(cfg: CardConfig, themeSig: string): string {
     cfg.reducedMotion ? 'm' : '-',
     cfg.ratingSig,
     themeSig,
+    cfg.hideHearts ? 'h' : '-',
   ].join('')
 }

@@ -69,6 +69,9 @@ export interface CardConfig {
   hideOCount: boolean
   hideTagCount: boolean
   hideTitle: boolean
+  /** refract-hide-fav-hearts: the "Favourite hearts" switch is off, so a
+      scene tagged Favourite draws no heart vignette */
+  hideHearts: boolean
 }
 
 export function readCardConfig(): CardConfig {
@@ -110,6 +113,7 @@ export function readCardConfig(): CardConfig {
     hideOCount: bodyHas('refract-sc-hide-ocount'),
     hideTagCount: bodyHas('refract-sc-hide-tagcount'),
     hideTitle: bodyHas('refract-sc-hide-title'),
+    hideHearts: bodyHas('refract-hide-fav-hearts'),
   }
 }
 
@@ -192,5 +196,9 @@ export function configSignature(cfg: CardConfig): string {
     cfg.hideOCount ? 'O' : '-',
     cfg.hideTagCount ? 'G' : '-',
     cfg.hideTitle ? 'N' : '-',
-  ].join('')
+  ]
+    .join('')
+    /* Appended after a separator, never inserted, so the leading positions
+       still read the way earlier logs quote them. */
+    .concat('|', cfg.hideHearts ? 'h' : '-')
 }

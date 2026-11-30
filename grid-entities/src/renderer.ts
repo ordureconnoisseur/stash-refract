@@ -839,7 +839,9 @@ export class CardHandle {
     this.check = checkbox
 
     const hp = heartPlacement(r.kind, box.cardW)
-    if (hp && d.favourite !== null) {
+    /* No heart at all with the Favourite hearts switch off; setFav and
+       setHover already step round a card that has none. */
+    if (hp && d.favourite !== null && !r.cfg.hideHearts) {
       const heart = new Sprite(r.heartTex(favourite, hp.size))
       heart.anchor.set(0.5)
       heart.position.set(hp.cx, hp.cy)

@@ -2212,9 +2212,11 @@ body.stash-liquid-glass .tag-card:hover .favorite-button.favorite::before {
    ADDITIONAL background layer so it composes with the existing tier
    gradient without needing another pseudo-element (the card's ::before
    and ::after are already used by the tier system on legendary/perfect). */
-body.stash-liquid-glass .performer-card:has(.favorite-button.favorite),
-body.stash-liquid-glass .scene-card:has(.favorite-button.favorite),
-body.stash-liquid-glass .studio-card:has(.favorite-button.favorite) {
+/* `:where()` so the Favourite hearts switch (below) can turn the halo off
+   without adding any specificity to the rule it gates. */
+body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .performer-card:has(.favorite-button.favorite),
+body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .scene-card:has(.favorite-button.favorite),
+body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .studio-card:has(.favorite-button.favorite) {
     background:
         radial-gradient(
             circle at 92% 8%,
@@ -2230,6 +2232,24 @@ body.stash-liquid-glass .studio-card:has(.favorite-button.favorite) {
     body.stash-liquid-glass .favorite-button.favorite::before {
         animation: none !important;
     }
+}
+
+/* ── Favourite hearts off (issue #5) ──────────────────────────────────
+   `refract-hide-fav-hearts` is the "Favourite hearts" switch in the card
+   customiser (refract.js isFavHeartsOn). Off takes every heart off every
+   card: Refract's twinkling vignette (performer and scene cards, and the
+   performer page's own card), Stash's heart button on performer, studio,
+   tag and scene cards (it goes as a control too, so a card no longer sets
+   a favourite; the performer, studio and tag pages keep their own button),
+   the heart on the card back, and the heart buttons the canvas grids and
+   home rows lay over their drawn cards. The canvases leave their drawn
+   hearts out by reading the same class. The halo above is gated by the
+   same class. */
+body.stash-liquid-glass.refract-hide-fav-hearts .refract-heart-particles,
+body.stash-liquid-glass.refract-hide-fav-hearts .refract-cb-fav,
+body.stash-liquid-glass.refract-hide-fav-hearts :is(.performer-card, .studio-card, .tag-card, .scene-card) .favorite-button,
+body.stash-liquid-glass.refract-hide-fav-hearts :is(.refract-grid-fav, .refract-eg-fav, .refract-front-fav) {
+    display: none !important;
 }
 
 /* Stat row injected by JS - pin scene count to the right; age, when

@@ -877,7 +877,7 @@ export class CardHandle {
     /* The favourite vignette, above the cover and below the chin's plate,
        which is where refract.js's own layer sits: `z-index: 8` over the
        thumbnail, under the card's own text. */
-    if (isFavouriteSubject(p)) this.buildHearts()
+    if (isFavouriteSubject(p) && !r.cfg.hideHearts) this.buildHearts()
 
     this.plate = new Sprite()
     this.plate.visible = false

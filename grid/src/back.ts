@@ -1926,7 +1926,7 @@ export function bakeBack(o: BakeBackOptions): BackFace {
        an empty banner with a 60px floor, which is what the theme shows for
        the fraction of a second before the record arrives. */
 
-    if (p?.favorite) {
+    if (p?.favorite && !cfg.hideHearts) {
       ctx.save()
       const fs = rem(FAV_SIZE)
       ctx.font = font(400, fs, SANS)

@@ -277,6 +277,8 @@ export function configSignature(cfg: FrontConfig): string {
        inserted, for the reason the grid's own signature gives: the eighteen
        leading positions are quoted in two build logs and a review. */
     .concat('|', cfg.starPrecision[0], '|', cfg.pills.join(','))
+    /* The Favourite hearts switch, read by the shared CardConfig. */
+    .concat(cfg.hideHearts ? 'h' : '-')
 }
 
 export type { CardConfig }

@@ -159,6 +159,9 @@ export interface CardConfig {
   hideTier: boolean
   /** the customiser's front-pill slot list, in the order it asks for */
   pills: PillKey[]
+  /** refract-hide-fav-hearts: the "Favourite hearts" switch is off, so no
+      card draws a heart, a twinkle or a back heart for a favourite */
+  hideHearts: boolean
 }
 
 /* THERE IS NO `ascension` FIELD ANY MORE, and it is worth saying why rather
@@ -197,6 +200,7 @@ export function readCardConfig(): CardConfig {
     hideStats: bodyHas('refract-pc-hide-stats'),
     hideTier: bodyHas('refract-pc-hide-tier'),
     pills: readPills(),
+    hideHearts: bodyHas('refract-hide-fav-hearts'),
   }
 }
 
@@ -281,5 +285,6 @@ export function configSignature(cfg: CardConfig): string {
       cfg.pills.join(','),
       '|',
       cfg.reducedTransparency ? 'r' : '-',
+      cfg.hideHearts ? 'h' : '-',
     )
 }
