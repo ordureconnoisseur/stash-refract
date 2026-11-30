@@ -22,7 +22,7 @@ import {
     type Frame,
 } from "./geometry";
 import { faceAnchor, frontZones, largestCardPx, pageCard, type Zone } from "./measure";
-import { cut, loadPicture, readFile } from "./picture";
+import { canvasAllows, cut, loadPicture, readFile, sameOrigin } from "./picture";
 import { Preview } from "./Preview";
 import { defaultBack } from "./sources";
 import { Stage } from "./Stage";
@@ -356,6 +356,30 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
         !!data && !!st && !saving && !st.loading && !st.loadError && !backBlocked &&
         (st.source.kind === "default" || !!st.frame) &&
         !(side === "front" && mode === "crop" && (cropBlocked || fileOnlyReplace));
+
+    /* A picture from another site that is kept as a link shows on Stash's
+       own cards and on the performer page, but the card grid draws on a
+       canvas, which may use it only when that site allows it. Asked once
+       the picture is in; the save is still allowed, and the sheet says
+       where it will not show. A Replace cuts the picture here instead and
+       has its own message when the site says no. */
+    const foreignUrl =
+        st && !st.loading && !st.loadError && st.source.url && !sameOrigin(st.source.url) &&
+        !(side === "front" && mode === "replace")
+            ? st.source.url
+            : null;
+    const [canvasAnswer, setCanvasAnswer] = useState<{ url: string; ok: boolean } | null>(null);
+    useEffect(() => {
+        if (!foreignUrl) return;
+        let live = true;
+        canvasAllows(foreignUrl).then((ok) => {
+            if (live) setCanvasAnswer({ url: foreignUrl, ok });
+        });
+        return () => {
+            live = false;
+        };
+    }, [foreignUrl]);
+    const notInGrid = !!foreignUrl && !!canvasAnswer && canvasAnswer.url === foreignUrl && !canvasAnswer.ok;
 
     const finish = (saved: { image: string | null; cf: Record<string, unknown> | null | undefined }) => {
         applySaved(pid, saved);
@@ -797,6 +821,11 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
                     {error ? (
                         <p className="refract-cp-error" role="alert">
                             {error}
+                        </p>
+                    ) : null}
+                    {notInGrid ? (
+                        <p className="refract-cp-note refract-cp-gridnote" role="status">
+                            This picture will show on the performer page but not in the card grid, because the site it comes from does not allow it.
                         </p>
                     ) : null}
                     <div className="refract-cp-actions">

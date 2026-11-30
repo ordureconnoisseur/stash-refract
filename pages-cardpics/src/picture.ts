@@ -18,7 +18,7 @@ export interface Loaded {
     H: number;
 }
 
-function sameOrigin(url: string): boolean {
+export function sameOrigin(url: string): boolean {
     if (/^(data|blob):/i.test(url)) return true;
     try {
         return new URL(url, location.href).origin === location.origin;
@@ -62,6 +62,25 @@ export function pictureSize(url: string): Promise<{ W: number; H: number } | nul
             () => null
         );
         sizes.set(url, p);
+    }
+    return p;
+}
+
+/* Whether a canvas may draw this picture: always for this Stash's own
+   pictures and data URLs, and for a picture from another site only when
+   that site allows it (asked with CORS, once per address). The card grid
+   and the front page draw on a canvas; Stash's own cards and the
+   performer page do not, so they show the picture either way. */
+const canvasAnswers = new Map<string, Promise<boolean>>();
+export function canvasAllows(url: string): Promise<boolean> {
+    if (sameOrigin(url)) return Promise.resolve(true);
+    let p = canvasAnswers.get(url);
+    if (!p) {
+        p = loadPicture(url, true).then(
+            () => true,
+            () => false
+        );
+        canvasAnswers.set(url, p);
     }
     return p;
 }

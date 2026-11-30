@@ -766,6 +766,12 @@ label.refract-cp-radio > span {
     border: 1px solid var(--accent-glow);
     color: var(--accent-bright);
 }
+/* Above the actions, with the error: what a link will not reach. */
+.refract-cp-gridnote {
+    flex: 1 1 100%;
+    order: -1;
+}
+
 .refract-cp-error {
     flex: 1 1 100%;
     order: -1;

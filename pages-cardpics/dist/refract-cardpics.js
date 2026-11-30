@@ -607,6 +607,19 @@
     }
     return p;
   }
+  const canvasAnswers = /* @__PURE__ */ new Map();
+  function canvasAllows(url) {
+    if (sameOrigin(url)) return Promise.resolve(true);
+    let p = canvasAnswers.get(url);
+    if (!p) {
+      p = loadPicture(url, true).then(
+        () => true,
+        () => false
+      );
+      canvasAnswers.set(url, p);
+    }
+    return p;
+  }
   function readFile(file) {
     return new Promise((resolve, reject) => {
       if (file.type && !/^image\//i.test(file.type)) {
@@ -1221,6 +1234,19 @@
     const backBlocked = side === "back" && !fieldsOk;
     const cropBlocked = !fieldsOk;
     const canSave = !!data && !!st && !saving && !st.loading && !st.loadError && !backBlocked && (st.source.kind === "default" || !!st.frame) && !(side === "front" && mode === "crop" && (cropBlocked || fileOnlyReplace));
+    const foreignUrl = st && !st.loading && !st.loadError && st.source.url && !sameOrigin(st.source.url) && !(side === "front" && mode === "replace") ? st.source.url : null;
+    const [canvasAnswer, setCanvasAnswer] = useState(null);
+    useEffect(() => {
+      if (!foreignUrl) return;
+      let live = true;
+      canvasAllows(foreignUrl).then((ok) => {
+        if (live) setCanvasAnswer({ url: foreignUrl, ok });
+      });
+      return () => {
+        live = false;
+      };
+    }, [foreignUrl]);
+    const notInGrid = !!foreignUrl && !!canvasAnswer && canvasAnswer.url === foreignUrl && !canvasAnswer.ok;
     const finish = (saved) => {
       applySaved(pid, saved);
       announce(pid, saved.cf);
@@ -1461,7 +1487,7 @@
           },
           "Reset"
         )), /* @__PURE__ */ R.createElement("p", { className: "refract-cp-help" + (phone ? " is-sr" : ""), id: helpId }, locked ? "Your default is drawn as it comes. Pick a picture to crop it for this performer." : "Drag the frame to move it, a corner to resize it. It keeps the card's 2:3 shape. Arrow keys nudge it."), phone ? chips : null, phone ? whenYouSave : null), phone ? null : /* @__PURE__ */ R.createElement("aside", { className: "refract-cp-side-col" }, /* @__PURE__ */ R.createElement("h3", { className: "refract-cp-eyebrow" }, "On the card"), /* @__PURE__ */ R.createElement(Preview, { side, pid, url: previewUrl, crop, width: 240, offscreen: false, onBackZones: setBackZoneList }), /* @__PURE__ */ R.createElement("p", { className: "refract-cp-hint" }, "Updates as you move the frame."), whenYouSave), phone ? /* @__PURE__ */ R.createElement(Preview, { side, pid, url: previewUrl, crop, width: 240, offscreen: true, onBackZones: setBackZoneList }) : null),
-        /* @__PURE__ */ R.createElement("footer", { className: "refract-cp-foot" }, /* @__PURE__ */ R.createElement("div", { className: "refract-cp-size" }, /* @__PURE__ */ R.createElement("span", null, sizeText), sizeText && !locked ? /* @__PURE__ */ R.createElement("span", { className: "refract-cp-badge" + (sharp ? " is-good" : " is-warn"), title: sharpTitle }, sharp ? "Sharp at every card size" : "Soft on the largest cards") : null), error ? /* @__PURE__ */ R.createElement("p", { className: "refract-cp-error", role: "alert" }, error) : null, /* @__PURE__ */ R.createElement("div", { className: "refract-cp-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", onClick: onClose, disabled: saving }, "Cancel"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-primary", ref: saveRef, onClick: onSave, disabled: !canSave }, saving ? "Saving…" : side === "front" ? "Save the front" : "Save the back"))),
+        /* @__PURE__ */ R.createElement("footer", { className: "refract-cp-foot" }, /* @__PURE__ */ R.createElement("div", { className: "refract-cp-size" }, /* @__PURE__ */ R.createElement("span", null, sizeText), sizeText && !locked ? /* @__PURE__ */ R.createElement("span", { className: "refract-cp-badge" + (sharp ? " is-good" : " is-warn"), title: sharpTitle }, sharp ? "Sharp at every card size" : "Soft on the largest cards") : null), error ? /* @__PURE__ */ R.createElement("p", { className: "refract-cp-error", role: "alert" }, error) : null, notInGrid ? /* @__PURE__ */ R.createElement("p", { className: "refract-cp-note refract-cp-gridnote", role: "status" }, "This picture will show on the performer page but not in the card grid, because the site it comes from does not allow it.") : null, /* @__PURE__ */ R.createElement("div", { className: "refract-cp-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", onClick: onClose, disabled: saving }, "Cancel"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-primary", ref: saveRef, onClick: onSave, disabled: !canSave }, saving ? "Saving…" : side === "front" ? "Save the front" : "Save the back"))),
         confirming ? /* @__PURE__ */ R.createElement("div", { className: "refract-cp-confirm-wrap" }, /* @__PURE__ */ R.createElement("div", { className: "refract-cp-confirm", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "refract-cp-confirm-title", "aria-describedby": "refract-cp-confirm-text" }, /* @__PURE__ */ R.createElement("h3", { id: "refract-cp-confirm-title" }, "Replace this performer's image?"), /* @__PURE__ */ R.createElement("p", { id: "refract-cp-confirm-text" }, "Stash will keep only the part inside the frame. The rest of the picture is gone for good, and this cannot be undone."), /* @__PURE__ */ R.createElement("div", { className: "refract-cp-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", autoFocus: true, onClick: () => setConfirming(false) }, "Keep the original"), /* @__PURE__ */ R.createElement(
           "button",
           {
