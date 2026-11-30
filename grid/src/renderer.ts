@@ -520,7 +520,6 @@ export class GridRenderer {
         this.wantThumb.delete(src)
         continue
       }
-      this.inflight++
       /* A plain Image, not Pixi's loader. The POC used `Assets.load` and had
          to name `loadParser: 'loadTextures'` by hand, because Stash's image
          URLs carry no extension and every parser declined them. Loading the
@@ -532,6 +531,7 @@ export class GridRenderer {
         this.wantThumb.delete(src)
         continue
       }
+      this.inflight++
       const img = new Image()
       img.decoding = 'async'
       const done = (ok: boolean): void => {
@@ -975,6 +975,9 @@ export class GridRenderer {
         e.rt.destroy(true)
         this.thumbs.delete(k)
       }
+    }
+    for (const k of this.thumbSpecs.keys()) {
+      if (!this.thumbs.has(k) && !this.wantThumb.has(k)) this.thumbSpecs.delete(k)
     }
     for (const [k, e] of this.plates) {
       if (e.refs <= 0) {
