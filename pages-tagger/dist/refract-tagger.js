@@ -3447,6 +3447,14 @@ var RefractTagger = function(exports) {
   function dryLog(what, input) {
     console.info("[refract-tagger] dry run, not sent: " + what, JSON.parse(JSON.stringify(input ?? null)));
   }
+  const SCENE_BOX_KEY = "refract.tagger.sceneBox";
+  function storedSceneBox() {
+    try {
+      return window.localStorage.getItem(SCENE_BOX_KEY);
+    } catch {
+      return null;
+    }
+  }
   const GROUP_LABEL = {
     matched: "Ready to save",
     candidates: "Has results",
@@ -3473,7 +3481,15 @@ var RefractTagger = function(exports) {
   }
   const SceneDesk = ({ items, svc, ssvc }) => {
     const { loading, config, setConfig, boxes } = useTaggerConfig(svc);
-    const { box } = pickEndpoint(boxes, config);
+    const [chosen, setChosen] = useState(storedSceneBox);
+    const chooseBox = useCallback((endpoint) => {
+      try {
+        window.localStorage.setItem(SCENE_BOX_KEY, endpoint);
+      } catch {
+      }
+      setChosen(endpoint);
+    }, []);
+    const { box } = pickEndpoint(boxes, chosen && boxes.some((b) => b.endpoint === chosen) ? { ...config, selectedEndpoint: chosen } : config);
     if (loading) {
       return /* @__PURE__ */ R.createElement("div", { className: "refract-tg is-scene" }, /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet rtg-pad" }, "Reading the tagger's settings"));
     }
@@ -3488,12 +3504,13 @@ var RefractTagger = function(exports) {
         ssvc,
         box,
         boxes,
+        onChooseBox: chooseBox,
         config,
         setConfig
       }
     );
   };
-  const SceneDeskBody = ({ items, ssvc, box, boxes, config, setConfig }) => {
+  const SceneDeskBody = ({ items, ssvc, box, boxes, onChooseBox, config, setConfig }) => {
     const [cfgErr, setCfgErr] = useState("");
     const itemRef = useRef(null);
     const barRef = useRef(null);
@@ -3945,7 +3962,7 @@ var RefractTagger = function(exports) {
       const s = states[l.id] || EMPTY;
       return !isLinked(l, endpoint) && !s.saved && !s.searched;
     }).length;
-    const header = /* @__PURE__ */ R.createElement("header", { className: "rtg-head" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-head-title" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-title" }, "Match scenes to ", boxName), /* @__PURE__ */ R.createElement("div", { className: "rtg-progress", "aria-label": linkedCount + " of " + total + " linked on this page" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-progress-bar" }, /* @__PURE__ */ R.createElement("i", { style: { width: total ? 100 * linkedCount / total + "%" : "0%" } })), /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, linkedCount, " of ", total, " on this page linked"))), /* @__PURE__ */ R.createElement("div", { className: "rtg-head-actions" }, boxes.length > 1 ? /* @__PURE__ */ R.createElement("label", { className: "rtg-select" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Stash-box"), /* @__PURE__ */ R.createElement("select", { value: endpoint, onChange: (e) => writeConfig({ ...configRef.current, selectedEndpoint: e.currentTarget.value }) }, boxes.map((b, i) => /* @__PURE__ */ R.createElement("option", { key: b.endpoint, value: b.endpoint }, b.name || "Stash-Box #" + (i + 1))))) : null, pending.length ? /* @__PURE__ */ R.createElement(
+    const header = /* @__PURE__ */ R.createElement("header", { className: "rtg-head" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-head-title" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-title" }, "Match scenes to ", boxName), /* @__PURE__ */ R.createElement("div", { className: "rtg-progress", "aria-label": linkedCount + " of " + total + " linked on this page" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-progress-bar" }, /* @__PURE__ */ R.createElement("i", { style: { width: total ? 100 * linkedCount / total + "%" : "0%" } })), /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, linkedCount, " of ", total, " on this page linked"))), /* @__PURE__ */ R.createElement("div", { className: "rtg-head-actions" }, boxes.length > 1 ? /* @__PURE__ */ R.createElement("label", { className: "rtg-select" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Stash-box"), /* @__PURE__ */ R.createElement("select", { value: endpoint, onChange: (e) => onChooseBox(e.currentTarget.value) }, boxes.map((b, i) => /* @__PURE__ */ R.createElement("option", { key: b.endpoint, value: b.endpoint }, b.name || "Stash-Box #" + (i + 1))))) : null, pending.length ? /* @__PURE__ */ R.createElement(
       "button",
       {
         type: "button",
