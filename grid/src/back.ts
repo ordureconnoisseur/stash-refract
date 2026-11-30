@@ -36,7 +36,7 @@
    records the discrepancy and the numbers on both sides of it. */
 
 import { Texture } from 'pixi.js'
-import { backCrop, backOf, cropSource, type CardPicture } from './cardPictures'
+import { backCrop, backOf, canvasSafe, cropSource, type CardPicture } from './cardPictures'
 import {
   baselineFor,
   careerLabel,
@@ -512,7 +512,9 @@ const BACK_SRC_KEY = 'refract.cbSrc'
    fetched. */
 export function backImageUrl(portrait: string, d: BackData | null, id?: string | number | null): string {
   const over = backOf(id ?? d?.performer?.id ?? null, d?.performer?.custom_fields)?.path
-  if (over) return over
+  /* A picked picture that would not load (a link whose site refuses to
+     share it with a canvas, or one that is gone) gives way to the rule. */
+  if (over && pics.get(over) !== null) return over
   /* refract.js's own default is the top SCENE, not the portrait: only
      "portrait" and "photo" are read out of the key and everything else,
      including an unset key, means "scene". */
@@ -574,7 +576,11 @@ export function picture(url: string | null | undefined, onReady: () => void): HT
   img.onerror = () => {
     picPending.delete(url)
     pics.set(url, null)
+    /* told too, so a back whose own picture will not come can draw the
+       one the default rule gives it (`backImageUrl`) */
+    onReady()
   }
+  canvasSafe(img, url)
   img.src = url
   return null
 }

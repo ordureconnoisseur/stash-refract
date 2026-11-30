@@ -211,6 +211,23 @@ export function cropSource(
   return [sx, sy, sw, sh]
 }
 
+/* A picture from another site may be drawn on a canvas only when that
+   site allows it. Drawn without asking, it taints the canvas and the WebGL
+   upload throws, which stops the whole grid painting (measured: a front
+   picked "from a link" froze every card). So a foreign picture is asked for
+   with CORS: a site that allows it draws as any other picture, and one that
+   refuses fails to load, which every caller already answers by drawing the
+   card as it is drawn without that picture. This host's own pictures and
+   data URLs are never tainting and are left as they were. */
+export function canvasSafe(img: HTMLImageElement, url: string): void {
+  try {
+    if (/^(data|blob):/i.test(url)) return
+    if (new URL(url, window.location.href).origin !== window.location.origin) img.crossOrigin = 'anonymous'
+  } catch {
+    /* an unreadable URL: as given */
+  }
+}
+
 /* A key for a cache of drawn pictures: the URL, plus the crop when there
    is one, so two crops of one picture are two entries. */
 export function pictureSig(url: string, pic: CardPicture | null | undefined): string {

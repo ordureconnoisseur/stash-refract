@@ -28,7 +28,7 @@ import {
   type BackData,
   type BackHit,
 } from './back'
-import { cropSource, frontPicture, pictureSig, type CardPicture } from './cardPictures'
+import { canvasSafe, cropSource, frontPicture, pictureSig, type CardPicture } from './cardPictures'
 import type { CardConfig } from './settings'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
@@ -550,6 +550,7 @@ export class GridRenderer {
       }
       img.onload = () => done(true)
       img.onerror = () => done(false)
+      canvasSafe(img, spec.url)
       img.src = spec.url
     }
 

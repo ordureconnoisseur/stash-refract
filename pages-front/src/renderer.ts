@@ -27,7 +27,7 @@ import {
   SHADOW_PAD,
 } from './frame'
 import { meanLuminance, chinTopFor, type PreviewCard } from './preview'
-import { cropSource, frontPicture, pictureSig, type CardPicture } from '../../grid/src/cardPictures'
+import { canvasSafe, cropSource, frontPicture, pictureSig, type CardPicture } from '../../grid/src/cardPictures'
 import {
   avatarRects,
   bakeScenePlate,
@@ -548,6 +548,7 @@ export class RowRenderer {
       this.inflight++
       img.onload = () => done(true)
       img.onerror = () => done(false)
+      canvasSafe(img, url)
       img.src = url
     }
   }
