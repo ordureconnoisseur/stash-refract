@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { hasCustomFields } from "./api";
 import { readBack, readFront, type Crop } from "./contract";
 import { cropBackground } from "./geometry";
 import { faceAnchor, pageCard } from "./measure";
+import { pictureSize } from "./picture";
 import type { Side } from "./Sheet";
 import { defaultBack } from "./sources";
 import { load, usePics } from "./store";
@@ -33,6 +34,22 @@ function thumbStyle(url: string | null, crop: Crop | null): React.CSSProperties 
     return { backgroundImage: u, backgroundSize: "cover", backgroundPosition: `${a[0] * 100}% ${a[1] * 100}%` };
 }
 
+/* undefined until known, null when the picture will not load. */
+function usePictureSize(url: string | null): { W: number; H: number } | null | undefined {
+    const [got, setGot] = useState<{ url: string | null; size: { W: number; H: number } | null }>({ url: null, size: null });
+    useEffect(() => {
+        if (!url) return;
+        let live = true;
+        pictureSize(url).then((size) => {
+            if (live) setGot({ url, size });
+        });
+        return () => {
+            live = false;
+        };
+    }, [url]);
+    return url && got.url === url ? got.size : undefined;
+}
+
 export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
     const { data } = usePics(pid);
     /* The page hands down the image it is drawing. When that is not the
@@ -52,10 +69,21 @@ export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
     const def = data ? defaultBack(data) : null;
     const fieldsOk = data ? !data.narrow && hasCustomFields() : true;
 
+    /* A picture picked for the front that no longer loads (deleted, or a
+       link that went away): every card draws the performer's own image
+       instead, so the tile shows that and says why. */
+    const pickSize = usePictureSize(front && front.path ? front.path : null);
+    const pickMissing = !!(front && front.path) && pickSize === null;
+
     let frontSource = "Performer image";
     let frontAction = "Crop…";
     let frontUrl: string | null = (data ? data.image : image) || null;
-    if (data && front && front.path) {
+    let frontCrop: Crop | null = front ? front.crop : null;
+    if (data && front && front.path && pickMissing) {
+        frontSource = "Your pick is missing";
+        frontUrl = data.hasImage ? data.image : null;
+        frontCrop = null;
+    } else if (data && front && front.path) {
         frontSource = "Your pick, cropped";
         frontUrl = front.path;
     } else if (data && front) {
@@ -89,7 +117,7 @@ export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
                     onClick={press("front")}
                 >
                     <span className="refract-cp-thumb" aria-hidden="true">
-                        <span style={thumbStyle(data && !data.hasImage && !(front && front.path) ? null : frontUrl, front ? front.crop : null)} />
+                        <span style={thumbStyle(data && !data.hasImage && !(front && front.path) ? null : frontUrl, frontCrop)} />
                     </span>
                     <span className="refract-cp-tiletext">
                         <span className="refract-cp-tilelabel">Front</span>
@@ -114,6 +142,11 @@ export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
                     </span>
                 </button>
             </div>
+            {pickMissing ? (
+                <p className="refract-cp-tilenote">
+                    The picture picked for the front could not be loaded, so the card shows the performer's own image instead.
+                </p>
+            ) : null}
             {own ? null : (
                 <p className="refract-cp-tilenote">
                     {fieldsOk

@@ -589,6 +589,18 @@
       img.src = url;
     });
   }
+  const sizes = /* @__PURE__ */ new Map();
+  function pictureSize(url) {
+    let p = sizes.get(url);
+    if (!p) {
+      p = loadPicture(url).then(
+        ({ W, H }) => ({ W, H }),
+        () => null
+      );
+      sizes.set(url, p);
+    }
+    return p;
+  }
   function readFile(file) {
     return new Promise((resolve, reject) => {
       if (file.type && !/^image\//i.test(file.type)) {
@@ -1467,6 +1479,20 @@
     const a = faceAnchor(pageCard());
     return { backgroundImage: u, backgroundSize: "cover", backgroundPosition: `${a[0] * 100}% ${a[1] * 100}%` };
   }
+  function usePictureSize(url) {
+    const [got, setGot] = useState({ url: null, size: null });
+    useEffect(() => {
+      if (!url) return;
+      let live = true;
+      pictureSize(url).then((size) => {
+        if (live) setGot({ url, size });
+      });
+      return () => {
+        live = false;
+      };
+    }, [url]);
+    return url && got.url === url ? got.size : void 0;
+  }
   const Tiles = ({ pid, image, onOpen }) => {
     const { data } = usePics(pid);
     const askedFor = useRef(null);
@@ -1481,10 +1507,17 @@
     const back = data ? readBack(cf) : null;
     const def = data ? defaultBack(data) : null;
     const fieldsOk = data ? !data.narrow && hasCustomFields() : true;
+    const pickSize = usePictureSize(front && front.path ? front.path : null);
+    const pickMissing = !!(front && front.path) && pickSize === null;
     let frontSource = "Performer image";
     let frontAction = "Crop…";
     let frontUrl = (data ? data.image : image) || null;
-    if (data && front && front.path) {
+    let frontCrop = front ? front.crop : null;
+    if (data && front && front.path && pickMissing) {
+      frontSource = "Your pick is missing";
+      frontUrl = data.hasImage ? data.image : null;
+      frontCrop = null;
+    } else if (data && front && front.path) {
       frontSource = "Your pick, cropped";
       frontUrl = front.path;
     } else if (data && front) {
@@ -1513,7 +1546,7 @@
         "aria-label": `Front: ${frontSource}. ${frontAction.replace("…", "")}`,
         onClick: press("front")
       },
-      /* @__PURE__ */ R.createElement("span", { className: "refract-cp-thumb", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("span", { style: thumbStyle(data && !data.hasImage && !(front && front.path) ? null : frontUrl, front ? front.crop : null) })),
+      /* @__PURE__ */ R.createElement("span", { className: "refract-cp-thumb", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("span", { style: thumbStyle(data && !data.hasImage && !(front && front.path) ? null : frontUrl, frontCrop) })),
       /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tiletext" }, /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tilelabel" }, "Front"), /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tilesource" }, frontSource), /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tileaction" }, frontAction))
     ), /* @__PURE__ */ R.createElement(
       "button",
@@ -1526,7 +1559,7 @@
       },
       /* @__PURE__ */ R.createElement("span", { className: "refract-cp-thumb", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("span", { style: thumbStyle(backUrl, back && back.crop ? back.crop : null) })),
       /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tiletext" }, /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tilelabel" }, "Back"), /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tilesource" }, backSource), /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tileaction" }, "Change…"))
-    )), own ? null : /* @__PURE__ */ R.createElement("p", { className: "refract-cp-tilenote" }, fieldsOk ? "The back follows your default until you pick one for this performer." : "The back follows your default. Keeping a pick for one performer needs Stash 0.28 or newer."));
+    )), pickMissing ? /* @__PURE__ */ R.createElement("p", { className: "refract-cp-tilenote" }, "The picture picked for the front could not be loaded, so the card shows the performer's own image instead.") : null, own ? null : /* @__PURE__ */ R.createElement("p", { className: "refract-cp-tilenote" }, fieldsOk ? "The back follows your default until you pick one for this performer." : "The back follows your default. Keeping a pick for one performer needs Stash 0.28 or newer."));
   };
   function makeRoot(el) {
     const D$1 = D;

@@ -11683,15 +11683,26 @@
         el.style.removeProperty("background-size");
         el.style.removeProperty("background-position");
     }
-    function refractPicPaintDiv(el, url, c) {
+    /* `fallback` is the picture to draw when `url` will not load (the
+       stage's front, whose own picture is always there): a picture picked
+       for the card and later deleted would otherwise leave the box empty.
+       `shown`, when given, hears which of the two is drawn. */
+    function refractPicPaintDiv(el, url, c, fallback, shown) {
         if (!el) { return; }
-        var sig = refractPicSig(url, c);
+        var sig = refractPicSig(url, c) + "|" + (fallback || "");
         if (el._rfxPicSig === sig) { return; }
         el._rfxPicSig = sig;
-        if (!c || !url) { refractPicDivPlain(el, url); return; }
+        var plain = function (u) {
+            refractPicDivPlain(el, u);
+            if (shown) { shown(u); }
+        };
+        if (!url) { plain(fallback || url); return; }
+        if (!c && !fallback) { plain(url); return; }
         var sync = refractPicSize(url, function (w, h) {
             if (el._rfxPicSig !== sig) { return; }
-            if (w !== c.img[0] || h !== c.img[1]) { refractPicDivPlain(el, url); return; }
+            if (!w || !h) { plain(fallback || url); return; }
+            if (!c || w !== c.img[0] || h !== c.img[1]) { plain(url); return; }
+            if (shown) { shown(url); }
             el.style.backgroundImage = refractCssBgUrl(url);
             el._rfxFit = c;
             el._rfxFitA = 0;
@@ -11734,7 +11745,10 @@
             return;
         }
         if (!refractSamePic(want.url, src)) { front.classList.remove("refract-pp-default"); }
-        refractPicPaintDiv(front, want.url, want.c);
+        /* The picked picture, or, when it no longer loads, the performer's
+           own, drawn as it is without a crop (the sheet's tile says the
+           pick is missing). */
+        refractPicPaintDiv(front, want.url, want.c, src, function (u) { refractMarkDefaultFace(front, u); });
     }
     function refractPicStageBack(el, url, pid, d, portrait) {
         if (!el) { return; }

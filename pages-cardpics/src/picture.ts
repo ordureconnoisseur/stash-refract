@@ -50,6 +50,22 @@ export function loadPicture(url: string, forCanvas = false): Promise<Loaded> {
     });
 }
 
+/* A picture's natural size, asked once per address; null when it will not
+   load. The tiles use it to tell a picked picture that has gone missing
+   from one still on its way. */
+const sizes = new Map<string, Promise<{ W: number; H: number } | null>>();
+export function pictureSize(url: string): Promise<{ W: number; H: number } | null> {
+    let p = sizes.get(url);
+    if (!p) {
+        p = loadPicture(url).then(
+            ({ W, H }) => ({ W, H }),
+            () => null
+        );
+        sizes.set(url, p);
+    }
+    return p;
+}
+
 export function readFile(file: File): Promise<string> {
     return new Promise((resolve, reject) => {
         if (file.type && !/^image\//i.test(file.type)) {
