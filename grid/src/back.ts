@@ -36,6 +36,7 @@
    records the discrepancy and the numbers on both sides of it. */
 
 import { Texture } from 'pixi.js'
+import { backCrop, backOf, canvasSafe, cropSource, type CardPicture } from './cardPictures'
 import {
   baselineFor,
   careerLabel,
@@ -500,29 +501,20 @@ export function fetchBack(id: string): Promise<BackData> {
    the global rule (portrait, a top scene still, or a top library photo),
    then the portrait, which is the one picture that always exists. */
 const BACK_SRC_KEY = 'refract.cbSrc'
-const OVERRIDE_FIELD = 'refract_back'
 
-/* The override is a JSON string (or an object) in the performer's own
-   `custom_fields`, so it lives in the library database rather than in this
-   browser. refract.js stores the path host-relative on purpose: Stash builds
-   `paths.*` from the REQUEST host, so an override saved on localhost would
-   otherwise break for the same library reached over a domain. */
-function backOverride(cf: Record<string, unknown> | null | undefined): string | null {
-  if (!cf) return null
-  const raw = cf[OVERRIDE_FIELD]
-  if (!raw) return null
-  try {
-    const o = typeof raw === 'string' ? (JSON.parse(raw) as { path?: unknown }) : (raw as { path?: unknown })
-    const path = o?.path
-    return typeof path === 'string' && path.trim() ? path.trim() : null
-  } catch {
-    return null
-  }
-}
-
-export function backImageUrl(portrait: string, d: BackData | null): string {
-  const over = backOverride(d?.performer?.custom_fields)
-  if (over) return over
+/* The override is `refract_back`, a JSON string (or an object) in the
+   performer's own `custom_fields`, so it lives in the library database
+   rather than in this browser. refract.js stores the path host-relative on
+   purpose: Stash builds `paths.*` from the REQUEST host, so an override
+   saved on localhost would otherwise break for the same library reached
+   over a domain. It is read in `cardPictures.ts`, with the back's own crop
+   and whatever the card-pictures sheet has announced since the props were
+   fetched. */
+export function backImageUrl(portrait: string, d: BackData | null, id?: string | number | null): string {
+  const over = backOf(id ?? d?.performer?.id ?? null, d?.performer?.custom_fields)?.path
+  /* A picked picture that would not load (a link whose site refuses to
+     share it with a canvas, or one that is gone) gives way to the rule. */
+  if (over && pics.get(over) !== null) return over
   /* refract.js's own default is the top SCENE, not the portrait: only
      "portrait" and "photo" are read out of the key and everything else,
      including an unset key, means "scene". */
@@ -584,7 +576,11 @@ export function picture(url: string | null | undefined, onReady: () => void): HT
   img.onerror = () => {
     picPending.delete(url)
     pics.set(url, null)
+    /* told too, so a back whose own picture will not come can draw the
+       one the default rule gives it (`backImageUrl`) */
+    onReady()
   }
+  canvasSafe(img, url)
   img.src = url
   return null
 }
@@ -1003,6 +999,25 @@ function panel(
   }
 }
 
+/* A card picture: exactly its stored crop when it has one that was cut from
+   this very picture (cover-fitted and centred when the box is not 2:3),
+   otherwise `cover` at the anchor, as it was always drawn. */
+function drawPicture(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  pic: CardPicture | null,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  px: number,
+  py: number,
+): void {
+  const src = cropSource(pic, img.naturalWidth, img.naturalHeight, w / h)
+  if (src) ctx.drawImage(img, src[0], src[1], src[2], src[3], x, y, w, h)
+  else drawCover(ctx, img, x, y, w, h, px, py)
+}
+
 /* `cover`, at a background-position given as two percentages. */
 function drawCover(
   ctx: CanvasRenderingContext2D,
@@ -1248,8 +1263,10 @@ function bakeGalleryBack(o: BakeBackOptions): BackFace {
      gets one on either look. */
   ctx.fillStyle = '#15151a'
   ctx.fillRect(bx, by, bw, bh)
-  const pic = picture(backImageUrl(o.portrait ?? '', data), o.onPictureReady)
-  if (pic) drawCover(ctx, pic, bx, by, bw, bh, o.anchor[0], o.anchor[1])
+  const url = backImageUrl(o.portrait ?? '', data, o.subject.id)
+  const pic = picture(url, o.onPictureReady)
+  const crop = backCrop(o.subject.id, data?.performer?.custom_fields, url, o.portrait)
+  if (pic) drawPicture(ctx, pic, crop, bx, by, bw, bh, o.anchor[0], o.anchor[1])
 
   /* -- the two scrims ---------------------------------------------------
      Scrims, not blur, so the type over them reads on any photograph and
@@ -1541,7 +1558,8 @@ export function bakeBack(o: BakeBackOptions): BackFace {
      `.refract-back-frost` then lays a 160deg gradient over it; its own
      `backdrop-filter: blur(2px)` is folded into the wash's own blur, because
      there is nothing else behind it to filter. */
-  const url = backImageUrl(o.portrait ?? '', data)
+  const url = backImageUrl(o.portrait ?? '', data, o.subject.id)
+  const crop = backCrop(o.subject.id, data?.performer?.custom_fields, url, o.portrait)
   const wash = picture(url, o.onPictureReady)
   if (wash) {
     /* THE MIRROR AND THE FILTER ARE TWO PASSES, AND THEY HAVE TO BE.
@@ -1560,7 +1578,7 @@ export function bakeBack(o: BakeBackOptions): BackFace {
     const [sc, sctx] = makeCanvas(w + 44, h + 44)
     sctx.translate(w + 44, 0)
     sctx.scale(-1, 1)
-    drawCover(sctx, wash, 0, 0, w + 44, h + 44, o.anchor[0], o.anchor[1])
+    drawPicture(sctx, wash, crop, 0, 0, w + 44, h + 44, o.anchor[0], o.anchor[1])
     ctx.save()
     try {
       ctx.filter = 'blur(20px) saturate(1.25) brightness(0.58)'
@@ -1769,7 +1787,7 @@ export function bakeBack(o: BakeBackOptions): BackFace {
       ctx.save()
       rr(ctx, cx + 1, y + 1, PORTRAIT_W - 2, heroH - 2, PORTRAIT_RADIUS - 1)
       ctx.clip()
-      drawCover(ctx, portrait, cx + 1, y + 1, PORTRAIT_W - 2, heroH - 2, o.anchor[0], o.anchor[1])
+      drawPicture(ctx, portrait, crop, cx + 1, y + 1, PORTRAIT_W - 2, heroH - 2, o.anchor[0], o.anchor[1])
       ctx.restore()
     }
     innerRing(ctx, cx, y, PORTRAIT_W, heroH, PORTRAIT_RADIUS, 'rgba(255,255,255,0.06)', 1)

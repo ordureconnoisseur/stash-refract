@@ -102,6 +102,31 @@ const backDocument = (() => {
 
 const useApolloQuery = apollo && apollo.useQuery;
 
+/*
+   A back chosen in the card-pictures sheet while this page is open.
+
+   The sheet saves `refract_back` and then announces it on
+   `refract:card-pictures` with the parsed value (null when the performer
+   went back to the default), so every card on screen can turn to the new
+   picture without a reload. The props Stash handed this page still carry
+   the old custom_fields until its own query runs again, so what was
+   announced wins over them, for that performer, from then on.
+*/
+const CARD_PICTURES_EVENT = "refract:card-pictures";
+const announced: Record<string, { back: unknown }> = {};
+const hearers = new Set<(id: string) => void>();
+try {
+    window.addEventListener(CARD_PICTURES_EVENT, (e) => {
+        const d = (e as CustomEvent).detail as { id?: unknown; back?: unknown } | null;
+        if (!d || d.id == null) return;
+        const id = String(d.id);
+        announced[id] = { back: d.back == null ? null : d.back };
+        hearers.forEach((fn) => fn(id));
+    });
+} catch {
+    /* no window: nothing will be announced either */
+}
+
 export interface BackPhoto {
     /* The picture to paint, or null while the answer is still being
        fetched. Never null once `resolved` is true. */
@@ -123,7 +148,21 @@ export interface BackPhoto {
 */
 export function useBackPhoto(performer: PerformerData, armed: boolean): BackPhoto {
     const portrait = performer.image_path || null;
-    const override = backOverride(performer.custom_fields);
+    const [, heard] = useState(0);
+    useEffect(() => {
+        const mine = String(performer.id);
+        const fn = (id: string) => {
+            if (id === mine) heard((n) => n + 1);
+        };
+        hearers.add(fn);
+        return () => {
+            hearers.delete(fn);
+        };
+    }, [performer.id]);
+    const news = announced[String(performer.id)];
+    const override = news
+        ? backOverride({ [BACK_FIELD]: news.back })
+        : backOverride(performer.custom_fields);
     const pref = backSourcePref();
 
     const needsQuery = !override && pref !== "portrait" && !!backDocument && !!useApolloQuery;

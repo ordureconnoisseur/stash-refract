@@ -27,6 +27,7 @@ import {
   SHADOW_PAD,
 } from './frame'
 import { meanLuminance, chinTopFor, type PreviewCard } from './preview'
+import { canvasSafe, cropSource, frontPicture, pictureSig, type CardPicture } from '../../grid/src/cardPictures'
 import {
   avatarRects,
   bakeScenePlate,
@@ -547,6 +548,7 @@ export class RowRenderer {
       this.inflight++
       img.onload = () => done(true)
       img.onerror = () => done(false)
+      canvasSafe(img, url)
       img.src = url
     }
   }
@@ -615,8 +617,14 @@ export class RowRenderer {
       card's natural height on a performer card (see `cardNaturalH`): baking at
       the card's height and drawing into the picture's squashes it, which is
       1.57 mean levels across the picture, measured. */
-  requestCover(url: string, sink: (t: Texture, lum: number) => void, h = this.cardH): void {
-    const key = this.coverKey(url, h)
+  requestCover(
+    url: string,
+    sink: (t: Texture, lum: number) => void,
+    h = this.cardH,
+    pic: CardPicture | null = null,
+    failed?: () => void,
+  ): void {
+    const key = this.coverKey(url, h, pic)
     const hit = this.covers.get(key)
     if (hit) {
       hit.refs++
@@ -624,7 +632,11 @@ export class RowRenderer {
       return
     }
     this.wantImage(url, (img) => {
-      if (this.destroyed || !img) return
+      if (this.destroyed) return
+      if (!img) {
+        failed?.()
+        return
+      }
       /* The luminance is read off the SOURCE picture rather than the baked
          canvas, which is the same 144 pixels either way and needs no second
          read-back of a texture Pixi has already taken. */
@@ -632,7 +644,7 @@ export class RowRenderer {
       this.acquire(
         this.covers,
         key,
-        () => this.bakeCover(img, h),
+        () => this.bakeCover(img, h, pic),
         (t, l) => {
           this.thumbsDrawn++
           sink(t, l)
@@ -642,11 +654,11 @@ export class RowRenderer {
     })
   }
 
-  coverKey(url: string, h = this.cardH): string {
-    return url + '|' + Math.round(this.cardW) + 'x' + Math.round(h)
+  coverKey(url: string, h = this.cardH, pic: CardPicture | null = null): string {
+    return pictureSig(url, pic) + '|' + Math.round(this.cardW) + 'x' + Math.round(h)
   }
 
-  private bakeCover(img: HTMLImageElement, h: number): Texture {
+  private bakeCover(img: HTMLImageElement, h: number, pic: CardPicture | null = null): Texture {
     const w = this.cardW
     const res = Math.min(window.devicePixelRatio || 1, 2)
     const cv = document.createElement('canvas')
@@ -659,6 +671,15 @@ export class RowRenderer {
     ctx.clip()
     const iw = img.naturalWidth || 1
     const ih = img.naturalHeight || 1
+    /* A performer's stored card crop: exactly that rectangle, cover-fitted
+       and centred into a box that is not 2:3 (the picture box here is the
+       card's natural height). Stale (cut from a picture of another size) or
+       absent, the card is drawn as it always was. */
+    const crop = cropSource(pic, img.naturalWidth, img.naturalHeight, w / h)
+    if (crop) {
+      ctx.drawImage(img, crop[0], crop[1], crop[2], crop[3], 0, 0, w, h)
+      return Texture.from(cv)
+    }
     const s = Math.max(w / iw, h / ih)
     /* `object-position: top` on both card types, so the crop keeps the top of
        the picture. The grid nudges performers to 0.3 of the overflow; measured
@@ -1177,23 +1198,7 @@ export class PerformerCardHandle extends CardHandle {
     this.cover = new Sprite()
     this.cover.visible = false
     this.container.addChild(this.cover)
-    if (p.image_path) {
-      this.coverKey = r.coverKey(p.image_path, this.coverH)
-      r.requestCover(
-        p.image_path,
-        (t) => {
-          if (this.dead) return
-          this.cover.texture = t
-          /* the picture's box, not the card's: see `cardNaturalH` */
-          this.cover.setSize(this.w, this.coverH)
-          this.coverShown = true
-          /* A picture that lands while the card is turned over stays behind
-             the back, the same way the DOM card's image does. */
-          this.cover.visible = !this.flipped
-        },
-        this.coverH,
-      )
-    }
+    this.askCover()
 
     /* 16_playing_card.css z-order: the heart emblem sits under the plate
        text, the twinkles over both, the ribbon on top. */
@@ -1655,6 +1660,69 @@ export class PerformerCardHandle extends CardHandle {
     this.backTex?.destroy(true)
     this.backTex = null
     if (this.coverKey) this.r.release('cover', this.coverKey)
+    if (this.staleCover) this.r.release('cover', this.staleCover)
+    this.staleCover = null
     this.r.release('plate', this.plateKey)
+  }
+
+  /* THE FRONT'S PICTURE: the performer's own, or the card crop stored for
+     them (grid/src/cardPictures.ts reads it the way refract.js does for the
+     DOM cards). A card-only picture that will not load falls back to the
+     performer's own, drawn without a crop. */
+  private askCover(): void {
+    const own = this.p.image_path || null
+    const f = frontPicture(this.p.id, this.p.custom_fields, own)
+    if (!f) {
+      this.coverKey = null
+      return
+    }
+    const take = (key: string) => (t: Texture) => {
+      if (this.dead || this.coverKey !== key) return
+      this.cover.texture = t
+      /* the picture's box, not the card's: see `cardNaturalH` */
+      this.cover.setSize(this.w, this.coverH)
+      this.coverShown = true
+      /* A picture that lands while the card is turned over stays behind
+         the back, the same way the DOM card's image does. */
+      this.cover.visible = !this.flipped
+      if (this.staleCover) {
+        this.r.release('cover', this.staleCover)
+        this.staleCover = null
+      }
+    }
+    const key = this.r.coverKey(f.url, this.coverH, f.pic)
+    this.coverKey = key
+    this.r.requestCover(f.url, take(key), this.coverH, f.pic, () => {
+      if (this.dead || this.coverKey !== key || !own || f.url === own) return
+      const back = this.r.coverKey(own, this.coverH)
+      this.coverKey = back
+      this.r.requestCover(own, take(back), this.coverH)
+    })
+  }
+
+  /* The card-pictures sheet saved this performer's front or back: the front
+     swaps to the new picture once it is baked (the old one stays up until
+     then), and a back already baked is baked again. */
+  private staleCover: string | null = null
+  refreshPicture(): void {
+    if (this.dead) return
+    const f = frontPicture(this.p.id, this.p.custom_fields, this.p.image_path || null)
+    const next = f ? this.r.coverKey(f.url, this.coverH, f.pic) : null
+    if (next !== this.coverKey) {
+      if (this.coverKey && this.coverShown) {
+        if (this.staleCover) this.r.release('cover', this.staleCover)
+        this.staleCover = this.coverKey
+      } else if (this.coverKey) {
+        this.r.release('cover', this.coverKey)
+      }
+      this.askCover()
+      if (!this.coverKey) {
+        this.cover.visible = false
+        this.coverShown = false
+        if (this.staleCover) this.r.release('cover', this.staleCover)
+        this.staleCover = null
+      }
+    }
+    if (this.backTex) this.bakeBackFace()
   }
 }
