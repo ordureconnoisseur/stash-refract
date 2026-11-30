@@ -10,7 +10,8 @@
    PerformerData fragment carries them from 0.28), so nothing is fetched
    here. What the props cannot know is a save made a moment ago: the sheet
    announces it on `refract:card-pictures`, and what was announced wins
-   over the props for that performer from then on.
+   over the props for that performer until the props move on from what
+   they held when it came (see `announced` below).
 
    `crop` is [x, y, w, h] as fractions of the picture's natural size and
    `img` is the natural size it was cut from. A picture that loads at any
@@ -95,15 +96,76 @@ export function parseBack(raw: unknown): CardPicture | null {
   return { path, crop: c ? c.crop : null, img: c ? c.img : null }
 }
 
-const heard = new Map<string, { front: CardPicture | null; back: CardPicture | null }>()
+/* What a save announced, and when to stop believing it over the props.
+
+   The props win again once they hold something other than what they held
+   when the save was announced (`base`): props that differ from that were
+   fetched after it, whether they caught up with the save or someone
+   changed the performer since in another tab or in Stash's edit form.
+   `seen` is the last pair of raw values the props handed over for each
+   performer, kept by reference, so the comparison costs nothing for a
+   performer nobody saved. refract.js's refractPicHeard is the same rule. */
+interface Heard {
+  front: CardPicture | null
+  back: CardPicture | null
+  /** the announced value, as compared */
+  sig: string
+  /** the props' value when it was announced; null when no props had been seen */
+  base: string | null
+  /** the raw values last compared, so the same props are not compared twice */
+  raw: [unknown, unknown] | null
+}
+const heard = new Map<string, Heard>()
+const seen = new Map<string, [unknown, unknown]>()
 const hearers = new Set<(id: string) => void>()
+
+function valueSig(front: unknown, back: unknown): string {
+  try {
+    return JSON.stringify([parseFront(front), parseBack(back)])
+  } catch {
+    return ''
+  }
+}
+
+function announced(id: string | number | null | undefined, cf: CustomFields): Heard | undefined {
+  if (id == null) return undefined
+  const key = String(id)
+  const h = heard.get(key)
+  if (!cf) return h
+  const f = cf[FRONT_FIELD]
+  const b = cf[BACK_FIELD]
+  seen.set(key, [f, b])
+  if (!h) return undefined
+  if (h.raw && h.raw[0] === f && h.raw[1] === b) return h
+  h.raw = [f, b]
+  const sig = valueSig(f, b)
+  let moved: boolean
+  if (h.base === null) {
+    /* No props had been seen before the save: the first that disagree
+       with it are taken as the ones from before. */
+    moved = sig === h.sig
+    if (!moved) h.base = sig
+  } else {
+    moved = sig !== h.base
+  }
+  if (!moved) return h
+  heard.delete(key)
+  return undefined
+}
 
 try {
   window.addEventListener(CARD_PICTURES_EVENT, (e) => {
     const d = (e as CustomEvent).detail as { id?: unknown; front?: unknown; back?: unknown } | null
     if (!d || d.id == null) return
     const id = String(d.id)
-    heard.set(id, { front: parseFront(d.front), back: parseBack(d.back) })
+    const was = seen.get(id)
+    heard.set(id, {
+      front: parseFront(d.front),
+      back: parseBack(d.back),
+      sig: valueSig(d.front, d.back),
+      base: was ? valueSig(was[0], was[1]) : null,
+      raw: null,
+    })
     hearers.forEach((fn) => {
       try {
         fn(id)
@@ -125,13 +187,13 @@ export function onCardPictures(fn: (id: string) => void): () => void {
 }
 
 export function frontOf(id: string | number | null | undefined, cf: CustomFields): CardPicture | null {
-  const h = id != null ? heard.get(String(id)) : undefined
+  const h = announced(id, cf)
   if (h) return h.front
   return cf ? parseFront(cf[FRONT_FIELD]) : null
 }
 
 export function backOf(id: string | number | null | undefined, cf: CustomFields): CardPicture | null {
-  const h = id != null ? heard.get(String(id)) : undefined
+  const h = announced(id, cf)
   if (h) return h.back
   return cf ? parseBack(cf[BACK_FIELD]) : null
 }

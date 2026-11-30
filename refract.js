@@ -10796,11 +10796,15 @@
            it. The snapshot every face here reads from takes the new value, so
            the next turn shows it, and a stage already turned over shows it
            now. */
-        root._rfxCardPictures = function (back) {
+        root._rfxCardPictures = function (back, front) {
             var p0 = d.findPerformer || (d.findPerformer = {});
             var cf = p0.custom_fields || (p0.custom_fields = {});
             if (back) { cf[BACK_OVERRIDE_FIELD] = JSON.stringify(back); }
             else { delete cf[BACK_OVERRIDE_FIELD]; }
+            /* Both keys, so the snapshot is the save as a whole: half of one
+               would read as fields that moved on from it (refractPicHeard). */
+            if (front) { cf[REFRACT_FRONT_FIELD] = JSON.stringify(front); }
+            else { delete cf[REFRACT_FRONT_FIELD]; }
             if (face === "back") { buildBack(); }
         };
     }
@@ -10843,12 +10847,16 @@
         window.addEventListener("refract:card-pictures", function (e) {
             var det = e && e.detail;
             if (!det || det.id == null) { return; }
-            var roots = document.querySelectorAll(".refract-pp[data-pid]");
-            for (var i = 0; i < roots.length; i++) {
-                if (roots[i].getAttribute("data-pid") === String(det.id) && roots[i]._rfxCardPictures) {
-                    try { roots[i]._rfxCardPictures(det.back || null); } catch (err) { /* the next load shows it */ }
+            /* After every listener has run: the drawing side notes what the
+               stage held before the save before the stage takes it. */
+            setTimeout(function () {
+                var roots = document.querySelectorAll(".refract-pp[data-pid]");
+                for (var i = 0; i < roots.length; i++) {
+                    if (roots[i].getAttribute("data-pid") === String(det.id) && roots[i]._rfxCardPictures) {
+                        try { roots[i]._rfxCardPictures(det.back || null, det.front || null); } catch (err) { /* the next load shows it */ }
+                    }
                 }
-            }
+            }, 0);
         });
         /* The bundle is listed after this file, so the first pass usually
            finds no API yet. */
@@ -11492,7 +11500,7 @@
     var REFRACT_FRONT_FIELD = "refract_front";
     var REFRACT_PIC_HINT_KEY = "refract.cardPictures.fronts";
     var refractPics = { recs: {}, ready: false, sheet: null, ro: null, probes: {},
-        hint: refractPicHintRead(), lazy: {}, lazyTimer: 0 };
+        hint: refractPicHintRead(), lazy: {}, lazyTimer: 0, seen: {}, redo: 0 };
 
     function refractPicHintRead() {
         try {
@@ -11560,18 +11568,64 @@
     }
     /* WHOSE ANSWER WINS. The sheet's event is the newest thing this page has
        heard; then a performer's own custom_fields when the caller has them
-       (the back's query fetched them a moment ago); then the boot answer. */
+       (the back's query fetched them a moment ago); then the boot answer.
+
+       The event wins over a caller's custom fields only while those still
+       hold what callers held when the event came (`base`): those were
+       fetched before the save. Fields that differ from that were fetched
+       after it (caught up with the save, or changed since in another tab
+       or in Stash's edit form), so they are the newer answer: the event is
+       dropped and the record takes their values. `seen` is the last pair
+       of raw values any caller handed over for each performer, kept by
+       reference, so this costs nothing for performers nobody saved. */
     function refractPicRec(pid) {
         return (pid != null) ? refractPics.recs[String(pid)] : null;
     }
-    function refractPicFrontOf(pid, cf) {
+    function refractPicValSig(front, back) {
+        try { return JSON.stringify([refractPicFront(front), refractPicBack(back)]); } catch (e) { return ""; }
+    }
+    function refractPicHeard(pid, cf) {
         var r = refractPicRec(pid);
+        if (!cf || pid == null) { return r; }
+        var key = String(pid);
+        var f = cf[REFRACT_FRONT_FIELD], b = cf[BACK_OVERRIDE_FIELD];
+        refractPics.seen[key] = [f, b];
+        if (!r || !r.ev) { return r; }
+        if (r.raw && r.raw[0] === f && r.raw[1] === b) { return r; }
+        var sig = refractPicValSig(f, b);
+        r.raw = [f, b];
+        /* No caller had handed anything over before the save: the first
+           fields that disagree with it are taken as the ones from before. */
+        var moved;
+        if (r.base === null) {
+            moved = sig === r.sig;
+            if (!moved) { r.base = sig; }
+        } else {
+            moved = sig !== r.base;
+        }
+        if (!moved) { return r; }
+        var next = { front: refractPicFront(f), back: refractPicBack(b), ev: false };
+        refractPics.recs[key] = next;
+        /* Painting is under way: the gate and the other faces follow once
+           it is done. */
+        if (!refractPics.redo) {
+            refractPics.redo = setTimeout(function () {
+                refractPics.redo = 0;
+                refractPicSheet();
+                refractPicHintWrite();
+                refractPicSweep(true);
+            }, 0);
+        }
+        return null;
+    }
+    function refractPicFrontOf(pid, cf) {
+        var r = refractPicHeard(pid, cf);
         if (r && r.ev) { return r.front; }
         if (cf) { return refractPicFront(cf[REFRACT_FRONT_FIELD]); }
         return r ? r.front : null;
     }
     function refractPicBackOf(pid, cf) {
-        var r = refractPicRec(pid);
+        var r = refractPicHeard(pid, cf);
         if (r && r.ev) { return r.back; }
         if (cf) { return refractPicBack(cf[BACK_OVERRIDE_FIELD]); }
         return r ? r.back : null;
@@ -12097,7 +12151,11 @@
             window.addEventListener("refract:card-pictures", function (e) {
                 var d = e && e.detail;
                 if (!d || d.id == null) { return; }
-                refractPics.recs[String(d.id)] = { front: refractPicFront(d.front), back: refractPicBack(d.back), ev: true };
+                /* Wins over callers' custom fields until they move on from
+                   what they held now (refractPicHeard). */
+                var seen = refractPics.seen[String(d.id)];
+                refractPics.recs[String(d.id)] = { front: refractPicFront(d.front), back: refractPicBack(d.back), ev: true,
+                    sig: refractPicValSig(d.front, d.back), base: seen ? refractPicValSig(seen[0], seen[1]) : null, raw: null };
                 refractPicSheet();
                 refractPicSweep(true);
             });

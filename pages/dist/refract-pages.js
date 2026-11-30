@@ -721,16 +721,40 @@
   const useApolloQuery$1 = apollo$1 && apollo$1.useQuery;
   const CARD_PICTURES_EVENT = "refract:card-pictures";
   const announced = {};
+  const seen = {};
   const hearers = /* @__PURE__ */ new Set();
+  const pathOf = (raw) => backOverride({ [BACK_FIELD]: raw }) || "";
   try {
     window.addEventListener(CARD_PICTURES_EVENT, (e) => {
       const d = e.detail;
       if (!d || d.id == null) return;
       const id = String(d.id);
-      announced[id] = { back: d.back == null ? null : d.back };
+      const back = d.back == null ? null : d.back;
+      announced[id] = {
+        back,
+        path: pathOf(back),
+        base: Object.prototype.hasOwnProperty.call(seen, id) ? pathOf(seen[id]) : null
+      };
       hearers.forEach((fn) => fn(id));
     });
   } catch {
+  }
+  function newsFor(id, cf) {
+    const raw = cf ? cf[BACK_FIELD] : void 0;
+    if (cf) seen[id] = raw;
+    const news = announced[id];
+    if (!news || !cf) return news;
+    const path = pathOf(raw);
+    let moved;
+    if (news.base === null) {
+      moved = path === news.path;
+      if (!moved) news.base = path;
+    } else {
+      moved = path !== news.base;
+    }
+    if (!moved) return news;
+    delete announced[id];
+    return void 0;
   }
   function useBackPhoto(performer, armed) {
     const portrait = performer.image_path || null;
@@ -745,7 +769,7 @@
         hearers.delete(fn);
       };
     }, [performer.id]);
-    const news = announced[String(performer.id)];
+    const news = newsFor(String(performer.id), performer.custom_fields);
     const override = news ? backOverride({ [BACK_FIELD]: news.back }) : backOverride(performer.custom_fields);
     const pref = backSourcePref();
     const needsQuery = !override && pref !== "portrait" && !!backDocument && !!useApolloQuery$1;
@@ -1808,15 +1832,15 @@
     useEffect(() => {
       if (!active) return void 0;
       if (typeof MutationObserver === "undefined") return void 0;
-      let seen = present(selector);
+      let seen2 = present(selector);
       let finished = false;
       const check = () => {
         if (finished) return;
         if (present(selector)) {
-          seen = true;
+          seen2 = true;
           return;
         }
-        if (!seen) return;
+        if (!seen2) return;
         finished = true;
         observer.disconnect();
         done();

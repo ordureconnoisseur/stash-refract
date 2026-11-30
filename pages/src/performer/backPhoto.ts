@@ -110,21 +110,62 @@ const useApolloQuery = apollo && apollo.useQuery;
    went back to the default), so every card on screen can turn to the new
    picture without a reload. The props Stash handed this page still carry
    the old custom_fields until its own query runs again, so what was
-   announced wins over them, for that performer, from then on.
+   announced wins over them, for that performer, until they hold something
+   other than what they held when it came (`base`): props that differ
+   from that were fetched after the save, whether they caught up with it
+   or the performer was changed since in another tab or in Stash's edit
+   form, and they are the newer answer. `seen` is the last raw value the
+   props carried for each performer. The grid's cardPictures.ts and
+   refract.js's refractPicHeard keep the same rule.
 */
 const CARD_PICTURES_EVENT = "refract:card-pictures";
-const announced: Record<string, { back: unknown }> = {};
+interface Announced {
+    back: unknown;
+    /* the announced picture, as compared */
+    path: string;
+    /* the props' picture when it was announced; null when no props had been seen */
+    base: string | null;
+}
+const announced: Record<string, Announced> = {};
+const seen: Record<string, unknown> = {};
 const hearers = new Set<(id: string) => void>();
+const pathOf = (raw: unknown): string => backOverride({ [BACK_FIELD]: raw }) || "";
 try {
     window.addEventListener(CARD_PICTURES_EVENT, (e) => {
         const d = (e as CustomEvent).detail as { id?: unknown; back?: unknown } | null;
         if (!d || d.id == null) return;
         const id = String(d.id);
-        announced[id] = { back: d.back == null ? null : d.back };
+        const back = d.back == null ? null : d.back;
+        announced[id] = {
+            back,
+            path: pathOf(back),
+            base: Object.prototype.hasOwnProperty.call(seen, id) ? pathOf(seen[id]) : null,
+        };
         hearers.forEach((fn) => fn(id));
     });
 } catch {
     /* no window: nothing will be announced either */
+}
+
+/* The announced back while the props are still the ones from before it. */
+function newsFor(id: string, cf: CustomFields | null | undefined): Announced | undefined {
+    const raw = cf ? cf[BACK_FIELD] : undefined;
+    if (cf) seen[id] = raw;
+    const news = announced[id];
+    if (!news || !cf) return news;
+    const path = pathOf(raw);
+    let moved: boolean;
+    if (news.base === null) {
+        /* No props had been seen before the save: the first that disagree
+           with it are taken as the ones from before. */
+        moved = path === news.path;
+        if (!moved) news.base = path;
+    } else {
+        moved = path !== news.base;
+    }
+    if (!moved) return news;
+    delete announced[id];
+    return undefined;
 }
 
 export interface BackPhoto {
@@ -159,7 +200,7 @@ export function useBackPhoto(performer: PerformerData, armed: boolean): BackPhot
             hearers.delete(fn);
         };
     }, [performer.id]);
-    const news = announced[String(performer.id)];
+    const news = newsFor(String(performer.id), performer.custom_fields);
     const override = news
         ? backOverride({ [BACK_FIELD]: news.back })
         : backOverride(performer.custom_fields);
