@@ -11464,9 +11464,10 @@
        performer page.
 
        LOADED ONCE. One request at boot asks for the performers that have a
-       front, or a back with a crop, and nothing else; the answer is kept in
-       memory and the sheet's `refract:card-pictures` event updates it. No
-       card asks for anything on its own.
+       front, and nothing else; the answer is kept in memory and the sheet's
+       `refract:card-pictures` event updates it. The backs that crop are
+       drawn from custom fields their own queries already carry (and the
+       owned page's card hands its performer's over), so they are not in it.
 
        THE <img> IS NEVER TOUCHED BUT FOR ITS STYLE. React owns it, other
        plugins read and fade it, and the hover, the selection box and the
@@ -11480,9 +11481,42 @@
        a generated rule until its picture is known (the loaded picture's
        natural size has to match the one the crop was cut from), then shown
        cropped or, when the crop is stale, exactly as it is drawn without
-       one. Until the picture has loaded there was nothing to show anyway. */
+       one. Until the picture has loaded there was nothing to show anyway.
+
+       NOBODY ELSE WAITS. Before the boot answer, the only cards held back
+       are those of performers this browser saw with a front last time (a
+       short list of ids kept in localStorage); every other card draws at
+       once, as it did before 1.26. A front saved since in another browser
+       shows uncropped until the answer, then cropped. Without storage the
+       list is empty and nothing waits. */
     var REFRACT_FRONT_FIELD = "refract_front";
-    var refractPics = { recs: {}, ready: false, sheet: null, ro: null, probes: {} };
+    var REFRACT_PIC_HINT_KEY = "refract.cardPictures.fronts";
+    var refractPics = { recs: {}, ready: false, sheet: null, ro: null, probes: {},
+        hint: refractPicHintRead(), lazy: {}, lazyTimer: 0 };
+
+    function refractPicHintRead() {
+        try {
+            var a = JSON.parse(localStorage.getItem(REFRACT_PIC_HINT_KEY) || "[]");
+            var out = [];
+            if (Object.prototype.toString.call(a) !== "[object Array]") { return out; }
+            for (var i = 0; i < a.length && out.length < 20000; i++) {
+                if (/^\d+$/.test(String(a[i]))) { out.push(String(a[i])); }
+            }
+            return out;
+        } catch (e) { return []; }
+    }
+    function refractPicHintWrite() {
+        try {
+            var ids = [], k, r;
+            for (k in refractPics.recs) {
+                if (!Object.prototype.hasOwnProperty.call(refractPics.recs, k) || !/^\d+$/.test(k)) { continue; }
+                r = refractPics.recs[k];
+                if (r && (r.front || r.lazy)) { ids.push(k); }
+            }
+            if (ids.length) { localStorage.setItem(REFRACT_PIC_HINT_KEY, JSON.stringify(ids)); }
+            else { localStorage.removeItem(REFRACT_PIC_HINT_KEY); }
+        } catch (e) { /* the next visit waits for nobody, and is still right */ }
+    }
 
     function refractPicObj(raw) {
         if (!raw) { return null; }
@@ -11569,8 +11603,8 @@
 
     /* THE FRONT. Which picture the card's front shows, and with what crop.
        null means "as Stash draws it". */
-    function refractPicWantFront(pid, src) {
-        var f = refractPicFrontOf(pid, null);
+    function refractPicWantFront(pid, src, cf) {
+        var f = refractPicFrontOf(pid, cf || null);
         if (!f) { return null; }
         if (f.path && !refractSamePic(f.path, src)) { return { url: f.path, c: f.crop ? f : null }; }
         return f.crop ? { url: src, c: f } : null;
@@ -11739,6 +11773,10 @@
         var src = img ? (img.getAttribute("src") || "") : "";
         if (!front || !src) { return; }
         if (img.complete && img.naturalWidth) { refractPicKnow(src, img.naturalWidth, img.naturalHeight); }
+        /* A performer whose fields the boot answer left out is asked for
+           now; the answer sweeps the stage again. */
+        var rec = refractPicRec(pid);
+        if (rec && rec.lazy && pid) { refractPicLazy(String(pid)); }
         var want = refractPics.ready ? refractPicWantFront(pid, src) : null;
         if (!want) {
             if (front._rfxPicSig) { front._rfxPicSig = ""; refractPicDivPlain(front, src); }
@@ -11807,25 +11845,36 @@
         img.setAttribute("data-rfx-pic", "on");
     }
     function refractPicImg(img, force) {
-        if (!refractPics.ready || !img || !img.getAttribute) { return; }
+        if (!img || !img.getAttribute) { return; }
         var src = img.getAttribute("src") || "";
         var slot = img.closest ? img.closest(".refract-pr-card") : null;
+        /* Refract's own performer page hands over its performer's custom
+           fields (`paint(root, cf)`), so its card needs no boot answer. */
+        var cf = (slot && slot._rfxPicCf) || null;
+        if (!refractPics.ready && !cf) { return; }
         var isBack = !!(slot && slot.classList.contains("is-back"));
         var pid = isBack ? refractPicPidOf(img) : refractPicSrcPid(src);
         var want = null;
         if (pid) {
             if (isBack) {
-                var c = refractPicBackCrop(pid, null, src, null);
+                var c = refractPicBackCrop(pid, cf, src, null);
                 want = c ? { url: src, c: c } : null;
             } else {
-                want = refractPicWantFront(pid, src);
+                var lazy = cf ? null : refractPicRec(pid);
+                if (lazy && lazy.lazy) {
+                    img._rfxPicSig = "";
+                    img.setAttribute("data-rfx-pic", "wait");
+                    refractPicLazy(String(pid));
+                    return;
+                }
+                want = refractPicWantFront(pid, src, cf);
             }
         }
         var sig = (isBack ? "b|" : "f|") + src + "|" + (want ? refractPicSig(want.url, want.c) : "none");
         if (!force && img._rfxPicSig === sig) { return; }
         img._rfxPicSig = sig;
         if (!want) {
-            refractPicImgPlain(img, (pid && refractPicRec(pid)) ? "plain" : null);
+            refractPicImgPlain(img, (pid && (cf || refractPicRec(pid))) ? "plain" : null);
             return;
         }
         var own = refractSamePic(want.url, src);
@@ -11867,14 +11916,21 @@
         }
         var face = ":is(img.performer-card-image, " + REFRACT_PIC_FACES + ")";
         var sel = [face + '[data-rfx-pic="wait"]'];
-        /* Before the answer, nobody is known: every card waits for it (a
-           few milliseconds, and its picture is still on its way anyway). */
-        if (!refractPics.ready) { sel.push(face + ":not([data-rfx-pic])"); }
-        var ids = Object.keys(refractPics.recs);
+        /* Before the answer only the performers this browser last saw with
+           a front wait for it; after it, those the answer names. One
+           selector each: "/performer/12/image" is never part of
+           "/performer/123/image". */
+        var ids = refractPics.ready ? [] : refractPics.hint.slice();
+        var k, r, seen = {};
+        for (k in refractPics.recs) {
+            if (!Object.prototype.hasOwnProperty.call(refractPics.recs, k)) { continue; }
+            r = refractPics.recs[k];
+            if (r && (r.front || r.lazy)) { ids.push(k); }
+        }
         for (var i = 0; i < ids.length; i++) {
-            if (!/^\d+$/.test(ids[i]) || !refractPics.recs[ids[i]].front) { continue; }
-            sel.push(face + '[src*="/performer/' + ids[i] + '/image?"]:not([data-rfx-pic])');
-            sel.push(face + '[src$="/performer/' + ids[i] + '/image"]:not([data-rfx-pic])');
+            if (!/^\d+$/.test(ids[i]) || seen[ids[i]]) { continue; }
+            seen[ids[i]] = true;
+            sel.push(face + '[src*="/performer/' + ids[i] + '/image"]:not([data-rfx-pic])');
         }
         el.textContent = sel.join(",\n") + " { opacity: 0 !important; }";
     }
@@ -11912,29 +11968,37 @@
         }
     }
 
-    /* The boot request: the performers with a stored front, and those whose
-       back carries a crop, and nobody else. Two filters in one request,
-       because Stash's OR of two custom-field criteria drops the second
-       (measured on 0.32: the back-only performers never came back). Stash
-       before 0.28 has no custom fields and rejects the filter outright: no
-       crops there, and nothing else is affected.
+    /* The boot request: the performers with a stored front, and nobody
+       else. Stash 0.32 cannot return one custom field (`custom_fields` is
+       the whole map or nothing), so the answer is shaped by filters
+       instead, three of them in one request (Stash's OR of two
+       custom-field criteria drops the second, measured on 0.32):
 
-       A back from a file IS its picture, a data URL of up to 720 x 1080
-       (a hundred kilobytes or more), and its crop is the whole of it. The
-       backs that draw it have the performer's own custom fields at hand,
-       and the owned page's turned face draws a whole 2:3 picture the same
-       with or without that crop, so it stays out of this answer. EXCLUDES
-       sits beside INCLUDES on the same field on purpose: on 0.28 EXCLUDES
-       alone also drops every performer without the field. */
+         f  a front and no back                    id custom_fields
+         g  a front and a back that is not a file  id custom_fields
+         x  a front and a back from a file         id only
+
+       A back from a file IS its picture, a data URL of a hundred kilobytes
+       or more, so a performer in x is named and no more: their card waits
+       and their fields are fetched (`refractPicLazy`) only when one of
+       their cards is on screen. NOT_NULL sits beside EXCLUDES on purpose:
+       on 0.28 EXCLUDES alone also drops every performer without the field.
+       Measured on the review library (0.32): 413 KB before, 1.3 KB now.
+       Stash before 0.28 has no custom fields and rejects the filter
+       outright: no crops there, and nothing else is affected. */
     function refractPicLoad() {
-        var part = function (alias, crit) {
+        var part = function (alias, crit, fields) {
             return " " + alias + ": findPerformers(filter: { per_page: -1 }, performer_filter: { custom_fields: [" +
-                crit + "] }) { performers { id custom_fields } }";
+                crit.join(", ") + "] }) { performers { " + fields + " } }";
         };
-        var q = "query RefractCardPictures {" +
-            part("f", '{ field: "' + REFRACT_FRONT_FIELD + '", modifier: NOT_NULL }') +
-            part("b", '{ field: "' + BACK_OVERRIDE_FIELD + '", modifier: INCLUDES, value: ["crop"] }, ' +
-                '{ field: "' + BACK_OVERRIDE_FIELD + '", modifier: EXCLUDES, value: ["data:"] }') + " }";
+        var c = function (field, mod, val) {
+            return '{ field: "' + field + '", modifier: ' + mod + (val ? ', value: ["' + val + '"]' : "") + " }";
+        };
+        var F = REFRACT_FRONT_FIELD, B = BACK_OVERRIDE_FIELD;
+        var q = "query RefractCardPicturesBoot {" +
+            part("f", [c(F, "NOT_NULL"), c(B, "IS_NULL")], "id custom_fields") +
+            part("g", [c(F, "NOT_NULL"), c(B, "NOT_NULL"), c(B, "EXCLUDES", "data:")], "id custom_fields") +
+            part("x", [c(F, "NOT_NULL"), c(B, "INCLUDES", "data:")], "id") + " }";
         /* A server that is slow to answer does not keep the cards hidden:
            after a moment they draw as they always have, and a late answer
            still crops them. */
@@ -11946,20 +12010,69 @@
         }, 1500);
         gqlWithVars(q, {}).then(function (res) {
             var data = (res && res.data) || {};
-            var list = ((data.f && data.f.performers) || []).concat((data.b && data.b.performers) || []);
-            for (var i = 0; i < list.length; i++) {
-                var id = String(list[i].id);
+            var list = ((data.f && data.f.performers) || []).concat((data.g && data.g.performers) || []);
+            var i, id;
+            for (i = 0; i < list.length; i++) {
+                id = String(list[i].id);
                 if (refractPics.recs[id] && refractPics.recs[id].ev) { continue; }
                 var cf = list[i].custom_fields || {};
                 var f = refractPicFront(cf[REFRACT_FRONT_FIELD]), b = refractPicBack(cf[BACK_OVERRIDE_FIELD]);
                 if (f || b) { refractPics.recs[id] = { front: f, back: b, ev: false }; }
             }
+            var xs = (data.x && data.x.performers) || [];
+            for (i = 0; i < xs.length; i++) {
+                id = String(xs[i].id);
+                if (!/^\d+$/.test(id) || refractPics.recs[id]) { continue; }
+                refractPics.recs[id] = { front: null, back: null, ev: false, lazy: true };
+            }
+            refractPicHintWrite();
         })["catch"](function () { /* no crops, and the cards draw as they always have */ }).then(function () {
             clearTimeout(late);
             refractPics.ready = true;
             refractPicSheet();
             refractPicSweep(true);
         });
+    }
+
+    /* A performer in the boot answer's x: a front, and a back from a file
+       that keeps their custom fields out of it. Asked for when one of their
+       cards is on screen, all such performers on screen in one request. */
+    function refractPicLazy(pid) {
+        var r = refractPics.recs[pid];
+        if (!r || !r.lazy || refractPics.lazy[pid] || !/^\d+$/.test(pid)) { return; }
+        refractPics.lazy[pid] = 1;
+        if (refractPics.lazyTimer) { return; }
+        refractPics.lazyTimer = setTimeout(function () {
+            refractPics.lazyTimer = 0;
+            var ids = [], k, i;
+            for (k in refractPics.lazy) {
+                if (Object.prototype.hasOwnProperty.call(refractPics.lazy, k) && refractPics.lazy[k] === 1) {
+                    refractPics.lazy[k] = 2;
+                    ids.push(k);
+                }
+            }
+            if (!ids.length) { return; }
+            var q = "query RefractCardPicturesFronts {";
+            for (i = 0; i < ids.length; i++) { q += " p" + ids[i] + ': findPerformer(id: "' + ids[i] + '") { id custom_fields }'; }
+            q += " }";
+            gqlWithVars(q, {}).then(function (res) {
+                var data = (res && res.data) || {};
+                for (var j = 0; j < ids.length; j++) {
+                    var cur = refractPics.recs[ids[j]], p = data["p" + ids[j]];
+                    if (!cur || !cur.lazy || !p) { continue; }
+                    var cf = p.custom_fields || {};
+                    refractPics.recs[ids[j]] = { front: refractPicFront(cf[REFRACT_FRONT_FIELD]),
+                        back: refractPicBack(cf[BACK_OVERRIDE_FIELD]), ev: false };
+                }
+            })["catch"](function () { /* drawn as Stash draws them */ }).then(function () {
+                for (var j = 0; j < ids.length; j++) {
+                    var cur = refractPics.recs[ids[j]];
+                    if (cur && cur.lazy) { refractPics.recs[ids[j]] = { front: null, back: null, ev: false }; }
+                }
+                refractPicSheet();
+                refractPicSweep(true);
+            });
+        }, 0);
     }
 
     (function refractPicBoot() {
@@ -11988,7 +12101,8 @@
                changing the picture it hands Stash's card: it calls this in a
                layout effect, so the turned face is drawn before it is seen. */
             window.__refractCardPictures = {
-                paint: function (root) {
+                paint: function (root, cf) {
+                    if (root && cf !== undefined) { root._rfxPicCf = (cf && typeof cf === "object") ? cf : null; }
                     var imgs = (root && root.querySelectorAll) ? root.querySelectorAll("img.performer-card-image") : [];
                     for (var i = 0; i < imgs.length; i++) { refractPicImg(imgs[i], false); }
                 },

@@ -921,15 +921,16 @@
       () => face === "back" && back.url && back.url !== performer.image_path ? { ...performer, image_path: back.url } : performer,
       [performer, face, back.url]
     );
+    const fields = performer.custom_fields;
     useLayoutEffect(() => {
       const slot = slotRef.current;
       const api = window.__refractCardPictures;
       if (!slot || !api || typeof api.paint !== "function") return;
       try {
-        api.paint(slot);
+        api.paint(slot, fields && typeof fields === "object" ? fields : void 0);
       } catch {
       }
-    }, [face, shown]);
+    }, [face, shown, fields]);
     const [cardEl, setCardEl] = useState(null);
     useLayoutEffect(() => {
       const slot = slotRef.current;

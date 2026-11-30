@@ -176,19 +176,23 @@ export const PageCard: React.FC<{ performer: PerformerData }> = ({ performer }) 
        that img's style, on every card in the app. This card changes which
        picture the img holds and which face the slot says it is, so it asks
        for the face to be drawn here, after the DOM has the new picture and
-       before the browser paints it, rather than a frame later. */
+       before the browser paints it, rather than a frame later. It hands
+       over this performer's custom fields too: the page already has them,
+       so this card never waits on refract.js's boot answer, and a back's
+       own crop is not in that answer at all. */
+    const fields = performer.custom_fields;
     useLayoutEffect(() => {
         const slot = slotRef.current;
         const api = (window as unknown as {
-            __refractCardPictures?: { paint?: (root: Element) => void };
+            __refractCardPictures?: { paint?: (root: Element, cf?: unknown) => void };
         }).__refractCardPictures;
         if (!slot || !api || typeof api.paint !== "function") return;
         try {
-            api.paint(slot);
+            api.paint(slot, fields && typeof fields === "object" ? fields : undefined);
         } catch {
             /* the card is drawn as Stash draws it */
         }
-    }, [face, shown]);
+    }, [face, shown, fields]);
 
     /* Where the two extra controls live: INSIDE Stash's card element.
 
