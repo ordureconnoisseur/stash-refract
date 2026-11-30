@@ -11887,7 +11887,7 @@
         var pp = el.closest(".refract-pp[data-pid]");
         if (pp) { return pp.getAttribute("data-pid"); }
         var card = el.closest(".performer-card");
-        var a = card && card.querySelector('a[href*="/performers/"]');
+        var a = card ? card.querySelector('a[href*="/performers/"]') : el.closest("a.refract-sp-face");
         var m = a && String(a.getAttribute("href") || "").match(/\/performers\/(\d+)/);
         return m ? m[1] : null;
     }
@@ -12164,6 +12164,11 @@
 
     /* The rule that keeps a stored performer's card hidden until its picture
        is known, plus the one that hides a card waiting on its picture. */
+    /* The owned scene page's collapsed performer row: Refract's own faces
+       (pages-scene CreditRow), the same picture Stash's scene page shows as
+       a shrunken performer card, so it gets the same crop. */
+    var REFRACT_PIC_FACES = "a.refract-sp-face > img";
+
     function refractPicSheet() {
         var el = refractPics.sheet;
         if (!el) {
@@ -12171,15 +12176,16 @@
             el.id = "refract-card-pictures";
             (document.head || document.documentElement).appendChild(el);
         }
-        var sel = ['img.performer-card-image[data-rfx-pic="wait"]'];
+        var face = ":is(img.performer-card-image, " + REFRACT_PIC_FACES + ")";
+        var sel = [face + '[data-rfx-pic="wait"]'];
         /* Before the answer, nobody is known: every card waits for it (a
            few milliseconds, and its picture is still on its way anyway). */
-        if (!refractPics.ready) { sel.push("img.performer-card-image:not([data-rfx-pic])"); }
+        if (!refractPics.ready) { sel.push(face + ":not([data-rfx-pic])"); }
         var ids = Object.keys(refractPics.recs);
         for (var i = 0; i < ids.length; i++) {
             if (!/^\d+$/.test(ids[i]) || !refractPics.recs[ids[i]].front) { continue; }
-            sel.push('img.performer-card-image[src*="/performer/' + ids[i] + '/image?"]:not([data-rfx-pic])');
-            sel.push('img.performer-card-image[src$="/performer/' + ids[i] + '/image"]:not([data-rfx-pic])');
+            sel.push(face + '[src*="/performer/' + ids[i] + '/image?"]:not([data-rfx-pic])');
+            sel.push(face + '[src$="/performer/' + ids[i] + '/image"]:not([data-rfx-pic])');
         }
         el.textContent = sel.join(",\n") + " { opacity: 0 !important; }";
     }
@@ -12192,6 +12198,8 @@
         for (var i = 0; i < imgs.length; i++) {
             if (imgs[i].tagName === "IMG") { refractPicImg(imgs[i], force); }
         }
+        var faces = document.querySelectorAll(REFRACT_PIC_FACES);
+        for (var f = 0; f < faces.length; f++) { refractPicImg(faces[f], force); }
         var roots = document.querySelectorAll(".refract-pp[data-pid]");
         for (var j = 0; j < roots.length; j++) {
             if (force) {
@@ -12264,7 +12272,8 @@
                does not bubble, but it does capture. */
             var onLoad = function (e) {
                 var t = e.target;
-                if (t && t.tagName === "IMG" && t.classList.contains("performer-card-image")) {
+                if (t && t.tagName === "IMG" && (t.classList.contains("performer-card-image") ||
+                        (t.parentNode && t.parentNode.classList && t.parentNode.classList.contains("refract-sp-face")))) {
                     try { refractPicImg(t, true); } catch (err) { /* the card draws as Stash draws it */ }
                 }
             };
