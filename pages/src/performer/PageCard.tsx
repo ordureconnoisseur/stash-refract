@@ -171,6 +171,25 @@ export const PageCard: React.FC<{ performer: PerformerData }> = ({ performer }) 
         [performer, face, back.url]
     );
 
+    /* A stored card crop (`refract_front`, and the back's own inside
+       `refract_back`) is drawn by refract.js onto Stash's card <img>, as
+       that img's style, on every card in the app. This card changes which
+       picture the img holds and which face the slot says it is, so it asks
+       for the face to be drawn here, after the DOM has the new picture and
+       before the browser paints it, rather than a frame later. */
+    useLayoutEffect(() => {
+        const slot = slotRef.current;
+        const api = (window as unknown as {
+            __refractCardPictures?: { paint?: (root: Element) => void };
+        }).__refractCardPictures;
+        if (!slot || !api || typeof api.paint !== "function") return;
+        try {
+            api.paint(slot);
+        } catch {
+            /* the card is drawn as Stash draws it */
+        }
+    }, [face, shown]);
+
     /* Where the two extra controls live: INSIDE Stash's card element.
 
        The card is scaled at rest and tilted on hover (the theme's card

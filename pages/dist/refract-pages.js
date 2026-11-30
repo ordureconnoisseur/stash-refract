@@ -56,18 +56,18 @@
     const api = pluginApi();
     return api && api.libraries && api.libraries.Mousetrap || void 0;
   }
-  const announced = {};
+  const announced$1 = {};
   function announceOnce(what) {
-    if (announced[what]) return;
-    announced[what] = true;
+    if (announced$1[what]) return;
+    announced$1[what] = true;
     try {
       console.info("[refract-pages] " + what);
     } catch {
     }
   }
   function warnOnce(what, err) {
-    if (announced["warn:" + what]) return;
-    announced["warn:" + what] = true;
+    if (announced$1["warn:" + what]) return;
+    announced$1["warn:" + what] = true;
     try {
       if (err === void 0) console.warn("[refract-pages] " + what);
       else console.warn("[refract-pages] " + what, err);
@@ -685,9 +685,34 @@
     }
   })();
   const useApolloQuery$1 = apollo$1 && apollo$1.useQuery;
+  const CARD_PICTURES_EVENT = "refract:card-pictures";
+  const announced = {};
+  const hearers = /* @__PURE__ */ new Set();
+  try {
+    window.addEventListener(CARD_PICTURES_EVENT, (e) => {
+      const d = e.detail;
+      if (!d || d.id == null) return;
+      const id = String(d.id);
+      announced[id] = { back: d.back == null ? null : d.back };
+      hearers.forEach((fn) => fn(id));
+    });
+  } catch {
+  }
   function useBackPhoto(performer, armed) {
     const portrait = performer.image_path || null;
-    const override = backOverride(performer.custom_fields);
+    const [, heard] = useState(0);
+    useEffect(() => {
+      const mine = String(performer.id);
+      const fn = (id) => {
+        if (id === mine) heard((n) => n + 1);
+      };
+      hearers.add(fn);
+      return () => {
+        hearers.delete(fn);
+      };
+    }, [performer.id]);
+    const news = announced[String(performer.id)];
+    const override = news ? backOverride({ [BACK_FIELD]: news.back }) : backOverride(performer.custom_fields);
     const pref = backSourcePref();
     const needsQuery = !override && pref !== "portrait" && !!backDocument && !!useApolloQuery$1;
     const result = useApolloQuery$1 ? useApolloQuery$1(backDocument, {
@@ -862,6 +887,15 @@
       () => face === "back" && back.url && back.url !== performer.image_path ? { ...performer, image_path: back.url } : performer,
       [performer, face, back.url]
     );
+    useLayoutEffect(() => {
+      const slot = slotRef.current;
+      const api = window.__refractCardPictures;
+      if (!slot || !api || typeof api.paint !== "function") return;
+      try {
+        api.paint(slot);
+      } catch {
+      }
+    }, [face, shown]);
     const [cardEl, setCardEl] = useState(null);
     useLayoutEffect(() => {
       const slot = slotRef.current;
