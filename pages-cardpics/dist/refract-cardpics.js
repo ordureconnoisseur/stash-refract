@@ -232,6 +232,16 @@
       narrow: !full
     };
   }
+  async function imageNow(id) {
+    const r = await client().query({
+      query: gql(`query RefractCardPicturesImage($id: ID!) { findPerformer(id: $id) { id image_path } }`),
+      variables: { id },
+      fetchPolicy: "no-cache"
+    });
+    const p = r.data?.findPerformer;
+    if (!p) throw new Error("this performer was not found");
+    return p.image_path || null;
+  }
   async function update(id, vars) {
     const full = hasCustomFields();
     const fields = full ? "id image_path custom_fields" : "id image_path";
@@ -883,8 +893,17 @@
     ) : null, status ? /* @__PURE__ */ R.createElement("div", { className: "refract-cp-stage-status" }, status) : null);
   };
   const entries = {};
+  let seq = 0;
   function entry(id) {
-    return entries[id] = entries[id] || { data: null, error: null, loading: null, subs: /* @__PURE__ */ new Set() };
+    return entries[id] = entries[id] || {
+      data: null,
+      dataSeq: 0,
+      error: null,
+      errorSeq: 0,
+      loading: null,
+      loadingSeq: 0,
+      subs: /* @__PURE__ */ new Set()
+    };
   }
   function notify(e) {
     e.subs.forEach((fn) => {
@@ -894,23 +913,40 @@
       }
     });
   }
-  function load(id, force = false) {
+  function fetchInto(id) {
     const e = entry(id);
-    if (e.loading) return e.loading;
-    if (e.data && !force) return Promise.resolve();
-    e.loading = fetchPics(id).then(
+    const n = ++seq;
+    const p = fetchPics(id).then(
       (d) => {
+        if (n < e.dataSeq) return;
         e.data = d;
+        e.dataSeq = n;
         e.error = null;
       },
       (err) => {
+        if (n < e.dataSeq) return;
         e.error = String(err && err.message || err);
+        e.errorSeq = n;
       }
     ).then(() => {
-      e.loading = null;
+      if (e.loadingSeq === n) e.loading = null;
       notify(e);
     });
-    return e.loading;
+    e.loading = p;
+    e.loadingSeq = n;
+    return n;
+  }
+  function load(id, force = false) {
+    const e = entry(id);
+    if (!force) {
+      if (e.loading) return e.loading;
+      if (e.data) return Promise.resolve();
+    }
+    fetchInto(id);
+    return e.loading || Promise.resolve();
+  }
+  function refresh(id) {
+    return fetchInto(id);
   }
   function current(id) {
     return entry(id).data;
@@ -924,6 +960,8 @@
       hasImage: !!(saved.image || e.data.image) && !/[?&]default=true/.test(saved.image || e.data.image || ""),
       cf: saved.cf
     };
+    e.dataSeq = ++seq;
+    e.error = null;
     notify(e);
   }
   function usePics(id) {
@@ -938,9 +976,9 @@
         e2.subs.delete(fn);
       };
     }, [id]);
-    if (!id) return { data: null, error: null };
+    if (!id) return { data: null, error: null, dataSeq: 0, errorSeq: 0 };
     const e = entry(id);
-    return { data: e.data, error: e.error };
+    return { data: e.data, error: e.error, dataSeq: e.dataSeq, errorSeq: e.errorSeq };
   }
   function sentence(t) {
     const v = t.trim();
@@ -978,7 +1016,11 @@
     if (!b) return blank({ kind: "default", url: defaultBack(d).url }, null);
     const sc = d.scenes.find((s) => samePicture(s.url, b.path));
     const ph = d.photos.find((p) => samePicture(p.url, b.path) || samePicture(p.thumb, b.path));
-    const source = d.image && samePicture(d.image, b.path) ? { kind: "same", url: b.path } : sc ? { kind: "scene", id: sc.id, url: sc.url, title: sc.title } : ph ? { kind: "photo", id: ph.id, url: b.path, title: ph.title } : { kind: "saved", url: b.path };
+    const source = d.image && samePicture(d.image, b.path) ? (
+      /* The performer's image as it is now: the stored path can
+         carry the update time of a save long ago. */
+      { kind: "same", url: d.image }
+    ) : sc ? { kind: "scene", id: sc.id, url: sc.url, title: sc.title } : ph ? { kind: "photo", id: ph.id, url: b.path, title: ph.title } : { kind: "saved", url: b.path };
     return blank(source, b.crop || null);
   }
   function blank(source, pending) {
@@ -988,9 +1030,11 @@
     return kind === "scene" ? "frame" : "image";
   }
   const ICON_CLOSE = /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("path", { d: "M6 6l12 12M18 6L6 18" }));
-  const Sheet = ({ pid, side: firstSide, onClose, returnTo }) => {
+  const Sheet = ({ pid, side: firstSide, since, onClose, returnTo }) => {
     const phone = usePhone();
-    const { data, error: loadError } = usePics(pid);
+    const pics = usePics(pid);
+    const data = pics.dataSeq >= since ? pics.data : null;
+    const loadError = pics.errorSeq >= since ? pics.error : null;
     const [side, setSide] = useState(firstSide);
     const [front, setFront] = useState(null);
     const [back, setBack] = useState(null);
@@ -1161,6 +1205,15 @@
       announce(pid, saved.cf);
       onClose();
     };
+    const stillCurrent = async (url) => {
+      if (!data || !url || !data.image || !samePicture(url, data.image)) return;
+      const now = await imageNow(pid);
+      if (!now || relPath(now) !== relPath(url)) {
+        throw new Error(
+          "this performer was changed somewhere else after this sheet opened, so the picture here may be out of date. Close the sheet and open it again"
+        );
+      }
+    };
     const doSave = async () => {
       if (!data || !st) return;
       setError(null);
@@ -1169,12 +1222,14 @@
         if (side === "front") {
           if (mode === "replace") {
             if (!st.frame || !st.source.url) throw new Error("there is no picture to cut");
+            await stillCurrent(st.source.url);
             const dataUrl = await cut(st.source.url, st.frame, outW, outH, 0.92);
             finish(await replaceImage(pid, dataUrl));
           } else if (st.source.kind === "current" && st.reset) {
             finish(await saveFront(pid, null));
           } else {
             if (!st.frame || !st.source.url) throw new Error("there is no picture to crop");
+            await stillCurrent(st.source.url);
             const path = st.source.kind === "current" ? null : st.source.url;
             finish(await saveFront(pid, frontValue(toCrop(st.frame, st.W, st.H), [st.W, st.H], path)));
           }
@@ -1191,12 +1246,14 @@
               finish(await saveBack(pid, backValue(dataUrl, [0, 0, 1, 1], [outW, outH], null, extra)));
             } else {
               const keep = st.reset ? null : toCrop(st.frame, st.W, st.H);
+              if (keep) await stillCurrent(st.source.url);
               finish(await saveBack(pid, backValue(st.source.url, keep, keep ? [st.W, st.H] : null, prev, extra)));
             }
           }
         }
       } catch (err) {
-        setError("Not saved: " + String(err && err.message || err));
+        const why = String(err && err.message || err).trim();
+        setError("Not saved: " + why + (/[.!?]$/.test(why) ? "" : "."));
         refocus.current = true;
         setSaving(false);
         load(pid, true);
@@ -1412,6 +1469,13 @@
   }
   const Tiles = ({ pid, image, onOpen }) => {
     const { data } = usePics(pid);
+    const askedFor = useRef(null);
+    const known = data ? data.image : null;
+    useEffect(() => {
+      if (!image || !data || known === image || askedFor.current === image) return;
+      askedFor.current = image;
+      load(pid, true);
+    }, [pid, image, known]);
     const cf = data ? data.cf : null;
     const front = data ? readFront(cf) : null;
     const back = data ? readBack(cf) : null;
@@ -1504,9 +1568,9 @@
       sheetRoot && sheetRoot.render(null);
     };
     const returnTo = () => opener && opener.isConnected ? opener : tileFor(pid, side);
-    load(pid);
+    const since = refresh(pid);
     sheetRoot.render(
-      /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback: null, onTrip: () => document.documentElement.classList.remove("refract-cp-open") }, /* @__PURE__ */ R.createElement(Sheet, { key: n, pid, side, onClose: close, returnTo }))
+      /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback: null, onTrip: () => document.documentElement.classList.remove("refract-cp-open") }, /* @__PURE__ */ R.createElement(Sheet, { key: n, pid, side, since, onClose: close, returnTo }))
     );
   }
   function mountTiles(el, opts) {

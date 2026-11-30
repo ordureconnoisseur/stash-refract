@@ -1,11 +1,11 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { hasCustomFields } from "./api";
 import { readBack, readFront, type Crop } from "./contract";
 import { cropBackground } from "./geometry";
 import { faceAnchor, pageCard } from "./measure";
 import type { Side } from "./Sheet";
 import { defaultBack } from "./sources";
-import { usePics } from "./store";
+import { load, usePics } from "./store";
 
 /*
    The two tiles under the card: what each side shows now, and the way in
@@ -35,6 +35,17 @@ function thumbStyle(url: string | null, crop: Crop | null): React.CSSProperties 
 
 export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
     const { data } = usePics(pid);
+    /* The page hands down the image it is drawing. When that is not the
+       image this answer knows, the performer was saved since the answer
+       came (Stash's edit form, another tab), so ask again, once for each
+       image the page reports. */
+    const askedFor = useRef<string | null>(null);
+    const known = data ? data.image : null;
+    useEffect(() => {
+        if (!image || !data || known === image || askedFor.current === image) return;
+        askedFor.current = image;
+        load(pid, true);
+    }, [pid, image, known]);
     const cf = data ? data.cf : null;
     const front = data ? readFront(cf) : null;
     const back = data ? readBack(cf) : null;

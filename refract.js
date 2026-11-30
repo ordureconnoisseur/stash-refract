@@ -10862,6 +10862,7 @@
     function refractCardPicturesDrop(host) {
         if (!host) { return; }
         if (host._rfxRo) { host._rfxRo.disconnect(); host._rfxRo = null; }
+        if (host._rfxImgMo) { host._rfxImgMo.disconnect(); host._rfxImgMo = null; host._rfxImgEl = null; }
         if (host._rfxTiles) { try { host._rfxTiles.unmount(); } catch (e) { /* gone with the node */ } host._rfxTiles = null; }
         if (host.parentNode) { host.parentNode.removeChild(host); }
     }
@@ -10909,6 +10910,17 @@
         } else if (host._rfxImage !== image) {
             host._rfxImage = image;
             host._rfxTiles.update({ pid: pid, image: image });
+        }
+        /* Stash swaps the image's src in place when the performer is saved
+           (its edit form, a mutation anywhere on the page), which the page
+           watcher does not see. The tiles have to: they ask again for the
+           performer when the image they were given is no longer the one
+           drawn, so the sheet they open never starts from the old one. */
+        if (im && host._rfxImgEl !== im && typeof MutationObserver !== "undefined") {
+            if (host._rfxImgMo) { host._rfxImgMo.disconnect(); }
+            host._rfxImgEl = im;
+            host._rfxImgMo = new MutationObserver(function () { safeRun(refractCardPicturesTiles); });
+            host._rfxImgMo.observe(im, { attributes: true, attributeFilter: ["src"] });
         }
         document.body.classList.add("refract-cp-stash-tiles");
         refractCardPicturesPlace(host, header, cont, card);

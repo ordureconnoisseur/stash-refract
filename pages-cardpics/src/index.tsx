@@ -2,7 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom";
 import { RefractErrorBoundary } from "./ErrorBoundary";
 import { Sheet, type Side } from "./Sheet";
-import { load } from "./store";
+import { load, refresh } from "./store";
 import { Tiles } from "./Tiles";
 import "./styles/cardpics.css";
 
@@ -93,10 +93,12 @@ function open(opts: OpenOptions): void {
     /* The opener may have been rebuilt by the time the sheet closes (a save
        repaints the page's card); the same tile, found again, takes focus. */
     const returnTo = () => (opener && opener.isConnected ? opener : tileFor(pid, side));
-    load(pid);
+    /* A fetch of its own, every time: the sheet is built from nothing
+       older than the moment it opened (see store.ts). */
+    const since = refresh(pid);
     sheetRoot!.render(
         <RefractErrorBoundary fallback={null} onTrip={() => document.documentElement.classList.remove("refract-cp-open")}>
-            <Sheet key={n} pid={pid} side={side} onClose={close} returnTo={returnTo} />
+            <Sheet key={n} pid={pid} side={side} since={since} onClose={close} returnTo={returnTo} />
         </RefractErrorBoundary>
     );
 }

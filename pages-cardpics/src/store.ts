@@ -6,19 +6,39 @@ import { fetchPics, type PerformerPics, type Saved } from "./api";
    under the card and the sheet they open never disagree about what is
    stored. A save writes the server's reply straight in; nothing waits on a
    refetch to show what was just saved.
+
+   Every answer is numbered by the fetch that produced it. The sheet asks
+   for a fetch of its own when it opens and starts from nothing older: the
+   performer's image can be replaced by any other route (Stash's edit
+   form, another tab, another plugin) while the tiles sit on an answer from
+   minutes ago, and a sheet built from that answer would cut the OLD
+   picture and, with "Replace the image", write it over the new one.
 */
 
 interface Entry {
     data: PerformerPics | null;
+    /* The number of the fetch `data` came from; 0 for none. */
+    dataSeq: number;
     error: string | null;
+    errorSeq: number;
     loading: Promise<void> | null;
+    loadingSeq: number;
     subs: Set<() => void>;
 }
 
 const entries: Record<string, Entry> = {};
+let seq = 0;
 
 function entry(id: string): Entry {
-    return (entries[id] = entries[id] || { data: null, error: null, loading: null, subs: new Set() });
+    return (entries[id] = entries[id] || {
+        data: null,
+        dataSeq: 0,
+        error: null,
+        errorSeq: 0,
+        loading: null,
+        loadingSeq: 0,
+        subs: new Set(),
+    });
 }
 
 function notify(e: Entry): void {
@@ -31,25 +51,49 @@ function notify(e: Entry): void {
     });
 }
 
-export function load(id: string, force = false): Promise<void> {
+/* A fetch that starts now. An answer never replaces a newer one: two
+   fetches can be on their way at once, and the later one wins whichever
+   lands first. */
+function fetchInto(id: string): number {
     const e = entry(id);
-    if (e.loading) return e.loading;
-    if (e.data && !force) return Promise.resolve();
-    e.loading = fetchPics(id)
+    const n = ++seq;
+    const p = fetchPics(id)
         .then(
             (d) => {
+                if (n < e.dataSeq) return;
                 e.data = d;
+                e.dataSeq = n;
                 e.error = null;
             },
             (err) => {
+                if (n < e.dataSeq) return;
                 e.error = String((err && err.message) || err);
+                e.errorSeq = n;
             }
         )
         .then(() => {
-            e.loading = null;
+            if (e.loadingSeq === n) e.loading = null;
             notify(e);
         });
-    return e.loading;
+    e.loading = p;
+    e.loadingSeq = n;
+    return n;
+}
+
+export function load(id: string, force = false): Promise<void> {
+    const e = entry(id);
+    if (!force) {
+        if (e.loading) return e.loading;
+        if (e.data) return Promise.resolve();
+    }
+    fetchInto(id);
+    return e.loading || Promise.resolve();
+}
+
+/* A fresh answer, whatever is cached or already on its way. Returns the
+   fetch's number: an answer numbered this or higher began no earlier. */
+export function refresh(id: string): number {
+    return fetchInto(id);
 }
 
 export function current(id: string): PerformerPics | null {
@@ -65,10 +109,20 @@ export function applySaved(id: string, saved: Saved): void {
         hasImage: !!(saved.image || e.data.image) && !/[?&]default=true/.test(saved.image || e.data.image || ""),
         cf: saved.cf,
     };
+    /* The server's reply is the newest answer there is. */
+    e.dataSeq = ++seq;
+    e.error = null;
     notify(e);
 }
 
-export function usePics(id: string | null): { data: PerformerPics | null; error: string | null } {
+export interface PicsState {
+    data: PerformerPics | null;
+    error: string | null;
+    dataSeq: number;
+    errorSeq: number;
+}
+
+export function usePics(id: string | null): PicsState {
     const [, tick] = useState(0);
     useEffect(() => {
         if (!id) return;
@@ -80,7 +134,7 @@ export function usePics(id: string | null): { data: PerformerPics | null; error:
             e.subs.delete(fn);
         };
     }, [id]);
-    if (!id) return { data: null, error: null };
+    if (!id) return { data: null, error: null, dataSeq: 0, errorSeq: 0 };
     const e = entry(id);
-    return { data: e.data, error: e.error };
+    return { data: e.data, error: e.error, dataSeq: e.dataSeq, errorSeq: e.errorSeq };
 }

@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
     announce,
     hasCustomFields,
+    imageNow,
     NO_CUSTOM_FIELDS,
     replaceImage,
     saveBack,
     saveFront,
     type PerformerPics,
 } from "./api";
-import { backValue, frontValue, readBack, readFront, samePicture, type Crop } from "./contract";
+import { backValue, frontValue, readBack, readFront, relPath, samePicture, type Crop } from "./contract";
 import {
     anchoredFrame,
     fromCrop,
@@ -107,7 +108,9 @@ function initialBack(d: PerformerPics): SideState {
     const ph = d.photos.find((p) => samePicture(p.url, b.path) || samePicture(p.thumb, b.path));
     const source: Source =
         d.image && samePicture(d.image, b.path)
-            ? { kind: "same", url: b.path }
+            ? /* The performer's image as it is now: the stored path can
+                 carry the update time of a save long ago. */
+              { kind: "same", url: d.image }
             : sc
               ? { kind: "scene", id: sc.id, url: sc.url, title: sc.title }
               : ph
@@ -135,15 +138,21 @@ const ICON_CLOSE = (
 export interface SheetProps {
     pid: string;
     side: Side;
+    /* The number of the fetch made when the sheet opened. Nothing older
+       is used: an answer from before the sheet opened can name an image
+       that has since been replaced (see store.ts). */
+    since: number;
     onClose: () => void;
     /* Where focus goes back to on close; the element focused at open
        otherwise. */
     returnTo?: () => HTMLElement | null;
 }
 
-export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, returnTo }) => {
+export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClose, returnTo }) => {
     const phone = usePhone();
-    const { data, error: loadError } = usePics(pid);
+    const pics = usePics(pid);
+    const data = pics.dataSeq >= since ? pics.data : null;
+    const loadError = pics.errorSeq >= since ? pics.error : null;
     const [side, setSide] = useState<Side>(firstSide);
     const [front, setFront] = useState<SideState | null>(null);
     const [back, setBack] = useState<SideState | null>(null);
@@ -350,6 +359,20 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, ret
         onClose();
     };
 
+    /* The last word before a save that cuts the performer's own picture:
+       the image the server holds now must still be the one on the stage.
+       If the performer was saved anywhere else since the sheet opened, a
+       Replace would write a crop of the old picture over the new one. */
+    const stillCurrent = async (url: string | null) => {
+        if (!data || !url || !data.image || !samePicture(url, data.image)) return;
+        const now = await imageNow(pid);
+        if (!now || relPath(now) !== relPath(url)) {
+            throw new Error(
+                "this performer was changed somewhere else after this sheet opened, so the picture here may be out of date. Close the sheet and open it again"
+            );
+        }
+    };
+
     const doSave = async () => {
         if (!data || !st) return;
         setError(null);
@@ -358,12 +381,14 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, ret
             if (side === "front") {
                 if (mode === "replace") {
                     if (!st.frame || !st.source.url) throw new Error("there is no picture to cut");
+                    await stillCurrent(st.source.url);
                     const dataUrl = await cut(st.source.url, st.frame, outW, outH, 0.92);
                     finish(await replaceImage(pid, dataUrl));
                 } else if (st.source.kind === "current" && st.reset) {
                     finish(await saveFront(pid, null));
                 } else {
                     if (!st.frame || !st.source.url) throw new Error("there is no picture to crop");
+                    await stillCurrent(st.source.url);
                     const path = st.source.kind === "current" ? null : st.source.url;
                     finish(await saveFront(pid, frontValue(toCrop(st.frame, st.W, st.H), [st.W, st.H], path)));
                 }
@@ -389,12 +414,14 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, ret
                         finish(await saveBack(pid, backValue(dataUrl, [0, 0, 1, 1], [outW, outH], null, extra)));
                     } else {
                         const keep = st.reset ? null : toCrop(st.frame, st.W, st.H);
+                        if (keep) await stillCurrent(st.source.url);
                         finish(await saveBack(pid, backValue(st.source.url, keep, keep ? [st.W, st.H] : null, prev, extra)));
                     }
                 }
             }
         } catch (err) {
-            setError("Not saved: " + String((err && (err as Error).message) || err));
+            const why = String((err && (err as Error).message) || err).trim();
+            setError("Not saved: " + why + (/[.!?]$/.test(why) ? "" : "."));
             refocus.current = true;
             setSaving(false);
             /* Whatever the server holds now is what the tiles show. */

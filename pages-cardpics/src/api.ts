@@ -180,6 +180,22 @@ export async function fetchPics(id: string): Promise<PerformerPics> {
     };
 }
 
+/* The performer's image path as the server has it at this moment, for the
+   check just before a save that cuts the performer's own picture. Stash
+   puts the performer's last update time in the path (`?t=`), so a path
+   that differs from the one the sheet loaded means the performer was
+   saved somewhere else since, perhaps with a new image. */
+export async function imageNow(id: string): Promise<string | null> {
+    const r = await client().query({
+        query: gql(`query RefractCardPicturesImage($id: ID!) { findPerformer(id: $id) { id image_path } }`),
+        variables: { id },
+        fetchPolicy: "no-cache",
+    });
+    const p = (r.data as { findPerformer?: { image_path?: string | null } | null } | undefined)?.findPerformer;
+    if (!p) throw new Error("this performer was not found");
+    return p.image_path || null;
+}
+
 /* ── Saving ───────────────────────────────────────────────────────────
    One mutation per save, so a save either happened whole or not at all:
    "Replace the image" sends the new image AND the removal of the card
