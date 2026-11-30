@@ -72,6 +72,15 @@ function open(opts: OpenOptions): void {
     if (!sheetHost || !sheetHost.isConnected) {
         sheetHost = document.createElement("div");
         sheetHost.className = "refract-cp-root";
+        /* Keys pressed in the sheet stop here, so Stash's own shortcuts
+           (and the page under the sheet) do not act on them. Here, on the
+           root React listens on, and not lower down: stopped any lower,
+           a key would never reach React, and the sheet's own handlers
+           (Escape, the focus trap, the frame's arrow keys) would not run. */
+        const stop = (e: Event) => e.stopPropagation();
+        sheetHost.addEventListener("keydown", stop);
+        sheetHost.addEventListener("keypress", stop);
+        sheetHost.addEventListener("keyup", stop);
         document.body.appendChild(sheetHost);
         sheetRoot = makeRoot(sheetHost);
     }

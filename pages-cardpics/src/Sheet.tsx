@@ -34,6 +34,13 @@ import { applySaved, current, load, usePics } from "./store";
    side on screen.
 */
 
+/* "that file is not a picture" -> "That file is not a picture." */
+function sentence(t: string): string {
+    const v = t.trim();
+    if (!v) return v;
+    return v.charAt(0).toUpperCase() + v.slice(1) + (/[.!?]$/.test(v) ? "" : ".");
+}
+
 export type Side = "front" | "back";
 type Kind = "current" | "default" | "same" | "scene" | "photo" | "file" | "link" | "saved";
 
@@ -144,6 +151,31 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, ret
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [confirming, setConfirming] = useState(false);
+    /* The question closes back onto the button that asked it: the
+       question's own buttons are gone, and focus would fall to the page. */
+    const saveRef = useRef<HTMLButtonElement | null>(null);
+    const asked = useRef(false);
+    useEffect(() => {
+        if (confirming) {
+            asked.current = true;
+        } else if (asked.current) {
+            asked.current = false;
+            const b = saveRef.current;
+            if (b && !b.disabled) b.focus();
+            else dialogRef.current?.focus();
+        }
+    }, [confirming]);
+    /* A save that failed leaves the sheet open with the server's words, and
+       focus back on Save: the button was disabled while it worked, which
+       drops focus to the page. */
+    const refocus = useRef(false);
+    useEffect(() => {
+        if (saving || !refocus.current) return;
+        refocus.current = false;
+        const b = saveRef.current;
+        if (b && !b.disabled) b.focus();
+        else dialogRef.current?.focus();
+    }, [saving]);
     const [linkOpen, setLinkOpen] = useState(false);
     const [linkText, setLinkText] = useState("");
     const [strip, setStrip] = useState<"scenes" | "photos" | null>(null);
@@ -229,7 +261,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, ret
             scope.querySelectorAll<HTMLElement>(
                 'button:not([disabled]), [href], input:not([disabled]):not([type="file"]), select, textarea, [tabindex]:not([tabindex="-1"])'
             )
-        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+        ).filter((el) => el.tabIndex >= 0 && (el.offsetParent !== null || el === document.activeElement));
         if (!items.length) return;
         const first = items[0];
         const last = items[items.length - 1];
@@ -242,20 +274,6 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, ret
             first.focus();
         }
     };
-
-    /* Stops Stash's own keyboard shortcuts (and the page under the sheet)
-       from acting on keys meant for the sheet. */
-    useEffect(() => {
-        const root = dialogRef.current;
-        if (!root) return;
-        const stop = (e: KeyboardEvent) => e.stopPropagation();
-        root.addEventListener("keydown", stop);
-        root.addEventListener("keypress", stop);
-        return () => {
-            root.removeEventListener("keydown", stop);
-            root.removeEventListener("keypress", stop);
-        };
-    }, []);
 
     /* ── Choosing a source ─────────────────────────────────────────────── */
     const choose = (src: Source) => {
@@ -274,7 +292,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, ret
         if (!file) return;
         readFile(file).then(
             (url) => choose({ kind: "file", url, title: file.name }),
-            (err) => setError(String((err && err.message) || err))
+            (err) => setError(sentence(String((err && err.message) || err)))
         );
     };
 
@@ -282,7 +300,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, ret
         e.preventDefault();
         const v = linkText.trim();
         if (!/^(https?:\/\/|\/)/i.test(v)) {
-            setError("a link starts with http:// or https://");
+            setError("A link starts with http:// or https://.");
             return;
         }
         choose({ kind: "link", url: v });
@@ -376,7 +394,8 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, ret
                 }
             }
         } catch (err) {
-            setError(String((err && (err as Error).message) || err));
+            setError("Not saved: " + String((err && (err as Error).message) || err));
+            refocus.current = true;
             setSaving(false);
             /* Whatever the server holds now is what the tiles show. */
             load(pid, true);
@@ -499,7 +518,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, ret
                 {side === "back" ? (
                     <>
                         {option("default", "Your default", def ? def.label + ", set in Settings" : null, { kind: "default", url: def ? def.url : null })}
-                        {option("same", "Same as the front", "Cropped on its own", { kind: "same", url: data ? data.image : null }, !!data && data.hasImage)}
+                        {option("same", "Same as the front", data && !data.hasImage ? "This performer has no image yet" : "Cropped on its own", { kind: "same", url: data ? data.image : null }, !!data && data.hasImage)}
                     </>
                 ) : (
                     option(
@@ -746,14 +765,14 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, onClose, ret
                     </div>
                     {error ? (
                         <p className="refract-cp-error" role="alert">
-                            Not saved: {error}
+                            {error}
                         </p>
                     ) : null}
                     <div className="refract-cp-actions">
                         <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
                             Cancel
                         </button>
-                        <button type="button" className="btn btn-primary" onClick={onSave} disabled={!canSave}>
+                        <button type="button" className="btn btn-primary" ref={saveRef} onClick={onSave} disabled={!canSave}>
                             {saving ? "Saving…" : side === "front" ? "Save the front" : "Save the back"}
                         </button>
                     </div>

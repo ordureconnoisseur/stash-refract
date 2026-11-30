@@ -43,7 +43,7 @@ export function loadPicture(url: string, forCanvas = false): Promise<Loaded> {
                 new Error(
                     forCanvas && !sameOrigin(url)
                         ? "the site this link points to does not let a browser cut its pictures. Save the picture and use From a file instead"
-                        : "that picture could not be loaded"
+                        : "nothing came back from that address. Check the link, or pick another picture"
                 )
             );
         img.src = url;

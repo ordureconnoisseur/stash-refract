@@ -10829,6 +10829,12 @@
     try {
         window.__refractCardPicturesBridge = {
             buildBack: function (card, pid) { return refractBuildPerformerBack(card, pid); },
+            /* Calls `fn` once the dossier-or-gallery question is settled, so
+               the preview is not built on the optimistic first answer. */
+            backStyleKnown: function (fn) {
+                refractLibraryHasCategories();
+                refractOnCategoriesKnown(function () { fn(); });
+            },
             narrow: function () { return !!(REFRACT_PB_CF.narrow || REFRACT_FLIP_CF.narrow); }
         };
         window.addEventListener("refract:card-pictures", function (e) {

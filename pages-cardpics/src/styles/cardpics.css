@@ -455,6 +455,12 @@ body.stash-liquid-glass .refract-cp-frame:focus-visible,
     text-align: center;
     line-height: 1.1;
     color: rgba(var(--fg-rgb), 0.8);
+    /* One line, cut short with an ellipsis in a thin zone, rather than two
+       lines cut through the middle. */
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .refract-cp-handle {
     position: absolute;
@@ -613,11 +619,14 @@ button.refract-cp-reset:hover:not(:disabled) {
     overflow: hidden;
     border-radius: var(--radius);
 }
+/* On a phone the copy is still built, off the screen, because the back's
+   shaded zones are measured from it. Not visibility:hidden: that is
+   inherited, and every part of the copy would then measure as not drawn.
+   The copy is inert and aria-hidden already. */
 .refract-cp-preview.is-offscreen {
     position: fixed;
     left: -10000px;
     top: 0;
-    visibility: hidden;
     pointer-events: none;
 }
 .refract-cp-clone {

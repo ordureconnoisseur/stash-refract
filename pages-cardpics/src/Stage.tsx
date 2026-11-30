@@ -52,7 +52,10 @@ export const Stage: React.FC<Props> = ({ url, W, H, frame, onFrame, zones, locke
     }, []);
 
     const ready = !!(url && W && H && box.w && box.h);
-    const scale = ready ? Math.min(box.w / W, box.h / H) : 1;
+    /* A margin round the picture, so a corner square on its edge is never
+       cut in half by the stage, and stays a full target for a finger. */
+    const G = 16;
+    const scale = ready ? Math.max(0.01, Math.min((box.w - 2 * G) / W, (box.h - 2 * G) / H)) : 1;
     const pw = W * scale;
     const ph = H * scale;
     const left = (box.w - pw) / 2;

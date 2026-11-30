@@ -435,9 +435,13 @@
     const mode = back.getAttribute("data-rating-mode");
     if (mode === "edge") out.push(relative(box, union(drawn(back, ".refract-mb-edge")), "Rating"));
     out.push(relative(box, union(drawn(back, ".refract-mb-stats > *:not(.refract-mb-empty)")), mode === "pill" ? "Rating and stats" : "Stat pills"));
-    drawn(back, ".refract-cb-head, .refract-cb-hero, .refract-cb-media, .refract-cb-foot").forEach(
-      (el) => out.push(relative(box, el.getBoundingClientRect(), "Covered"))
-    );
+    const dossier = [
+      [".refract-cb-head", "Name"],
+      [".refract-cb-hero", "Rating"],
+      [".refract-cb-media", "Photos cover this"],
+      [".refract-cb-foot", "Stats"]
+    ];
+    dossier.forEach(([sel, label]) => out.push(relative(box, union(drawn(back, sel)), label)));
     return out.filter(Boolean);
   }
   function faceAnchor(card) {
@@ -569,7 +573,7 @@
       };
       img.onerror = () => reject(
         new Error(
-          forCanvas && !sameOrigin(url) ? "the site this link points to does not let a browser cut its pictures. Save the picture and use From a file instead" : "that picture could not be loaded"
+          forCanvas && !sameOrigin(url) ? "the site this link points to does not let a browser cut its pictures. Save the picture and use From a file instead" : "nothing came back from that address. Check the link, or pick another picture"
         )
       );
       img.src = url;
@@ -607,15 +611,51 @@
       );
     }
   }
+  function dossierPics(c) {
+    return c.back ? Array.from(c.back.querySelectorAll(".refract-back-photo, .refract-cb-portrait")) : [];
+  }
+  function cropSize(crop) {
+    const bg = cropBackground(crop);
+    return { size: bg.size, position: bg.position };
+  }
+  function apply(c, p) {
+    [c.layer, ...dossierPics(c)].forEach((el) => {
+      el.dataset.refractCp = "1";
+      el.style.backgroundImage = p.image;
+      el.style.backgroundSize = p.size;
+      el.style.backgroundPosition = p.position;
+      el.dataset.refractCpImg = el.style.backgroundImage;
+    });
+  }
   const Preview = ({ side, pid, url, crop, width, offscreen, onBackZones }) => {
     const hostRef = useRef(null);
     const cloneRef = useRef(null);
     const zonesCb = useRef(onBackZones);
     zonesCb.current = onBackZones;
     const [gen, setGen] = useState(0);
+    const [styleKnown, setStyleKnown] = useState(false);
+    useEffect(() => {
+      let live = true;
+      const known = bridge().backStyleKnown;
+      if (typeof known !== "function") {
+        setStyleKnown(true);
+        return;
+      }
+      const t = window.setTimeout(() => live && setStyleKnown(true), 3e3);
+      try {
+        known(() => live && setStyleKnown(true));
+      } catch {
+        setStyleKnown(true);
+      }
+      return () => {
+        live = false;
+        window.clearTimeout(t);
+      };
+    }, []);
     useLayoutEffect(() => {
       const host2 = hostRef.current;
       if (!host2) return;
+      if (side === "back" && !styleKnown) return;
       const c = cloneCard(side, pid);
       cloneRef.current = c;
       host2.textContent = "";
@@ -627,6 +667,7 @@
       fitLayer(c);
       let stop = false;
       let mo = null;
+      let pmo = null;
       const timers = [];
       if (side === "back") {
         const measure = () => {
@@ -644,28 +685,36 @@
         if (c.back && typeof MutationObserver !== "undefined") {
           mo = new MutationObserver(() => window.requestAnimationFrame(measure));
           mo.observe(c.card, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-rating-mode"] });
+          const pics = dossierPics(c);
+          if (pics.length) {
+            pmo = new MutationObserver(() => {
+              const p = paint.current;
+              if (!stop && p && pics.some((el) => el.style.backgroundImage !== el.dataset.refractCpImg)) apply(c, p);
+            });
+            pics.forEach((el) => pmo.observe(el, { attributes: true, attributeFilter: ["style"] }));
+          }
         }
       }
       return () => {
         stop = true;
         timers.forEach((t) => window.clearTimeout(t));
         if (mo) mo.disconnect();
+        if (pmo) pmo.disconnect();
         host2.textContent = "";
         cloneRef.current = null;
       };
-    }, [side, pid, width, gen]);
+    }, [side, pid, width, gen, styleKnown]);
+    const paint = useRef(null);
+    paint.current = url && crop ? { image: `url("${url.replace(/"/g, "%22")}")`, ...cropSize(crop) } : null;
     useEffect(() => {
       const c = cloneRef.current;
       if (!c) return;
-      const s = c.layer.style;
-      if (!url || !crop) {
-        s.backgroundImage = "";
+      if (paint.current) {
+        apply(c, paint.current);
         return;
       }
-      const bg = cropBackground(crop);
-      s.backgroundImage = `url("${url.replace(/"/g, "%22")}")`;
-      s.backgroundSize = bg.size;
-      s.backgroundPosition = bg.position;
+      c.layer.style.backgroundImage = "";
+      if (dossierPics(c).some((el) => el.dataset.refractCp)) setGen((g) => g + 1);
     });
     return /* @__PURE__ */ R.createElement(
       "div",
@@ -724,7 +773,8 @@
       return () => ro.disconnect();
     }, []);
     const ready = !!(url && W && H && box.w && box.h);
-    const scale = ready ? Math.min(box.w / W, box.h / H) : 1;
+    const G = 16;
+    const scale = ready ? Math.max(0.01, Math.min((box.w - 2 * G) / W, (box.h - 2 * G) / H)) : 1;
     const pw = W * scale;
     const ph = H * scale;
     const left = (box.w - pw) / 2;
@@ -892,6 +942,11 @@
     const e = entry(id);
     return { data: e.data, error: e.error };
   }
+  function sentence(t) {
+    const v = t.trim();
+    if (!v) return v;
+    return v.charAt(0).toUpperCase() + v.slice(1) + (/[.!?]$/.test(v) ? "" : ".");
+  }
   const PHONE_QUERY = "(max-width: 600px)";
   function usePhone() {
     const mq = useMemo(() => window.matchMedia ? window.matchMedia(PHONE_QUERY) : null, []);
@@ -943,6 +998,26 @@
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState(null);
     const [confirming, setConfirming] = useState(false);
+    const saveRef = useRef(null);
+    const asked = useRef(false);
+    useEffect(() => {
+      if (confirming) {
+        asked.current = true;
+      } else if (asked.current) {
+        asked.current = false;
+        const b = saveRef.current;
+        if (b && !b.disabled) b.focus();
+        else dialogRef.current?.focus();
+      }
+    }, [confirming]);
+    const refocus = useRef(false);
+    useEffect(() => {
+      if (saving || !refocus.current) return;
+      refocus.current = false;
+      const b = saveRef.current;
+      if (b && !b.disabled) b.focus();
+      else dialogRef.current?.focus();
+    }, [saving]);
     const [linkOpen, setLinkOpen] = useState(false);
     const [linkText, setLinkText] = useState("");
     const [strip2, setStrip] = useState(null);
@@ -1013,7 +1088,7 @@
         scope.querySelectorAll(
           'button:not([disabled]), [href], input:not([disabled]):not([type="file"]), select, textarea, [tabindex]:not([tabindex="-1"])'
         )
-      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      ).filter((el) => el.tabIndex >= 0 && (el.offsetParent !== null || el === document.activeElement));
       if (!items.length) return;
       const first = items[0];
       const last = items[items.length - 1];
@@ -1026,17 +1101,6 @@
         first.focus();
       }
     };
-    useEffect(() => {
-      const root = dialogRef.current;
-      if (!root) return;
-      const stop = (e) => e.stopPropagation();
-      root.addEventListener("keydown", stop);
-      root.addEventListener("keypress", stop);
-      return () => {
-        root.removeEventListener("keydown", stop);
-        root.removeEventListener("keypress", stop);
-      };
-    }, []);
     const choose = (src) => {
       setError(null);
       setLinkOpen(false);
@@ -1052,14 +1116,14 @@
       if (!file) return;
       readFile(file).then(
         (url) => choose({ kind: "file", url, title: file.name }),
-        (err) => setError(String(err && err.message || err))
+        (err) => setError(sentence(String(err && err.message || err)))
       );
     };
     const useLink = (e) => {
       e.preventDefault();
       const v = linkText.trim();
       if (!/^(https?:\/\/|\/)/i.test(v)) {
-        setError("a link starts with http:// or https://");
+        setError("A link starts with http:// or https://.");
         return;
       }
       choose({ kind: "link", url: v });
@@ -1132,7 +1196,8 @@
           }
         }
       } catch (err) {
-        setError(String(err && err.message || err));
+        setError("Not saved: " + String(err && err.message || err));
+        refocus.current = true;
         setSaving(false);
         load(pid, true);
       }
@@ -1211,7 +1276,7 @@
       },
       "From a link…"
     )), linkForm);
-    const pickList = /* @__PURE__ */ R.createElement("div", { className: "refract-cp-pick" }, disabledAll ? /* @__PURE__ */ R.createElement("p", { className: "refract-cp-note" }, NO_CUSTOM_FIELDS) : null, /* @__PURE__ */ R.createElement("h3", { className: "refract-cp-eyebrow" }, "Pick a picture"), /* @__PURE__ */ R.createElement("div", { className: "refract-cp-opts" }, savedOption, side === "back" ? /* @__PURE__ */ R.createElement(R.Fragment, null, option("default", "Your default", def ? def.label + ", set in Settings" : null, { kind: "default", url: def ? def.url : null }), option("same", "Same as the front", "Cropped on its own", { kind: "same", url: data ? data.image : null }, !!data && data.hasImage)) : option(
+    const pickList = /* @__PURE__ */ R.createElement("div", { className: "refract-cp-pick" }, disabledAll ? /* @__PURE__ */ R.createElement("p", { className: "refract-cp-note" }, NO_CUSTOM_FIELDS) : null, /* @__PURE__ */ R.createElement("h3", { className: "refract-cp-eyebrow" }, "Pick a picture"), /* @__PURE__ */ R.createElement("div", { className: "refract-cp-opts" }, savedOption, side === "back" ? /* @__PURE__ */ R.createElement(R.Fragment, null, option("default", "Your default", def ? def.label + ", set in Settings" : null, { kind: "default", url: def ? def.url : null }), option("same", "Same as the front", data && !data.hasImage ? "This performer has no image yet" : "Cropped on its own", { kind: "same", url: data ? data.image : null }, !!data && data.hasImage)) : option(
       "current",
       "Current image",
       data && !data.hasImage ? "This performer has no image yet" : "This performer's image",
@@ -1318,7 +1383,7 @@
           },
           "Reset"
         )), /* @__PURE__ */ R.createElement("p", { className: "refract-cp-help" + (phone ? " is-sr" : ""), id: helpId }, locked ? "Your default is drawn as it comes. Pick a picture to crop it for this performer." : "Drag the frame to move it, a corner to resize it. It keeps the card's 2:3 shape. Arrow keys nudge it."), phone ? chips : null, phone ? whenYouSave : null), phone ? null : /* @__PURE__ */ R.createElement("aside", { className: "refract-cp-side-col" }, /* @__PURE__ */ R.createElement("h3", { className: "refract-cp-eyebrow" }, "On the card"), /* @__PURE__ */ R.createElement(Preview, { side, pid, url: previewUrl, crop, width: 240, offscreen: false, onBackZones: setBackZoneList }), /* @__PURE__ */ R.createElement("p", { className: "refract-cp-hint" }, "Updates as you move the frame."), whenYouSave), phone ? /* @__PURE__ */ R.createElement(Preview, { side, pid, url: previewUrl, crop, width: 240, offscreen: true, onBackZones: setBackZoneList }) : null),
-        /* @__PURE__ */ R.createElement("footer", { className: "refract-cp-foot" }, /* @__PURE__ */ R.createElement("div", { className: "refract-cp-size" }, /* @__PURE__ */ R.createElement("span", null, sizeText), sizeText && !locked ? /* @__PURE__ */ R.createElement("span", { className: "refract-cp-badge" + (sharp ? " is-good" : " is-warn"), title: sharpTitle }, sharp ? "Sharp at every card size" : "Soft on the largest cards") : null), error ? /* @__PURE__ */ R.createElement("p", { className: "refract-cp-error", role: "alert" }, "Not saved: ", error) : null, /* @__PURE__ */ R.createElement("div", { className: "refract-cp-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", onClick: onClose, disabled: saving }, "Cancel"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-primary", onClick: onSave, disabled: !canSave }, saving ? "Saving…" : side === "front" ? "Save the front" : "Save the back"))),
+        /* @__PURE__ */ R.createElement("footer", { className: "refract-cp-foot" }, /* @__PURE__ */ R.createElement("div", { className: "refract-cp-size" }, /* @__PURE__ */ R.createElement("span", null, sizeText), sizeText && !locked ? /* @__PURE__ */ R.createElement("span", { className: "refract-cp-badge" + (sharp ? " is-good" : " is-warn"), title: sharpTitle }, sharp ? "Sharp at every card size" : "Soft on the largest cards") : null), error ? /* @__PURE__ */ R.createElement("p", { className: "refract-cp-error", role: "alert" }, error) : null, /* @__PURE__ */ R.createElement("div", { className: "refract-cp-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", onClick: onClose, disabled: saving }, "Cancel"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-primary", ref: saveRef, onClick: onSave, disabled: !canSave }, saving ? "Saving…" : side === "front" ? "Save the front" : "Save the back"))),
         confirming ? /* @__PURE__ */ R.createElement("div", { className: "refract-cp-confirm-wrap" }, /* @__PURE__ */ R.createElement("div", { className: "refract-cp-confirm", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "refract-cp-confirm-title", "aria-describedby": "refract-cp-confirm-text" }, /* @__PURE__ */ R.createElement("h3", { id: "refract-cp-confirm-title" }, "Replace this performer's image?"), /* @__PURE__ */ R.createElement("p", { id: "refract-cp-confirm-text" }, "Stash will keep only the part inside the frame. The rest of the picture is gone for good, and this cannot be undone."), /* @__PURE__ */ R.createElement("div", { className: "refract-cp-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "btn btn-secondary", autoFocus: true, onClick: () => setConfirming(false) }, "Keep the original"), /* @__PURE__ */ R.createElement(
           "button",
           {
@@ -1425,6 +1490,10 @@
     if (!sheetHost || !sheetHost.isConnected) {
       sheetHost = document.createElement("div");
       sheetHost.className = "refract-cp-root";
+      const stop = (e) => e.stopPropagation();
+      sheetHost.addEventListener("keydown", stop);
+      sheetHost.addEventListener("keypress", stop);
+      sheetHost.addEventListener("keyup", stop);
       document.body.appendChild(sheetHost);
       sheetRoot = makeRoot(sheetHost);
     }

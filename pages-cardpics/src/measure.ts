@@ -111,9 +111,13 @@ export function backZones(back: HTMLElement | null): Zone[] {
     if (mode === "edge") out.push(relative(box, union(drawn(back, ".refract-mb-edge")), "Rating"));
     out.push(relative(box, union(drawn(back, ".refract-mb-stats > *:not(.refract-mb-empty)")), mode === "pill" ? "Rating and stats" : "Stat pills"));
     /* The dossier back: its panels are what covers the picture. */
-    drawn(back, ".refract-cb-head, .refract-cb-hero, .refract-cb-media, .refract-cb-foot").forEach((el) =>
-        out.push(relative(box, el.getBoundingClientRect(), "Covered"))
-    );
+    const dossier: Array<[string, string]> = [
+        [".refract-cb-head", "Name"],
+        [".refract-cb-hero", "Rating"],
+        [".refract-cb-media", "Photos cover this"],
+        [".refract-cb-foot", "Stats"],
+    ];
+    dossier.forEach(([sel, label]) => out.push(relative(box, union(drawn(back, sel)), label)));
     return out.filter(Boolean) as Zone[];
 }
 

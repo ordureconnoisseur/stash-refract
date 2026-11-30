@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Crop } from "./contract";
 import { cropBackground } from "./geometry";
+import { bridge } from "./api";
 import { backZones, cloneCard, fitLayer, type CardClone, type Zone } from "./measure";
 
 /*
@@ -24,6 +25,29 @@ interface Props {
     onBackZones: (z: Zone[]) => void;
 }
 
+/* The dossier back draws the picture twice, as the blurred wash behind
+   everything and in the small portrait cell, and the crop goes to both;
+   the gallery back and the front have the layer. */
+function dossierPics(c: CardClone): HTMLElement[] {
+    return c.back ? Array.from(c.back.querySelectorAll<HTMLElement>(".refract-back-photo, .refract-cb-portrait")) : [];
+}
+
+function cropSize(crop: Crop): { size: string; position: string } {
+    const bg = cropBackground(crop);
+    return { size: bg.size, position: bg.position };
+}
+
+function apply(c: CardClone, p: { image: string; size: string; position: string }): void {
+    [c.layer, ...dossierPics(c)].forEach((el) => {
+        el.dataset.refractCp = "1";
+        el.style.backgroundImage = p.image;
+        el.style.backgroundSize = p.size;
+        el.style.backgroundPosition = p.position;
+        /* As the browser writes it back, for the observer's comparison. */
+        el.dataset.refractCpImg = el.style.backgroundImage;
+    });
+}
+
 export const Preview: React.FC<Props> = ({ side, pid, url, crop, width, offscreen, onBackZones }) => {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const cloneRef = useRef<CardClone | null>(null);
@@ -34,10 +58,33 @@ export const Preview: React.FC<Props> = ({ side, pid, url, crop, width, offscree
        ratings (the dossier was its optimistic first answer), and a sheet
        opened before that answer would otherwise keep a blank card. */
     const [gen, setGen] = useState(0);
+    /* Whether the back is the dossier or the gallery waits on one library
+       query in refract.js; the copy is built once that is answered. */
+    const [styleKnown, setStyleKnown] = useState(false);
+    useEffect(() => {
+        let live = true;
+        const known = bridge().backStyleKnown as ((fn: () => void) => void) | undefined;
+        if (typeof known !== "function") {
+            setStyleKnown(true);
+            return;
+        }
+        /* A refract.js whose query never answers still gets a preview. */
+        const t = window.setTimeout(() => live && setStyleKnown(true), 3000);
+        try {
+            known(() => live && setStyleKnown(true));
+        } catch {
+            setStyleKnown(true);
+        }
+        return () => {
+            live = false;
+            window.clearTimeout(t);
+        };
+    }, []);
 
     useLayoutEffect(() => {
         const host = hostRef.current;
         if (!host) return;
+        if (side === "back" && !styleKnown) return;
         const c = cloneCard(side, pid);
         cloneRef.current = c;
         host.textContent = "";
@@ -49,6 +96,7 @@ export const Preview: React.FC<Props> = ({ side, pid, url, crop, width, offscree
         fitLayer(c);
         let stop = false;
         let mo: MutationObserver | null = null;
+        let pmo: MutationObserver | null = null;
         const timers: number[] = [];
         if (side === "back") {
             /* The back paints twice: at once from what the card knows, and
@@ -68,29 +116,43 @@ export const Preview: React.FC<Props> = ({ side, pid, url, crop, width, offscree
             if (c.back && typeof MutationObserver !== "undefined") {
                 mo = new MutationObserver(() => window.requestAnimationFrame(measure));
                 mo.observe(c.card, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "data-rating-mode"] });
+                /* The dossier paints its picture again when its query lands;
+                   on the copy the crop stays on top of that. */
+                const pics = dossierPics(c);
+                if (pics.length) {
+                    pmo = new MutationObserver(() => {
+                        const p = paint.current;
+                        if (!stop && p && pics.some((el) => el.style.backgroundImage !== el.dataset.refractCpImg)) apply(c, p);
+                    });
+                    pics.forEach((el) => pmo!.observe(el, { attributes: true, attributeFilter: ["style"] }));
+                }
             }
         }
         return () => {
             stop = true;
             timers.forEach((t) => window.clearTimeout(t));
             if (mo) mo.disconnect();
+            if (pmo) pmo.disconnect();
             host.textContent = "";
             cloneRef.current = null;
         };
-    }, [side, pid, width, gen]);
+    }, [side, pid, width, gen, styleKnown]);
+
+    /* What the crop paints, kept for the observer below. */
+    const paint = useRef<{ image: string; size: string; position: string } | null>(null);
+    paint.current = url && crop ? { image: `url("${url.replace(/"/g, "%22")}")`, ...cropSize(crop) } : null;
 
     useEffect(() => {
         const c = cloneRef.current;
         if (!c) return;
-        const s = c.layer.style;
-        if (!url || !crop) {
-            s.backgroundImage = "";
+        if (paint.current) {
+            apply(c, paint.current);
             return;
         }
-        const bg = cropBackground(crop);
-        s.backgroundImage = `url("${url.replace(/"/g, "%22")}")`;
-        s.backgroundSize = bg.size;
-        s.backgroundPosition = bg.position;
+        c.layer.style.backgroundImage = "";
+        /* Painted over, the dossier's own picture is gone from the copy; a
+           fresh copy has it again, as the builder places it. */
+        if (dossierPics(c).some((el) => el.dataset.refractCp)) setGen((g) => g + 1);
     });
 
     return (
