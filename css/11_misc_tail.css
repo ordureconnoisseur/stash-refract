@@ -2514,7 +2514,7 @@ body.stash-liquid-glass .refract-cc-chip {
     border-radius: 999px;
     background: rgba(10, 10, 13, 0.9);
     border: 1px solid rgba(255, 255, 255, 0.18);
-    font-size: 0.71rem;
+    font-size: calc(0.71rem * var(--text-scale, 1));
     font-weight: 500;
     color: var(--text-muted);
     cursor: pointer;
@@ -3821,7 +3821,7 @@ body.stash-liquid-glass .refract-cc-preset.is-unavailable:hover .refract-cc-pres
 body.stash-liquid-glass .refract-cc-preset.is-unavailable[data-reason]::after {
     content: attr(data-reason);
     margin-top: -4px;
-    font-size: 0.6rem;
+    font-size: calc(0.6rem * var(--text-scale, 1));
     font-weight: 500;
     letter-spacing: 0.02em;
     color: var(--text-muted);

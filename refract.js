@@ -967,6 +967,10 @@
             var liteOn = liteState[0];
             var setLiteOn = liteState[1];
 
+            var textSizeState = R.useState(getStoredTextSize());
+            var textSize = textSizeState[0];
+            var setTextSize = textSizeState[1];
+
             var cardStyleState = R.useState(getStoredCardStyle());
             var cardStyle = cardStyleState[0];
             var setCardStyle = cardStyleState[1];
@@ -2988,6 +2992,16 @@
                 try { setupSceneTabsPerformers(); } catch (e) { /* ignore */ }
             }
 
+            function pickTextSize(size) {
+                try {
+                    if (size === "standard") { localStorage.removeItem(TEXT_SIZE_KEY); }
+                    else { localStorage.setItem(TEXT_SIZE_KEY, size); }
+                } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                applyTextSizeClass(size);
+                setTextSize(size);
+            }
+
             function pick(preset) {
                 try { localStorage.setItem(ACCENT_STORAGE_KEY, preset); } catch (e) { /* ignore */ }
                 scheduleServerSync();
@@ -3055,6 +3069,30 @@
                     ),
                     R.createElement("div", { className: "refract-accent-swatches" }, swatches)
                 ),
+                /* Text size sits with the accent and Lite mode: the three
+                   settings about how the whole theme looks. Three steps, so a
+                   segmented control rather than the rows' switch; the same
+                   control the card customiser uses. */
+                refractSettingRow(R, {
+                    rowId: "plugin-refract-text-size",
+                    label: "Text size",
+                    help: "Make text larger on pages, panels, menus and dialogs. Cards keep their size: their text is drawn to fit the card.",
+                    control: R.createElement("div", {
+                        className: "refract-cc-seg refract-text-size-seg",
+                        role: "group",
+                        "aria-label": "Text size"
+                    },
+                        [["standard", "Standard"], ["larger", "Larger"], ["largest", "Largest"]].map(function (o) {
+                            return R.createElement("button", {
+                                key: o[0],
+                                type: "button",
+                                className: "refract-cc-seg-btn" + (textSize === o[0] ? " is-active" : ""),
+                                "aria-pressed": textSize === o[0] ? "true" : "false",
+                                onClick: function () { pickTextSize(o[0]); }
+                            }, o[1]);
+                        })
+                    )
+                }),
                 refractSettingRow(R, {
                     rowId: "plugin-refract-lite-mode",
                     toggleId: "refract-lite-mode-toggle",
@@ -4116,6 +4154,9 @@
     var VIEW_MINIMISER_STORAGE_KEY = "refract.viewMinimiser";
     var LOGO_URL_STORAGE_KEY = "refract.customLogoUrl";
     var LITE_MODE_STORAGE_KEY = "refract.liteMode";
+    /* Text size (issue #1): "larger" or "largest"; unset or anything else is
+       Standard. A body class moves the type ladder; see 01_tokens.css. */
+    var TEXT_SIZE_KEY = "refract.textSize";
     var HELP_BUTTON_STORAGE_KEY = "refract.showHelpButton";
     var STUDIO_BANNER_STORAGE_KEY = "refract.studioBanner";
     var PERFORMER_CARD_HOVER_KEY = "refract.performerCardHover";
@@ -5317,7 +5358,7 @@
        it's auto-detected from Stash, not a user preference. */
     var REFRACT_SYNC_KEYS = [
         ACCENT_STORAGE_KEY, VIEW_MINIMISER_STORAGE_KEY, LOGO_URL_STORAGE_KEY,
-        LITE_MODE_STORAGE_KEY,
+        LITE_MODE_STORAGE_KEY, TEXT_SIZE_KEY,
         HELP_BUTTON_STORAGE_KEY, STUDIO_BANNER_STORAGE_KEY, PERFORMER_CARD_HOVER_KEY,
         FAV_HEARTS_KEY,
         MINIMAL_CARDS_STORAGE_KEY, PERF_CARD_STYLE_KEY, FLOURISH_KEY,
@@ -5988,6 +6029,23 @@
     }
     refractInit(function () { applyLiteModeClass(isLiteModeEnabled()); });
 
+    /* Text size (issue #1). Standard is no class at all, so the default is
+       exactly the theme as it was. The two larger steps scale the type
+       ladder in 01_tokens.css and leave card faces alone. */
+    var TEXT_SIZES = ["standard", "larger", "largest"];
+    function getStoredTextSize() {
+        try {
+            var v = localStorage.getItem(TEXT_SIZE_KEY);
+            return TEXT_SIZES.indexOf(v) > 0 ? v : "standard";
+        } catch (e) { return "standard"; }
+    }
+    function applyTextSizeClass(size) {
+        if (!document.body) { return; }
+        refractSetClass(document.body, "refract-text-lg", size === "larger");
+        refractSetClass(document.body, "refract-text-xl", size === "largest");
+    }
+    refractInit(function () { applyTextSizeClass(getStoredTextSize()); });
+
     /* Engine flag - true for Blink/Chromium (Chrome/Edge/Opera/Brave), false
        for Gecko (Firefox) and WebKit (Safari). backdrop-filter raster behaves
        very differently across these, so a couple of perf mitigations branch on
@@ -6536,6 +6594,7 @@
             if (normaliseSceneCorners()) { scheduleServerSync(); }
             applyAccentClass(getStoredAccent());
             applyLiteModeClass(isLiteModeEnabled());
+            applyTextSizeClass(getStoredTextSize());
             applyMobileColsClass(isMobileOneCol());
             applyHelpButtonClass(isHelpButtonVisible());
             applyStudioBannerClass(isStudioBannerVisible());

@@ -228,6 +228,10 @@ export function captionRowH(): number {
   if (captionH > 0) return captionH
   try {
     const probe = document.createElement('span')
+    /* The badge it stands for sits on a card face, and card faces keep the
+       standard type ladder under a larger Text size; this class gives the
+       probe the same ladder (01_tokens.css). */
+    probe.className = 'refract-type-std'
     probe.style.cssText =
       'position:absolute;left:-9999px;top:0;visibility:hidden;font-size:var(--fs-sm);line-height:1'
     document.body.appendChild(probe)

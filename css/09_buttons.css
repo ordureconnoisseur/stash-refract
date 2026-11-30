@@ -380,7 +380,7 @@ body.stash-liquid-glass [data-stash-filter] button .badge-secondary {
     border: none !important;
     border-radius: var(--radius-pill) !important;
     color: #fff !important;
-    font-size: 0.58rem !important;
+    font-size: calc(0.58rem * var(--text-scale, 1)) !important;
     font-weight: 700 !important;
     padding: 1px 4px !important;
     min-width: 14px !important;
@@ -733,7 +733,7 @@ body.stash-liquid-glass [data-stash-filter] .badge {
     border: none !important;
     border-radius: var(--radius-pill) !important;
     color: #fff !important;
-    font-size: 0.6rem !important;
+    font-size: calc(0.6rem * var(--text-scale, 1)) !important;
     font-weight: 700 !important;
     padding: 1px 4px !important;
     min-width: 14px !important;
@@ -946,7 +946,7 @@ body.stash-liquid-glass .rating-tooltip {
     background: rgba(var(--surface-rgb), 0.98) !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     border-radius: 10px;
-    font-size: 0.71rem;
+    font-size: calc(0.71rem * var(--text-scale, 1));
     color: var(--text-muted) !important;
     line-height: 1.55;
     box-shadow: var(--shadow-xl);

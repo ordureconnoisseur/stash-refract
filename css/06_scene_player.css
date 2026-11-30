@@ -502,7 +502,7 @@ body.stash-liquid-glass .video-js .vjs-mouse-display .vjs-time-tooltip {
     border-radius: 6px !important;
     color: var(--text) !important;
     font-family: inherit !important;
-    font-size: 0.62rem !important;
+    font-size: calc(0.62rem * var(--text-scale, 1)) !important;
     font-weight: 500 !important;
     line-height: 1 !important;
     padding: 0.15rem 0.35rem !important;
@@ -558,7 +558,7 @@ body.stash-liquid-glass .video-js .vjs-marker-tooltip {
     border-radius: 6px !important;
     color: var(--text) !important;
     font-family: inherit !important;
-    font-size: 0.64rem !important;
+    font-size: calc(0.64rem * var(--text-scale, 1)) !important;
     font-weight: 600 !important;
     line-height: 1 !important;
     padding: 0.22rem 0.42rem !important;
@@ -1031,7 +1031,7 @@ body.stash-liquid-glass .scene-video-filter input[type="range"].filter-slider:ho
 /* Action buttons row - slightly tighter than default Refract buttons */
 body.stash-liquid-glass .scene-video-filter .btn {
     width: 100% !important;
-    font-size: 0.74rem !important;
+    font-size: calc(0.74rem * var(--text-scale, 1)) !important;
     padding: 0.4rem 0.6rem !important;
 }
 

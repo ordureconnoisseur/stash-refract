@@ -2158,7 +2158,7 @@ body.stash-liquid-glass .refract-pb-empty {
     grid-column: 1 / -1;
     padding: 1.2rem 0.5rem;
     text-align: center;
-    font-size: 0.74rem;
+    font-size: calc(0.74rem * var(--text-scale, 1));
     color: var(--text-muted);
 }
 
@@ -2264,7 +2264,7 @@ body.stash-liquid-glass .refract-pb-grid {
 body.stash-liquid-glass .refract-pb-group {
     grid-column: 1 / -1;
     padding: 0.35rem 0.1rem 0.1rem;
-    font-size: 0.62rem;
+    font-size: calc(0.62rem * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: var(--track-display);
     text-transform: uppercase;
@@ -2304,7 +2304,7 @@ body.stash-liquid-glass .refract-pb-cell-tag {
     padding: 0.05rem 0.25rem;
     border-radius: 0.2rem;
     background: rgba(8, 8, 10, 0.72);
-    font-size: 0.52rem;
+    font-size: calc(0.52rem * var(--text-scale, 1));
     font-weight: 600;
     letter-spacing: 0.12em;
     color: #cfcfd8;
