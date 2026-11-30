@@ -255,6 +255,15 @@ export interface SceneServices {
     FindStudiosDocument: unknown;
     FindTagsDocument: unknown;
     GenderEnum: Record<string, string>;
+    /* Optional: the scene scrapers Stash's own tagger offers. Without it the
+       desk lists stash-boxes only (tagger/scenes/handoff.tsx). */
+    useListSceneScrapers?: () => { data?: { listScrapers?: SceneScraperRow[] | null } };
+}
+
+export interface SceneScraperRow {
+    id: string;
+    name: string;
+    scene?: { supported_scrapes?: string[] | null } | null;
 }
 
 const SCENE_SERVICE_FNS = [
@@ -297,6 +306,7 @@ export function sceneServices(): SceneServices | null {
         if (gq[n] !== undefined && gq[n] !== null) out[n] = gq[n];
         else missing.push("GQL." + n);
     });
+    if (typeof ss.useListSceneScrapers === "function") out.useListSceneScrapers = ss.useListSceneScrapers;
     sceneMissing = missing;
     sceneCached = missing.length ? null : (out as unknown as SceneServices);
     return sceneCached;

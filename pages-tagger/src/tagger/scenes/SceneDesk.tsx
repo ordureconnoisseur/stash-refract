@@ -38,6 +38,7 @@ import {
     tagCreateInput,
 } from "./port";
 import { EmptyPic } from "../facts";
+import { SCRAPER_VALUE, ScraperPick, useSceneScrapers } from "./handoff";
 import { clock, CreatePerformerDialog, CreateStudioDialog, EntityRow, Evidence, evidenceOf, LocalPicker, Meter, readEntity } from "./parts";
 
 /*
@@ -90,11 +91,19 @@ function dryLog(what: string, input: unknown): void {
    the picker always snapped back (forum #221). Stash's saved endpoint is
    only where the desk starts. */
 const SCENE_BOX_KEY = "refract.tagger.sceneBox";
+const NO_SCRAPERS: ScraperPick[] = [];
 function storedSceneBox(): string | null {
     try {
         return window.localStorage.getItem(SCENE_BOX_KEY);
     } catch {
         return null;
+    }
+}
+export function storeSceneBox(endpoint: string): void {
+    try {
+        window.localStorage.setItem(SCENE_BOX_KEY, endpoint);
+    } catch {
+        /* the pick still holds until the list closes */
     }
 }
 
@@ -165,15 +174,18 @@ function resolve(local: LocalScene, r: ScrapedScene, choice: Choice, config: Sce
 
 /* ---------- the desk ---------- */
 
-export const SceneDesk: React.FC<{ items: Rec[]; svc: Services; ssvc: SceneServices }> = ({ items, svc, ssvc }) => {
+export const SceneDesk: React.FC<{ items: Rec[]; svc: Services; ssvc: SceneServices; onUseScraper?: (s: ScraperPick) => void }> = ({
+    items,
+    svc,
+    ssvc,
+    onUseScraper,
+}) => {
     const { loading, config, setConfig, boxes } = useTaggerConfig(svc);
+    const listed = useSceneScrapers(ssvc);
+    const scrapers = onUseScraper ? listed : NO_SCRAPERS;
     const [chosen, setChosen] = useState<string | null>(storedSceneBox);
     const chooseBox = useCallback((endpoint: string) => {
-        try {
-            window.localStorage.setItem(SCENE_BOX_KEY, endpoint);
-        } catch {
-            /* the pick still holds until the list closes */
-        }
+        storeSceneBox(endpoint);
         setChosen(endpoint);
     }, []);
     const { box } = pickEndpoint(boxes, chosen && boxes.some((b) => b.endpoint === chosen) ? { ...config, selectedEndpoint: chosen } : config);
@@ -193,6 +205,30 @@ export const SceneDesk: React.FC<{ items: Rec[]; svc: Services; ssvc: SceneServi
                     <a className="rtg-btn is-primary" href="/settings?tab=metadata-providers#stash-boxes">
                         Open Metadata Providers
                     </a>
+                    {scrapers.length && onUseScraper ? (
+                        <>
+                            <p className="rtg-quiet">Or match with one of your scene scrapers, in Stash's own tagger.</p>
+                            <label className="rtg-select">
+                                <span className="rtg-sr">Scraper</span>
+                                <select
+                                    value=""
+                                    onChange={(e) => {
+                                        const s = scrapers.find((x) => SCRAPER_VALUE + x.id === e.currentTarget.value);
+                                        if (s) onUseScraper(s);
+                                    }}
+                                >
+                                    <option value="" disabled>
+                                        Choose a scraper
+                                    </option>
+                                    {scrapers.map((s) => (
+                                        <option key={s.id} value={SCRAPER_VALUE + s.id}>
+                                            {s.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                        </>
+                    ) : null}
                 </div>
             </div>
         );
@@ -205,6 +241,8 @@ export const SceneDesk: React.FC<{ items: Rec[]; svc: Services; ssvc: SceneServi
             box={box}
             boxes={boxes}
             onChooseBox={chooseBox}
+            scrapers={scrapers}
+            onUseScraper={onUseScraper}
             config={config as unknown as SceneTaggerConfig}
             setConfig={setConfig as unknown as (c: SceneTaggerConfig) => Promise<string>}
         />
@@ -217,9 +255,11 @@ const SceneDeskBody: React.FC<{
     box: StashBox;
     boxes: StashBox[];
     onChooseBox: (endpoint: string) => void;
+    scrapers: ScraperPick[];
+    onUseScraper?: (s: ScraperPick) => void;
     config: SceneTaggerConfig;
     setConfig: (c: SceneTaggerConfig) => Promise<string>;
-}> = ({ items, ssvc, box, boxes, onChooseBox, config, setConfig }) => {
+}> = ({ items, ssvc, box, boxes, onChooseBox, scrapers, onUseScraper, config, setConfig }) => {
     const [cfgErr, setCfgErr] = useState("");
     const itemRef = useRef<HTMLElement>(null);
     const barRef = useRef<HTMLDivElement>(null);
@@ -727,6 +767,22 @@ const SceneDeskBody: React.FC<{
         return !isLinked(l, endpoint) && !s.saved && !s.searched;
     }).length;
 
+    const boxOptions = boxes.map((b, i) => (
+        <option key={b.endpoint} value={b.endpoint}>
+            {b.name || "Stash-Box #" + (i + 1)}
+        </option>
+    ));
+    /* A stash-box stays on this desk; a scraper hands the list to Stash's
+       own tagger (handoff.tsx). */
+    const pickSource = (value: string) => {
+        if (value.startsWith(SCRAPER_VALUE)) {
+            const s = scrapers.find((x) => SCRAPER_VALUE + x.id === value);
+            if (s && onUseScraper) onUseScraper(s);
+            return;
+        }
+        onChooseBox(value);
+    };
+
     const header = (
         <header className="rtg-head">
             <div className="rtg-head-title">
@@ -741,15 +797,24 @@ const SceneDeskBody: React.FC<{
                 </div>
             </div>
             <div className="rtg-head-actions">
-                {boxes.length > 1 ? (
+                {boxes.length > 1 || scrapers.length ? (
                     <label className="rtg-select">
-                        <span className="rtg-sr">Stash-box</span>
-                        <select value={endpoint} onChange={(e) => onChooseBox(e.currentTarget.value)}>
-                            {boxes.map((b, i) => (
-                                <option key={b.endpoint} value={b.endpoint}>
-                                    {b.name || "Stash-Box #" + (i + 1)}
-                                </option>
-                            ))}
+                        <span className="rtg-sr">Match with</span>
+                        <select value={endpoint} onChange={(e) => pickSource(e.currentTarget.value)}>
+                            {scrapers.length ? (
+                                <>
+                                    <optgroup label="Stash-boxes">{boxOptions}</optgroup>
+                                    <optgroup label="Scrapers, in Stash's tagger">
+                                        {scrapers.map((s) => (
+                                            <option key={s.id} value={SCRAPER_VALUE + s.id}>
+                                                {s.name}
+                                            </option>
+                                        ))}
+                                    </optgroup>
+                                </>
+                            ) : (
+                                boxOptions
+                            )}
                         </select>
                     </label>
                 ) : null}
