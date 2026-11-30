@@ -161,11 +161,14 @@ export function frontPicture(
   return own ? { url: own, pic: null } : null
 }
 
-/* THE BACK'S CROP for a back showing `url`: its own when it has one for
-   that picture; otherwise the FRONT's when the back shows the very picture
-   the front crops (the back is anchored where the front is so the same
-   photograph does not move when the card turns, and a crop is where the
-   front now sits); otherwise none, and the back is drawn as it always was. */
+/* THE BACK'S CROP for a back showing `url`. A back that names its picture
+   uses its own crop for that picture or none ("Same as the front" saved
+   after Reset is the whole picture, as the sheet showed it). Only the
+   DEFAULT back (no pick at all) borrows the FRONT's crop, and only when it
+   shows the very picture the front crops: the back is anchored where the
+   front is so the same photograph does not move when the card turns, and a
+   crop is where the front now sits. Anything else is drawn as it always
+   was. refract.js's refractPicBackCrop is the same rule. */
 export function backCrop(
   id: string | number | null | undefined,
   cf: CustomFields,
@@ -174,7 +177,7 @@ export function backCrop(
 ): CardPicture | null {
   if (!url) return null
   const b = backOf(id, cf)
-  if (b?.crop && samePicture(b.path, url)) return b
+  if (b) return b.crop && samePicture(b.path, url) ? b : null
   const f = frontOf(id, cf)
   const frontUrl = f?.path || portrait || (id != null ? '/performer/' + id + '/image' : '')
   if (f?.crop && samePicture(url, frontUrl)) return f

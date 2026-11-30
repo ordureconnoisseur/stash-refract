@@ -11611,15 +11611,19 @@
     }
     /* THE BACK'S CROP for a back showing `url`.
 
-       Its own, when it has one for that picture. Otherwise the FRONT's, when
-       the back is showing the very picture the front crops: the back is
-       anchored where the front is so that the same photograph does not move
-       when the card turns over, and a crop is where the front now sits. A
-       crop of some other picture says nothing about this one, so any other
-       picture is drawn as it always was, cover at the front's anchor. */
+       A back that names its picture (`refract_back`) is drawn with its own
+       crop for that picture, or with none: "Same as the front" saved after
+       Reset is the whole picture, which is what the sheet showed when it
+       was saved. Only the DEFAULT back (no pick at all) borrows the FRONT's
+       crop, and only when it shows the very picture the front crops: the
+       back is anchored where the front is so that the same photograph does
+       not move when the card turns over, and a crop is where the front now
+       sits. Any other picture is drawn as it always was, cover at the
+       front's anchor. The sheet's preview of the default follows the same
+       rule (Sheet.tsx, initialBack). */
     function refractPicBackCrop(pid, cf, url, portrait) {
         var b = refractPicBackOf(pid, cf);
-        if (b && b.crop && refractSamePic(b.path, url)) { return b; }
+        if (b) { return (b.crop && refractSamePic(b.path, url)) ? b : null; }
         var f = refractPicFrontOf(pid, cf);
         if (f && f.crop && refractSamePic(url, f.path || portrait || ("/performer/" + pid + "/image"))) { return f; }
         return null;

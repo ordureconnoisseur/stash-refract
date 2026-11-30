@@ -9,7 +9,7 @@ import {
     saveFront,
     type PerformerPics,
 } from "./api";
-import { backValue, frontValue, readBack, readFront, relPath, samePicture, type Crop } from "./contract";
+import { backValue, defaultBackCrop, frontValue, readBack, readFront, relPath, samePicture, type Crop } from "./contract";
 import {
     anchoredFrame,
     fromCrop,
@@ -103,7 +103,11 @@ function initialFront(d: PerformerPics): SideState {
 
 function initialBack(d: PerformerPics): SideState {
     const b = readBack(d.cf);
-    if (!b) return blank({ kind: "default", url: defaultBack(d).url }, null);
+    if (!b) {
+        /* The default borrows the front's crop where the cards do. */
+        const url = defaultBack(d).url;
+        return blank({ kind: "default", url }, defaultBackCrop(d.cf, url, d.image));
+    }
     const sc = d.scenes.find((s) => samePicture(s.url, b.path));
     const ph = d.photos.find((p) => samePicture(p.url, b.path) || samePicture(p.thumb, b.path));
     const source: Source =
@@ -291,7 +295,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
         if (side === "front" && src.kind === "file") setMode("replace");
         setSt((cur) => {
             if (cur && cur.source.kind === src.kind && cur.source.url === src.url) return cur;
-            return blank(src, null);
+            return blank(src, src.kind === "default" && data ? defaultBackCrop(data.cf, src.url, data.image) : null);
         });
     };
 

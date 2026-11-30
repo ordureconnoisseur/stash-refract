@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { hasCustomFields } from "./api";
-import { readBack, readFront, type Crop } from "./contract";
+import { defaultBackCrop, readBack, readFront, type Crop } from "./contract";
 import { cropBackground } from "./geometry";
 import { faceAnchor, pageCard } from "./measure";
 import { pictureSize } from "./picture";
@@ -95,12 +95,16 @@ export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
 
     let backSource = " ";
     let backUrl: string | null = null;
+    let backCrop: Crop | null = null;
     if (back) {
         backSource = "Your pick";
         backUrl = back.path;
-    } else if (def) {
+        backCrop = back.crop || null;
+    } else if (def && data) {
         backSource = def.label + ", your default";
         backUrl = def.url;
+        /* The default borrows the front's crop where the cards do. */
+        backCrop = defaultBackCrop(cf, def.url, data.image);
     }
 
     const own = !!back;
@@ -133,7 +137,7 @@ export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
                     onClick={press("back")}
                 >
                     <span className="refract-cp-thumb" aria-hidden="true">
-                        <span style={thumbStyle(backUrl, back && back.crop ? back.crop : null)} />
+                        <span style={thumbStyle(backUrl, backCrop)} />
                     </span>
                     <span className="refract-cp-tiletext">
                         <span className="refract-cp-tilelabel">Back</span>

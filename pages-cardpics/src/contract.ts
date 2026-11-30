@@ -105,6 +105,18 @@ export function readBack(cf: CustomFields): BackPicture | null {
     return out;
 }
 
+/* The crop the DEFAULT back (no pick of its own) is drawn with: the
+   front's, when the default shows the very picture the front crops, so
+   the photograph does not move when the card turns. A back that names its
+   picture never borrows it. Same rule as refract.js's refractPicBackCrop
+   and the grid's backCrop. */
+export function defaultBackCrop(cf: CustomFields, url: string | null | undefined, image: string | null | undefined): Crop | null {
+    const f = readFront(cf);
+    if (!f || !url) return null;
+    const frontUrl = f.path || image;
+    return frontUrl && samePicture(url, frontUrl) ? f.crop : null;
+}
+
 /* Stash builds `paths.*` as absolute URLs from the REQUEST host, so a path
    saved on localhost breaks over a domain or a tailnet. Only this host is
    stripped; an external link keeps its own. Same rule as refract.js's

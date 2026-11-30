@@ -112,6 +112,12 @@
     }
     return out;
   }
+  function defaultBackCrop(cf, url, image) {
+    const f = readFront(cf);
+    if (!f || !url) return null;
+    const frontUrl = f.path || image;
+    return frontUrl && samePicture(url, frontUrl) ? f.crop : null;
+  }
   function relPath(u) {
     const s = String(u || "");
     const m = s.match(/^(https?:\/\/[^/]+)/i);
@@ -1025,7 +1031,10 @@
   }
   function initialBack(d) {
     const b = readBack(d.cf);
-    if (!b) return blank({ kind: "default", url: defaultBack(d).url }, null);
+    if (!b) {
+      const url = defaultBack(d).url;
+      return blank({ kind: "default", url }, defaultBackCrop(d.cf, url, d.image));
+    }
     const sc = d.scenes.find((s) => samePicture(s.url, b.path));
     const ph = d.photos.find((p) => samePicture(p.url, b.path) || samePicture(p.thumb, b.path));
     const source = d.image && samePicture(d.image, b.path) ? (
@@ -1163,7 +1172,7 @@
       if (side === "front" && src.kind === "file") setMode("replace");
       setSt((cur) => {
         if (cur && cur.source.kind === src.kind && cur.source.url === src.url) return cur;
-        return blank(src, null);
+        return blank(src, src.kind === "default" && data ? defaultBackCrop(data.cf, src.url, data.image) : null);
       });
     };
     const pickFile = (e) => {
@@ -1528,12 +1537,15 @@
     }
     let backSource = " ";
     let backUrl = null;
+    let backCrop = null;
     if (back) {
       backSource = "Your pick";
       backUrl = back.path;
-    } else if (def) {
+      backCrop = back.crop || null;
+    } else if (def && data) {
       backSource = def.label + ", your default";
       backUrl = def.url;
+      backCrop = defaultBackCrop(cf, def.url, data.image);
     }
     const own = !!back;
     const press = (side) => (e) => onOpen(side, e.currentTarget);
@@ -1557,7 +1569,7 @@
         "aria-label": `Back: ${backSource.trim() || "loading"}. Change`,
         onClick: press("back")
       },
-      /* @__PURE__ */ R.createElement("span", { className: "refract-cp-thumb", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("span", { style: thumbStyle(backUrl, back && back.crop ? back.crop : null) })),
+      /* @__PURE__ */ R.createElement("span", { className: "refract-cp-thumb", "aria-hidden": "true" }, /* @__PURE__ */ R.createElement("span", { style: thumbStyle(backUrl, backCrop) })),
       /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tiletext" }, /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tilelabel" }, "Back"), /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tilesource" }, backSource), /* @__PURE__ */ R.createElement("span", { className: "refract-cp-tileaction" }, "Change…"))
     )), pickMissing ? /* @__PURE__ */ R.createElement("p", { className: "refract-cp-tilenote" }, "The picture picked for the front could not be loaded, so the card shows the performer's own image instead.") : null, own ? null : /* @__PURE__ */ R.createElement("p", { className: "refract-cp-tilenote" }, fieldsOk ? "The back follows your default until you pick one for this performer." : "The back follows your default. Keeping a pick for one performer needs Stash 0.28 or newer."));
   };
