@@ -56,6 +56,9 @@ export interface SceneSubject {
 export interface PerformerSubject extends PlateSubject {
   favorite?: boolean | null
   image_path?: string | null
+  /* Stash's PerformerData carries these from 0.28; the card crop is read
+     from them (grid/src/cardPictures.ts) */
+  custom_fields?: Record<string, unknown> | null
   href: string
 }
 

@@ -12,6 +12,7 @@ import {
   type CardHostSpec,
 } from './card-hosts'
 import { RowRenderer, type PerformerCardHandle, type SceneCardHandle } from './renderer'
+import { onCardPictures } from '../../grid/src/cardPictures'
 import { avatarRects, countRects, sceneCardHeight } from './scene-plate'
 import { FAV_BUTTON_RIGHT, FAV_BUTTON_SIZE, FAV_BUTTON_TOP } from '../../grid/src/plate'
 import { setFavorite } from './pluginApi'
@@ -372,9 +373,20 @@ export class RowController {
     this.list.appendChild(this.hits)
     this.renderer.setOriginY(STRIP_PAD + CARD_MARGIN)
     this.ready = true
+    if (this.kind !== 'scene') this.offCardPictures = onCardPictures(this.onCardPictures)
     this.publishDiagnostics()
     this.frame()
     return true
+  }
+
+  /* A card picture saved in the sheet: that performer's cards in this row
+     draw it now, without a reload. */
+  private offCardPictures: (() => void) | null = null
+  private onCardPictures = (id: string): void => {
+    for (const lc of this.live.values()) {
+      const h = lc.handle as PerformerCardHandle
+      if (typeof h.performer === 'function' && h.performer().id === id) h.refreshPicture()
+    }
   }
 
   /* ── layout ───────────────────────────────────────────────────────── */
@@ -1538,6 +1550,8 @@ export class RowController {
 
   stop(): void {
     this.stopped = true
+    this.offCardPictures?.()
+    this.offCardPictures = null
     if (this.raf) window.cancelAnimationFrame(this.raf)
     window.clearTimeout(this.wheelTimer)
     this.io?.disconnect()
