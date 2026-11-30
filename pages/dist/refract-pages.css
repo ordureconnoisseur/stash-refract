@@ -156,6 +156,25 @@
 
 /* ── The card slot ─────────────────────────────────────────────── */
 
+/* The card and the front and back tiles under it, as one grid item, so
+   the tiles stay under the card at every step without a second row in
+   the band (a row would sit under the taller of the card and the head).
+   Positioned above the band's fill for the same reason the card is: the
+   fill is absolutely placed, and an unpositioned tile would paint under
+   it. The tiles themselves are the card pictures bundle's. */
+.refract-pr-cardcol {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+
+.refract-pr-cardpics:empty {
+    display: none;
+}
+
 .refract-pr-card {
     position: relative;
     z-index: 2;
@@ -1719,6 +1738,12 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
         width: 200px;
         justify-self: center;
         margin-top: 0;
+    }
+
+    /* The card sits in the card column now (pages.css), a flex column,
+       so it centres there; the tiles under it take the full width. */
+    .refract-pr-cardcol > .refract-pr-card {
+        align-self: center;
     }
 
     .refract-pr-head {

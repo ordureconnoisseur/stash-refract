@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { AliasChips } from "./AliasChips";
+import { CardPicturesSlot } from "./CardPicturesSlot";
 import { FavouriteButton } from "./FavouriteButton";
 import { PageCard } from "./PageCard";
 import { portraitPath } from "./format";
@@ -98,7 +99,13 @@ export const Band: React.FC<{
                 <div className="refract-pr-veil" />
             </div>
 
-            <PageCard performer={performer} />
+            {/* The card and, under it, the front and back tiles. One
+                column, so the tiles follow the card wherever the band
+                puts it (pages.css, .refract-pr-cardcol). */}
+            <div className="refract-pr-cardcol">
+                <PageCard performer={performer} />
+                <CardPicturesSlot pid={String(performer.id)} image={performer.image_path || null} />
+            </div>
 
             <div className="refract-pr-head">
                 <h2 className="refract-pr-title">

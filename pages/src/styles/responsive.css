@@ -355,6 +355,12 @@
         margin-top: 0;
     }
 
+    /* The card sits in the card column now (pages.css), a flex column,
+       so it centres there; the tiles under it take the full width. */
+    .refract-pr-cardcol > .refract-pr-card {
+        align-self: center;
+    }
+
     .refract-pr-head {
         padding-top: 1.25rem;
     }

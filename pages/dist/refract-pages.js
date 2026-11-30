@@ -597,6 +597,40 @@
       open ? "Show fewer" : "Show all " + aliases.length
     ));
   };
+  function cardPictures() {
+    const api = window.RefractCardPictures;
+    return api && typeof api.mountTiles === "function" ? api : null;
+  }
+  const CardPicturesSlot = ({ pid, image }) => {
+    const ref = useRef(null);
+    const handle = useRef(null);
+    const props = useRef({ pid, image });
+    props.current = { pid, image };
+    useEffect(() => {
+      const mount = () => {
+        const el = ref.current;
+        const api = cardPictures();
+        if (!el || !api || handle.current) return;
+        try {
+          handle.current = api.mountTiles(el, props.current);
+        } catch {
+          handle.current = null;
+        }
+      };
+      mount();
+      const onReady = () => mount();
+      window.addEventListener("refract:card-pictures-ready", onReady);
+      return () => {
+        window.removeEventListener("refract:card-pictures-ready", onReady);
+        if (handle.current) handle.current.unmount();
+        handle.current = null;
+      };
+    }, []);
+    useEffect(() => {
+      if (handle.current) handle.current.update({ pid, image });
+    }, [pid, image]);
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-cardpics", ref });
+  };
   const HeartIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 512 512", fill: "currentColor", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("path", { d: "M225.8 468.2l-2.5-2.3L48.1 303.2C17.4 274.7 0 234.7 0 192.8l0-3.3c0-70.4 50-130.8 119.2-144 39.1-7.4 79.4 .9 109.4 22.8c12.2 8.9 19.4 18.2 27.4 28.5 8-10.3 15.3-19.6 27.4-28.5 30-21.9 70.3-30.2 109.4-22.8C462 53.5 512 113.9 512 184.3l0 3.5c0 41.9-17.4 81.9-48.1 110.4L289.6 466c-.8 .8-1.7 1.5-2.5 2.3-9.5 8.8-22 13.7-35 13.7s-25.5-4.9-35-13.7z" }));
   const PhotoFlipIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("rect", { x: "2", y: "5", width: "8", height: "14", rx: "1.5", fill: "currentColor" }), /* @__PURE__ */ R.createElement(
     "rect",
@@ -1026,7 +1060,7 @@
       },
       /* @__PURE__ */ R.createElement("div", { className: "refract-pr-blur" }),
       /* @__PURE__ */ R.createElement("div", { className: "refract-pr-veil" })
-    ), /* @__PURE__ */ R.createElement(PageCard, { performer }), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name", ref: nameRef }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
+    ), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-cardcol" }, /* @__PURE__ */ R.createElement(PageCard, { performer }), /* @__PURE__ */ R.createElement(CardPicturesSlot, { pid: String(performer.id), image: performer.image_path || null })), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name", ref: nameRef }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
       FavouriteButton,
       {
         id: performer.id,
