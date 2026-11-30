@@ -2175,3 +2175,38 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
         transition: none !important;
     }
 }
+
+/* ---------- matching with a scraper, in Stash's own tagger ---------- */
+
+/* The bar above Stash's tagger while the desk has handed it the list
+   (tagger/scenes/handoff.tsx). */
+/* Edge to edge with Stash's tagger panel under it, not the desk's
+   centred column. */
+.refract-tg.is-handoff {
+    max-width: none;
+    padding: 0;
+}
+.refract-tg .rtg-handoff {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin: 4px 0 12px;
+    padding: 10px 12px 10px 16px;
+    border-radius: var(--radius);
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+}
+.refract-tg .rtg-handoff p {
+    margin: 0;
+}
+.refract-tg-native {
+    display: contents;
+}
+/* The scraper picker in the no-stash-box message sits on the panel, not
+   the header, so it needs its own edge to read as a control. */
+.refract-tg .rtg-empty .rtg-select select {
+    border-color: var(--glass-border);
+    background-color: var(--fill-2);
+}

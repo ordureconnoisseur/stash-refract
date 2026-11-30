@@ -4,7 +4,8 @@ import { announceOnce, missingSceneServices, missingServices, pluginApi, sceneSe
 import { ownTaggerEnabled } from "./settings";
 import type { Kind, Rec } from "./tagger/builders";
 import { Desk } from "./tagger/Desk";
-import { SceneDesk } from "./tagger/scenes/SceneDesk";
+import { dropHandOff, handOff, ScraperPick, StashTaggerHandoff, useHandOff } from "./tagger/scenes/handoff";
+import { SceneDesk, storeSceneBox } from "./tagger/scenes/SceneDesk";
 import "./styles/tagger.css";
 
 /*
@@ -29,11 +30,13 @@ import "./styles/tagger.css";
    SceneList is the fourth door, with one difference: unlike the other
    three it calls a hook of its own (useMemo, for the list's play queue),
    so its body still runs in Tagger mode, every render, and its answer
-   (Stash's tagger element, never mounted) is dropped for the desk. That
-   keeps the hook count of the one component instance the same whichever
-   mode is drawn. grid-scenes patches SceneCardGrid, one level down, so
-   nothing chains here either. The scene desk also needs its own set of
-   services (sceneServices()); without them Stash's scene tagger stays.
+   (Stash's tagger element) is handed to SceneDoor, which mounts it only
+   while the user is matching with a scraper (tagger/scenes/handoff.tsx)
+   and otherwise draws the desk. That keeps the hook count of the one
+   component instance the same whichever mode is drawn. grid-scenes
+   patches SceneCardGrid, one level down, so nothing chains here either.
+   The scene desk also needs its own set of services (sceneServices());
+   without them Stash's scene tagger stays.
 */
 
 const TAGGER = 3; /* DisplayMode.Tagger in models/list-filter/types.ts */
@@ -55,7 +58,13 @@ type NextFn = (...a: unknown[]) => React.ReactNode;
    to. */
 const NativeList: React.FC<{ next: NextFn; args: unknown[] }> = ({ next, args }) => <>{next(...args)}</>;
 
-const TaggerHost: React.FC<{ kind: DoorKind; items: Rec[]; next: NextFn; args: unknown[] }> = ({ kind, items, next, args }) => {
+const TaggerHost: React.FC<{ kind: DoorKind; items: Rec[]; next: NextFn; args: unknown[]; onUseScraper?: (s: ScraperPick) => void }> = ({
+    kind,
+    items,
+    next,
+    args,
+    onUseScraper,
+}) => {
     const [tripped, setTripped] = useState(false);
     const svc = services();
     useEffect(() => {
@@ -68,12 +77,34 @@ const TaggerHost: React.FC<{ kind: DoorKind; items: Rec[]; next: NextFn; args: u
     return (
         <RefractErrorBoundary fallback={<NativeList next={next} args={args} />} onTrip={() => setTripped(true)}>
             {kind === "scene" ? (
-                <SceneDesk items={items} svc={svc} ssvc={sceneServices()!} />
+                <SceneDesk items={items} svc={svc} ssvc={sceneServices()!} onUseScraper={onUseScraper} />
             ) : (
                 <Desk kind={kind} items={items} svc={svc} />
             )}
         </RefractErrorBoundary>
     );
+};
+
+/* The scene door: Refract's desk, or Stash's own tagger while the user
+   matches with a scraper (handoff.tsx keeps which, across pages). Going
+   back takes along a stash-box the user chose in Stash's tagger. */
+const toStashTagger = (s: ScraperPick) => handOff(s);
+const SceneDoor: React.FC<{ native: React.ReactNode; items: Rec[]; next: NextFn; args: unknown[] }> = ({ native, items, next, args }) => {
+    const scraper = useHandOff();
+    if (scraper) {
+        return (
+            <StashTaggerHandoff
+                pick={scraper}
+                onBack={(box) => {
+                    if (box) storeSceneBox(box);
+                    handOff(null);
+                }}
+            >
+                {native}
+            </StashTaggerHandoff>
+        );
+    }
+    return <TaggerHost kind="scene" items={items} next={next} args={args} onUseScraper={toStashTagger} />;
 };
 
 function register(): void {
@@ -88,7 +119,10 @@ function register(): void {
                 const next = args.pop() as NextFn;
                 const props = (args[0] || {}) as Record<string, unknown>;
                 const filter = props.filter as { displayMode?: number } | undefined;
-                if (!filter || filter.displayMode !== TAGGER || !ownTaggerEnabled()) return next.apply(this, args);
+                if (!filter || filter.displayMode !== TAGGER || !ownTaggerEnabled()) {
+                    if (kind === "scene") dropHandOff();
+                    return next.apply(this, args);
+                }
                 if (!services()) {
                     warnOnce("Stash's tagger stays: this Stash lacks " + missingServices().join(", "));
                     return next.apply(this, args);
@@ -102,9 +136,9 @@ function register(): void {
                         return native;
                     }
                     return (
-                        <TaggerHost
+                        <SceneDoor
                             key="refract-tagger-scene"
-                            kind={kind}
+                            native={native}
                             items={Array.isArray(list) ? (list as Rec[]) : []}
                             next={next}
                             args={args}

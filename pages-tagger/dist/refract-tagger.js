@@ -167,6 +167,7 @@ var RefractTagger = function(exports) {
       if (gq[n] !== void 0 && gq[n] !== null) out[n] = gq[n];
       else missing.push("GQL." + n);
     });
+    if (typeof ss.useListSceneScrapers === "function") out.useListSceneScrapers = ss.useListSceneScrapers;
     sceneMissing = missing;
     sceneCached = missing.length ? null : out;
     return sceneCached;
@@ -2581,16 +2582,16 @@ var RefractTagger = function(exports) {
     const off = A.kind === "studio" ? excluded.parent_id : excluded.parent_ids;
     const [known, setKnown] = useState({ done: false });
     useEffect(() => {
-      let live = true;
+      let live2 = true;
       setKnown({ done: false });
       if (!parent || off || A.kind === "performer") return void 0;
       if (A.kind === "studio") {
-        studioParentHasStashIds(svc, raw).then((has) => live && setKnown({ has, done: true }));
+        studioParentHasStashIds(svc, raw).then((has) => live2 && setKnown({ has, done: true }));
       } else {
-        tagExistingParentId(svc, raw).then((localId) => live && setKnown({ localId, done: true }));
+        tagExistingParentId(svc, raw).then((localId) => live2 && setKnown({ localId, done: true }));
       }
       return () => {
-        live = false;
+        live2 = false;
       };
     }, [cand, off]);
     if (!parent || off || A.kind === "performer" || !known.done) return null;
@@ -2605,6 +2606,98 @@ var RefractTagger = function(exports) {
     }
     if (parent.stored_id || known.localId) return /* @__PURE__ */ R.createElement("p", { className: "rtg-parent rtg-quiet" }, "Sets your tag ", pname, " as the parent.");
     return /* @__PURE__ */ R.createElement("p", { className: "rtg-parent" }, "Creates the tag ", pname, " first and sets it as the parent.", parent.remote_site_id ? "" : " " + boxName + " gives it no id, so it is created without a link.");
+  };
+  let current = null;
+  const listeners = /* @__PURE__ */ new Set();
+  function live() {
+    if (current && current.path !== window.location.pathname) current = null;
+    return current;
+  }
+  function handOff(pick) {
+    current = pick ? { path: window.location.pathname, pick, picked: false } : null;
+    listeners.forEach((l) => l());
+  }
+  function dropHandOff() {
+    current = null;
+  }
+  function useHandOff() {
+    const [, bump] = useState(0);
+    useEffect(() => {
+      const l = () => bump((n) => n + 1);
+      listeners.add(l);
+      return () => {
+        listeners.delete(l);
+      };
+    }, []);
+    const c = live();
+    return c ? c.pick : null;
+  }
+  const SCRAPER_VALUE = "scraper:";
+  const STASH_SCRAPER_VALUE = "scraper:";
+  const noScrapers = () => ({});
+  function useSceneScrapers(ssvc) {
+    const list2 = (ssvc.useListSceneScrapers || noScrapers)().data?.listScrapers;
+    return useMemo(
+      () => (list2 || []).filter((s) => (s.scene?.supported_scrapes || []).some((t) => t === "NAME" || t === "FRAGMENT")).map((s) => ({ id: s.id, name: s.name || s.id })),
+      [list2]
+    );
+  }
+  function stashSourceSelect(host2, pick) {
+    const selects = Array.from(host2.querySelectorAll("select"));
+    for (const select of selects) {
+      const byValue = Array.from(select.options).find((o) => o.value === STASH_SCRAPER_VALUE + pick.id);
+      if (byValue) return { select, value: byValue.value };
+    }
+    for (const select of selects) {
+      const byName = Array.from(select.options).find((o) => (o.textContent || "").trim() === pick.name);
+      if (byName) return { select, value: byName.value };
+    }
+    return null;
+  }
+  const SETTER = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+  const PICK_FOR_MS = 1e4;
+  function stashBoxShown(host2) {
+    const v = host2?.querySelector("select#scraper")?.value || "";
+    return v.startsWith("stashbox:") ? v.slice("stashbox:".length) : null;
+  }
+  const StashTaggerHandoff = ({
+    pick,
+    onBack,
+    children
+  }) => {
+    const host2 = useRef(null);
+    const [missed, setMissed] = useState(false);
+    useEffect(() => {
+      let timer = 0;
+      const until = Date.now() + PICK_FOR_MS;
+      const done = () => {
+        const c = live();
+        if (c && c.pick === pick) c.picked = true;
+      };
+      const step = () => {
+        if (live()?.picked) return;
+        const found = host2.current ? stashSourceSelect(host2.current, pick) : null;
+        if (found && !found.select.disabled) {
+          if (found.select.value !== found.value) {
+            if (SETTER) SETTER.call(found.select, found.value);
+            else found.select.value = found.value;
+            found.select.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+          if (found.select.value === found.value) {
+            done();
+            return;
+          }
+        }
+        if (Date.now() < until) timer = window.setTimeout(step, 100);
+        else {
+          done();
+          setMissed(true);
+        }
+      };
+      step();
+      return () => window.clearTimeout(timer);
+    }, [pick]);
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("div", { className: "refract-tg is-handoff" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-handoff" }, /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, missed ? "Stash's own tagger, for matching with scrapers. Choose " + pick.name + " under Source." : "Stash's own tagger, for matching with scrapers."), /* @__PURE__ */ R.createElement("button", { type: "button", className: "rtg-btn", onClick: () => onBack(stashBoxShown(host2.current)) }, "Back to Refract's tagger"))), /* @__PURE__ */ R.createElement("div", { ref: host2, className: "refract-tg-native" }, children));
   };
   const hexToBinary = (hex) => hex.split("").map((i) => parseInt(i, 16).toString(2).padStart(4, "0")).join("");
   const distance = (a, b) => {
@@ -3242,12 +3335,12 @@ var RefractTagger = function(exports) {
   function useEntity(svc, kind, id, bump) {
     const [e, setE] = useState(null);
     useEffect(() => {
-      let live = true;
+      let live2 = true;
       setE(null);
       if (!id) return void 0;
-      readEntity(svc, kind, id, bump > 0).then((v) => live && setE(v));
+      readEntity(svc, kind, id, bump > 0).then((v) => live2 && setE(v));
       return () => {
-        live = false;
+        live2 = false;
       };
     }, [svc, kind, id, bump]);
     return e;
@@ -3261,7 +3354,7 @@ var RefractTagger = function(exports) {
       ref.current?.focus();
     }, []);
     useEffect(() => {
-      let live = true;
+      let live2 = true;
       const t = window.setTimeout(async () => {
         setBusy(true);
         try {
@@ -3274,15 +3367,15 @@ var RefractTagger = function(exports) {
           });
           const key = kind === "performer" ? "findPerformers" : kind === "studio" ? "findStudios" : "findTags";
           const plural2 = kind === "performer" ? "performers" : kind === "studio" ? "studios" : "tags";
-          if (live) setList((r.data || {})[key]?.[plural2] ?? []);
+          if (live2) setList((r.data || {})[key]?.[plural2] ?? []);
         } catch {
-          if (live) setList([]);
+          if (live2) setList([]);
         } finally {
-          if (live) setBusy(false);
+          if (live2) setBusy(false);
         }
       }, 200);
       return () => {
-        live = false;
+        live2 = false;
         window.clearTimeout(t);
       };
     }, [svc, kind, q]);
@@ -3394,10 +3487,10 @@ var RefractTagger = function(exports) {
     const [err, setErr] = useState();
     useEffect(() => {
       if (!parent || !parent.stored_id) return void 0;
-      let live = true;
-      readEntity(svc, "studio", String(parent.stored_id), true).then((e) => live && setParentHas(!!(e && e.stash_ids && e.stash_ids.length > 0)));
+      let live2 = true;
+      readEntity(svc, "studio", String(parent.stored_id), true).then((e) => live2 && setParentHas(!!(e && e.stash_ids && e.stash_ids.length > 0)));
       return () => {
-        live = false;
+        live2 = false;
       };
     }, [svc, parent]);
     const pname = parent ? String(parent.name || "") : "";
@@ -3448,11 +3541,18 @@ var RefractTagger = function(exports) {
     console.info("[refract-tagger] dry run, not sent: " + what, JSON.parse(JSON.stringify(input ?? null)));
   }
   const SCENE_BOX_KEY = "refract.tagger.sceneBox";
+  const NO_SCRAPERS = [];
   function storedSceneBox() {
     try {
       return window.localStorage.getItem(SCENE_BOX_KEY);
     } catch {
       return null;
+    }
+  }
+  function storeSceneBox(endpoint) {
+    try {
+      window.localStorage.setItem(SCENE_BOX_KEY, endpoint);
+    } catch {
     }
   }
   const GROUP_LABEL = {
@@ -3479,14 +3579,18 @@ var RefractTagger = function(exports) {
     }
     return { r, choice, performers, performerIDs, studioID, tagIDs };
   }
-  const SceneDesk = ({ items, svc, ssvc }) => {
+  const SceneDesk = ({
+    items,
+    svc,
+    ssvc,
+    onUseScraper
+  }) => {
     const { loading, config, setConfig, boxes } = useTaggerConfig(svc);
+    const listed = useSceneScrapers(ssvc);
+    const scrapers = onUseScraper ? listed : NO_SCRAPERS;
     const [chosen, setChosen] = useState(storedSceneBox);
     const chooseBox = useCallback((endpoint) => {
-      try {
-        window.localStorage.setItem(SCENE_BOX_KEY, endpoint);
-      } catch {
-      }
+      storeSceneBox(endpoint);
       setChosen(endpoint);
     }, []);
     const { box } = pickEndpoint(boxes, chosen && boxes.some((b) => b.endpoint === chosen) ? { ...config, selectedEndpoint: chosen } : config);
@@ -3494,7 +3598,18 @@ var RefractTagger = function(exports) {
       return /* @__PURE__ */ R.createElement("div", { className: "refract-tg is-scene" }, /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet rtg-pad" }, "Reading the tagger's settings"));
     }
     if (!box) {
-      return /* @__PURE__ */ R.createElement("div", { className: "refract-tg is-scene" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-empty" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-empty-title" }, "Add a stash-box to match scenes"), /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, "The tagger matches your scenes to a stash-box such as StashDB by their fingerprints and fills them in from it."), /* @__PURE__ */ R.createElement("a", { className: "rtg-btn is-primary", href: "/settings?tab=metadata-providers#stash-boxes" }, "Open Metadata Providers")));
+      return /* @__PURE__ */ R.createElement("div", { className: "refract-tg is-scene" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-empty" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-empty-title" }, "Add a stash-box to match scenes"), /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, "The tagger matches your scenes to a stash-box such as StashDB by their fingerprints and fills them in from it."), /* @__PURE__ */ R.createElement("a", { className: "rtg-btn is-primary", href: "/settings?tab=metadata-providers#stash-boxes" }, "Open Metadata Providers"), scrapers.length && onUseScraper ? /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("p", { className: "rtg-quiet" }, "Or match with one of your scene scrapers, in Stash's own tagger."), /* @__PURE__ */ R.createElement("label", { className: "rtg-select" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Scraper"), /* @__PURE__ */ R.createElement(
+        "select",
+        {
+          value: "",
+          onChange: (e) => {
+            const s = scrapers.find((x) => SCRAPER_VALUE + x.id === e.currentTarget.value);
+            if (s) onUseScraper(s);
+          }
+        },
+        /* @__PURE__ */ R.createElement("option", { value: "", disabled: true }, "Choose a scraper"),
+        scrapers.map((s) => /* @__PURE__ */ R.createElement("option", { key: s.id, value: SCRAPER_VALUE + s.id }, s.name))
+      ))) : null));
     }
     return /* @__PURE__ */ R.createElement(
       SceneDeskBody,
@@ -3505,12 +3620,14 @@ var RefractTagger = function(exports) {
         box,
         boxes,
         onChooseBox: chooseBox,
+        scrapers,
+        onUseScraper,
         config,
         setConfig
       }
     );
   };
-  const SceneDeskBody = ({ items, ssvc, box, boxes, onChooseBox, config, setConfig }) => {
+  const SceneDeskBody = ({ items, ssvc, box, boxes, onChooseBox, scrapers, onUseScraper, config, setConfig }) => {
     const [cfgErr, setCfgErr] = useState("");
     const itemRef = useRef(null);
     const barRef = useRef(null);
@@ -3962,7 +4079,16 @@ var RefractTagger = function(exports) {
       const s = states[l.id] || EMPTY;
       return !isLinked(l, endpoint) && !s.saved && !s.searched;
     }).length;
-    const header = /* @__PURE__ */ R.createElement("header", { className: "rtg-head" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-head-title" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-title" }, "Match scenes to ", boxName), /* @__PURE__ */ R.createElement("div", { className: "rtg-progress", "aria-label": linkedCount + " of " + total + " linked on this page" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-progress-bar" }, /* @__PURE__ */ R.createElement("i", { style: { width: total ? 100 * linkedCount / total + "%" : "0%" } })), /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, linkedCount, " of ", total, " on this page linked"))), /* @__PURE__ */ R.createElement("div", { className: "rtg-head-actions" }, boxes.length > 1 ? /* @__PURE__ */ R.createElement("label", { className: "rtg-select" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Stash-box"), /* @__PURE__ */ R.createElement("select", { value: endpoint, onChange: (e) => onChooseBox(e.currentTarget.value) }, boxes.map((b, i) => /* @__PURE__ */ R.createElement("option", { key: b.endpoint, value: b.endpoint }, b.name || "Stash-Box #" + (i + 1))))) : null, pending.length ? /* @__PURE__ */ R.createElement(
+    const boxOptions = boxes.map((b, i) => /* @__PURE__ */ R.createElement("option", { key: b.endpoint, value: b.endpoint }, b.name || "Stash-Box #" + (i + 1)));
+    const pickSource = (value) => {
+      if (value.startsWith(SCRAPER_VALUE)) {
+        const s = scrapers.find((x) => SCRAPER_VALUE + x.id === value);
+        if (s && onUseScraper) onUseScraper(s);
+        return;
+      }
+      onChooseBox(value);
+    };
+    const header = /* @__PURE__ */ R.createElement("header", { className: "rtg-head" }, /* @__PURE__ */ R.createElement("div", { className: "rtg-head-title" }, /* @__PURE__ */ R.createElement("h2", { className: "rtg-title" }, "Match scenes to ", boxName), /* @__PURE__ */ R.createElement("div", { className: "rtg-progress", "aria-label": linkedCount + " of " + total + " linked on this page" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-progress-bar" }, /* @__PURE__ */ R.createElement("i", { style: { width: total ? 100 * linkedCount / total + "%" : "0%" } })), /* @__PURE__ */ R.createElement("span", { className: "rtg-quiet" }, linkedCount, " of ", total, " on this page linked"))), /* @__PURE__ */ R.createElement("div", { className: "rtg-head-actions" }, boxes.length > 1 || scrapers.length ? /* @__PURE__ */ R.createElement("label", { className: "rtg-select" }, /* @__PURE__ */ R.createElement("span", { className: "rtg-sr" }, "Match with"), /* @__PURE__ */ R.createElement("select", { value: endpoint, onChange: (e) => pickSource(e.currentTarget.value) }, scrapers.length ? /* @__PURE__ */ R.createElement(R.Fragment, null, /* @__PURE__ */ R.createElement("optgroup", { label: "Stash-boxes" }, boxOptions), /* @__PURE__ */ R.createElement("optgroup", { label: "Scrapers, in Stash's tagger" }, scrapers.map((s) => /* @__PURE__ */ R.createElement("option", { key: s.id, value: SCRAPER_VALUE + s.id }, s.name)))) : boxOptions)) : null, pending.length ? /* @__PURE__ */ R.createElement(
       "button",
       {
         type: "button",
@@ -4458,7 +4584,13 @@ var RefractTagger = function(exports) {
   ];
   const OWNED_BODY_CLASS = "refract-owned-tagger";
   const NativeList = ({ next, args }) => /* @__PURE__ */ R.createElement(R.Fragment, null, next(...args));
-  const TaggerHost = ({ kind, items, next, args }) => {
+  const TaggerHost = ({
+    kind,
+    items,
+    next,
+    args,
+    onUseScraper
+  }) => {
     const [tripped, setTripped] = useState(false);
     const svc = services();
     useEffect(() => {
@@ -4468,7 +4600,25 @@ var RefractTagger = function(exports) {
       return () => document.body.classList.remove(OWNED_BODY_CLASS);
     }, [kind, tripped]);
     if (!svc || tripped) return /* @__PURE__ */ R.createElement(NativeList, { next, args });
-    return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback: /* @__PURE__ */ R.createElement(NativeList, { next, args }), onTrip: () => setTripped(true) }, kind === "scene" ? /* @__PURE__ */ R.createElement(SceneDesk, { items, svc, ssvc: sceneServices() }) : /* @__PURE__ */ R.createElement(Desk, { kind, items, svc }));
+    return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback: /* @__PURE__ */ R.createElement(NativeList, { next, args }), onTrip: () => setTripped(true) }, kind === "scene" ? /* @__PURE__ */ R.createElement(SceneDesk, { items, svc, ssvc: sceneServices(), onUseScraper }) : /* @__PURE__ */ R.createElement(Desk, { kind, items, svc }));
+  };
+  const toStashTagger = (s) => handOff(s);
+  const SceneDoor = ({ native, items, next, args }) => {
+    const scraper = useHandOff();
+    if (scraper) {
+      return /* @__PURE__ */ R.createElement(
+        StashTaggerHandoff,
+        {
+          pick: scraper,
+          onBack: (box) => {
+            if (box) storeSceneBox(box);
+            handOff(null);
+          }
+        },
+        native
+      );
+    }
+    return /* @__PURE__ */ R.createElement(TaggerHost, { kind: "scene", items, next, args, onUseScraper: toStashTagger });
   };
   function register() {
     const api = pluginApi();
@@ -4482,7 +4632,10 @@ var RefractTagger = function(exports) {
           const next = args.pop();
           const props = args[0] || {};
           const filter = props.filter;
-          if (!filter || filter.displayMode !== TAGGER || !ownTaggerEnabled()) return next.apply(this, args);
+          if (!filter || filter.displayMode !== TAGGER || !ownTaggerEnabled()) {
+            if (kind === "scene") dropHandOff();
+            return next.apply(this, args);
+          }
           if (!services()) {
             warnOnce("Stash's tagger stays: this Stash lacks " + missingServices().join(", "));
             return next.apply(this, args);
@@ -4496,10 +4649,10 @@ var RefractTagger = function(exports) {
               return native;
             }
             return /* @__PURE__ */ R.createElement(
-              TaggerHost,
+              SceneDoor,
               {
                 key: "refract-tagger-scene",
-                kind,
+                native,
                 items: Array.isArray(list2) ? list2 : [],
                 next,
                 args
