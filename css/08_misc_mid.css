@@ -9709,11 +9709,9 @@ body.stash-liquid-glass #performer-page .refract-pe .details-edit::before {
 }
 /* The image controls belong with the image, and Clear Image is
    destructive, so it stops sitting between them and Save. */
-body.stash-liquid-glass #performer-page .refract-pe .details-edit .psrc-wrap,
-body.stash-liquid-glass #performer-page .refract-pe .details-edit > .btn.refract-set-back-btn {
+body.stash-liquid-glass #performer-page .refract-pe .details-edit .psrc-wrap {
     order: -1;
 }
-body.stash-liquid-glass #performer-page .refract-pe .details-edit > .btn.refract-set-back-btn,
 body.stash-liquid-glass #performer-page .refract-pe .details-edit > .btn.btn-secondary {
     order: 5;
 }

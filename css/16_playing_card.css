@@ -2014,10 +2014,9 @@ body.stash-liquid-glass .refract-cb-foot-item b {
 
 /* ═══════════════════════════════════════════════════════════════════════
    THE PER-PERFORMER BACK PHOTO, on the performer page
-   The header photo turns over to the back photo (the stage below). SETTING it
-   happens in the edit toolbar, beside Stash's own "Set image…", through a
-   menu built from Stash's popover classes (.refract-pb-pop) and a picker
-   dialog of their own scenes and photos (.refract-pb-picker).
+   The header photo turns over to the back photo (the stage below). CHOOSING
+   either picture happens in the card pictures tiles under the card and the
+   sheet they open (pages-cardpics/, its own stylesheet).
    ═══════════════════════════════════════════════════════════════════════ */
 /* ── The card on the page ─────────────────────────────────────────────────
    Stash's <img> stays exactly where React put it and is made invisible; a
@@ -2107,208 +2106,38 @@ body.stash-liquid-glass .refract-pp-stage .refract-card-flip-btn.refract-pp-flip
     height: 15px;
 }
 
-body.stash-liquid-glass .refract-pb-btn {
-    appearance: none;
-    flex: 0 0 auto;
-    padding: 0.2rem 0.5rem;
-    border-radius: 0.4rem;
-    border: 1px solid var(--glass-border);
-    background: none;
-    font-size: var(--fs-xs);
-    font-weight: 500;
-    color: var(--text-muted);
-    cursor: pointer;
-    transition: color var(--dur-fast), border-color var(--dur-fast);
-}
-body.stash-liquid-glass .refract-pb-btn:hover {
-    border-color: rgba(var(--accent-rgb), 0.5);
-    color: var(--text);
-}
-
-/* The picker is their own media, not a file path: a dialog over the page,
-   opened from the toolbar menu. */
-body.stash-liquid-glass .refract-pb-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: var(--z-overlay);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1.5rem;
-    background: rgba(0, 0, 0, 0.55);
-    -webkit-backdrop-filter: blur(3px);
-            backdrop-filter: blur(3px);
-}
-body.stash-liquid-glass .refract-pb-picker {
-    width: min(46rem, 100%);
-    max-height: min(34rem, 100%);
-    display: flex;
-    flex-direction: column;
-    padding: 0.75rem;
-    border-radius: 0.8rem;
-    border: 1px solid var(--glass-border);
-    /* Solid enough to read against whatever the page has behind it; the
-       theme's glass token is too thin for a sheet of thumbnails. */
-    background: rgba(17, 17, 23, 0.96);
-    -webkit-backdrop-filter: blur(14px);
-            backdrop-filter: blur(14px);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-}
-body.stash-liquid-glass .refract-pb-empty {
-    grid-column: 1 / -1;
-    padding: 1.2rem 0.5rem;
-    text-align: center;
-    font-size: 0.74rem;
-    color: var(--text-muted);
-}
-
-/* The toolbar menu: Stash's own popover shell, so it sits beside "Set image
-   (front)…" as its twin. Only what Stash's classes do not cover is here. */
-body.stash-liquid-glass .refract-pb-pop {
-    z-index: 1055;
-    min-width: 12.5rem;
-    /* A ceiling, because the menu now holds a sentence and a shrink-to-fit box
-       around a long one grew to 393px on a 390px phone. The entries do not
-       wrap and are the floor; the sentence wraps inside whatever is left. */
-    max-width: min(20rem, calc(100vw - 1.5rem));
-}
-body.stash-liquid-glass .refract-pb-pop .popover-body > div {
-    margin-bottom: 0.25rem;
-}
-body.stash-liquid-glass .refract-pb-pop .popover-body > div:last-child {
-    margin-bottom: 0;
-}
-body.stash-liquid-glass .refract-pb-pop .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    white-space: nowrap;
-}
-body.stash-liquid-glass .refract-pb-pop .btn svg {
-    width: 1em;
-    height: 1em;
-    flex: 0 0 auto;
-}
-/* !important: the theme's own .btn.minimal rules set opacity and colour with
-   more weight than this, and a disabled entry that looks live is a lie. */
-body.stash-liquid-glass .refract-pb-pop .btn[disabled] {
-    opacity: 0.4 !important;
-    color: var(--text-muted) !important;
-    cursor: default;
-}
-/* The menu's own answer. Choosing a picture used to close the menu and change
-   nothing on screen, so a save that worked, a save that failed and a file the
-   browser could not read were one appearance: silence. Resolving, done and
-   failed are three states (6.22) and the tints are 6.9's, layered onto the
-   popover's glass rather than replacing it. Absent is the fourth and stays
-   absent: an empty line takes no room. */
-body.stash-liquid-glass .refract-pb-say {
-    /* The menu's width is set by its widest entry, which does not wrap. The
-       strip takes that width rather than one of its own, so it reads as the
-       menu's own last row instead of a note dropped inside it. */
-    margin-top: 0.45rem;
-    padding: 0.3rem 0.45rem;
-    border: 1px solid transparent;
-    /* 0.4rem, the radius every other part of this menu takes, not the theme's
-       --radius-sm: the strip belongs to the menu's family, not to a panel. */
-    border-radius: 0.4rem;
-    font-size: var(--fs-xs);
-    line-height: 1.35;
-    color: var(--text);
-}
-body.stash-liquid-glass .refract-pb-say:empty {
-    display: none;
-}
-body.stash-liquid-glass .refract-pb-say.is-work {
-    border-color: var(--glass-border);
-    background: rgba(255, 255, 255, 0.07);
-    color: var(--text-muted);
-}
-body.stash-liquid-glass .refract-pb-say.is-done {
-    border-color: rgba(46, 125, 91, 0.45);
-    background: rgba(46, 125, 91, 0.22);
-}
-body.stash-liquid-glass .refract-pb-say.is-fail {
-    border-color: rgba(var(--danger-rgb), 0.5);
-    background: rgba(var(--danger-rgb), 0.22);
-}
-
-body.stash-liquid-glass .refract-pb-filelbl {
-    margin: 0;
-    cursor: pointer;
-}
-body.stash-liquid-glass .refract-pb-filelbl input[type="file"] {
-    display: none;
-}
-body.stash-liquid-glass .refract-pb-picker-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--gap-md);
-    margin-bottom: 0.5rem;
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    color: var(--text);
-}
-body.stash-liquid-glass .refract-pb-grid {
-    display: grid;
-    /* Portrait cells are half again as tall, so more of them fit across before
-       any one becomes unrecognisable. */
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: var(--gap-sm);
-    min-height: 0;
-    overflow-y: auto;
-    padding-right: 2px;
-}
-/* One heading per kind, spanning the row, in place of a badge on every cell. */
-body.stash-liquid-glass .refract-pb-group {
-    grid-column: 1 / -1;
-    padding: 0.35rem 0.1rem 0.1rem;
-    font-size: 0.62rem;
-    font-weight: 700;
-    letter-spacing: var(--track-display);
-    text-transform: uppercase;
-    color: var(--text-dim, rgba(255, 255, 255, 0.6));
-}
-body.stash-liquid-glass .refract-pb-group:first-child { padding-top: 0; }
-body.stash-liquid-glass .refract-pb-cell {
-    appearance: none;
+/* ── The card pictures tiles under the card (1.26) ───────────────────────
+   The host is refract.js's, appended to the end of `.detail-container`
+   after React's children; the tiles inside it are the card pictures
+   bundle's. Beside the text (`.is-under`) refract.js places it under the
+   card's layout box and measures the room it needs: `--refract-cp-band`
+   deepens the band when the card sits inside it, `--refract-cp-push`
+   moves the page below when the card hangs out of it. In a column (the
+   phone) it is in the flow, straight after the card. */
+body.stash-liquid-glass #performer-page .detail-container > .refract-cp-host {
     position: relative;
-    padding: 0;
-    border: 1px solid var(--glass-border);
-    border-radius: 0.4rem;
-    background: rgba(0, 0, 0, 0.25);
-    overflow: hidden;
-    cursor: pointer;
-    transition: border-color var(--dur-fast);
+    z-index: 2;
+    min-width: 0;
 }
-body.stash-liquid-glass .refract-pb-cell:hover {
-    border-color: rgba(var(--accent-rgb), 0.6);
-}
-/* PORTRAIT, because the card back is portrait. These were 16/10 while the back
-   crops the same image to roughly 2/3 with `cover` + centre, so you were shown
-   about 42% of the width of what you were choosing and every pick was a guess
-   at a crop the picker never displayed. Same ratio and the same crop rule, so
-   what you pick is what you get. */
-body.stash-liquid-glass .refract-pb-cell-art {
-    display: block;
-    width: 100%;
-    aspect-ratio: 2 / 3;
-    background-size: cover;
-    background-position: var(--refract-face-anchor, 50% 50%);
-}
-body.stash-liquid-glass .refract-pb-cell-tag {
+body.stash-liquid-glass #performer-page .detail-container > .refract-cp-host.is-under {
     position: absolute;
-    left: 0.2rem;
-    bottom: 0.2rem;
-    padding: 0.05rem 0.25rem;
-    border-radius: 0.2rem;
-    background: rgba(8, 8, 10, 0.72);
-    font-size: 0.52rem;
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    color: #cfcfd8;
+    margin: 0;
 }
+body.stash-liquid-glass #performer-page .detail-container > .refract-cp-host:not(.is-under) {
+    order: 1;
+    align-self: stretch;
+    width: auto;
+}
+body.stash-liquid-glass.refract-cp-stash-tiles #performer-page .detail-container:has(> .refract-cp-host:not(.is-under)) > .row {
+    order: 2;
+}
+body.stash-liquid-glass.refract-cp-stash-tiles #performer-page .detail-header {
+    padding-bottom: var(--refract-cp-band, 0px);
+}
+body.stash-liquid-glass.refract-cp-stash-tiles #performer-page .detail-header + .detail-body {
+    margin-top: var(--refract-cp-push, 0px);
+}
+
 /* Blur is suspended for the duration of the turn. `backdrop-filter` under an
    animating perspective transform forces a re-composite of everything behind
    it every frame, and the stat pills carry one. The alternative was slowing
