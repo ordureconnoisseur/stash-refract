@@ -936,7 +936,13 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
          one per resize step on a walk across the breakpoint, none at all on a
          walk that does not cross it. It is a benign notice and the row still
          comes out at the right size, but it is an error event this page did
-         not use to raise, and a frame's delay removes it. */
+         not use to raise, and a frame's delay removes it.
+
+         The row's width also follows the page's scrollbar, which follows the
+         rows' heights, which is why the card is sized from a held width (see
+         `measure` in row.ts and grid/src/sizing.ts): without it this observer
+         and the scrollbar drove each other whenever the page stood within a
+         few pixels of the window's height. */
       let ro: ResizeObserver | null = null
       let roFrame = 0
       if (typeof ResizeObserver !== 'undefined') {
