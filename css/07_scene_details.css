@@ -97,6 +97,11 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed
 body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed) > .scene-player-container {
     grid-column: 2 !important;
 }
+/* Anything else in the row (another plugin's element) goes under the
+   player when the panel is collapsed, not into the chevron's 2rem gutter. */
+body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed) > :not(.scene-tabs, .scene-divider, .scene-player-container) {
+    grid-column: 2 !important;
+}
 /* Wide screens only (Stash's own `d-xl-block`; narrow uses the
    single-column auto-collapse). Park the chevron on the seam: 20px row
    padding + the details column width + half the 20px gap. */

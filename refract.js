@@ -2993,10 +2993,11 @@
             }
 
             function pickTextSize(size) {
-                try {
-                    if (size === "standard") { localStorage.removeItem(TEXT_SIZE_KEY); }
-                    else { localStorage.setItem(TEXT_SIZE_KEY, size); }
-                } catch (e) { /* ignore */ }
+                /* Standard is stored as a value, never as a missing key:
+                   the server sync only carries keys that exist, so a removed
+                   key never reached another device, and that device's old
+                   size came back on its next push. */
+                try { localStorage.setItem(TEXT_SIZE_KEY, size); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 applyTextSizeClass(size);
                 setTextSize(size);
