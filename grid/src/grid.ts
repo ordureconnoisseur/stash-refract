@@ -32,6 +32,7 @@ import {
   type PlateHit,
 } from './plate'
 import { TAB_BAND, type BackHit } from './back'
+import { onCardPictures } from './cardPictures'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 
 /* The imperative half. React owns one div; everything inside it is this.
@@ -454,7 +455,17 @@ export class GridController {
     this.renderer.setBleed(CANVAS_BLEED)
     window.addEventListener('scroll', this.onScroll, { passive: true })
     window.addEventListener('resize', this.onResize)
+    this.offCardPictures = onCardPictures(this.onCardPictures)
     this.frame()
+  }
+
+  /* A card picture saved in the sheet: that performer's cards on screen
+     draw it now, without a reload. */
+  private offCardPictures: (() => void) | null = null
+  private onCardPictures = (id: string): void => {
+    for (const lc of this.live.values()) {
+      if (this.performers[lc.index]?.id === id) lc.handle.refreshPicture()
+    }
   }
 
   /* ── React-driven updates ─────────────────────────────────────────── */
@@ -1738,6 +1749,8 @@ export class GridController {
     this.cb.chipsChanged([])
     window.removeEventListener('scroll', this.onScroll)
     window.removeEventListener('resize', this.onResize)
+    this.offCardPictures?.()
+    this.offCardPictures = null
     this.clearCards()
     this.renderer.destroy()
     this.canvasWrap.remove()

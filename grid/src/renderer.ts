@@ -28,6 +28,7 @@ import {
   type BackData,
   type BackHit,
 } from './back'
+import { cropSource, frontPicture, pictureSig, type CardPicture } from './cardPictures'
 import type { CardConfig } from './settings'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
@@ -164,6 +165,19 @@ interface ThumbEntry {
   refs: number
 }
 
+/* WHAT A CARD'S FRONT SHOWS. Usually the performer's own picture, whole and
+   cover-fitted; with a stored card crop (`refract_front`), that crop of it,
+   or of another picture named for the card only. The cache is keyed by
+   `key` (the URL plus the crop), so two crops of one picture are two
+   entries and a performer with none shares nothing new. */
+export interface ThumbSpec {
+  key: string
+  url: string
+  pic: CardPicture | null
+  /** the performer's own picture, for a card-only picture that will not load */
+  fallback: string | null
+}
+
 interface PlateEntry {
   tex: Texture
   /** where the clickable things on that plate ended up */
@@ -174,6 +188,7 @@ interface PlateEntry {
 export interface CardSubject extends PlateSubject {
   favorite?: boolean | null
   image_path?: string | null
+  custom_fields?: Record<string, unknown> | null
 }
 
 export class GridRenderer {
@@ -227,6 +242,8 @@ export class GridRenderer {
   private cacheMax = 150
 
   private wantThumb = new Map<string, Set<CardHandle>>()
+  /** what each thumb key draws: its URL and its crop */
+  private thumbSpecs = new Map<string, ThumbSpec>()
   private fetchQ: string[] = []
   private inflight = 0
   private bakeQ: { src: string; img: HTMLImageElement }[] = []
@@ -432,7 +449,16 @@ export class GridRenderer {
 
   /* ── budgeted pipeline ────────────────────────────────────────────── */
 
-  requestThumb(src: string, handle: CardHandle): void {
+  thumbSpecFor(p: CardSubject): ThumbSpec | null {
+    const own = p.image_path || null
+    const f = frontPicture(p.id, p.custom_fields, own)
+    if (!f) return null
+    return { key: pictureSig(f.url, f.pic), url: f.url, pic: f.pic, fallback: f.url !== own ? own : null }
+  }
+
+  requestThumb(spec: ThumbSpec, handle: CardHandle): void {
+    const src = spec.key
+    if (!this.thumbSpecs.has(src)) this.thumbSpecs.set(src, spec)
     const hit = this.thumbs.get(src)
     if (hit) {
       hit.refs++
@@ -501,16 +527,30 @@ export class GridRenderer {
          image ourselves sidesteps that, decodes off the main thread, and
          lets the whole cover-fit happen on a 2D canvas where the rounding
          is a clip rather than a tessellated Pixi mask. */
+      const spec = this.thumbSpecs.get(src)
+      if (!spec) {
+        this.wantThumb.delete(src)
+        continue
+      }
       const img = new Image()
       img.decoding = 'async'
       const done = (ok: boolean): void => {
         this.inflight--
         if (ok) this.bakeQ.push({ src, img })
-        else this.wantThumb.delete(src)
+        else if (spec.fallback && spec.url !== spec.fallback) {
+          /* a picture named for the card that will not load: the
+             performer's own, as the card is drawn without one */
+          spec.url = spec.fallback
+          spec.pic = null
+          this.fetchQ.push(src)
+        } else {
+          this.wantThumb.delete(src)
+          this.thumbSpecs.delete(src)
+        }
       }
       img.onload = () => done(true)
       img.onerror = () => done(false)
-      img.src = src
+      img.src = spec.url
     }
 
     let n = 0
@@ -523,7 +563,8 @@ export class GridRenderer {
         continue
       }
       n++
-      const rt = this.bakeThumb(img, isDefaultImage(src))
+      const spec = this.thumbSpecs.get(src)
+      const rt = this.bakeThumb(img, spec?.pic ?? null, isDefaultImage(spec ? spec.url : src))
       this.thumbs.set(src, { rt, refs: set.size })
       for (const h of set) h.receiveThumb(rt)
       this.evict(this.thumbs, (e) => e.rt.destroy(true))
@@ -628,7 +669,7 @@ export class GridRenderer {
      than a slab under one. The placeholder tint below is the other lane's
      and stays: it darkens nothing, it recolours a white silhouette that has
      no picture to protect. */
-  private bakeThumb(img: HTMLImageElement, silhouette: boolean): Texture {
+  private bakeThumb(img: HTMLImageElement, pic: CardPicture | null, silhouette: boolean): Texture {
     const w = this.cardW
     const h = this.cardH
     const res = Math.min(window.devicePixelRatio || 1, 2)
@@ -647,8 +688,16 @@ export class GridRenderer {
        card that visibly loses the top of the frame. */
     const iw = img.naturalWidth || 1
     const ih = img.naturalHeight || 1
-    const s = Math.max(w / iw, h / ih)
-    ctx.drawImage(img, (w - iw * s) / 2, 0, iw * s, ih * s)
+    /* A STORED CARD CROP is drawn exactly (the crop rectangle, cover-fitted
+       and centred when the card is not 2:3); one cut from a picture of
+       another size is stale and the card is drawn as it is without one. */
+    const crop = cropSource(pic, img.naturalWidth, img.naturalHeight, w / h)
+    if (crop) {
+      ctx.drawImage(img, crop[0], crop[1], crop[2], crop[3], 0, 0, w, h)
+    } else {
+      const s = Math.max(w / iw, h / ih)
+      ctx.drawImage(img, (w - iw * s) / 2, 0, iw * s, ih * s)
+    }
     /* A PERFORMER WITH NO IMAGE IS NOT A WHITE WALL.
 
        Stash serves a flat white silhouette for a performer with no picture,
@@ -911,6 +960,7 @@ export class GridRenderer {
     for (const e of this.plates.values()) e.tex.destroy(true)
     this.plates.clear()
     this.wantThumb.clear()
+    this.thumbSpecs.clear()
     this.fetchQ = []
     this.bakeQ = []
     this.plateQ = []
@@ -1046,6 +1096,10 @@ export class CardHandle {
   /** 0 at the edge, 1 fully out; the tab's own 0.18s slide */
   private tabT = 0
   private thumbAcquired = false
+  /** the cache key of the picture this card's front draws, null for none */
+  private thumbKey: string | null = null
+  /** a picture being replaced: released once the new one is in, not before */
+  private staleThumb: string | null = null
   private plateAcquired = false
   private dead = false
   private hovered = false
@@ -1208,7 +1262,11 @@ export class CardHandle {
     this.syncCheck()
     this.syncHeart()
 
-    if (p.image_path) r.requestThumb(p.image_path, this)
+    const spec = r.thumbSpecFor(p)
+    if (spec) {
+      this.thumbKey = spec.key
+      r.requestThumb(spec, this)
+    }
     r.requestPlate(this)
 
     r.world.addChild(this.container)
@@ -1352,7 +1410,7 @@ export class CardHandle {
 
   receiveThumb(rt: Texture): void {
     if (this.dead) {
-      this.r.releaseThumb(this.p.image_path ?? '')
+      this.r.releaseThumb(this.thumbKey ?? '')
       return
     }
     this.thumbAcquired = true
@@ -1360,6 +1418,37 @@ export class CardHandle {
     this.thumb.texture = rt
     this.thumb.setSize(this.w, this.h)
     this.thumb.visible = true
+    if (this.staleThumb) {
+      this.r.releaseThumb(this.staleThumb)
+      this.staleThumb = null
+    }
+  }
+
+  /* The card-pictures sheet saved this performer's front or back. The front
+     swaps to its new picture when that is baked (the old one stays up until
+     then, so nothing blinks), and a back that was asked for is baked again. */
+  refreshPicture(): void {
+    if (this.dead) return
+    const next = this.r.thumbSpecFor(this.p)
+    const key = next ? next.key : null
+    if (key !== this.thumbKey) {
+      const old = this.thumbKey
+      if (this.thumbAcquired && old) {
+        if (this.staleThumb) this.r.releaseThumb(this.staleThumb)
+        this.staleThumb = old
+      } else if (old) {
+        this.r.cancelThumb(old, this)
+      }
+      this.thumbAcquired = false
+      this.thumbKey = key
+      if (next) this.r.requestThumb(next, this)
+      else if (this.staleThumb) {
+        this.thumb.visible = false
+        this.r.releaseThumb(this.staleThumb)
+        this.staleThumb = null
+      }
+    }
+    this.rebakeBack()
   }
 
   receivePlate(tex: Texture, hits: PlateHit[]): void {
@@ -1952,8 +2041,9 @@ export class CardHandle {
        while its reset is still running. The tilt holds the container, so it
        has to let go before the container is destroyed under it. */
     this.r.tilt?.forget(this.container)
-    if (this.thumbAcquired) this.r.releaseThumb(this.p.image_path ?? '')
-    else if (this.p.image_path) this.r.cancelThumb(this.p.image_path, this)
+    if (this.thumbAcquired) this.r.releaseThumb(this.thumbKey ?? '')
+    else if (this.thumbKey) this.r.cancelThumb(this.thumbKey, this)
+    if (this.staleThumb) this.r.releaseThumb(this.staleThumb)
     if (this.plateAcquired) this.r.releasePlate(this.plateKey())
     this.container.destroy({ children: true })
   }
