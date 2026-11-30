@@ -12228,7 +12228,15 @@
        because Stash's OR of two custom-field criteria drops the second
        (measured on 0.32: the back-only performers never came back). Stash
        before 0.28 has no custom fields and rejects the filter outright: no
-       crops there, and nothing else is affected. */
+       crops there, and nothing else is affected.
+
+       A back from a file IS its picture, a data URL of up to 720 x 1080
+       (a hundred kilobytes or more), and its crop is the whole of it. The
+       backs that draw it have the performer's own custom fields at hand,
+       and the owned page's turned face draws a whole 2:3 picture the same
+       with or without that crop, so it stays out of this answer. EXCLUDES
+       sits beside INCLUDES on the same field on purpose: on 0.28 EXCLUDES
+       alone also drops every performer without the field. */
     function refractPicLoad() {
         var part = function (alias, crit) {
             return " " + alias + ": findPerformers(filter: { per_page: -1 }, performer_filter: { custom_fields: [" +
@@ -12236,7 +12244,8 @@
         };
         var q = "query RefractCardPictures {" +
             part("f", '{ field: "' + REFRACT_FRONT_FIELD + '", modifier: NOT_NULL }') +
-            part("b", '{ field: "' + BACK_OVERRIDE_FIELD + '", modifier: INCLUDES, value: ["crop"] }') + " }";
+            part("b", '{ field: "' + BACK_OVERRIDE_FIELD + '", modifier: INCLUDES, value: ["crop"] }, ' +
+                '{ field: "' + BACK_OVERRIDE_FIELD + '", modifier: EXCLUDES, value: ["data:"] }') + " }";
         /* A server that is slow to answer does not keep the cards hidden:
            after a moment they draw as they always have, and a late answer
            still crops them. */
