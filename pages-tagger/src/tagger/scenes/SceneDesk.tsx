@@ -81,6 +81,23 @@ function dryLog(what: string, input: unknown): void {
     console.info("[refract-tagger] dry run, not sent: " + what, JSON.parse(JSON.stringify(input ?? null)));
 }
 
+/* The stash-box this desk matches against is the desk's own choice, kept
+   per browser. Stash's scene list keeps its own tagger's state mounted in
+   every display mode (FilteredSceneList wraps the whole list in
+   TaggerContext), and that state writes taggerConfig.selectedEndpoint
+   back to the source it picked when the list opened whenever the saved
+   one differs. A pick the desk wrote there was undone within a frame, so
+   the picker always snapped back (forum #221). Stash's saved endpoint is
+   only where the desk starts. */
+const SCENE_BOX_KEY = "refract.tagger.sceneBox";
+function storedSceneBox(): string | null {
+    try {
+        return window.localStorage.getItem(SCENE_BOX_KEY);
+    } catch {
+        return null;
+    }
+}
+
 type Group = "matched" | "candidates" | "needs" | "linked";
 
 const GROUP_LABEL: Record<Group, string> = {
@@ -150,7 +167,16 @@ function resolve(local: LocalScene, r: ScrapedScene, choice: Choice, config: Sce
 
 export const SceneDesk: React.FC<{ items: Rec[]; svc: Services; ssvc: SceneServices }> = ({ items, svc, ssvc }) => {
     const { loading, config, setConfig, boxes } = useTaggerConfig(svc);
-    const { box } = pickEndpoint(boxes, config);
+    const [chosen, setChosen] = useState<string | null>(storedSceneBox);
+    const chooseBox = useCallback((endpoint: string) => {
+        try {
+            window.localStorage.setItem(SCENE_BOX_KEY, endpoint);
+        } catch {
+            /* the pick still holds until the list closes */
+        }
+        setChosen(endpoint);
+    }, []);
+    const { box } = pickEndpoint(boxes, chosen && boxes.some((b) => b.endpoint === chosen) ? { ...config, selectedEndpoint: chosen } : config);
     if (loading) {
         return (
             <div className="refract-tg is-scene">
@@ -178,6 +204,7 @@ export const SceneDesk: React.FC<{ items: Rec[]; svc: Services; ssvc: SceneServi
             ssvc={ssvc}
             box={box}
             boxes={boxes}
+            onChooseBox={chooseBox}
             config={config as unknown as SceneTaggerConfig}
             setConfig={setConfig as unknown as (c: SceneTaggerConfig) => Promise<string>}
         />
@@ -189,9 +216,10 @@ const SceneDeskBody: React.FC<{
     ssvc: SceneServices;
     box: StashBox;
     boxes: StashBox[];
+    onChooseBox: (endpoint: string) => void;
     config: SceneTaggerConfig;
     setConfig: (c: SceneTaggerConfig) => Promise<string>;
-}> = ({ items, ssvc, box, boxes, config, setConfig }) => {
+}> = ({ items, ssvc, box, boxes, onChooseBox, config, setConfig }) => {
     const [cfgErr, setCfgErr] = useState("");
     const itemRef = useRef<HTMLElement>(null);
     const barRef = useRef<HTMLDivElement>(null);
@@ -716,7 +744,7 @@ const SceneDeskBody: React.FC<{
                 {boxes.length > 1 ? (
                     <label className="rtg-select">
                         <span className="rtg-sr">Stash-box</span>
-                        <select value={endpoint} onChange={(e) => writeConfig({ ...configRef.current, selectedEndpoint: e.currentTarget.value })}>
+                        <select value={endpoint} onChange={(e) => onChooseBox(e.currentTarget.value)}>
                             {boxes.map((b, i) => (
                                 <option key={b.endpoint} value={b.endpoint}>
                                     {b.name || "Stash-Box #" + (i + 1)}
