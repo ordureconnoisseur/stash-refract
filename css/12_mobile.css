@@ -1381,7 +1381,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass .filtered-list-toolbar .dropdown-menu.show .dropdown-item,
     body.stash-liquid-glass > .dropdown-menu.show[class*="list-operations-dropdown"] .dropdown-item {
         padding: 0.75rem 0.9rem !important;
-        font-size: 1rem !important;
+        font-size: var(--fs-body) !important;
     }
 
     /* Backdrop scrim - fades in / out, blurs the page behind. Same

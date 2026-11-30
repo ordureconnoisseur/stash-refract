@@ -967,6 +967,10 @@
             var liteOn = liteState[0];
             var setLiteOn = liteState[1];
 
+            var textSizeState = R.useState(getStoredTextSize());
+            var textSize = textSizeState[0];
+            var setTextSize = textSizeState[1];
+
             var cardStyleState = R.useState(getStoredCardStyle());
             var cardStyle = cardStyleState[0];
             var setCardStyle = cardStyleState[1];
@@ -978,6 +982,10 @@
             var perfCardHoverState = R.useState(isPerformerCardHover());
             var perfCardHoverOn = perfCardHoverState[0];
             var setPerfCardHoverOn = perfCardHoverState[1];
+
+            var favHeartsState = R.useState(isFavHeartsOn());
+            var favHeartsOn = favHeartsState[0];
+            var setFavHeartsOn = favHeartsState[1];
 
             var webglGridState = R.useState(isWebglPerformerGrid());
             var webglGridOn = webglGridState[0];
@@ -1574,6 +1582,15 @@
                 scheduleServerSync();
                 applyPerformerCardHoverClass(next);
                 setPerfCardHoverOn(next);
+            }
+
+            function pickFavHearts(v) {
+                var next = v === "on";
+                if (next === !!favHeartsOn) { return; }
+                try { localStorage.setItem(FAV_HEARTS_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                applyFavHeartsClass(next);
+                setFavHeartsOn(next);
             }
 
             function toggleWebglGrid() {
@@ -2627,6 +2644,13 @@
                                 [["off", "Name"], ["on", "Card"]], perfCardHoverOn ? "on" : "off",
                                 function (v) { if ((v === "on") !== !!perfCardHoverOn) { togglePerfCardHover(); } },
                                 "What hovering a performer on a scene card shows."),
+                            /* Issue #5. Here and not in a card's own chips,
+                               because the heart is on every kind of card,
+                               studio and tag cards included, and not on the
+                               customiser's two alone. */
+                            segTile("plugin-refract-fav-hearts", "Favourite hearts",
+                                [["on", "Shown"], ["off", "Hidden"]], favHeartsOn ? "on" : "off", pickFavHearts,
+                                "Hearts on favourite cards. Hiding them keeps the favourite."),
                             segTile("plugin-refract-rating-system", "Rating system",
                                 [["decimal", "Decimal"], ["stars", "Stars"]], ratingSys, setRatingSystem,
                                 "Stash's own setting. Changes ratings everywhere.")
@@ -2645,7 +2669,7 @@
                 var ok = window.confirm(
                     "Reset the card customiser?\n\n"
                     + "Every element, side, look, stat pill, tray and back setting on both cards goes back to how Refract ships.\n"
-                    + "Rating flourish, card styles, the performer popover and the rating system are not touched.\n\n"
+                    + "Rating flourish, card styles, the performer popover, favourite hearts and the rating system are not touched.\n\n"
                     + "The page will reload.");
                 if (!ok) { return; }
                 /* SERVER FIRST. The old order cleared localStorage, pushed,
@@ -2968,6 +2992,17 @@
                 try { setupSceneTabsPerformers(); } catch (e) { /* ignore */ }
             }
 
+            function pickTextSize(size) {
+                /* Standard is stored as a value, never as a missing key:
+                   the server sync only carries keys that exist, so a removed
+                   key never reached another device, and that device's old
+                   size came back on its next push. */
+                try { localStorage.setItem(TEXT_SIZE_KEY, size); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                applyTextSizeClass(size);
+                setTextSize(size);
+            }
+
             function pick(preset) {
                 try { localStorage.setItem(ACCENT_STORAGE_KEY, preset); } catch (e) { /* ignore */ }
                 scheduleServerSync();
@@ -3035,6 +3070,30 @@
                     ),
                     R.createElement("div", { className: "refract-accent-swatches" }, swatches)
                 ),
+                /* Text size sits with the accent and Lite mode: the three
+                   settings about how the whole theme looks. Three steps, so a
+                   segmented control rather than the rows' switch; the same
+                   control the card customiser uses. */
+                refractSettingRow(R, {
+                    rowId: "plugin-refract-text-size",
+                    label: "Text size",
+                    help: "Make text larger on pages, panels, menus and dialogs. Cards keep their size: their text is drawn to fit the card.",
+                    control: R.createElement("div", {
+                        className: "refract-cc-seg refract-text-size-seg",
+                        role: "group",
+                        "aria-label": "Text size"
+                    },
+                        [["standard", "Standard"], ["larger", "Larger"], ["largest", "Largest"]].map(function (o) {
+                            return R.createElement("button", {
+                                key: o[0],
+                                type: "button",
+                                className: "refract-cc-seg-btn" + (textSize === o[0] ? " is-active" : ""),
+                                "aria-pressed": textSize === o[0] ? "true" : "false",
+                                onClick: function () { pickTextSize(o[0]); }
+                            }, o[1]);
+                        })
+                    )
+                }),
                 refractSettingRow(R, {
                     rowId: "plugin-refract-lite-mode",
                     toggleId: "refract-lite-mode-toggle",
@@ -4096,9 +4155,15 @@
     var VIEW_MINIMISER_STORAGE_KEY = "refract.viewMinimiser";
     var LOGO_URL_STORAGE_KEY = "refract.customLogoUrl";
     var LITE_MODE_STORAGE_KEY = "refract.liteMode";
+    /* Text size (issue #1): "larger" or "largest"; unset or anything else is
+       Standard. A body class moves the type ladder; see 01_tokens.css. */
+    var TEXT_SIZE_KEY = "refract.textSize";
     var HELP_BUTTON_STORAGE_KEY = "refract.showHelpButton";
     var STUDIO_BANNER_STORAGE_KEY = "refract.studioBanner";
     var PERFORMER_CARD_HOVER_KEY = "refract.performerCardHover";
+    /* "0" hides every heart a card draws for a favourite; unset or "1" shows
+       them, which is what Refract always did. See isFavHeartsOn. */
+    var FAV_HEARTS_KEY = "refract.favHearts";
     var MINIMAL_CARDS_STORAGE_KEY = "refract.minimalCards";
     var RATING_STYLE_STORAGE_KEY = "refract.ratingStyle";   /* retired; read once by migrateRatingStyle */
     var PERF_CARD_STYLE_KEY = "refract.perfCardStyle";      /* "refract" | "classic" */
@@ -5294,8 +5359,9 @@
        it's auto-detected from Stash, not a user preference. */
     var REFRACT_SYNC_KEYS = [
         ACCENT_STORAGE_KEY, VIEW_MINIMISER_STORAGE_KEY, LOGO_URL_STORAGE_KEY,
-        LITE_MODE_STORAGE_KEY,
+        LITE_MODE_STORAGE_KEY, TEXT_SIZE_KEY,
         HELP_BUTTON_STORAGE_KEY, STUDIO_BANNER_STORAGE_KEY, PERFORMER_CARD_HOVER_KEY,
+        FAV_HEARTS_KEY,
         MINIMAL_CARDS_STORAGE_KEY, PERF_CARD_STYLE_KEY, FLOURISH_KEY,
         PLUGIN_SORT_DISABLED_BOTTOM_KEY, HIDE_CENTER_CONTROLS_KEY, SHOW_FILTER_TAGS_KEY,
         DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
@@ -5964,6 +6030,23 @@
     }
     refractInit(function () { applyLiteModeClass(isLiteModeEnabled()); });
 
+    /* Text size (issue #1). Standard is no class at all, so the default is
+       exactly the theme as it was. The two larger steps scale the type
+       ladder in 01_tokens.css and leave card faces alone. */
+    var TEXT_SIZES = ["standard", "larger", "largest"];
+    function getStoredTextSize() {
+        try {
+            var v = localStorage.getItem(TEXT_SIZE_KEY);
+            return TEXT_SIZES.indexOf(v) > 0 ? v : "standard";
+        } catch (e) { return "standard"; }
+    }
+    function applyTextSizeClass(size) {
+        if (!document.body) { return; }
+        refractSetClass(document.body, "refract-text-lg", size === "larger");
+        refractSetClass(document.body, "refract-text-xl", size === "largest");
+    }
+    refractInit(function () { applyTextSizeClass(getStoredTextSize()); });
+
     /* Engine flag - true for Blink/Chromium (Chrome/Edge/Opera/Brave), false
        for Gecko (Firefox) and WebKit (Safari). backdrop-filter raster behaves
        very differently across these, so a couple of perf mitigations branch on
@@ -6045,6 +6128,29 @@
         document.body.classList.toggle("refract-performer-card-hover", !!on);
     }
     refractInit(function () { applyPerformerCardHoverClass(isPerformerCardHover()); });
+
+    /* Favourite hearts (issue #5). One switch over every heart a CARD draws
+       for a favourite:
+         - Refract's twinkling vignette, on a performer card in the
+           playing-card layout (syncPerformerCardHearts) and on a scene card
+           carrying a tag whose name starts "Favourite" or "Favorite", which
+           is the tag Advanced Rating writes;
+         - Stash's own heart button on performer, studio and tag cards, with
+           the glow, pulse and halo 03_cards.css gives a favourite;
+         - the heart on the performer card's back;
+         - the same hearts on the canvas grids and home rows, which read the
+           body class like every other card setting.
+       On by default, which is exactly what shipped before the switch. Off
+       takes the hearts off cards only: the favourite is untouched, and the
+       performer's, studio's or tag's own page still shows and sets it. */
+    function isFavHeartsOn() {
+        try { return localStorage.getItem(FAV_HEARTS_KEY) !== "0"; } catch (e) { return true; }
+    }
+    function applyFavHeartsClass(on) {
+        if (!document.body) { return; }
+        refractSetClass(document.body, "refract-hide-fav-hearts", !on);
+    }
+    refractInit(function () { applyFavHeartsClass(isFavHeartsOn()); });
 
     /* Every owned surface's switch answers one question, so they share one
        reader. From 1.25.0 an UNSET key is ON: the pages and lists Refract
@@ -6489,10 +6595,12 @@
             if (normaliseSceneCorners()) { scheduleServerSync(); }
             applyAccentClass(getStoredAccent());
             applyLiteModeClass(isLiteModeEnabled());
+            applyTextSizeClass(getStoredTextSize());
             applyMobileColsClass(isMobileOneCol());
             applyHelpButtonClass(isHelpButtonVisible());
             applyStudioBannerClass(isStudioBannerVisible());
             applyPerformerCardHoverClass(isPerformerCardHover());
+            applyFavHeartsClass(isFavHeartsOn());
             applyCenterControlsHiddenClass(isCenterControlsHidden());
             applyFilterTagsShownClass(isFilterTagsShown());
             applyCardElemClasses();

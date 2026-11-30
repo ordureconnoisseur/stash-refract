@@ -3338,7 +3338,7 @@ body.stash-liquid-glass .edit-tags-overhaul__search-input:focus {
 }
 body.stash-liquid-glass .edit-tags-overhaul__search-empty {
     color: var(--text-muted);
-    font-size: 0.74rem;
+    font-size: calc(0.74rem * var(--text-scale, 1));
     margin-top: 0.5rem;
     opacity: 0.75;
 }
@@ -3449,7 +3449,7 @@ body.stash-liquid-glass .edit-tags-overhaul__title {
     text-align: left;
 }
 body.stash-liquid-glass .edit-tags-overhaul__subgroup-title {
-    font-size: 0.74rem;
+    font-size: calc(0.74rem * var(--text-scale, 1));
     font-weight: 600;
     color: var(--text);
     margin: 0;
@@ -3580,7 +3580,7 @@ body.stash-liquid-glass .edit-tags-overhaul__tag {
     color: var(--text);
     border-radius: var(--radius-pill);
     padding: 0.24rem 0.7rem;
-    font-size: 0.74rem;
+    font-size: calc(0.74rem * var(--text-scale, 1));
     font-weight: 500;
     line-height: 1.2;
     cursor: pointer;

@@ -101,7 +101,7 @@ body.stash-liquid-glass .wall-item .wall-item-footer a > .TruncatedText:not(.wal
 }
 /* Date */
 body.stash-liquid-glass .wall-item .wall-item-footer a > div:not([class]) {
-    font-size: 0.62rem;
+    font-size: calc(0.62rem * var(--text-scale, 1));
     color: rgba(255, 255, 255, 0.38) !important;
     margin-top: 0.06rem;
 }
@@ -908,7 +908,7 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(#scene-edit-details, #
     color: var(--text-muted) !important;
 }
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(#scene-edit-details, #image-edit-details) .custom-fields-input-header label {
-    font-size: 0.65rem !important;
+    font-size: calc(0.65rem * var(--text-scale, 1)) !important;
     text-transform: uppercase !important;
     letter-spacing: var(--track-eyebrow) !important;
     color: var(--text-muted) !important;
@@ -2402,6 +2402,40 @@ body.stash-liquid-glass .form-check input[type="checkbox"]:not(.form-switch inpu
     background-repeat: no-repeat !important;
     border-color: var(--accent-bright) !important;
     box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.45) !important;
+}
+/* Mixed state. `appearance: none` above also removes the browser's own
+   indeterminate dash, so a tri-state checkbox (Stash's
+   IndeterminateCheckbox: the bulk edit dialogs' Organized, Favourite and
+   Ignore auto tag, the duplicate filter) read "no change" exactly like
+   unchecked. Draw the dash back. Same selectors as the checked rule plus
+   :indeterminate, later in source, so it wins over a checked input too, as
+   the browser's own dash does. */
+body.stash-liquid-glass .form-check-input[type="checkbox"]:not(.form-switch .form-check-input):not(.custom-switch .form-check-input):not(.table-list .select-col input):not(.form-check-input.form-switch):indeterminate,
+body.stash-liquid-glass .form-check input[type="checkbox"]:not(.form-switch input):not(.custom-switch input):indeterminate {
+    background-color: var(--fill-4) !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 8'%3E%3Cpath d='M2 4h6' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") !important;
+    background-position: center !important;
+    background-size: 58% !important;
+    background-repeat: no-repeat !important;
+    border-color: rgba(255, 255, 255, 0.5) !important;
+    box-shadow: none !important;
+}
+/* Bulk edit tri-state, third state: "set to not organized / not favourite /
+   do not ignore". Stash cycles checked, then no change (indeterminate),
+   then unchecked, and in these dialogs unchecked is an instruction, not an
+   empty box, so it gets a danger X, the same idiom as Stash's own
+   ThreeStateCheckbox. These ids only exist on the bulk edit dialogs'
+   IndeterminateCheckbox inputs (Scenes, Galleries, Images: organized;
+   Performers, Studios, Tags: favorite, ignore-auto-tags; Studios also
+   organized). The ids give the rule its specificity over the base rule. */
+body.stash-liquid-glass .modal .form-check input[type="checkbox"]:is(#organized, #favorite, #ignore-auto-tags):not(:checked):not(:indeterminate) {
+    background-color: var(--danger) !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.6 2.6l4.8 4.8M7.4 2.6l-4.8 4.8' stroke='%23fff' stroke-width='1.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") !important;
+    background-position: center !important;
+    background-size: 56% !important;
+    background-repeat: no-repeat !important;
+    border-color: var(--danger-bright) !important;
+    box-shadow: 0 0 8px rgba(var(--danger-rgb), 0.45) !important;
 }
 
 /* Liquid-glass toggles - larger, more tactile (Bootstrap custom-switch + form-switch). */
@@ -3898,7 +3932,7 @@ body.stash-liquid-glass .stash-performer-more {
     background: var(--glass-bg-strong);
     border: 1.5px solid rgba(var(--accent-rgb), 0.45);
     color: var(--accent-bright);
-    font-size: 0.62rem;
+    font-size: calc(0.62rem * var(--text-scale, 1));
     font-weight: 700;
     display: inline-flex !important;
     align-items: center;
@@ -4260,7 +4294,7 @@ body.stash-liquid-glass .stash-performer-popup::before {
     margin-bottom: 1.25rem;
 }
 #stash-category-browser h1 {
-    font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+    font-size: calc(clamp(1.35rem, 2.2vw, 1.75rem) * var(--text-scale, 1));
     font-weight: 600;
     letter-spacing: var(--track-tight);
     margin: 0;
@@ -4986,7 +5020,7 @@ body.stash-liquid-glass .stats-element:hover::after {
 
 /* Number - gradient text, larger, tighter spacing */
 body.stash-liquid-glass .stats-element .title {
-    font-size: 2.2rem !important;
+    font-size: calc(2.2rem * var(--text-scale, 1)) !important;
     font-weight: 700;
     margin: 0 !important;
     color: var(--text) !important;
@@ -5001,7 +5035,7 @@ body.stash-liquid-glass .stats-element .title {
 
 /* Label - small uppercase, accent-tinted muted on hover */
 body.stash-liquid-glass .stats-element .heading {
-    font-size: 0.64rem !important;
+    font-size: calc(0.64rem * var(--text-scale, 1)) !important;
     color: var(--text-muted) !important;
     margin: 0.55rem 0 0 0 !important;
     text-transform: uppercase;
@@ -5077,11 +5111,11 @@ body.stash-liquid-glass .custom-stats-row .stats-element a > div[style*="height:
     margin-bottom: 0 !important;
 }
 body.stash-liquid-glass .custom-stats-row .stats-element .title {
-    font-size: 1.1rem !important;
+    font-size: calc(1.1rem * var(--text-scale, 1)) !important;
     padding: 0.6rem 0.85rem 0.2rem !important;
 }
 body.stash-liquid-glass .custom-stats-row .stats-element .heading {
-    font-size: 0.65rem !important;
+    font-size: calc(0.65rem * var(--text-scale, 1)) !important;
     padding: 0 0.85rem 0.7rem !important;
     margin-top: 0.2rem !important;
 }
@@ -5182,7 +5216,7 @@ body.stash-liquid-glass #timeline-stats-container {
 body.stash-liquid-glass .stats-chart-title {
     color: var(--text) !important;
     font-weight: 600;
-    font-size: 1rem;
+    font-size: var(--fs-body);
     margin-bottom: 0.85rem;
     text-transform: uppercase;
     letter-spacing: var(--track-label);
@@ -5299,7 +5333,7 @@ body.stash-liquid-glass.stash-route-sceneduplicatechecker .duplicate-checker {
     position: relative;
 }
 body.stash-liquid-glass.stash-route-sceneduplicatechecker .duplicate-checker > h4 {
-    font-size: 1.45rem;
+    font-size: calc(1.45rem * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: -0.01em;
     line-height: 1.2;
@@ -5792,7 +5826,7 @@ body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-panel__he
     border-bottom: 1px solid rgba(var(--accent-rgb), 0.18);
 }
 body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-panel__num {
-    font-size: 0.74rem;
+    font-size: calc(0.74rem * var(--text-scale, 1));
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: var(--track-label);
@@ -5821,7 +5855,7 @@ body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-panel__re
     font-weight: 500;
 }
 body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-panel__warn {
-    font-size: 0.74rem;
+    font-size: calc(0.74rem * var(--text-scale, 1));
     color: #fbbf24;
     background: rgba(245, 158, 11, 0.12);
     border: 1px solid rgba(245, 158, 11, 0.32);
@@ -5927,7 +5961,7 @@ body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-card__chi
     top: 0.55rem;
     right: 0.55rem;
     z-index: 3;
-    font-size: 0.66rem;
+    font-size: calc(0.66rem * var(--text-scale, 1));
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: var(--track-eyebrow);
@@ -5980,7 +6014,7 @@ body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-spec {
     display: inline-flex;
     align-items: center;
     gap: 0.32rem;
-    font-size: 0.74rem;
+    font-size: calc(0.74rem * var(--text-scale, 1));
     font-weight: 500;
     padding: 0.22rem 0.55rem;
     background: var(--fill-2);
@@ -6173,7 +6207,7 @@ body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-empty__ic
     box-shadow: 0 0 24px rgba(var(--accent-rgb), 0.25);
 }
 body.stash-liquid-glass.stash-route-sceneduplicatechecker .refract-dup-empty__title {
-    font-size: 1.15rem;
+    font-size: calc(1.15rem * var(--text-scale, 1));
     font-weight: 600;
     color: var(--text);
     margin-bottom: 0.3rem;
@@ -6776,7 +6810,7 @@ body.stash-liquid-glass .dialog-container > ul.folder-list > li.folder-list-item
 }
 body.stash-liquid-glass .dialog-container > ul.folder-list > li.folder-list-item > button.btn.btn-link > span {
     font-family: ui-monospace, SFMono-Regular, Menlo, "JetBrains Mono", monospace !important;
-    font-size: 0.88rem !important;
+    font-size: calc(0.88rem * var(--text-scale, 1)) !important;
     letter-spacing: 0 !important;
 }
 

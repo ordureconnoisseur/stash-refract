@@ -300,6 +300,128 @@ body.stash-liquid-glass {
     letter-spacing: 0.005em;
 }
 
+/* ── Text size (issue #1) ──────────────────────────────────────────────
+   Settings > Interface > Text size: Standard, Larger (112.5%), Largest
+   (125%). Standard sets no class, so nothing below applies and every
+   size is the one above.
+
+   It scales TEXT, not the page. The root stays 14px, so the ~1280
+   declarations that size boxes, gaps and paddings in rem keep their
+   size; only the type ladder moves. Almost all of Refract's text is on
+   the ladder (435 uses in css/, every font size in the pages bundles
+   and in refract.js), so moving the eight rungs moves it. The body's
+   own size moves too, for Stash's text that sets none and inherits.
+   The few literal sizes worth scaling multiply by --text-scale.
+
+   Card faces keep the standard ladder. The performer, scene, studio,
+   tag, group, gallery and image lists are drawn on a canvas that
+   matches the DOM card to the hundredth of a pixel, with its own
+   measured sizes, so scaling only the DOM card would make the two
+   disagree. Inside a card the rungs and the scale are put back, and the
+   outermost card box divides the body's scale back out of the size it
+   inherits. .refract-type-std does the same for the grid's caption
+   probe, a span on <body> that reads --fs-sm. */
+body.stash-liquid-glass.refract-text-lg {
+    --text-scale: 1.125;
+}
+body.stash-liquid-glass.refract-text-xl {
+    --text-scale: 1.25;
+}
+body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) {
+    --fs-xs:   calc(0.72rem * var(--text-scale));
+    --fs-sm:   calc(0.8rem * var(--text-scale));
+    --fs-base: calc(0.875rem * var(--text-scale));
+    --fs-md:   calc(0.92rem * var(--text-scale));
+    --fs-body: calc(1rem * var(--text-scale));
+    --fs-lg:   calc(1.25rem * var(--text-scale));
+    --fs-xl:   calc(1.5rem * var(--text-scale));
+    --fs-2xl:  calc(2rem * var(--text-scale));
+    font-size: calc(1rem * var(--text-scale));
+}
+:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip, .refract-type-std) {
+    --text-scale: 1;
+    --fs-xs:   0.72rem;
+    --fs-sm:   0.8rem;
+    --fs-base: 0.875rem;
+    --fs-md:   0.92rem;
+    --fs-body: 1rem;
+    --fs-lg:   1.25rem;
+    --fs-xl:   1.5rem;
+    --fs-2xl:  2rem;
+}
+/* Only the outermost card box divides, or a card host inside a canvas wrap
+   would divide twice. Zero specificity: any rule that sizes a card box
+   itself still wins, and reads the standard rungs put back above. */
+:where(body.stash-liquid-glass.refract-text-lg) :where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip, .refract-type-std):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *) {
+    font-size: calc(1em / 1.125);
+}
+:where(body.stash-liquid-glass.refract-text-xl) :where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip, .refract-type-std):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *) {
+    font-size: calc(1em / 1.25);
+}
+/* Stash's own sizes that no Refract rule replaces, measured on every page:
+   a plain .btn (Bootstrap's 1rem: "Apply" and "Load" in the filter, "Add"
+   in Library, the sort field) and the settings sub-heading outside a
+   setting row (Stash's 0.8rem). Written at Stash's own specificity and
+   later in the cascade, so they win only where Stash's rule did and every
+   Refract rule that sizes a button still wins over them. .btn-sm and
+   .btn-lg come after .btn so each keeps its own step. */
+:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) .btn {
+    font-size: calc(1rem * var(--text-scale));
+}
+:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) .btn-sm {
+    font-size: calc(0.875rem * var(--text-scale));
+}
+:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) .btn-lg {
+    font-size: calc(1.25rem * var(--text-scale));
+}
+:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) .setting-section .sub-heading {
+    font-size: var(--fs-sm);
+}
+/* The two places where larger text cut a value off, found by measuring
+   every page for text that overflows its box at each size.
+   The performer page's read-out tiles keep one line and ellipsise: on a
+   phone at Largest the age became "32 (1994-05-1...". At the larger sizes
+   a value wraps inside its tile instead, which is the point of the
+   setting. The tiles in a row stretch together, so the band stays even.
+   The muted tail, such as the birth date after an age, stays in one piece:
+   without that the line broke at the date's hyphen, "(1994-05-" over "14)". */
+body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) .refract-pr-tile-value {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) .refract-pr-tile-tail {
+    white-space: nowrap;
+}
+/* The card customiser's strip sets "This card" beside "Both cards", and at
+   Largest its "Refract | Classic" segment lost 4px at 1440 wide. At the
+   larger sizes the two groups stack at every width, which is the strip's
+   own layout below 1100px, with a gap so the Reset button does not sit on
+   the tile above it. On a phone the tiles go one to a row, and the Reset
+   button drops under "Both cards" rather than breaking both onto two
+   lines. */
+body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) .refract-cc-strip {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--gap-xl);
+}
+body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) .refract-cc-strip .refract-cc-group-head {
+    flex-wrap: wrap;
+    row-gap: var(--gap-md);
+}
+body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) .refract-cc-strip .refract-cc-group-head > * {
+    white-space: nowrap;
+}
+body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) .refract-cc-strip .refract-cc-group-both {
+    border-left: none;
+    padding-left: 0;
+    margin-left: 0;
+}
+@media (max-width: 600px) {
+    body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) .refract-cc-strip .refract-cc-group-tiles {
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-flow: row;
+    }
+}
+
 /* ROOT element background. Stash leaves <html> white and only darkens
    body/.main - iOS Safari exposes the html background in the strip
    under the expanded URL bar and on rubber-band overscroll, painting a

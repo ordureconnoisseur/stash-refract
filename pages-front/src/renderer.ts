@@ -1271,6 +1271,9 @@ export class PerformerCardHandle extends CardHandle {
      prefers-reduced-motion takes the whole vignette off. */
   private ensureParticles(on: boolean): void {
     if (this.r.cfg.reducedMotion || !this.r.twinkleTex.length) return
+    /* The Favourite hearts switch is off: no vignette. The switch is in the
+       row's signature, so the row rebakes and no card keeps an old layer. */
+    if (this.r.cfg.hideHearts) return
     if (on && !this.particleLayer) {
       const layer = new Container()
       const mask = new Graphics().roundRect(0, 0, this.w, this.h, RADIUS).fill(0xffffff)
@@ -1340,6 +1343,7 @@ export class PerformerCardHandle extends CardHandle {
        over: on the DOM every child but the back and the tab goes
        `visibility: hidden`, and the heart is a child. */
     this.heart.visible =
+      !this.r.cfg.hideHearts &&
       !this.flipped && (this.hovered || (this.fav && this.r.cfg.reducedMotion))
   }
 

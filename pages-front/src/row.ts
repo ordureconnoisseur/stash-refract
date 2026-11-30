@@ -1,5 +1,6 @@
 import { TAB_BAND, type BackHit } from '../../grid/src/back'
 import { cardHeightFor } from '../../grid/src/layout'
+import { sizingWidth } from '../../grid/src/sizing'
 import {
   badgeRowFor,
   CardHost,
@@ -247,6 +248,9 @@ export class RowController {
   private naturalH = 0
   private pitch = 0
   private viewW = 0
+  /* The strip width the card was last sized from, which is not always the
+     strip's live width: see `measure`. Undefined until the first measure. */
+  private sizeW: number | undefined
   private infinite = false
   private step = 1
 
@@ -404,6 +408,22 @@ export class RowController {
   private measure(): void {
     const boxW = this.list.clientWidth || this.root.clientWidth || 1
     this.viewW = boxW
+    /* THE CARD IS SIZED FROM A HELD WIDTH, THE STRIP IS DRAWN AT THE LIVE ONE.
+       `fitWholeCards` shares the strip between whole cards, so the card follows
+       the strip's width, the row's height follows the card, and the page's
+       scrollbar follows the rows. With the page's height within a few pixels of
+       the window's, that is the loop the scene grid had: the scrollbar comes
+       in, the cards shrink, the page fits, the scrollbar goes, the cards grow,
+       and every turn rebakes every card in both rows. Measured on the default
+       five rows at 1920 wide with classic scrollbars: 2243.03px tall with
+       Chrome's scrollbar and 2249.33 without, and at any window height between
+       the two the rows never settled. `sizingWidth` is the grids' rule:
+       narrowing applies at once, widening only past the widest scrollbar seen,
+       so the scrollbar leaving cannot regrow the cards that brought it in.
+       While a widening is held the strip shows a little more of the next card;
+       `viewW` stays live, so the offsets and the canvas still span the strip. */
+    const sizeW = sizingWidth(this.sizeW, boxW)
+    this.sizeW = sizeW
     /* THE CARD'S NATURAL HEIGHT AND ITS DRAWN HEIGHT ARE TWO NUMBERS on a
        carousel, and the strip needs the first one. The slide is `height: auto`
        and measures the card's natural height plus its margins; only then does
@@ -425,10 +445,10 @@ export class RowController {
     /* A strip too narrow for even one card and its margins: the card takes
        what there is. Reached by a window narrower than any phone rather than by
        the breakpoint above, which leaves 366px of strip for a 224px card. */
-    if (boxW > 0 && this.cardW + CARD_MARGIN * 2 > boxW) {
-      this.cardW = Math.max(120, boxW - CARD_MARGIN * 2)
+    if (sizeW > 0 && this.cardW + CARD_MARGIN * 2 > sizeW) {
+      this.cardW = Math.max(120, sizeW - CARD_MARGIN * 2)
     }
-    this.cardW = fitWholeCards(this.cardW, boxW, this.items.length)
+    this.cardW = fitWholeCards(this.cardW, sizeW, this.items.length)
     this.naturalH = natural(this.cardW)
     this.cardH = drawn(this.cardW)
     this.pitch = this.cardW + CARD_MARGIN * 2
@@ -461,6 +481,9 @@ export class RowController {
     return Math.max(0, this.contentW() - this.viewW)
   }
 
+  /* Already the grids' `reflow`: a width change that leaves the card's size
+     where it was, which is every scrollbar change once `measure` holds the
+     width, re-places the cards and rebakes nothing. */
   relayout(): void {
     if (!this.ready) return
     /* The caption's row is resolved from a token and the root size moves with

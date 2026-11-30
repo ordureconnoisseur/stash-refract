@@ -50,6 +50,24 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .ima
     width: 100% !important;
     box-sizing: border-box !important;
 }
+/* Pin the two panels to their cells instead of leaving them to automatic
+   placement. Auto placement only worked while the row held exactly these
+   two in-flow children: one extra child (another plugin's element, an
+   injected bar) took the player's cell, and the player wrapped into the
+   narrow first column on a second row, under the details panel (#4).
+   Pinned, anything extra lands on a row below and the layout holds. The
+   divider is absolutely positioned (below) and takes no cell; the owned
+   panel's host is `display: contents` with no children and takes none.
+   The collapsed rule further down keeps the player in column 2 with
+   higher specificity, and the under-1200px restack re-pins below. */
+body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-tabs, .image-tabs) {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+}
+body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-player-container, .image-container) {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+}
 /* Hide a collapsed detail panel. The .scene-divider chevron (restyled
    further down) toggles Stash's own `collapsed` state onto .scene-tabs,
    which this rule then hides; the grid rules below reclaim its space. */
@@ -77,6 +95,11 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed
     padding-left: 0 !important;
 }
 body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed) > .scene-player-container {
+    grid-column: 2 !important;
+}
+/* Anything else in the row (another plugin's element) goes under the
+   player when the panel is collapsed, not into the chevron's 2rem gutter. */
+body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed) > :not(.scene-tabs, .scene-divider, .scene-player-container) {
     grid-column: 2 !important;
 }
 /* Wide screens only (Stash's own `d-xl-block`; narrow uses the
@@ -162,6 +185,16 @@ body.stash-liquid-glass .scene-divider .btn svg {
     }
     body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
         display: none !important;
+    }
+    /* One column: the player on top, the details (restacked under it
+       by 12_mobile.css) on the row below, pinned for the same reason as
+       the two-column pins above. Same order Stash's own order-last gives. */
+    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-tabs, .image-tabs) {
+        grid-column: 1 !important;
+        grid-row: 2 !important;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-player-container, .image-container) {
+        grid-column: 1 !important;
     }
 }
 
@@ -303,6 +336,16 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) {
     margin: 0 !important;
     width: 100% !important;
     box-sizing: border-box !important;
+}
+/* Pinned like the scene row above (#4): an extra child cannot push the
+   image grid into the details column. Under 1200px it re-pins below. */
+body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-tabs {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+}
+body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-container {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
 }
 
 /* Hide the manual collapse divider - the < 1200px media query below
@@ -541,6 +584,16 @@ body.stash-liquid-glass .gallery-tabs {
     body.stash-liquid-glass .gallery-tabs {
         display: none !important;
     }
+    /* One column: the image grid on top, the details below, the order
+       12_mobile.css gives them with `order`. */
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-tabs {
+        grid-column: 1 !important;
+        grid-row: 2 !important;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-container {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+    }
 }
 
 /* ── Title row - studio label stacked above the scene title ──────── */
@@ -660,7 +713,7 @@ body.stash-liquid-glass :is(.scene-header, .image-header) {
     backdrop-filter: none !important;
     padding: 0 !important;
     margin: 0 !important;
-    font-size: 1.25rem !important;
+    font-size: var(--fs-lg) !important;
     font-weight: 700 !important;
     color: #fff !important;
     line-height: 1.3 !important;
@@ -1907,7 +1960,7 @@ body.stash-liquid-glass .scene-markers-panel .primary-card {
 body.stash-liquid-glass .scene-markers-panel .primary-card > h3 {
     margin: 0 0 0.55rem;
     padding-bottom: 0.5rem;
-    font-size: 1rem;
+    font-size: var(--fs-body);
     font-weight: 700;
     color: var(--text);
     border-bottom: 1px solid var(--glass-border);
@@ -1988,7 +2041,7 @@ body.stash-liquid-glass .scene-markers-panel .primary-card-body .row > .btn-link
 body.stash-liquid-glass .scene-markers-panel .primary-card-body .row > .btn-link.ml-auto {
     flex: 0 0 auto;
     padding: 0;
-    font-size: 0.74rem;
+    font-size: calc(0.74rem * var(--text-scale, 1));
     line-height: 1.3;
     color: var(--text-muted) !important;
     opacity: 0;
@@ -2067,7 +2120,7 @@ body.stash-liquid-glass .scene-markers-panel .wall .wall-item-media {
 body.stash-liquid-glass .scene-markers-panel .wall-item-missing {
     flex-direction: column;
     gap: var(--gap-sm);
-    font-size: 0.62rem !important;
+    font-size: calc(0.62rem * var(--text-scale, 1)) !important;
     letter-spacing: var(--track-label);
     text-transform: lowercase;
     color: var(--text-muted) !important;
@@ -2115,7 +2168,7 @@ body.stash-liquid-glass .scene-markers-panel .wall-item-text .wall-tag {
     display: inline-block;
     margin: 0.3rem 0.25rem 0 0;
     padding: 0.05rem 0.4rem;
-    font-size: 0.58rem;
+    font-size: calc(0.58rem * var(--text-scale, 1));
     font-weight: 600;
     border-radius: var(--radius-pill);
     background: rgba(var(--accent-rgb), 0.22);

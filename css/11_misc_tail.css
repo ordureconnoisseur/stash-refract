@@ -2514,7 +2514,7 @@ body.stash-liquid-glass .refract-cc-chip {
     border-radius: 999px;
     background: rgba(10, 10, 13, 0.9);
     border: 1px solid rgba(255, 255, 255, 0.18);
-    font-size: 0.71rem;
+    font-size: calc(0.71rem * var(--text-scale, 1));
     font-weight: 500;
     color: var(--text-muted);
     cursor: pointer;
@@ -2657,6 +2657,13 @@ body.stash-liquid-glass .refract-cc-group-tiles {
 }
 body.stash-liquid-glass .refract-cc-group-tiles .refract-cc-tile {
     min-width: 0;
+}
+/* Two by two in "Both cards". Its fourth tile (Favourite hearts, issue #5)
+   made five tiles across the ~700px strip, about 126px each, and every
+   segment truncated to "Mi... | Extra...". In pairs each tile has ~265px. */
+body.stash-liquid-glass .refract-cc-group-both .refract-cc-group-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
 }
 /* "This card" outranks the three Both-cards tiles: a whisper of the active
    tab's accent on its border and crown. */
@@ -3814,7 +3821,7 @@ body.stash-liquid-glass .refract-cc-preset.is-unavailable:hover .refract-cc-pres
 body.stash-liquid-glass .refract-cc-preset.is-unavailable[data-reason]::after {
     content: attr(data-reason);
     margin-top: -4px;
-    font-size: 0.6rem;
+    font-size: calc(0.6rem * var(--text-scale, 1));
     font-weight: 500;
     letter-spacing: 0.02em;
     color: var(--text-muted);

@@ -420,7 +420,7 @@ body.stash-liquid-glass .stash-id-pill a:visited {
     border: none !important;
     color: var(--text-muted) !important;
     font-family: ui-monospace, "SF Mono", "Menlo", monospace;
-    font-size: 0.66rem !important;
+    font-size: calc(0.66rem * var(--text-scale, 1)) !important;
     line-height: 1 !important;
     letter-spacing: 0.01em;
     white-space: nowrap;
