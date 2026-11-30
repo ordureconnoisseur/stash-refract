@@ -50,6 +50,24 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .ima
     width: 100% !important;
     box-sizing: border-box !important;
 }
+/* Pin the two panels to their cells instead of leaving them to automatic
+   placement. Auto placement only worked while the row held exactly these
+   two in-flow children: one extra child (another plugin's element, an
+   injected bar) took the player's cell, and the player wrapped into the
+   narrow first column on a second row, under the details panel (#4).
+   Pinned, anything extra lands on a row below and the layout holds. The
+   divider is absolutely positioned (below) and takes no cell; the owned
+   panel's host is `display: contents` with no children and takes none.
+   The collapsed rule further down keeps the player in column 2 with
+   higher specificity, and the under-1200px restack re-pins below. */
+body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-tabs, .image-tabs) {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+}
+body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-player-container, .image-container) {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+}
 /* Hide a collapsed detail panel. The .scene-divider chevron (restyled
    further down) toggles Stash's own `collapsed` state onto .scene-tabs,
    which this rule then hides; the grid rules below reclaim its space. */
@@ -162,6 +180,16 @@ body.stash-liquid-glass .scene-divider .btn svg {
     }
     body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
         display: none !important;
+    }
+    /* One column: the player on top, the details (restacked under it
+       by 12_mobile.css) on the row below, pinned for the same reason as
+       the two-column pins above. Same order Stash's own order-last gives. */
+    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-tabs, .image-tabs) {
+        grid-column: 1 !important;
+        grid-row: 2 !important;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-player-container, .image-container) {
+        grid-column: 1 !important;
     }
 }
 
@@ -303,6 +331,16 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) {
     margin: 0 !important;
     width: 100% !important;
     box-sizing: border-box !important;
+}
+/* Pinned like the scene row above (#4): an extra child cannot push the
+   image grid into the details column. Under 1200px it re-pins below. */
+body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-tabs {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+}
+body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-container {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
 }
 
 /* Hide the manual collapse divider - the < 1200px media query below
@@ -540,6 +578,16 @@ body.stash-liquid-glass .gallery-tabs {
     }
     body.stash-liquid-glass .gallery-tabs {
         display: none !important;
+    }
+    /* One column: the image grid on top, the details below, the order
+       12_mobile.css gives them with `order`. */
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-tabs {
+        grid-column: 1 !important;
+        grid-row: 2 !important;
+    }
+    body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-container {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
     }
 }
 
