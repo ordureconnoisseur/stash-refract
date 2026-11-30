@@ -70,3 +70,8 @@ pages-create/node_modules/
 # Owned tagger bundle: dependencies only. pages-tagger/dist IS committed,
 # for the same reason pages/dist is.
 pages-tagger/node_modules/
+
+# Card pictures bundle (the tiles under the performer card and their sheet):
+# dependencies only. pages-cardpics/dist IS committed, for the same reason
+# pages/dist is.
+pages-cardpics/node_modules/

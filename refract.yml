@@ -18,6 +18,7 @@ ui:
     - pages-studio/dist/refract-studio.js
     - pages-create/dist/refract-create.js
     - pages-tagger/dist/refract-tagger.js
+    - pages-cardpics/dist/refract-cardpics.js
   css:
     - css/01_tokens.css
     - css/02_navbar.css
@@ -47,6 +48,7 @@ ui:
     - pages-studio/dist/refract-studio.css
     - pages-create/dist/refract-create.css
     - pages-tagger/dist/refract-tagger.css
+    - pages-cardpics/dist/refract-cardpics.css
 settings:
   accent:
     displayName: Accent colour

@@ -1,0 +1,61 @@
+import { defineConfig } from "vite";
+import { fileURLToPath } from "node:url";
+
+/*
+   One IIFE bundle plus one stylesheet, both committed to the repo: the
+   plugin ships as files from a CDN and nothing builds on the user's
+   machine. This is the card pictures bundle, built the way pages/ is
+   (one IIFE, one stylesheet).
+
+   react and react-dom are NOT bundled. They resolve to shims that read
+   window.PluginApi.React / .ReactDOM, so the page runs on the same React
+   instance as Stash. A second copy would give us our own hook dispatcher
+   and every hook would throw.
+*/
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+export default defineConfig({
+    resolve: {
+        alias: {
+            react: here("./src/shim/react.ts"),
+            "react-dom": here("./src/shim/react-dom.ts"),
+        },
+    },
+    esbuild: {
+        jsxFactory: "React.createElement",
+        jsxFragment: "React.Fragment",
+    },
+    build: {
+        /* ES2022, not es2018. At a lower target esbuild lowers class fields
+           and emits the helpers it needs OUTSIDE the IIFE, as plain `var`s at
+           true global scope (__publicField and the two it is built from).
+           Stash loads every plugin's javascript into ONE document, so those
+           names are shared with every other bundle that ships the same
+           helpers under its own minified names, and a later-loading bundle's
+           copy landing on an earlier one's makes the earlier bundle call
+           Object.defineProperty with an undefined descriptor on its first
+           class field. grid-entities measured exactly that: every grid drew
+           nothing, from one TypeError, on a build whose only sin was that the
+           minifier picked different two-letter names. At es2022 class fields
+           are native, esbuild emits no helpers, and the file leaks nothing.
+           Every browser Stash's own UI already requires has had native class
+           fields for years. */
+        target: "es2022",
+        outDir: "dist",
+        emptyOutDir: true,
+        cssCodeSplit: false,
+        minify: false,
+        sourcemap: false,
+        lib: {
+            entry: here("./src/index.tsx"),
+            name: "RefractCardPics",
+            formats: ["iife"],
+            fileName: () => "refract-cardpics.js",
+        },
+        rollupOptions: {
+            output: {
+                assetFileNames: "refract-cardpics.[ext]",
+            },
+        },
+    },
+});

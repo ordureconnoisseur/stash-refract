@@ -1,0 +1,1024 @@
+/*
+   Card pictures: the tiles under the performer card, and the sheet.
+
+   Everything here is Refract's tokens (css/01_tokens.css) and its recipes:
+   the glass surface, the segmented well, the eyebrow, Bootstrap's .btn
+   family as Refract paints it. The two values that are not tokens are the
+   sharpness badge's green pair, because the theme has no success colour;
+   they are declared once, on the sheet, and nowhere else.
+
+   Every selector starts at a .refract-cp- class this bundle owns, so
+   nothing here reaches Stash's own markup.
+*/
+
+/* ── Tiles ─────────────────────────────────────────────────────────── */
+.refract-cp-tiles {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-md);
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    font-family: var(--theme-font-stack);
+    color: var(--text);
+}
+.refract-cp-tilerow {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+/* Under a 240px or 200px card (the page's narrower steps), two tiles side
+   by side leave a word or two a line; they stack instead. Asked of the
+   tiles' own width, so both pages get the same answer. */
+.refract-cp-tiles {
+    container-type: inline-size;
+}
+@container (max-width: 300px) {
+    .refract-cp-tilerow {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+button.refract-cp-tile {
+    -webkit-appearance: none;
+    appearance: none;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    padding: 8px;
+    border-radius: var(--radius-sm);
+    background: var(--fill-2);
+    border: 1px solid var(--glass-border);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--dur-fast) var(--ease-glide), border-color var(--dur-fast) var(--ease-glide);
+}
+button.refract-cp-tile:hover {
+    background: var(--fill-4);
+    border-color: var(--glass-border-bright);
+}
+.refract-cp-thumb {
+    flex: none;
+    position: relative;
+    width: 44px;
+    height: 66px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--fill-3);
+    box-shadow: 0 0 0 1px var(--glass-border);
+}
+.refract-cp-thumb > span {
+    position: absolute;
+    inset: 0;
+    background-repeat: no-repeat;
+}
+.refract-cp-tiletext {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+.refract-cp-tilelabel,
+.refract-cp-eyebrow {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    color: var(--text-muted);
+    line-height: 1.3;
+}
+.refract-cp-tilesource {
+    font-size: var(--fs-base);
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+.refract-cp-tileaction {
+    font-size: var(--fs-base);
+    font-weight: 600;
+    color: var(--accent-bright);
+    line-height: 1.3;
+}
+.refract-cp-tilenote {
+    margin: 0;
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+/* ── The sheet: shell ──────────────────────────────────────────────── */
+html.refract-cp-open,
+html.refract-cp-open body {
+    overflow: hidden !important;
+}
+.refract-cp-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 30px 40px;
+    box-sizing: border-box;
+    background: rgba(var(--scrim-rgb), 0.62);
+    -webkit-backdrop-filter: var(--glass-blur-sm);
+            backdrop-filter: var(--glass-blur-sm);
+    font-family: var(--theme-font-stack);
+    color: var(--text);
+}
+.refract-cp-sheet {
+    --refract-cp-good-bg: rgba(46, 125, 91, 0.22);
+    --refract-cp-good-rim: rgba(46, 125, 91, 0.45);
+    --refract-cp-good-ink: #b7e4cf;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 1280px;
+    height: 100%;
+    max-height: 860px;
+    border-radius: var(--radius);
+    background: var(--surface-solid);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow), inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+    outline: none;
+}
+.refract-cp-sheet *,
+.refract-cp-sheet *::before,
+.refract-cp-sheet *::after {
+    box-sizing: border-box;
+}
+.refract-cp-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--glass-border);
+}
+.refract-cp-titles {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+}
+.refract-cp-title {
+    margin: 0;
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text);
+    white-space: nowrap;
+}
+.refract-cp-name {
+    font-size: var(--fs-body);
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+button.refract-cp-close {
+    -webkit-appearance: none;
+    appearance: none;
+    justify-self: end;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    color: var(--text);
+    cursor: pointer;
+}
+button.refract-cp-close:hover {
+    background: var(--glass-bg-strong);
+}
+
+/* The side switch: the segmented anatomy (09) in a pill well, with pill
+   items, which is the concentric pair for a pill well. */
+.refract-cp-sides {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+}
+body.stash-liquid-glass .refract-cp-sides .refract-segmented-btn,
+.refract-cp-sides .refract-segmented-btn {
+    border-radius: var(--radius-pill) !important;
+    font-size: var(--fs-base) !important;
+    padding: 6px 18px;
+    line-height: 1.2;
+    background: none;
+    border: 1px solid transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+/* ── The sheet: body ───────────────────────────────────────────────── */
+.refract-cp-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 264px minmax(0, 1fr) 260px;
+    gap: 24px;
+    padding: 18px 20px;
+}
+.refract-cp-pick,
+.refract-cp-side-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.refract-cp-side-col {
+    align-items: center;
+}
+.refract-cp-side-col > .refract-cp-eyebrow,
+.refract-cp-side-col > .refract-cp-when {
+    align-self: stretch;
+}
+.refract-cp-eyebrow {
+    margin: 0;
+}
+.refract-cp-opts {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+button.refract-cp-opt {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: 100%;
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--fill-2);
+    border: 1px solid var(--glass-border);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+button.refract-cp-opt:hover:not(:disabled) {
+    background: var(--fill-4);
+}
+button.refract-cp-opt.is-on {
+    background: var(--accent-tint);
+    border-color: var(--accent-glow);
+}
+.refract-cp-opt-label {
+    font-size: var(--fs-base);
+    font-weight: 600;
+}
+.refract-cp-opt.is-on .refract-cp-opt-label {
+    color: var(--accent-bright);
+}
+.refract-cp-opt-sub {
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
+}
+.refract-cp-grid {
+    display: grid;
+    gap: 6px;
+}
+.refract-cp-grid.is-scenes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.refract-cp-grid.is-photos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+button.refract-cp-cell {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--fill-3);
+    box-shadow: 0 0 0 1px var(--glass-border);
+    cursor: pointer;
+}
+button.refract-cp-cell.is-scene {
+    aspect-ratio: 16 / 9;
+}
+button.refract-cp-cell.is-photo {
+    aspect-ratio: 2 / 3;
+}
+button.refract-cp-cell > span {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+button.refract-cp-cell.is-on {
+    box-shadow: 0 0 0 2px var(--accent-bright);
+}
+button.refract-cp-cell:hover:not(:disabled):not(.is-on) {
+    box-shadow: 0 0 0 1px var(--glass-border-bright);
+}
+.refract-cp-sheet button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+.refract-cp-more {
+    display: flex;
+    gap: 6px;
+}
+body.stash-liquid-glass .refract-cp-more .btn,
+.refract-cp-more .btn {
+    flex: 1;
+    font-size: var(--fs-base) !important;
+    padding: 7px 0;
+}
+.refract-cp-more .btn.is-on {
+    color: var(--accent-bright) !important;
+    border-color: var(--accent-glow) !important;
+}
+.refract-cp-link {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.refract-cp-link-row {
+    display: flex;
+    gap: 6px;
+}
+.refract-cp-link-row .form-control {
+    flex: 1;
+    min-width: 0;
+}
+.refract-cp-note {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--fill-2);
+    border: 1px solid var(--glass-border);
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+/* ── The stage ─────────────────────────────────────────────────────── */
+.refract-cp-centre {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    min-height: 0;
+}
+.refract-cp-stage {
+    position: relative;
+    flex: 1;
+    min-height: 240px;
+    border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(var(--fg-rgb), 0.08);
+    overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none;
+            user-select: none;
+}
+.refract-cp-pic {
+    position: absolute;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+}
+.refract-cp-frame {
+    position: absolute;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.62);
+    outline: 1px solid var(--accent-bright);
+    cursor: move;
+    touch-action: none;
+}
+.refract-cp-stage.is-locked .refract-cp-frame {
+    cursor: default;
+}
+body.stash-liquid-glass .refract-cp-frame:focus-visible,
+.refract-cp-frame:focus-visible {
+    outline: 2px solid var(--accent-bright) !important;
+    outline-offset: 2px !important;
+}
+.refract-cp-frame:focus:not(:focus-visible) {
+    outline: 1px solid var(--accent-bright) !important;
+}
+.refract-cp-thirds {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.refract-cp-thirds > i {
+    position: absolute;
+    background: rgba(var(--fg-rgb), 0.14);
+}
+.refract-cp-thirds > i:nth-child(1) { left: 33.333%; top: 0; bottom: 0; width: 1px; }
+.refract-cp-thirds > i:nth-child(2) { left: 66.667%; top: 0; bottom: 0; width: 1px; }
+.refract-cp-thirds > i:nth-child(3) { top: 33.333%; left: 0; right: 0; height: 1px; }
+.refract-cp-thirds > i:nth-child(4) { top: 66.667%; left: 0; right: 0; height: 1px; }
+.refract-cp-stage.is-dragging .refract-cp-thirds > i {
+    background: rgba(var(--fg-rgb), 0.28);
+}
+.refract-cp-zone {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    pointer-events: none;
+    background: repeating-linear-gradient(135deg, rgba(var(--bg-0-rgb), 0.55) 0 6px, rgba(var(--bg-0-rgb), 0.35) 6px 12px);
+    border: 1px dashed rgba(var(--fg-rgb), 0.35);
+}
+.refract-cp-zone > span {
+    padding: 0 4px;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    letter-spacing: var(--track-eyebrow);
+    text-transform: uppercase;
+    text-align: center;
+    line-height: 1.1;
+    color: rgba(var(--fg-rgb), 0.8);
+}
+.refract-cp-handle {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+    touch-action: none;
+}
+/* A larger target than the square it draws. */
+.refract-cp-handle::before {
+    content: "";
+    position: absolute;
+    inset: -10px;
+}
+.refract-cp-handle.is-nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.refract-cp-handle.is-ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.refract-cp-handle.is-sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.refract-cp-handle.is-se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.refract-cp-stage-status {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    text-align: center;
+    font-size: var(--fs-base);
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+.refract-cp-controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+.refract-cp-zoom {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0;
+    font-size: var(--fs-base);
+    font-weight: 600;
+}
+/* Refract's zoom slider recipe (04_filters.css), scoped here: Stash
+   styles every range input with a blue track, so the accent has to be
+   drawn, not asked for. The filled part is the thumb's long shadow,
+   clipped by the track, in WebKit; Firefox has its own progress part. */
+.refract-cp-zoom input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 220px;
+    height: 28px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    accent-color: var(--accent);
+}
+.refract-cp-zoom input[type="range"]:focus {
+    outline: none;
+    box-shadow: none;
+}
+.refract-cp-zoom input[type="range"]:focus-visible {
+    box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.35);
+    border-radius: var(--radius-sm);
+}
+.refract-cp-zoom input[type="range"]::-webkit-slider-runnable-track {
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: var(--shadow-inset-track);
+    overflow: hidden;
+}
+.refract-cp-zoom input[type="range"]:focus::-webkit-slider-runnable-track {
+    background: rgba(255, 255, 255, 0.06);
+}
+.refract-cp-zoom input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    margin-top: -4px;
+    border-radius: 50%;
+    background: rgba(var(--accent-rgb), 0.9);
+    border: none;
+    box-shadow:
+        -100vw 0 0 calc(100vw - 6px) rgba(var(--accent-rgb), 0.45),
+        0 0 10px rgba(var(--accent-rgb), 0.45);
+}
+.refract-cp-zoom input[type="range"]::-moz-range-track {
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: var(--shadow-inset-track);
+}
+.refract-cp-zoom input[type="range"]::-moz-range-progress {
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(var(--accent-rgb), 0.45);
+}
+.refract-cp-zoom input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: rgba(var(--accent-rgb), 0.9);
+    border: none;
+    box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.45);
+}
+.refract-cp-zoom output {
+    min-width: 40px;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+button.refract-cp-reset {
+    -webkit-appearance: none;
+    appearance: none;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    background: none;
+    border: 1px solid transparent;
+    color: var(--accent-bright);
+    font: 600 var(--fs-base) var(--theme-font-stack);
+    cursor: pointer;
+}
+button.refract-cp-reset:hover:not(:disabled) {
+    background: var(--accent-tint);
+}
+.refract-cp-help,
+.refract-cp-hint {
+    margin: 0;
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+.refract-cp-hint {
+    text-align: center;
+}
+.refract-cp-help.is-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* ── The preview ───────────────────────────────────────────────────── */
+.refract-cp-preview {
+    position: relative;
+    flex: none;
+    overflow: hidden;
+    border-radius: var(--radius);
+}
+.refract-cp-preview.is-offscreen {
+    position: fixed;
+    left: -10000px;
+    top: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+.refract-cp-clone {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+    pointer-events: none;
+}
+.refract-cp-clone .refract-cp-layer {
+    position: absolute;
+    z-index: 0;
+    background-repeat: no-repeat;
+    pointer-events: none;
+}
+/* The crop layer stands in for the picture: the picture under it is
+   hidden so a crop with transparent edges never shows the old one. */
+.refract-cp-clone .refract-cp-frontside img.performer-card-image,
+.refract-cp-clone .refract-cp-frontside img.performer,
+.refract-cp-clone .refract-cp-frontside .refract-pp-stage > :not(.refract-cp-layer) {
+    visibility: hidden !important;
+}
+.refract-cp-clone .refract-cp-backside .refract-mb-img {
+    visibility: hidden !important;
+}
+/* On Stash's page the card has no back of its own; the copy is given one
+   by refract.js's builder, and shown without a turn. */
+.refract-cp-clone .refract-cp-backside > .refract-card-back {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+}
+.refract-cp-clone .refract-cp-backside > :not(.refract-card-back) {
+    visibility: hidden !important;
+}
+.refract-cp-clone *,
+.refract-cp-clone *::before,
+.refract-cp-clone *::after {
+    transition: none !important;
+    animation: none !important;
+}
+
+/* ── When you save ─────────────────────────────────────────────────── */
+.refract-cp-when {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.refract-cp-when > legend {
+    float: left;
+    width: 100%;
+    padding: 0;
+    margin: 0 0 6px;
+}
+label.refract-cp-radio {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--fill-2);
+    border: 1px solid var(--glass-border);
+    cursor: pointer;
+}
+label.refract-cp-radio.is-on {
+    background: rgba(var(--accent-rgb), 0.08);
+    border-color: var(--accent-glow);
+}
+label.refract-cp-radio.is-disabled {
+    cursor: not-allowed;
+}
+label.refract-cp-radio.is-disabled .refract-cp-radio-label {
+    color: var(--text-muted);
+}
+label.refract-cp-radio input {
+    flex: none;
+    margin: 2px 0 0;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+}
+label.refract-cp-radio > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.refract-cp-radio-label {
+    font-size: var(--fs-base);
+    font-weight: 600;
+}
+.refract-cp-radio-sub {
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+/* ── Footer ────────────────────────────────────────────────────────── */
+.refract-cp-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    padding: 14px 20px;
+    border-top: 1px solid var(--glass-border);
+}
+.refract-cp-size {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    min-width: 0;
+    font-size: var(--fs-base);
+}
+.refract-cp-badge {
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+}
+.refract-cp-badge.is-good {
+    background: var(--refract-cp-good-bg);
+    border: 1px solid var(--refract-cp-good-rim);
+    color: var(--refract-cp-good-ink);
+}
+.refract-cp-badge.is-warn {
+    background: var(--accent-tint);
+    border: 1px solid var(--accent-glow);
+    color: var(--accent-bright);
+}
+.refract-cp-error {
+    flex: 1 1 100%;
+    order: -1;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
+    background: rgba(var(--danger-rgb), 0.12);
+    border: 1px solid rgba(var(--danger-rgb), 0.35);
+    color: var(--danger-ink);
+    font-size: var(--fs-base);
+    line-height: 1.45;
+}
+.refract-cp-actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+}
+body.stash-liquid-glass .refract-cp-actions .btn,
+.refract-cp-actions .btn {
+    font-size: var(--fs-base) !important;
+    padding: 8px 18px;
+}
+.refract-cp-file {
+    display: none;
+}
+
+/* ── Replace confirm ───────────────────────────────────────────────── */
+.refract-cp-confirm-wrap {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(var(--scrim-rgb), 0.7);
+}
+.refract-cp-confirm {
+    width: 100%;
+    max-width: 420px;
+    padding: 20px;
+    border-radius: var(--radius);
+    background: var(--surface-solid);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--shadow-xl);
+}
+.refract-cp-confirm h3 {
+    margin: 0 0 8px;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    color: var(--text);
+}
+.refract-cp-confirm p {
+    margin: 0 0 16px;
+    font-size: var(--fs-body);
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+/* ── Narrower windows ──────────────────────────────────────────────── */
+@media (max-width: 1180px) {
+    .refract-cp-body {
+        grid-template-columns: 220px minmax(0, 1fr) 220px;
+        gap: 18px;
+    }
+    .refract-cp-backdrop {
+        padding: 20px;
+    }
+}
+@media (max-width: 900px) and (min-width: 601px) {
+    .refract-cp-body {
+        grid-template-columns: 200px minmax(0, 1fr);
+        overflow-y: auto;
+    }
+    .refract-cp-side-col {
+        grid-column: 1 / -1;
+        overflow: visible;
+    }
+}
+
+/* ── Phone: a bottom sheet ─────────────────────────────────────────── */
+.refract-cp-backdrop.is-phone {
+    align-items: flex-end;
+    padding: 36px 0 0;
+}
+.refract-cp-sheet.is-phone {
+    max-width: none;
+    max-height: none;
+    height: 100%;
+    border-radius: var(--radius) var(--radius) 0 0;
+    border-bottom: none;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.45);
+    padding: 8px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    gap: 14px;
+}
+.refract-cp-grab {
+    flex: none;
+    align-self: center;
+    width: 40px;
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--glass-border-bright);
+}
+.refract-cp-sheet.is-phone .refract-cp-head {
+    display: flex;
+    justify-content: space-between;
+    padding: 0;
+    border: 0;
+}
+.refract-cp-sheet.is-phone .refract-cp-titles {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+}
+.refract-cp-sheet.is-phone .refract-cp-title {
+    font-size: var(--fs-lg);
+}
+.refract-cp-sheet.is-phone .refract-cp-name {
+    font-size: var(--fs-base);
+}
+.refract-cp-sheet.is-phone button.refract-cp-close {
+    width: 44px;
+    height: 44px;
+}
+.refract-cp-sheet.is-phone .refract-cp-sides {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: none;
+}
+.refract-cp-sheet.is-phone .refract-cp-sides .refract-segmented-btn {
+    height: 38px;
+    padding: 0 12px;
+}
+.refract-cp-sheet.is-phone .refract-cp-body {
+    display: block;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.refract-cp-sheet.is-phone .refract-cp-centre {
+    gap: 14px;
+}
+.refract-cp-sheet.is-phone .refract-cp-stage {
+    flex: none;
+    height: 290px;
+    min-height: 0;
+}
+.refract-cp-sheet.is-phone .refract-cp-handle {
+    width: 14px;
+    height: 14px;
+}
+.refract-cp-sheet.is-phone .refract-cp-handle.is-nw { left: -7px; top: -7px; }
+.refract-cp-sheet.is-phone .refract-cp-handle.is-ne { right: -7px; top: -7px; }
+.refract-cp-sheet.is-phone .refract-cp-handle.is-sw { left: -7px; bottom: -7px; }
+.refract-cp-sheet.is-phone .refract-cp-handle.is-se { right: -7px; bottom: -7px; }
+.refract-cp-sheet.is-phone .refract-cp-zone > span {
+    font-size: 9px;
+}
+.refract-cp-sheet.is-phone .refract-cp-controls {
+    flex-wrap: nowrap;
+    gap: 10px;
+}
+.refract-cp-sheet.is-phone .refract-cp-zoom {
+    flex: 1;
+    gap: 10px;
+}
+.refract-cp-sheet.is-phone .refract-cp-zoom input[type="range"] {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    height: 44px;
+}
+/* A thumb a finger can find. */
+.refract-cp-sheet.is-phone .refract-cp-zoom input[type="range"]::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+    margin-top: -9px;
+    box-shadow:
+        -100vw 0 0 calc(100vw - 11px) rgba(var(--accent-rgb), 0.45),
+        0 0 10px rgba(var(--accent-rgb), 0.45);
+}
+.refract-cp-sheet.is-phone .refract-cp-zoom input[type="range"]::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+}
+.refract-cp-sheet.is-phone button.refract-cp-reset {
+    min-height: 44px;
+}
+.refract-cp-phonepick {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.refract-cp-chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -16px;
+    padding: 2px 16px;
+}
+button.refract-cp-chip {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: none;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius-pill);
+    background: var(--fill-3);
+    border: 1px solid var(--glass-border);
+    color: var(--text);
+    font: 600 var(--fs-base) var(--theme-font-stack);
+    white-space: nowrap;
+    cursor: pointer;
+}
+button.refract-cp-chip.is-on {
+    background: var(--accent-tint);
+    border-color: var(--accent-glow);
+    color: var(--accent-bright);
+}
+.refract-cp-strip {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 2px 16px;
+}
+.refract-cp-strip button.refract-cp-cell {
+    flex: none;
+}
+.refract-cp-strip button.refract-cp-cell.is-scene {
+    width: 112px;
+}
+.refract-cp-strip button.refract-cp-cell.is-photo {
+    width: 56px;
+}
+.refract-cp-sheet.is-phone .refract-cp-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+}
+.refract-cp-sheet.is-phone .refract-cp-size {
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
+}
+.refract-cp-sheet.is-phone .refract-cp-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0;
+}
+body.stash-liquid-glass .refract-cp-sheet.is-phone .refract-cp-actions .btn,
+.refract-cp-sheet.is-phone .refract-cp-actions .btn {
+    height: 44px;
+    padding: 0 12px;
+}
+.refract-cp-sheet.is-phone .refract-cp-confirm .refract-cp-actions {
+    display: grid;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    button.refract-cp-tile {
+        transition: none;
+    }
+}
