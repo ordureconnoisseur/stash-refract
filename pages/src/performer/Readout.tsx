@@ -147,14 +147,16 @@ export function buildTiles(performer: PerformerData): Tile[] {
     push("measurements", "Measurements", plain(performer.measurements));
     push("fake_tits", "Breast type", plain(performer.fake_tits));
 
-    /* Only where the field means anything: Stash stores both for every
-       performer and shows them for men. */
-    if ((performer.gender || "").toUpperCase() === "MALE") {
-        if (performer.penis_length) {
-            push("penis_length", "Penis length", performer.penis_length + " cm");
-        }
-        push("circumcised", "Circumcised", plain(performer.circumcised ? titleCase(performer.circumcised) : null));
+    /* Shown whenever they hold a value, whatever the gender, as Stash's own
+       details panel does. This used to show them for Male only, so a value
+       entered for a transgender female performer never appeared here (forum
+       #224). Hiding by gender belongs on the edit form (refract.js, forum
+       #218), where it removes empty inputs; here every tile already shows
+       only when filled in, so a gender rule could only hide entered data. */
+    if (performer.penis_length) {
+        push("penis_length", "Penis length", performer.penis_length + " cm");
     }
+    push("circumcised", "Circumcised", plain(performer.circumcised ? titleCase(performer.circumcised) : null));
 
     push("tattoos", "Tattoos", plain(performer.tattoos), true);
     push("piercings", "Piercings", plain(performer.piercings), true);

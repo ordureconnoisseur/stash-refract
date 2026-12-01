@@ -3,6 +3,8 @@ import { SceneRoute } from "./scene/SceneRoute";
 import type { ScenePageProps } from "./scene/types";
 import { pluginApi, warnOnce } from "./plugin-api";
 import { warmScenePanels } from "./loadable";
+import { ownScenePageEnabled } from "./settings";
+import { chainElement } from "./scene/chain";
 import "./styles/scene.css";
 import "./styles/responsive.css";
 import "./styles/cascade.css";
@@ -33,22 +35,54 @@ import "./styles/cascade.css";
    bar stay Stash's, untouched and unwrapped, which is exactly what we
    want and is one query fewer than composing it ourselves would be.
 */
-type Next = React.ComponentType<ScenePageProps>;
+/*
+   Only while the switch is on (forum #226).
+
+   This used to register whatever the switch said and let SceneRoute
+   render Stash's panel when it was off. That kept Refract in Stash's
+   patch chain for users who had turned the page off, and being in the
+   chain is not free: with another plugin patching ScenePage, the plugin
+   ahead in the chain is handed a fresh `next` every render (see
+   scene/chain.tsx), so turning the switch off could not take Refract out
+   of the way of the very fault it was turned off for. Now off means not
+   registered, and Stash's panel is exactly what it is without Refract.
+
+   Turning the switch on later registers on the next navigation:
+   `stash:location` is dispatched from an effect, which React runs before
+   the scene route renders its scene (SceneLoader's layout effect sets the
+   scene and the re-render flushes pending effects first), so the first
+   ScenePage render already goes through the patch. Turning it off later
+   leaves the patch registered until a reload; SceneRoute then renders
+   Stash's panel through the chain as before.
+*/
+let registered = false;
+let watching = false;
 
 function register(): void {
+    if (registered) return;
     const api = pluginApi();
     if (!api || !api.patch || typeof api.patch.instead !== "function" || !api.React) {
         window.setTimeout(register, 100);
         return;
     }
+    if (!ownScenePageEnabled()) {
+        if (!watching && api.Event && typeof api.Event.addEventListener === "function") {
+            watching = true;
+            api.Event.addEventListener("stash:location", () => {
+                if (!registered && ownScenePageEnabled()) register();
+            });
+        }
+        return;
+    }
+    registered = true;
     try {
         api.patch.instead("ScenePage", function (...args: unknown[]) {
-            const next = args.pop() as Next;
+            const next = args.pop();
             const props = args[0] as ScenePageProps;
             if (!props || !props.scene) {
-                return React.createElement(next, props);
+                return chainElement(next, args[1], props);
             }
-            return React.createElement(SceneRoute, { ...props, next });
+            return React.createElement(SceneRoute, { ...props, next, nextSecond: args[1] });
         });
     } catch (e) {
         /* Up to Stash 0.26 the registry held one instead function per

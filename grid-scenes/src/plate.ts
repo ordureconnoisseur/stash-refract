@@ -1,5 +1,5 @@
 import { Texture } from 'pixi.js'
-import type { CardConfig } from './settings'
+import type { CardConfig, Side } from './settings'
 import { rgba, type RGB } from './tiers'
 
 /* The scene card's furniture, baked into ONE card-sized texture per scene:
@@ -412,9 +412,21 @@ export interface PlateGeometry {
   studioH: number
 }
 
-const STUDIO_INSET = 0.7 /* rem */
+/* WHERE THE STUDIO'S BOX SITS. Stash's `.studio-overlay` is `top: 0.7rem;
+   right: 0.7rem`, and the theme moves it with the customiser's side classes
+   (16_playing_card.css): on the left it is `left: 0.45rem`, or `4.4rem` to
+   step past the rating badge when that is shown on the left too; on the right
+   it steps in to `4.4rem` whenever the rating badge's side is the right. The
+   canvas used 0.7rem on both sides, 3.5px further in than the DOM card on the
+   left (forum #223). */
+const STUDIO_INSET = 0.7 /* rem: Stash's own top and right */
+const STUDIO_INSET_LEFT = 0.45 /* rem */
+const STUDIO_BESIDE_RATING = 4.4 /* rem */
 const STUDIO_MAX_FRACTION = 0.4
 const STUDIO_BOX_H = 50
+/* The `<img>`'s own `min-width`, measured on the live card: a logo narrower
+   than this at 50px tall gets a 50px box and is centred in it. */
+const STUDIO_MIN_W = 50
 
 export function plateGeometry(cardW: number, cardH: number, cfg: CardConfig): PlateGeometry {
   const innerX = CARD_BORDER
@@ -450,8 +462,8 @@ export function plateGeometry(cardW: number, cardH: number, cfg: CardConfig): Pl
     bannerY: innerY + BANNER_INSET,
     studioX:
       cfg.studioSide === 'left'
-        ? innerX + rem(STUDIO_INSET)
-        : innerX + innerW - rem(STUDIO_INSET) - studioW,
+        ? innerX + rem(!cfg.hideRating && cfg.ratingSide === 'left' ? STUDIO_BESIDE_RATING : STUDIO_INSET_LEFT)
+        : innerX + innerW - rem(cfg.ratingSide === 'right' ? STUDIO_BESIDE_RATING : STUDIO_INSET) - studioW,
     studioY: innerY + rem(STUDIO_INSET),
     studioW,
     studioH: STUDIO_BOX_H,
@@ -1079,16 +1091,43 @@ export function bakeAvatar(img: HTMLImageElement, accent: RGB): Texture {
 export const AVATAR_PAD = 6
 
 /* ── the studio logo ────────────────────────────────────────────────────
-   `width: 100%` of a box capped at 40% of the card, `height: 50px`, and
-   `object-fit: contain`, so the picture is letterboxed inside that box at its
-   own aspect and the whole thing is painted at 0.75 alpha. Measured: a
-   210x50 logo lands 108.47 wide and 25.83 tall on a 273px card, which is the
-   contain fit and not the natural size. */
-export function bakeStudio(img: HTMLImageElement, boxW: number, boxH: number): Texture {
+   `studioW` x `studioH` (see plateGeometry) is the LARGEST box the logo can
+   have: 40 per cent of the card, 50px tall. The DOM's box is smaller than that
+   whenever the logo is: `.studio-overlay` is absolutely positioned, so it
+   shrinks to its `<img>`, which is 50px tall at the logo's own aspect, never
+   narrower than its 50px `min-width` and never wider than the overlay's
+   `max-width: 40%`. That box sits in the corner, and the logo is drawn in it
+   with `object-fit: contain` and `object-position: 50% 0%`.
+
+   The canvas drew every logo centred across the full 40 per cent, so a logo
+   narrower than that sat out from the corner by half the difference.
+   Measured on a 273px card with the studio on the left: a 140x120 logo drew
+   29px further in than the DOM card's, a 90x140 one 33px (forum #223). This
+   is the box the DOM computes, as a span of the largest box: `x` from the
+   largest box's left edge and `w` wide. It is also where the link goes.
+
+   Measured: a 210x50 logo lands 108.47 wide and 25.83 tall on a 273px card,
+   which is the contain fit and not the natural size. */
+export interface StudioSpan {
+  x: number
+  w: number
+}
+
+export function studioSpan(naturalW: number, naturalH: number, boxW: number, boxH: number, side: Side): StudioSpan {
+  const iw = naturalW || 1
+  const ih = naturalH || 1
+  /* Clamped to the largest box last, so a card too small for the 50px
+     minimum keeps the logo inside its own texture rather than past its edge. */
+  const w = Math.min(boxW, Math.max(STUDIO_MIN_W, Math.min(boxW, (iw * boxH) / ih)))
+  return { x: side === 'left' ? 0 : boxW - w, w }
+}
+
+export function bakeStudio(img: HTMLImageElement, boxW: number, boxH: number, side: Side): Texture {
   const [cv, ctx] = makeCanvas(boxW, boxH)
   const iw = img.naturalWidth || 1
   const ih = img.naturalHeight || 1
-  const s = Math.min(boxW / iw, boxH / ih)
+  const span = studioSpan(iw, ih, boxW, boxH, side)
+  const s = Math.min(span.w / iw, boxH / ih)
   const w = iw * s
   const h = ih * s
   ctx.save()
@@ -1098,19 +1137,29 @@ export function bakeStudio(img: HTMLImageElement, boxW: number, boxH: number): T
      logo over a 273px card: the DOM draws the picture's ink from y=11 to y=36
      inside a box whose top edge is 10.8, so the fitted picture sits flush with
      the box top. Centring it in the 50px box put the logo 12px low, which the
-     numbers found and a screenshot did not. */
-  ctx.drawImage(img, (boxW - w) / 2, 0, w, h)
+     numbers found and a screenshot did not. Across, it is centred in its OWN
+     box, which only differs from flush when the 50px minimum letterboxes it. */
+  ctx.drawImage(img, span.x + (span.w - w) / 2, 0, w, h)
   ctx.restore()
   return Texture.from(cv)
 }
 
 /* The studio's NAME, for a studio with no logo in logo mode, drawn where the
-   logo would be. Stash's own StudioOverlay does the same substitution. */
-export function bakeStudioText(name: string, boxW: number, boxH: number): Texture {
+   logo would be. Stash's own StudioOverlay does the same substitution. The
+   DOM's overlay shrinks to the name as it does to a logo, so the name sits
+   against the corner its side names; it was right-aligned on both sides, so
+   on the left a short name sat out by the rest of the box. Returns the span
+   the name covers, which is where its link goes, one line tall. */
+export function bakeStudioText(
+  name: string,
+  boxW: number,
+  boxH: number,
+  side: Side,
+): { tex: Texture; span: StudioSpan; lineH: number } {
   const [cv, ctx] = makeCanvas(boxW, boxH)
   ctx.font = '900 ' + rem(1) + 'px "Albert Sans", system-ui, sans-serif'
   track(ctx, rem(1) * -0.03)
-  ctx.textAlign = 'right'
+  ctx.textAlign = side === 'left' ? 'left' : 'right'
   ctx.textBaseline = 'middle'
   ctx.shadowColor = 'rgba(0,0,0,1)'
   ctx.shadowBlur = 3
@@ -1119,9 +1168,11 @@ export function bakeStudioText(name: string, boxW: number, boxH: number): Textur
   ctx.beginPath()
   ctx.rect(0, 0, boxW, boxH)
   ctx.clip()
-  ctx.fillText(ellipsise(ctx, name, boxW), boxW, rem(1) * 0.75)
+  const text = ellipsise(ctx, name, boxW)
+  const tw = Math.min(boxW, ctx.measureText(text).width)
+  ctx.fillText(text, side === 'left' ? 0 : boxW, rem(1) * 0.75)
   ctx.restore()
-  return Texture.from(cv)
+  return { tex: Texture.from(cv), span: { x: side === 'left' ? 0 : boxW - tw, w: tw }, lineH: rem(1) * 1.5 }
 }
 
 /* ── the favourite vignette ──────────────────────────────────────────────

@@ -150,6 +150,7 @@
    only their hit targets, and they sit ABOVE the card's own rect in source
    order so a click on a circle never reaches the card link. */
 .refract-scenegrid-perf,
+.refract-scenegrid-studio,
 .refract-scenegrid-o {
   position: absolute;
   padding: 0;
@@ -163,6 +164,12 @@
 
 .refract-scenegrid-perf {
   border-radius: 50%;
+  text-decoration: none;
+}
+
+/* The studio logo's link, over the drawn logo (or name) in the box the DOM
+   card's own overlay has. */
+.refract-scenegrid-studio {
   text-decoration: none;
 }
 
@@ -181,6 +188,7 @@
   cursor: pointer;
 }
 .refract-scenegrid-perf:focus-visible,
+.refract-scenegrid-studio:focus-visible,
 .refract-scenegrid-o:focus-visible,
 .refract-scenegrid-tag:focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.85);
