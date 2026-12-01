@@ -1123,12 +1123,10 @@
     }
     push("measurements", "Measurements", plain(performer.measurements));
     push("fake_tits", "Breast type", plain(performer.fake_tits));
-    if ((performer.gender || "").toUpperCase() === "MALE") {
-      if (performer.penis_length) {
-        push("penis_length", "Penis length", performer.penis_length + " cm");
-      }
-      push("circumcised", "Circumcised", plain(performer.circumcised ? titleCase(performer.circumcised) : null));
+    if (performer.penis_length) {
+      push("penis_length", "Penis length", performer.penis_length + " cm");
     }
+    push("circumcised", "Circumcised", plain(performer.circumcised ? titleCase(performer.circumcised) : null));
     push("tattoos", "Tattoos", plain(performer.tattoos), true);
     push("piercings", "Piercings", plain(performer.piercings), true);
     push("death_date", "Died", plain(performer.death_date));
