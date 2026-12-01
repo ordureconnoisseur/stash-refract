@@ -63,6 +63,9 @@ export interface GridCallbacks {
      ctrl-click and copy-link-address are the browser's, and they read the
      attribute. */
   href: (id: string, index: number) => string
+  /** Open one of Stash's own pages (the studio's) the way the router would,
+      for the links a card carries besides its own. */
+  go: (path: string) => void
   select: (id: string, selected: boolean, shiftKey: boolean) => void
   isSelecting: () => boolean
 }
@@ -773,6 +776,52 @@ export class GridController {
            overlaps, which is the order the DOM row paints them in. */
         host.appendChild(a)
       }
+    }
+
+    /* The studio logo is a link to the studio on the DOM card (Stash's
+       `StudioOverlay` is a router `Link`), and on the canvas it was only a
+       picture, so a click on it opened the scene (forum #223). This is that
+       link, laid over the logo once the logo's own box is known: the box
+       follows the picture's shape, which arrives over the network. While a
+       selection is running a click selects, as the DOM's does: Stash passes
+       `disabled` to the overlay then, which only stops the link, and the
+       click carries on to the card. */
+    if (!this.cfg.hideStudio && !this.cfg.studioText && s.studio) {
+      const studio = s.studio
+      const href = '/studios/' + studio.id
+      const a = document.createElement('a')
+      a.className = 'refract-scenegrid-studio'
+      a.href = href
+      a.setAttribute('aria-label', studio.name)
+      a.style.display = 'none'
+      const place = (r: { x: number; y: number; w: number; h: number }): void => {
+        a.style.left = r.x + 'px'
+        a.style.top = r.y + 'px'
+        a.style.width = r.w + 'px'
+        a.style.height = r.h + 'px'
+        a.style.display = ''
+      }
+      if (handle.studioRect) place(handle.studioRect)
+      handle.onStudioRect = place
+      a.addEventListener('click', (e) => {
+        if (this.cb.isSelecting()) {
+          e.preventDefault()
+          e.stopPropagation()
+          this.cb.select(s.id, !this.selected.has(s.id), e.shiftKey)
+          return
+        }
+        e.stopPropagation()
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+        e.preventDefault()
+        this.cb.go(href)
+      })
+      /* UNDER the checkbox, which is the one departure from the DOM card. With
+         the studio on the left the logo's box covers the checkbox, and on the
+         DOM card the logo wins (measured: `elementFromPoint` at the
+         checkbox's centre is the logo's `<img>`), so the checkbox there cannot
+         be clicked. The canvas checkbox could be until this link existed, and
+         a fix for one control should not take another away. */
+      host.insertBefore(a, check)
     }
 
     /* IN VISUAL ORDER, not appended. Virtualisation remounts a card whenever

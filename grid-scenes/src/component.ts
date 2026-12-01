@@ -66,6 +66,11 @@ export const SceneGrid: FC<GridProps> = (props) => {
         else window.location.assign(link)
       },
       href: (id, index) => linkFor(propsRef.current, id, index),
+      go: (path) => {
+        const h = historyRef.current
+        if (h && typeof h.push === 'function') h.push(path)
+        else window.location.assign(path)
+      },
       select: (id, selected, shiftKey) => {
         propsRef.current.onSelectChange?.(id, selected, shiftKey)
       },

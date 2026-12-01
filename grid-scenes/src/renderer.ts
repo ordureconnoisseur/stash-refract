@@ -22,6 +22,8 @@ import {
   formatRating,
   hasProgressBar,
   bakeStudio,
+  studioSpan,
+  type StudioSpan,
   bakeTwinkleHearts,
   bakeStudioText,
   isFavouriteSubject,
@@ -121,6 +123,9 @@ interface ImageEntry {
      opening frame is refused against a floor derived from this. See
      `meanLuminance` below and the floor in `preview.ts`. */
   lum: number
+  /* A studio logo's own box inside the largest one (plate.ts studioSpan),
+     which is where its link goes. Absent for the other kinds. */
+  span?: StudioSpan
 }
 
 type ImageKind = 'cover' | 'avatar' | 'studio'
@@ -361,7 +366,7 @@ export class GridRenderer {
       hit.refs++
       this.images.delete(key)
       this.images.set(key, hit) /* LRU touch */
-      handle.receiveImage(key, hit.tex, hit.lum)
+      handle.receiveImage(key, hit.tex, hit.lum, hit.span)
       return
     }
     let w = this.want.get(key)
@@ -451,16 +456,19 @@ export class GridRenderer {
       if (!w || w.handles.size === 0) continue
       n++
       let lum = -1
+      let span: StudioSpan | undefined
       let tex: Texture
       if (w.kind === 'cover') {
         ;[tex, lum] = this.bakeCover(img, w.portrait)
       } else if (w.kind === 'avatar') {
         tex = bakeAvatar(img, this.accent)
       } else {
-        tex = bakeStudio(img, this.studioBoxW(), this.studioBoxH())
+        const side = this.cfg.studioSide
+        tex = bakeStudio(img, this.studioBoxW(), this.studioBoxH(), side)
+        span = studioSpan(img.naturalWidth, img.naturalHeight, this.studioBoxW(), this.studioBoxH(), side)
       }
-      this.images.set(src, { tex, refs: w.handles.size, lum })
-      for (const h of w.handles) h.receiveImage(src, tex, lum)
+      this.images.set(src, { tex, refs: w.handles.size, lum, span })
+      for (const h of w.handles) h.receiveImage(src, tex, lum, span)
       this.evict(this.images)
     }
 
@@ -756,6 +764,12 @@ export class CardHandle {
   /** whether the chin is currently raised above the scrub frame's depth */
   private chinRaised = false
   private studio: Sprite | null = null
+  /* Where the studio's logo (or name) was drawn, in the card's own
+     coordinates, once it is known: a logo's box depends on its picture, which
+     arrives over the network. The grid lays the studio's link over it and
+     listens here for the answer. */
+  studioRect: { x: number; y: number; w: number; h: number } | null = null
+  onStudioRect: ((r: { x: number; y: number; w: number; h: number }) => void) | null = null
   /* The avatars live in a group of their own so that the hovered one can be
      brought to the front of the row without disturbing anything else on the
      card: `.stash-performer-link:hover` takes z-index 20 over its overlapping
@@ -920,9 +934,11 @@ export class CardHandle {
       } else {
         /* Stash's own StudioOverlay falls back to the name when the studio
            has no picture or carries the default one. */
-        sp.texture = bakeStudioText(p.studio.name, g.studioW, g.studioH)
+        const named = bakeStudioText(p.studio.name, g.studioW, g.studioH, r.cfg.studioSide)
+        sp.texture = named.tex
         sp.setSize(g.studioW, g.studioH)
         sp.visible = true
+        this.setStudioSpan(named.span, named.lineH)
       }
     }
 
@@ -1144,7 +1160,7 @@ export class CardHandle {
      picture multiplies the two: the avatars and the studio logo were sized
      before their textures landed and drew at nothing, or at hundreds of
      pixels. Every sprite here is sized AFTER its texture arrives. */
-  receiveImage(key: string, tex: Texture, lum = -1): void {
+  receiveImage(key: string, tex: Texture, lum = -1, span?: StudioSpan): void {
     if (this.dead) {
       this.r.releaseImage(key)
       return
@@ -1163,6 +1179,7 @@ export class CardHandle {
         this.studio.texture = tex
         this.studio.setSize(this.r.studioBoxW(), this.r.studioBoxH())
         this.studio.visible = true
+        if (span) this.setStudioSpan(span, this.r.studioBoxH())
       }
       return
     }
@@ -1358,6 +1375,16 @@ export class CardHandle {
   setChinAlpha(a: number): void {
     if (this.dead || !this.chinPlate.visible) return
     this.chinPlate.alpha = a
+  }
+
+  /* The studio link's rect, from the span the logo or the name was drawn
+     at: the sprite is the largest box and the span is the DOM's own box
+     inside it. */
+  private setStudioSpan(span: StudioSpan, h: number): void {
+    if (!this.studio) return
+    const rect = { x: this.studio.x + span.x, y: this.studio.y, w: span.w, h }
+    this.studioRect = rect
+    this.onStudioRect?.(rect)
   }
 
   /* THE AVATAR'S HOVER POP. `.stash-performer-link:hover` is
@@ -1666,6 +1693,7 @@ export class CardHandle {
 
   destroy(): void {
     this.dead = true
+    this.onStudioRect = null
     /* A card can scroll out of the grid while the pointer is still on it, or
        while its reset is still running. The tilt holds the container, so it
        has to let go before the container is destroyed under it. */
