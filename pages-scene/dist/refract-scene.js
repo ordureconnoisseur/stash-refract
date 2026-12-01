@@ -1725,6 +1725,12 @@
       return () => document.removeEventListener("keydown", onKey);
     }, [active, done]);
   }
+  function ChainNext({ chain, second, props }) {
+    return chain(props, second);
+  }
+  function chainElement(chain, second, props) {
+    return R.createElement(ChainNext, { chain, second, props });
+  }
   const REQUIRED_COMPONENTS = [
     "ScenePage.Tabs",
     "ScenePage.TabContent",
@@ -1817,7 +1823,7 @@
     }
   }
   const SceneRoute = (props) => {
-    const { next: Next, scene, ...rest } = props;
+    const { next, nextSecond, scene, ...rest } = props;
     const { collapsed, setCollapsed } = rest;
     const [mode, setMode] = useState("view");
     const [intent, setIntent] = useState(void 0);
@@ -1910,7 +1916,7 @@
     const handedOver = mode !== "view";
     useReturnFromEdit(handedOver, handBack);
     useEscapeToReturn(handedOver, handBack);
-    const fallback = /* @__PURE__ */ R.createElement(Next, { scene, ...rest });
+    const fallback = chainElement(next, nextSecond, { scene, ...rest });
     return /* @__PURE__ */ R.createElement(R.Fragment, null, owning ? null : fallback, mounted ? /* @__PURE__ */ R.createElement("div", { className: "refract-sp-host", style: HOST_STYLE, ref: host2 }, stage ? createPortal(
       /* @__PURE__ */ R.createElement(
         RefractErrorBoundary,
@@ -2050,20 +2056,33 @@
       }
     )
   );
+  let registered = false;
+  let watching = false;
   function register() {
+    if (registered) return;
     const api = pluginApi();
     if (!api || !api.patch || typeof api.patch.instead !== "function" || !api.React) {
       window.setTimeout(register, 100);
       return;
     }
+    if (!ownScenePageEnabled()) {
+      if (!watching && api.Event && typeof api.Event.addEventListener === "function") {
+        watching = true;
+        api.Event.addEventListener("stash:location", () => {
+          if (!registered && ownScenePageEnabled()) register();
+        });
+      }
+      return;
+    }
+    registered = true;
     try {
       api.patch.instead("ScenePage", function(...args) {
         const next = args.pop();
         const props = args[0];
         if (!props || !props.scene) {
-          return R.createElement(next, props);
+          return chainElement(next, args[1], props);
         }
-        return R.createElement(SceneRoute, { ...props, next });
+        return R.createElement(SceneRoute, { ...props, next, nextSecond: args[1] });
       });
     } catch (e) {
       warnOnce("could not patch ScenePage", e);

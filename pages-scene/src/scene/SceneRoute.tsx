@@ -29,6 +29,7 @@ import {
 } from "./types";
 import type { SceneData, SceneMarker, ScenePageProps } from "./types";
 import { useEscapeToReturn, useReturnFromEdit } from "./useHandBack";
+import { chainElement } from "./chain";
 
 /*
    The components this page composes out of Stash's own registry. Every
@@ -89,10 +90,16 @@ type Mode = "view" | "edit" | "stash";
 export type HandOverIntent = "merge" | undefined;
 
 export interface RouteProps extends ScenePageProps {
-    /* Stash's own ScenePage. Rendered as an ELEMENT, never called
-       inline: calling it would interleave its hooks with ours in one
-       fiber and the hook order would change with our mode. */
-    next: React.ComponentType<ScenePageProps>;
+    /* The rest of the patch chain, ending in Stash's own ScenePage.
+       Never called inline HERE: that would interleave its hooks with ours
+       in one fiber and the hook order would change with our mode. It is
+       not rendered as an element type either, because with a second
+       plugin on ScenePage it is a new function every render and React
+       would remount Stash's panel each time (forum #226). ChainNext
+       calls it inside a fiber of its own; see scene/chain.tsx. */
+    next: unknown;
+    /* The second argument React passed the patched component. */
+    nextSecond?: unknown;
 }
 
 function setBodyClass(on: boolean): void {
@@ -320,7 +327,7 @@ function stashActiveTabKey(): string | undefined {
 }
 
 export const SceneRoute: React.FC<RouteProps> = (props) => {
-    const { next: Next, scene, ...rest } = props;
+    const { next, nextSecond, scene, ...rest } = props;
     const { collapsed, setCollapsed } = rest;
     const [mode, setMode] = useState<Mode>("view");
     const [intent, setIntent] = useState<HandOverIntent>(undefined);
@@ -571,7 +578,7 @@ export const SceneRoute: React.FC<RouteProps> = (props) => {
     useReturnFromEdit(handedOver, handBack);
     useEscapeToReturn(handedOver, handBack);
 
-    const fallback = <Next scene={scene} {...rest} />;
+    const fallback = chainElement<ScenePageProps>(next, nextSecond, { scene, ...rest });
 
     /*
        Three slots, and they never change shape.
