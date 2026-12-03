@@ -1,0 +1,933 @@
+/* The bar itself: a shadow root of plain copies, laid out from the store.
+
+     [orb] [in front of the line] | [after the line] [chevron]  ...  [right]
+
+   Nothing here writes to Stash's bar except through Lift, which moves the
+   one real item whose menu is open (and the ones shown with their own
+   button) over its copy. */
+
+import css from './bar.css?inline'
+import type { Bridge } from './bridge'
+import { type Item, type Harvest, RIGHT_DEFAULT, isStashOwn } from './harvest'
+import { iconNode } from './icons'
+import { Store, LINE, RIGHT, oldOrder } from './store'
+import { Lift } from './lift'
+import { Drag, EASE, reducedMotion } from './drag'
+
+const CHEV_SVG =
+  '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
+/* The spacer between the two sides never closes up completely. */
+const MIN_GAP = 12
+
+const HOST_STYLE: [string, string][] = [
+  ['position', 'fixed'],
+  ['top', '12px'],
+  ['left', '12px'],
+  ['right', '12px'],
+  ['bottom', 'auto'],
+  ['z-index', '1029'],
+  ['display', 'block'],
+  ['margin', '0'],
+  ['padding', '0'],
+  ['width', 'auto'],
+  ['height', 'auto'],
+  ['transform', 'none'],
+  ['filter', 'none'],
+  ['clip-path', 'none'],
+  ['opacity', '1'],
+  ['visibility', 'visible'],
+  ['pointer-events', 'auto'],
+]
+
+export interface BarHooks {
+  error: (e: unknown) => void
+  stats: { renders: number; layouts: number }
+}
+
+interface Metrics {
+  inner: number
+  orb: number
+  line: number
+  chev: number
+  gap: number
+  item: number
+  right: number
+  div: number
+}
+
+function plain(e: MouseEvent): boolean {
+  return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey
+}
+
+function px(v: string): number {
+  const n = parseFloat(v)
+  return isFinite(n) ? n : 0
+}
+
+export class Bar {
+  readonly host: HTMLElement
+  readonly sr: ShadowRoot
+  readonly bar: HTMLElement
+  readonly orb: HTMLAnchorElement
+  readonly front: HTMLElement
+  readonly line: HTMLElement
+  readonly hidden: HTMLElement
+  readonly chev: HTMLButtonElement
+  readonly gap: HTMLElement
+  readonly right: HTMLElement
+  readonly divider: HTMLElement
+  readonly menu: HTMLElement
+  readonly live: HTMLElement
+  readonly store = new Store()
+  readonly lift: Lift
+  readonly drag: Drag
+  items = new Map<string, Item>()
+  els = new Map<string, HTMLElement>()
+  /* Front keys that do not fit: shown after the line, still in front. */
+  spill: string[] = []
+  mode: 'inline' | 'drop' = 'inline'
+  dropOpen = false
+  /* Held open while a button is being moved. */
+  forceOpen = false
+  /* First run: the order is provisional until the server copy has had its say. */
+  seeding: boolean
+  private sigs = new Map<string, string>()
+  private synced = false
+  private seedUntil: number
+  private seedTimer = 0
+  private h: Harvest | null = null
+  private ro: ResizeObserver
+  private roRaf = 0
+  private realignUntil = 0
+  private realignRaf = 0
+  private offs: (() => void)[] = []
+  private aliases: Record<string, string> = {}
+  private logoUrl: string | null = null
+  private menuKey: string | null = null
+  private menuReturn: HTMLElement | null = null
+  private dead = false
+
+  constructor(
+    private bridge: Bridge,
+    private hooks: BarHooks,
+  ) {
+    for (const d of bridge.items) for (const a of d.aliases || []) this.aliases[a] = d.href
+
+    this.host = document.createElement('div')
+    this.host.id = 'refract-topbar'
+    for (const [p, v] of HOST_STYLE) this.host.style.setProperty(p, v, 'important')
+    this.sr = this.host.attachShadow({ mode: 'open' })
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(css)
+    this.sr.adoptedStyleSheets = [sheet]
+
+    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: Node): HTMLElementTagNameMap[K] => {
+      const e = document.createElement(tag)
+      e.className = cls
+      parent.appendChild(e)
+      return e
+    }
+    this.bar = mk('nav', 'bar', this.sr)
+    this.bar.setAttribute('aria-label', 'Main')
+    this.orb = mk('a', 'orb', this.bar)
+    this.orb.href = '/'
+    this.orb.setAttribute('aria-label', 'Home')
+    this.orb.title = 'Home'
+    this.orb.draggable = false
+    this.front = mk('div', 'zone front', this.bar)
+    this.front.setAttribute('role', 'group')
+    this.front.setAttribute('aria-label', 'In front of the line')
+    this.line = mk('span', 'line', this.bar)
+    this.line.setAttribute('aria-hidden', 'true')
+    this.hidden = mk('div', 'zone hidden inline', this.bar)
+    this.hidden.id = 'tb-hidden'
+    this.hidden.setAttribute('role', 'group')
+    this.hidden.setAttribute('aria-label', 'After the line')
+    this.chev = mk('button', 'chev', this.bar)
+    this.chev.type = 'button'
+    this.chev.setAttribute('aria-controls', 'tb-hidden')
+    this.chev.innerHTML = CHEV_SVG
+    this.gap = mk('div', 'gap', this.bar)
+    this.right = mk('div', 'zone right', this.bar)
+    this.right.setAttribute('role', 'group')
+    this.right.setAttribute('aria-label', 'Tools')
+    this.divider = document.createElement('span')
+    this.divider.className = 'div'
+    this.divider.setAttribute('aria-hidden', 'true')
+    this.menu = mk('div', 'menu', this.sr)
+    this.menu.setAttribute('role', 'menu')
+    this.menu.hidden = true
+    this.live = mk('div', 'sr', this.sr)
+    this.live.setAttribute('aria-live', 'polite')
+
+    this.lift = new Lift({
+      copy: (key) => this.copyFor(key),
+      changed: () => {
+        this.paintDynamic()
+        this.kickRealign()
+      },
+    })
+    this.drag = new Drag(this)
+
+    this.on(this.sr, 'click', (e) => this.onClick(e as MouseEvent))
+    this.on(this.sr, 'pointerdown', (e) => this.onDown(e as PointerEvent))
+    this.on(this.sr, 'contextmenu', (e) => this.onContext(e as MouseEvent))
+    this.on(this.sr, 'keydown', (e) => this.onKey(e as KeyboardEvent))
+    this.on(this.sr, 'keyup', (e) => this.onKeyUp(e as KeyboardEvent))
+    this.on(this.sr, 'dragstart', (e) => e.preventDefault())
+    this.on(document, 'pointerdown', (e) => this.onDocDown(e as PointerEvent), true)
+    this.on(document, 'contextmenu', (e) => this.onDocContext(e as MouseEvent), true)
+    this.ro = new ResizeObserver(() => {
+      if (this.roRaf) return
+      this.roRaf = requestAnimationFrame(() => {
+        this.roRaf = 0
+        this.guard(() => {
+          if (!this.drag.busy) this.layout()
+        })
+      })
+    })
+    this.ro.observe(this.host)
+
+    this.syncBody()
+    this.store.load()
+    this.seeding = !this.store.known
+    this.seedUntil = Date.now() + 5000
+    this.seedTimer = window.setTimeout(() => this.guard(() => this.endSeed()), 5050)
+    bridge.onSynced(() => {
+      this.synced = true
+      this.guard(() => this.endSeed())
+    })
+  }
+
+  private on(t: EventTarget, type: string, fn: (e: Event) => void, capture = false): void {
+    const h = (e: Event) => this.guard(() => fn(e))
+    t.addEventListener(type, h, capture)
+    this.offs.push(() => t.removeEventListener(type, h, capture))
+  }
+
+  guard(fn: () => void): void {
+    if (this.dead) return
+    try {
+      fn()
+    } catch (e) {
+      this.hooks.error(e)
+    }
+  }
+
+  /* ── One pass ────────────────────────────────────────────────────── */
+
+  update(h: Harvest): void {
+    this.hooks.stats.renders++
+    this.h = h
+    const next = new Map<string, Item>()
+    for (const it of h.items) next.set(it.key, it)
+    this.items = next
+    this.place()
+    this.updatePins()
+    this.paint()
+    this.paintOrb()
+    if (this.drag.busy) return
+    this.layout()
+  }
+
+  /* Re-run the last pass (the store changed, not Stash's bar). */
+  refresh(): void {
+    if (this.h) this.update(this.h)
+  }
+
+  /* The setting changed underneath (the server copy landed, another tab). */
+  reload(): void {
+    if (this.drag.busy || this.drag.kb) return
+    if (this.store.load()) {
+      if (this.store.known) this.seeding = false
+      this.refresh()
+    }
+  }
+
+  presentKeys(): Set<string> {
+    return new Set(this.items.keys())
+  }
+
+  /* Save a user change, push it to the server, lay out again. */
+  commit(): void {
+    this.seeding = false
+    this.store.save(this.presentKeys())
+    this.bridge.sync()
+    this.refresh()
+  }
+
+  /* ── Where a key goes the first time it is seen ──────────────────── */
+
+  private place(): void {
+    if (this.seeding) {
+      /* A move in progress owns the list; the seed waits for it. */
+      if (!this.drag.kb && !this.drag.busy) this.seed()
+      return
+    }
+    let added = false
+    for (const it of this.items.values()) {
+      if (this.store.has(it.key)) continue
+      added = true
+      if (RIGHT_DEFAULT.indexOf(it.key) !== -1) this.store.placeRight(it.key, RIGHT_DEFAULT)
+      else if (it.kind === 'own') this.placeLibrary(it.key)
+      /* A plugin button that turns up later waits behind the line. */ else this.store.append(it.key, 1)
+    }
+    /* New keys wait in memory until the next save; a plugin that makes a
+       new button every moment must not grow even that for ever. */
+    if (added) this.store.cap(this.presentKeys())
+  }
+
+  /* A library link Stash's Menu items setting turned on: next to its
+     neighbours in the phone's order, in front. */
+  private placeLibrary(key: string): void {
+    const order = this.bridge.items.map((d) => 'k:' + d.href)
+    const at = order.indexOf(key)
+    const front = this.store.keysIn(0)
+    for (const k of order.slice(at + 1)) {
+      if (front.indexOf(k) !== -1) {
+        this.store.insertBefore(key, k)
+        return
+      }
+    }
+    let last: string | null = null
+    for (const k of front) if (order.indexOf(k) !== -1) last = k
+    if (last) {
+      const i = this.store.list.indexOf(last)
+      this.store.list.splice(i + 1, 0, key)
+    } else this.store.list.unshift(key)
+  }
+
+  /* First run: everything present starts in front, in the order Stash's bar
+     shows it (which already carries the old drag order), with Stash's own
+     tools on the right. */
+  private seed(): void {
+    const old = oldOrder(this.aliases)
+    const rank = (it: Item): number => {
+      if (isFinite(it.x)) return it.x
+      if (it.kind === 'own') return -1e6 + it.dom
+      const o = old.indexOf(it.key)
+      return o !== -1 ? 1e6 + o : 2e6 + it.dom
+    }
+    const its = Array.from(this.items.values()).sort((a, b) => rank(a) - rank(b) || a.dom - b.dom)
+    const front: string[] = []
+    const right: string[] = []
+    for (const it of its) (RIGHT_DEFAULT.indexOf(it.key) !== -1 ? right : front).push(it.key)
+    this.store.list = front.concat([LINE, RIGHT], right)
+  }
+
+  private endSeed(): void {
+    if (!this.seeding || !this.synced || Date.now() < this.seedUntil) return
+    this.store.load()
+    if (!this.store.known) {
+      this.seed()
+      this.store.save(this.presentKeys())
+      this.bridge.sync()
+    }
+    this.seeding = false
+    this.refresh()
+  }
+
+  private updatePins(): void {
+    const next = new Map<string, HTMLElement>()
+    for (const k of this.store.own) {
+      const it = this.items.get(k)
+      if (it && it.root instanceof HTMLElement && !isStashOwn(it.key, it.kind)) next.set(k, it.root)
+    }
+    this.lift.setPins(next)
+  }
+
+  /* ── Copies ─────────────────────────────────────────────────────── */
+
+  private paint(): void {
+    for (const [key, el] of this.els) {
+      if (!this.items.has(key)) {
+        el.remove()
+        this.els.delete(key)
+        this.sigs.delete(key)
+      }
+    }
+    for (const it of this.items.values()) {
+      const tag = it.href && (it.kind === 'own' || it.kind === 'link') ? 'A' : 'BUTTON'
+      let el = this.els.get(it.key)
+      if (el && el.tagName !== tag) {
+        el.remove()
+        el = undefined
+      }
+      if (!el) {
+        el = document.createElement(tag === 'A' ? 'a' : 'button')
+        if (el instanceof HTMLButtonElement) el.type = 'button'
+        el.draggable = false
+        el.dataset.key = it.key
+        this.els.set(it.key, el)
+        this.sigs.delete(it.key)
+      }
+      if (this.sigs.get(it.key) !== it.sig) {
+        this.fill(el, it)
+        this.sigs.set(it.key, it.sig)
+      }
+    }
+    this.paintDynamic()
+  }
+
+  private fill(el: HTMLElement, it: Item): void {
+    const kids: Node[] = [iconNode(it.icon)]
+    if (it.kind === 'mvw') {
+      const c = document.createElement('span')
+      c.className = 'mvw-count'
+      c.setAttribute('aria-hidden', 'true')
+      c.textContent = it.badge
+      kids.push(c)
+    } else if (it.badge) {
+      const b = document.createElement('span')
+      b.className = 'badge'
+      b.setAttribute('aria-hidden', 'true')
+      b.textContent = it.badge
+      kids.push(b)
+    }
+    el.replaceChildren(...kids)
+    let cls = 'it'
+    if (it.kind === 'mvw') cls += ' mvw' + (it.cls ? ' ' + it.cls : '')
+    if (it.active) cls += ' active'
+    if (it.accent) cls += ' accent'
+    if (it.color) cls += ' tinted'
+    el.className = cls
+    const label = it.badge && it.kind !== 'mvw' ? `${it.label} (${it.badge})` : it.label
+    el.setAttribute('aria-label', label)
+    el.title = label
+    if (el instanceof HTMLAnchorElement && it.href) el.href = it.href
+    if (it.color) el.style.setProperty('--tb-tint', it.color)
+    else el.style.removeProperty('--tb-tint')
+    if (it.active && el instanceof HTMLAnchorElement) el.setAttribute('aria-current', 'page')
+    else el.removeAttribute('aria-current')
+    if (it.pressed) el.setAttribute('aria-pressed', 'true')
+    else el.removeAttribute('aria-pressed')
+    if (it.disabled) el.setAttribute('aria-disabled', 'true')
+    else el.removeAttribute('aria-disabled')
+  }
+
+  /* Classes that follow the bar's state, not the plugin's. */
+  paintDynamic(): void {
+    for (const [key, el] of this.els) {
+      const pin = this.lift.pins.get(key)
+      el.classList.toggle('own', !!pin)
+      if (pin) el.style.setProperty('--ow', Math.max(pin.offsetWidth, 1) + 'px')
+      else el.style.removeProperty('--ow')
+      el.classList.toggle('lifted', this.lift.isLifted(key))
+      el.classList.toggle('picked', !!this.drag.kb && this.drag.kb.key === key)
+    }
+  }
+
+  private paintOrb(): void {
+    let url = ''
+    try {
+      url = this.bridge.logo() || ''
+    } catch {
+      url = ''
+    }
+    if (url === this.logoUrl) return
+    this.logoUrl = url
+    this.orb.replaceChildren()
+    if (!url) return
+    const s = document.createElement('span')
+    s.className = 'logo'
+    const v = 'url("' + url.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '")'
+    s.style.setProperty('-webkit-mask-image', v)
+    s.style.setProperty('mask-image', v)
+    this.orb.appendChild(s)
+  }
+
+  /* Body classes the bar follows: lite mode, and the settings cog that
+     turns while a job runs (02_navbar.css, refract-tasks-running). */
+  syncBody(): void {
+    const c = document.body.classList
+    this.host.classList.toggle('lite', c.contains('refract-lite'))
+    this.host.classList.toggle('tasks', c.contains('refract-tasks-running'))
+  }
+
+  isLib(key: string): boolean {
+    const it = this.items.get(key)
+    return !!it && it.kind === 'own' && it.group === 'left'
+  }
+
+  copyFor(key: string): HTMLElement | null {
+    const el = this.els.get(key)
+    if (!el || !el.isConnected) return null
+    if (this.hidden.contains(el) && !this.isOpen()) return null
+    return el
+  }
+
+  isOpen(): boolean {
+    return this.forceOpen || (this.mode === 'inline' ? this.store.open : this.dropOpen)
+  }
+
+  /* ── Layout ─────────────────────────────────────────────────────── */
+
+  private measure(): Metrics {
+    const bcs = getComputedStyle(this.bar)
+    const ocs = getComputedStyle(this.orb)
+    const lcs = getComputedStyle(this.line)
+    const gap = px(getComputedStyle(this.front).columnGap)
+    return {
+      inner: this.bar.clientWidth - px(bcs.paddingLeft) - px(bcs.paddingRight),
+      orb: this.orb.offsetWidth + px(ocs.marginLeft) + px(ocs.marginRight),
+      line: this.line.offsetWidth + px(lcs.marginLeft) + px(lcs.marginRight),
+      chev: this.chev.offsetWidth,
+      gap,
+      item: this.orb.offsetWidth,
+      right: this.right.offsetWidth,
+      div: 1 + 4 + gap,
+    }
+  }
+
+  private slot(key: string, item: number): number {
+    const pin = this.lift.pins.get(key)
+    return pin ? Math.max(pin.offsetWidth, 1) : item
+  }
+
+  private reconcile(zone: HTMLElement, nodes: HTMLElement[]): void {
+    const active = this.sr.activeElement as HTMLElement | null
+    let refocus = false
+    let cur = zone.firstElementChild
+    for (const n of nodes) {
+      if (n === cur) {
+        cur = cur.nextElementSibling
+        continue
+      }
+      if (active && n.contains(active)) refocus = true
+      zone.insertBefore(n, cur)
+    }
+    while (cur) {
+      const nx = cur.nextElementSibling
+      cur.remove()
+      cur = nx
+    }
+    if (refocus && active && active.isConnected) active.focus({ preventScroll: true })
+  }
+
+  layout(): void {
+    this.hooks.stats.layouts++
+    const has = (k: string) => this.items.has(k) && this.els.has(k)
+    const fk = this.store.keysIn(0).filter(has)
+    const hk = this.store.keysIn(1).filter(has)
+    const rk = this.store.keysIn(2).filter(has)
+    const el = (k: string) => this.els.get(k) as HTMLElement
+
+    this.reconcile(this.right, rk.map(el))
+    const m = this.measure()
+    const avail = m.inner - m.orb - m.line - m.chev - MIN_GAP - m.right
+
+    let used = 0
+    let n = 0
+    let lib = false
+    let div = false
+    for (; n < fk.length; n++) {
+      let w = this.slot(fk[n], m.item) + (n ? m.gap : 0)
+      const isLib = this.isLib(fk[n])
+      if (!isLib && lib && !div) w += m.div
+      if (used + w > avail) break
+      used += w
+      if (!isLib && lib) div = true
+      if (isLib) lib = true
+    }
+    const shown = fk.slice(0, n)
+    this.spill = fk.slice(n)
+    const tucked = this.spill.concat(hk)
+
+    const frontNodes: HTMLElement[] = shown.map(el)
+    let lastLib = -1
+    shown.forEach((k, i) => {
+      if (this.isLib(k)) lastLib = i
+    })
+    if (lastLib !== -1 && lastLib < shown.length - 1) frontNodes.splice(lastLib + 1, 0, this.divider)
+    this.reconcile(this.front, frontNodes)
+    this.reconcile(this.hidden, tucked.map(el))
+
+    let hw = 0
+    tucked.forEach((k, i) => {
+      hw += this.slot(k, m.item) + (i ? m.gap : 0)
+    })
+    this.mode = !tucked.length || used + hw + 4 <= avail ? 'inline' : 'drop'
+    this.hidden.style.setProperty('--hw', Math.ceil(hw) + 'px')
+    this.hidden.style.setProperty('--dl', Math.max(0, this.line.offsetLeft - 8) + 'px')
+    this.applyOpen(tucked.length)
+    this.lift.realign()
+    this.kickRealign()
+  }
+
+  /* The open state onto the hidden group and the chevron. */
+  applyOpen(count = this.hidden.querySelectorAll(':scope > .it').length): void {
+    const open = this.isOpen()
+    const z = this.hidden
+    z.classList.toggle('inline', this.mode === 'inline')
+    z.classList.toggle('drop', this.mode === 'drop')
+    z.classList.toggle('open', open)
+    z.inert = !open
+    const a = this.sr.activeElement
+    if (!open && a && z.contains(a)) this.chev.focus({ preventScroll: true })
+    this.chev.setAttribute('aria-expanded', String(open))
+    this.chev.classList.toggle('empty', count === 0)
+    const label = open
+      ? 'Tuck away the buttons after the line'
+      : count === 0
+        ? 'Nothing is hidden after the line'
+        : `Show ${count} hidden button${count === 1 ? '' : 's'}`
+    this.chev.setAttribute('aria-label', label)
+    this.chev.title = label
+  }
+
+  /* A lifted menu and pinned buttons follow their copies through the
+     open/close slide. */
+  kickRealign(): void {
+    if (!this.lift.root && !this.lift.pins.size) return
+    this.realignUntil = performance.now() + 360
+    if (this.realignRaf) return
+    const tick = () => {
+      this.realignRaf = 0
+      this.guard(() => this.lift.realign())
+      if (performance.now() < this.realignUntil) this.realignRaf = requestAnimationFrame(tick)
+    }
+    this.realignRaf = requestAnimationFrame(tick)
+  }
+
+  /* ── Moving things, with FLIP ───────────────────────────────────── */
+
+  snapshot(): Map<HTMLElement, DOMRect> {
+    const m = new Map<HTMLElement, DOMRect>()
+    for (const e of Array.from(this.sr.querySelectorAll<HTMLElement>('.zone > .it, .zone > .div, .zone > .ph, .line, .chev'))) {
+      m.set(e, e.getBoundingClientRect())
+    }
+    return m
+  }
+
+  flip(first: Map<HTMLElement, DOMRect>, dur: number): void {
+    if (reducedMotion()) return
+    const live: HTMLElement[] = []
+    for (const e of first.keys()) {
+      if (!e.isConnected || e.style.display === 'none') continue
+      e.style.transition = 'none'
+      e.style.transform = ''
+      live.push(e)
+    }
+    const moved: HTMLElement[] = []
+    for (const e of live) {
+      const a = first.get(e) as DOMRect
+      const b = e.getBoundingClientRect()
+      const dx = a.left - b.left
+      const dy = a.top - b.top
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) {
+        e.style.transition = ''
+        continue
+      }
+      e.style.transform = `translate(${dx}px, ${dy}px)`
+      moved.push(e)
+    }
+    if (!moved.length) return
+    void this.bar.offsetWidth
+    for (const e of moved) {
+      e.style.transition = `transform ${dur}s ${EASE}`
+      e.style.transform = ''
+    }
+    window.setTimeout(() => {
+      for (const e of moved) if (!e.style.transform) e.style.transition = ''
+    }, dur * 1000 + 60)
+  }
+
+  announce(msg: string): void {
+    this.live.textContent = msg
+  }
+
+  where(key: string): string {
+    const z = this.store.zoneOf(key)
+    const seq = (zz: 0 | 1 | 2) => this.store.keysIn(zz).filter((k) => this.items.has(k))
+    if (z === 0) {
+      const s = seq(0)
+      return `in front of the line, ${s.indexOf(key) + 1} of ${s.length}`
+    }
+    if (z === 1) {
+      const s = seq(1)
+      return `behind the line, ${s.indexOf(key) + 1} of ${s.length}`
+    }
+    const s = seq(2)
+    return `on the right, ${s.indexOf(key) + 1} of ${s.length}`
+  }
+
+  label(key: string): string {
+    const it = this.items.get(key)
+    return it ? it.label : 'Button'
+  }
+
+  /* ── Events ─────────────────────────────────────────────────────── */
+
+  private go(href: string): void {
+    this.dropOpen = false
+    let u: URL
+    try {
+      u = new URL(href, location.href)
+    } catch {
+      return
+    }
+    if (u.origin === location.origin) this.bridge.navigate(u.pathname + u.search + u.hash)
+    else location.assign(u.href)
+  }
+
+  private onClick(e: MouseEvent): void {
+    if (this.drag.swallow(e)) return
+    const t = e.target as Element
+    const mb = t.closest('.menu button') as HTMLElement | null
+    if (mb) {
+      this.menuAct(mb.dataset.act || '')
+      return
+    }
+    if (t.closest('.chev')) {
+      this.toggle()
+      return
+    }
+    if (t.closest('.orb')) {
+      if (plain(e)) {
+        e.preventDefault()
+        this.go('/')
+      }
+      return
+    }
+    const el = t.closest('.it') as HTMLElement | null
+    if (!el || el.classList.contains('ghost')) return
+    const it = this.items.get(el.dataset.key || '')
+    if (!it) {
+      e.preventDefault()
+      return
+    }
+    /* Ctrl, Cmd, Shift or a middle click on a link: the browser's own tab. */
+    if (el instanceof HTMLAnchorElement && !plain(e)) return
+    e.preventDefault()
+    if (it.disabled) return
+    if (it.kind === 'own' && it.href) {
+      this.go(it.href)
+      return
+    }
+    /* The click goes on to the real button; this one stops here. A plugin
+       that closes its menu on any click outside it would otherwise see this
+       one arrive from outside just after the menu opened, and close it. */
+    e.stopPropagation()
+    if (this.lift.activate(it.key, it.root, it.target, el, e)) return
+    if (it.href) this.go(it.href)
+  }
+
+  private onDown(e: PointerEvent): void {
+    const t = e.target as Element
+    const el = t.closest('.zone > .it') as HTMLElement | null
+    if (el && !el.classList.contains('own')) this.drag.down(e, el)
+  }
+
+  private onContext(e: MouseEvent): void {
+    const el = (e.target as Element).closest('.zone > .it') as HTMLElement | null
+    if (!el) return
+    e.preventDefault()
+    const r = el.getBoundingClientRect()
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+    this.openMenu(el.dataset.key || '', inside ? e.clientX : r.left, inside ? e.clientY : r.bottom + 6, el)
+  }
+
+  /* Right-click on a plugin's own button (shown instead of the copy). */
+  private onDocContext(e: MouseEvent): void {
+    const t = e.target
+    if (!(t instanceof Node)) return
+    for (const [key, r] of this.lift.pins) {
+      if (r.contains(t)) {
+        e.preventDefault()
+        this.openMenu(key, e.clientX, e.clientY, null)
+        return
+      }
+    }
+  }
+
+  private onDocDown(e: PointerEvent): void {
+    const path = e.composedPath()
+    if (!this.menu.hidden && path.indexOf(this.menu) === -1) this.closeMenu(false)
+    if (this.drag.kb && path.indexOf(this.host) === -1) this.drag.put(false)
+    if (this.mode === 'drop' && this.dropOpen && !this.forceOpen && path.indexOf(this.host) === -1) {
+      if (this.lift.lifted) return
+      for (const r of this.lift.pins.values()) if (path.indexOf(r) !== -1) return
+      this.dropOpen = false
+      this.applyOpen()
+      this.kickRealign()
+    }
+  }
+
+  private focusables(): HTMLElement[] {
+    const all = Array.from(this.sr.querySelectorAll<HTMLElement>('.orb, .zone > .it, .chev'))
+    return all.filter((e) => !e.closest('[inert]') && e.style.display !== 'none' && !e.classList.contains('own'))
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    const t = e.target as Element
+    if (this.menu.contains(t)) {
+      this.menuKey_(e)
+      return
+    }
+    const el = t.closest('.zone > .it') as HTMLElement | null
+    if (el && ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) {
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      this.openMenu(el.dataset.key || '', r.left, r.bottom + 6, el)
+      return
+    }
+    if (el && this.drag.key(e, el)) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+    if (e.key === 'Escape' && this.mode === 'drop' && this.dropOpen) {
+      this.dropOpen = false
+      this.applyOpen()
+      this.chev.focus()
+      return
+    }
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const f = this.focusables()
+      const i = f.indexOf(t as HTMLElement)
+      if (i === -1) return
+      const n = f[i + (e.key === 'ArrowLeft' ? -1 : 1)]
+      if (n) {
+        e.preventDefault()
+        n.focus()
+      }
+    }
+  }
+
+  /* Space activates a button on key-up; on a copy it picks the button up. */
+  private onKeyUp(e: KeyboardEvent): void {
+    if (e.key === ' ' && (e.target as Element).closest('.zone > .it')) e.preventDefault()
+  }
+
+  toggle(): void {
+    if (this.forceOpen) return
+    if (this.mode === 'drop') {
+      this.dropOpen = !this.dropOpen
+    } else {
+      this.store.open = !this.store.open
+      this.commit()
+      return
+    }
+    this.applyOpen()
+    this.kickRealign()
+  }
+
+  /* ── The right-click menu ───────────────────────────────────────── */
+
+  openMenu(key: string, x: number, y: number, from: HTMLElement | null): void {
+    const it = this.items.get(key)
+    if (!it) return
+    this.lift.drop()
+    const z = this.store.zoneOf(key)
+    const acts: [string, string][] = []
+    if (z === 1) acts.push(['front', 'Keep in front'])
+    else acts.push(['hide', 'Hide behind the line'])
+    if (!isStashOwn(it.key, it.kind)) {
+      acts.push(this.store.own.has(key) ? ['copy', "Show Refract's copy"] : ['own', "Show the plugin's own button"])
+    }
+    const title = document.createElement('div')
+    title.className = 'menu-title'
+    title.textContent = it.label
+    const btns = acts.map(([act, text]) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.setAttribute('role', 'menuitem')
+      b.dataset.act = act
+      b.textContent = text
+      return b
+    })
+    this.menu.replaceChildren(title, ...btns)
+    this.menu.setAttribute('aria-label', it.label)
+    this.menuKey = key
+    this.menuReturn = from
+    this.menu.hidden = false
+    const w = this.menu.offsetWidth
+    const h = this.menu.offsetHeight
+    this.menu.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px'
+    this.menu.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + 'px'
+    btns[0].focus()
+  }
+
+  closeMenu(refocus: boolean): void {
+    if (this.menu.hidden) return
+    this.menu.hidden = true
+    this.menuKey = null
+    const r = this.menuReturn
+    this.menuReturn = null
+    if (refocus && r && r.isConnected) r.focus()
+  }
+
+  private menuKey_(e: KeyboardEvent): void {
+    const btns = Array.from(this.menu.querySelectorAll<HTMLElement>('button'))
+    const i = btns.indexOf(e.target as HTMLElement)
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      this.closeMenu(true)
+    } else if (e.key === 'Tab') {
+      this.closeMenu(true)
+      e.preventDefault()
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const n = btns[(i + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length]
+      if (n) n.focus()
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault()
+      const n = e.key === 'Home' ? btns[0] : btns[btns.length - 1]
+      if (n) n.focus()
+    }
+  }
+
+  private menuAct(act: string): void {
+    const key = this.menuKey
+    this.closeMenu(true)
+    if (!key) return
+    const name = this.label(key)
+    if (act === 'hide') {
+      const first = this.store.keysIn(1)[0]
+      this.store.insertBefore(key, first !== undefined ? first : RIGHT)
+      this.commit()
+      this.announce(`${name} is hidden behind the line.`)
+    } else if (act === 'front') {
+      this.store.append(key, 0)
+      this.commit()
+      this.announce(`${name} is in front of the line.`)
+    } else if (act === 'own') {
+      this.store.own.add(key)
+      this.commit()
+      this.announce(`${name} shows its own button.`)
+    } else if (act === 'copy') {
+      this.store.own.delete(key)
+      this.commit()
+      this.announce(`${name} shows Refract's copy.`)
+    }
+    const el = this.els.get(key)
+    if (el && el.isConnected && !el.closest('[inert]')) el.focus()
+  }
+
+  /* A route change: the drop-down closes, the active link moves. */
+  route(): void {
+    this.closeMenu(false)
+    if (this.dropOpen) {
+      this.dropOpen = false
+      this.applyOpen()
+    }
+  }
+
+  destroy(): void {
+    this.dead = true
+    try {
+      this.drag.abort()
+    } catch {
+      /* already gone */
+    }
+    this.lift.release()
+    this.ro.disconnect()
+    for (const off of this.offs) off()
+    this.offs = []
+    clearTimeout(this.seedTimer)
+    if (this.realignRaf) cancelAnimationFrame(this.realignRaf)
+    if (this.roRaf) cancelAnimationFrame(this.roRaf)
+    this.host.remove()
+  }
+}

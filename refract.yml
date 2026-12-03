@@ -19,6 +19,7 @@ ui:
     - pages-create/dist/refract-create.js
     - pages-tagger/dist/refract-tagger.js
     - pages-cardpics/dist/refract-cardpics.js
+    - topbar/dist/refract-topbar.js
   css:
     - css/01_tokens.css
     - css/02_navbar.css
