@@ -588,6 +588,77 @@ var RefractCreate = function(exports) {
   function plural(n, one, many) {
     return n + " " + (n === 1 ? one : many);
   }
+  const plain = /* @__PURE__ */ new Set();
+  const MIN_SIDE = 300;
+  const MAX_SIDE = 2048;
+  function lengthOf(v) {
+    if (v == null || !v.trim()) return void 0;
+    const m = /^\s*(\d*\.?\d+(?:e[+-]?\d+)?)\s*(?:px)?\s*$/i.exec(v);
+    return m ? Number(m[1]) : NaN;
+  }
+  function sizeFor(svg) {
+    const vb = (svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    if (vb.length !== 4 || !vb.every(Number.isFinite)) return null;
+    const vw = vb[2];
+    const vh = vb[3];
+    if (!(vw > 0) || !(vh > 0)) return null;
+    const w = lengthOf(svg.getAttribute("width"));
+    const h = lengthOf(svg.getAttribute("height"));
+    if (Number.isNaN(w) || Number.isNaN(h)) return null;
+    if (w !== void 0 && h !== void 0) return null;
+    const W = w !== void 0 ? w : h !== void 0 ? h * vw / vh : vw;
+    const H = h !== void 0 ? h : w !== void 0 ? w * vh / vw : vh;
+    if (!(W > 0) || !(H > 0)) return null;
+    const big = Math.max(W, H);
+    const s = big < MIN_SIDE ? MIN_SIDE / big : big > MAX_SIDE ? MAX_SIDE / big : 1;
+    return [Math.max(1, Math.round(W * s)), Math.max(1, Math.round(H * s))];
+  }
+  function textOf(buf) {
+    const head = new Uint8Array(buf, 0, Math.min(buf.byteLength, 200));
+    let s = "";
+    for (let i = 0; i < head.length; i++) s += String.fromCharCode(head[i]);
+    const m = /^\s*<\?xml[^>]*?encoding\s*=\s*["']([\w.:-]+)["']/i.exec(s);
+    try {
+      return new TextDecoder(m ? m[1] : "utf-8").decode(buf);
+    } catch {
+      return new TextDecoder().decode(buf);
+    }
+  }
+  async function sizedText(url2) {
+    const res = await fetch(url2, { cache: "force-cache" });
+    const type = res.headers.get("content-type") || "";
+    if (!res.ok || !/^\s*image\/svg\+xml\b/i.test(type)) {
+      res.body?.cancel().catch(() => void 0);
+      return null;
+    }
+    const doc = new DOMParser().parseFromString(textOf(await res.arrayBuffer()), "image/svg+xml");
+    const root = doc.documentElement;
+    if (!root || root.localName !== "svg" || root.namespaceURI !== "http://www.w3.org/2000/svg") return null;
+    if (doc.getElementsByTagName("parsererror").length) return null;
+    const size = sizeFor(root);
+    if (!size) return null;
+    root.setAttribute("width", String(size[0]));
+    root.setAttribute("height", String(size[1]));
+    return new XMLSerializer().serializeToString(doc);
+  }
+  function sizedPicture(img, url2, use) {
+    if (img.naturalWidth !== 300 && img.naturalHeight !== 150 || plain.has(url2)) {
+      use(img);
+      return;
+    }
+    const asLoaded = () => {
+      plain.add(url2);
+      use(img);
+    };
+    sizedText(url2).then((text) => {
+      if (text === null) return asLoaded();
+      const out = new Image();
+      out.decoding = "async";
+      out.onload = () => use(out.naturalWidth && out.naturalHeight ? out : img);
+      out.onerror = asLoaded;
+      out.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
+    }, asLoaded);
+  }
   const LiveCard = ({ performer, width, cardKey, strip, fit }) => {
     const ref = useRef(null);
     useEffect(() => {
@@ -650,14 +721,14 @@ var RefractCreate = function(exports) {
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.decoding = "async";
-      img.onload = () => {
+      img.onload = () => sizedPicture(img, src, (pic) => {
         try {
           const c = document.createElement("canvas");
           c.width = 12;
           c.height = 12;
           const x = c.getContext("2d");
           if (!x) return resolve(null);
-          x.drawImage(img, 0, 0, 12, 12);
+          x.drawImage(pic, 0, 0, 12, 12);
           const d = x.getImageData(0, 0, 12, 12).data;
           let r = 0;
           let g = 0;
@@ -672,7 +743,7 @@ var RefractCreate = function(exports) {
         } catch {
           resolve(null);
         }
-      };
+      });
       img.onerror = () => resolve(null);
       img.src = src;
     });

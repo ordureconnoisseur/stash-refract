@@ -14,6 +14,8 @@
    synchronous and cannot await anything. A code seen for the first time
    bakes without its flag and is re-baked when the picture lands. */
 
+import { sizedPicture } from './svgSize'
+
 const urls = new Map<string, string | null>()
 const images = new Map<string, HTMLImageElement | null>()
 const pending = new Set<string>()
@@ -63,11 +65,14 @@ export function flagImage(
   pending.add(key)
   const img = new Image()
   img.decoding = 'async'
-  img.onload = () => {
-    pending.delete(key)
-    images.set(key, img)
-    onReady()
-  }
+  /* A flag-icons flag is an SVG with only a viewBox, which Firefox draws
+     squeezed unless it is handed a sized copy: svgSize.ts. */
+  img.onload = () =>
+    sizedPicture(img, url, (pic) => {
+      pending.delete(key)
+      images.set(key, pic)
+      onReady()
+    })
   img.onerror = () => {
     pending.delete(key)
     images.set(key, null)

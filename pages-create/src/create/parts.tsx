@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { sizedPicture } from "../../../grid/src/svgSize";
 import { stashComponent } from "../plugin-api";
 import type { LocalPerformer } from "./data";
 
@@ -174,14 +175,16 @@ function sampleColour(src: string): Promise<string | null> {
         const img = new Image();
         img.crossOrigin = "anonymous";
         img.decoding = "async";
-        img.onload = () => {
+        /* An SVG with only a viewBox is averaged from a sized copy, or
+           Firefox averages it squeezed: grid/src/svgSize.ts. */
+        img.onload = () => sizedPicture(img, src, (pic) => {
             try {
                 const c = document.createElement("canvas");
                 c.width = 12;
                 c.height = 12;
                 const x = c.getContext("2d");
                 if (!x) return resolve(null);
-                x.drawImage(img, 0, 0, 12, 12);
+                x.drawImage(pic, 0, 0, 12, 12);
                 const d = x.getImageData(0, 0, 12, 12).data;
                 let r = 0;
                 let g = 0;
@@ -196,7 +199,7 @@ function sampleColour(src: string): Promise<string | null> {
             } catch {
                 resolve(null);
             }
-        };
+        });
         img.onerror = () => resolve(null);
         img.src = src;
     });

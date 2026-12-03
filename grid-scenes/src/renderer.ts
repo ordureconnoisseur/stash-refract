@@ -39,6 +39,7 @@ import type { CardConfig } from './settings'
    one shared module by ruling: `grid/src/tilt.ts` knows nothing about what
    a card holds, so the scene grid imports it rather than copying it, and a
    correction to the theme's geometry lands in every canvas grid at once. */
+import { sizedPicture } from '../../grid/src/svgSize'
 import { createCardTilt, type CardTilt } from '../../grid/src/tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 
@@ -438,14 +439,18 @@ export class GridRenderer {
          the rounding is a clip rather than a tessellated Pixi mask. */
       const img = new Image()
       img.decoding = 'async'
-      const done = (ok: boolean): void => {
+      const done = (pic: HTMLImageElement | null): void => {
         this.inflight--
-        if (ok) this.bakeQ.push({ src: key, img })
+        if (pic) this.bakeQ.push({ src: key, img: pic })
         else this.want.delete(key)
       }
-      img.onload = () => done(true)
-      img.onerror = () => done(false)
-      img.src = key.slice(key.indexOf('|') + 1).replace(/\|p$/, '')
+      const url = key.slice(key.indexOf('|') + 1).replace(/\|p$/, '')
+      /* An SVG with only a viewBox (the play icon of a scene without a
+         file, a default silhouette) is handed on as a sized copy, or
+         Firefox draws it squeezed: svgSize.ts. */
+      img.onload = () => sizedPicture(img, url, done)
+      img.onerror = () => done(null)
+      img.src = url
     }
 
     let n = 0

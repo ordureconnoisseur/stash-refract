@@ -576,6 +576,77 @@
       c.layer.style.height = pr.height * k + "px";
     }
   }
+  const plain = /* @__PURE__ */ new Set();
+  const MIN_SIDE = 300;
+  const MAX_SIDE = 2048;
+  function lengthOf(v) {
+    if (v == null || !v.trim()) return void 0;
+    const m = /^\s*(\d*\.?\d+(?:e[+-]?\d+)?)\s*(?:px)?\s*$/i.exec(v);
+    return m ? Number(m[1]) : NaN;
+  }
+  function sizeFor(svg) {
+    const vb = (svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    if (vb.length !== 4 || !vb.every(Number.isFinite)) return null;
+    const vw = vb[2];
+    const vh = vb[3];
+    if (!(vw > 0) || !(vh > 0)) return null;
+    const w = lengthOf(svg.getAttribute("width"));
+    const h = lengthOf(svg.getAttribute("height"));
+    if (Number.isNaN(w) || Number.isNaN(h)) return null;
+    if (w !== void 0 && h !== void 0) return null;
+    const W = w !== void 0 ? w : h !== void 0 ? h * vw / vh : vw;
+    const H = h !== void 0 ? h : w !== void 0 ? w * vh / vw : vh;
+    if (!(W > 0) || !(H > 0)) return null;
+    const big = Math.max(W, H);
+    const s = big < MIN_SIDE ? MIN_SIDE / big : big > MAX_SIDE ? MAX_SIDE / big : 1;
+    return [Math.max(1, Math.round(W * s)), Math.max(1, Math.round(H * s))];
+  }
+  function textOf(buf) {
+    const head = new Uint8Array(buf, 0, Math.min(buf.byteLength, 200));
+    let s = "";
+    for (let i = 0; i < head.length; i++) s += String.fromCharCode(head[i]);
+    const m = /^\s*<\?xml[^>]*?encoding\s*=\s*["']([\w.:-]+)["']/i.exec(s);
+    try {
+      return new TextDecoder(m ? m[1] : "utf-8").decode(buf);
+    } catch {
+      return new TextDecoder().decode(buf);
+    }
+  }
+  async function sizedText(url) {
+    const res = await fetch(url, { cache: "force-cache" });
+    const type = res.headers.get("content-type") || "";
+    if (!res.ok || !/^\s*image\/svg\+xml\b/i.test(type)) {
+      res.body?.cancel().catch(() => void 0);
+      return null;
+    }
+    const doc = new DOMParser().parseFromString(textOf(await res.arrayBuffer()), "image/svg+xml");
+    const root = doc.documentElement;
+    if (!root || root.localName !== "svg" || root.namespaceURI !== "http://www.w3.org/2000/svg") return null;
+    if (doc.getElementsByTagName("parsererror").length) return null;
+    const size = sizeFor(root);
+    if (!size) return null;
+    root.setAttribute("width", String(size[0]));
+    root.setAttribute("height", String(size[1]));
+    return new XMLSerializer().serializeToString(doc);
+  }
+  function sizedPicture(img, url, use) {
+    if (img.naturalWidth !== 300 && img.naturalHeight !== 150 || plain.has(url)) {
+      use(img);
+      return;
+    }
+    const asLoaded = () => {
+      plain.add(url);
+      use(img);
+    };
+    sizedText(url).then((text) => {
+      if (text === null) return asLoaded();
+      const out = new Image();
+      out.decoding = "async";
+      out.onload = () => use(out.naturalWidth && out.naturalHeight ? out : img);
+      out.onerror = asLoaded;
+      out.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
+    }, asLoaded);
+  }
   function sameOrigin(url) {
     if (/^(data|blob):/i.test(url)) return true;
     try {
@@ -589,12 +660,12 @@
       const img = new Image();
       if (forCanvas && !sameOrigin(url)) img.crossOrigin = "anonymous";
       img.decoding = "async";
-      img.onload = () => {
-        const W = img.naturalWidth;
-        const H = img.naturalHeight;
+      img.onload = () => sizedPicture(img, url, (pic) => {
+        const W = pic.naturalWidth;
+        const H = pic.naturalHeight;
         if (!W || !H) reject(new Error("that picture has no size this browser can read"));
-        else resolve({ img, W, H });
-      };
+        else resolve({ img: pic, W, H });
+      });
       img.onerror = () => reject(
         new Error(
           forCanvas && !sameOrigin(url) ? "the site this link points to does not let a browser cut its pictures. Save the picture and use From a file instead" : "nothing came back from that address. Check the link, or pick another picture"

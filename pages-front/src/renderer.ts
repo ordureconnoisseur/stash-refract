@@ -10,6 +10,7 @@ import {
   HEART_TOP,
   type PlateHit,
 } from '../../grid/src/plate'
+import { sizedPicture } from '../../grid/src/svgSize'
 import { ALL_TIERS, readAccent, readAccentBright, tierOf, type RGB, type Tier } from '../../grid/src/tiers'
 import {
   AVATAR_RING_PAD,
@@ -536,18 +537,20 @@ export class RowRenderer {
       const url = this.fetchQ.shift()!
       const img = new Image()
       img.decoding = 'async'
-      const done = (ok: boolean): void => {
+      const done = (value: HTMLImageElement | null): void => {
         this.inflight--
         if (this.destroyed) return
-        const value = ok ? img : null
         this.imgCache.set(url, value)
         const list = this.waiters.get(url) ?? []
         this.waiters.delete(url)
         for (const s of list) this.bakeQ.push(() => s(value))
       }
       this.inflight++
-      img.onload = () => done(true)
-      img.onerror = () => done(false)
+      /* An SVG with only a viewBox (Stash's default silhouette) is handed
+         on as a sized copy, or Firefox draws it squeezed and a crop reads
+         it at the wrong size: svgSize.ts. */
+      img.onload = () => sizedPicture(img, url, done)
+      img.onerror = () => done(null)
       canvasSafe(img, url)
       img.src = url
     }
