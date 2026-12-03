@@ -267,14 +267,6 @@
     0 0 0 2px rgba(10, 10, 12, 0.95),
     0 0 0 4px rgba(var(--accent-rgb), 0.65);
 }
-.div {
-  flex: none;
-  width: 1px;
-  height: 20px;
-  margin: 0 2px;
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 1px;
-}
 
 /* ── Items: one square, one style ─────────────────────────────────── */
 .it {
