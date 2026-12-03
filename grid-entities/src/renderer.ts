@@ -4,6 +4,7 @@ import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
    this bundle imports it read-only and the build's pixi alias makes both
    sides use this folder's pixi. The module owns a hovered card's scale
    while it holds it, which is the one thing a caller has to know. */
+import { sizedPicture } from '../../grid/src/svgSize'
 import { createCardTilt, type CardTilt } from '../../grid/src/tilt'
 import {
   FRAME_PAD,
@@ -536,13 +537,16 @@ export class GridRenderer {
          rounding is a clip rather than a tessellated mask. */
       const img = new Image()
       img.decoding = 'async'
-      const done = (ok: boolean): void => {
+      const done = (pic: HTMLImageElement | null): void => {
         this.inflight--
-        if (ok) this.bakeQ.push({ src: key, img })
+        if (pic) this.bakeQ.push({ src: key, img: pic })
         else this.wantThumb.delete(key)
       }
-      img.onload = () => done(true)
-      img.onerror = () => done(false)
+      /* An SVG with only a viewBox (a studio logo or tag picture uploaded
+         that way) is handed on as a sized copy, or Firefox draws it
+         squeezed: svgSize.ts. */
+      img.onload = () => sizedPicture(img, src, done)
+      img.onerror = () => done(null)
       img.src = src
     }
 

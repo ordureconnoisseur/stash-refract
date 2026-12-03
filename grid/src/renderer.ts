@@ -30,6 +30,7 @@ import {
 } from './back'
 import { canvasSafe, cropSource, frontPicture, pictureSig, type CardPicture } from './cardPictures'
 import type { CardConfig } from './settings'
+import { sizedPicture } from './svgSize'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 
@@ -534,9 +535,9 @@ export class GridRenderer {
       this.inflight++
       const img = new Image()
       img.decoding = 'async'
-      const done = (ok: boolean): void => {
+      const done = (pic: HTMLImageElement | null): void => {
         this.inflight--
-        if (ok) this.bakeQ.push({ src, img })
+        if (pic) this.bakeQ.push({ src, img: pic })
         else if (spec.fallback && spec.url !== spec.fallback) {
           /* a picture named for the card that will not load: the
              performer's own, as the card is drawn without one */
@@ -548,10 +549,14 @@ export class GridRenderer {
           this.thumbSpecs.delete(src)
         }
       }
-      img.onload = () => done(true)
-      img.onerror = () => done(false)
-      canvasSafe(img, spec.url)
-      img.src = spec.url
+      /* An SVG with only a viewBox (Stash's default silhouette) is handed
+         on as a sized copy, or Firefox draws it squeezed and a crop reads
+         it at the wrong size: svgSize.ts. */
+      const url = spec.url
+      img.onload = () => sizedPicture(img, url, done)
+      img.onerror = () => done(null)
+      canvasSafe(img, url)
+      img.src = url
     }
 
     let n = 0
