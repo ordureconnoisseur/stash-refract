@@ -19,6 +19,22 @@
         }
     } catch (e) { /* ignore */ }
 
+    /* Refract's own top bar (topbar/dist/refract-topbar.js) loads after
+       this file. Until it has drawn itself, Stash's bar keeps its frame but
+       not its buttons, so they do not flash up for a moment and vanish.
+       The bar clears this the moment it has drawn, or decides not to; the
+       timer is only for a bar that never loads. */
+    (function topBarPending() {
+        try {
+            if (localStorage.getItem("refract.ownTopBar") === "0") { return; }
+            if (window.innerWidth <= 900 || !document.documentElement) { return; }
+            document.documentElement.classList.add("refract-tb-pending");
+            setTimeout(function () {
+                document.documentElement.classList.remove("refract-tb-pending");
+            }, 4000);
+        } catch (e) { /* ignore */ }
+    })();
+
     /* ── Early nav-order injection ───────────────────────────────────────
        Writes saved order as CSS rules into <head> immediately on script
        execution - before React paints the nav - so items never appear in
@@ -1042,6 +1058,9 @@
             var ownTaggerState = R.useState(isOwnTagger());
             var ownTaggerOn = ownTaggerState[0];
             var setOwnTaggerOn = ownTaggerState[1];
+            var ownTopBarState = R.useState(refractOwnedSurfaceOn(OWN_TOP_BAR_KEY));
+            var ownTopBarOn = ownTopBarState[0];
+            var setOwnTopBarOn = ownTopBarState[1];
             /* The create page mounts through a side door (Stash's ImageInput)
                that no Stash release promises to keep. The refract-create
                bundle records here when Stash's create form stood alone,
@@ -1717,6 +1736,16 @@
                 try { localStorage.setItem(OWN_TAGGER_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setOwnTaggerOn(next);
+            }
+
+            /* Takes effect at once: the bar listens for refract:topbar and
+               mounts or steps aside, giving Stash's bar back. */
+            function toggleOwnTopBar() {
+                var next = !ownTopBarOn;
+                try { localStorage.setItem(OWN_TOP_BAR_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setOwnTopBarOn(next);
+                refractTopBarChanged();
             }
 
 
@@ -3453,6 +3482,14 @@
                         R.createElement("div", { className: "refract-preview-band" },
                             "Pages Refract draws itself"),
                         refractSettingRow(R, {
+                            rowId: "plugin-refract-own-top-bar",
+                            toggleId: "refract-own-top-bar-toggle",
+                            label: "Top bar",
+                            help: "Refract draws the bar along the top itself and copies in every button your plugins add to Stash's, all one size and one style. Drag a button to move it; drag it past the line to tuck it away behind the arrow, or right-click it. Off gives you Stash's own bar back, restyled as before. Computers only: phones keep the dock.",
+                            checked: ownTopBarOn,
+                            onChange: toggleOwnTopBar
+                        }),
+                        refractSettingRow(R, {
                             rowId: "plugin-refract-own-scene-page",
                             toggleId: "refract-own-scene-page-toggle",
                             label: "Scene page",
@@ -4290,6 +4327,18 @@
        this key on every render, refract.js only owns the switch and the
        sync. On by default. */
     var OWN_TAGGER_KEY = "refract.ownTagger";
+    /* Refract's own desktop top bar, drawn by the refract-topbar bundle
+       over Stash's (which stays mounted, hidden, for plugins to keep adding
+       to). On by default; off brings Stash's bar back. The bar's layout
+       (order, the line, the open state) is one setting beside it, synced
+       like the phone dock's. */
+    var OWN_TOP_BAR_KEY = "refract.ownTopBar";
+    var TOP_BAR_STATE_KEY = "refract.topBar";
+    /* Tell the bar its switch or its layout changed (the switch, the boot
+       pull of the server copy). */
+    function refractTopBarChanged() {
+        try { window.dispatchEvent(new CustomEvent("refract:topbar")); } catch (e) { /* ignore */ }
+    }
     /* Phone card grid: "2" two-up (default) or "1" one card per row.
        Toggled from the list toolbar's second tier; forum request #203. */
     var MOBILE_COLS_KEY = "refract.mobileCols";
@@ -5376,7 +5425,9 @@
         WEBGL_SCENE_GRID_KEY,
         OWN_STUDIO_PAGE_KEY,
         OWN_CREATE_PAGE_KEY,
-        OWN_TAGGER_KEY
+        OWN_TAGGER_KEY,
+        OWN_TOP_BAR_KEY,
+        TOP_BAR_STATE_KEY
     ].concat(CARD_ELEMS.map(function (d) { return d.key; })).concat(CARD_SIDE_KEYS)
         /* Once each. COUNTRY_MODE_KEY is in both lists, and the boot pull
            read its own write on the second pass as an edit made mid-pull,
@@ -6607,6 +6658,7 @@
             applyCardSideClasses();
             applyCardStyleClass(getStoredCardStyle());
             applyCardModeClasses();
+            refractTopBarChanged();
         } catch (e) { /* ignore */ }
     }
 
@@ -23006,6 +23058,22 @@
             if (card) card.classList.remove(classFor(hit));
         }, true);
     })();
+
+    /* What Refract's own top bar (topbar/dist/refract-topbar.js, loaded
+       after this file) takes from here: the settings sync, Stash's router,
+       the library list the phone dock uses, and the custom logo. */
+    try {
+        window.__refractTopBarBridge = {
+            v: 1,
+            sync: scheduleServerSync,
+            navigate: refractNavigate,
+            onSynced: refractOnSettingsSynced,
+            items: MOBILE_NAV_ITEMS,
+            icons: MOBILE_NAV_ICONS,
+            logo: getStoredLogoUrl
+        };
+        refractTopBarChanged();
+    } catch (e) { /* ignore */ }
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", boot);

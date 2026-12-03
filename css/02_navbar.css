@@ -844,3 +844,48 @@ body.stash-liquid-glass.refract-tasks-running nav.top-nav a[href="/settings"] sv
     transform-origin: center;
 }
 
+
+/* ───────────────────────────────────────────────────────────────────
+   Refract's own top bar (topbar/, the "Top bar" switch)
+   ───────────────────────────────────────────────────────────────────
+   The bar is drawn in a shadow root over this one. Stash's bar stays
+   mounted underneath as a decoy: invisible and unclickable, but laid out,
+   so plugins keep adding to it and positioning their menus against it.
+   Everything above still styles it, which is what the fallback shows when
+   the switch is off or the bar steps aside.
+
+   Anything that would make an ancestor the containing block for a fixed
+   element goes, so a lifted item (the one whose menu is open, moved over
+   its copy by inline styles) is placed against the viewport. */
+body.stash-liquid-glass nav.top-nav.refract-tb-decoy {
+    visibility: hidden !important;
+    pointer-events: none !important;
+    z-index: 1030 !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    transform: none !important;
+    filter: none !important;
+    contain: none !important;
+    will-change: auto !important;
+    perspective: none !important;
+    -webkit-mask: none !important;
+    mask: none !important;
+    clip-path: none !important;
+}
+body.stash-liquid-glass nav.top-nav.refract-tb-decoy :is(.navbar-collapse, .navbar-nav, .navbar-buttons, .navbar-brand) {
+    transform: none !important;
+    filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    -webkit-mask: none !important;
+    mask: none !important;
+    contain: none !important;
+    will-change: auto !important;
+    clip-path: none !important;
+    perspective: none !important;
+}
+/* Until the bar has drawn itself (refract.js adds the class at load, the
+   bar removes it): Stash's frame without its buttons, no flash. */
+html.refract-tb-pending body.stash-liquid-glass nav.top-nav > * {
+    visibility: hidden !important;
+}

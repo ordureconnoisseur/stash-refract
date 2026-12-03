@@ -1,0 +1,709 @@
+/* Refract's own top bar, inside its shadow root. No page or plugin
+   stylesheet reaches in here; the theme's tokens (--accent-rgb, --glass-*,
+   --nav-btn-size...) inherit through the shadow boundary from body, so the
+   bar follows the accent, the size steps at 1441/1921/2561 px and reduced
+   transparency (which rewrites the glass tokens) with no rule of its own.
+   Lite mode is a body class, so the host mirrors it as :host(.lite).
+
+   The looks are 02_navbar.css's, rebuilt for one element type: every copy is
+   the same square, bare at rest, lifting on hover (the master button rule at
+   02:~357); the active route and New wear the accent (02:~516); the home orb
+   is 02:~555; Multiview is 13_plugins.css:~176, unchanged. */
+
+:host {
+  all: initial;
+  display: block;
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 1029;
+  font-family: var(--theme-font-stack, system-ui, sans-serif);
+  color: var(--text, rgba(255, 255, 255, 0.92));
+  --tb-gap: max(var(--gap-md, 0.5rem), calc(var(--nav-gap, 0.2rem) * 2));
+  --tb-ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* The glass is on a layer under the bar, not on the bar: an element with a
+   backdrop-filter is a backdrop root, and the drop-down row inside it would
+   blur nothing. */
+.bar {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  box-sizing: content-box;
+  height: var(--nav-btn-size);
+  padding: 0.4rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius, 16px);
+}
+.bar::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-navbar);
+  -webkit-backdrop-filter: var(--glass-blur-xl);
+  backdrop-filter: var(--glass-blur-xl);
+  pointer-events: none;
+}
+
+/* ── Home orb ─────────────────────────────────────────────────────── */
+.orb {
+  flex: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--nav-btn-size);
+  height: var(--nav-btn-size);
+  margin: 0 0.45rem 0 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(var(--accent-rgb), 0.85);
+  background: rgba(var(--accent-rgb), 0.2);
+  box-shadow:
+    0 0 8px rgba(var(--accent-rgb), 0.5),
+    0 0 22px rgba(var(--accent-rgb), 0.42),
+    0 0 44px rgba(var(--accent-rgb), 0.26);
+  color: var(--text);
+  text-decoration: none;
+  outline: none;
+  -webkit-user-drag: none;
+  transition:
+    transform var(--dur-move, 0.3s) var(--ease-spring, ease),
+    box-shadow var(--dur-enter, 0.22s) ease,
+    border-color var(--dur-enter, 0.22s) ease,
+    filter var(--dur-enter, 0.22s) ease;
+}
+.orb:hover {
+  border-color: rgba(var(--accent-rgb), 1);
+  filter: brightness(1.08) saturate(1.05);
+  box-shadow:
+    0 0 0 1px rgba(var(--accent-rgb), 0.28) inset,
+    0 0 10px rgba(var(--accent-rgb), 0.6),
+    0 0 24px rgba(var(--accent-rgb), 0.5),
+    0 0 48px rgba(var(--accent-rgb), 0.32);
+  transform: scale(1.04);
+}
+.orb:active {
+  transform: scale(0.96);
+  filter: brightness(0.98);
+}
+.orb:focus-visible {
+  box-shadow:
+    0 0 0 2px rgba(10, 10, 12, 0.95),
+    0 0 0 4px rgba(var(--accent-rgb), 0.65),
+    0 0 10px rgba(var(--accent-rgb), 0.55),
+    0 0 24px rgba(var(--accent-rgb), 0.45);
+}
+.orb .logo {
+  display: block;
+  width: 65%;
+  height: 65%;
+  background-color: var(--text);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* ── Zones ─────────────────────────────────────────────────────────── */
+.zone {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--tb-gap);
+  min-width: 0;
+}
+.gap {
+  flex: 1 1 auto;
+  min-width: 12px;
+  align-self: stretch;
+}
+
+/* After the line: tucked away, sliding out inline when the chevron opens. */
+.zone.hidden {
+  max-width: 0;
+  margin: 0;
+  opacity: 0;
+  visibility: hidden;
+  overflow: clip;
+  overflow-clip-margin: 16px;
+  transition:
+    max-width 0.26s var(--tb-ease),
+    margin 0.26s var(--tb-ease),
+    opacity 0.18s ease,
+    visibility 0s linear 0.26s;
+}
+.zone.hidden.inline.open {
+  max-width: var(--hw, 0px);
+  margin: 0 4px 0 0;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    max-width 0.26s var(--tb-ease),
+    margin 0.26s var(--tb-ease),
+    opacity 0.2s ease 0.04s,
+    visibility 0s linear 0s;
+}
+/* Too narrow for a row: the same buttons drop down under the chevron. */
+.zone.hidden.drop {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: var(--dl, 0px);
+  z-index: 3;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: min(calc(100% - var(--dl, 0px) + 0.85rem), 640px);
+  margin: 0;
+  padding: 7px;
+  overflow: visible;
+  border-radius: var(--radius, 16px);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s var(--tb-ease),
+    visibility 0s linear 0.22s;
+}
+.zone.hidden.drop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-navbar);
+  -webkit-backdrop-filter: var(--glass-blur-xl);
+  backdrop-filter: var(--glass-blur-xl);
+  pointer-events: none;
+}
+.zone.hidden.drop.open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s var(--tb-ease),
+    visibility 0s linear 0s;
+}
+
+/* ── The line and the chevron ─────────────────────────────────────── */
+.line {
+  flex: none;
+  width: 2px;
+  height: 22px;
+  margin: 0 8px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.38);
+  transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+.bar.moving .line {
+  background: rgba(var(--accent-rgb), 0.7);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.55);
+}
+.chev {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: var(--nav-btn-size);
+  margin: 0;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease;
+}
+.chev svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+  transition: transform var(--dur-settle, 0.3s) var(--ease-glide, ease);
+}
+.chev:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+.chev[aria-expanded="true"] {
+  background: var(--accent-tint);
+  border-color: rgba(var(--accent-rgb), 0.28);
+  color: var(--accent-bright);
+}
+.chev[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.chev.empty {
+  opacity: 0.35;
+  cursor: default;
+}
+.chev.empty:hover {
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+}
+.chev:focus-visible,
+.it:focus-visible {
+  box-shadow:
+    0 0 0 2px rgba(10, 10, 12, 0.95),
+    0 0 0 4px rgba(var(--accent-rgb), 0.65);
+}
+.div {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 1px;
+}
+
+/* ── Items: one square, one style ─────────────────────────────────── */
+.it {
+  flex: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--nav-btn-size);
+  height: var(--nav-btn-size);
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-sm, 12px);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--dur-settle, 0.3s) var(--ease-spring-hard, ease),
+    background var(--dur-enter, 0.22s) ease,
+    border-color var(--dur-enter, 0.22s) ease,
+    color var(--dur-enter, 0.22s) ease,
+    box-shadow var(--dur-enter, 0.22s) ease,
+    opacity 0.12s ease;
+}
+.it::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 35%, rgba(255, 255, 255, 0) 100%);
+  opacity: 0;
+  transition: opacity var(--dur-enter, 0.22s) ease;
+}
+.it:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  transform: translateY(-1px) scale(1.06);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.35),
+    0 0 22px rgba(var(--accent-rgb), 0.18),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: var(--glass-blur-md-sat);
+  backdrop-filter: var(--glass-blur-md-sat);
+}
+.it:hover::before {
+  opacity: 1;
+}
+.it:active {
+  transform: translateY(0) scale(0.96);
+  transition: transform 0.08s ease, background 0.08s ease, box-shadow 0.08s ease;
+}
+.it[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: transform var(--dur-settle, 0.3s) var(--ease-spring-hard, ease), filter var(--dur-enter, 0.22s) ease;
+}
+.it:hover .ico {
+  transform: scale(1.04);
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.18));
+}
+.ico svg,
+.ico-mask,
+.ico-img {
+  display: block;
+  width: var(--nav-icon-size);
+  height: var(--nav-icon-size);
+}
+.ico-mask {
+  background-color: currentColor;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.ico-img {
+  object-fit: contain;
+  border-radius: 3px;
+}
+.ico-glyph {
+  display: block;
+  font-size: var(--nav-icon-size);
+  line-height: 1;
+  font-style: normal;
+}
+/* Text only: its first letter on a tile. */
+.ico-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--nav-icon-size) + 3px);
+  height: calc(var(--nav-icon-size) + 3px);
+  border: 1.5px solid currentColor;
+  border-radius: 5px;
+  font-size: calc(var(--nav-icon-size) * 0.68);
+  font-weight: 700;
+  line-height: 1;
+}
+.badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 0 0 2px rgba(20, 20, 24, 0.9);
+}
+
+/* The active route and New, in the accent (02_navbar.css:~516). */
+.it.active,
+.it.active:hover,
+.it.accent,
+.it[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-tint);
+  border-color: var(--accent-glow);
+  box-shadow:
+    0 0 18px rgba(var(--accent-rgb), 0.45),
+    0 0 0 1px rgba(var(--accent-rgb), 0.18) inset;
+}
+.it.active .ico,
+.it.accent .ico,
+.it[aria-pressed="true"] .ico {
+  filter:
+    drop-shadow(0 0 8px rgba(var(--accent-rgb), 0.65))
+    drop-shadow(0 0 4px rgba(var(--accent-rgb), 0.45));
+}
+.it.accent:hover {
+  background: rgba(var(--accent-rgb), 0.22);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  color: var(--accent-bright);
+  box-shadow:
+    0 0 22px rgba(var(--accent-rgb), 0.52),
+    0 0 0 1px rgba(var(--accent-rgb), 0.22) inset;
+}
+/* A colour the plugin gives its own button to say on or off (SFW). */
+.it.tinted {
+  color: var(--tb-tint);
+}
+
+/* While its menu is open the real button sits exactly over its copy. */
+.it.lifted {
+  opacity: 0;
+}
+/* A plugin shown with its own button: the slot keeps its place. */
+.it.own {
+  width: var(--ow, var(--nav-btn-size));
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  transform: none;
+}
+.it.own::before {
+  display: none;
+}
+
+/* The settings cog turns while a job runs (02_navbar.css:~842). */
+@keyframes tb-cog-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+:host(.tasks) .it[data-key="k:/settings"] .ico svg {
+  animation: tb-cog-spin 3s linear infinite;
+  transform-origin: center;
+}
+
+/* ── Multiview, as 13_plugins.css:~176 draws it today ─────────────── */
+.it.mvw {
+  --mvw-glyph: calc(var(--nav-btn-size) * 0.775);
+  transition:
+    background var(--dur-enter, 0.22s) ease,
+    border-color var(--dur-enter, 0.22s) ease,
+    color var(--dur-enter, 0.22s) ease,
+    box-shadow var(--dur-enter, 0.22s) ease,
+    opacity 0.12s ease;
+}
+.it.mvw::before {
+  display: none;
+}
+.it.mvw:hover {
+  background: var(--fill-4);
+  border-color: transparent;
+  color: var(--text);
+  transform: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.it.mvw:hover .ico {
+  transform: none;
+  filter: none;
+}
+.it.mvw .ico svg {
+  width: var(--mvw-glyph);
+  height: var(--mvw-glyph);
+  transition:
+    filter var(--dur-enter, 0.22s) ease,
+    opacity var(--dur-enter, 0.22s) ease,
+    transform var(--dur-enter, 0.22s) var(--ease-glide, ease);
+}
+.it.mvw.has-items {
+  color: var(--accent-ink);
+}
+.it.mvw.has-items .ico svg {
+  filter: drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.55));
+}
+.it.mvw.is-open {
+  color: var(--accent-ink);
+  background: var(--accent-tint);
+  border-color: var(--accent-glow);
+  box-shadow:
+    0 0 18px rgba(var(--accent-rgb), 0.45),
+    0 0 0 1px rgba(var(--accent-rgb), 0.18) inset;
+}
+.mvw-count {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-ink);
+  font-size: calc(var(--mvw-glyph) * 0.77);
+  font-weight: 800;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.55);
+  transition: opacity var(--dur-enter, 0.22s) ease, transform var(--dur-enter, 0.22s) var(--ease-glide, ease);
+}
+.it.mvw.has-items:is(.is-flash, :hover, :focus-visible):not(.is-open) .mvw-count {
+  opacity: 1;
+  transform: none;
+}
+.it.mvw.has-items:is(.is-flash, :hover, :focus-visible):not(.is-open) .ico svg {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+/* ── Moving a button ───────────────────────────────────────────────── */
+.ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 10;
+  margin: 0;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: var(--glass-blur-md-sat);
+  backdrop-filter: var(--glass-blur-md-sat);
+  transition: none;
+}
+.ghost::before {
+  display: none;
+}
+.ph {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--pw, var(--nav-btn-size));
+  height: var(--nav-btn-size);
+}
+.ph::after {
+  content: "";
+  width: 2px;
+  height: 26px;
+  border-radius: 2px;
+  background: var(--accent-bright);
+  box-shadow: 0 0 10px var(--accent-bright);
+}
+.it.picked,
+.it.picked:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), 0 0 0 2px rgba(var(--accent-rgb), 0.65);
+  transform: translateY(3px) rotate(-5deg);
+}
+
+/* ── Right-click menu ─────────────────────────────────────────────── */
+.menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(28, 28, 32, 0.94);
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: var(--glass-blur-xl);
+  backdrop-filter: var(--glass-blur-xl);
+  color: var(--text);
+}
+.menu[hidden] {
+  display: none;
+}
+.menu-title {
+  padding: 6px 10px 4px;
+  color: var(--text-muted, rgba(255, 255, 255, 0.55));
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+.menu button {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: 500 13px/1.3 var(--theme-font-stack, system-ui, sans-serif);
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.menu button:hover,
+.menu button:focus-visible {
+  background: var(--fill-4, rgba(255, 255, 255, 0.08));
+  color: #fff;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Lite mode (15_lite.css sections 1, 4, 6, 7) ─────────────────── */
+:host(.lite) *,
+:host(.lite) *::before,
+:host(.lite) *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:host(.lite) .bar::before,
+:host(.lite) .zone.hidden.drop::before,
+:host(.lite) .menu {
+  background: rgb(35, 35, 35);
+}
+:host(.lite) .it:hover {
+  transform: none;
+  box-shadow: none;
+  background: rgba(var(--accent-rgb), 0.12);
+}
+:host(.lite) .it::before {
+  display: none;
+}
+:host(.lite) .it.active,
+:host(.lite) .it.accent,
+:host(.lite) .it[aria-pressed="true"],
+:host(.lite) .it.accent:hover {
+  box-shadow: none;
+  transform: none;
+}
+:host(.lite) .it.active .ico,
+:host(.lite) .it.accent .ico,
+:host(.lite) .it[aria-pressed="true"] .ico,
+:host(.lite) .it:hover .ico {
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .it,
+  .it:hover,
+  .it:active,
+  .orb,
+  .orb:hover,
+  .orb:active {
+    transform: none;
+  }
+  .it.picked,
+  .it.picked:hover {
+    transform: none;
+  }
+  .ico,
+  .it:hover .ico,
+  .it.mvw .ico svg,
+  .mvw-count {
+    transform: none !important;
+  }
+  .zone.hidden,
+  .zone.hidden.inline.open,
+  .zone.hidden.drop,
+  .zone.hidden.drop.open,
+  .chev svg {
+    transition: none;
+  }
+  .zone.hidden.drop {
+    transform: none;
+  }
+}

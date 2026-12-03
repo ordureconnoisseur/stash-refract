@@ -70,3 +70,7 @@ pages-create/node_modules/
 # Owned tagger bundle: dependencies only. pages-tagger/dist IS committed,
 # for the same reason pages/dist is.
 pages-tagger/node_modules/
+
+# Refract's own top bar bundle: dependencies only. topbar/dist IS committed,
+# for the same reason pages/dist is.
+topbar/node_modules/
