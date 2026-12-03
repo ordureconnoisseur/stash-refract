@@ -317,7 +317,10 @@ export class Bar {
      Refract's copy. Unlike the first run, the old drag order is not used. */
   resetLayout(): void {
     forgetOldOrder()
-    const front = this.bridge.items.map((d) => 'k:' + d.href).filter((k) => this.items.has(k))
+    /* The phone's list also carries Statistics and Settings; they stay right. */
+    const front = this.bridge.items
+      .map((d) => 'k:' + d.href)
+      .filter((k) => this.items.has(k) && RIGHT_DEFAULT.indexOf(k) === -1)
     const its = Array.from(this.items.values()).sort((a, b) => a.dom - b.dom)
     for (const it of its) {
       if (front.indexOf(it.key) === -1 && RIGHT_DEFAULT.indexOf(it.key) === -1) front.push(it.key)
