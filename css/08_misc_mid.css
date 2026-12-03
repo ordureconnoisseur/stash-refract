@@ -4646,12 +4646,15 @@ body.stash-liquid-glass .recommendations-container-edit .recommendation-row {
 }
 
 /* ── Recommendation row head ─────────────────────────────────────── */
+/* No rule under the title: the row above already ends in its scroll bar,
+   so a second line right under it read as a doubled separator (user,
+   2026-12-03). The padding that spaced the rule goes with it. */
 body.stash-liquid-glass .recommendation-row-head {
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
-    padding-bottom: 12px !important;
-    border-bottom: 1px solid var(--glass-border) !important;
+    padding-bottom: 0 !important;
+    border-bottom: none !important;
     margin-bottom: 16px !important;
 }
 body.stash-liquid-glass .recommendation-row-head h2 {
