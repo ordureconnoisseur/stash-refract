@@ -10,7 +10,7 @@ import css from './bar.css?inline'
 import type { Bridge } from './bridge'
 import { type Item, type Harvest, RIGHT_DEFAULT, isStashOwn } from './harvest'
 import { iconNode } from './icons'
-import { Store, LINE, RIGHT, oldOrder } from './store'
+import { Store, LINE, RIGHT, oldOrder, forgetOldOrder } from './store'
 import { Lift } from './lift'
 import { Drag, EASE, reducedMotion } from './drag'
 
@@ -309,6 +309,25 @@ export class Bar {
     const right: string[] = []
     for (const it of its) (RIGHT_DEFAULT.indexOf(it.key) !== -1 ? right : front).push(it.key)
     this.store.list = front.concat([LINE, RIGHT], right)
+  }
+
+  /* Reset to default: the library in Stash's order, every other button after
+     it in front, in the order Stash's bar holds them, Stash's tools on the
+     right, nothing behind the line, closed, and every plugin back to
+     Refract's copy. Unlike the first run, the old drag order is not used. */
+  resetLayout(): void {
+    forgetOldOrder()
+    const front = this.bridge.items.map((d) => 'k:' + d.href).filter((k) => this.items.has(k))
+    const its = Array.from(this.items.values()).sort((a, b) => a.dom - b.dom)
+    for (const it of its) {
+      if (front.indexOf(it.key) === -1 && RIGHT_DEFAULT.indexOf(it.key) === -1) front.push(it.key)
+    }
+    const right = RIGHT_DEFAULT.filter((k) => this.items.has(k))
+    this.store.list = front.concat([LINE, RIGHT], right)
+    this.store.open = false
+    this.store.own.clear()
+    this.dropOpen = false
+    this.commit()
   }
 
   private endSeed(): void {
@@ -806,6 +825,7 @@ export class Bar {
     const title = document.createElement('div')
     title.className = 'menu-title'
     title.textContent = it.label
+    acts.push(['reset', 'Reset the bar to default'])
     const btns = acts.map(([act, text]) => {
       const b = document.createElement('button')
       b.type = 'button'
@@ -814,7 +834,10 @@ export class Bar {
       b.textContent = text
       return b
     })
-    this.menu.replaceChildren(title, ...btns)
+    const sep = document.createElement('div')
+    sep.className = 'menu-sep'
+    sep.setAttribute('role', 'separator')
+    this.menu.replaceChildren(title, ...btns.slice(0, -1), sep, btns[btns.length - 1])
     this.menu.setAttribute('aria-label', it.label)
     this.menuKey = key
     this.menuReturn = from
@@ -877,6 +900,9 @@ export class Bar {
       this.store.own.delete(key)
       this.commit()
       this.announce(`${name} shows Refract's copy.`)
+    } else if (act === 'reset') {
+      this.resetLayout()
+      this.announce('The bar is back to its default layout.')
     }
     const el = this.els.get(key)
     if (el && el.isConnected && !el.closest('[inert]')) el.focus()

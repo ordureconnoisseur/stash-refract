@@ -10,7 +10,7 @@
    In memory the same list carries two markers, so a move is one splice and
    crossing a marker is crossing the line (or into the right group). */
 
-import { STATE_KEY, OLD_ORDER_KEY, lsGet, lsSet } from './bridge'
+import { STATE_KEY, OLD_ORDER_KEY, lsGet, lsSet, lsRemove } from './bridge'
 
 export const LINE = '|line'
 export const RIGHT = '|right'
@@ -183,4 +183,13 @@ export function oldOrder(aliases: Record<string, string>): string[] {
   } catch {
     return []
   }
+}
+
+/* Reset: the old bar's drag order goes too, or Stash's own bar would keep it
+   when the switch turns Refract's bar off. Its style rules empty at once; the
+   old reorder code would only rewrite them on its next pass. */
+export function forgetOldOrder(): void {
+  lsRemove(OLD_ORDER_KEY)
+  const sheet = document.getElementById('st-nav-order-style')
+  if (sheet) sheet.textContent = ''
 }
