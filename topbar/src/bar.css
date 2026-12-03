@@ -245,9 +245,9 @@
   background: rgba(255, 255, 255, 0.06);
   color: #fff;
 }
-.chev[aria-expanded="true"] {
-  background: var(--accent-tint);
-  border-color: rgba(var(--accent-rgb), 0.28);
+/* Open: only the chevron itself turns accent, no tinted button behind it. */
+.chev[aria-expanded="true"],
+.chev[aria-expanded="true"]:hover {
   color: var(--accent-bright);
 }
 .chev[aria-expanded="true"] svg {
