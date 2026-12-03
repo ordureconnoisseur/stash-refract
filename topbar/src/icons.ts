@@ -272,9 +272,16 @@ export function iconNode(i: Icon): Element {
   return wrap
 }
 
-/* Refract's own markup (the phone's icon set, the chevron). */
+/* Refract's own markup (the icon set refract.js hands over). Every pass asks
+   for the same dozen strings, so each is parsed once. */
+const ownMemo = new Map<string, Icon>()
+
 export function ownSvg(html: string): Icon {
+  const m = ownMemo.get(html)
+  if (m) return m
   tpl.innerHTML = html
   const svg = tpl.content.firstElementChild
-  return svg ? { t: 'svg', html: cleanSvg(svg) } : { t: 'letter', ch: '?' }
+  const icon: Icon = svg ? { t: 'svg', html: cleanSvg(svg) } : { t: 'letter', ch: '?' }
+  ownMemo.set(html, icon)
+  return icon
 }

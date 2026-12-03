@@ -4942,16 +4942,16 @@
     function frontPillClass(key) {
         return key === "o" ? "stash-perf-ocount" : ("stash-perf-" + key);
     }
-    /* The four count glyphs come from the dock's set rather than from
-       four new drawings, so the pill wears the same mark the navigation
-       and the card popovers already use for that noun (6.12: one family,
-       and the same object gets the same glyph wherever it appears). */
+    /* The four count glyphs come from the card count set rather than from
+       four new drawings, so the pill wears the same mark the card
+       popovers already use for that noun (6.12: one family, and the same
+       object gets the same glyph wherever it appears on a card). */
     function frontStatIcon(name) {
         if (name === "CAKE") { return CAKE_SVG; }
-        if (name === "IMAGES") { return MOBILE_NAV_ICONS.images; }
-        if (name === "GALLERIES") { return MOBILE_NAV_ICONS.galleries; }
-        if (name === "GROUPS") { return MOBILE_NAV_ICONS.movies; }
-        if (name === "TAGS") { return MOBILE_NAV_ICONS.tags; }
+        if (name === "IMAGES") { return CARD_COUNT_ICONS.images; }
+        if (name === "GALLERIES") { return CARD_COUNT_ICONS.galleries; }
+        if (name === "GROUPS") { return CARD_COUNT_ICONS.movies; }
+        if (name === "TAGS") { return CARD_COUNT_ICONS.tags; }
         return backStatIcon(name);
     }
     function backStatIcon(name) {
@@ -7294,8 +7294,38 @@
         { href: "/settings",       label: "Settings",   icon: "settings" }
     ];
 
+    /* Refract's icon set (refract-notes/icons, approved 2026-12-03): one
+       1.75 line on a 24 grid, drawn inside a 2.5 inset, round caps and
+       joins, no fills, sized by font-size (1em) wherever it lands. The
+       phone dock, the More sheet, the dock customiser, Stash's own bar
+       while Refract's bar is off (refractApplyNavIcons) and Refract's
+       desktop top bar (through __refractTopBarBridge) all draw from this
+       table. "new" and help have no route in MOBILE_NAV_ITEMS: they are
+       what the top bar draws for Stash's own New and Help buttons. The
+       set was read off the Multiview glyph (MVW_GLYPH24), which stays as
+       it is and is not part of this table. */
     var MOBILE_NAV_ICONS = {
-        home:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.2L12 3l9 7.2"/><path d="M5.6 9V20.6H18.4V9"/><path d="M9.9 20.6v-5.4h4.2v5.4z" fill="currentColor" stroke="none"/></svg>',
+        home:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.51 3.16A2.25 2.25 0 0 1 13.49 3.16L20.99 9.75A1.5 1.5 0 0 1 21.5 10.88L21.5 19A2.5 2.5 0 0 1 19 21.5L5 21.5A2.5 2.5 0 0 1 2.5 19L2.5 10.88A1.5 1.5 0 0 1 3.01 9.75ZM9.5 21.5v-5a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v5"/></svg>',
+        scenes:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="19" height="19" rx="3.5"/><path d="M9.5 9.58A1.1 1.1 0 0 1 11.18 8.64L15.09 11.06A1.1 1.1 0 0 1 15.09 12.94L11.18 15.36A1.1 1.1 0 0 1 9.5 14.42Z"/></svg>',
+        images:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h12a3.5 3.5 0 0 1 3.5 3.5v12a3.5 3.5 0 0 1 -3.5 3.5h-12a3.5 3.5 0 0 1 -3.5 -3.5v-12a3.5 3.5 0 0 1 3.5 -3.5zM21.5 14l-2.91-2.91a2.25 2.25 0 0 0-3.18 0L5.11 21.39"/><circle cx="8.5" cy="8.5" r="1.75"/></svg>',
+        movies:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.75" cy="7.45" r="4.25"/><circle cx="17.25" cy="7.45" r="4.25"/><circle cx="12" cy="16.55" r="4.25"/></svg>',
+        galleries:  '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6.5" width="15" height="15" rx="3"/><path d="M7 2.5h11a3.5 3.5 0 0 1 3.5 3.5v11"/></svg>',
+        markers:    '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9.5c0 4.3-4.2 8.7-6.2 11.3a1 1 0 0 1-1.6 0C9.2 18.2 5 13.8 5 9.5a7 7 0 0 1 14 0z"/><circle cx="12" cy="9.5" r="2.5"/></svg>',
+        performers: '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6.75" r="4.25"/><path d="M10 14h4a6 6 0 0 1 6 6 1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 20a6 6 0 0 1 6-6z"/></svg>',
+        studios:    '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3.5"/><circle cx="13.5" cy="7" r="2.5"/><rect x="2.5" y="11.5" width="13.5" height="10" rx="2.25"/><path d="M18 14.93A0.6 0.6 0 0 1 18.28 14.42L20.58 12.98A0.6 0.6 0 0 1 21.5 13.49L21.5 19.51A0.6 0.6 0 0 1 20.58 20.02L18.28 18.58A0.6 0.6 0 0 1 18 18.07Z"/></svg>',
+        tags:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.75A2.25 2.25 0 0 1 4.75 2.5h6.55a2.25 2.25 0 0 1 1.59.66l7.95 7.95a2.25 2.25 0 0 1 0 3.18l-6.55 6.55a2.25 2.25 0 0 1-3.18 0L3.16 12.89a2.25 2.25 0 0 1-.66-1.59z"/><circle cx="7.6" cy="7.6" r="1.5"/></svg>',
+        stats:      '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="11.5" width="5" height="10" rx="2"/><rect x="9.5" y="2.5" width="5" height="19" rx="2"/><rect x="16.5" y="7.5" width="5" height="14" rx="2"/></svg>',
+        settings:   '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 5.39A0.9 0.9 0 0 0 10.44 4.69L10.64 3.35A0.9 0.9 0 0 1 11.53 2.58L12.47 2.58A0.9 0.9 0 0 1 13.36 3.35L13.56 4.69A0.9 0.9 0 0 0 14.1 5.39L15.19 5.84A0.9 0.9 0 0 0 16.07 5.73L17.16 4.92A0.9 0.9 0 0 1 18.33 5.01L18.99 5.67A0.9 0.9 0 0 1 19.08 6.84L18.27 7.93A0.9 0.9 0 0 0 18.16 8.81L18.61 9.9A0.9 0.9 0 0 0 19.31 10.44L20.65 10.64A0.9 0.9 0 0 1 21.42 11.53L21.42 12.47A0.9 0.9 0 0 1 20.65 13.36L19.31 13.56A0.9 0.9 0 0 0 18.61 14.1L18.16 15.19A0.9 0.9 0 0 0 18.27 16.07L19.08 17.16A0.9 0.9 0 0 1 18.99 18.33L18.33 18.99A0.9 0.9 0 0 1 17.16 19.08L16.07 18.27A0.9 0.9 0 0 0 15.19 18.16L14.1 18.61A0.9 0.9 0 0 0 13.56 19.31L13.36 20.65A0.9 0.9 0 0 1 12.47 21.42L11.53 21.42A0.9 0.9 0 0 1 10.64 20.65L10.44 19.31A0.9 0.9 0 0 0 9.9 18.61L8.81 18.16A0.9 0.9 0 0 0 7.93 18.27L6.84 19.08A0.9 0.9 0 0 1 5.67 18.99L5.01 18.33A0.9 0.9 0 0 1 4.92 17.16L5.73 16.07A0.9 0.9 0 0 0 5.84 15.19L5.39 14.1A0.9 0.9 0 0 0 4.69 13.56L3.35 13.36A0.9 0.9 0 0 1 2.58 12.47L2.58 11.53A0.9 0.9 0 0 1 3.35 10.64L4.69 10.44A0.9 0.9 0 0 0 5.39 9.9L5.84 8.81A0.9 0.9 0 0 0 5.73 7.93L4.92 6.84A0.9 0.9 0 0 1 5.01 5.67L5.67 5.01A0.9 0.9 0 0 1 6.84 4.92L7.93 5.73A0.9 0.9 0 0 0 8.81 5.84Z"/><circle cx="12" cy="12" r="3"/></svg>',
+        "new":      '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5v15M4.5 12h15"/></svg>',
+        help:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.4a2.8 2.8 0 0 1 5.45.9c0 1.9-2.75 2.3-2.75 3.9"/><path d="M12 17.4h.01"/></svg>'
+    };
+
+    /* The count buttons on card footers (refractifyCardPopoverIcons) and
+       the performer card's count pills (frontStatIcon) keep the drawings
+       the library had before the icon set above: the set was approved
+       for navigation, and the cards were not part of that review. Point
+       these two readers back at MOBILE_NAV_ICONS to give cards the set. */
+    var CARD_COUNT_ICONS = {
         scenes:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z" fill="currentColor" stroke="none"/></svg>',
         images:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.6" fill="currentColor" stroke="none"/><path d="M21 16l-5-5-9 9"/></svg>',
         movies:     '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="9" r="5"/><circle cx="15.5" cy="9" r="5"/><circle cx="12" cy="15.5" r="5"/></svg>',
@@ -7303,9 +7333,7 @@
         markers:    '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C8 2 5 5 5 9c0 5.5 7 13 7 13s7-7.5 7-13c0-4-3-7-7-7z"/><circle cx="12" cy="9" r="2.5" fill="currentColor" stroke="none"/></svg>',
         performers: '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
         studios:    '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="13" cy="6" r="3"/><rect x="2.5" y="9.5" width="15" height="9" rx="1.5"/><path d="M17.5 12.5L21.5 11L21.5 17L17.5 15.5Z"/></svg>',
-        tags:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.5" fill="currentColor" stroke="none"/></svg>',
-        stats:      '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
-        settings:   '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>'
+        tags:       '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z"/><circle cx="7.5" cy="7.5" r="1.5" fill="currentColor" stroke="none"/></svg>'
     };
 
     /* Mobile bottom dock - iOS-style fixed pill bar with the essential
@@ -9198,7 +9226,8 @@
 
     /* Swap Stash's FontAwesome icons in the card-popover count buttons
        (performer / scene / tag / gallery / studio) for refract's own
-       navbar SVGs, so card footers match the nav. The FA <Icon> renders
+       line SVGs (CARD_COUNT_ICONS, the library's drawings from before the
+       navigation icon set). The FA <Icon> renders
        <svg data-icon="user|tag|play-circle|...">; we keep that element
        (don't replaceWith - that detaches React's fiber) and rewrite its
        viewBox + inner paths + stroke styling in place. Re-keying data-icon
@@ -9221,7 +9250,7 @@
     function refractifyCardPopoverIcons() {
         Object.keys(CARD_POPOVER_BTN_ICON).forEach(function (cls) {
             var key = CARD_POPOVER_BTN_ICON[cls];
-            var iconStr = MOBILE_NAV_ICONS[key];
+            var iconStr = CARD_COUNT_ICONS[key];
             if (!iconStr) { return; }
             var svgs = document.querySelectorAll(
                 ".card-popovers ." + cls + " svg:not([data-refract-pop])"

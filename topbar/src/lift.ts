@@ -16,7 +16,10 @@ const OPEN_SELF = '.show, .open, .is-open, [aria-expanded="true"]'
 const OPEN_INSIDE =
   ':scope > .dropdown-menu.show, :scope > * > .dropdown-menu.show, :scope > .show:has(> .dropdown-menu), [role=menu]:not([hidden])'
 const TEXT = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
-export const PROPS = ['position', 'margin', 'z-index', 'left', 'top', 'visibility', 'pointer-events']
+/* --nav-icon-size: 02_navbar.css sizes the icons in Stash's bar by it (14px),
+   so a lifted item takes the bar's icon size (--tb-icon) while it sits over
+   its copy, and its icon does not shrink when it shows. */
+export const PROPS = ['position', 'margin', 'z-index', 'left', 'top', 'visibility', 'pointer-events', '--nav-icon-size']
 
 export function isOpen(r: Element): boolean {
   const t = clickTarget(r)
@@ -76,6 +79,8 @@ export class Lift {
     setImp(r, 'position', 'fixed')
     setImp(r, 'margin', '0px')
     setImp(r, 'z-index', '2')
+    const icon = getComputedStyle(copy).getPropertyValue('--tb-icon').trim()
+    if (icon) setImp(r, '--nav-icon-size', icon)
     const w = r.offsetWidth
     const h = r.offsetHeight
     let left = c.left + (c.width - w) / 2

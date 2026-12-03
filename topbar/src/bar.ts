@@ -14,8 +14,10 @@ import { Store, LINE, RIGHT, oldOrder, forgetOldOrder } from './store'
 import { Lift } from './lift'
 import { Drag, EASE, reducedMotion } from './drag'
 
+/* Refract's chevron (refract-notes/icons/svg/chevron.svg): a small mark in
+   the set's 24 box, drawn at the bar's icon size so its line is the icons'. */
 const CHEV_SVG =
-  '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 7.5l4.5 4.5-4.5 4.5"/></svg>'
 
 /* The spacer between the two sides never closes up completely. */
 const MIN_GAP = 12

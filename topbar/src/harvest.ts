@@ -69,6 +69,18 @@ export function isStashOwn(key: string, kind: Kind): boolean {
   return kind === 'own' || kind === 'mvw' || STASH_KEYS.has(key)
 }
 
+/* Refract's drawing for one of Stash's own items, from the icon set
+   refract.js hands over: the library links, Statistics and Settings by
+   their route, New and Help by their key. "" for anything else. A plugin's
+   button always keeps its own icon, and Multiview keeps the glyph Refract
+   gives its real button. */
+function ownDrawing(key: string, defs: NavDef[], icons: Record<string, string>): string {
+  if (key === 'new' || key === 'help') return icons[key] || ''
+  if (!key.startsWith('k:')) return ''
+  const d = defs.find((d) => 'k:' + d.href === key)
+  return d ? icons[d.icon] || '' : ''
+}
+
 function within(el: Element, sel: string, stop: Element): boolean {
   let e: Element | null = el
   while (e && e !== stop) {
@@ -319,11 +331,14 @@ export function harvest(nav: Element | null, defs: NavDef[], icons: Record<strin
         if (c) key = 'c:' + c
         else if (path) key = 'h:' + path
       }
-      let icon: Icon | null = null
-      try {
-        icon = readIcon(r, t)
-      } catch {
-        icon = null
+      const drawn = ownDrawing(key, defs, icons)
+      let icon: Icon | null = drawn ? ownSvg(drawn) : null
+      if (!icon) {
+        try {
+          icon = readIcon(r, t)
+        } catch {
+          icon = null
+        }
       }
       const label = label0 || (kind === 'own' ? '' : 'Plugin button')
       if (!icon) icon = letterIcon(label || '?')
@@ -406,7 +421,8 @@ export function harvest(nav: Element | null, defs: NavDef[], icons: Record<strin
     if (useLib && !util && !lib.has(key)) return
     const seen = byKey.get(key)
     const memo = ownMemo.get(key)
-    const icon = seen ? seen.icon : memo ? memo.icon : ownSvg(icons[d.icon] || '')
+    const drawn = icons[d.icon]
+    const icon = drawn ? ownSvg(drawn) : seen ? seen.icon : memo ? memo.icon : ownSvg('')
     const label = (seen && seen.label) || (memo && memo.label) || d.label
     const it: Item = {
       key,
