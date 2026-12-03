@@ -593,6 +593,11 @@
 .menu[hidden] {
   display: none;
 }
+.menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--glass-border, rgba(255, 255, 255, 0.12));
+}
 .menu-title {
   padding: 6px 10px 4px;
   color: var(--text-muted, rgba(255, 255, 255, 0.55));

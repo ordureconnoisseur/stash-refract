@@ -51,6 +51,14 @@ export function lsSet(k: string, v: string): void {
   }
 }
 
+export function lsRemove(k: string): void {
+  try {
+    localStorage.removeItem(k)
+  } catch {
+    /* storage blocked: nothing to remove */
+  }
+}
+
 /* The switch: unset means on, "0" means off (refractOwnedSurfaceOn). */
 export function switchOn(): boolean {
   return lsGet(SWITCH_KEY) !== '0'
