@@ -53,7 +53,6 @@ interface Metrics {
   gap: number
   item: number
   right: number
-  div: number
 }
 
 function plain(e: MouseEvent): boolean {
@@ -76,7 +75,6 @@ export class Bar {
   readonly chev: HTMLButtonElement
   readonly gap: HTMLElement
   readonly right: HTMLElement
-  readonly divider: HTMLElement
   readonly menu: HTMLElement
   readonly live: HTMLElement
   readonly store = new Store()
@@ -152,9 +150,6 @@ export class Bar {
     this.right = mk('div', 'zone right', this.bar)
     this.right.setAttribute('role', 'group')
     this.right.setAttribute('aria-label', 'Tools')
-    this.divider = document.createElement('span')
-    this.divider.className = 'div'
-    this.divider.setAttribute('aria-hidden', 'true')
     this.menu = mk('div', 'menu', this.sr)
     this.menu.setAttribute('role', 'menu')
     this.menu.hidden = true
@@ -445,11 +440,6 @@ export class Bar {
     this.host.classList.toggle('tasks', c.contains('refract-tasks-running'))
   }
 
-  isLib(key: string): boolean {
-    const it = this.items.get(key)
-    return !!it && it.kind === 'own' && it.group === 'left'
-  }
-
   copyFor(key: string): HTMLElement | null {
     const el = this.els.get(key)
     if (!el || !el.isConnected) return null
@@ -476,7 +466,6 @@ export class Bar {
       gap,
       item: this.orb.offsetWidth,
       right: this.right.offsetWidth,
-      div: 1 + 4 + gap,
     }
   }
 
@@ -519,28 +508,16 @@ export class Bar {
 
     let used = 0
     let n = 0
-    let lib = false
-    let div = false
     for (; n < fk.length; n++) {
-      let w = this.slot(fk[n], m.item) + (n ? m.gap : 0)
-      const isLib = this.isLib(fk[n])
-      if (!isLib && lib && !div) w += m.div
+      const w = this.slot(fk[n], m.item) + (n ? m.gap : 0)
       if (used + w > avail) break
       used += w
-      if (!isLib && lib) div = true
-      if (isLib) lib = true
     }
     const shown = fk.slice(0, n)
     this.spill = fk.slice(n)
     const tucked = this.spill.concat(hk)
 
-    const frontNodes: HTMLElement[] = shown.map(el)
-    let lastLib = -1
-    shown.forEach((k, i) => {
-      if (this.isLib(k)) lastLib = i
-    })
-    if (lastLib !== -1 && lastLib < shown.length - 1) frontNodes.splice(lastLib + 1, 0, this.divider)
-    this.reconcile(this.front, frontNodes)
+    this.reconcile(this.front, shown.map(el))
     this.reconcile(this.hidden, tucked.map(el))
 
     let hw = 0
@@ -594,7 +571,7 @@ export class Bar {
 
   snapshot(): Map<HTMLElement, DOMRect> {
     const m = new Map<HTMLElement, DOMRect>()
-    for (const e of Array.from(this.sr.querySelectorAll<HTMLElement>('.zone > .it, .zone > .div, .zone > .ph, .line, .chev'))) {
+    for (const e of Array.from(this.sr.querySelectorAll<HTMLElement>('.zone > .it, .zone > .ph, .line, .chev'))) {
       m.set(e, e.getBoundingClientRect())
     }
     return m
