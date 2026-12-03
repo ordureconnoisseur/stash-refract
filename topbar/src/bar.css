@@ -22,6 +22,28 @@
   color: var(--text, rgba(255, 255, 255, 0.92));
   --tb-gap: max(var(--gap-md, 0.5rem), calc(var(--nav-gap, 0.2rem) * 2));
   --tb-ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  /* The icon size: 22px against the 2.4rem button (the icon set's pick,
+     refract-notes/icons, which replaced the 14px --nav-icon-size). It steps
+     up with the button at 1441/1921/2561 px (01_tokens.css), in whole
+     pixels, so icon, button and Multiview (77.5% of the button) keep the
+     proportions of the approved bar at every width. Every icon in the bar
+     takes this box: Stash's, Refract's and the plugins'. */
+  --tb-icon: 22px;
+}
+@media (min-width: 1441px) {
+  :host {
+    --tb-icon: 25px;
+  }
+}
+@media (min-width: 1921px) {
+  :host {
+    --tb-icon: 28px;
+  }
+}
+@media (min-width: 2561px) {
+  :host {
+    --tb-icon: 31px;
+  }
 }
 
 *,
@@ -236,8 +258,9 @@
   transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease;
 }
 .chev svg {
-  width: 13px;
-  height: 13px;
+  flex: none;
+  width: var(--tb-icon);
+  height: var(--tb-icon);
   display: block;
   transition: transform var(--dur-settle, 0.3s) var(--ease-glide, ease);
 }
@@ -348,8 +371,8 @@
 .ico-mask,
 .ico-img {
   display: block;
-  width: var(--nav-icon-size);
-  height: var(--nav-icon-size);
+  width: var(--tb-icon);
+  height: var(--tb-icon);
 }
 .ico-mask {
   background-color: currentColor;
@@ -366,20 +389,20 @@
 }
 .ico-glyph {
   display: block;
-  font-size: var(--nav-icon-size);
+  font-size: var(--tb-icon);
   line-height: 1;
   font-style: normal;
 }
-/* Text only: its first letter on a tile. */
+/* Text only: its first letter on a tile, the size of an icon's box. */
 .ico-letter {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: calc(var(--nav-icon-size) + 3px);
-  height: calc(var(--nav-icon-size) + 3px);
+  width: var(--tb-icon);
+  height: var(--tb-icon);
   border: 1.5px solid currentColor;
   border-radius: 5px;
-  font-size: calc(var(--nav-icon-size) * 0.68);
+  font-size: calc(var(--tb-icon) * 0.56);
   font-weight: 700;
   line-height: 1;
 }
