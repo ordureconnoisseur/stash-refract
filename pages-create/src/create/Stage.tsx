@@ -431,7 +431,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                         (!typed
                             ? noSources
                                 ? ""
-                                : "Searches " + (srcName || "your sources") + " and your library as you type. Paste a link to read it with a scraper."
+                                : "Type a name and press Enter to search " + (srcName || "your sources") + ". Your library is checked as you type. Paste a link to read it with a scraper."
                             : "")}
                 </p>
             </div>

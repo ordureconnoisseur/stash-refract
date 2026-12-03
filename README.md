@@ -1,99 +1,127 @@
-# Refract Theme
+# Refract
 
-Liquid-glass theme for [Stash](https://github.com/stashapp/stash). Frosted glass panels, floating navbar, dark base and a configurable accent, plus a rating-driven card system that turns high scores into glowing collectibles.
+A dark, frosted-glass theme for [Stash](https://github.com/stashapp/stash). Refract restyles all of Stash and draws its main pages itself: the home page, the scene, performer, studio, tag and group pages, the card lists and the tagger. It adds eight accent colours, rating tiers on every card, a card customiser and a phone layout with a bottom dock.
 
-![Refract: accent cycle on the homepage](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/gif-accent-cycle.gif)
+![The scene list cycling through Refract's eight accent colours](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-accents.gif)
 
-> *The GIF above cycles through all eight accents back-to-back to show the range. In normal use you pick one swatch in the plugin settings panel and the theme stays in that accent. Nothing flashes, nothing cycles.*
+**Version 1.25.4** · Stash 0.27 or later (some pages need a newer Stash, see [Compatibility](#compatibility)) · Dark only · [Install](#install)
 
-![Accent picker in Settings → Plugins → Refract Theme](./screenshots/accent-picker.png)
+Every screenshot here comes from a test library of generated clips and placeholder pictures.
+
+## Contents
+
+- [What Refract redesigns](#what-refract-redesigns)
+- [Features](#features)
+- [Install](#install)
+- [Compatibility](#compatibility)
+- [Support](#support)
+
+## What Refract redesigns
+
+Refract draws most of these pages and lists itself, in place of Stash's own. Each of those has a switch under **Settings > Interface > Refract > Pages and lists Refract draws**. All are on by default except the tagger; turn one off and you get Refract's restyle of Stash's own page instead.
+
+### Home page
+
+![Refract's home page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-home.jpg)
+
+- Scene and performer rows are drawn in one piece, so a long row scrolls smoothly. Each row shows whole cards, with arrows and a scroll bar under it.
+- Every other row stays as Stash draws it, and rows that other plugins add (Stash Curator, for example) still show.
+
+### Scene page and player
+
+![Refract's scene page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-scene-page.jpg)
+
+- The details sit in one panel beside the player: studio, title, date, frame rate and resolution at the top, then one control strip with the rating tier, your rating, the play count, the O counter, the organised toggle and the operations menu.
+- Hold the O counter to take one off.
+- Tags are ordered rarest first, so the ones that say most about this scene come first. The row folds to what fits, with the rest one click away.
+- Performers collapse to a row of faces.
+- The page stays on the tab you have open while a video plays, even alongside other plugins that patch the scene page.
+- The player itself is Stash's. Refract adds buttons over it to go back 10 seconds, play, and go forward 10 seconds, which you can turn off.
+- **Scene metadata** (on by default) shows Created at, Updated at, Production date, Scene code and Director at the top of the Details tab.
+- Below 1200px wide, the player sits above the details.
+
+### Performer, studio, tag and group pages
+
+![Refract's performer page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-performer-page.jpg)
+
+**Performer page.** The performer's own card sits at the top left and turns over to show its back. Beside it: name, aliases, favourite heart, the rating tier and rating, their ranking among your rated performers (or Ascension's rank, if you use it), and a grid of facts (gender, age, country, hair and eye colour, height and the rest). Details run the full width of the page. An **Edit Tags** tab lets you pick the performer's tags from a list grouped by parent tag, with a search. **Edit** hands over to Stash's own form and comes back when you close it.
+
+![Refract's studio page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-studio-page.jpg)
+
+**Studio page.** The logo, tier and rating sit at the top. For a network, two buttons show the scene count for this studio alone and with all its sites, so you can see what each choice shows before you pick it. A grid lists the network's sites ranked by how many scenes each one holds (the first twelve, with the rest one click away).
+
+![Refract's tag page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-tag-page.jpg)
+
+**Tag page** (Stash 0.32 or later). Parent tags move above the name, and the two counts (this tag, and with all its sub-tags) follow whichever tab is open.
+
+![Refract's group page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-group-page.jpg)
+
+**Group page** (Stash 0.32 or later). The two covers become one sleeve: the front fills the frame, and **Back** turns it over. Clicking it opens Stash's own viewer. The scene count, running time and release date are stated once at the top, with the studio, director and synopsis below.
+
+### Card grids and cards
+
+![Refract's scene list](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-scene-list.jpg)
+
+- The scene and performer lists, and the studio, tag, group, gallery and image lists, are drawn in one piece rather than a card at a time. Same cards, same toolbar, same filters. If your browser has no WebGL, you get the theme's normal list.
+- Scene cards play one hover preview at a time instead of a video for every card on screen. Scrub along a card and click to open the scene at that moment. Cards show a bar for how far you have watched.
+- A scene card carries its rating, tier ribbon, studio logo (click it to open the studio), duration and performer faces. Hovering a face shows the performer's name or their whole card, as you choose.
+- Performer cards are playing cards: a name banner, stat pills, and a back you can turn to.
+- Both cards come in a **Refract** style and a **Classic** style that keeps Stash's own layout. See [Rating tiers](#rating-tiers) and [Card customiser](#card-customiser).
+
+![Refract's performer list](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-performer-list.jpg)
+
+### New performer page
+
+Adding a performer opens Refract's page in place of Stash's form. Type a name and press Enter to search your stash-box or a scraper, or paste a link to read it with a scraper. Results show as the cards they would become, you choose which of the record's images to keep before anything is saved, and the page tells you if the name is already in your library. Every field Stash's form has is one click away, and Stash's own form is a link on the page.
+
+### The tagger
+
+Off until you turn it on (**Tagger for scenes, performers, studios and tags**). The Tagger view of those four lists becomes a match desk:
+
+- One item at a time, with the stash-box's results ranked by the facts that agree with yours.
+- Every field a save would change is shown beside your current value before you save.
+- Saves go through Stash's own actions, and the scene desk sends fingerprints to the stash-box only when you ask it to.
+- Scene scrapers are offered too. Picking one opens Stash's own tagger with that scraper already chosen, under a bar that takes you back to the desk.
+
+### Settings
+
+![Refract's section in Settings > Interface](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-settings.jpg)
+
+- Refract's settings live in their own section of Stash's **Settings > Interface** page.
+- They are saved with your Stash settings, so every browser and device you open Stash on gets the same theme.
+- Stash's own settings rows are redrawn: the value shows in a field you click to edit in place. Enter saves, Escape cancels.
+- **Settings > Plugins** can sort enabled plugins first (**Group plugins by enabled state**, off by default).
+- The **Scene Duplicate Checker** (Settings > Tools) shows each group of duplicates as panels with the space you would get back, and a **Select** button ticks the copies Refract suggests. Deleting is still Stash's own action.
+
+### Phone layout and dock
+
+![Refract on a phone: home page, scene list, scene page and performer page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-phone.jpg)
+
+- On a phone the navbar becomes a dock at the bottom of the screen. It starts with Scenes, Performers, Studios and Tags, and the menu button at the end opens a drawer with everything else.
+- Pick up to six icons for the dock under **Settings > Interface > Refract > Mobile dock**. Plugin buttons can go in it too.
+- List toolbars shrink to search, add, filter and one **Sort and view** sheet, which holds the sort, one or two columns of cards, and the reshuffle and play buttons.
+- Pages stack into one column: the player above the scene details, the performer's card above their facts.
+
+### Lists, filters and toolbars
+
+- The navbar floats as one glass bar of icons. Drag the icons into the order you want; the order is kept.
+- Each list's toolbar is one bar: search, saved filters, filter, sort, page size, play, more, display mode and zoom.
+- The view-mode buttons fold into one icon with a chevron that opens the rest (**View-mode minimiser**; turn it off for Stash's row of buttons).
+- The filter sidebar becomes a floating sheet, opened from the **Filters** tab on the left edge of the page.
+- Active-filter chips are hidden to keep the toolbar tidy; the filter button shows how many filters are on. **Active-filter chips** brings the row back.
+- Bulk edit checkboxes show all three states: set, unset, and no change.
+
+### Multiview
+
+With [stash-multiview](https://github.com/ordureconnoisseur/stash-multiview) installed, Multiview gets one entry point: an icon in the navbar on desktop, and a slot in the dock on a phone. It opens one tray that lists what is on the wall and carries its controls. The queue stays Multiview's own, and the Multiview player page picks up your accent colour.
 
 ## Features
 
-- **8 accent presets** (plus custom CSS override): pick one, and it applies live to every surface
-- **Three rating-display styles**: *Minimal* (accent halo), *Extravagant* (six-tier collectible-card frame from Bronze to Perfect with escalating animations), *Playing card* (trading-card layout for performer cards)
-- **Refract scene cards**: title overlay on thumbnail, glass spec pills, performer / tag / O-count pills with hover popovers, watched-progress + hover-scrubber layered as one bar
-- **Scene player upgrades**: controls fade after inactivity (windowed + fullscreen), restored sprite-thumbnail scrubber preview, no more seekbar flicker
-- **Tag editor + duplicate checker overhauls**: alphabetical tag taxonomy with image-and-description hover popovers; comparison-card redesign with highest-res / largest-file callouts
-- **Lite mode**: strips blur, shadows, and animations for older or integrated GPUs
+### Eight accents
 
-Small niceties: horizontally-scrollable navbar at narrow widths · drag-to-reorder navbar icons (order persists across sessions) · [stash-multiview](https://github.com/ordureconnoisseur/stash-multiview) accent integration via localStorage handoff · auto-detection of STARS vs DECIMAL rating system.
+Orange (the default), blue, pink, red, yellow, purple, green and teal. Click a swatch under **Settings > Interface > Refract > Accent colour** and it applies at once.
 
-## Install
-
-1. **Settings → Plugins → Available Plugins → Add Source**
-2. Paste this URL:
-   ```
-   https://ordureconnoisseur.github.io/plugins/main/index.yml
-   ```
-3. Refresh the available plugins list, find **Refract Theme**, hit **Install**.
-4. Reload Stash. The plugin self-enables.
-
-Updates flow through the plugin browser thereafter.
-
-## See it in action
-
-Rated cards earn tier-coloured frames, glows, and animations that escalate with the score. Bronze breathes quietly; Perfect rotates a rainbow halo with a floating ribbon.
-
-![Tier animations escalating from Bronze to Perfect](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/gif-hq-2.gif)
-
-## Rating styles
-
-The **Card rating style** setting changes how rated cards present themselves. Applies to both scene and performer cards (except where noted).
-
-### Minimal (default)
-
-An accent-coloured halo glows around the rating banner; halo brightness scales with the score, so a 9.2 glows noticeably brighter than a 5.5. Cards otherwise look the same as unrated ones. The rating is informational, not the centrepiece.
-
-### Extravagant
-
-Rated cards earn a tier-coloured frame, glow, and animation that escalates with the score. Both scene and performer cards are tiered.
-
-| Tier      | Rating  | Treatment                                                          |
-| --------- | ------- | ------------------------------------------------------------------ |
-| Bronze    | 5.0–6.4 | Quiet breathing tier-glow                                          |
-| Silver    | 6.5–7.4 | Breathing + slow sheen sweep                                       |
-| Gold      | 7.5–8.4 | Faster breathing + sheen + warm inset                              |
-| Diamond   | 8.5–9.4 | Breathing + sparkle particles                                      |
-| Legendary | 9.5–9.9 | Dual-colour neon tube + subtle float                               |
-| Perfect   | 10.0    | White-hot core, rainbow halo, hue-cycling text, ribbon + float     |
-
-Below 5.0 the card stays default-glass. Long grids with many high-tier cards can be GPU-heavy, so flip **Lite mode** on if you notice scroll jank.
-
-![Scene cards across rating tiers](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/gif-hq-3.gif)
-
-### Playing card
-
-Performer cards switch to a trading-card layout:
-
-- Top: name banner with tier-coloured glow (a gender icon sits to the left like a type symbol)
-- Bottom: a neon stat strip overlaying the image with rating, age, scene count, O count, country flag
-
-Scene cards keep their normal Refract chin in this mode. The trading-card layout only applies to performer cards.
-
-![Playing-card performer mode](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/gif-hq-1.gif)
-
-## Scenes page
-
-The Refract scene-card layout overlays the title on the thumbnail and reduces metadata to a row of glass pills, leaving the image as the dominant element. Hover the performer / tag / O-count pills for popovers; the watched-progress bar overlays the hover-scrubber as a single, two-colour layered bar.
-
-![Refract scene cards on the scenes page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/gif-hq-4.gif)
-
-## Settings
-
-Every option saves per browser and applies instantly, with no refresh needed. Open **Settings → Plugins → Refract Theme** and expand the panel.
-
-- **Accent colour**: 8 swatches (orange by default, then blue, pink, red, yellow, purple, green and teal).
-- **Card rating style**: Minimal / Extravagant / Playing card (see [Rating styles](#rating-styles)).
-- **Scene card style**: **Refract** (default) overlay layout, or **Classic**, Stash's original row with description, file path, and details.
-- **Lite mode**: strips blur, glow, animations, and hover-tilt. Use it if scrolling long grids feels heavy.
-- **Show performer names**: comma-separated names line under avatar circles on scene cards.
-- **Custom logo**: image URL for the navbar home button. Accepts hosted URLs and inline `data:image/...` URIs.
-- **View-mode minimiser**: collapses Stash's row of view-mode buttons into one icon + chevron.
-
-## Customisation
-
-For an accent that isn't in the preset list, override the four CSS variables via **Settings → Interface → Custom CSS**:
+For a colour that is not one of the eight, leave the swatch on Orange and add this to **Settings > Interface > Custom CSS**:
 
 ```css
 body.stash-liquid-glass {
@@ -104,58 +132,115 @@ body.stash-liquid-glass {
 }
 ```
 
-`--accent-glow` and `--accent-tint` derive from `--accent-rgb` automatically. See [`css/01_tokens.css`](./css/01_tokens.css) for the full variable list.
+The glow and tint colours follow `--accent-rgb`. [`css/01_tokens.css`](./css/01_tokens.css) has the full list of variables.
+
+### Rating tiers
+
+With **Rating flourish** on **Extravagant** (the default), rated cards earn a tier: a coloured sash across the corner and a glow that grows with the score. **Minimal** draws neither.
+
+| Tier      | Rating    |
+| --------- | --------- |
+| Bronze    | 5.0 - 6.4 |
+| Silver    | 6.5 - 7.4 |
+| Gold      | 7.5 - 8.4 |
+| Diamond   | 8.5 - 9.4 |
+| Legendary | 9.5 - 9.9 |
+| Perfect   | 10.0      |
+
+Below 5.0 a card has no tier. Silver to Legendary add a slow sheen, Diamond adds sparkles, and Legendary and Perfect add a ring that turns around the card. Scene, performer and studio pages show the same tier next to the rating.
+
+### Card customiser
+
+![The card customiser, scene card and performer card](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-card-customiser.jpg)
+
+**Settings > Interface > Refract > Card customiser** puts everything that changes how cards look around a live preview card.
+
+- Click any part of the preview to change it. On a scene card, the rating, tier ribbon, studio logo, duration and performers can each be shown or hidden, and the top corners can swap sides. A row of looks gives you ready-made layouts.
+- On a performer card, choose which stat pills sit on the front and on the back (rating, age, height, career, O count, scenes and more; the back can also show images, galleries, groups and tags), and a look for the back: Dossier, Gallery or Mirror.
+- **Performer card style** and **Scene card style**: Refract or Classic.
+- **Rating flourish**: Extravagant or Minimal.
+- **Performer popover**: what hovering a performer on a scene card shows, their name or their card.
+- **Rating system**: Decimal or Stars. This is Stash's own setting, so it changes ratings everywhere.
+- **Shuffle** swaps the preview to a different scene and performer, and **Plain card** shows the worst case: no studio, no rating, an unrated performer.
+- **Reset card customiser** puts every card setting back to how Refract ships it.
+
+### Text size and favourite hearts
+
+- **Text size**: Standard, Larger or Largest. Makes text larger on pages, panels, menus and dialogs. Cards keep their size, because their text is drawn to fit the card.
+- **Favourite hearts**: Shown or Hidden. Hearts float on favourite cards of every kind, studios and tags included. Hiding them keeps the favourite.
+
+### Lite mode and reduced motion
+
+- **Lite mode** turns off the frosted backgrounds, the glow behind a card under the pointer, and the card tilt. Animations, shadows and the performer carousel stay. Worth trying if the home page scrolls roughly in Chrome, Edge or Brave.
+- If your system asks for reduced motion, Refract follows it: tier animations stop (the colours stay), hearts stand still, cards no longer animate in, and the group sleeve swaps covers without turning.
+
+### More settings
+
+- **Help button**: brings back Stash's Help (?) button, which Refract hides.
+- **The Suggestion Box** holds options people asked for:
+  - **Studio banner**: the studio's logo above the scene title instead of its name.
+  - **Hide the player's centre controls**: removes the back, play and forward buttons over the player.
+  - **Custom logo**: your own picture in the navbar's home button, from a link or pasted in as text.
+  - **View-mode minimiser**, **Active-filter chips** and **Group plugins by enabled state**, covered above.
+
+### Plugin compatibility
+
+None of these are needed, but if you use them Refract makes room for them.
+
+**Built to work together**
+
+- [stash-multiview](https://github.com/ordureconnoisseur/stash-multiview): one navbar icon and tray, and your accent on the player page. See [Multiview](#multiview).
+- [stash-advanced-rating](https://github.com/ordureconnoisseur/stash-advanced-rating): its rating trigger, favourite toggle and rating dialog are restyled, and on the scene page the tier chip opens both Refract's star row and the plugin's own panel.
+
+**Kept working on Refract's pages**
+
+- **Stash TV**: the scene page and scene list keep their place and your edits while it is installed.
+- **Stash Curator**: the rows it adds still show on the home page.
+- **Performers Toolkit**: its line under the name and its at-a-glance row show on Refract's performer page.
+- **Stash Performer Image Cropper** and the tag image cropper: the crop button comes back every time you press Edit.
+- **Ascension**: its rank badge is restyled to sit on the card, and the performer page's ranking uses its rank.
+
+**Restyled to match**
+
+- Navbar buttons from **Binge**, **DiceR**, **SFWSwitch**, **stashNotifications** and **StashInteractiveTools**.
+- **flexibleDateInput** (the date picker), **stashGlobalSearch**, **FastTagger**, **ThumbPreviews**, **Tag Sidebar**, and the **Edit Tags Overhaul** and **Details Tags Overhaul** plugins.
+
+If a plugin's panels or dialogs look out of place, [open an issue](https://github.com/ordureconnoisseur/stash-refract/issues) with its name.
+
+## Install
+
+1. In Stash, go to **Settings > Plugins > Available Plugins** and click **Add Source**.
+2. Paste this URL:
+   ```
+   https://ordureconnoisseur.github.io/plugins/main/index.yml
+   ```
+3. Refresh the list, find **Refract Theme** and install it.
+4. Reload the page. Refract applies itself, and its settings are in **Settings > Interface**, in the Refract section.
+
+Updates arrive through Stash's own plugin updates.
 
 ## Compatibility
 
-- **Stash**: tested on 0.27.x. Older versions may work but aren't tested.
-- **Browsers**: Chrome ≥105, Edge ≥105, Safari ≥15.4, Firefox ≥121. Refract uses `:has()` extensively for context-aware styling, which gates the minimum.
-- **Rating system**: Refract auto-detects whether Stash is configured for STARS or DECIMAL ratings and adjusts the banner shape (5-point star vs squircle pill) accordingly. No setting needed.
-
-## Supported plugins
-
-Refract themes the UIs of these plugins so they sit naturally inside the glass aesthetic. None are required (the theme works fine without them), but if you install any, you'll see them re-skinned automatically.
-
-**Deep integration** (themed UI + custom touches)
-
-- [**stash-multiview**](https://github.com/ordureconnoisseur/stash-multiview): multi-scene player. The accent picked in Refract flows through to the multiview player page via a localStorage handoff. Multiview's navbar button, picking toggle, queue badge, scene-card add buttons, and floating launcher are all themed.
-- [**stash-advanced-rating**](https://github.com/ordureconnoisseur/stash-advanced-rating): the ★+ rating trigger, favourite-heart toggle, and the criterion-rating modal are all re-skinned in accent glass (both scene and performer rating).
-
-**Themed compatibility** (CSS-only re-skin)
-
-- **Binge**: navbar button restyled as an accent-glass pill so it sits naturally alongside the built-in nav icons.
-- **flexibleDateInput**: react-datepicker calendar fully restyled, including header pills, day cells, month/year dropdown panels, prev/next nav arrows.
-- **stashGlobalSearch**: focus colour swapped to accent so search inputs match the rest of the theme.
-
-**Work in progress**
-
-- **FastTagger**: initial compat fix landed (tag-pill dropdowns no longer get clipped by FastTagger's card overflow); broader visual integration is in progress.
-
-## Known limitations
-
-- **Older Stash / older browsers**: Refract relies on `:has()` for context-aware styling. Stash 0.26 and earlier, or browsers older than the versions in [Compatibility](#compatibility), will get only partial styling.
-- **`backdrop-filter` cost**: the frosted-glass look uses `backdrop-filter` heavily. Low-end GPUs and integrated graphics may notice scroll/animation jank, especially with the lightbox open over a busy page. **Lite mode** is the off-switch.
-- **Extravagant on long grids**: tier animations multiply with card count. A page of 60+ rated cards can feel heavy on integrated graphics; Lite mode strips the animations while keeping the tier colours.
-- **Third-party plugin UIs**: plugins that inject their own modals or panels (and don't reuse Stash's standard Bootstrap classes) won't be themed until Refract gets a rule for them. File an issue with the plugin name if you want one added.
+- **Stash**: 0.27 or later. Refract draws a page only where your Stash lets a plugin take it over: the scene and performer pages need 0.28.1 or later, and the tag and group pages need 0.32. On an older Stash the switch in settings says so, and you get Refract's restyle of Stash's own page.
+- **Browsers**: Chrome or Edge 105+, Safari 15.4+, Firefox 121+. Refract relies on the CSS `:has()` selector, so older browsers get partial styling. The one-piece card lists use WebGL and fall back to the normal list without it.
+- **Dark only.** There is no light mode.
 
 ## Support
 
-Free, and staying that way. If it has earned a place in your setup and you feel like
-chipping in, there is [GitHub Sponsors](https://github.com/sponsors/ordureconnoisseur)
-and [Ko-fi](https://ko-fi.com/ordureconnoisseur).
+Free, and staying that way. If it has earned a place in your setup and you feel like chipping in, there is [GitHub Sponsors](https://github.com/sponsors/ordureconnoisseur) and [Ko-fi](https://ko-fi.com/ordureconnoisseur).
 
-Current goal: an Apple Developer Program membership (99 USD/year). That is the one
-thing standing between the iOS ports of binge and multiview and a build that lasts
-longer than seven days on someone else's phone.
+Current goal: an Apple Developer Program membership (99 USD a year). That is the one thing standing between the iOS ports of binge and multiview and a build that lasts longer than seven days on someone else's phone.
+
+Bugs and requests go in [Issues](https://github.com/ordureconnoisseur/stash-refract/issues).
 
 ## Credits
 
-- Performer **Edit Tags** tab: image + description hover popup inspired by [Performer Tags Overhaul](https://github.com/RollainKraus/stash-plugins) by RollainKraus.
+- The performer **Edit Tags** tab's image and description popup was inspired by [Performer Tags Overhaul](https://github.com/RollainKraus/stash-plugins) by RollainKraus.
 
 ## License
 
 [AGPL-3.0](./LICENSE)
 
-## AI Disclosure
+## AI disclosure
 
-Refract's development relies heavily on AI tools for auditing, debugging, and refactoring, and the project's written content (this README, plugin descriptions, and release notes) is largely AI-generated.
+Refract is built with heavy use of AI tools for auditing, debugging and refactoring, and most of the project's written content (this README, the plugin descriptions and the release notes) is AI-generated.

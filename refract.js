@@ -3519,7 +3519,7 @@
                             label: "New performer page",
                             help: createDoorShut
                                 ? "Your Stash did not hand the page for adding a performer over the last time you opened it, so Stash's own form was left as it is. Refract checks again every time you add a performer, and this switch comes back by itself when the page does."
-                                : "Refract draws the page for adding a performer instead of Stash's form: it searches your stash-box as you type, shows the results as the cards they would become, lets you choose which of the record's images to store before anything is saved, and says when the name is already in your library. Every field Stash's form has is one click away, and Stash's own form is a link on the page. Takes effect the next time you add a performer.",
+                                : "Refract draws the page for adding a performer instead of Stash's form: type a name and press Enter to search your stash-box, and it shows the results as the cards they would become, lets you choose which of the record's images to store before anything is saved, and says as you type when the name is already in your library. Every field Stash's form has is one click away, and Stash's own form is a link on the page. Takes effect the next time you add a performer.",
                             checked: ownCreatePageOn,
                             onChange: toggleOwnCreatePage,
                             disabled: createDoorShut,
