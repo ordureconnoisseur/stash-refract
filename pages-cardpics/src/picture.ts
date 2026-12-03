@@ -1,3 +1,4 @@
+import { sizedPicture } from "../../grid/src/svgSize";
 import type { Frame } from "./geometry";
 
 /*
@@ -32,12 +33,17 @@ export function loadPicture(url: string, forCanvas = false): Promise<Loaded> {
         const img = new Image();
         if (forCanvas && !sameOrigin(url)) img.crossOrigin = "anonymous";
         img.decoding = "async";
-        img.onload = () => {
-            const W = img.naturalWidth;
-            const H = img.naturalHeight;
-            if (!W || !H) reject(new Error("that picture has no size this browser can read"));
-            else resolve({ img, W, H });
-        };
+        /* An SVG with only a viewBox (Stash's default silhouette) comes back
+           as a sized copy, so the frame, the stored `img` size and the cut
+           all work in the size the cards draw it at, in every browser:
+           ../../grid/src/svgSize.ts. */
+        img.onload = () =>
+            sizedPicture(img, url, (pic) => {
+                const W = pic.naturalWidth;
+                const H = pic.naturalHeight;
+                if (!W || !H) reject(new Error("that picture has no size this browser can read"));
+                else resolve({ img: pic, W, H });
+            });
         img.onerror = () =>
             reject(
                 new Error(

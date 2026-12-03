@@ -11904,30 +11904,90 @@
         if (!on && el._rfxObserved) { el._rfxObserved = false; refractPics.ro.unobserve(el); }
     }
 
-    /* A picture's natural size, once per URL. Answers at once (and returns
-       true) when it is already known. */
+    /* AN SVG WITH ONLY A VIEWBOX (Stash's default silhouette) has no natural
+       size of its own: Firefox reports 300 wide, Chromium fits it inside
+       300 x 150. The canvases and the card-pictures sheet measure it at the
+       size its viewBox implies (grid/src/svgSize.ts), and that is the `img`
+       a crop on it is saved with, so the DOM cards read the same size or
+       every such crop would look stale. Same rule, same numbers: a picture
+       that is neither 300 wide nor 150 tall is answered as it loaded; any
+       other is fetched (from the HTTP cache) and, when it is an SVG whose
+       root names a viewBox and at most one of width and height in plain
+       pixels, sized from the viewBox with the longer side held in
+       [300, 2048]. Anything else, or a fetch that fails, keeps the size it
+       loaded at. */
+    function refractPicSvgLength(v) {
+        if (v == null || !String(v).trim()) { return undefined; }
+        var m = /^\s*(\d*\.?\d+(?:e[+-]?\d+)?)\s*(?:px)?\s*$/i.exec(String(v));
+        return m ? Number(m[1]) : NaN;
+    }
+    function refractPicSvgSize(svg) {
+        var vb = String(svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+        if (vb.length !== 4 || !vb.every(isFinite)) { return null; }
+        var vw = vb[2], vh = vb[3];
+        if (!(vw > 0) || !(vh > 0)) { return null; }
+        var w = refractPicSvgLength(svg.getAttribute("width"));
+        var h = refractPicSvgLength(svg.getAttribute("height"));
+        if ((w !== w) || (h !== h)) { return null; }
+        if (w !== undefined && h !== undefined) { return null; }
+        var W = w !== undefined ? w : h !== undefined ? h * vw / vh : vw;
+        var H = h !== undefined ? h : w !== undefined ? w * vh / vw : vh;
+        if (!(W > 0) || !(H > 0)) { return null; }
+        var big = Math.max(W, H);
+        var s = big < 300 ? 300 / big : big > 2048 ? 2048 / big : 1;
+        return [Math.max(1, Math.round(W * s)), Math.max(1, Math.round(H * s))];
+    }
+    function refractPicTrueSize(url, w, h, cb) {
+        if ((w !== 300 && h !== 150) || !window.fetch || !window.DOMParser || !window.TextDecoder) { cb(w, h); return; }
+        var asLoaded = function () { cb(w, h); };
+        window.fetch(url, { cache: "force-cache" }).then(function (res) {
+            var type = (res.headers && res.headers.get("content-type")) || "";
+            if (!res.ok || !/^\s*image\/svg\+xml\b/i.test(type)) { asLoaded(); return; }
+            return res.arrayBuffer().then(function (buf) {
+                /* in the encoding the XML declaration names, as svgSize.ts reads it */
+                var head = new Uint8Array(buf, 0, Math.min(buf.byteLength, 200)), t = "";
+                for (var i = 0; i < head.length; i++) { t += String.fromCharCode(head[i]); }
+                var enc = /^\s*<\?xml[^>]*?encoding\s*=\s*["']([\w.:-]+)["']/i.exec(t);
+                var text;
+                try { text = new TextDecoder(enc ? enc[1] : "utf-8").decode(buf); } catch (e) { text = new TextDecoder().decode(buf); }
+                var doc = new DOMParser().parseFromString(text, "image/svg+xml");
+                var root = doc.documentElement;
+                var size = root && root.localName === "svg" && root.namespaceURI === "http://www.w3.org/2000/svg" &&
+                    !doc.getElementsByTagName("parsererror").length ? refractPicSvgSize(root) : null;
+                if (size) { cb(size[0], size[1]); } else { asLoaded(); }
+            });
+        }).catch(asLoaded);
+    }
+
+    /* A picture's natural size, once per URL (an SVG with only a viewBox:
+       the size above). Answers at once (and returns true) when it is
+       already known. */
     function refractPicSize(url, cb) {
         var p = refractPics.probes[url];
         if (p && p.done) { cb(p.w, p.h); return true; }
         if (!p) {
             p = refractPics.probes[url] = { done: false, w: 0, h: 0, cbs: [] };
             var im = new Image();
-            var fin = function (ok) {
+            var fin = function (w, h) {
+                if (p.done) { return; }
                 p.done = true;
-                p.w = ok ? im.naturalWidth : 0;
-                p.h = ok ? im.naturalHeight : 0;
+                p.w = w;
+                p.h = h;
                 var cbs = p.cbs;
                 p.cbs = [];
                 for (var i = 0; i < cbs.length; i++) { try { cbs[i](p.w, p.h); } catch (e) { /* next */ } }
             };
-            im.onload = function () { fin(true); };
-            im.onerror = function () { fin(false); };
+            im.onload = function () { refractPicTrueSize(url, im.naturalWidth, im.naturalHeight, fin); };
+            im.onerror = function () { fin(0, 0); };
             im.src = url;
         }
         p.cbs.push(cb);
         return false;
     }
+    /* A size a caller already holds. One that may be an SVG's made-up size
+       is not taken: refractPicSize measures that picture itself. */
     function refractPicKnow(url, w, h) {
+        if (w === 300 || h === 150) { return; }
         if (url && w && h && !(refractPics.probes[url] && refractPics.probes[url].done)) {
             var old = refractPics.probes[url];
             refractPics.probes[url] = { done: true, w: w, h: h, cbs: [] };
@@ -12119,13 +12179,20 @@
             if (own && !cur) { refractPicImgPlain(img, "plain"); return; }
             refractPicImgDraw(img, want.url, cur, !own && /[?&]default=true/.test(src));
         };
+        var url = want.url;
         if (own) {
             if (!img.complete) { img.setAttribute("data-rfx-pic", "wait"); return; }
-            refractPicKnow(src, img.naturalWidth, img.naturalHeight);
-            finish(img.naturalWidth, img.naturalHeight);
-            return;
+            var nw = img.naturalWidth, nh = img.naturalHeight;
+            if (nw !== 300 && nh !== 150) {
+                refractPicKnow(src, nw, nh);
+                finish(nw, nh);
+                return;
+            }
+            /* It may be an SVG with only a viewBox: measured as the
+               canvases measure it (refractPicTrueSize). */
+            url = src;
         }
-        if (!refractPicSize(want.url, finish)) {
+        if (!refractPicSize(url, finish)) {
             if (img.getAttribute("data-rfx-pic") !== "on") { img.setAttribute("data-rfx-pic", "wait"); }
         }
     }
