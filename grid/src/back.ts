@@ -59,6 +59,7 @@ import {
   type Pill,
 } from './plate'
 import { gql } from './pluginApi'
+import { sizedPicture } from './svgSize'
 import type { CardConfig } from './settings'
 import { rgba, type RGB, type Tier } from './tiers'
 
@@ -576,11 +577,14 @@ export function picture(url: string | null | undefined, onReady: () => void): HT
   picPending.add(url)
   const img = new Image()
   img.decoding = 'async'
-  img.onload = () => {
-    picPending.delete(url)
-    pics.set(url, img)
-    onReady()
-  }
+  /* An SVG with only a viewBox (Stash's default silhouette) is kept as a
+     sized copy, or Firefox draws it squeezed: svgSize.ts. */
+  img.onload = () =>
+    sizedPicture(img, url, (pic) => {
+      picPending.delete(url)
+      pics.set(url, pic)
+      onReady()
+    })
   img.onerror = () => {
     picPending.delete(url)
     pics.set(url, null)

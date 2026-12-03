@@ -29,6 +29,7 @@ import {
   type BackHit,
 } from './back'
 import type { CardConfig } from './settings'
+import { sizedPicture } from './svgSize'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 
@@ -503,13 +504,15 @@ export class GridRenderer {
          is a clip rather than a tessellated Pixi mask. */
       const img = new Image()
       img.decoding = 'async'
-      const done = (ok: boolean): void => {
+      const done = (pic: HTMLImageElement | null): void => {
         this.inflight--
-        if (ok) this.bakeQ.push({ src, img })
+        if (pic) this.bakeQ.push({ src, img: pic })
         else this.wantThumb.delete(src)
       }
-      img.onload = () => done(true)
-      img.onerror = () => done(false)
+      /* An SVG with only a viewBox (Stash's default silhouette) is handed
+         on as a sized copy, or Firefox draws it squeezed: svgSize.ts. */
+      img.onload = () => sizedPicture(img, src, done)
+      img.onerror = () => done(null)
       img.src = src
     }
 
