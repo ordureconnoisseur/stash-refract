@@ -2056,6 +2056,66 @@
       }
     )
   );
+  const MARK = Symbol("refract.patchLink");
+  const LINK_PROP = "__refractLink";
+  const MAX_DEPTH = 5;
+  const MAX_NODES = 200;
+  function markLink(fn) {
+    try {
+      Object.defineProperty(fn, MARK, { value: true });
+    } catch {
+    }
+    return fn;
+  }
+  function isMarked(type) {
+    if (typeof type !== "function") return false;
+    try {
+      return type[MARK] === true;
+    } catch {
+      return false;
+    }
+  }
+  const StableLink = (props, second) => {
+    const { [LINK_PROP]: link, ...rest } = props;
+    return link(rest, second);
+  };
+  StableLink.displayName = "RefractLink";
+  function swap(node, depth, budget) {
+    if (--budget.n < 0) return node;
+    if (Array.isArray(node)) {
+      let changed = false;
+      const out = node.map((child) => {
+        const r = swap(child, depth, budget);
+        if (r !== child) changed = true;
+        return r;
+      });
+      return changed ? out : node;
+    }
+    if (!R.isValidElement(node)) return node;
+    const el = node;
+    if (isMarked(el.type)) {
+      const config = { ...el.props, [LINK_PROP]: el.type };
+      if (el.key !== null) config.key = el.key;
+      return R.createElement(StableLink, config);
+    }
+    if (depth >= MAX_DEPTH) return node;
+    const kids = el.props ? el.props.children : void 0;
+    if (kids === null || typeof kids !== "object") return node;
+    const next = swap(kids, depth + 1, budget);
+    if (next === kids) return node;
+    if (Array.isArray(next) && next.length > 1) {
+      return R.cloneElement(el, void 0, ...next);
+    }
+    return R.cloneElement(el, { children: next });
+  }
+  function keepLinkPlace(...args) {
+    const result = args[args.length - 1];
+    try {
+      return swap(result, 0, { n: MAX_NODES });
+    } catch {
+      return result;
+    }
+  }
   let registered = false;
   let watching = false;
   function register() {
@@ -2076,16 +2136,27 @@
     }
     registered = true;
     try {
-      api.patch.instead("ScenePage", function(...args) {
-        const next = args.pop();
-        const props = args[0];
-        if (!props || !props.scene) {
-          return chainElement(next, args[1], props);
-        }
-        return R.createElement(SceneRoute, { ...props, next, nextSecond: args[1] });
-      });
+      api.patch.instead(
+        "ScenePage",
+        markLink(function(...args) {
+          const next = args.pop();
+          const props = args[0];
+          if (!props || !props.scene) {
+            return chainElement(next, args[1], props);
+          }
+          return R.createElement(SceneRoute, { ...props, next, nextSecond: args[1] });
+        })
+      );
     } catch (e) {
       warnOnce("could not patch ScenePage", e);
+      return;
+    }
+    if (typeof api.patch.after === "function") {
+      try {
+        api.patch.after("ScenePage", keepLinkPlace);
+      } catch (e) {
+        warnOnce("could not keep ScenePage's place behind another plugin", e);
+      }
     }
   }
   register();

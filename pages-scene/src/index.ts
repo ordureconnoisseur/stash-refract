@@ -5,6 +5,7 @@ import { pluginApi, warnOnce } from "./plugin-api";
 import { warmScenePanels } from "./loadable";
 import { ownScenePageEnabled } from "./settings";
 import { chainElement } from "./scene/chain";
+import { keepLinkPlace, markLink } from "./patch-link";
 import "./styles/scene.css";
 import "./styles/responsive.css";
 import "./styles/cascade.css";
@@ -55,6 +56,18 @@ import "./styles/cascade.css";
    leaves the patch registered until a reload; SceneRoute then renders
    Stash's panel through the chain as before.
 */
+/*
+   And with the switch on, behind another plugin (forum #230, Stash TV).
+
+   A plugin that loads first and patches ScenePage too is handed a fresh
+   Proxy of this function on every render, and Stash TV renders it as an
+   element type, so with the switch on Refract's whole panel was mounted
+   again on every watch-position save. The function is marked, and an
+   `after` patch on ScenePage swaps each element of the marked type for
+   one of a type that never changes (patch-link.ts). Alone or first in the
+   chain, the after patch finds nothing and changes nothing. Both are
+   registered together and only while the switch is on.
+*/
 let registered = false;
 let watching = false;
 
@@ -76,19 +89,30 @@ function register(): void {
     }
     registered = true;
     try {
-        api.patch.instead("ScenePage", function (...args: unknown[]) {
-            const next = args.pop();
-            const props = args[0] as ScenePageProps;
-            if (!props || !props.scene) {
-                return chainElement(next, args[1], props);
-            }
-            return React.createElement(SceneRoute, { ...props, next, nextSecond: args[1] });
-        });
+        api.patch.instead(
+            "ScenePage",
+            markLink(function (...args: unknown[]) {
+                const next = args.pop();
+                const props = args[0] as ScenePageProps;
+                if (!props || !props.scene) {
+                    return chainElement(next, args[1], props);
+                }
+                return React.createElement(SceneRoute, { ...props, next, nextSecond: args[1] });
+            }),
+        );
     } catch (e) {
         /* Up to Stash 0.26 the registry held one instead function per
            component and a second registration threw. Losing the point
            costs the owned page, not the bundle. */
         warnOnce("could not patch ScenePage", e);
+        return;
+    }
+    if (typeof api.patch.after === "function") {
+        try {
+            api.patch.after("ScenePage", keepLinkPlace);
+        } catch (e) {
+            warnOnce("could not keep ScenePage's place behind another plugin", e);
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { RefractErrorBoundary } from "./ErrorBoundary";
 import { announceOnce, missingSceneServices, missingServices, pluginApi, sceneServices, services, warnOnce } from "./plugin-api";
+import { keepLinkPlace, markLink } from "./patch-link";
 import { ownTaggerEnabled } from "./settings";
 import type { Kind, Rec } from "./tagger/builders";
 import { Desk } from "./tagger/Desk";
@@ -107,15 +108,51 @@ const SceneDoor: React.FC<{ native: React.ReactNode; items: Rec[]; next: NextFn;
     return <TaggerHost kind="scene" items={items} next={next} args={args} onUseScraper={toStashTagger} />;
 };
 
+/*
+   Only while the switch is on (forum #230).
+
+   The four doors used to be registered whatever the switch said, with the
+   function handing each list straight to Stash while it was off. Being in
+   the chain is not free. Stash TV patches SceneList too and loads first,
+   and it renders the link after it as an element; with Refract there that
+   link was a fresh Proxy every render, so every selection change mounted
+   the whole scene list again, Stash's grid and tagger included, with the
+   tagger switch off. Now off means not registered, and the lists are
+   exactly what they are without Refract.
+
+   On, each function is marked and an `after` patch on the same point
+   keeps its place behind a plugin like Stash TV (patch-link.ts). Alone or
+   first in the chain, the after patch finds nothing and changes nothing.
+
+   Turning the switch on later registers on the next navigation
+   (`stash:location`). Turning it off later leaves the doors registered
+   until a reload; the check on every render then hands each list
+   straight to Stash, as it always did.
+*/
+let registered = false;
+let watching = false;
+
 function register(): void {
+    if (registered) return;
     const api = pluginApi();
     if (!api || !api.patch || typeof api.patch.instead !== "function" || !api.React) {
         window.setTimeout(register, 100);
         return;
     }
+    if (!ownTaggerEnabled()) {
+        if (!watching && api.Event && typeof api.Event.addEventListener === "function") {
+            watching = true;
+            api.Event.addEventListener("stash:location", () => {
+                if (!registered && ownTaggerEnabled()) register();
+            });
+        }
+        return;
+    }
+    registered = true;
+    const patch = api.patch;
     POINTS.forEach(({ point, kind, items }) => {
         try {
-            api.patch!.instead!(point, function (this: unknown, ...args: unknown[]) {
+            patch.instead!(point, markLink(function (this: unknown, ...args: unknown[]) {
                 const next = args.pop() as NextFn;
                 const props = (args[0] || {}) as Record<string, unknown>;
                 const filter = props.filter as { displayMode?: number } | undefined;
@@ -154,9 +191,17 @@ function register(): void {
                         args={args}
                     />
                 );
-            });
+            }));
         } catch (e) {
             warnOnce("could not patch " + point + "; Stash's tagger stays", e);
+            return;
+        }
+        if (typeof patch.after === "function") {
+            try {
+                patch.after(point, keepLinkPlace);
+            } catch (e) {
+                warnOnce("could not keep " + point + "'s place behind another plugin", e);
+            }
         }
     });
 }

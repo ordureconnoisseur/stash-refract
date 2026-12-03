@@ -30,6 +30,10 @@ import React from "react";
    chain receives it as React would have passed it, so a plugin written
    to Stash's documented `(props, _, Original)` shape still finds
    `Original` in third place.
+
+   This is the case where Refract is ahead in the chain. The other case,
+   Refract behind a plugin that renders it as an element, is
+   patch-link.ts.
 */
 type ChainFn<P> = (props: P, second?: unknown) => React.ReactElement | null;
 

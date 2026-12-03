@@ -39,6 +39,7 @@ export interface StashPluginApi {
     hooks?: Record<string, unknown>;
     patch?: {
         instead?: (name: string, fn: unknown) => void;
+        after?: (name: string, fn: unknown) => void;
     };
     Event?: {
         addEventListener: (name: string, fn: (e: Event) => void) => void;
