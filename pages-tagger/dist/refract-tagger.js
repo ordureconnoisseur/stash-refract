@@ -198,6 +198,66 @@ var RefractTagger = function(exports) {
       return this.props.children;
     }
   }
+  const MARK = Symbol("refract.patchLink");
+  const LINK_PROP = "__refractLink";
+  const MAX_DEPTH = 5;
+  const MAX_NODES = 200;
+  function markLink(fn) {
+    try {
+      Object.defineProperty(fn, MARK, { value: true });
+    } catch {
+    }
+    return fn;
+  }
+  function isMarked(type) {
+    if (typeof type !== "function") return false;
+    try {
+      return type[MARK] === true;
+    } catch {
+      return false;
+    }
+  }
+  const StableLink = (props, second) => {
+    const { [LINK_PROP]: link, ...rest } = props;
+    return link(rest, second);
+  };
+  StableLink.displayName = "RefractLink";
+  function swap(node, depth, budget) {
+    if (--budget.n < 0) return node;
+    if (Array.isArray(node)) {
+      let changed = false;
+      const out = node.map((child) => {
+        const r = swap(child, depth, budget);
+        if (r !== child) changed = true;
+        return r;
+      });
+      return changed ? out : node;
+    }
+    if (!R.isValidElement(node)) return node;
+    const el = node;
+    if (isMarked(el.type)) {
+      const config = { ...el.props, [LINK_PROP]: el.type };
+      if (el.key !== null) config.key = el.key;
+      return R.createElement(StableLink, config);
+    }
+    if (depth >= MAX_DEPTH) return node;
+    const kids = el.props ? el.props.children : void 0;
+    if (kids === null || typeof kids !== "object") return node;
+    const next = swap(kids, depth + 1, budget);
+    if (next === kids) return node;
+    if (Array.isArray(next) && next.length > 1) {
+      return R.cloneElement(el, void 0, ...next);
+    }
+    return R.cloneElement(el, { children: next });
+  }
+  function keepLinkPlace(...args) {
+    const result = args[args.length - 1];
+    try {
+      return swap(result, 0, { n: MAX_NODES });
+    } catch {
+      return result;
+    }
+  }
   const OWN_TAGGER_KEY = "refract.ownTagger";
   function ownTaggerEnabled() {
     try {
@@ -4620,15 +4680,29 @@ var RefractTagger = function(exports) {
     }
     return /* @__PURE__ */ R.createElement(TaggerHost, { kind: "scene", items, next, args, onUseScraper: toStashTagger });
   };
+  let registered = false;
+  let watching = false;
   function register() {
+    if (registered) return;
     const api = pluginApi();
     if (!api || !api.patch || typeof api.patch.instead !== "function" || !api.React) {
       window.setTimeout(register, 100);
       return;
     }
+    if (!ownTaggerEnabled()) {
+      if (!watching && api.Event && typeof api.Event.addEventListener === "function") {
+        watching = true;
+        api.Event.addEventListener("stash:location", () => {
+          if (!registered && ownTaggerEnabled()) register();
+        });
+      }
+      return;
+    }
+    registered = true;
+    const patch = api.patch;
     POINTS.forEach(({ point, kind, items }) => {
       try {
-        api.patch.instead(point, function(...args) {
+        patch.instead(point, markLink(function(...args) {
           const next = args.pop();
           const props = args[0] || {};
           const filter = props.filter;
@@ -4669,9 +4743,17 @@ var RefractTagger = function(exports) {
               args
             }
           );
-        });
+        }));
       } catch (e) {
         warnOnce("could not patch " + point + "; Stash's tagger stays", e);
+        return;
+      }
+      if (typeof patch.after === "function") {
+        try {
+          patch.after(point, keepLinkPlace);
+        } catch (e) {
+          warnOnce("could not keep " + point + "'s place behind another plugin", e);
+        }
       }
     });
   }
