@@ -2113,13 +2113,24 @@ body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field
    neutralises it here rather than asking upstream to care.
 
    Reached structurally again: the value's child is Stash's TruncatedText
-   wrapper, and ITS child is the track. */
+   wrapper, and ITS child is the track.
+
+   Each chip is as wide as what it says, and the row scrolls past that.
+   The column was `minmax(0, max-content)`, and a grid with a definite
+   width shares the row out equally before it lets anything overflow, so
+   ten matches got a tenth of the row each: 67px at 1280 wide and 20px on
+   a phone, with the opponent, the rating and half of "LOSS" clipped and
+   the scroll below never engaging (forum #233). Ascension also sets
+   `overflow-x: hidden` on the track at 767px and under, which clipped the
+   row there even once the chips had their width; the track hands
+   overflow back so the value can scroll it. */
 body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-performer_record .detail-item-value > * > * {
     width: 100% !important;
     grid-template-columns: none !important;
     grid-auto-flow: column !important;
-    grid-auto-columns: minmax(0, max-content) !important;
+    grid-auto-columns: max-content !important;
     justify-content: start !important;
+    overflow: visible !important;
 }
 /* The track's own `padding: 8px 0` goes, so the item's 2px gap carries
    the space under PAST MATCHUPS exactly as it does under MATCH HISTORY.
@@ -2206,7 +2217,17 @@ body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field
 }
 
 /* The scroll, which now only engages when there are more matches than
-   the row holds. */
+   the row holds.
+
+   The field is a grid item of Stash's collapse, and a grid item will not
+   go narrower than its content unless told, so a row of chips at full
+   width would stretch it to 2,400px and leave the value nothing to
+   scroll. Only its minimum is released: its natural width is unchanged,
+   which is what the theme's own restyled performer header shares its
+   row out by when another plugin's column sits beside the readout. */
+body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-performer_record {
+    min-width: 0;
+}
 body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-performer_record .detail-item-value {
     overflow-x: auto !important;
     overflow-y: hidden !important;
