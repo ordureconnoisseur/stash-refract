@@ -220,6 +220,7 @@ export class ScrubLayer {
 
     if (!this.texture) this.texture = Texture.from(this.canvas)
     else this.texture.source.update()
+    this.r.markDirty()
     this.attach(live)
     if (this.picture) {
       this.picture.texture = this.texture

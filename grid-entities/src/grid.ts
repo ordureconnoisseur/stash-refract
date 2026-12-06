@@ -433,6 +433,7 @@ export class GridController {
     this.preview.tick()
     this.scrub.tick(performance.now())
     this.applyGrace()
+    this.renderer.present()
   }
 
   private virtualize(): void {

@@ -28,6 +28,7 @@ import {
   type BackData,
   type BackHit,
 } from './back'
+import { OnDemand } from './onDemand'
 import type { CardConfig } from './settings'
 import { sizedPicture } from './svgSize'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
@@ -180,6 +181,8 @@ export interface CardSubject extends PlateSubject {
 export class GridRenderer {
   app = new Application()
   world = new Container()
+  /* Lite draws only when the stage changed: onDemand.ts. */
+  private onDemand = new OnDemand(this.app)
 
   private glowTex = new Map<string, Texture>()
   private baseTex = new Map<string, Texture>()
@@ -301,6 +304,7 @@ export class GridRenderer {
       lite: cfg.lite,
       reducedMotion: cfg.reducedMotion,
     })
+    this.onDemand.setLite(cfg.lite)
     /* The drawn card's four corners and its glare, so a run can compare them
        against the theme's own `matrix3d` and `.stash-tilt-glare` at the same
        pointer position. Nothing in the grid reads it. */
@@ -330,6 +334,13 @@ export class GridRenderer {
   resizeView(w: number, h: number): void {
     if (this.destroyed) return
     this.app.renderer.resize(Math.max(1, w), Math.max(1, h))
+    this.onDemand.markDirty()
+  }
+
+  /* The controller's last call each frame. In lite it draws the stage if
+     anything on it changed; outside lite the ticker has drawn already. */
+  present(): void {
+    if (!this.destroyed) this.onDemand.draw()
   }
 
   /* A new card size means every baked texture is the wrong shape. Drop them
@@ -350,6 +361,7 @@ export class GridRenderer {
     this.tabHoverTex = null
     this.bakeAll()
     this.tilt?.resize(cardW, cardH)
+    this.onDemand.setLite(cfg.lite)
   }
 
   /* The canvas surface is grown sideways so a halo reaching past the row's
@@ -1912,12 +1924,18 @@ export class CardHandle {
     this.lastTick = tSec
     this.flipTick(tSec)
     this.tabTick(dt)
-    if (this.ribbonLabel) this.ribbonLabel.tint = perfectTint(tSec + this.phase)
+    /* Lite stops the continuous motion, as `15_lite.css` does for the DOM
+       card's shimmer and twinkle (`animation: none`): the clock stands at
+       zero, so the ribbon holds one colour and each heart one pose, and the
+       writes below repeat the same values, which Pixi ignores, so nothing
+       queues a redraw. */
+    const clock = this.r.cfg.lite ? 0 : tSec
+    if (this.ribbonLabel) this.ribbonLabel.tint = perfectTint(clock + this.phase)
     if (this.particleLayer) {
       /* refractHeartTwinkle: opacity 0.45*peak to peak, scale 0.82 to 1.12,
          ease-in-out (cosine), per-heart duration and stagger. */
       for (const pt of this.particles) {
-        const ph = ((tSec + pt.delay) % pt.dur) / pt.dur
+        const ph = ((clock + pt.delay) % pt.dur) / pt.dur
         const wave = 0.5 - 0.5 * Math.cos(TAU * ph)
         pt.sp.alpha = pt.peak * (0.45 + 0.55 * wave)
         const s = pt.size * (0.82 + 0.3 * wave)
@@ -1939,7 +1957,9 @@ export class CardHandle {
     }
     const tier = this.tier
     if (!tier) return
-    if (!tier.float || this.r.cfg.reducedMotion) return
+    /* Lite resets the float too: `translate: none; scale: none` on the DOM
+       card, and the scene grid's float is off in lite for the same reason. */
+    if (!tier.float || this.r.cfg.reducedMotion || this.r.cfg.lite) return
     /* refractCardFloatLegendary: -4 to -8px, scale 1.025 to 1.04.
        refractCardFloatPerfect:   -6 to -12px, scale 1.04 to 1.06. */
     const k = 0.5 + 0.5 * Math.sin((TAU * tSec) / 7 + this.phase)

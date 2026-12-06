@@ -697,6 +697,7 @@ export class GridController {
     /* One element, and only while a card is actually being drawn tilted. */
     this.applyGrace()
     this.renderer.pump()
+    this.renderer.present()
   }
 
   private virtualize(): void {
