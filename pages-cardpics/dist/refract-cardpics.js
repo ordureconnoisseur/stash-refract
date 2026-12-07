@@ -475,7 +475,8 @@
     };
     if (card) {
       const img = card.querySelector("img.performer-card-image, img.performer");
-      const a = img && parse(getComputedStyle(img).objectPosition) || parse(getComputedStyle(card).getPropertyValue("--refract-face-anchor"));
+      const kept = img ? img.getAttribute("data-rfx-anchor") : null;
+      const a = kept && parse(kept) || img && parse(getComputedStyle(img).objectPosition) || parse(getComputedStyle(card).getPropertyValue("--refract-face-anchor"));
       if (a) return a;
     }
     return [0.5, 0.5];
