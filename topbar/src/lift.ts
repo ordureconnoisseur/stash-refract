@@ -69,6 +69,10 @@ export class Lift {
   private mo: MutationObserver | null = null
   private timers: number[] = []
   private offFocus: (() => void) | null = null
+  /* Opened from the keyboard: focus goes into the real item, so its own keys
+     (the arrows in a menu) work, and comes back to the copy when it closes. */
+  private kb = false
+  private target: Element | null = null
 
   constructor(private hooks: LiftHooks) {}
 
@@ -104,8 +108,11 @@ export class Lift {
     this.key = key
     this.root = r
     this.lifted = false
+    /* Enter on a copy (or a screen reader's click) is a click with no count. */
+    this.kb = !!ev && (ev instanceof KeyboardEvent || ev.detail === 0)
     this.align(r, copy)
     const t = target && target.isConnected && r.contains(target) ? target : clickTarget(r)
+    this.target = t
     if (t.matches(TEXT)) {
       this.lifted = true
       this.show(r)
@@ -145,6 +152,11 @@ export class Lift {
           this.lifted = true
           this.show(r)
           this.hooks.changed()
+          if (this.kb) {
+            const a = document.activeElement
+            const t = (this.target && r.contains(this.target) ? this.target : clickTarget(r)) as HTMLElement
+            if (!(a && r.contains(a)) && typeof t.focus === 'function') t.focus({ preventScroll: true })
+          }
         }
       } else if (this.lifted) {
         this.drop()
@@ -153,11 +165,17 @@ export class Lift {
     this.mo = new MutationObserver(check)
     this.mo.observe(r, { attributes: true, subtree: true, childList: true, attributeFilter: ['class', 'aria-expanded', 'hidden', 'style', 'role'] })
     const onFocus = () => setTimeout(check, 0)
+    /* A pointer used anywhere else: focus is the pointer's business again. */
+    const onDown = (e: Event) => {
+      if (!(e.target instanceof Node) || !r.contains(e.target)) this.kb = false
+    }
     r.addEventListener('focusin', onFocus)
     r.addEventListener('focusout', onFocus)
+    document.addEventListener('pointerdown', onDown, true)
     this.offFocus = () => {
       r.removeEventListener('focusin', onFocus)
       r.removeEventListener('focusout', onFocus)
+      document.removeEventListener('pointerdown', onDown, true)
     }
     requestAnimationFrame(check)
     this.timers.push(window.setTimeout(check, 100), window.setTimeout(check, 300))
@@ -186,12 +204,21 @@ export class Lift {
   drop(): void {
     const r = this.root
     this.stopWatch()
+    /* Focus in the item that goes back into Stash's hidden bar would fall to
+       the page: it goes to the copy instead. From the keyboard, a menu that
+       took its focused item away with it counts too. */
+    const a = document.activeElement
+    const back = r && this.key && (r.contains(a) || (this.kb && (!a || a === document.body))) ? this.key : null
     if (r && !this.pins.has(this.key || '')) clear(r)
     const was = this.lifted
     this.root = null
     this.key = null
     this.lifted = false
+    this.kb = false
+    this.target = null
     if (was) this.hooks.changed()
+    const copy = back ? this.hooks.copy(back) : null
+    if (copy) copy.focus({ preventScroll: true })
   }
 
   private reset(): void {
