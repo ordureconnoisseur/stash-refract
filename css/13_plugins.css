@@ -2320,6 +2320,24 @@ body.stash-liquid-glass.refract-hide-ascension-history #performer-page .custom-f
     display: none !important;
 }
 
+/* ---- Performer Tag Based Supporting Images, on Refract's page ------- */
+
+/* The plugin's column belongs to Stash's performer page: it measures
+   `.detail-header`, which Refract's own page does not have, so it draws
+   nothing there. It can still be left behind. Its host is an aside on
+   <body>, positioned over the header, and the plugin re-lays itself out
+   when Performer Tags Overhaul draws. Press Edit within about half a
+   second of that and the column is built over Stash's edit form; press
+   Cancel or Save and Refract's page comes back with the plugin's panel
+   hidden but its 300px host still there, transparent, over Edit, Auto
+   tag and the right of the tag panel, taking their clicks. The page
+   gives the plugin nothing to measure, so its host has no business on
+   it. The edit form drops the body class, so the column still shows
+   there. */
+body.refract-owned-performer #ptbsi-performer-supporting-images-host {
+    display: none !important;
+}
+
 /* ═══════════════════════════════════════════════════════════════════
    flexibleDateInput plugin - react-datepicker theming
    ═══════════════════════════════════════════════════════════════════ */
