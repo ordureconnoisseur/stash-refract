@@ -11290,10 +11290,21 @@
             var any = tags.some(function (t) { return REFRACT_CATEGORY_RE.test(t.name || ""); });
             if (!any) {
                 refractHasCatsCache = false;
-                /* Anything already built on the optimistic answer is wrong. */
+                /* Anything already built on the optimistic answer is wrong,
+                   so each one is swapped for the right one. Only removing it
+                   left a card that was showing it, or turning to it, with
+                   no back at all: a phone tap brings the hover (which
+                   builds the back) and the click (which turns the card)
+                   together, so the first flip on a library with no
+                   categories turned to an empty card. */
                 var built = document.querySelectorAll(".performer-card .refract-card-back");
                 for (var i = 0; i < built.length; i++) {
-                    if (built[i].parentNode) { built[i].parentNode.removeChild(built[i]); }
+                    var bcard = built[i].parentNode;
+                    if (!bcard) { continue; }
+                    bcard.removeChild(built[i]);
+                    var blink = bcard.querySelector('a[href*="/performers/"]');
+                    var bm = blink && (blink.getAttribute("href") || "").match(/\/performers\/(\d+)/);
+                    if (bm && !bcard.querySelector(".refract-card-back")) { refractBuildPerformerBack(bcard, bm[1]); }
                 }
             }
             refractHasCatsSettled = true;
