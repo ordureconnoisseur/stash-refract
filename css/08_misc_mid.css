@@ -7458,7 +7458,19 @@ body.stash-liquid-glass #performer-page .detail-header.refract-ph {
     position: relative;
     /* The band is the surface now, so it drops the panel's own glass:
        a frosted rim over a blurred photograph reads as two surfaces. */
-    padding: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    padding-left: 0 !important;
+    /* The right side is zeroed WITHOUT !important, and that is the one
+       way to leave it open to a plugin. Performer Tag Based Supporting
+       Images hangs its picture column over the right of the header and
+       makes room for it by writing `padding-right` inline on
+       `.detail-header`. An !important here beat that inline value, so
+       the column landed on the read-outs and the action row (forum
+       #233). An inline style beats any rule that is not !important, so
+       without the plugin this still computes 0 at every width, and with
+       it the band gives the column its room. */
+    padding-right: 0;
     background: transparent !important;
     border: 0 !important;
     box-shadow: none !important;

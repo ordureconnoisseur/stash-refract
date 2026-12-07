@@ -2077,6 +2077,15 @@ body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field
     text-transform: uppercase !important;
     text-align: left !important;
     color: var(--text-muted) !important;
+    /* A label too long for its tile wraps, the way the band's own labels
+       do ("HAIR COLOR" goes to two lines). The tracks above follow the
+       viewport, not the band, so they stay six-up when a plugin narrows
+       the band: with Performer Tags Overhaul and Performer Tag Based
+       Supporting Images both open at 1600 the row is 517px and Ascension's
+       own nowrap ran "TOTAL MATCHES" into "WINS". Every label fits on one
+       line when no plugin narrows it, so this changes nothing there. */
+    white-space: normal !important;
+    overflow-wrap: break-word !important;
 }
 /* The number: the band's value, in the band's ink rather than
    Ascension's hardcoded #e5e7eb. */
