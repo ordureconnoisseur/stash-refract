@@ -190,7 +190,9 @@ function mount(n: Element): void {
     bar = new Bar(bridge as Bridge, { error, stats })
     stats.mounts++
   }
-  if (!bar.host.isConnected) document.body.appendChild(bar.host)
+  /* First in the page, so Tab reaches the bar before the page, as it reached
+     Stash's bar. Body is not React's, so nothing moves it back. */
+  if (!bar.host.isConnected) document.body.prepend(bar.host)
   attach(n)
   try {
     bar.update(harvest(n, (bridge as Bridge).items, (bridge as Bridge).icons))
@@ -250,7 +252,7 @@ function check(): void {
       fail(new Error('the bar keeps being removed from the page'))
       return
     }
-    document.body.appendChild(bar.host)
+    document.body.prepend(bar.host)
   }
   if (bar && nav && !nav.isConnected) evaluate()
   else if (!bar && want() && findNav()) evaluate()
