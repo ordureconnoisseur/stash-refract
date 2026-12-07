@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from "react-dom";
 import { ActionBar } from "./ActionBar";
 import { Band } from "./Band";
-import { ExtensionSlot, hasCustomFields } from "./ExtensionSlot";
+import { ExtensionSlot, hasCustomFields, slotFields } from "./ExtensionSlot";
 import { portraitPath } from "./format";
 import {
     buildTiles,
@@ -518,8 +518,9 @@ const PerformerView: React.FC<
     const { scored, plain } = splitTags(tags);
     /* A node, or null. The plate asks it whether to draw itself at all,
        and an element is truthy whether or not it renders anything. */
-    const extension = hasCustomFields(performer.custom_fields) ? (
-        <ExtensionSlot customFields={performer.custom_fields} />
+    const fields = slotFields(performer.custom_fields);
+    const extension = hasCustomFields(fields) ? (
+        <ExtensionSlot customFields={fields} />
     ) : null;
 
     /* Nothing to show and no picture to show it against. Every field is

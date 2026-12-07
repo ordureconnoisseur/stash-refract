@@ -2301,6 +2301,25 @@ body.stash-liquid-glass #performer-page .custom-fields:not(:has(.collapse > .det
     display: none !important;
 }
 
+/* ---- Ascension's history, switched off ----------------------------- */
+
+/* Settings > Interface > Refract > Ascension match history, off. The
+   owned page leaves the two fields out before it renders (ExtensionSlot);
+   this is the restyled page, where Stash renders them and Ascension
+   rewrites them, so they are hidden instead. `.collapse >` is in the
+   selector for the class it adds: the section rules above are the same
+   selector one class shorter and set display with !important too.
+
+   With them gone the panel is judged on what is left, exactly as the
+   rule above judges it: nothing of the user's means nothing to show. */
+body.stash-liquid-glass.refract-hide-ascension-history #performer-page .custom-fields .collapse > .detail-item.custom-field-hotornot_stats,
+body.stash-liquid-glass.refract-hide-ascension-history #performer-page .custom-fields .collapse > .detail-item.custom-field-performer_record {
+    display: none !important;
+}
+body.stash-liquid-glass.refract-hide-ascension-history #performer-page .custom-fields:not(:has(.collapse > .detail-item:not(.custom-field-hotornot_stats):not(.custom-field-performer_record):not(.custom-field-refract_back))) {
+    display: none !important;
+}
+
 /* ═══════════════════════════════════════════════════════════════════
    flexibleDateInput plugin - react-datepicker theming
    ═══════════════════════════════════════════════════════════════════ */
