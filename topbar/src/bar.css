@@ -558,6 +558,13 @@
 }
 
 /* ── Moving a button ───────────────────────────────────────────────── */
+/* A finger on a button moves the button, not the page (a touch screen wider
+   than the phone layout): without this the browser takes the drag as a pan
+   and cancels it. No callout on a long press either: that opens the menu. */
+.zone > .it {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
 .ghost {
   position: fixed;
   left: 0;

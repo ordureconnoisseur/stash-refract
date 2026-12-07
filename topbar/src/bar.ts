@@ -773,6 +773,9 @@ export class Bar {
     const el = (e.target as Element).closest('.zone > .it') as HTMLElement | null
     if (!el) return
     e.preventDefault()
+    /* Already open for it: a long press opened it (drag.ts), and Android
+       follows with its own contextmenu. */
+    if (this.menuOpenFor(el.dataset.key || '')) return
     const r = el.getBoundingClientRect()
     const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
     this.openMenu(el.dataset.key || '', inside ? e.clientX : r.left, inside ? e.clientY : r.bottom + 6, el)
@@ -901,6 +904,10 @@ export class Bar {
     this.menu.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px'
     this.menu.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + 'px'
     btns[0].focus()
+  }
+
+  menuOpenFor(key: string): boolean {
+    return !this.menu.hidden && this.menuKey === key
   }
 
   closeMenu(refocus: boolean): void {
