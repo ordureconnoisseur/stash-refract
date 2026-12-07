@@ -476,10 +476,22 @@
     if (card) {
       const img = card.querySelector("img.performer-card-image, img.performer");
       const kept = img ? img.getAttribute("data-rfx-anchor") : null;
-      const a = kept && parse(kept) || img && parse(getComputedStyle(img).objectPosition) || parse(getComputedStyle(card).getPropertyValue("--refract-face-anchor"));
+      const a = kept && parse(kept) || img && parse(restingPosition(img)) || parse(getComputedStyle(card).getPropertyValue("--refract-face-anchor"));
       if (a) return a;
     }
     return [0.5, 0.5];
+  }
+  function restingPosition(img) {
+    try {
+      for (const an of img.getAnimations ? img.getAnimations() : []) {
+        if (an.transitionProperty !== "object-position") continue;
+        const k = an.effect instanceof KeyframeEffect ? an.effect.getKeyframes() : [];
+        const end = k[k.length - 1];
+        if (end && typeof end.objectPosition === "string") return end.objectPosition;
+      }
+    } catch {
+    }
+    return getComputedStyle(img).objectPosition;
   }
   const LARGEST_ZOOM_WIDTH = 470;
   const CONTAINER_PADDING = 30;

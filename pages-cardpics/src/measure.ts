@@ -138,11 +138,30 @@ export function faceAnchor(card: HTMLElement | null): [number, number] {
         const kept = img ? img.getAttribute("data-rfx-anchor") : null;
         const a =
             (kept && parse(kept)) ||
-            (img && parse(getComputedStyle(img).objectPosition)) ||
+            (img && parse(restingPosition(img))) ||
             parse(getComputedStyle(card).getPropertyValue("--refract-face-anchor"));
         if (a) return a;
     }
     return [0.5, 0.5];
+}
+
+/* Where the img's object-position is going, not a frame on the way there.
+   Stash gives `.detail-header-image img` a half-second transition on
+   everything, so on Stash's performer page the portrait eases from 50% 50%
+   to Refract's 50% 22% while the page settles, and the tiles, drawn in
+   that half second, kept the value of the moment: measured 23% to 42%. */
+function restingPosition(img: HTMLElement): string {
+    try {
+        for (const an of img.getAnimations ? img.getAnimations() : []) {
+            if ((an as CSSTransition).transitionProperty !== "object-position") continue;
+            const k = an.effect instanceof KeyframeEffect ? an.effect.getKeyframes() : [];
+            const end = k[k.length - 1];
+            if (end && typeof end.objectPosition === "string") return end.objectPosition;
+        }
+    } catch {
+        /* the computed value below */
+    }
+    return getComputedStyle(img).objectPosition;
 }
 
 /* ── The largest card on this screen ───────────────────────────────────
