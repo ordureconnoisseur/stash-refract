@@ -1,11 +1,15 @@
 /* The bar's one setting, `refract.topBar`, synced to the server with every
    other Refract setting (refract.js REFRACT_SYNC_KEYS):
 
-     { v: 1, order: [keys], line: n, right: m, open: bool, own?: [keys] }
+     { v: 1, order: [keys], line: n, right: m, open: bool, own?: [keys],
+       alias?: { key: key } }
 
    `order` is every placed key left to right; the first `line` of them sit in
    front of the line, those up to `right` sit behind it, the rest form the
    right-hand group. `own` names plugins shown with their own button.
+   `alias` gives the other keys of a plugin button with no id whose label or
+   icon follows its state ("Hide watched", "Show watched"): each points to the
+   key that holds the button's place (bar.ts settleKeys).
 
    In memory the same list carries two markers, so a move is one splice and
    crossing a marker is crossing the line (or into the right group). */
@@ -17,6 +21,7 @@ export const RIGHT = '|right'
 export type Zone = 0 | 1 | 2
 
 const MAX_KEYS = 160
+const MAX_ALIASES = 40
 
 interface Saved {
   v: number
@@ -25,12 +30,14 @@ interface Saved {
   right: unknown
   open: unknown
   own?: unknown
+  alias?: unknown
 }
 
 export class Store {
   list: string[] = [LINE, RIGHT]
   open = false
   own = new Set<string>()
+  alias = new Map<string, string>()
   /* A stored arrangement exists (here or pulled from the server). */
   known = false
   private raw: string | null | undefined = undefined
@@ -48,6 +55,7 @@ export class Store {
     this.list = parsed.list
     this.open = parsed.open
     this.own = new Set(parsed.own)
+    this.alias = new Map(parsed.alias)
     this.known = true
     return true
   }
@@ -59,6 +67,9 @@ export class Store {
     const right = this.list.indexOf(RIGHT) - 1
     const out: Record<string, unknown> = { v: 1, order, line, right, open: this.open }
     if (this.own.size) out.own = Array.from(this.own)
+    for (const [from, to] of this.alias) if (!this.has(to) || this.has(from)) this.alias.delete(from)
+    while (this.alias.size > MAX_ALIASES) this.alias.delete(this.alias.keys().next().value as string)
+    if (this.alias.size) out.alias = Object.fromEntries(this.alias)
     const raw = JSON.stringify(out)
     this.raw = raw
     this.known = true
@@ -92,6 +103,30 @@ export class Store {
 
   has(key: string): boolean {
     return this.list.indexOf(key) !== -1
+  }
+
+  /* The key that holds the place of a button now showing `raw`. */
+  resolve(raw: string): string {
+    const to = this.alias.get(raw)
+    return to && this.has(to) ? to : raw
+  }
+
+  /* The button holding `key`'s place now shows `raw`: remember it, and drop
+     any place `raw` got on its own (a stray from before this was known).
+     True when the setting changed. */
+  learn(raw: string, key: string): boolean {
+    if (raw === key) return false
+    let changed = this.alias.get(raw) !== key
+    this.alias.delete(raw)
+    this.alias.set(raw, key)
+    if (this.alias.delete(key)) changed = true
+    for (const [from, to] of this.alias) if (to === raw) this.alias.set(from, key)
+    if (this.has(raw)) {
+      this.remove(raw)
+      changed = true
+    }
+    if (this.own.delete(raw)) changed = true
+    return changed
   }
 
   zoneOf(key: string): Zone | -1 {
@@ -144,7 +179,7 @@ export class Store {
   }
 }
 
-function parse(raw: string | null): { list: string[]; open: boolean; own: string[] } | null {
+function parse(raw: string | null): { list: string[]; open: boolean; own: string[]; alias: [string, string][] } | null {
   if (!raw) return null
   let s: Saved
   try {
@@ -167,7 +202,16 @@ function parse(raw: string | null): { list: string[]; open: boolean; own: string
   const right = clamp(s.right, line, order.length, order.length)
   const list = order.slice(0, line).concat([LINE], order.slice(line, right), [RIGHT], order.slice(right))
   const own = Array.isArray(s.own) ? s.own.filter((k): k is string => typeof k === 'string').slice(0, 40) : []
-  return { list, open: s.open === true, own }
+  const alias: [string, string][] = []
+  if (s.alias && typeof s.alias === 'object' && !Array.isArray(s.alias)) {
+    for (const [from, to] of Object.entries(s.alias as Record<string, unknown>)) {
+      if (typeof to !== 'string' || from === to || !from.startsWith('s:') || !to.startsWith('s:')) continue
+      if (from.length > 300 || to.length > 300 || !seen.has(to)) continue
+      alias.push([from, to])
+      if (alias.length >= MAX_ALIASES) break
+    }
+  }
+  return { list, open: s.open === true, own, alias }
 }
 
 /* The drag order the old bar saved (left row only), aliases folded. */

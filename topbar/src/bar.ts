@@ -103,6 +103,11 @@ export class Bar {
   private realignRaf = 0
   private offs: (() => void)[] = []
   private aliases: Record<string, string> = {}
+  /* Plugin buttons with no id: the key each element was shown under, and the
+     key harvest gave each item (settleKeys). */
+  private seenAs = new WeakMap<Element, { raw: string; key: string }>()
+  private raws = new WeakMap<Item, string>()
+  private learned = false
   private logoUrl: string | null = null
   private menuKey: string | null = null
   private menuReturn: HTMLElement | null = null
@@ -217,10 +222,12 @@ export class Bar {
   update(h: Harvest): void {
     this.hooks.stats.renders++
     this.h = h
+    this.settleKeys(h.items)
     const next = new Map<string, Item>()
     for (const it of h.items) next.set(it.key, it)
     this.items = next
     this.place()
+    this.saveLearned()
     this.updatePins()
     this.paint()
     this.paintOrb()
@@ -252,6 +259,48 @@ export class Bar {
     this.store.save(this.presentKeys())
     this.bridge.sync()
     this.refresh()
+  }
+
+  /* A plugin button with no id is known by its label and icon (harvest.ts),
+     and a toggle that says what it will do next ("Hide watched", then "Show
+     watched") changes both with every click. The same element keeps the key
+     it was first shown under, so it keeps its place; the store remembers the
+     new key as another name for the button, for the next visit. Two buttons
+     never end up under one key: on a clash both keep harvest's. */
+  private settleKeys(items: Item[]): void {
+    const want: string[] = []
+    const count = new Map<string, number>()
+    for (const it of items) {
+      let raw = this.raws.get(it)
+      if (raw === undefined) {
+        raw = it.key
+        this.raws.set(it, raw)
+      }
+      let k = raw
+      if (raw.startsWith('s:')) {
+        const was = it.root ? this.seenAs.get(it.root) : undefined
+        k = was ? was.key : this.store.resolve(raw)
+      }
+      want.push(k)
+      count.set(k, (count.get(k) || 0) + 1)
+    }
+    items.forEach((it, i) => {
+      const raw = this.raws.get(it) as string
+      const k = (count.get(want[i]) as number) > 1 ? raw : want[i]
+      it.key = k
+      if (!raw.startsWith('s:') || !it.root) return
+      if (k !== raw && this.store.learn(raw, k)) this.learned = true
+      this.seenAs.set(it.root, { raw, key: k })
+    })
+  }
+
+  /* A newly learnt key is kept at once (unless the first run or a move owns
+     the setting; the next save carries it then). */
+  private saveLearned(): void {
+    if (!this.learned || this.seeding || this.drag.busy || this.drag.kb) return
+    this.learned = false
+    this.store.save(this.presentKeys())
+    this.bridge.sync()
   }
 
   /* ── Where a key goes the first time it is seen ──────────────────── */
