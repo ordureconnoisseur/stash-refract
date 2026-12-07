@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import { stashComponent } from "../plugin-api";
+import { ascensionHistoryHidden } from "../settings";
 import type { CustomFields as CustomFieldMap } from "./types";
 
 /*
@@ -26,6 +27,15 @@ import type { CustomFields as CustomFieldMap } from "./types";
    The slot draws nothing when there is nothing in it. A section header
    over an empty box is a promise the page cannot keep.
 */
+/* Refract's own card-back override. It is storage, not something a
+   person wrote, and 13_plugins hides its row; on its own it is not a
+   reason to draw the plate, or the plate is an empty box. */
+const BACK_KEY = "refract_back";
+
+/* The two fields Ascension draws its Match History and Past Matchups
+   into. */
+const ASCENSION_KEYS = ["hotornot_stats", "performer_record"];
+
 /*
    Whether there is anything to put in the slot, asked BEFORE the element
    is built.
@@ -38,9 +48,39 @@ import type { CustomFields as CustomFieldMap } from "./types";
 */
 export function hasCustomFields(values?: CustomFieldMap | null): boolean {
     try {
-        return !!values && Object.keys(values).length > 0;
+        return !!values && Object.keys(values).some((key) => key !== BACK_KEY);
     } catch {
         return false;
+    }
+}
+
+/*
+   The fields the slot is given, after the one switch that edits them.
+
+   With Ascension's history switched off (Settings > Interface > Refract)
+   its two fields are left out here rather than hidden afterwards: the
+   island never renders them, Ascension finds no `.TruncatedText` of its
+   own to rewrite, and the plate asks `hasCustomFields` of what is left,
+   so a performer with nothing else draws no plate at all. Every other
+   field passes through untouched, keys and values, so the contract above
+   holds for whatever is left.
+*/
+export function slotFields(values?: CustomFieldMap | null): CustomFieldMap | null {
+    if (!values) return null;
+    if (!ascensionHistoryHidden()) return values;
+    try {
+        const kept: CustomFieldMap = {};
+        let dropped = false;
+        Object.keys(values).forEach((key) => {
+            if (ASCENSION_KEYS.indexOf(key) >= 0) {
+                dropped = true;
+                return;
+            }
+            kept[key] = values[key];
+        });
+        return dropped ? kept : values;
+    } catch {
+        return values;
     }
 }
 

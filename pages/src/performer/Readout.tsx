@@ -406,3 +406,20 @@ export const TagRow: React.FC<{ tags: SlimTag[] }> = ({ tags }) => {
         </div>
     );
 };
+
+/*
+   Stash's `.detail-container`, in name only, for Performer Tags Overhaul.
+
+   That plugin draws its grouped tag panel into the first `.detail-container`
+   on the page and hides Stash's tag row while it does. This page draws no
+   `.detail-container`, so it drew nothing here (forum #233). The box is the
+   shape it asks for and nothing more, the same arrangement as the plugin
+   head in Band.tsx: React renders nothing into it, so the plugin's nodes
+   survive every re-render of the band, and it shows nothing until the
+   plugin's panel is actually inside it (pages.css). Then the panel takes
+   the tag row's place and Refract's own row stands down, so the tags are
+   on the page once. Without the plugin it is an empty, undisplayed div.
+*/
+export const PluginTagsSlot: React.FC = () => (
+    <div className="detail-container refract-pr-plugin-tags" />
+);

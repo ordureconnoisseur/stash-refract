@@ -2077,6 +2077,15 @@ body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field
     text-transform: uppercase !important;
     text-align: left !important;
     color: var(--text-muted) !important;
+    /* A label too long for its tile wraps, the way the band's own labels
+       do ("HAIR COLOR" goes to two lines). The tracks above follow the
+       viewport, not the band, so they stay six-up when a plugin narrows
+       the band: with Performer Tags Overhaul and Performer Tag Based
+       Supporting Images both open at 1600 the row is 517px and Ascension's
+       own nowrap ran "TOTAL MATCHES" into "WINS". Every label fits on one
+       line when no plugin narrows it, so this changes nothing there. */
+    white-space: normal !important;
+    overflow-wrap: break-word !important;
 }
 /* The number: the band's value, in the band's ink rather than
    Ascension's hardcoded #e5e7eb. */
@@ -2113,13 +2122,24 @@ body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field
    neutralises it here rather than asking upstream to care.
 
    Reached structurally again: the value's child is Stash's TruncatedText
-   wrapper, and ITS child is the track. */
+   wrapper, and ITS child is the track.
+
+   Each chip is as wide as what it says, and the row scrolls past that.
+   The column was `minmax(0, max-content)`, and a grid with a definite
+   width shares the row out equally before it lets anything overflow, so
+   ten matches got a tenth of the row each: 67px at 1280 wide and 20px on
+   a phone, with the opponent, the rating and half of "LOSS" clipped and
+   the scroll below never engaging (forum #233). Ascension also sets
+   `overflow-x: hidden` on the track at 767px and under, which clipped the
+   row there even once the chips had their width; the track hands
+   overflow back so the value can scroll it. */
 body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-performer_record .detail-item-value > * > * {
     width: 100% !important;
     grid-template-columns: none !important;
     grid-auto-flow: column !important;
-    grid-auto-columns: minmax(0, max-content) !important;
+    grid-auto-columns: max-content !important;
     justify-content: start !important;
+    overflow: visible !important;
 }
 /* The track's own `padding: 8px 0` goes, so the item's 2px gap carries
    the space under PAST MATCHUPS exactly as it does under MATCH HISTORY.
@@ -2206,7 +2226,17 @@ body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field
 }
 
 /* The scroll, which now only engages when there are more matches than
-   the row holds. */
+   the row holds.
+
+   The field is a grid item of Stash's collapse, and a grid item will not
+   go narrower than its content unless told, so a row of chips at full
+   width would stretch it to 2,400px and leave the value nothing to
+   scroll. Only its minimum is released: its natural width is unchanged,
+   which is what the theme's own restyled performer header shares its
+   row out by when another plugin's column sits beside the readout. */
+body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-performer_record {
+    min-width: 0;
+}
 body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-performer_record .detail-item-value {
     overflow-x: auto !important;
     overflow-y: hidden !important;
@@ -2268,6 +2298,43 @@ body.stash-liquid-glass #performer-page .custom-fields:not(:has(.collapse > .det
 /* Nothing of the user's AND nothing of Ascension's: the panel is a
    heading over hidden storage, so it goes entirely. */
 body.stash-liquid-glass #performer-page .custom-fields:not(:has(.collapse > .detail-item:not(.custom-field-refract_back))) {
+    display: none !important;
+}
+
+/* ---- Ascension's history, switched off ----------------------------- */
+
+/* Settings > Interface > Refract > Ascension match history, off. The
+   owned page leaves the two fields out before it renders (ExtensionSlot);
+   this is the restyled page, where Stash renders them and Ascension
+   rewrites them, so they are hidden instead. `.collapse >` is in the
+   selector for the class it adds: the section rules above are the same
+   selector one class shorter and set display with !important too.
+
+   With them gone the panel is judged on what is left, exactly as the
+   rule above judges it: nothing of the user's means nothing to show. */
+body.stash-liquid-glass.refract-hide-ascension-history #performer-page .custom-fields .collapse > .detail-item.custom-field-hotornot_stats,
+body.stash-liquid-glass.refract-hide-ascension-history #performer-page .custom-fields .collapse > .detail-item.custom-field-performer_record {
+    display: none !important;
+}
+body.stash-liquid-glass.refract-hide-ascension-history #performer-page .custom-fields:not(:has(.collapse > .detail-item:not(.custom-field-hotornot_stats):not(.custom-field-performer_record):not(.custom-field-refract_back))) {
+    display: none !important;
+}
+
+/* ---- Performer Tag Based Supporting Images, on Refract's page ------- */
+
+/* The plugin's column belongs to Stash's performer page: it measures
+   `.detail-header`, which Refract's own page does not have, so it draws
+   nothing there. It can still be left behind. Its host is an aside on
+   <body>, positioned over the header, and the plugin re-lays itself out
+   when Performer Tags Overhaul draws. Press Edit within about half a
+   second of that and the column is built over Stash's edit form; press
+   Cancel or Save and Refract's page comes back with the plugin's panel
+   hidden but its 300px host still there, transparent, over Edit, Auto
+   tag and the right of the tag panel, taking their clicks. The page
+   gives the plugin nothing to measure, so its host has no business on
+   it. The edit form drops the body class, so the column still shows
+   there. */
+body.refract-owned-performer #ptbsi-performer-supporting-images-host {
     display: none !important;
 }
 

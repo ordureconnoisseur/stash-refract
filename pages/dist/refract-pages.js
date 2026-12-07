@@ -677,6 +677,10 @@
   function ownPerformerPageEnabled() {
     return readSetting(OWN_PERFORMER_PAGE_KEY) !== "0";
   }
+  const HIDE_ASCENSION_HISTORY_KEY = "refract.hideAscensionHistory";
+  function ascensionHistoryHidden() {
+    return readSetting(HIDE_ASCENSION_HISTORY_KEY) === "1";
+  }
   const BACK_FIELD = "refract_back";
   const BACK_SRC_KEY = "refract.cbSrc";
   function backSourcePref() {
@@ -1127,11 +1131,31 @@
       }
     ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), /* @__PURE__ */ R.createElement("div", { className: "performer-head refract-pr-plugin-head" }, /* @__PURE__ */ R.createElement("h2", { hidden: true }, performer.name)), standing, quality, children));
   };
+  const BACK_KEY = "refract_back";
+  const ASCENSION_KEYS = ["hotornot_stats", "performer_record"];
   function hasCustomFields(values) {
     try {
-      return !!values && Object.keys(values).length > 0;
+      return !!values && Object.keys(values).some((key) => key !== BACK_KEY);
     } catch {
       return false;
+    }
+  }
+  function slotFields(values) {
+    if (!values) return null;
+    if (!ascensionHistoryHidden()) return values;
+    try {
+      const kept = {};
+      let dropped = false;
+      Object.keys(values).forEach((key) => {
+        if (ASCENSION_KEYS.indexOf(key) >= 0) {
+          dropped = true;
+          return;
+        }
+        kept[key] = values[key];
+      });
+      return dropped ? kept : values;
+    } catch {
+      return values;
     }
   }
   const ExtensionSlot = ({
@@ -1323,6 +1347,7 @@
     if (!TagLink || !tags.length) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tags" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, "Tags"), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tag-list" }, tags.map((tag) => /* @__PURE__ */ R.createElement(TagLink, { key: tag.id, tag, linkType: "performer" }))));
   };
+  const PluginTagsSlot = () => /* @__PURE__ */ R.createElement("div", { className: "detail-container refract-pr-plugin-tags" });
   const ARM_MS = 1e3;
   const claimed = {};
   let original;
@@ -2060,7 +2085,8 @@
     }, [performer.name, owned]);
     const tags = performer.tags || [];
     const { scored, plain: plain2 } = splitTags(tags);
-    const extension = hasCustomFields(performer.custom_fields) ? /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: performer.custom_fields }) : null;
+    const fields = slotFields(performer.custom_fields);
+    const extension = hasCustomFields(fields) ? /* @__PURE__ */ R.createElement(ExtensionSlot, { customFields: fields }) : null;
     const sparse = !portraitPath(performer.image_path) && !buildTiles(performer).length && !extension && !tags.length && !(performer.details || "").trim() && !(performer.alias_list || []).filter(Boolean).length;
     return /* @__PURE__ */ R.createElement(
       "div",
@@ -2090,6 +2116,7 @@
         /* @__PURE__ */ R.createElement(CriterionMeters, { scores: scored }),
         /* @__PURE__ */ R.createElement(DetailsRow, { details: performer.details }),
         /* @__PURE__ */ R.createElement(TagRow, { tags: plain2 }),
+        /* @__PURE__ */ R.createElement(PluginTagsSlot, null),
         sparse ? /* @__PURE__ */ R.createElement("p", { className: "refract-pr-blank" }, "No details recorded yet. Edit adds them, and Auto tag looks for scenes that match this name.") : null
       ),
       owned ? /* @__PURE__ */ R.createElement(PerformerTabs, { performer, tabKey }) : null

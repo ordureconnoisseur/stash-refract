@@ -33,6 +33,16 @@ export function ownPerformerPageEnabled(): boolean {
     return readSetting(OWN_PERFORMER_PAGE_KEY) !== "0";
 }
 
+/* Ascension's Match History and Past Matchups on the performer page.
+   refract.js owns the switch; the key records only a decision to hide,
+   so unset is shown, the way Ascension draws them. Read on every render
+   like the switch above. */
+export const HIDE_ASCENSION_HISTORY_KEY = "refract.hideAscensionHistory";
+
+export function ascensionHistoryHidden(): boolean {
+    return readSetting(HIDE_ASCENSION_HISTORY_KEY) === "1";
+}
+
 /* Body classes are the mode contract (DESIGN_SYSTEM section 5), and
    refract.js has applied them before the first page render. */
 export function bodyHasClass(cls: string): boolean {

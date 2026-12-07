@@ -1029,6 +1029,9 @@
             var sceneMetaState = R.useState(!isSceneMetaHidden());
             var sceneMetaOn = sceneMetaState[0];
             var setSceneMetaOn = sceneMetaState[1];
+            var ascHistoryState = R.useState(!isAscensionHistoryHidden());
+            var ascHistoryOn = ascHistoryState[0];
+            var setAscHistoryOn = ascHistoryState[1];
             var helpButtonState = R.useState(isHelpButtonVisible());
             var helpButtonOn = helpButtonState[0];
             var setHelpButtonOn = helpButtonState[1];
@@ -1658,6 +1661,17 @@
                 scheduleServerSync();
                 applySceneMetaHiddenClass(!next);
                 setSceneMetaOn(next);
+            }
+
+            /* Same inverse key as the scene metadata switch above. The body
+               class takes the restyled page at once; the owned page reads
+               the key when it next draws the band. */
+            function toggleAscensionHistory() {
+                var next = !ascHistoryOn;
+                try { localStorage.setItem(HIDE_ASCENSION_HISTORY_KEY, next ? "0" : "1"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                applyAscensionHistoryHiddenClass(!next);
+                setAscHistoryOn(next);
             }
 
             function toggleHelpButton() {
@@ -3145,6 +3159,19 @@
                     checked: sceneMetaOn,
                     onChange: toggleSceneMeta
                 }),
+                /* The same kind of switch as Scene metadata, one page along:
+                   how much of the record the performer page carries. Offered
+                   where Ascension is installed, which its navbar button or its
+                   rank badge on a card says, and always while the history is
+                   hidden, so the way back can never be the row that vanished. */
+                (ascHistoryOn && !refractAscensionPresent()) ? null : refractSettingRow(R, {
+                    rowId: "plugin-refract-ascension-history",
+                    toggleId: "refract-ascension-history-toggle",
+                    label: "Ascension match history",
+                    help: "Show the Match History and Past Matchups that the Ascension plugin adds to a performer page. On by default, the way Ascension draws them; off gives the page that room back. Ascension keeps recording matches either way, and the rank stays on the page and on the cards.",
+                    checked: ascHistoryOn,
+                    onChange: toggleAscensionHistory
+                }),
                 /* Until 2026-11 this row was planted by hand into Stash's
                    Menu items group, next to the toggles it resembles, and
                    on a Stash in another language (where that heading could
@@ -4266,6 +4293,15 @@
        how one person's layout became everybody's. Opt-in HIDE, so the
        default is Stash's own behaviour. */
     var HIDE_SCENE_META_KEY = "refract.hideSceneMeta";
+    /* Performer page: the Match History and Past Matchups that Ascension
+       writes into the performer's custom fields (`hotornot_stats` and
+       `performer_record`). Ascension has no switch of its own for them and
+       force-opens the panel they sit in, so on a phone they took about 400px of
+       the band with no way to fold them (forum #233). Opt-in HIDE, so the
+       default is what Ascension draws. The owned page reads the key on
+       every render and leaves the two fields out; the restyled page hides
+       them by the body class. */
+    var HIDE_ASCENSION_HISTORY_KEY = "refract.hideAscensionHistory";
     /* Performer page: render Refract's own React component through Stash's
        PerformerPage override instead of restyling Stash's DOM. The page
        itself lives in the separate refract-pages bundle, which reads this
@@ -5415,6 +5451,7 @@
         PLUGIN_SORT_DISABLED_BOTTOM_KEY, HIDE_CENTER_CONTROLS_KEY, SHOW_FILTER_TAGS_KEY,
         DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
         HIDE_SCENE_META_KEY,
+        HIDE_ASCENSION_HISTORY_KEY,
         OWN_PERFORMER_PAGE_KEY,
         OWN_SCENE_PAGE_KEY,
         OWN_TAG_PAGE_KEY,
@@ -6355,6 +6392,18 @@
     }
     refractInit(function () { applySceneMetaHiddenClass(isSceneMetaHidden()); });
 
+    /* Ascension's match history on the performer page. Unset means shown,
+       because Ascension shows it; the key only records a decision to hide. */
+    function isAscensionHistoryHidden() {
+        try { return localStorage.getItem(HIDE_ASCENSION_HISTORY_KEY) === "1"; }
+        catch (e) { return false; }
+    }
+    function applyAscensionHistoryHiddenClass(on) {
+        if (!document.body) { return; }
+        setClassIfChanged(document.body, "refract-hide-ascension-history", !!on);
+    }
+    refractInit(function () { applyAscensionHistoryHiddenClass(isAscensionHistoryHidden()); });
+
     /* Scene card style. "refract" (default) = tidier minimal layout -
        description block hidden so the grid stays consistent across
        scenes with and without descriptions. "classic" = Stash's
@@ -6654,6 +6703,7 @@
             applyFavHeartsClass(isFavHeartsOn());
             applyCenterControlsHiddenClass(isCenterControlsHidden());
             applyFilterTagsShownClass(isFilterTagsShown());
+            applyAscensionHistoryHiddenClass(isAscensionHistoryHidden());
             applyCardElemClasses();
             applyCardSideClasses();
             applyCardStyleClass(getStoredCardStyle());
@@ -16672,6 +16722,17 @@
                 + ' (class="' + (svgs[s].getAttribute("class") || "") + '")';
         }
         return null;
+    }
+
+    /* Is Ascension installed? Its navbar button is there on every page,
+       Settings included, and its rank badge on a card is the older signal
+       (refract-has-ascension). Either one is Ascension having drawn
+       something, which is the test this file uses for a plugin. */
+    function refractAscensionPresent() {
+        try {
+            return document.body.classList.contains("refract-has-ascension")
+                || !!document.getElementById("plugin_hon");
+        } catch (e) { return false; }
     }
 
     function integrateAscensionBadges() {
