@@ -182,6 +182,8 @@ export interface PreviewCard {
   /** the chin's own opacity, which the theme fades while scrubbing */
   setChinAlpha(a: number): void
   isDead(): boolean
+  /** the frame texture's canvas was redrawn in place; lite has to draw it */
+  redraw(): void
 }
 
 interface SpriteTile {
@@ -808,6 +810,7 @@ export class PreviewLayer {
     }
     const p = this.pending
     if (!p) return
+    p.card.redraw()
     if (!this.layer || this.layer.destroyed) {
       const layer = new Container()
       const sp = new Sprite(this.texture)

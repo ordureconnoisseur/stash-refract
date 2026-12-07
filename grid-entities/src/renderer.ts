@@ -6,6 +6,7 @@ import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js'
    while it holds it, which is the one thing a caller has to know. */
 import { sizedPicture } from '../../grid/src/svgSize'
 import { createCardTilt, type CardTilt } from '../../grid/src/tilt'
+import { OnDemand } from '../../grid/src/onDemand'
 import {
   FRAME_PAD,
   HOVER_PAD,
@@ -111,6 +112,8 @@ function tiltBorder(kind: Kind): number {
 export class GridRenderer {
   app = new Application()
   world = new Container()
+  /* Lite draws only when the stage changed: grid/src/onDemand.ts. */
+  private onDemand = new OnDemand(this.app)
 
   kind: Kind
   cfg!: CardConfig
@@ -205,6 +208,7 @@ export class GridRenderer {
       this.app.destroy(true, { children: true, texture: true })
       return
     }
+    this.onDemand.setLite(cfg.lite)
   }
 
   /* The palette can change under us: the accent picker is a body-class flip
@@ -214,6 +218,7 @@ export class GridRenderer {
     const next = readTheme()
     const sig = themeSignature(next)
     this.cfg = cfg
+    this.onDemand.setLite(cfg.lite)
     if (sig === this.themeSig) {
       this.theme = next
       return false
@@ -233,6 +238,19 @@ export class GridRenderer {
   resizeView(w: number, h: number): void {
     if (this.destroyed) return
     this.app.renderer.resize(Math.max(1, w), Math.max(1, h))
+    this.onDemand.markDirty()
+  }
+
+  /* A texture's backing canvas was redrawn in place (the hover preview, the
+     scrubber), which the stage cannot see. Lite draws it on the next frame. */
+  markDirty(): void {
+    this.onDemand.markDirty()
+  }
+
+  /* The controller's last call each frame. In lite it draws the stage if
+     anything on it changed; outside lite the ticker has drawn already. */
+  present(): void {
+    if (!this.destroyed) this.onDemand.draw()
   }
 
   /* The canvas wrapper starts CANVAS_BLEED to the LEFT of the root so a

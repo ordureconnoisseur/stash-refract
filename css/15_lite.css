@@ -396,3 +396,23 @@ body.stash-liquid-glass.refract-lite .adv-rating-inline-panel .adv-rating-breakd
 body.stash-liquid-glass.refract-lite .adv-rating-inline-panel .adv-rating-breakdown {
     color: rgba(255, 255, 255, 0.44) !important;
 }
+
+/* ── 12. Three blurs that outweighed section 1 ──────────────────────
+   Each is an `!important` rule heavier than the universal strip's
+   (0,2,1), so each kept its blur with lite on, from 1.24 onwards:
+   the sort button (0,5,1) and the floating pager (0,3,1) in
+   `09_buttons.css`, and the dark dropdown menus (0,4,1) and (0,5,1)
+   in `04_filters.css`. Named here on the same chains with
+   `.refract-lite` added, per the note under section 1. Nothing else
+   changes: the sort button sits on the toolbar lite already makes
+   opaque, the pager takes section 4's solid ground, and the
+   dropdowns keep their own 0.9 surface fill. */
+body.stash-liquid-glass.refract-lite [data-stash-filter] .sort-by-select .btn.btn-secondary,
+body.stash-liquid-glass.refract-lite .filtered-list-toolbar .sort-by-select .btn.btn-secondary,
+body.stash-liquid-glass.refract-lite [data-pager-row="float"] .pagination,
+body.stash-liquid-glass.refract-lite [data-pager-row="float"].pagination,
+body.stash-liquid-glass.refract-lite .dropdown-menu.bg-secondary.text-white,
+body.stash-liquid-glass.refract-lite .dropdown-menu.show.bg-secondary.text-white {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}

@@ -334,6 +334,7 @@ export class PreviewLayer {
     } else {
       this.texture.source.update()
     }
+    this.r.markDirty()
     /* THE TEXTURE OUTLIVES THE HOVER; THE LAYER DOES NOT. `clear()` destroys
        the layer when the pointer leaves but keeps the texture and its
        backing canvas, which are the expensive halves and are card-sized

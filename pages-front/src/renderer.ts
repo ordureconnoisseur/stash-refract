@@ -11,6 +11,7 @@ import {
   type PlateHit,
 } from '../../grid/src/plate'
 import { sizedPicture } from '../../grid/src/svgSize'
+import { OnDemand } from '../../grid/src/onDemand'
 import { ALL_TIERS, readAccent, readAccentBright, tierOf, type RGB, type Tier } from '../../grid/src/tiers'
 import {
   AVATAR_RING_PAD,
@@ -190,6 +191,8 @@ type ImgSink = (img: HTMLImageElement | null) => void
 export class RowRenderer {
   app = new Application()
   world = new Container()
+  /* Lite draws only when the stage changed: grid/src/onDemand.ts. */
+  private onDemand = new OnDemand(this.app)
 
   cfg!: FrontConfig
   kind: RowKind = 'scene'
@@ -332,6 +335,7 @@ export class RowRenderer {
       this.app.destroy(true, { children: true, texture: true })
       return false
     }
+    this.onDemand.setLite(cfg.lite)
     this.bakeStatics()
     return true
   }
@@ -402,11 +406,25 @@ export class RowRenderer {
     for (const t of this.twinkleTex) t.destroy(true)
     this.twinkleTex = []
     this.bakeStatics()
+    this.onDemand.setLite(cfg.lite)
   }
 
   resizeView(w: number, h: number): void {
     if (this.destroyed) return
     this.app.renderer.resize(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)))
+    this.onDemand.markDirty()
+  }
+
+  /* A texture's backing canvas was redrawn in place (the hover preview),
+     which the stage cannot see. Lite draws it on the next frame. */
+  markDirty(): void {
+    this.onDemand.markDirty()
+  }
+
+  /* The row's last call each frame. In lite it draws the stage if anything
+     on it changed; outside lite the ticker has drawn already. */
+  present(): void {
+    if (!this.destroyed) this.onDemand.draw()
   }
 
   /** Whether this renderer ever held a WebGL context. */
@@ -1076,6 +1094,10 @@ export class SceneCardHandle extends CardHandle implements PreviewCard {
      the pills and the banner; true puts it where the scrubber's sprite frame
      is, above all of those and below the chin alone. The layer is re-parented
      rather than rebuilt, so a scrub costs no texture and no sprite. */
+  redraw(): void {
+    this.r.markDirty()
+  }
+
   placePreview(layer: Container, overPlate: boolean): void {
     if (this.dead) {
       layer.destroy({ children: true })
@@ -1398,8 +1420,12 @@ export class PerformerCardHandle extends CardHandle {
     this.flipTick(tSec)
     this.tabTick(dt)
     if (!this.particleLayer) return
+    /* Lite stops the twinkle, as `15_lite.css` does on the DOM card: the
+       clock stands at zero, so each heart holds one pose and the writes
+       repeat values Pixi ignores, which queues no redraw. */
+    const clock = this.r.cfg.lite ? 0 : tSec
     for (const pt of this.particles) {
-      const ph = ((tSec + pt.delay) % pt.dur) / pt.dur
+      const ph = ((clock + pt.delay) % pt.dur) / pt.dur
       const wave = 0.5 - 0.5 * Math.cos(TAU * ph)
       pt.sp.alpha = pt.peak * (0.45 + 0.55 * wave)
       const s = pt.size * (0.82 + 0.3 * wave)

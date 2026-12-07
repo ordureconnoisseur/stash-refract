@@ -752,6 +752,7 @@ export class RowController {
        line, so a page at rest pays one comparison per drawn row per frame. */
     preview.tick()
     this.renderer.pump()
+    this.renderer.present()
   }
 
   private virtualise(): void {
