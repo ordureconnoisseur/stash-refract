@@ -1131,11 +1131,11 @@
       }
     ), ExternalLinkButtons ? /* @__PURE__ */ R.createElement(ExternalLinkButtons, { urls: performer.urls || void 0 }) : null)), actions ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-actions" }, actions) : null, /* @__PURE__ */ R.createElement(AliasChips, { aliases }), /* @__PURE__ */ R.createElement("div", { className: "performer-head refract-pr-plugin-head" }, /* @__PURE__ */ R.createElement("h2", { hidden: true }, performer.name)), standing, quality, children));
   };
-  const BACK_KEY = "refract_back";
+  const STORAGE_KEYS = ["refract_front", "refract_back"];
   const ASCENSION_KEYS = ["hotornot_stats", "performer_record"];
   function hasCustomFields(values) {
     try {
-      return !!values && Object.keys(values).some((key) => key !== BACK_KEY);
+      return !!values && Object.keys(values).some((key) => STORAGE_KEYS.indexOf(key) < 0);
     } catch {
       return false;
     }

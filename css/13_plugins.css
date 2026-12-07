@@ -1871,11 +1871,13 @@ body.stash-liquid-glass #performer-page {
     --refract-asc-loss: #f87171;
 }
 
-/* Machine storage is not user content. `refract_back` is Refract's own
-   per-performer card-back override and it is a JSON blob; nobody should
-   meet it on a performer page. Listed here rather than in 08 because it
-   is the same rule as the plugin fields beside it: this panel shows what
-   a person wrote. */
+/* Machine storage is not user content. `refract_front` and
+   `refract_back` are Refract's own per-performer card pictures (the
+   front crop and the back override), each a JSON blob; nobody should
+   meet them on a performer page. Listed here rather than in 08 because
+   it is the same rule as the plugin fields beside it: this panel shows
+   what a person wrote. */
+body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-refract_front,
 body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field-refract_back {
     display: none !important;
 }
@@ -2274,21 +2276,21 @@ body.stash-liquid-glass #performer-page .custom-fields .detail-item.custom-field
 
 /* "A field of the user's own" is any custom field that is not one of the
    keys above. Stated as a subtraction because that is what it is: the
-   panel belongs to the user, and these three are the exceptions the
-   theme knows about. A fourth plugin storing a fourth key shows through,
+   panel belongs to the user, and these four are the exceptions the
+   theme knows about. Another plugin storing another key shows through,
    which is the correct failure - it is visible, and someone can add it.
 
-   :has() is fine here per 7.2: one instance, three rows. It is the card
+   :has() is fine here per 7.2: one instance, a handful of rows. It is the card
    GRID where its budget is spent. */
-body.stash-liquid-glass #performer-page .custom-fields:not(:has(.collapse > .detail-item:not(.custom-field-hotornot_stats):not(.custom-field-performer_record):not(.custom-field-refract_back))) .collapse-header {
+body.stash-liquid-glass #performer-page .custom-fields:not(:has(.collapse > .detail-item:not(.custom-field-hotornot_stats):not(.custom-field-performer_record):not(.custom-field-refract_front):not(.custom-field-refract_back))) .collapse-header {
     display: none !important;
 }
 /* Hiding that header takes the only way to REOPEN the panel with it, so
    the collapse is forced open in exactly the same condition. Ascension
    force-expands it too when its own fields are present, which covers the
-   common case, but not the one where a performer has only refract_back:
+   common case, but not the one where a performer has only card pictures:
    without this, that panel could be shut with no handle. */
-body.stash-liquid-glass #performer-page .custom-fields:not(:has(.collapse > .detail-item:not(.custom-field-hotornot_stats):not(.custom-field-performer_record):not(.custom-field-refract_back))) .collapse {
+body.stash-liquid-glass #performer-page .custom-fields:not(:has(.collapse > .detail-item:not(.custom-field-hotornot_stats):not(.custom-field-performer_record):not(.custom-field-refract_front):not(.custom-field-refract_back))) .collapse {
     display: grid !important;
     gap: 1px !important;
     background: transparent !important;
@@ -2297,7 +2299,7 @@ body.stash-liquid-glass #performer-page .custom-fields:not(:has(.collapse > .det
 }
 /* Nothing of the user's AND nothing of Ascension's: the panel is a
    heading over hidden storage, so it goes entirely. */
-body.stash-liquid-glass #performer-page .custom-fields:not(:has(.collapse > .detail-item:not(.custom-field-refract_back))) {
+body.stash-liquid-glass #performer-page .custom-fields:not(:has(.collapse > .detail-item:not(.custom-field-refract_front):not(.custom-field-refract_back))) {
     display: none !important;
 }
 
@@ -2316,7 +2318,7 @@ body.stash-liquid-glass.refract-hide-ascension-history #performer-page .custom-f
 body.stash-liquid-glass.refract-hide-ascension-history #performer-page .custom-fields .collapse > .detail-item.custom-field-performer_record {
     display: none !important;
 }
-body.stash-liquid-glass.refract-hide-ascension-history #performer-page .custom-fields:not(:has(.collapse > .detail-item:not(.custom-field-hotornot_stats):not(.custom-field-performer_record):not(.custom-field-refract_back))) {
+body.stash-liquid-glass.refract-hide-ascension-history #performer-page .custom-fields:not(:has(.collapse > .detail-item:not(.custom-field-hotornot_stats):not(.custom-field-performer_record):not(.custom-field-refract_front):not(.custom-field-refract_back))) {
     display: none !important;
 }
 
