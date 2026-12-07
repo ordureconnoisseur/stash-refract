@@ -27,10 +27,11 @@ import type { CustomFields as CustomFieldMap } from "./types";
    The slot draws nothing when there is nothing in it. A section header
    over an empty box is a promise the page cannot keep.
 */
-/* Refract's own card-back override. It is storage, not something a
-   person wrote, and 13_plugins hides its row; on its own it is not a
-   reason to draw the plate, or the plate is an empty box. */
-const BACK_KEY = "refract_back";
+/* Refract's own card pictures: the front crop and the back override.
+   They are storage, not something a person wrote, and 13_plugins hides
+   their rows; on their own they are not a reason to draw the plate, or
+   the plate is an empty box. */
+const STORAGE_KEYS = ["refract_front", "refract_back"];
 
 /* The two fields Ascension draws its Match History and Past Matchups
    into. */
@@ -48,7 +49,7 @@ const ASCENSION_KEYS = ["hotornot_stats", "performer_record"];
 */
 export function hasCustomFields(values?: CustomFieldMap | null): boolean {
     try {
-        return !!values && Object.keys(values).some((key) => key !== BACK_KEY);
+        return !!values && Object.keys(values).some((key) => STORAGE_KEYS.indexOf(key) < 0);
     } catch {
         return false;
     }

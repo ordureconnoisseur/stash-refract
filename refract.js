@@ -1032,6 +1032,18 @@
             var ascHistoryState = R.useState(!isAscensionHistoryHidden());
             var ascHistoryOn = ascHistoryState[0];
             var setAscHistoryOn = ascHistoryState[1];
+            /* Ascension's history left behind by a disabled or removed
+               Ascension: the other reason to offer its switch (below). */
+            var ascDataState = R.useState(refractAscDataAnswer === true);
+            var ascDataStored = ascDataState[0];
+            R.useEffect(function () {
+                if (ascDataStored || refractAscensionPresent()) { return undefined; }
+                var live = true;
+                refractAscensionDataStored().then(function (yes) {
+                    if (live && yes) { ascDataState[1](true); }
+                });
+                return function () { live = false; };
+            }, []);
             var helpButtonState = R.useState(isHelpButtonVisible());
             var helpButtonOn = helpButtonState[0];
             var setHelpButtonOn = helpButtonState[1];
@@ -3162,9 +3174,12 @@
                 /* The same kind of switch as Scene metadata, one page along:
                    how much of the record the performer page carries. Offered
                    where Ascension is installed, which its navbar button or its
-                   rank badge on a card says, and always while the history is
+                   rank badge on a card says; where any performer still holds
+                   its history after Ascension was disabled or removed, because
+                   Stash then shows those fields as raw JSON and this switch is
+                   the way to put them away; and always while the history is
                    hidden, so the way back can never be the row that vanished. */
-                (ascHistoryOn && !refractAscensionPresent()) ? null : refractSettingRow(R, {
+                (ascHistoryOn && !refractAscensionPresent() && !ascDataStored) ? null : refractSettingRow(R, {
                     rowId: "plugin-refract-ascension-history",
                     toggleId: "refract-ascension-history-toggle",
                     label: "Ascension match history",
@@ -16733,6 +16748,32 @@
             return document.body.classList.contains("refract-has-ascension")
                 || !!document.getElementById("plugin_hon");
         } catch (e) { return false; }
+    }
+
+    /* Does any performer still hold Ascension's history? With Ascension
+       disabled or removed its two custom fields stay on the performers, and
+       Stash shows them as raw JSON under the Ascension heading. Settings asks
+       this only when Ascension is not present, once per session: a count,
+       no rows. On a Stash before 0.28 the filter does not exist, the query
+       fails and the answer is no, which is right there: no custom fields,
+       nothing to hide. Any failure is asked again on the next visit. */
+    var refractAscDataAnswer = null;
+    var refractAscDataAsk = null;
+    function refractAscensionDataStored() {
+        if (!refractAscDataAsk) {
+            refractAscDataAsk = gql('query { findPerformers(filter: { per_page: 0 }, performer_filter: {'
+                + ' custom_fields: [{ field: "hotornot_stats", modifier: NOT_NULL }],'
+                + ' OR: { custom_fields: [{ field: "performer_record", modifier: NOT_NULL }] } }) { count } }'
+            ).then(function (res) {
+                var f = res && res.data && res.data.findPerformers;
+                refractAscDataAnswer = !!(f && f.count > 0);
+                return refractAscDataAnswer;
+            }, function () {
+                refractAscDataAsk = null;
+                return false;
+            });
+        }
+        return refractAscDataAsk;
     }
 
     function integrateAscensionBadges() {
