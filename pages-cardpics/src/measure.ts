@@ -121,8 +121,13 @@ export function backZones(back: HTMLElement | null): Zone[] {
     return out.filter(Boolean) as Zone[];
 }
 
-/* Where the card anchors a cover fit, as fractions. Published by refract.js
-   on the card as `--refract-face-anchor` from the img's object-position. */
+/* Where the card anchors a cover fit, as fractions: the img's own
+   object-position. Once refract.js draws a crop on the img it moves that
+   position off the picture (-99999px) and keeps the old one in
+   `data-rfx-anchor`, so that is read first. Reading only the computed
+   position put the sheet's Reset, its starting frame, the default back
+   frame and the tile thumbnails at the centre while the card drew from the
+   top. */
 export function faceAnchor(card: HTMLElement | null): [number, number] {
     const parse = (v: string): [number, number] | null => {
         const m = String(v || "").trim().match(/^(-?[\d.]+)%\s+(-?[\d.]+)%$/);
@@ -130,10 +135,33 @@ export function faceAnchor(card: HTMLElement | null): [number, number] {
     };
     if (card) {
         const img = card.querySelector("img.performer-card-image, img.performer") as HTMLElement | null;
-        const a = (img && parse(getComputedStyle(img).objectPosition)) || parse(getComputedStyle(card).getPropertyValue("--refract-face-anchor"));
+        const kept = img ? img.getAttribute("data-rfx-anchor") : null;
+        const a =
+            (kept && parse(kept)) ||
+            (img && parse(restingPosition(img))) ||
+            parse(getComputedStyle(card).getPropertyValue("--refract-face-anchor"));
         if (a) return a;
     }
     return [0.5, 0.5];
+}
+
+/* Where the img's object-position is going, not a frame on the way there.
+   Stash gives `.detail-header-image img` a half-second transition on
+   everything, so on Stash's performer page the portrait eases from 50% 50%
+   to Refract's 50% 22% while the page settles, and the tiles, drawn in
+   that half second, kept the value of the moment: measured 23% to 42%. */
+function restingPosition(img: HTMLElement): string {
+    try {
+        for (const an of img.getAnimations ? img.getAnimations() : []) {
+            if ((an as CSSTransition).transitionProperty !== "object-position") continue;
+            const k = an.effect instanceof KeyframeEffect ? an.effect.getKeyframes() : [];
+            const end = k[k.length - 1];
+            if (end && typeof end.objectPosition === "string") return end.objectPosition;
+        }
+    } catch {
+        /* the computed value below */
+    }
+    return getComputedStyle(img).objectPosition;
 }
 
 /* ── The largest card on this screen ───────────────────────────────────
