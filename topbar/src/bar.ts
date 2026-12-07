@@ -349,33 +349,45 @@ export class Bar {
      tools on the right. */
   private seed(): void {
     const old = oldOrder(this.aliases)
-    const rank = (it: Item): number => {
-      if (isFinite(it.x)) return it.x
-      if (it.kind === 'own') return -1e6 + it.dom
-      const o = old.indexOf(it.key)
-      return o !== -1 ? 1e6 + o : 2e6 + it.dom
-    }
-    const its = Array.from(this.items.values()).sort((a, b) => rank(a) - rank(b) || a.dom - b.dom)
+    const its = this.inStashOrder((it) => it.x, old)
     const front: string[] = []
     const right: string[] = []
     for (const it of its) (RIGHT_DEFAULT.indexOf(it.key) !== -1 ? right : front).push(it.key)
     this.store.list = front.concat([LINE, RIGHT], right)
   }
 
-  /* Reset to default: the library in Stash's order, every other button after
-     it in front, in the order Stash's bar holds them, Stash's tools on the
+  /* Every item in the order Stash's bar shows it, left to right. A library
+     link it did not render goes first, in the phone's order (harvest.ts
+     gives it a dom below every real one); anything else it does not lay
+     out goes last, by the old drag order, then as Stash holds it. */
+  private inStashOrder(x: (it: Item) => number, old: string[]): Item[] {
+    const rank = (it: Item): number => {
+      const v = x(it)
+      if (isFinite(v)) return v
+      if (it.kind === 'own') return -1e6 + it.dom
+      const o = old.indexOf(it.key)
+      return o !== -1 ? 1e6 + o : 2e6 + it.dom
+    }
+    return Array.from(this.items.values()).sort((a, b) => rank(a) - rank(b) || a.dom - b.dom)
+  }
+
+  /* Reset to default: what the first run gives with no old drag order.
+     Everything in front in the order Stash's bar shows it (Markers before
+     Galleries: the phone's list has its own order), Stash's tools on the
      right, nothing behind the line, closed, and every plugin back to
-     Refract's copy. Unlike the first run, the old drag order is not used. */
+     Refract's copy. The positions are measured again: the last pass saw
+     the old drag order's rules (just emptied) and the plugins shown with
+     their own button (just put back). */
   resetLayout(): void {
     forgetOldOrder()
-    /* The phone's list also carries Statistics and Settings; they stay right. */
-    const front = this.bridge.items
-      .map((d) => 'k:' + d.href)
-      .filter((k) => this.items.has(k) && RIGHT_DEFAULT.indexOf(k) === -1)
-    const its = Array.from(this.items.values()).sort((a, b) => a.dom - b.dom)
-    for (const it of its) {
-      if (front.indexOf(it.key) === -1 && RIGHT_DEFAULT.indexOf(it.key) === -1) front.push(it.key)
+    this.lift.release()
+    const at = (it: Item): number => {
+      const r = it.root && it.root.isConnected ? it.root.getBoundingClientRect() : null
+      return r && r.width > 0 ? r.left : Number.POSITIVE_INFINITY
     }
+    const front = this.inStashOrder(at, [])
+      .map((it) => it.key)
+      .filter((k) => RIGHT_DEFAULT.indexOf(k) === -1)
     const right = RIGHT_DEFAULT.filter((k) => this.items.has(k))
     this.store.list = front.concat([LINE, RIGHT], right)
     this.store.open = false
