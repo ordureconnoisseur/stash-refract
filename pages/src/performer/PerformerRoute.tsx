@@ -8,6 +8,7 @@ import {
     buildTiles,
     CriterionMeters,
     DetailsRow,
+    PluginTagsSlot,
     ReadoutGrid,
     splitTags,
     TagRow,
@@ -566,6 +567,7 @@ const PerformerView: React.FC<
                 <CriterionMeters scores={scored} />
                 <DetailsRow details={performer.details} />
                 <TagRow tags={plain} />
+                <PluginTagsSlot />
                 {sparse ? (
                     <p className="refract-pr-blank">
                         No details recorded yet. Edit adds them, and Auto tag looks

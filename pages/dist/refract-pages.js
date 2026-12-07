@@ -1347,6 +1347,7 @@
     if (!TagLink || !tags.length) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tags" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-tile-label" }, "Tags"), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-tag-list" }, tags.map((tag) => /* @__PURE__ */ R.createElement(TagLink, { key: tag.id, tag, linkType: "performer" }))));
   };
+  const PluginTagsSlot = () => /* @__PURE__ */ R.createElement("div", { className: "detail-container refract-pr-plugin-tags" });
   const ARM_MS = 1e3;
   const claimed = {};
   let original;
@@ -2115,6 +2116,7 @@
         /* @__PURE__ */ R.createElement(CriterionMeters, { scores: scored }),
         /* @__PURE__ */ R.createElement(DetailsRow, { details: performer.details }),
         /* @__PURE__ */ R.createElement(TagRow, { tags: plain2 }),
+        /* @__PURE__ */ R.createElement(PluginTagsSlot, null),
         sparse ? /* @__PURE__ */ R.createElement("p", { className: "refract-pr-blank" }, "No details recorded yet. Edit adds them, and Auto tag looks for scenes that match this name.") : null
       ),
       owned ? /* @__PURE__ */ R.createElement(PerformerTabs, { performer, tabKey }) : null

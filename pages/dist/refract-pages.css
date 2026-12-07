@@ -1268,6 +1268,46 @@ body.refract-pc-hide-back.refract-pc-hide-back .refract-pr-pp-flip {
     min-width: 0;
 }
 
+/* ── The plugin tag slot ───────────────────────────────────────── */
+
+/* Stash's `.detail-container` in name only, for Performer Tags Overhaul
+   (Readout.tsx). Its own row, the one under the tags, full width, so the
+   panel lands where the tags were and moves nothing above it.
+
+   It is shown only once the plugin's PANEL is inside, not when its host
+   group is: the plugin creates the host first and fills it after a
+   query, and a slot that showed on the host would open the section step
+   over an empty box for that long, or for good if the query failed.
+   Without the plugin it is never shown at all. The `!important` is the
+   plugin head's, for the same reason: a plugin that styles
+   `.detail-container` must not open a gap. A browser without `:has`
+   drops the two rules that use it, the same as for the plugin head:
+   the slot then always shows, an empty step without the plugin and the
+   panel under Refract's tags with it, so both rather than neither. */
+.refract-pr-head > .refract-pr-plugin-tags {
+    grid-row: 9;
+    grid-column: 1 / -1;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.refract-pr-head > .refract-pr-plugin-tags:not(:has(#kmv-performer-tags-overhaul)) {
+    display: none !important;
+}
+
+/* The panel is the tags, drawn the plugin's way, so Refract's row stands
+   down. This is the plugin's own move on Stash's page, where it hides
+   `.detail-item.tags`; this page has no such item, so the band does it. */
+.refract-pr-head:has(> .refract-pr-plugin-tags #kmv-performer-tags-overhaul) > .refract-pr-tags {
+    display: none;
+}
+
+/* The band's section step is the gap above every row; the plugin's own
+   0.75rem on top of it would set its row further off than the rest. */
+.refract-pr-head > .refract-pr-plugin-tags #kmv-performer-tags-overhaul.performer-tags-overhaul {
+    margin-top: 0;
+}
+
 /* ── The extension slot ────────────────────────────────────────── */
 
 /* Stash's CustomFields, unmodified, so every plugin selector written
