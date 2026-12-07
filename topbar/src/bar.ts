@@ -103,6 +103,11 @@ export class Bar {
   private realignRaf = 0
   private offs: (() => void)[] = []
   private aliases: Record<string, string> = {}
+  /* Plugin buttons with no id: the key each element was shown under, and the
+     key harvest gave each item (settleKeys). */
+  private seenAs = new WeakMap<Element, { raw: string; key: string }>()
+  private raws = new WeakMap<Item, string>()
+  private learned = false
   private logoUrl: string | null = null
   private menuKey: string | null = null
   private menuReturn: HTMLElement | null = null
@@ -217,10 +222,12 @@ export class Bar {
   update(h: Harvest): void {
     this.hooks.stats.renders++
     this.h = h
+    this.settleKeys(h.items)
     const next = new Map<string, Item>()
     for (const it of h.items) next.set(it.key, it)
     this.items = next
     this.place()
+    this.saveLearned()
     this.updatePins()
     this.paint()
     this.paintOrb()
@@ -252,6 +259,48 @@ export class Bar {
     this.store.save(this.presentKeys())
     this.bridge.sync()
     this.refresh()
+  }
+
+  /* A plugin button with no id is known by its label and icon (harvest.ts),
+     and a toggle that says what it will do next ("Hide watched", then "Show
+     watched") changes both with every click. The same element keeps the key
+     it was first shown under, so it keeps its place; the store remembers the
+     new key as another name for the button, for the next visit. Two buttons
+     never end up under one key: on a clash both keep harvest's. */
+  private settleKeys(items: Item[]): void {
+    const want: string[] = []
+    const count = new Map<string, number>()
+    for (const it of items) {
+      let raw = this.raws.get(it)
+      if (raw === undefined) {
+        raw = it.key
+        this.raws.set(it, raw)
+      }
+      let k = raw
+      if (raw.startsWith('s:')) {
+        const was = it.root ? this.seenAs.get(it.root) : undefined
+        k = was ? was.key : this.store.resolve(raw)
+      }
+      want.push(k)
+      count.set(k, (count.get(k) || 0) + 1)
+    }
+    items.forEach((it, i) => {
+      const raw = this.raws.get(it) as string
+      const k = (count.get(want[i]) as number) > 1 ? raw : want[i]
+      it.key = k
+      if (!raw.startsWith('s:') || !it.root) return
+      if (k !== raw && this.store.learn(raw, k)) this.learned = true
+      this.seenAs.set(it.root, { raw, key: k })
+    })
+  }
+
+  /* A newly learnt key is kept at once (unless the first run or a move owns
+     the setting; the next save carries it then). */
+  private saveLearned(): void {
+    if (!this.learned || this.seeding || this.drag.busy || this.drag.kb) return
+    this.learned = false
+    this.store.save(this.presentKeys())
+    this.bridge.sync()
   }
 
   /* ── Where a key goes the first time it is seen ──────────────────── */
@@ -300,33 +349,45 @@ export class Bar {
      tools on the right. */
   private seed(): void {
     const old = oldOrder(this.aliases)
-    const rank = (it: Item): number => {
-      if (isFinite(it.x)) return it.x
-      if (it.kind === 'own') return -1e6 + it.dom
-      const o = old.indexOf(it.key)
-      return o !== -1 ? 1e6 + o : 2e6 + it.dom
-    }
-    const its = Array.from(this.items.values()).sort((a, b) => rank(a) - rank(b) || a.dom - b.dom)
+    const its = this.inStashOrder((it) => it.x, old)
     const front: string[] = []
     const right: string[] = []
     for (const it of its) (RIGHT_DEFAULT.indexOf(it.key) !== -1 ? right : front).push(it.key)
     this.store.list = front.concat([LINE, RIGHT], right)
   }
 
-  /* Reset to default: the library in Stash's order, every other button after
-     it in front, in the order Stash's bar holds them, Stash's tools on the
+  /* Every item in the order Stash's bar shows it, left to right. A library
+     link it did not render goes first, in the phone's order (harvest.ts
+     gives it a dom below every real one); anything else it does not lay
+     out goes last, by the old drag order, then as Stash holds it. */
+  private inStashOrder(x: (it: Item) => number, old: string[]): Item[] {
+    const rank = (it: Item): number => {
+      const v = x(it)
+      if (isFinite(v)) return v
+      if (it.kind === 'own') return -1e6 + it.dom
+      const o = old.indexOf(it.key)
+      return o !== -1 ? 1e6 + o : 2e6 + it.dom
+    }
+    return Array.from(this.items.values()).sort((a, b) => rank(a) - rank(b) || a.dom - b.dom)
+  }
+
+  /* Reset to default: what the first run gives with no old drag order.
+     Everything in front in the order Stash's bar shows it (Markers before
+     Galleries: the phone's list has its own order), Stash's tools on the
      right, nothing behind the line, closed, and every plugin back to
-     Refract's copy. Unlike the first run, the old drag order is not used. */
+     Refract's copy. The positions are measured again: the last pass saw
+     the old drag order's rules (just emptied) and the plugins shown with
+     their own button (just put back). */
   resetLayout(): void {
     forgetOldOrder()
-    /* The phone's list also carries Statistics and Settings; they stay right. */
-    const front = this.bridge.items
-      .map((d) => 'k:' + d.href)
-      .filter((k) => this.items.has(k) && RIGHT_DEFAULT.indexOf(k) === -1)
-    const its = Array.from(this.items.values()).sort((a, b) => a.dom - b.dom)
-    for (const it of its) {
-      if (front.indexOf(it.key) === -1 && RIGHT_DEFAULT.indexOf(it.key) === -1) front.push(it.key)
+    this.lift.release()
+    const at = (it: Item): number => {
+      const r = it.root && it.root.isConnected ? it.root.getBoundingClientRect() : null
+      return r && r.width > 0 ? r.left : Number.POSITIVE_INFINITY
     }
+    const front = this.inStashOrder(at, [])
+      .map((it) => it.key)
+      .filter((k) => RIGHT_DEFAULT.indexOf(k) === -1)
     const right = RIGHT_DEFAULT.filter((k) => this.items.has(k))
     this.store.list = front.concat([LINE, RIGHT], right)
     this.store.open = false
@@ -724,6 +785,9 @@ export class Bar {
     const el = (e.target as Element).closest('.zone > .it') as HTMLElement | null
     if (!el) return
     e.preventDefault()
+    /* Already open for it: a long press opened it (drag.ts), and Android
+       follows with its own contextmenu. */
+    if (this.menuOpenFor(el.dataset.key || '')) return
     const r = el.getBoundingClientRect()
     const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
     this.openMenu(el.dataset.key || '', inside ? e.clientX : r.left, inside ? e.clientY : r.bottom + 6, el)
@@ -852,6 +916,10 @@ export class Bar {
     this.menu.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px'
     this.menu.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + 'px'
     btns[0].focus()
+  }
+
+  menuOpenFor(key: string): boolean {
+    return !this.menu.hidden && this.menuKey === key
   }
 
   closeMenu(refocus: boolean): void {

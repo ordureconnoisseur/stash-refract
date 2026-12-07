@@ -9,6 +9,9 @@ import { LINE, RIGHT } from './store'
 
 export const EASE = 'cubic-bezier(.25,.46,.45,.94)'
 const THRESHOLD_SQ = 25
+/* A finger held still this long opens the right-click menu: iPad Safari
+   sends no contextmenu on a long press. */
+const LONG_PRESS_MS = 500
 
 export function reducedMotion(): boolean {
   try {
@@ -39,6 +42,8 @@ interface Press {
   y: number
   el: HTMLElement
   key: string
+  /* The press became a long press and opened the menu. */
+  long?: boolean
 }
 
 export class Drag {
@@ -56,6 +61,7 @@ export class Drag {
   private gw = 0
   private gh = 0
   private swallowUntil = 0
+  private longTimer = 0
 
   constructor(private b: Bar) {}
 
@@ -66,14 +72,29 @@ export class Drag {
     const key = el.dataset.key
     if (!key) return
     if (this.kb) this.put(false)
-    this.p = { id: e.pointerId, x: e.clientX, y: e.clientY, el, key }
+    const p: Press = { id: e.pointerId, x: e.clientX, y: e.clientY, el, key }
+    this.p = p
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      this.longTimer = window.setTimeout(() => this.b.guard(() => this.longPress(p)), LONG_PRESS_MS)
+    }
     window.addEventListener('pointermove', this.onMove, true)
     window.addEventListener('pointerup', this.onUp, true)
     window.addEventListener('pointercancel', this.onCancel, true)
     window.addEventListener('keydown', this.onEsc, true)
   }
 
+  private longPress(p: Press): void {
+    this.longTimer = 0
+    if (this.p !== p || this.busy || !p.el.isConnected) return
+    p.long = true
+    if (this.b.menuOpenFor(p.key)) return
+    const r = p.el.getBoundingClientRect()
+    this.b.openMenu(p.key, r.left, r.bottom + 6, p.el)
+  }
+
   private unlisten(): void {
+    if (this.longTimer) clearTimeout(this.longTimer)
+    this.longTimer = 0
     window.removeEventListener('pointermove', this.onMove, true)
     window.removeEventListener('pointerup', this.onUp, true)
     window.removeEventListener('pointercancel', this.onCancel, true)
@@ -85,9 +106,12 @@ export class Drag {
       const p = this.p
       if (!p || e.pointerId !== p.id) return
       if (!this.busy) {
+        if (p.long) return
         const dx = e.clientX - p.x
         const dy = e.clientY - p.y
         if (dx * dx + dy * dy < THRESHOLD_SQ) return
+        if (this.longTimer) clearTimeout(this.longTimer)
+        this.longTimer = 0
         this.begin()
       }
       e.preventDefault()
@@ -102,20 +126,26 @@ export class Drag {
     this.unlisten()
     if (!this.busy) {
       this.p = null
+      /* The finger that opened the menu lifts: not a click on the button. */
+      if (p.long) this.swallowNext()
       return
     }
     e.preventDefault()
-    /* The browser follows this pointerup with a click: that one click, and
-       only it, is not a click on whatever is under the pointer now. It comes
-       in the same task, so a short window is plenty and a real click right
-       after the drop still works. */
+    this.swallowNext()
+    this.b.guard(() => this.finish(true))
+  }
+
+  /* The browser follows this pointerup with a click: that one click, and
+     only it, is not a click on whatever is under the pointer now. It comes
+     in the same task, so a short window is plenty and a real click right
+     after the drop still works. */
+  private swallowNext(): void {
     this.swallowUntil = performance.now() + 100
     window.addEventListener('click', this.swallowClick, true)
     window.setTimeout(() => {
       this.swallowUntil = 0
       window.removeEventListener('click', this.swallowClick, true)
     }, 100)
-    this.b.guard(() => this.finish(true))
   }
 
   private onCancel = (e: PointerEvent): void => {
