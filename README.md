@@ -198,7 +198,9 @@ None of these are needed, but if you use them Refract makes room for them.
 - **Stash Curator**: the rows it adds still show on the home page.
 - **Performers Toolkit**: its line under the name and its at-a-glance row show on Refract's performer page.
 - **Stash Performer Image Cropper** and the tag image cropper: the crop button comes back every time you press Edit.
-- **Ascension**: its rank badge is restyled to sit on the card, and the performer page's ranking uses its rank.
+- **Ascension**: its rank badge is restyled to sit on the card, and the performer page's ranking uses its rank. **Ascension match history** (on by default) shows its Match History and Past Matchups on the performer page; turn it off in Refract's settings and the page gets that room back. Ascension keeps recording matches either way.
+- **Performer Tags Overhaul**: its grouped tag panel shows on Refract's performer page in place of Refract's own tag row.
+- **Performer Tag Based Supporting Images**: its image column keeps its room on Stash's performer page (with Refract's performer page turned off), so nothing slides under it.
 
 **Restyled to match**
 
