@@ -4,7 +4,7 @@ A dark, frosted-glass theme for [Stash](https://github.com/stashapp/stash). Refr
 
 ![The scene list cycling through Refract's eight accent colours](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-accents.gif)
 
-**Version 1.25.4** · Stash 0.27 or later (some pages need a newer Stash, see [Compatibility](#compatibility)) · Dark only · [Install](#install)
+**Version 1.26.0** · Stash 0.27 or later (some pages need a newer Stash, see [Compatibility](#compatibility)) · Dark only · [Install](#install)
 
 Every screenshot here comes from a test library of generated clips and placeholder pictures.
 
@@ -19,6 +19,15 @@ Every screenshot here comes from a test library of generated clips and placehold
 ## What Refract redesigns
 
 Refract draws most of these pages and lists itself, in place of Stash's own. Each of those has a switch under **Settings > Interface > Refract > Pages and lists Refract draws**. All are on by default except the tagger; turn one off and you get Refract's restyle of Stash's own page instead.
+
+### Top bar
+
+On a computer, Refract draws the bar along the top itself (**Top bar**, on by default). Every button is one size and one style, the buttons your plugins add included: Refract copies them in, and draws a plugin's solid icon a little smaller so it weighs the same as the line icons around it.
+
+- Drag a button to move it. Drag it past the line to tuck it behind the arrow at the end of the row; the arrow opens them again.
+- Right-click a button (or press and hold on a touchscreen) to keep it in front, hide it behind the line, show the plugin's own button instead of Refract's copy, or reset the bar to Stash's order.
+- From the keyboard, Tab reaches the bar first, the arrow keys move along it, Space picks a button up to move it, and plugin drop-downs open and work from the keyboard.
+- Turn **Top bar** off to get Stash's own bar back, restyled. Phones keep the dock (see [Phone layout and dock](#phone-layout-and-dock)).
 
 ### Home page
 
@@ -45,6 +54,8 @@ Refract draws most of these pages and lists itself, in place of Stash's own. Eac
 ![Refract's performer page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-performer-page.jpg)
 
 **Performer page.** The performer's own card sits at the top left and turns over to show its back. Beside it: name, aliases, favourite heart, the rating tier and rating, their ranking among your rated performers (or Ascension's rank, if you use it), and a grid of facts (gender, age, country, hair and eye colour, height and the rest). Details run the full width of the page. An **Edit Tags** tab lets you pick the performer's tags from a list grouped by parent tag, with a search. **Edit** hands over to Stash's own form and comes back when you close it.
+
+**Card pictures.** Two tiles under the performer's card, **Front** and **Back**, on Refract's performer page and on Stash's. Front crops how the picture sits on the card without touching the performer's image, or replaces the image. Back picks the picture on the back of the card: your default, the front cropped on its own, one of their scenes or photos, a file or a link, cropped the same way. The frame shades what the card's banner and pills will cover, and the sheet warns you when a crop is too small to stay sharp. The choices are kept in the performer's custom fields (`refract_front` and `refract_back`).
 
 ![Refract's studio page](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-studio-page.jpg)
 
@@ -104,7 +115,7 @@ Off until you turn it on (**Tagger for scenes, performers, studios and tags**). 
 
 ### Lists, filters and toolbars
 
-- The navbar floats as one glass bar of icons. Drag the icons into the order you want; the order is kept.
+- The bar along the top is covered under [Top bar](#top-bar).
 - Each list's toolbar is one bar: search, saved filters, filter, sort, page size, play, more, display mode and zoom.
 - The view-mode buttons fold into one icon with a chevron that opens the rest (**View-mode minimiser**; turn it off for Stash's row of buttons).
 - The filter sidebar becomes a floating sheet, opened from the **Filters** tab on the left edge of the page.
@@ -171,7 +182,7 @@ Below 5.0 a card has no tier. Silver to Legendary add a slow sheen, Diamond adds
 
 ### Lite mode and reduced motion
 
-- **Lite mode** turns off the frosted backgrounds, the glow behind a card under the pointer, and the card tilt. Animations, shadows and the performer carousel stay. Worth trying if the home page scrolls roughly in Chrome, Edge or Brave.
+- **Lite mode** turns off the frosted backgrounds, the glow behind a card under the pointer, and the card tilt. Animations, shadows and the performer carousel stay. The pages and lists Refract draws itself also stop redrawing while nothing on them moves. Worth trying if the home page scrolls roughly in Chrome, Edge or Brave.
 - If your system asks for reduced motion, Refract follows it: tier animations stop (the colours stay), hearts stand still, cards no longer animate in, and the group sleeve swaps covers without turning.
 
 ### More settings
@@ -223,7 +234,7 @@ Updates arrive through Stash's own plugin updates.
 
 ## Compatibility
 
-- **Stash**: 0.27 or later. Refract draws a page only where your Stash lets a plugin take it over: the scene and performer pages need 0.28.1 or later, and the tag and group pages need 0.32. On an older Stash the switch in settings says so, and you get Refract's restyle of Stash's own page.
+- **Stash**: 0.27 or later. Refract draws a page only where your Stash lets a plugin take it over: the scene and performer pages need 0.28.1 or later, and the tag and group pages need 0.32. On an older Stash the switch in settings says so, and you get Refract's restyle of Stash's own page. Choosing card pictures needs 0.28 or later, for custom fields.
 - **Browsers**: Chrome or Edge 105+, Safari 15.4+, Firefox 121+. Refract relies on the CSS `:has()` selector, so older browsers get partial styling. The one-piece card lists use WebGL and fall back to the normal list without it.
 - **Dark only.** There is no light mode.
 
