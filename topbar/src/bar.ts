@@ -9,7 +9,7 @@
 import css from './bar.css?inline'
 import type { Bridge } from './bridge'
 import { type Item, type Harvest, RIGHT_DEFAULT, isStashOwn } from './harvest'
-import { iconNode } from './icons'
+import { iconNode, onWeighed } from './icons'
 import { Store, LINE, RIGHT, oldOrder, forgetOldOrder } from './store'
 import { Lift } from './lift'
 import { Drag, EASE, reducedMotion } from './drag'
@@ -126,6 +126,13 @@ export class Bar {
     const sheet = new CSSStyleSheet()
     sheet.replaceSync(css)
     this.sr.adoptedStyleSheets = [sheet]
+    onWeighed((sig, s) => {
+      for (const w of Array.from(this.sr.querySelectorAll<HTMLElement>('.ico[data-ink]'))) {
+        if (w.dataset.ink !== sig) continue
+        if (s < 1) w.style.setProperty('--ico-s', String(s))
+        else w.style.removeProperty('--ico-s')
+      }
+    })
 
     const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: Node): HTMLElementTagNameMap[K] => {
       const e = document.createElement(tag)
@@ -451,7 +458,8 @@ export class Bar {
   }
 
   private fill(el: HTMLElement, it: Item): void {
-    const kids: Node[] = [iconNode(it.icon)]
+    /* A plugin's icon is drawn at its optical weight (icons.ts weightOf). */
+    const kids: Node[] = [iconNode(it.icon, !isStashOwn(it.key, it.kind))]
     if (it.kind === 'mvw') {
       const c = document.createElement('span')
       c.className = 'mvw-count'

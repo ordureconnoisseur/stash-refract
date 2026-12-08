@@ -4,6 +4,8 @@
    read from the computed style, an <img> keeps its src, a font icon keeps its
    glyph and family, and anything else gets the first letter of its label. */
 
+import { lsGet, lsSet } from './bridge'
+
 export type Icon =
   | { t: 'svg'; html: string }
   | { t: 'mask'; url: string }
@@ -222,10 +224,16 @@ const tpl = document.createElement('template')
 
 /* Build the icon node for a copy. Markup that reaches innerHTML here is
    either Refract's own or has been through cleanSvg. */
-export function iconNode(i: Icon): Element {
+export function iconNode(i: Icon, weigh = false): Element {
   const wrap = document.createElement('span')
   wrap.className = 'ico'
   wrap.setAttribute('aria-hidden', 'true')
+  if (weigh && weighable(i)) {
+    const sig = iconSig(i)
+    wrap.dataset.ink = sig
+    const s = weightOf(i, sig)
+    if (s !== null && s < 1) wrap.style.setProperty('--ico-s', String(s))
+  }
   switch (i.t) {
     case 'svg': {
       tpl.innerHTML = i.html
@@ -284,4 +292,164 @@ export function ownSvg(html: string): Icon {
   const icon: Icon = svg ? { t: 'svg', html: cleanSvg(svg) } : { t: 'letter', ch: '?' }
   ownMemo.set(html, icon)
   return icon
+}
+
+/* Optical weight. Refract's line icons carry about a quarter of their box in
+   ink. A plugin's solid icon drawn edge to edge carries far more (Forage's
+   acorn 63%, Ascension's wing 42%, measured 2026-12-08) and pulls the eye.
+   So a plugin's icon is measured once, by drawing it into a small canvas and
+   adding up its ink, and drawn smaller by (INK_REF / ink) ^ INK_EXP, never
+   below INK_MIN and never larger than the box. An icon with no more ink than
+   the heaviest of Refract's own line icons (Statistics, 32%: a line icon of
+   a plugin, or Refract's SFW and DiceR masks) is left as it is. The curve is the one picked in
+   the mockup (refract-notes/topbar-icons-1.27): the acorn at 0.74 of the box,
+   the wing at 0.84, a line icon untouched. Only the size changes, never the
+   drawing. Answers are kept in localStorage by icon, so a reload draws them
+   at their size straight away; a new icon shows full size for the moment it
+   takes to measure. */
+const INK_REF = 0.25
+const INK_FREE = 0.32
+const INK_EXP = 0.35
+const INK_MIN = 0.72
+const INK_N = 48
+const WEIGHT_KEY = 'refract-topbar-weights-v1'
+const WEIGHT_MAX = 80
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+let weights: Map<string, number> | null = null
+const weighing = new Set<string>()
+let weighed: ((sig: string, s: number) => void) | null = null
+
+/* The bar's hook: resize the copies already drawn once an answer comes in. */
+export function onWeighed(cb: (sig: string, s: number) => void): void {
+  weighed = cb
+}
+
+function weighable(i: Icon): boolean {
+  return i.t === 'svg' || i.t === 'mask' || i.t === 'glyph'
+}
+
+function stored(): Map<string, number> {
+  if (weights) return weights
+  weights = new Map()
+  const raw = lsGet(WEIGHT_KEY)
+  if (raw) {
+    try {
+      const o = JSON.parse(raw) as Record<string, unknown>
+      if (o && typeof o === 'object') {
+        for (const [k, v] of Object.entries(o)) {
+          if (typeof v === 'number' && v >= INK_MIN && v <= 1) weights.set(k, v)
+        }
+      }
+    } catch {
+      /* a damaged entry: measure again */
+    }
+  }
+  return weights
+}
+
+function keep(sig: string, s: number, save: boolean): void {
+  const w = stored()
+  w.delete(sig)
+  w.set(sig, s)
+  if (!save) return
+  while (w.size > WEIGHT_MAX) {
+    const first = w.keys().next().value
+    if (first === undefined) break
+    w.delete(first)
+  }
+  lsSet(WEIGHT_KEY, JSON.stringify(Object.fromEntries(w)))
+}
+
+function scaleFor(ink: number): number {
+  if (!(ink > INK_FREE)) return 1
+  const s = Math.max(INK_MIN, Math.min(1, Math.pow(INK_REF / ink, INK_EXP)))
+  return Math.round(s * 1000) / 1000
+}
+
+/* The share of the box in ink, or null when the canvas cannot be read (a
+   picture from another site taints it). */
+function inkOf(draw: (x: CanvasRenderingContext2D) => void): number | null {
+  const c = document.createElement('canvas')
+  c.width = INK_N
+  c.height = INK_N
+  const x = c.getContext('2d', { willReadFrequently: true })
+  if (!x) return null
+  try {
+    draw(x)
+    const d = x.getImageData(0, 0, INK_N, INK_N).data
+    let sum = 0
+    for (let k = 3; k < d.length; k += 4) sum += d[k]
+    return sum / 255 / (INK_N * INK_N)
+  } catch {
+    return null
+  }
+}
+
+function picture(src: string): Promise<HTMLImageElement> {
+  return new Promise((res, rej) => {
+    const im = new Image()
+    im.decoding = 'async'
+    im.onload = () => res(im)
+    im.onerror = () => rej(new Error('icon did not load'))
+    im.src = src
+  })
+}
+
+async function measure(i: Icon): Promise<number | null> {
+  if (i.t === 'svg') {
+    tpl.innerHTML = i.html
+    const svg = tpl.content.firstElementChild
+    if (!svg) return null
+    svg.setAttribute('xmlns', SVG_NS)
+    svg.setAttribute('width', String(INK_N))
+    svg.setAttribute('height', String(INK_N))
+    const im = await picture('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.outerHTML))
+    return inkOf((x) => x.drawImage(im, 0, 0, INK_N, INK_N))
+  }
+  if (i.t === 'mask') {
+    /* The mask is drawn `contain`, centred, as .ico-mask draws it. */
+    const im = await picture(i.url)
+    const w = im.naturalWidth || INK_N
+    const h = im.naturalHeight || INK_N
+    const r = Math.min(INK_N / w, INK_N / h)
+    return inkOf((x) => x.drawImage(im, (INK_N - w * r) / 2, (INK_N - h * r) / 2, w * r, h * r))
+  }
+  if (i.t === 'glyph') {
+    const font = `${i.weight} ${INK_N}px ${i.font}`
+    try {
+      await document.fonts.load(font, i.text)
+    } catch {
+      /* measure with what is there */
+    }
+    return inkOf((x) => {
+      x.font = font
+      x.textAlign = 'center'
+      x.textBaseline = 'middle'
+      x.fillText(i.text, INK_N / 2, INK_N / 2)
+    })
+  }
+  return null
+}
+
+/* The scale for a plugin's icon, or null while it is being measured. */
+function weightOf(i: Icon, sig: string): number | null {
+  const known = stored().get(sig)
+  if (known !== undefined) return known
+  if (weighing.has(sig)) return null
+  weighing.add(sig)
+  measure(i)
+    .then(
+      (ink) => {
+        const s = ink === null ? 1 : scaleFor(ink)
+        keep(sig, s, true)
+        if (weighed) weighed(sig, s)
+      },
+      () => {
+        /* It did not load: full size for this visit, try again next time. */
+        keep(sig, 1, false)
+      },
+    )
+    .finally(() => weighing.delete(sig))
+  return null
 }
