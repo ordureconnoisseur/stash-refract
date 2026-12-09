@@ -72,8 +72,8 @@ No npm packages. Nothing is installed.
 
 ## The placeholder library
 
-Built once into `~/.cache/refract-tests/library-v<N>` (about 25 MB) and
-reused. Every picture and clip is drawn by ffmpeg from its test patterns,
+Built once into `~/.cache/refract-tests/library-v<N>` (about 25 MB, about
+10 seconds) and reused. Every picture and clip is drawn by ffmpeg from its test patterns,
 so `lib/library.mjs` alone makes the same library again. It holds 20 short
 clips, 15 pictures in 3 galleries, and made-up performers, studios (with a
 parent network), tags (with parents) and two groups (one with front and

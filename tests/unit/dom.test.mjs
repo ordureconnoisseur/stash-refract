@@ -7,15 +7,15 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import { bundle } from "./lib/bundle.mjs";
 import { CHROMIUM, launch } from "../lib/browser.mjs";
+import { CACHE } from "../lib/library.mjs";
 
 const HAVE = fs.existsSync(CHROMIUM);
 const skip = HAVE ? false : `no Chromium at ${CHROMIUM}`;
-const DIR = path.join(os.homedir(), ".cache/refract-tests/unit-dom");
+const DIR = path.join(CACHE, "unit-dom");
 
 let server, browser, page, base;
 
@@ -38,6 +38,7 @@ after(async () => {
     if (page) await page.close().catch(() => {});
     if (browser) await browser.close().catch(() => {});
     if (server) server.close();
+    if (HAVE) fs.rmSync(DIR, { recursive: true, force: true });
 });
 
 /* ── cleanSvg ────────────────────────────────────────────────────────── */
