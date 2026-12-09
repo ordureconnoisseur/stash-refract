@@ -1,0 +1,6 @@
+name: Refract Smoke Nav
+description: Test fixture for the Refract smoke suite. Adds two buttons to Stash's top bar, the way third-party plugins do. Never install it on a real Stash.
+version: 1.0.0
+ui:
+  javascript:
+    - smoke-nav.js

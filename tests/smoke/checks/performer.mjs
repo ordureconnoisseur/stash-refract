@@ -1,0 +1,127 @@
+// The performer page and performer cards.
+//
+// Refract keeps each performer's card pictures in two custom fields,
+// refract_front and refract_back, as JSON. Stash would list those as raw
+// text in its Custom Fields panel; Refract must hide them, and the panel's
+// header too when nothing else is left in it. Other plugins' fields (the
+// Ascension plugin's hotornot_stats on performer 4) must still show.
+import { fail, JS } from "../harness.mjs";
+
+const OURS = ["refract_front", "refract_back"];
+
+// Open every Custom Fields panel on the page, then report what shows.
+const FIELDS = `(async () => { ${JS.visible};
+  for (const b of document.querySelectorAll(".custom-fields .collapse-header button, .custom-fields .collapse-button")) {
+    if (__vis(b) && b.getAttribute("aria-expanded") !== "true") b.click();
+  }
+  await new Promise((r) => setTimeout(r, 700));
+  const rows = Array.from(document.querySelectorAll(".custom-fields .detail-item, [class*='custom-field-']")).filter(__vis);
+  const names = Array.from(new Set(rows.map((r) => (Array.from(r.classList).find((c) => c.startsWith("custom-field-")) || "").slice(13).replace(/-/g, "_")).filter(Boolean)));
+  const header = Array.from(document.querySelectorAll(".custom-fields .collapse-header")).some(__vis);
+  const text = document.body.innerText;
+  return { names, header, raw: ${JSON.stringify(OURS)}.filter((n) => text.includes(n)), json: /"crop"\\s*:|"kind"\\s*:\\s*"image"/.test(text) };
+})()`;
+
+async function openPerformer(ctx, id) {
+    await ctx.goto(`/performers/${id}`);
+    await ctx.waitFor(`(() => { ${JS.visible}; return Array.from(document.querySelectorAll(".refract-pr-card, .refract-pr")).some(__vis); })()`, 15000, "the performer page (.refract-pr)");
+    await ctx.sleep(1500);
+}
+
+function fieldsCheck(id, who, expect) {
+    return {
+        id: `performer/no-raw-fields-${who}`,
+        title: `no raw refract_front/refract_back on the performer page (${expect.note})`,
+        vp: ["desktop", "phone"],
+        async run(ctx) {
+            await openPerformer(ctx, ctx.ids[id]);
+            const f = await ctx.ev(FIELDS);
+            const shown = f.names.filter((n) => OURS.includes(n));
+            if (shown.length) throw fail(`the Custom Fields panel lists ${shown.join(" and ")} as raw text`);
+            if (f.raw.length || f.json) throw fail(`the page shows ${f.raw.length ? f.raw.join(", ") : "card-picture JSON"} as text`);
+            const others = f.names.filter((n) => !OURS.includes(n));
+            if (expect.others) {
+                const miss = expect.others.filter((n) => !others.includes(n));
+                if (miss.length) throw fail(`another plugin's field ${miss.join(", ")} is hidden too`);
+            } else if (f.header && !others.length) {
+                throw fail("an empty Custom Fields panel is left on the page (its header shows with nothing in it)");
+            }
+            return others.length ? `only ${others.join(", ")} listed` : "no Custom Fields panel, nothing raw";
+        },
+    };
+}
+
+export const fieldsBoth = fieldsCheck("performerCardPics", "both", { note: "front and back set" });
+export const fieldsFront = fieldsCheck("performerFrontOnly", "front", { note: "front only" });
+export const fieldsOthers = fieldsCheck("performerAscension", "others", { note: "another plugin's fields stay", others: ["hotornot_stats"] });
+
+export const cardPicTiles = {
+    id: "performer/card-picture-tiles",
+    title: "the Front and Back tiles show, and the card-picture sheet opens and closes",
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        await openPerformer(ctx, ctx.ids.performerCardPics);
+        await ctx.waitFor(`document.querySelectorAll(".refract-cp-tiles .refract-cp-tile").length === 2`, 8000, "the Front and Back tiles");
+        const t = await ctx.ev(`(() => { ${JS.visible}; const ts = Array.from(document.querySelectorAll(".refract-cp-tile"));
+          const f = ts.find((x) => x.dataset.side === "front"); f.scrollIntoView({ block: "center" });
+          return { shown: ts.filter(__vis).length, labels: ts.map((x) => x.getAttribute("aria-label")) }; })()`);
+        if (t.shown !== 2) throw fail(`${t.shown} of 2 tiles are visible`);
+        // Ada's front is a stored crop of her own picture, cut at its size.
+        if (!/^Front: Performer image, cropped/.test(t.labels[0] || "")) throw fail(`the Front tile does not show the stored crop ("${t.labels[0]}")`);
+        if (!/^Back: Your pick/.test(t.labels[1] || "")) throw fail(`the Back tile does not show the stored pick ("${t.labels[1]}")`);
+        await ctx.sleep(300);
+        const c = await ctx.ev(`(() => { const r = document.querySelector('.refract-cp-tile[data-side="front"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        await ctx.page.click(c.x, c.y);
+        await ctx.waitFor(`(() => { ${JS.visible}; const d = document.querySelector(".refract-cp-sheet[role=dialog]"); return __vis(d) && /Card pictures/.test(d.textContent); })()`, 6000, "the card-picture sheet to open");
+        await ctx.sleep(800);
+        const s = await ctx.ev(`(() => { ${JS.visible}; const d = document.querySelector(".refract-cp-sheet"); const r = d.getBoundingClientRect();
+          return { inView: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1, focus: d.contains(document.activeElement), pic: !!d.querySelector(".refract-cp-pic, .refract-cp-stage, img") }; })()`);
+        if (!s.inView) throw fail("the sheet opened partly off screen");
+        if (!s.focus) throw fail("focus did not move into the sheet");
+        await ctx.page.key("Escape");
+        await ctx.waitFor(`!document.querySelector(".refract-cp-sheet")`, 4000, "Escape to close the sheet");
+        const blocked = await ctx.writes();
+        if (blocked.length) throw fail(`opening and closing the sheet tried to write: ${blocked[0].what}`);
+        return `the tiles show the stored crop and pick; the sheet opened with focus inside and Escape closed it`;
+    },
+};
+
+export const firstFlip = {
+    id: "performer/first-flip-shows-back",
+    title: "the first flip of a performer card shows its back (a click, or a tap on a phone)",
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        // Stash's own cards (not the WebGL grid), with motion.
+        await ctx.goto("/");
+        await ctx.settings({ "refract.webglPerformerGrid": "0", "refract.liteMode": "0" });
+        try {
+            await ctx.goto("/performers?sortby=name&sortdir=asc");
+            await ctx.waitFor(`document.querySelectorAll(".performer-card .refract-card-flip-btn").length > 3`, 20000, "performer cards with a flip button");
+            await ctx.sleep(1500);
+            const name = await ctx.ev(`(() => { const cs = Array.from(document.querySelectorAll(".performer-card")).filter((k) => k.querySelector(".refract-card-flip-btn"));
+              const c = cs[1]; c.setAttribute("data-smoke-card", "1"); c.scrollIntoView({ block: "center" });
+              return ((c.querySelector(".performer-name, .card-section-title, h5") || {}).textContent || "").trim(); })()`);
+            await ctx.sleep(500);
+            const pt = await ctx.ev(`(() => { const r = document.querySelector("[data-smoke-card]").getBoundingClientRect(); return [r.right - 12, r.top + r.height / 2]; })()`);
+            if (ctx.vp === "phone") await ctx.page.tap(pt[0], pt[1]);
+            else await ctx.page.click(pt[0], pt[1]);
+            const ST = `(() => { const c = document.querySelector("[data-smoke-card]"); const b = c && c.querySelector(".refract-card-back");
+              return { flipped: !!c && c.classList.contains("refract-show-back"), kids: b ? b.children.length : 0, kind: b ? (b.classList.contains("refract-mirror-back") ? "gallery back" : "details back") : null }; })()`;
+            let s = null;
+            const t0 = Date.now();
+            while (Date.now() - t0 < 1500) {
+                s = await ctx.ev(ST);
+                if (s.flipped && s.kids > 0) break;
+                await ctx.sleep(100);
+            }
+            const how = ctx.vp === "phone" ? "tap" : "click";
+            if (!s.flipped) throw fail(`a ${how} on ${name}'s card did not flip it`);
+            if (!s.kids) throw fail(`${name}'s card flipped to a blank back (no back built within 1.5s of the ${how})`);
+            return `${name}'s card flipped to a ${s.kind} at the first ${how}`;
+        } finally {
+            await ctx.settings({ "refract.webglPerformerGrid": null, "refract.liteMode": null });
+        }
+    },
+};
+
+export default [fieldsBoth, fieldsFront, fieldsOthers, cardPicTiles, firstFlip];

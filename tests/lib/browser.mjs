@@ -1,0 +1,441 @@
+// Headless Chromium (DevTools protocol) and headless Firefox Developer
+// Edition (WebDriver BiDi) behind one small page interface, so a check is
+// written once and runs in both.
+//
+// Firefox is the user's own browser: it always runs with a profile made
+// here, under the run's scratch folder, and --no-remote, so it never touches
+// his profile or his running Firefox.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { start, stop, freePort, sleep } from "./proc.mjs";
+import { PRELOAD } from "./guard.mjs";
+import { assertScratch } from "./stash.mjs";
+
+export const CHROMIUM = process.env.REFRACT_TEST_CHROMIUM || "/usr/bin/chromium";
+export const FIREFOX = process.env.REFRACT_TEST_FIREFOX || path.join(os.homedir(), "Apps/firefox-developer-edition/firefox");
+
+// ── Keys ────────────────────────────────────────────────────────────────
+
+const CDP_KEYS = {
+    Tab: { code: "Tab", vk: 9 },
+    Enter: { code: "Enter", vk: 13, text: "\r" },
+    Escape: { code: "Escape", vk: 27 },
+    Space: { key: " ", code: "Space", vk: 32, text: " " },
+    ArrowLeft: { code: "ArrowLeft", vk: 37 },
+    ArrowUp: { code: "ArrowUp", vk: 38 },
+    ArrowRight: { code: "ArrowRight", vk: 39 },
+    ArrowDown: { code: "ArrowDown", vk: 40 },
+    F10: { code: "F10", vk: 121 },
+    Shift: { code: "ShiftLeft", vk: 16 },
+};
+const BIDI_KEYS = {
+    Tab: "", Enter: "", Escape: "", Space: " ", ArrowLeft: "", ArrowUp: "",
+    ArrowRight: "", ArrowDown: "", F10: "", Shift: "",
+};
+
+// ── Chromium ────────────────────────────────────────────────────────────
+
+class CdpPage {
+    constructor(port, target, ws) {
+        this.kind = "chromium";
+        this.port = port;
+        this.target = target;
+        this.ws = ws;
+        this.id = 0;
+        this.pend = new Map();
+        this.logs = [];
+        this.net = [];
+        this.reqs = new Map();
+        ws.onmessage = (m) => this.onMessage(JSON.parse(m.data));
+        ws.onclose = () => {
+            for (const { rej } of this.pend.values()) rej(new Error("browser connection closed"));
+            this.pend.clear();
+        };
+    }
+
+    send(method, params = {}) {
+        return new Promise((res, rej) => {
+            const i = ++this.id;
+            this.pend.set(i, { res, rej, method });
+            this.ws.send(JSON.stringify({ id: i, method, params }));
+        });
+    }
+
+    onMessage(msg) {
+        if (msg.id && this.pend.has(msg.id)) {
+            const { res, rej, method } = this.pend.get(msg.id);
+            this.pend.delete(msg.id);
+            if (msg.error) rej(new Error(`${method}: ${msg.error.message} ${msg.error.data || ""}`));
+            else res(msg.result);
+            return;
+        }
+        const p = msg.params || {};
+        switch (msg.method) {
+            case "Page.javascriptDialogOpening":
+                this.send("Page.handleJavaScriptDialog", { accept: false }).catch(() => {});
+                this.logs.push({ level: "error", text: "dialog opened: " + p.message });
+                break;
+            case "Runtime.consoleAPICalled":
+                this.logs.push({ level: p.type === "warning" ? "warn" : p.type, text: p.args.map((a) => a.value ?? a.description ?? "").join(" ") });
+                break;
+            case "Runtime.exceptionThrown": {
+                const d = p.exceptionDetails;
+                this.logs.push({ level: "error", exception: true, text: "uncaught: " + ((d.exception && d.exception.description) || d.text) });
+                break;
+            }
+            case "Log.entryAdded":
+                if (p.entry.level === "error") this.logs.push({ level: "error", source: p.entry.source, text: p.entry.text + (p.entry.url ? " " + p.entry.url : "") });
+                break;
+            case "Network.requestWillBeSent":
+                this.reqs.set(p.requestId, { method: p.request.method, url: p.request.url, post: p.request.postData || "" });
+                break;
+            case "Network.responseReceived": {
+                const r = this.reqs.get(p.requestId);
+                if (r) this.net.push({ ...r, status: p.response.status });
+                break;
+            }
+            case "Network.loadingFailed": {
+                const r = this.reqs.get(p.requestId);
+                if (r) this.net.push({ ...r, status: 0, failed: p.errorText, canceled: !!p.canceled });
+                break;
+            }
+        }
+    }
+
+    async init() {
+        await this.send("Page.enable");
+        await this.send("Runtime.enable");
+        await this.send("Log.enable");
+        await this.send("Network.enable", { maxPostDataSize: 65536 });
+        await this.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELOAD });
+        await this.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+        await this.send("Page.bringToFront");
+        return this;
+    }
+
+    async viewport(w, h, { mobile = false } = {}) {
+        this.vp = { w, h, mobile };
+        await this.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: mobile ? 2 : 1, mobile });
+        await this.send("Emulation.setTouchEmulationEnabled", { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 });
+    }
+
+    async ev(expr, timeout = 20000) {
+        const r = await this.send("Runtime.evaluate", { expression: `(async () => (${expr}))()`, awaitPromise: true, returnByValue: true, timeout });
+        if (r.exceptionDetails) throw new Error("eval: " + ((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text));
+        return r.result.value;
+    }
+
+    async goto(url) {
+        await this.send("Page.navigate", { url });
+        await sleep(200);
+        const t0 = Date.now();
+        for (;;) {
+            try {
+                if (await this.ev("document.readyState === 'complete' && location.href !== 'about:blank'", 3000)) return;
+            } catch { /* page in between documents */ }
+            if (Date.now() - t0 > 30000) throw new Error("page did not finish loading: " + url);
+            await sleep(100);
+        }
+    }
+
+    async key(name, { shift = false } = {}) {
+        const k = CDP_KEYS[name] || { code: name, vk: 0 };
+        const key = k.key || name;
+        const modifiers = shift ? 8 : 0;
+        if (shift) await this.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16, modifiers });
+        await this.send("Input.dispatchKeyEvent", { type: k.text ? "keyDown" : "rawKeyDown", key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, text: k.text, unmodifiedText: k.text, modifiers });
+        await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, modifiers });
+        if (shift) await this.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16 });
+    }
+
+    async mouse(type, x, y, { button = "left" } = {}) {
+        const t = { down: "mousePressed", up: "mouseReleased", move: "mouseMoved" }[type];
+        await this.send("Input.dispatchMouseEvent", { type: t, x, y, button: type === "move" ? "none" : button, buttons: type === "down" ? (button === "right" ? 2 : 1) : 0, clickCount: type === "move" ? 0 : 1 });
+    }
+
+    // A move with the button held down (a drag).
+    async drag(x, y) {
+        await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "left", buttons: 1 });
+    }
+
+    async click(x, y, { button = "left" } = {}) {
+        await this.mouse("move", x, y);
+        await this.mouse("down", x, y, { button });
+        await this.mouse("up", x, y, { button });
+    }
+
+    async tap(x, y) {
+        await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
+
+    async shot(file) {
+        const r = await this.send("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(file, Buffer.from(r.data, "base64"));
+        return file;
+    }
+
+    async close() {
+        try { await fetch(`http://127.0.0.1:${this.port}/json/close/${this.target.id}`); } catch { /* gone */ }
+        try { this.ws.close(); } catch { /* gone */ }
+    }
+}
+
+export class Chromium {
+    static async launch(dir) {
+        const b = new Chromium();
+        b.dir = assertScratch(dir);
+        b.port = await freePort();
+        const profile = path.join(dir, "chromium-profile");
+        fs.mkdirSync(profile, { recursive: true });
+        b.child = start(CHROMIUM, [
+            "--headless=new", `--remote-debugging-port=${b.port}`, "--remote-debugging-address=127.0.0.1", `--user-data-dir=${profile}`,
+            "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync", "--disable-extensions",
+            "--disable-component-update", "--disable-features=Translate,MediaRouter,OptimizationHints", "--mute-audio", "--password-store=basic",
+            "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1600,1000", "about:blank",
+        ], { log: path.join(dir, "chromium.log") });
+        const t0 = Date.now();
+        for (;;) {
+            try {
+                const r = await fetch(`http://127.0.0.1:${b.port}/json/version`);
+                if (r.ok) break;
+            } catch { /* not up yet */ }
+            if (b.child.exitCode !== null) throw new Error("chromium exited; see " + path.join(dir, "chromium.log"));
+            if (Date.now() - t0 > 30000) throw new Error("chromium did not start");
+            await sleep(150);
+        }
+        b.version = (await (await fetch(`http://127.0.0.1:${b.port}/json/version`)).json()).Browser;
+        return b;
+    }
+
+    async newPage() {
+        const target = await (await fetch(`http://127.0.0.1:${this.port}/json/new?about:blank`, { method: "PUT" })).json();
+        const ws = new WebSocket(target.webSocketDebuggerUrl);
+        await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("could not reach the page")); });
+        return new CdpPage(this.port, target, ws).init();
+    }
+
+    async close() {
+        await stop(this.child, 3000);
+    }
+}
+
+// ── Firefox ─────────────────────────────────────────────────────────────
+
+class BidiSession {
+    constructor(ws) {
+        this.ws = ws;
+        this.id = 0;
+        this.pend = new Map();
+        this.listeners = new Set();
+        ws.onmessage = (m) => {
+            const msg = JSON.parse(m.data);
+            if (msg.id && this.pend.has(msg.id)) {
+                const { res, rej, method } = this.pend.get(msg.id);
+                this.pend.delete(msg.id);
+                if (msg.type === "error") rej(new Error(`${method}: ${msg.error}: ${msg.message}`));
+                else res(msg.result);
+            } else if (msg.type === "event") for (const l of this.listeners) l(msg);
+        };
+        ws.onclose = () => {
+            for (const { rej } of this.pend.values()) rej(new Error("browser connection closed"));
+            this.pend.clear();
+        };
+    }
+
+    send(method, params = {}) {
+        return new Promise((res, rej) => {
+            const i = ++this.id;
+            this.pend.set(i, { res, rej, method });
+            this.ws.send(JSON.stringify({ id: i, method, params }));
+        });
+    }
+}
+
+class BidiPage {
+    constructor(session, ctx) {
+        this.kind = "firefox";
+        this.s = session;
+        this.ctx = ctx;
+        this.logs = [];
+        this.net = [];
+        this.reqs = new Map();
+        this.onEvent = (m) => {
+            const p = m.params || {};
+            if (m.method === "log.entryAdded") {
+                if (!p.source || p.source.context !== ctx) return;
+                const level = p.level === "warn" ? "warn" : p.level;
+                this.logs.push({ level, exception: p.type === "javascript", text: (p.type === "javascript" ? "uncaught: " : "") + (p.text || "") });
+            } else if (m.method === "network.responseCompleted" || m.method === "network.fetchError") {
+                if (p.context !== ctx) return;
+                const r = { method: p.request.method, url: p.request.url, status: p.response ? p.response.status : 0 };
+                if (m.method === "network.fetchError") r.failed = p.errorText;
+                this.net.push(r);
+            }
+        };
+        session.listeners.add(this.onEvent);
+    }
+
+    send(method, params) {
+        return this.s.send(method, params);
+    }
+
+    async init() {
+        await this.send("script.addPreloadScript", { functionDeclaration: "() => { " + PRELOAD + " }", contexts: [this.ctx] });
+        return this;
+    }
+
+    async viewport(w, h, { mobile = false } = {}) {
+        this.vp = { w, h, mobile };
+        await this.send("browsingContext.setViewport", { context: this.ctx, viewport: { width: w, height: h }, devicePixelRatio: mobile ? 2 : 1 });
+    }
+
+    async ev(expr) {
+        const r = await this.send("script.evaluate", {
+            expression: `(async () => { const __v = await (${expr}); return JSON.stringify(__v === undefined ? null : __v); })()`,
+            target: { context: this.ctx },
+            awaitPromise: true,
+            userActivation: true,
+        });
+        if (r.type === "exception") throw new Error("eval: " + (r.exceptionDetails.text || JSON.stringify(r.exceptionDetails).slice(0, 300)));
+        const s = r.result && r.result.type === "string" ? r.result.value : null;
+        return s == null ? null : JSON.parse(s);
+    }
+
+    async goto(url) {
+        await this.send("browsingContext.navigate", { context: this.ctx, url, wait: "complete" });
+    }
+
+    async actions(actions) {
+        await this.send("input.performActions", { context: this.ctx, actions });
+    }
+
+    async key(name, { shift = false } = {}) {
+        const v = BIDI_KEYS[name] || name;
+        const acts = [];
+        if (shift) acts.push({ type: "keyDown", value: BIDI_KEYS.Shift });
+        acts.push({ type: "keyDown", value: v }, { type: "keyUp", value: v });
+        if (shift) acts.push({ type: "keyUp", value: BIDI_KEYS.Shift });
+        await this.actions([{ type: "key", id: "kbd", actions: acts }]);
+    }
+
+    pointer(acts) {
+        return this.actions([{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: acts }]);
+    }
+
+    async mouse(type, x, y, { button = "left" } = {}) {
+        const b = button === "right" ? 2 : 0;
+        const move = { type: "pointerMove", x: Math.round(x), y: Math.round(y), origin: "viewport" };
+        if (type === "move") return this.pointer([move]);
+        if (type === "down") return this.pointer([move, { type: "pointerDown", button: b }]);
+        return this.pointer([move, { type: "pointerUp", button: b }]);
+    }
+
+    async drag(x, y) {
+        return this.pointer([{ type: "pointerMove", x: Math.round(x), y: Math.round(y), origin: "viewport" }]);
+    }
+
+    async click(x, y, { button = "left" } = {}) {
+        const b = button === "right" ? 2 : 0;
+        await this.pointer([{ type: "pointerMove", x: Math.round(x), y: Math.round(y), origin: "viewport" }, { type: "pointerDown", button: b }, { type: "pointerUp", button: b }]);
+    }
+
+    async tap(x, y) {
+        await this.actions([{ type: "pointer", id: "finger", parameters: { pointerType: "touch" }, actions: [
+            { type: "pointerMove", x: Math.round(x), y: Math.round(y), origin: "viewport" }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 },
+        ] }]);
+    }
+
+    async shot(file) {
+        const r = await this.send("browsingContext.captureScreenshot", { context: this.ctx });
+        fs.writeFileSync(file, Buffer.from(r.data, "base64"));
+        return file;
+    }
+
+    async close() {
+        this.s.listeners.delete(this.onEvent);
+        try { await this.send("input.releaseActions", { context: this.ctx }); } catch { /* gone */ }
+        try { await this.send("browsingContext.close", { context: this.ctx }); } catch { /* gone */ }
+    }
+}
+
+// Firefox preferences for a quiet, self-contained test profile.
+const FF_PREFS = {
+    "app.update.disabledForTesting": true,
+    "app.update.auto": false,
+    "app.update.staging.enabled": false,
+    "app.update.service.enabled": false,
+    "app.update.checkInstallTime": false,
+    "browser.shell.checkDefaultBrowser": false,
+    "browser.startup.homepage_override.mstone": "ignore",
+    "browser.startup.page": 0,
+    "browser.aboutwelcome.enabled": false,
+    "browser.tabs.warnOnClose": false,
+    "browser.sessionstore.resume_from_crash": false,
+    "datareporting.policy.dataSubmissionEnabled": false,
+    "datareporting.healthreport.uploadEnabled": false,
+    "toolkit.telemetry.enabled": false,
+    "toolkit.telemetry.unified": false,
+    "app.normandy.enabled": false,
+    "extensions.update.enabled": false,
+    "extensions.autoDisableScopes": 15,
+    "browser.safebrowsing.malware.enabled": false,
+    "browser.safebrowsing.phishing.enabled": false,
+    "network.captive-portal-service.enabled": false,
+    "network.connectivity-service.enabled": false,
+    "browser.newtabpage.enabled": false,
+    "webgl.force-enabled": true,
+    "media.autoplay.default": 0,
+    "devtools.chrome.enabled": false,
+    "toolkit.startup.max_resumed_crashes": -1,
+    "dom.disable_open_during_load": false,
+};
+
+export class Firefox {
+    static async launch(dir) {
+        const b = new Firefox();
+        b.dir = assertScratch(dir);
+        b.port = await freePort();
+        const profile = path.join(dir, "firefox-profile");
+        fs.mkdirSync(profile, { recursive: true });
+        fs.writeFileSync(path.join(profile, "user.js"), Object.entries(FF_PREFS).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join("\n") + "\n");
+        b.child = start(FIREFOX, ["--headless", "--no-remote", "--profile", profile, `--remote-debugging-port=${b.port}`, "--remote-allow-hosts", "127.0.0.1", "about:blank"], {
+            log: path.join(dir, "firefox.log"),
+            env: { MOZ_CRASHREPORTER_DISABLE: "1", MOZ_REMOTE_SETTINGS_DEVTOOLS: "1" },
+        });
+        const t0 = Date.now();
+        for (;;) {
+            try {
+                const ws = new WebSocket(`ws://127.0.0.1:${b.port}/session`);
+                await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("no")); });
+                b.session = new BidiSession(ws);
+                break;
+            } catch { /* not up yet */ }
+            if (b.child.exitCode !== null) throw new Error("firefox exited; see " + path.join(dir, "firefox.log"));
+            if (Date.now() - t0 > 40000) throw new Error("firefox did not start");
+            await sleep(250);
+        }
+        const s = await b.session.send("session.new", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
+        b.version = `Firefox ${s.capabilities.browserVersion}`;
+        await b.session.send("session.subscribe", { events: ["log.entryAdded", "network.responseCompleted", "network.fetchError"] });
+        return b;
+    }
+
+    async newPage() {
+        const c = await this.session.send("browsingContext.create", { type: "tab" });
+        // A tab made this way is not the focused one until it is activated,
+        // and a page that is not focused gets no keyboard focus.
+        try { await this.session.send("browsingContext.activate", { context: c.context }); } catch { /* older Firefox */ }
+        return new BidiPage(this.session, c.context).init();
+    }
+
+    async close() {
+        try { await this.session.send("session.end", {}); } catch { /* gone */ }
+        await stop(this.child, 5000);
+    }
+}
+
+export async function launch(kind, dir) {
+    return kind === "firefox" ? Firefox.launch(dir) : Chromium.launch(dir);
+}

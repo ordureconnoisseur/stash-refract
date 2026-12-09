@@ -1,0 +1,12 @@
+{
+  "name": "refract-tests",
+  "private": true,
+  "type": "module",
+  "description": "Refract's tests: a smoke suite in real browsers against a throwaway Stash, and unit tests for the pure logic. Never shipped.",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "smoke": "node smoke/run.mjs",
+    "unit": "node --test unit/*.test.mjs",
+    "test": "node --test unit/*.test.mjs && node smoke/run.mjs"
+  }
+}
