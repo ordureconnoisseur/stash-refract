@@ -15,7 +15,7 @@ import { installPlugins, REPO } from "../lib/install.mjs";
 import { assertScratch } from "../lib/stash.mjs";
 import { launch } from "../lib/browser.mjs";
 import { ALLOW } from "../lib/guard.mjs";
-import { killOnExit } from "../lib/proc.mjs";
+import { killOnExit, removeOnExit, forget } from "../lib/proc.mjs";
 import { Ctx, Fail, VIEWPORTS } from "./harness.mjs";
 import { gateSelfTest, allowedSummary } from "./checks/gate.mjs";
 import pages from "./checks/pages.mjs";
@@ -56,6 +56,7 @@ async function runBrowser(kind, opt, lib, outDir) {
     const results = [];
     const t0 = Date.now();
     const dir = assertScratch(path.join(CACHE, `run-${process.pid}-${kind}`));
+    if (!opt.keep) removeOnExit(dir);
     const say = (vp, status, id, ms, reason) => {
         const line = `[${kind.padEnd(8)} ${vp.padEnd(7)}] ${status} ${id} (${secs(ms)}): ${reason}`;
         console.log(line);
@@ -67,6 +68,10 @@ async function runBrowser(kind, opt, lib, outDir) {
         const build = await installPlugins(dir, opt.rev ? { rev: opt.rev } : {});
         await stash.start();
         await stash.gql("mutation { reloadPlugins }");
+        const plugins = (await stash.gql("{ plugins { id enabled } }")).plugins || [];
+        for (const id of ["refract", "refract-smoke-nav"]) {
+            if (!plugins.some((p) => p.id === id && p.enabled)) throw new Error(`Stash did not load the ${id} plugin (it has: ${plugins.map((p) => p.id).join(", ") || "none"})`);
+        }
         browser = await launch(kind, dir);
         page = await browser.newPage();
         console.log(`[${kind.padEnd(8)}] Refract ${build} on Stash ${stash.base}, ${browser.version || ""} ready in ${secs(Date.now() - t0)}`);
@@ -108,7 +113,10 @@ async function runBrowser(kind, opt, lib, outDir) {
         if (page) await page.close().catch(() => {});
         if (browser) await browser.close().catch(() => {});
         if (stash) await stash.stop().catch(() => {});
-        if (!opt.keep) fs.rmSync(dir, { recursive: true, force: true });
+        if (!opt.keep) {
+            fs.rmSync(dir, { recursive: true, force: true });
+            forget(dir);
+        }
         else console.log(`[${kind}] kept ${dir}`);
     }
     return { kind, results, ms: Date.now() - t0 };

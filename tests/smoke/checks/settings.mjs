@@ -72,6 +72,7 @@ export const liteQuiet = {
     vp: ["desktop"],
     async run(ctx) {
         await ctx.goto("/");
+        await ctx.homeLoaded();
         await ctx.settings({ "refract.liteMode": "1" });
         const out = [];
         const bad = [];

@@ -9,6 +9,7 @@ export const gateSelfTest = {
     vp: ["desktop"],
     async run(ctx) {
         await ctx.goto("/");
+        await ctx.homeLoaded();
         await ctx.writes();
         const before = (await ctx.stash.gql("{ findTags(filter: { per_page: 1 }) { count } }")).findTags.count;
         const answer = await ctx.ev(`fetch("/graphql", { method: "POST", headers: { "content-type": "application/json" },

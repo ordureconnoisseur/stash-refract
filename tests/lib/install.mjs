@@ -26,13 +26,15 @@ function copyFile(src, dst) {
 // Copy the runtime files of `tree` (a folder) into `dst`.
 async function fromTree(tree, dst) {
     const listed = (await run("git", ["-C", tree, "ls-files", "refract.js", "refract.yml", "css", "fonts", "img"])).split("\n").filter(Boolean);
+    if (!listed.includes("refract.js") || !listed.includes("refract.yml")) throw new Error(`git ls-files in ${tree} did not list refract.js and refract.yml`);
     const dists = distsOf(fs.readFileSync(path.join(tree, "refract.yml"), "utf8"));
     for (const f of [...listed, ...dists]) {
         const src = path.join(tree, f);
         if (!fs.existsSync(src)) throw new Error(`missing ${f} in ${tree} (is the bundle built?)`);
         copyFile(src, path.join(dst, f));
     }
-    let sha = (await run("git", ["-C", tree, "rev-parse", "--short", "HEAD"])).trim();
+    let sha = (await run("git", ["-C", tree, "rev-parse", "--short=7", "HEAD"])).trim();
+    if (!sha) throw new Error(`git rev-parse HEAD in ${tree} gave nothing`);
     const dirty = (await run("git", ["-C", tree, "status", "--porcelain", "--", "refract.js", "refract.yml", "css", "fonts", "img", ...dists])).trim();
     if (dirty) sha += "+dirty";
     return sha;
@@ -43,6 +45,7 @@ async function fromRev(tree, rev, dst) {
     const full = (await run("git", ["-C", tree, "rev-parse", "--verify", rev + "^{commit}"])).trim();
     const yml = await run("git", ["-C", tree, "show", `${full}:refract.yml`]);
     const listed = (await run("git", ["-C", tree, "ls-tree", "-r", "--name-only", full, "--", "refract.js", "refract.yml", "css", "fonts", "img"])).split("\n").filter(Boolean);
+    if (!listed.includes("refract.js") || !listed.includes("refract.yml")) throw new Error(`${rev} has no refract.js or refract.yml`);
     const files = [...listed, ...distsOf(yml)];
     const tar = path.join(dst, "..", "build.tar");
     await run("git", ["-C", tree, "archive", "--format=tar", "-o", tar, full, "--", ...files]);

@@ -110,6 +110,9 @@ export const topbarPresent = {
     vp: ["desktop"],
     async run(ctx) {
         await ctx.goto("/scenes");
+        // Let the list finish loading first: leaving a page while Stash
+        // still fetches its code makes Firefox log an error for it.
+        await ctx.waitFor(`(() => { ${JS.visible}; return Array.from(document.querySelectorAll(".refract-scenegrid-canvas, .scene-card")).some(__vis); })()`, 15000, "the scene list");
         // A clean first run: no saved arrangement here or on the server.
         await ctx.settings({ "refract.topBar": null, "refract-nav-order-v1": null, "refract-topbar-weights-v1": null });
         await ctx.goto("/scenes");

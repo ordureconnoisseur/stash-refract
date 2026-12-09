@@ -93,6 +93,7 @@ export const firstFlip = {
     async run(ctx) {
         // Stash's own cards (not the WebGL grid), with motion.
         await ctx.goto("/");
+        await ctx.homeLoaded();
         await ctx.settings({ "refract.webglPerformerGrid": "0", "refract.liteMode": "0" });
         try {
             await ctx.goto("/performers?sortby=name&sortdir=asc");

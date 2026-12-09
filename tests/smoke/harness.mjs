@@ -121,6 +121,12 @@ export class Ctx {
         if (refract) await this.waitFor("document.body && document.body.classList.contains('stash-liquid-glass')", 20000, "Refract to start (body.stash-liquid-glass)");
     }
 
+    // Wait for the home page's rows, so leaving it next does not cut off
+    // the code Stash is still fetching (Firefox logs an error for that).
+    async homeLoaded() {
+        await this.waitFor(`(() => { ${JS.visible}; return Array.from(document.querySelectorAll(".refract-front-canvas, .recommendation-row")).some(__vis); })()`, 15000, "the home page rows");
+    }
+
     async waitFor(expr, ms = 10000, what = expr) {
         const t0 = Date.now();
         let last = null;

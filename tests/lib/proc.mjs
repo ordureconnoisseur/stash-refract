@@ -38,11 +38,21 @@ export async function stop(child, graceMs = 3000) {
     clearTimeout(t);
 }
 
+// Folders to delete when the process is stopped early (a run's scratch
+// Stash), unless the caller takes them back off with forget().
+const dirs = new Set();
+export const removeOnExit = (dir) => dirs.add(dir);
+export const forget = (dir) => dirs.delete(dir);
+
 export function stopAllNow() {
     for (const c of kids) {
         try { process.kill(-c.pid, "SIGKILL"); } catch { /* already gone */ }
     }
     kids.clear();
+    for (const d of dirs) {
+        if (/refract-tests/.test(d)) try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ }
+    }
+    dirs.clear();
 }
 
 let hooked = false;
@@ -107,6 +117,9 @@ export function run(cmd, args, { cwd, input } = {}) {
         if (input) child.stdin.end(input);
         else child.stdin.end();
         child.on("error", rej);
-        child.on("exit", (code) => (code === 0 ? res(out) : rej(new Error(`${cmd} ${args.join(" ")} exited ${code}: ${err.slice(-800)}`))));
+        // "close", not "exit": exit can come before the last of stdout is
+        // read, which under load gave an empty `git ls-files` and a Stash
+        // with no Refract in it.
+        child.on("close", (code) => (code === 0 ? res(out) : rej(new Error(`${cmd} ${args.join(" ")} exited ${code}: ${err.slice(-800)}`))));
     });
 }
