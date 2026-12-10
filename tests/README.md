@@ -6,7 +6,9 @@ the files `.github/workflows/sync.yml` lists, and `tests/` is not one of them.
 - **Smoke suite** (`smoke/`): starts its own Stash on a made-up library,
   installs Refract and a fake plugin into it, and drives headless Chromium
   and headless Firefox through the pages and features that have broken
-  before. About 3 minutes for both browsers (they run side by side).
+  before. About 3 minutes for both browsers (they run side by side),
+  plus 1 to 2 for page/scenes-cold's ten new browsers; longer on a busy
+  machine (8 minutes for Chromium at a load average of 33).
 - **Unit tests** (`unit/`): the small pure parts of the bundles (the top
   bar's saved order, icon cleaning and weights, which key each nav item
   gets, the card-picture maths) and the smoke suite's own write guard.
@@ -125,6 +127,7 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | --- | --- |
 | `writes/guard-works` | a mutation by fetch and by XHR is refused and never reaches Stash, and so are two hidden behind the allowed write |
 | `page/<name>` | home, scene list and page, performer list and page, studio, tag, group, galleries, images, settings and New performer load with no exceptions, no console errors and no failed requests, Refract's own surface for the page can be seen, and the screen is not one flat colour (desktop and phone). Pages listed in `LAYOUT` (`smoke/checks/pages.mjs`) also check their layout: on desktop the scene player takes the row beside the details panel |
+| `page/scenes-cold` | ten first visits, each from a new browser with its own on-disk profile and with nothing of Refract's saved on the server: home, then a full load of /scenes, and the scene list draws every time (desktop) |
 | `click/<grid>-card` | on each canvas grid (performers, scenes, studios, tags, groups, galleries, images) a click or tap on the first card opens it: the address becomes the card's link and that page draws |
 | `settings/round-trip-to-another-device` | Blue accent, Larger text and hidden favourite hearts, set by clicking Refract's settings panel, reach the server and show in a second browser with empty storage (`--accent` #3b82f6) |
 | `writes/cold-boot` | a first visit from a new browser, with nothing saved on the server, saves Refract's settings exactly once (`COLD_BOOT_WRITES` in `checks/outcomes.mjs`) |
@@ -171,6 +174,21 @@ if its own test passed, when any of these happened while it ran:
 - more than 2 "ResizeObserver loop" reports on one page (`RO_LOOPS_PER_PAGE`).
   One or two can happen while a page lays itself out; more means
   something resizes in a loop.
+
+### A new browser's first page
+
+Stash keeps its sidebar and view settings in the browser's IndexedDB
+(the localforage library, a database called `localforage`), and a
+browser's first page makes that database: two version upgrades, 0.3 to
+1.5 s with a profile on disk. Chromium keeps the page it leaves in its
+back-forward cache, frozen. If that happens in the middle of an upgrade,
+the upgrade never finishes and every later page of the server waits on
+the database: Stash's list pages draw nothing at all (`.main` empty, no
+spinner, no error), Refract on or off. A person does not leave their
+first page that fast; a script does. So the runner, and `page/scenes-cold`
+for each of its new browsers, waits for the database (`storeReady` in
+`smoke/harness.mjs`) before leaving the first page. Firefox did not show
+it.
 
 The page checks also take a screenshot and fail if the whole screen is
 one flat colour (an opaque layer over everything, or nothing drawn). The

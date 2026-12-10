@@ -1,6 +1,7 @@
 // What a check gets to work with, and how its result is written down.
 //
-// A check is { id, title, vp: ["desktop", "phone"], run(ctx) }. run returns a
+// A check is { id, title, vp: ["desktop", "phone"], run(ctx) }, and
+// timeout (ms) if it needs longer than the runner's 120 s. run returns a
 // one-line reason for its PASS, or throws fail("reason") for a FAIL. Any
 // other error is a FAIL too, with the error as the reason.
 //
@@ -220,6 +221,31 @@ export class Ctx {
     // the code Stash is still fetching (Firefox logs an error for that).
     async homeLoaded() {
         await this.waitFor(`(() => { ${JS.visible}; return Array.from(document.querySelectorAll(".refract-front-canvas, .recommendation-row")).some((e) => __laid(e)); })()`, 15000, "the home page rows");
+    }
+
+    // Wait for Stash to finish making its own browser database, on the
+    // first page a new browser loads. Leave before this and every list
+    // page of the server can stay blank in Chromium.
+    //
+    // Stash keeps the sidebar and view settings in IndexedDB (localforage,
+    // a database called "localforage"), and a browser's first page makes
+    // it in two version upgrades: about a second with a profile on disk,
+    // up to 9 s on a busy machine. Chromium keeps the page it leaves in
+    // its back-forward cache, frozen. Frozen in an upgrade, it never
+    // finishes it, so the next page's open of the database waits for good
+    // (still blank after 3 minutes): Stash's list pages (FilteredSceneList
+    // and the rest, through useSidebarState) draw nothing until they have
+    // read it. A person does not leave their first page that fast; a
+    // script does. Measured 2026-12-10, Chromium 156, home then /scenes in
+    // a new browser: blank 10 times in 41 with Refract, 7 in 13 with
+    // Refract off; after this wait, 0 in 12; with the back-forward cache
+    // off, 0 in 16. Firefox: 0 in 10.
+    async storeReady(page = this.page) {
+        await this.waitFor(`(async () => {
+            if (!indexedDB.databases) return true;
+            const dbs = await indexedDB.databases();
+            return dbs.some((d) => d.name === "localforage" && d.version >= 2);
+        })()`, 30000, "Stash's browser database (localforage) to be made", page);
     }
 
     // Wait for the page to draw n more frames (input handlers that run on
