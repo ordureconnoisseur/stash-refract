@@ -120,6 +120,14 @@ class CdpPage {
         await this.send("Emulation.setTouchEmulationEnabled", { enabled: mobile, maxTouchPoints: mobile ? 5 : 1 });
     }
 
+    // Run `source` at the start of every new document in this tab, before
+    // the page's own scripts (after the guard's preload). Returns a
+    // function that stops it.
+    async preload(source) {
+        const { identifier } = await this.send("Page.addScriptToEvaluateOnNewDocument", { source });
+        return () => this.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    }
+
     async ev(expr, timeout = 20000) {
         const r = await this.send("Runtime.evaluate", { expression: `(async () => (${expr}))()`, awaitPromise: true, returnByValue: true, timeout });
         if (r.exceptionDetails) throw new Error("eval: " + ((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text));
@@ -336,6 +344,12 @@ class BidiPage {
 
     send(method, params) {
         return this.s.send(method, params);
+    }
+
+    // As CdpPage.preload.
+    async preload(source) {
+        const { script } = await this.send("script.addPreloadScript", { functionDeclaration: "() => { " + source + " }", contexts: [this.ctx] });
+        return () => this.send("script.removePreloadScript", { script });
     }
 
     async init() {

@@ -117,11 +117,12 @@
     function refractInit(fn) {
         try { fn(); } catch (e) {
             try {
-                /* Name the initialiser from its own source: the wrapper is an
-                   anonymous expression, so fn.name is empty and a bare message
-                   would not say which feature went. */
+                /* Name the initialiser: boot() passes the function itself,
+                   which carries its name; a wrapper is an anonymous
+                   expression, so its name is read off its source instead,
+                   or a bare message would not say which feature went. */
                 var m = /\{\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/.exec(String(fn));
-                var nm = m ? m[1] : "init";
+                var nm = fn.name || (m ? m[1] : "init");
                 refractNoteError("boot " + nm, e);
                 if (window.console && console.warn) {
                     console.warn("[refract] " + nm + " failed at boot: " + ((e && e.message) || e));
@@ -17953,82 +17954,42 @@
                 document.body.classList.add("stash-liquid-glass");
             }
         } catch (e) { /* ignore */ }
-        setRouteClass();
-        initHistory();
-        refractBindBurgerGlobalHandlers();
-        refractMvwBind();
+        /* Every call below runs through refractInit (here) or safeRun (on a
+           route change), so one that throws is noted on
+           window.__refractErrors and costs only its own feature. Until
+           1.26.1 these were bare calls: one throw ended boot() there,
+           skipping the rating-system fetch, the task poll,
+           watchForReinjection and syncRoute, and nothing recorded it
+           (audit 2026-12, 2.2). */
+        [setRouteClass, initHistory, refractBindBurgerGlobalHandlers, refractMvwBind].forEach(function (fn) { refractInit(fn); });
         document.addEventListener("keydown", onKey);
+
+        /* The navbar and chrome, at boot and again on every route change. */
+        var chrome = [refineBrandHomeOrb, injectNewButtonIcon, normalizeLibraryAddButton,
+            relocateAddSourceButton, injectMobileBurger, injectListNewButton, injectBurgerScrim,
+            injectToolbarDropdownScrim, injectMobileDrawer, injectMobileDock, injectMobileColsToggle,
+            refractApplyNavIcons, refractAppendPluginDrawerTiles, normalizeSettingsSidebarNavItems,
+            injectSupportStashLink, markActiveUtilityButtons];
+        /* The page itself on a route change, each a microtask later so the
+           new route has rendered. */
+        var onRoute = [stripRatingBannerToNumber, syncRoute, initSceneCards, initPerformerCards,
+            initSlickCarousels, initFilterBar, initFilterButtonBadge, initViewModeDropdown,
+            initTabScrollChevrons, initFloatingPager, disableTableOverflowable, markFilledStars,
+            initImageCardLightbox, initRefractTagEditor, enhanceDuplicateChecker];
 
         if (typeof PluginApi !== "undefined" && PluginApi && PluginApi.Event && PluginApi.Event.addEventListener) {
             PluginApi.Event.addEventListener("stash:location", function () {
-                refineBrandHomeOrb();
-                injectNewButtonIcon();
-                normalizeLibraryAddButton();
-                relocateAddSourceButton();
-                injectMobileBurger();
-                injectListNewButton();
-                injectBurgerScrim();
-                injectToolbarDropdownScrim();
-                injectMobileDrawer();
-                injectMobileDock();
-                injectMobileColsToggle();
-                refractApplyNavIcons();
-                refractAppendPluginDrawerTiles();
-                normalizeSettingsSidebarNavItems();
-                injectSupportStashLink();
-                markActiveUtilityButtons();
-                nextTick(stripRatingBannerToNumber);
-                nextTick(syncRoute);
-                nextTick(initSceneCards);
-                nextTick(initPerformerCards);
-                nextTick(initSlickCarousels);
-                nextTick(initFilterBar);
-                nextTick(initFilterButtonBadge);
-                nextTick(initViewModeDropdown);
-                nextTick(initTabScrollChevrons);
-                nextTick(initFloatingPager);
-                nextTick(disableTableOverflowable);
-                nextTick(markFilledStars);
-                nextTick(initImageCardLightbox);
-                nextTick(initRefractTagEditor);
-                nextTick(enhanceDuplicateChecker);
+                chrome.forEach(function (fn) { safeRun(fn); });
+                onRoute.forEach(function (fn) { nextTick(function () { safeRun(fn); }); });
             });
         }
 
-        refineBrandHomeOrb();
-        injectNewButtonIcon();
-        normalizeLibraryAddButton();
-        relocateAddSourceButton();
-        injectMobileBurger();
-        injectListNewButton();
-        injectBurgerScrim();
-        injectToolbarDropdownScrim();
-        injectMobileDrawer();
-        injectMobileDock();
-        injectMobileColsToggle();
-        refractApplyNavIcons();
-        refractAppendPluginDrawerTiles();
-        normalizeSettingsSidebarNavItems();
-                injectSupportStashLink();
-        markActiveUtilityButtons();
-        stripRatingBannerToNumber();
-        initCardTilts();
-        initImageCardLightbox();
-        initSceneCards();
-        initPerformerCards();
-        initSlickCarousels();
-        initFilterBar();
-        initFilterButtonBadge();
-        initViewModeDropdown();
-        initTabScrollChevrons();
-        initFloatingPager();
-        disableTableOverflowable();
-        initRefractTagEditor();
-        enhanceDuplicateChecker();
-        refractFetchRatingSystem();
-        refractActiveTaskPoll();
-        watchForReinjection();
-        syncRoute();
+        chrome.forEach(function (fn) { refractInit(fn); });
+        [stripRatingBannerToNumber, initCardTilts, initImageCardLightbox, initSceneCards,
+            initPerformerCards, initSlickCarousels, initFilterBar, initFilterButtonBadge,
+            initViewModeDropdown, initTabScrollChevrons, initFloatingPager, disableTableOverflowable,
+            initRefractTagEditor, enhanceDuplicateChecker, refractFetchRatingSystem,
+            refractActiveTaskPoll, watchForReinjection, syncRoute].forEach(function (fn) { refractInit(fn); });
     }
 
     /* The scene tagger's result layout and the tagger headers are CSS
