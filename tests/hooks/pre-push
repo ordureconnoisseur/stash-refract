@@ -1,0 +1,29 @@
+#!/bin/sh
+# Refract's ship gate. Pushing main publishes the plugin to every user, so a push to
+# main needs a recorded test pass for the exact commit being pushed. Record one with
+#   node tests/gate.mjs
+# from a clean checkout whose HEAD is that commit. Other branches push freely.
+#
+# REFRACT_GATE_SKIP="<reason>" lets one push through without a pass. It is printed and
+# logged to refract-gate/skips.log. Use it only with the user's explicit OK.
+store="$(git rev-parse --path-format=absolute --git-common-dir)/refract-gate"
+zero="0000000000000000000000000000000000000000"
+status=0
+while read -r lref lsha rref rsha; do
+  [ "$rref" = "refs/heads/main" ] || continue
+  [ "$lsha" = "$zero" ] && continue
+  if [ -f "$store/$lsha.json" ]; then
+    echo "refract gate: $lsha passed the tests ($(sed -n 's/.*"date": "\([^"]*\)".*/\1/p' "$store/$lsha.json"))."
+    continue
+  fi
+  if [ -n "$REFRACT_GATE_SKIP" ]; then
+    mkdir -p "$store"
+    printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$lsha" "$REFRACT_GATE_SKIP" >> "$store/skips.log"
+    echo "refract gate: SKIPPED for $lsha: $REFRACT_GATE_SKIP (logged)" >&2
+    continue
+  fi
+  echo "refract gate: no test pass is recorded for $lsha, so it is not pushed to main." >&2
+  echo "  Run 'node tests/gate.mjs' in a clean checkout of that commit, then push again." >&2
+  status=1
+done
+exit $status
