@@ -10,6 +10,7 @@ import {
 } from './settings'
 import { PerformerGrid } from './component'
 import type { CardSubject } from './renderer'
+import { webglAvailable } from './webgl'
 
 /* Registration and the fallback gate.
 
@@ -33,22 +34,6 @@ type NextFn = (props: InsteadProps) => ReactElement | null
 interface SwitchProps {
   next: NextFn
   inner: InsteadProps
-}
-
-function webglAvailable(): boolean {
-  try {
-    const c = document.createElement('canvas')
-    const gl =
-      c.getContext('webgl2') ??
-      c.getContext('webgl') ??
-      c.getContext('experimental-webgl')
-    if (!gl) return false
-    const lose = (gl as WebGLRenderingContext).getExtension('WEBGL_lose_context')
-    if (lose) lose.loseContext()
-    return true
-  } catch {
-    return false
-  }
 }
 
 /* One shared empty set, so a missing prop cannot make the selection effect

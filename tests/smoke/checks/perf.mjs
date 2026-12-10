@@ -206,4 +206,48 @@ export const navFlat = {
     },
 };
 
-export default [playbackQuiet, navFlat];
+// ---- one WebGL probe ---------------------------------------------------------
+//
+// The performer grid, the entity grids, the scene grid and the front page
+// each need to know at boot whether the browser can draw with WebGL. Each
+// used to make a throwaway context to find out, so every page load made
+// four (audit 2026-12, 4.5). The first now asks and leaves the answer on
+// window.__refractWebgl for the others.
+//
+// A preload counts the canvases Refract's scripts ask for a WebGL context
+// with no options: that is the probe's call (Pixi, drawing for real,
+// always passes options). The limit is 1, the one probe; rel-1.26.1 makes
+// 4. A count, so a slow machine does not move it.
+const GL_INSTALL = `(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    const P = window.__smokeGl = { canvases: new Set() };
+    HTMLCanvasElement.prototype.getContext = function (type) {
+        if (arguments.length === 1 && /webgl/.test(String(type)) && /\\/plugin\\/refract\\//.test(new Error().stack || "")) P.canvases.add(this);
+        return get.apply(this, arguments);
+    };
+})();`;
+
+export const oneWebglProbe = {
+    id: "perf/one-webgl-probe",
+    title: "a page load makes one throwaway WebGL context, not one per canvas bundle",
+    vp: ["desktop"],
+    async run(ctx) {
+        const stop = await ctx.page.preload(GL_INSTALL);
+        let probes;
+        try {
+            await ctx.goto("/performers");
+            await ctx.waitFor(`!!window.__smokeGl && window.__smokeGl.canvases.size > 0`, 15000, "a canvas bundle to ask whether WebGL works");
+            // Every bundle asks when Stash's plugin API is ready; give the
+            // last of them time to have asked too.
+            await ctx.settle(500, 4000);
+            probes = await ctx.ev(`window.__smokeGl.canvases.size`);
+        } finally {
+            await stop();
+        }
+        if (probes > 1) throw fail(`${probes} throwaway WebGL contexts on one page load (limit 1)`);
+        await ctx.goto("/performers");
+        return `${probes} throwaway WebGL context on a page load`;
+    },
+};
+
+export default [playbackQuiet, navFlat, oneWebglProbe];
