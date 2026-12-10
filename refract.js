@@ -70,6 +70,41 @@
         } catch (e) { /* ignore */ }
     }());
 
+    /* ── Swallowed errors, written down ──────────────────────────────────
+       The initialisers and the DOM watchers below run every handler inside
+       try/catch, so one broken feature does not take the page with it. That
+       also hid every throw: a handler could fail on every pass and nothing
+       said so. Each of those catches now notes what it swallowed on
+       window.__refractErrors as { where, message, stack } (stack is the
+       first line of the trace that names a place), at most 50 entries.
+       Nothing is printed, so users see no change; the test suite reads the
+       list and fails on it. `where` is a name, or the function itself (its
+       name is then read off it, or off its source for a wrapper). */
+    var REFRACT_ERRORS_CAP = 50;
+    function refractNoteError(where, e) {
+        try {
+            if (typeof where === "function") {
+                var m = /\{\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/.exec(String(where));
+                where = where.name || (m ? m[1] : "anonymous");
+            }
+            var list = window.__refractErrors;
+            if (!list || typeof list.push !== "function") {
+                list = window.__refractErrors = [];
+            }
+            if (list.length >= REFRACT_ERRORS_CAP) { return; }
+            var lines = String((e && e.stack) || "").split("\n");
+            var at = "";
+            for (var i = 0; i < lines.length; i++) {
+                if (/:\d+:\d+\)?\s*$/.test(lines[i])) { at = lines[i].replace(/^\s+/, ""); break; }
+            }
+            list.push({
+                where: String(where),
+                message: String((e && e.message) || e),
+                stack: at
+            });
+        } catch (e2) { /* noting a failure must never be one */ }
+    }
+
     /* ── Boot guard ──────────────────────────────────────────────────────
        Every top-level initialiser in this file runs through here. The
        consolidated mutation watcher at the foot already wraps each of its
@@ -87,6 +122,7 @@
                    would not say which feature went. */
                 var m = /\{\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/.exec(String(fn));
                 var nm = m ? m[1] : "init";
+                refractNoteError("boot " + nm, e);
                 if (window.console && console.warn) {
                     console.warn("[refract] " + nm + " failed at boot: " + ((e && e.message) || e));
                 }
@@ -320,7 +356,7 @@
             var ws = refractPagePointWaiters || [];
             refractPagePointWaiters = null;
             for (var i = 0; i < ws.length; i++) {
-                try { ws[i](refractPagePoints); } catch (e) { /* one waiter's throw is its own */ }
+                try { ws[i](refractPagePoints); } catch (e) { refractNoteError("page-points waiter", e); /* one waiter's throw is its own */ }
             }
         }
         var ready = null;
@@ -6749,7 +6785,7 @@
     function refractSettleSync() {
         refractSyncSettled = true;
         var ls = refractSyncListeners.splice(0);
-        ls.forEach(function (fn) { try { fn(); } catch (e) { /* ignore */ } });
+        ls.forEach(function (fn) { try { fn(); } catch (e) { refractNoteError("settings-synced listener", e); } });
     }
     function initSettingsSync() {
         /* What each key held when the pull STARTED: a key the user changes
@@ -9981,8 +10017,8 @@
                 kids: kids.length,
                 list: list
             };
-            try { injectEntityScope(); } catch (e) {}
-            try { injectEntityKin(); } catch (e) {}
+            try { injectEntityScope(); } catch (e) { refractNoteError("injectEntityScope", e); }
+            try { injectEntityKin(); } catch (e) { refractNoteError("injectEntityKin", e); }
         }).catch(function () { REFRACT_EP_COUNTS[ctx.key] = "failed"; });
     }
 
@@ -10176,7 +10212,7 @@
             more.setAttribute("aria-expanded", open ? "true" : "false");
             more.addEventListener("click", function () {
                 wrap.classList.toggle("refract-eh-kin-open");
-                try { injectEntityKin(); } catch (e) {}
+                try { injectEntityKin(); } catch (e) { refractNoteError("injectEntityKin", e); }
             });
         }
 
@@ -11324,11 +11360,11 @@
             }
             refractHasCatsSettled = true;
             var ls = refractHasCatsListeners.splice(0);
-            ls.forEach(function (fn) { try { fn(refractHasCatsCache); } catch (e) { /* ignore */ } });
+            ls.forEach(function (fn) { try { fn(refractHasCatsCache); } catch (e) { refractNoteError("tag-categories listener", e); } });
         }).catch(function () {
             refractHasCatsSettled = true;
             var ls2 = refractHasCatsListeners.splice(0);
-            ls2.forEach(function (fn) { try { fn(refractHasCatsCache); } catch (e) { /* ignore */ } });
+            ls2.forEach(function (fn) { try { fn(refractHasCatsCache); } catch (e) { refractNoteError("tag-categories listener", e); } });
         });
         return refractHasCatsCache;
     }
@@ -12080,7 +12116,7 @@
                 p.h = h;
                 var cbs = p.cbs;
                 p.cbs = [];
-                for (var i = 0; i < cbs.length; i++) { try { cbs[i](p.w, p.h); } catch (e) { /* next */ } }
+                for (var i = 0; i < cbs.length; i++) { try { cbs[i](p.w, p.h); } catch (e) { refractNoteError("refractPicSize callback", e); } }
             };
             im.onload = function () { refractPicTrueSize(url, im.naturalWidth, im.naturalHeight, fin); };
             im.onerror = function () { fin(0, 0); };
@@ -12096,7 +12132,7 @@
         if (url && w && h && !(refractPics.probes[url] && refractPics.probes[url].done)) {
             var old = refractPics.probes[url];
             refractPics.probes[url] = { done: true, w: w, h: h, cbs: [] };
-            if (old) { for (var i = 0; i < old.cbs.length; i++) { try { old.cbs[i](w, h); } catch (e) { /* next */ } } }
+            if (old) { for (var i = 0; i < old.cbs.length; i++) { try { old.cbs[i](w, h); } catch (e) { refractNoteError("refractPicSize callback", e); } } }
         }
     }
     function refractPicSig(url, c) {
@@ -14720,7 +14756,7 @@
     }
 
     function safeRun(fn) {
-        try { fn(); } catch (e) { /* swallow - Stash re-renders will trigger another cycle */ }
+        try { fn(); } catch (e) { refractNoteError(fn, e); /* Stash re-renders will trigger another cycle */ }
     }
 
     /* ── The player's source menu, as two questions ──────────────────────
@@ -23561,7 +23597,7 @@
             _t = null;
             /* Lightbox always-run: consolidate runs on first open then is
                idempotent. */
-            try { consolidateLightbox(); } catch (e) {}
+            try { consolidateLightbox(); } catch (e) { refractNoteError("consolidateLightbox", e); }
             /* Skip the rest of the handlers while the image lightbox is
                open. Stash's lightbox emits DOM mutations on zoom (scroll
                wheel changes image size + indicators), which fires this
@@ -23570,49 +23606,49 @@
                saves perf and avoids interfering with Stash's transform-
                based zoom rendering. */
             if (document.querySelector(".Lightbox")) { return; }
-            try { tagViewAllLinks(); } catch (e) {}
-            try { cleanupOrphanGsTriggers(); } catch (e) {}
-            try { relocateDateFixLinks(); } catch (e) {}
-            try { reformatSceneStats(); } catch (e) {}
-            try { injectStudioName(); } catch (e) {}
-            try { applyStudioTextPrefix(); } catch (e) {}
-            try { applyPerformerBackControl(); } catch (e) {}
-            try { refractCardPicturesTiles(); } catch (e) {}
-            try { applyBackClasses(); } catch (e) {}
-            try { refractEnforceViewModes(); } catch (e) {}
-            try { injectTaggerSearchClose(); } catch (e) {}
-            try { refractMarkTaggerPlaceholders(); } catch (e) {}
-            try { applyScenePlayerFixes(); } catch (e) {}
-            try { sceneStripFit(); } catch (e) {}
-            try { refractEnhanceSourceMenu(); } catch (e) {}
-            try { injectPluginToggles(); } catch (e) {}
-            try { sortPluginList(); } catch (e) {}
-            try { makePluginSettingsCollapsible(); } catch (e) {}
-            try { injectPluginSearch(); } catch (e) {}
-            try { setupTaskPluginGroups(); } catch (e) {}
-            try { setupNativeTaskGroups(); } catch (e) {}
-            try { setupTaskQueuePercent(); } catch (e) {}
-            try { setupTaskJobChevrons(); } catch (e) {}
-            try { if (refractSettingsFallbackCheck) { refractSettingsFallbackCheck(); } } catch (e) {}
-            try { refractRevealSettingsTab(); } catch (e) {}
-            try { setupNavbarReorder(); } catch (e) {}
-            try { collapseDetailsTagsOverhaul(); } catch (e) {}
-            try { setupOCounterLongPress(); } catch (e) {}
-            try { injectMarkerSeeAllButton(); } catch (e) {}
-            try { injectPerformerCardFlip(); } catch (e) {}
-            try { refractPicSweep(); } catch (e) {}
-            try { tagBulkDateInputGroups(); } catch (e) {}
-            try { setupVideoFilterSwatches(); } catch (e) {}
-            try { injectEntityScope(); } catch (e) {}
-            try { capEntityRelationRows(); } catch (e) {}
-            try { injectEntityKin(); } catch (e) {}
-            try { setupEntityBand(); } catch (e) {}
-            try { setupEntityHeaderMenu(); } catch (e) {}
-            try { setupEntityRatingChip(); } catch (e) {}
-            try { setupSidebarPanes(); } catch (e) {}
-            try { mirrorSidebarExpanded(); } catch (e) {}
-            try { setupSidebarOutsideClose(); } catch (e) {}
-            try { refractMvwSync(); } catch (e) {}
+            try { tagViewAllLinks(); } catch (e) { refractNoteError("tagViewAllLinks", e); }
+            try { cleanupOrphanGsTriggers(); } catch (e) { refractNoteError("cleanupOrphanGsTriggers", e); }
+            try { relocateDateFixLinks(); } catch (e) { refractNoteError("relocateDateFixLinks", e); }
+            try { reformatSceneStats(); } catch (e) { refractNoteError("reformatSceneStats", e); }
+            try { injectStudioName(); } catch (e) { refractNoteError("injectStudioName", e); }
+            try { applyStudioTextPrefix(); } catch (e) { refractNoteError("applyStudioTextPrefix", e); }
+            try { applyPerformerBackControl(); } catch (e) { refractNoteError("applyPerformerBackControl", e); }
+            try { refractCardPicturesTiles(); } catch (e) { refractNoteError("refractCardPicturesTiles", e); }
+            try { applyBackClasses(); } catch (e) { refractNoteError("applyBackClasses", e); }
+            try { refractEnforceViewModes(); } catch (e) { refractNoteError("refractEnforceViewModes", e); }
+            try { injectTaggerSearchClose(); } catch (e) { refractNoteError("injectTaggerSearchClose", e); }
+            try { refractMarkTaggerPlaceholders(); } catch (e) { refractNoteError("refractMarkTaggerPlaceholders", e); }
+            try { applyScenePlayerFixes(); } catch (e) { refractNoteError("applyScenePlayerFixes", e); }
+            try { sceneStripFit(); } catch (e) { refractNoteError("sceneStripFit", e); }
+            try { refractEnhanceSourceMenu(); } catch (e) { refractNoteError("refractEnhanceSourceMenu", e); }
+            try { injectPluginToggles(); } catch (e) { refractNoteError("injectPluginToggles", e); }
+            try { sortPluginList(); } catch (e) { refractNoteError("sortPluginList", e); }
+            try { makePluginSettingsCollapsible(); } catch (e) { refractNoteError("makePluginSettingsCollapsible", e); }
+            try { injectPluginSearch(); } catch (e) { refractNoteError("injectPluginSearch", e); }
+            try { setupTaskPluginGroups(); } catch (e) { refractNoteError("setupTaskPluginGroups", e); }
+            try { setupNativeTaskGroups(); } catch (e) { refractNoteError("setupNativeTaskGroups", e); }
+            try { setupTaskQueuePercent(); } catch (e) { refractNoteError("setupTaskQueuePercent", e); }
+            try { setupTaskJobChevrons(); } catch (e) { refractNoteError("setupTaskJobChevrons", e); }
+            try { if (refractSettingsFallbackCheck) { refractSettingsFallbackCheck(); } } catch (e) { refractNoteError("refractSettingsFallbackCheck", e); }
+            try { refractRevealSettingsTab(); } catch (e) { refractNoteError("refractRevealSettingsTab", e); }
+            try { setupNavbarReorder(); } catch (e) { refractNoteError("setupNavbarReorder", e); }
+            try { collapseDetailsTagsOverhaul(); } catch (e) { refractNoteError("collapseDetailsTagsOverhaul", e); }
+            try { setupOCounterLongPress(); } catch (e) { refractNoteError("setupOCounterLongPress", e); }
+            try { injectMarkerSeeAllButton(); } catch (e) { refractNoteError("injectMarkerSeeAllButton", e); }
+            try { injectPerformerCardFlip(); } catch (e) { refractNoteError("injectPerformerCardFlip", e); }
+            try { refractPicSweep(); } catch (e) { refractNoteError("refractPicSweep", e); }
+            try { tagBulkDateInputGroups(); } catch (e) { refractNoteError("tagBulkDateInputGroups", e); }
+            try { setupVideoFilterSwatches(); } catch (e) { refractNoteError("setupVideoFilterSwatches", e); }
+            try { injectEntityScope(); } catch (e) { refractNoteError("injectEntityScope", e); }
+            try { capEntityRelationRows(); } catch (e) { refractNoteError("capEntityRelationRows", e); }
+            try { injectEntityKin(); } catch (e) { refractNoteError("injectEntityKin", e); }
+            try { setupEntityBand(); } catch (e) { refractNoteError("setupEntityBand", e); }
+            try { setupEntityHeaderMenu(); } catch (e) { refractNoteError("setupEntityHeaderMenu", e); }
+            try { setupEntityRatingChip(); } catch (e) { refractNoteError("setupEntityRatingChip", e); }
+            try { setupSidebarPanes(); } catch (e) { refractNoteError("setupSidebarPanes", e); }
+            try { mirrorSidebarExpanded(); } catch (e) { refractNoteError("mirrorSidebarExpanded", e); }
+            try { setupSidebarOutsideClose(); } catch (e) { refractNoteError("setupSidebarOutsideClose", e); }
+            try { refractMvwSync(); } catch (e) { refractNoteError("refractMvwSync", e); }
         }
         function sched() {
             clearTimeout(_t);
