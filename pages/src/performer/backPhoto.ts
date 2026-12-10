@@ -8,7 +8,7 @@ import type { CustomFields, PerformerData } from "./types";
 
    This is not a new rule. refract.js has answered the same question for
    every performer card and for the 1.24 page's photo stage since the
-   flip shipped (`refractBackImageUrl`, `refractBackOverride`,
+   flip shipped (`refractBackImageUrl`, `refractPicBack`,
    `backSrcPref`), and the answer has to be the same here or the page
    would show one picture and the card in the grid would show another.
    So the order is copied exactly:

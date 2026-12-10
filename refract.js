@@ -1564,43 +1564,6 @@
                     .catch(function () { /* no perms / offline - Stash keeps what it had */ });
             }
 
-            /* Custom CSS Source state: { loaded, url } where url is
-               the value Stash currently has set (empty if not set). */
-            var cssSrc = R.useState({ loaded: false, url: "" });
-            var cssSrcState = cssSrc[0];
-            var setCssSrcState = cssSrc[1];
-            R.useEffect(function () {
-                getUiConfig().then(function (ui) {
-                    var key = findCssUrlKey(ui);
-                    setCssSrcState({ loaded: true, url: ui[key] || "" });
-                }).catch(function () {
-                    setCssSrcState({ loaded: true, url: "" });
-                });
-            }, []);
-            var pluginCssUrl = getPluginCssUrl();
-            var cssIsOurs = cssSrcState.url === pluginCssUrl;
-            var cssIsEmpty = !cssSrcState.url;
-            function clickApplyCss() {
-                if (!cssSrcState.loaded) { return; }
-                if (cssIsOurs) {
-                    /* Remove. */
-                    setCustomCssUrl("").then(function () {
-                        setCssSrcState({ loaded: true, url: "" });
-                    });
-                    return;
-                }
-                if (!cssIsEmpty) {
-                    var ok = window.confirm(
-                        "Custom CSS Source is currently set to:\n\n" +
-                        cssSrcState.url + "\n\nReplace it with the Refract theme URL?"
-                    );
-                    if (!ok) { return; }
-                }
-                setCustomCssUrl(pluginCssUrl).then(function () {
-                    setCssSrcState({ loaded: true, url: pluginCssUrl });
-                });
-            }
-
             function pickPerfCardStyle(style) {
                 try { localStorage.setItem(PERF_CARD_STYLE_KEY, style); } catch (e) { /* ignore */ }
                 scheduleServerSync();
@@ -3671,42 +3634,6 @@
                         })
                     )
                 ),
-                /* Custom CSS Source setting - disabled for this release.
-                   Flip the flag to re-enable. Supporting code (cssSrc
-                   state, getUiConfig/setCustomCssUrl helpers) stays in
-                   place so the underlying flow is intact. */
-                (function () {
-                    var SHOW_CUSTOM_CSS_SOURCE = false;
-                    if (!SHOW_CUSTOM_CSS_SOURCE) { return null; }
-                    return R.createElement("div", { className: "setting", id: "plugin-refract-css-source" },
-                        R.createElement("div", null,
-                            R.createElement("h3", null, "Theme on login + early load"),
-                            R.createElement("div", { className: "sub-heading" },
-                                "Writes the plugin's CSS endpoint URL into Stash's Custom CSS Source so the theme loads BEFORE plugins - on the login page and the first-paint flash of every cold load. Toggle off to remove. ",
-                                cssSrcState.loaded && cssSrcState.url
-                                    ? R.createElement("div", { style: { marginTop: "0.4rem", opacity: 0.7, fontSize: "0.75rem", wordBreak: "break-all" } },
-                                        "Current: ", cssSrcState.url)
-                                    : null
-                            )
-                        ),
-                        R.createElement("div", { className: "refract-setting-control" },
-                            R.createElement("button", {
-                                type: "button",
-                                className: "refract-segmented-btn" + (cssIsOurs ? " is-active" : ""),
-                                onClick: clickApplyCss,
-                                disabled: !cssSrcState.loaded
-                            },
-                                !cssSrcState.loaded
-                                    ? "Loading…"
-                                    : cssIsOurs
-                                        ? "Remove"
-                                        : cssIsEmpty
-                                            ? "Apply"
-                                            : "Replace…"
-                            )
-                        )
-                    );
-                })(),
                 refractSupportNote(R)
             );
         };
@@ -4899,8 +4826,11 @@
        key any more -- Mirror is this same face with the tray off. */
     var BACK_SRC_KEY = "refract.cbSrc";
     /* Explicit card-back labels are built but held back from public release:
-       the toggle is hidden and isCardBackExplicit() is forced off while this is
-       false. Flip to true to ship the feature (no other change needed). */
+       isCardBackExplicit() is forced off while this is false. Flipping it to
+       true is NOT enough to ship them: the toggle that wrote
+       refract.cardBackExplicit left the customiser in 87a9439, so nothing sets
+       the key any more and the labels would still never show. Shipping needs
+       that toggle back as well (and grid/src/back.ts EXPLICIT_ENABLED). */
     var REFRACT_CARDBACK_EXPLICIT_ENABLED = false;
     var CARD_BACK_EXPLICIT_KEY = "refract.cardBackExplicit";
 
@@ -6115,42 +6045,6 @@
 
     var GRAPHQL_URL = "/graphql";
 
-    /* Custom CSS Source (Stash interface config) - lets the theme load
-       on login / pre-plugin screens. We expose an "Apply / Remove"
-       button in the plugin settings panel that writes the plugin's
-       CSS endpoint URL into Stash's `cSSURL` (a.k.a. Custom CSS Source
-       field) via the configureUI mutation. */
-    function getPluginCssUrl() {
-        return window.location.origin + "/plugin/refract/css";
-    }
-    function getUiConfig() {
-        return gql("query { configuration { ui } }").then(function (res) {
-            return (res && res.data && res.data.configuration && res.data.configuration.ui) || {};
-        });
-    }
-    function findCssUrlKey(ui) {
-        /* Stash has used different keys across versions; check the most
-           common ones, fall back to cSSURL (current canonical). */
-        var candidates = ["cSSURL", "cssURL", "cSSSource", "cssSource"];
-        for (var i = 0; i < candidates.length; i++) {
-            if (ui && Object.prototype.hasOwnProperty.call(ui, candidates[i])) {
-                return candidates[i];
-            }
-        }
-        return "cSSURL";
-    }
-    function setCustomCssUrl(url) {
-        return getUiConfig().then(function (ui) {
-            var key = findCssUrlKey(ui);
-            var patch = {};
-            patch[key] = url;
-            return gqlWithVars(
-                "mutation ConfigureUI($input: Map!) { configureUI(input: $input) }",
-                { input: patch }
-            );
-        });
-    }
-
     /* Lite mode - strips backdrop-blur (the heaviest GPU cost on
        Windows Chromium / D3D11), hover glow halos, and the 3D card
        tilt-glare. Animations, base shadows, transitions, and the
@@ -6956,7 +6850,6 @@
                 }
             }
             if (raw === num) { return; }
-            el.setAttribute("data-stash-rating", num);
             el.setAttribute("aria-label", "Rating " + num);
             el.textContent = num;
         });
@@ -6974,18 +6867,6 @@
         });
         routeClasses.forEach(function (c) { body.classList.remove(c); });
         body.classList.add(cls);
-    }
-
-    /* ── DOM cleanup of v1 leftovers ─────────────────────────────── */
-
-    function cleanupLegacyArtifacts() {
-        document.querySelectorAll(".stash-nav-label, .stash-nav-fallback-icon").forEach(function (n) {
-            n.parentNode && n.parentNode.removeChild(n);
-        });
-        document.querySelectorAll("#stash-theme-categories-nav").forEach(function (n) {
-            var wrap = n.closest(".nav-link") || n.parentNode;
-            if (wrap && wrap.parentNode) { wrap.parentNode.removeChild(wrap); }
-        });
     }
 
     /* ── Navbar brand: textless home orb ─────────────────────────── */
@@ -7585,7 +7466,6 @@
         /* The More sheet lines up with the dock past phone width and is
            not inside it, so the count goes on body too. */
         document.body.style.setProperty("--refract-dock-count", String(items.length + 1));
-        dock.setAttribute("data-routes", String(items.length));
 
         var html = '<span class="refract-dock-pill" aria-hidden="true"></span>';
         for (var i = 0; i < items.length; i++) {
@@ -10812,17 +10692,6 @@
        localStorage. */
     var BACK_OVERRIDE_FIELD = "refract_back";
 
-    function refractBackOverride(cf) {
-        try {
-            var raw = cf && cf[BACK_OVERRIDE_FIELD];
-            if (!raw) { return null; }
-            var o = (typeof raw === "string") ? JSON.parse(raw) : raw;
-            if (!o || !o.path) { return null; }
-            o.path = refractRelPath(o.path);
-            return o;
-        } catch (e) { return null; }
-    }
-
     /* Stash builds `paths.*` as absolute URLs from the REQUEST host, so an
        override saved while on localhost stores "http://localhost:9999/..." and
        then breaks for the same library reached over a domain or a tailnet.
@@ -11376,11 +11245,6 @@
         });
         return refractHasCatsCache;
     }
-    /* What the card will actually build, as opposed to what is stored. */
-    function effectiveBackStyle() {
-        return (backStylePref() === "dossier" && refractLibraryHasCategories()) ? "dossier" : "gallery";
-    }
-
     function refractBuildGalleryBack(card, pid) {
         var back = document.createElement("div");
         back.className = "refract-card-back refract-mirror-back";
@@ -15890,12 +15754,6 @@
         '-29.635-29.24-75.698-51.638-122.75-74.125-47.052-22.487-95.112-45.1-128.875-77.656-31.683' +
         '-30.553-49.926-71.185-40.313-124.814-.72-.01-1.444-.006-2.156 0z"/></svg>';
 
-    function stripYearsOld() {
-        document.querySelectorAll(".performer-card .performer-card__age").forEach(function (el) {
-            el.textContent = el.textContent.replace(/\s*years?\s+old/gi, "").trim();
-        });
-    }
-
     /* Apply the Bronze→Perfect card-frame tier class (drives the playing-
        card name-banner glow + tiers-mode card frame) directly from a
        0–10 rating. tagFilledRatings normally does this, but it reads the
@@ -18096,7 +17954,6 @@
             }
         } catch (e) { /* ignore */ }
         setRouteClass();
-        cleanupLegacyArtifacts();
         initHistory();
         refractBindBurgerGlobalHandlers();
         refractMvwBind();
@@ -18133,7 +17990,6 @@
                 nextTick(disableTableOverflowable);
                 nextTick(markFilledStars);
                 nextTick(initImageCardLightbox);
-                nextTick(unstickyGalleryToolbar);
                 nextTick(initRefractTagEditor);
                 nextTick(enhanceDuplicateChecker);
             });
@@ -18158,7 +18014,6 @@
         stripRatingBannerToNumber();
         initCardTilts();
         initImageCardLightbox();
-        unstickyGalleryToolbar();
         initSceneCards();
         initPerformerCards();
         initSlickCarousels();
@@ -20389,7 +20244,6 @@
                     crits.push({ label: m[1], value: m[2], node: clone });
                     return;
                 }
-                clone.classList.add("st-tag-chip");
                 clone.__stId = stTagIdFromNode(clone);
                 clone.__stName = name;
                 chips.push(clone);
@@ -20579,7 +20433,6 @@
 
             var over = cards.length - ST_PERF_STACK;
             cards.forEach(function (c, i) {
-                c.classList.toggle("st-perf-stacked", i < ST_PERF_STACK);
                 c.classList.toggle("st-perf-beyond", i >= ST_PERF_STACK);
                 /* :first-child is no good here: in the 5+ carousel the row's
                    first child is a hidden .refract-clone, so the first VISIBLE
@@ -20596,7 +20449,6 @@
 
     function stSyncPerfOpen(wrap, row, toggle) {
         var open = !!wrap.__stPerfOpen;
-        row.classList.toggle("st-perf-open", open);
         wrap.classList.toggle("st-perf-is-open", open);
         if (toggle) {
             toggle.setAttribute("aria-expanded", open ? "true" : "false");
@@ -21180,10 +21032,9 @@
        `.disabled` class to indicate "no rating" - it sometimes stays on
        the element even after a value is set. Re-runs via the body-wide
        mutation watcher so React re-renders are caught.
-       Also tags `.rating-banner` (the small badge on performer cards)
-       with --refract-rating and a tier class so the rating-style modes
-       (intensity / tiers) can react via CSS. */
-    var REFRACT_BAND_TIERS = ["low", "mid", "high"];
+       Also gives `.rating-banner` (the small badge on performer cards)
+       --refract-rating, and its card the tier class, so the rating-style
+       modes (intensity / tiers) can react via CSS. */
     var REFRACT_CARD_TIERS = ["bronze", "silver", "gold", "diamond", "legendary", "perfect"];
     function tagFilledRatings() {
         document.querySelectorAll(".rating-number").forEach(function (el) {
@@ -21258,24 +21109,6 @@
                     }
                 }
             }
-            /* Diagnostic logging - temporary. Enable by running
-               `window._refractTierDebug = true` in DevTools, then
-               reload. Logs one line per scene-card rating banner so
-               we can see what classes + text it has + how the parser
-               interpreted it. Remove once tier classification is
-               confirmed correct. */
-            if (window._refractTierDebug) {
-                var dbgCard = el.closest(".scene-card");
-                if (dbgCard) {
-                    console.log("[refract tier]",
-                        "class:", el.className,
-                        "text:", JSON.stringify((el.textContent || "").trim()),
-                        "rating100:", rating100,
-                        "v:", rating100 == null ? null : rating100 / 10,
-                        "starsBodyClass:", document.body.classList.contains("refract-rating-system-stars")
-                    );
-                }
-            }
             var v = rating100 == null ? 0 : rating100 / 10; /* 0–10 normalized */
             var rated = !!rating100 && v > 0;
 
@@ -21285,13 +21118,13 @@
                classList.remove and add rewrite the attribute even when
                nothing changes, so a playing video cost 172 writes per
                10 s, each a restyle (audit 2026-12, 4.1). The end state
-               is the same as before: one band class and the rating on a
-               rated banner, nothing on an unrated one, and on the card
-               only the tier its rating earns (none outside tiers mode or
-               below 5), so a re-rendered banner with a new value (or no
-               value) does not leave the old tier glow lingering. */
-            refractClassOnly(el, "refract-tier-", REFRACT_BAND_TIERS,
-                !rated ? null : v <= 3.4 ? "low" : v <= 6.7 ? "mid" : "high");
+               is the same as before: the rating on a rated banner,
+               nothing on an unrated one, and on the card only the tier
+               its rating earns (none outside tiers mode or below 5), so
+               a re-rendered banner with a new value (or no value) does
+               not leave the old tier glow lingering. (The banner's own
+               refract-tier-low/mid/high classes went in 1.26.1: nothing
+               has read them since 82da268.) */
             refractStyleVar(el, "--refract-rating", rated ? String(v) : null);
             var card = el.closest(".performer-card, .scene-card");
             if (!card) { return; }
@@ -21417,37 +21250,6 @@
             setTimeout(function () {
                 try { t.value = ""; t.focus(); t.select(); } catch (e2) {}
             }, 10);
-        });
-    }
-
-    /* Clear leftover inline style overrides from older versions of the
-       theme - back when image-list toolbars were force-pinned to
-       position:static and sidebars were mistakenly tagged data-stash-filter.
-       Image lists now use the same sticky pill design as everywhere else. */
-    function unstickyGalleryToolbar() {
-        document.querySelectorAll(".image-list .filtered-list-toolbar").forEach(function (el) {
-            ["position", "top", "bottom", "margin-left", "margin-right", "width", "max-width"].forEach(function (p) {
-                el.style.removeProperty(p);
-            });
-        });
-        document.querySelectorAll(".sidebar[data-stash-filter]").forEach(function (el) {
-            el.removeAttribute("data-stash-filter");
-            ["position", "top", "bottom", "margin-left", "margin-right", "width", "max-width"].forEach(function (p) {
-                el.style.removeProperty(p);
-            });
-        });
-        /* Strip data-stash-filter off form columns - older builds (or any
-           run where a third-party plugin's "Search…" input snuck into the
-           scene edit form) would tag the column as a filter toolbar and
-           inherit the wrong styling. Forms aren't toolbars. */
-        document.querySelectorAll("form [data-stash-filter], form[data-stash-filter]").forEach(function (el) {
-            el.removeAttribute("data-stash-filter");
-        });
-        /* Same problem with CustomTagsManager - its sidebar holds a search
-           input + many buttons, which made older builds tag the whole
-           layout as a filter toolbar. The plugin owns its own styling. */
-        document.querySelectorAll("#tag-manager-host [data-stash-filter], .tag-manager [data-stash-filter]").forEach(function (el) {
-            el.removeAttribute("data-stash-filter");
         });
     }
 
@@ -21767,7 +21569,6 @@
         syncTagListFade();
         stripSceneFileExtensions();
         initVideoIdleHide();
-        unstickyGalleryToolbar();
         initOperationMenuOverlay();
         injectPerformerCarouselChevrons();
     }
@@ -22660,11 +22461,6 @@
     function setupTaskJobChevrons() {
         var card = document.querySelector("#tasks-panel .tasks-panel-queue .job-table.card");
         if (!card) { return; }
-        /* Clean up any stale top-of-card toggle from the earlier
-           collapse experiment, in case its CSS leaks. */
-        var staleToggle = card.querySelector(":scope > .refract-task-queue-toggle");
-        if (staleToggle) { staleToggle.remove(); }
-
         var jobs = card.querySelectorAll(":scope > ul > li.job");
         jobs.forEach(function (job) {
             var hasSubtasks = !!job.querySelector(".job-subtask");

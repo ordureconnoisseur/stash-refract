@@ -62,7 +62,6 @@ export function useTagDestroy(id: string): MutationTuple<never> {
    a second router with no relationship to the one the app navigates. */
 interface RouterLibrary {
     useHistory?: () => { push: (to: string) => void; replace: (to: string) => void };
-    useLocation?: () => { pathname: string; search: string };
 }
 
 const routerLibrary = (() => {
@@ -70,7 +69,6 @@ const routerLibrary = (() => {
     return (api && api.libraries && api.libraries.ReactRouterDOM) as RouterLibrary | undefined;
 })();
 const useRouterHistory = routerLibrary && routerLibrary.useHistory;
-const useRouterLocation = routerLibrary && routerLibrary.useLocation;
 
 export function useHistory(): { push: (to: string) => void; replace: (to: string) => void } {
     if (useRouterHistory) return useRouterHistory();
@@ -82,11 +80,6 @@ export function useHistory(): { push: (to: string) => void; replace: (to: string
             window.location.replace(to);
         },
     };
-}
-
-export function useLocationPathname(): string {
-    if (useRouterLocation) return useRouterLocation().pathname;
-    return window.location.pathname;
 }
 
 /* Stash's UI configuration. Two values on this page: whether counters

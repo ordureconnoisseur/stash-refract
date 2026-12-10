@@ -827,28 +827,6 @@ body.stash-liquid-glass {
     padding-left: 0;
     padding-right: 0;
 }
-
-/* -- The development mount --------------------------------------- */
-
-/* The one note the development mount can need to print, and the only
-   rule in this sheet that is not part of the page. It is here rather
-   than inline so it takes the page's own type and ink rather than the
-   browser's. */
-.refract-gr-devnote {
-    max-width: 60ch;
-    margin: 2rem auto;
-    padding: 1rem 1.25rem;
-    font-size: var(--fs-body);
-    line-height: 1.5;
-    color: var(--text-muted);
-    background: var(--glass-bg);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--radius);
-}
-
-.refract-gr-devnote p {
-    margin: 0;
-}
 /*
    Narrower windows, and the degraded tiers.
 
