@@ -22,6 +22,7 @@ import { killOnExit, removeOnExit, forget } from "../lib/proc.mjs";
 import { Ctx, Fail, VIEWPORTS } from "./harness.mjs";
 import { gateSelfTest, allowedSummary } from "./checks/gate.mjs";
 import pages from "./checks/pages.mjs";
+import cold from "./checks/cold.mjs";
 import outcomes from "./checks/outcomes.mjs";
 import topbar from "./checks/topbar.mjs";
 import performer from "./checks/performer.mjs";
@@ -30,7 +31,7 @@ import rude, { RUDE } from "./checks/rude.mjs";
 
 // Run order. Within a viewport the checks run top to bottom in one tab;
 // each goes to its own start page first, so any subset runs the same.
-const CHECKS = [gateSelfTest, ...pages, ...outcomes, ...topbar, ...performer, ...settings, ...rude];
+const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...topbar, ...performer, ...settings, ...rude];
 const CHECK_TIMEOUT = 120000;
 
 // How long the first home page took to show its rows, per browser, on an
@@ -120,6 +121,9 @@ async function runBrowser(kind, opt, lib, outDir) {
         await ctx.homeLoaded();
         const loadMs = Date.now() - tl;
         ctx.slow = Math.min(4, Math.max(1, loadMs / FIRST_LOAD_MS[kind]));
+        // A new browser: let Stash make its database before the first check
+        // leaves this page (see storeReady).
+        await ctx.storeReady();
         await ctx.gather();
         console.log(`[${kind.padEnd(8)}] Refract ${build} on Stash ${stash.base}, ${browser.version || ""}; browser up in ${secs(launchMs)}, first page in ${secs(loadMs)}, waits x${ctx.slow.toFixed(2)}; ready in ${secs(Date.now() - t0)}`);
         const want = (c) => !opt.only || opt.only.some((s) => c.id.includes(s));
@@ -131,7 +135,7 @@ async function runBrowser(kind, opt, lib, outDir) {
             ctx.vp = vp;
             for (const c of list) {
                 const s = Date.now();
-                const timeout = ctx.t(CHECK_TIMEOUT);
+                const timeout = ctx.t(c.timeout || CHECK_TIMEOUT);
                 let r = await attempt(c, ctx, timeout);
                 if (r.ok) {
                     say(vp, "PASS", c.id, Date.now() - s, r.reason);
