@@ -1,0 +1,6 @@
+name: Refract Smoke Rude
+description: Test fixture for the Refract smoke suite. A badly behaved plugin that breaks the usual manners of Stash's plugin API. Off by default; one check turns it on. Never install it on a real Stash.
+version: 1.0.0
+ui:
+  javascript:
+    - smoke-rude.js

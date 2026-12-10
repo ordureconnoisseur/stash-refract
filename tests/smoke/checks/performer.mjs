@@ -11,21 +11,24 @@ const OURS = ["refract_front", "refract_back"];
 
 // Open every Custom Fields panel on the page, then report what shows.
 const FIELDS = `(async () => { ${JS.visible};
+  const opened = [];
   for (const b of document.querySelectorAll(".custom-fields .collapse-header button, .custom-fields .collapse-button")) {
-    if (__vis(b) && b.getAttribute("aria-expanded") !== "true") b.click();
+    if (__laid(b) && b.getAttribute("aria-expanded") !== "true") { b.click(); opened.push(b); }
   }
-  await new Promise((r) => setTimeout(r, 700));
-  const rows = Array.from(document.querySelectorAll(".custom-fields .detail-item, [class*='custom-field-']")).filter(__vis);
+  // Wait for each panel to say it is open and for its rows to draw.
+  for (let i = 0; i < 40 && opened.some((b) => b.isConnected && b.getAttribute("aria-expanded") !== "true"); i++) await new Promise((r) => setTimeout(r, 50));
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const rows = Array.from(document.querySelectorAll(".custom-fields .detail-item, [class*='custom-field-']")).filter((e) => __laid(e));
   const names = Array.from(new Set(rows.map((r) => (Array.from(r.classList).find((c) => c.startsWith("custom-field-")) || "").slice(13).replace(/-/g, "_")).filter(Boolean)));
-  const header = Array.from(document.querySelectorAll(".custom-fields .collapse-header")).some(__vis);
+  const header = Array.from(document.querySelectorAll(".custom-fields .collapse-header")).some((e) => __laid(e));
   const text = document.body.innerText;
   return { names, header, raw: ${JSON.stringify(OURS)}.filter((n) => text.includes(n)), json: /"crop"\\s*:|"kind"\\s*:\\s*"image"/.test(text) };
 })()`;
 
 async function openPerformer(ctx, id) {
     await ctx.goto(`/performers/${id}`);
-    await ctx.waitFor(`(() => { ${JS.visible}; return Array.from(document.querySelectorAll(".refract-pr-card, .refract-pr")).some(__vis); })()`, 15000, "the performer page (.refract-pr)");
-    await ctx.sleep(1500);
+    await ctx.waitFor(`(() => { ${JS.visible}; return Array.from(document.querySelectorAll(".refract-pr-card, .refract-pr")).some((e) => __vis(e)); })()`, 15000, "the performer page (.refract-pr)");
+    await ctx.settle();
 }
 
 function fieldsCheck(id, who, expect) {
@@ -69,19 +72,18 @@ export const cardPicTiles = {
         // Ada's front is a stored crop of her own picture, cut at its size.
         if (!/^Front: Performer image, cropped/.test(t.labels[0] || "")) throw fail(`the Front tile does not show the stored crop ("${t.labels[0]}")`);
         if (!/^Back: Your pick/.test(t.labels[1] || "")) throw fail(`the Back tile does not show the stored pick ("${t.labels[1]}")`);
-        await ctx.sleep(300);
+        await ctx.frames(2);
         const c = await ctx.ev(`(() => { const r = document.querySelector('.refract-cp-tile[data-side="front"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
         await ctx.page.click(c.x, c.y);
         await ctx.waitFor(`(() => { ${JS.visible}; const d = document.querySelector(".refract-cp-sheet[role=dialog]"); return __vis(d) && /Card pictures/.test(d.textContent); })()`, 6000, "the card-picture sheet to open");
-        await ctx.sleep(800);
+        await ctx.waitFor(`(() => { const d = document.querySelector(".refract-cp-sheet"); return !!d && d.contains(document.activeElement); })()`, 3000, "focus to move into the sheet").catch(() => {});
+        await ctx.settle(300, 1500);
         const s = await ctx.ev(`(() => { ${JS.visible}; const d = document.querySelector(".refract-cp-sheet"); const r = d.getBoundingClientRect();
           return { inView: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1, focus: d.contains(document.activeElement), pic: !!d.querySelector(".refract-cp-pic, .refract-cp-stage, img") }; })()`);
         if (!s.inView) throw fail("the sheet opened partly off screen");
         if (!s.focus) throw fail("focus did not move into the sheet");
         await ctx.page.key("Escape");
         await ctx.waitFor(`!document.querySelector(".refract-cp-sheet")`, 4000, "Escape to close the sheet");
-        const blocked = await ctx.writes();
-        if (blocked.length) throw fail(`opening and closing the sheet tried to write: ${blocked[0].what}`);
         return `the tiles show the stored crop and pick; the sheet opened with focus inside and Escape closed it`;
     },
 };
@@ -98,11 +100,13 @@ export const firstFlip = {
         try {
             await ctx.goto("/performers?sortby=name&sortdir=asc");
             await ctx.waitFor(`document.querySelectorAll(".performer-card .refract-card-flip-btn").length > 3`, 20000, "performer cards with a flip button");
-            await ctx.sleep(1500);
+            await ctx.settle();
             const name = await ctx.ev(`(() => { const cs = Array.from(document.querySelectorAll(".performer-card")).filter((k) => k.querySelector(".refract-card-flip-btn"));
               const c = cs[1]; c.setAttribute("data-smoke-card", "1"); c.scrollIntoView({ block: "center" });
               return ((c.querySelector(".performer-name, .card-section-title, h5") || {}).textContent || "").trim(); })()`);
-            await ctx.sleep(500);
+            // Wait for the scroll to come to rest.
+            await ctx.waitFor(`new Promise((res) => { const e = document.querySelector("[data-smoke-card]"); const a = e.getBoundingClientRect().top;
+              requestAnimationFrame(() => requestAnimationFrame(() => res(Math.abs(e.getBoundingClientRect().top - a) < 0.5))); })`, 3000, "the card to stop scrolling");
             const pt = await ctx.ev(`(() => { const r = document.querySelector("[data-smoke-card]").getBoundingClientRect(); return [r.right - 12, r.top + r.height / 2]; })()`);
             if (ctx.vp === "phone") await ctx.page.tap(pt[0], pt[1]);
             else await ctx.page.click(pt[0], pt[1]);
@@ -110,7 +114,7 @@ export const firstFlip = {
               return { flipped: !!c && c.classList.contains("refract-show-back"), kids: b ? b.children.length : 0, kind: b ? (b.classList.contains("refract-mirror-back") ? "gallery back" : "details back") : null }; })()`;
             let s = null;
             const t0 = Date.now();
-            while (Date.now() - t0 < 1500) {
+            while (Date.now() - t0 < ctx.t(1500)) {
                 s = await ctx.ev(ST);
                 if (s.flipped && s.kids > 0) break;
                 await ctx.sleep(100);

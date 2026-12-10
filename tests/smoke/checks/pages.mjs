@@ -1,50 +1,86 @@
-// Every page loads: Refract starts, the page's own element is there and
-// shows, the page says what it should, and nothing went wrong on the way
-// (no uncaught exception, no console error, no failed request, no write).
+// Every page loads: Refract starts, Refract's own surface for the page is
+// there and can be seen (in the viewport, not covered), the page says what
+// it should, the screen is not one flat colour, and nothing went wrong on
+// the way (no uncaught exception, no console error, no failed request, no
+// write, nothing swallowed).
+//
+// Only Refract's own surface counts. Where Refract draws a page itself by
+// default (the canvas grids, the owned detail pages), Stash's own version
+// of the page is a failure here, not a pass: it is what shows when
+// Refract's patch did not take.
 import { fail, JS } from "../harness.mjs";
 
-// [id, path, element that proves the page drew, text the page must show]
+// [id, path, elements that must all show, text the page must show]
 // ID:name is a library id from READY.json.
-const PAGES = [
-    ["home", "/", ".refract-front-canvas", "Recently Released Scenes"],
-    ["scenes", "/scenes", ".refract-scenegrid-canvas, .scene-card", "20 scenes"],
-    ["scene", "/scenes/ID:scene", ".refract-sp", null],
-    ["performers", "/performers", ".refract-grid-canvas, .performer-card", null],
-    ["performer", "/performers/ID:performerCardPics", ".refract-pr", "Ada Fenwick"],
-    ["studio", "/studios/ID:studioNetwork", ".refract-sr", "Lumen Network"],
-    ["tag", "/tags/ID:tagParent", ".refract-tr", "Landscape"],
-    ["group", "/groups/ID:group", ".refract-gr", "Coastline"],
-    ["galleries", "/galleries", ".refract-eg-canvas, .gallery-card", null],
-    ["images", "/images", ".refract-eg-canvas, .image-card", null],
-    ["settings", "/settings?tab=interface", "#refract-settings-section", "Accent colour"],
-    ["new-performer", "/performers/new", ".refract-oc-host, .new-view", null],
+export const PAGES = [
+    ["home", "/", [".refract-front-canvas"], "Recently Released Scenes"],
+    ["scenes", "/scenes", [".refract-scenegrid-canvas"], "20 scenes"],
+    ["scene", "/scenes/ID:scene", [".refract-sp", ".refract-sp .video-js, .video-js", ".refract-sp-details"], null],
+    ["performers", "/performers", [".refract-grid-canvas"], null],
+    ["performer", "/performers/ID:performerCardPics", [".refract-pr"], "Ada Fenwick"],
+    ["studio", "/studios/ID:studioNetwork", [".refract-sr"], "Lumen Network"],
+    ["tag", "/tags/ID:tagParent", [".refract-tr"], "Landscape"],
+    ["group", "/groups/ID:group", [".refract-gr"], "Coastline"],
+    ["galleries", "/galleries", [".refract-eg-canvas"], null],
+    ["images", "/images", [".refract-eg-canvas"], null],
+    ["settings", "/settings?tab=interface", ["#refract-settings-section"], "Accent colour"],
+    ["new-performer", "/performers/new", [".refract-oc-host"], null],
 ];
 
-function pageCheck([id, p, sel, text]) {
+// For each selector: the first element that is laid out, scrolled into
+// view if it is off screen, then tested for being seen. Returns
+// { ok, seen: [description...], missing: "what is wrong" }.
+export function surfaceScript(sels) {
+    return `(() => {
+        ${JS.visible};
+        const seen = [];
+        for (const sel of ${JSON.stringify(sels)}) {
+            const all = Array.from(document.querySelectorAll(sel));
+            const el = all.find((e) => __laid(e));
+            if (!el) return { ok: false, seen, missing: all.length ? sel + " is in the page but hidden (" + __desc(all[0]) + ")" : sel + " is not in the page" };
+            const r = el.getBoundingClientRect();
+            if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) el.scrollIntoView({ block: "nearest" });
+            if (!__vis(el, __scopeOf(el))) {
+                const r2 = el.getBoundingClientRect();
+                const on = __hitAt(Math.min(Math.max(r2.left + r2.width / 2, 0), innerWidth - 1), Math.min(Math.max(r2.top + r2.height / 2, 0), innerHeight - 1));
+                return { ok: false, seen, missing: sel + " (" + __desc(el) + ") is covered or out of view; on top of it: " + __desc(on) };
+            }
+            seen.push(__desc(el));
+        }
+        return { ok: true, seen };
+    })()`;
+}
+
+function pageCheck([id, p, sels, text]) {
     return {
         id: `page/${id}`,
         title: `${id} page loads cleanly`,
         vp: ["desktop", "phone"],
         async run(ctx) {
             const url = p.replace(/ID:(\w+)/, (_, k) => ctx.ids[k]);
-            ctx.mark();
-            await ctx.writes();
             await ctx.goto(url);
-            await ctx.waitFor(`(() => { ${JS.visible}; return Array.from(document.querySelectorAll(${JSON.stringify(sel)})).some(__vis); })()`, 15000, `${sel} to show`);
+            let got = null;
+            try {
+                await ctx.waitFor(`(${surfaceScript(sels)}).ok`, 15000, "Refract's surface");
+            } catch {
+                got = await ctx.ev(surfaceScript(sels)).catch(() => null);
+                const stash = await ctx.ev(`(() => { const n = document.querySelectorAll(".performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card").length; return n; })()`).catch(() => 0);
+                throw fail(`${got ? got.missing : sels.join(" + ") + " never showed"}${stash ? ` (Stash's own cards are there instead: ${stash})` : ""}`);
+            }
             if (text) await ctx.waitFor(`document.body.innerText.toLowerCase().includes(${JSON.stringify(text.toLowerCase())})`, 8000, `the text "${text}"`);
-            // Late errors: a second for anything a timer or a fetch throws.
-            await ctx.sleep(1200);
+            // Late errors: whatever a timer or a fetch throws once the page
+            // has drawn. Wait for it to go quiet, then look again.
+            await ctx.settle();
+            got = await ctx.ev(surfaceScript(sels));
+            if (!got.ok) throw fail(`it showed, then: ${got.missing}`);
+            await ctx.notBlank(`the ${id} page`);
             const problems = [];
-            const errs = ctx.errors();
-            if (errs.length) problems.push(`${errs.length} console error(s): ${errs.slice(0, 2).map((e) => e.text.slice(0, 160)).join(" | ")}`);
             const bad = ctx.badRequests();
             if (bad.length) problems.push(`${bad.length} failed request(s): ${bad.slice(0, 3).map((n) => `${n.status || n.failed} ${n.url.replace(ctx.base, "")}`).join(", ")}`);
-            const blocked = await ctx.writes();
-            if (blocked.length) problems.push(`tried to write: ${blocked.slice(0, 2).map((w) => w.what).join(" | ")}`);
             const leaks = ctx.leaks();
             if (leaks.length) problems.push(`write reached the server: ${leaks[0].method} ${leaks[0].url.replace(ctx.base, "")}`);
             if (problems.length) throw fail(problems.join("; "));
-            return `${sel.split(",")[0]} showed${text ? `, "${text}" on the page` : ""}, no errors`;
+            return `${got.seen.join(", ")}${text ? `; "${text}" on the page` : ""}`;
         },
     };
 }

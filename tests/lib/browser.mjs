@@ -170,15 +170,29 @@ class CdpPage {
         await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
 
+    // The viewport as a PNG, in a Buffer. small: a quarter of the size, for
+    // looking at the colours only (much quicker to take and to read).
+    async png({ small = false } = {}) {
+        const v = this.vp;
+        const opt = small && v ? { format: "png", clip: { x: 0, y: 0, width: v.w, height: v.h, scale: 0.25 } } : { format: "png" };
+        const r = await this.send("Page.captureScreenshot", opt);
+        return Buffer.from(r.data, "base64");
+    }
+
     async shot(file) {
-        const r = await this.send("Page.captureScreenshot", { format: "png" });
-        fs.writeFileSync(file, Buffer.from(r.data, "base64"));
+        fs.writeFileSync(file, await this.png());
         return file;
+    }
+
+    // Make this the tab that has focus again (after another one was open).
+    async activate() {
+        await this.send("Page.bringToFront");
     }
 
     async close() {
         try { await fetch(`http://127.0.0.1:${this.port}/json/close/${this.target.id}`); } catch { /* gone */ }
         try { this.ws.close(); } catch { /* gone */ }
+        if (this.onClose) await this.onClose().catch(() => {});
     }
 }
 
@@ -209,14 +223,57 @@ export class Chromium {
         return b;
     }
 
-    async newPage() {
-        const target = await (await fetch(`http://127.0.0.1:${this.port}/json/new?about:blank`, { method: "PUT" })).json();
+    // A browser-level connection, for making separate browser contexts.
+    async browserSession() {
+        if (this.bs) return this.bs;
+        const v = await (await fetch(`http://127.0.0.1:${this.port}/json/version`)).json();
+        const ws = new WebSocket(v.webSocketDebuggerUrl);
+        await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("could not reach the browser")); });
+        let id = 0;
+        const pend = new Map();
+        ws.onmessage = (m) => {
+            const msg = JSON.parse(m.data);
+            const p = msg.id && pend.get(msg.id);
+            if (!p) return;
+            pend.delete(msg.id);
+            if (msg.error) p.rej(new Error(`${p.method}: ${msg.error.message}`));
+            else p.res(msg.result);
+        };
+        this.bs = {
+            ws,
+            send: (method, params = {}) => new Promise((res, rej) => {
+                const i = ++id;
+                pend.set(i, { res, rej, method });
+                ws.send(JSON.stringify({ id: i, method, params }));
+            }),
+        };
+        return this.bs;
+    }
+
+    // A new tab. isolated: in a browser context of its own, with no
+    // cookies, localStorage or sessionStorage shared with the other tabs
+    // (a second device, as far as the page can tell).
+    async newPage({ isolated = false } = {}) {
+        let target;
+        let onClose = null;
+        if (isolated) {
+            const bs = await this.browserSession();
+            const { browserContextId } = await bs.send("Target.createBrowserContext", { disposeOnDetach: true });
+            const { targetId } = await bs.send("Target.createTarget", { url: "about:blank", browserContextId });
+            target = { id: targetId, webSocketDebuggerUrl: `ws://127.0.0.1:${this.port}/devtools/page/${targetId}` };
+            onClose = () => bs.send("Target.disposeBrowserContext", { browserContextId });
+        } else {
+            target = await (await fetch(`http://127.0.0.1:${this.port}/json/new?about:blank`, { method: "PUT" })).json();
+        }
         const ws = new WebSocket(target.webSocketDebuggerUrl);
         await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("could not reach the page")); });
-        return new CdpPage(this.port, target, ws).init();
+        const page = new CdpPage(this.port, target, ws);
+        page.onClose = onClose;
+        return page.init();
     }
 
     async close() {
+        try { if (this.bs) this.bs.ws.close(); } catch { /* gone */ }
         await stop(this.child, 3000);
     }
 }
@@ -347,16 +404,29 @@ class BidiPage {
         ] }]);
     }
 
-    async shot(file) {
+    // The viewport as a PNG, in a Buffer.
+    async png() {
         const r = await this.send("browsingContext.captureScreenshot", { context: this.ctx });
-        fs.writeFileSync(file, Buffer.from(r.data, "base64"));
+        return Buffer.from(r.data, "base64");
+    }
+
+    async shot(file) {
+        fs.writeFileSync(file, await this.png());
         return file;
+    }
+
+    // Make this the tab that has focus again (after another one was open).
+    async activate() {
+        try { await this.send("browsingContext.activate", { context: this.ctx }); } catch { /* older Firefox */ }
     }
 
     async close() {
         this.s.listeners.delete(this.onEvent);
         try { await this.send("input.releaseActions", { context: this.ctx }); } catch { /* gone */ }
         try { await this.send("browsingContext.close", { context: this.ctx }); } catch { /* gone */ }
+        if (this.userContext) {
+            try { await this.send("browser.removeUserContext", { userContext: this.userContext }); } catch { /* gone */ }
+        }
     }
 }
 
@@ -422,12 +492,18 @@ export class Firefox {
         return b;
     }
 
-    async newPage() {
-        const c = await this.session.send("browsingContext.create", { type: "tab" });
+    // A new tab. isolated: in a user context of its own (a container),
+    // with no cookies or storage shared with the other tabs.
+    async newPage({ isolated = false } = {}) {
+        let userContext = null;
+        if (isolated) userContext = (await this.session.send("browser.createUserContext", {})).userContext;
+        const c = await this.session.send("browsingContext.create", userContext ? { type: "tab", userContext } : { type: "tab" });
         // A tab made this way is not the focused one until it is activated,
         // and a page that is not focused gets no keyboard focus.
         try { await this.session.send("browsingContext.activate", { context: c.context }); } catch { /* older Firefox */ }
-        return new BidiPage(this.session, c.context).init();
+        const page = new BidiPage(this.session, c.context);
+        page.userContext = userContext;
+        return page.init();
     }
 
     async close() {

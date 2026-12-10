@@ -9,7 +9,8 @@ the files `.github/workflows/sync.yml` lists, and `tests/` is not one of them.
   before. About 3 minutes for both browsers (they run side by side).
 - **Unit tests** (`unit/`): the small pure parts of the bundles (the top
   bar's saved order, icon cleaning and weights, which key each nav item
-  gets, the card-picture maths). About 1 second.
+  gets, the card-picture maths) and the smoke suite's own write guard.
+  About 1 second.
 
 ## Running them
 
@@ -21,6 +22,7 @@ npm --prefix tests run smoke         # smoke suite, both browsers
 node tests/smoke/run.mjs --browser chromium
 node tests/smoke/run.mjs --only topbar/,performer/
 node tests/smoke/run.mjs --rev d194a99     # test an old commit, not the working tree
+node tests/smoke/run.mjs --tree ../stash-refract-x   # test another checkout's files
 node --test tests/unit/dom.test.mjs        # one unit test file
 ```
 
@@ -30,7 +32,9 @@ Smoke options:
 | --- | --- |
 | `--browser chromium\|firefox\|both` | which browsers (default both, side by side) |
 | `--rev <commit>` | install that commit's Refract instead of the files on disk |
-| `--only a,b` | run only checks whose id contains one of the words |
+| `--tree <dir>` | install the files of another checkout (a git worktree), uncommitted changes and all |
+| `--only a,b` | run only checks whose id contains one of the words; any set of checks works on its own |
+| `--no-retry` | fail a check at its first failure (see FLAKY below) |
 | `--keep` | leave the run's Stash folder in `~/.cache/refract-tests` to look at |
 | `--rebuild-library` | throw the placeholder library away and make it again |
 
@@ -38,9 +42,26 @@ The smoke suite installs the bundles' built `dist/` files as they are on
 disk (or in the commit, with `--rev`). Build a bundle first if you changed
 its source.
 
-Each check prints one line, PASS or FAIL with a reason. At the end comes a
-summary, and the exit code is 1 if anything failed. A failed check saves a
-screenshot under `tests/out/<time>/` (ignored by git).
+Each check prints one line with a reason:
+
+- **PASS**: it passed the first time.
+- **FLAKY**: it failed, then passed when tried once more. The line gives
+  the first failure's reason. A flaky check is not a pass: the summary
+  says "PASSED WITH FLAKY CHECKS" and lists them, so look at why. The
+  exit code stays 0.
+- **FAIL**: it failed twice (or once, with `--no-retry`). The line gives
+  both reasons.
+
+At the end comes a summary, and the exit code is 1 if anything failed. A
+failed try saves a screenshot under `tests/out/<time>-<pid>/` (ignored by
+git).
+
+Every wait in the suite is a wait for something to be true on the page,
+not a fixed pause. Its time limit is scaled to the machine: the runner
+times how long the browser takes to start and to load a first page, and
+on a slower machine (or with other suites running at once) multiplies
+every limit by up to 4. The first line for each browser says by how
+much ("waits x1.00").
 
 ### What it needs
 
@@ -63,10 +84,21 @@ No npm packages. Nothing is installed.
   `refract-tests` scratch folder, and refuses `~/.stash`.
 - Let a page write. Every page loads with a guard (`lib/guard.mjs`) that
   refuses every GraphQL mutation and every request that is not a GET,
-  except saving Refract's own settings (`configureUISetting` with key
-  `refract`). Refused writes fail the check that caused them. The first
-  check, `writes/guard-works`, proves the guard holds; the last,
-  `writes/summary`, lists what was let through.
+  except saving Refract's own settings. The guard reads each GraphQL
+  request with a small parser of its own (no package): a write is let
+  through only when the whole document is one mutation holding exactly
+  one field, `configureUISetting`, with `key: "refract"` written out as a
+  string. A second mutation in the same request, the allowed words inside
+  a comment or a string, a fragment, a directive, a key passed as a
+  variable, or a request it cannot read are all refused. Refused writes
+  fail the check that caused them. The first check, `writes/guard-works`,
+  proves the guard holds; the last, `writes/summary`, lists what was let
+  through. `unit/guard.test.mjs` covers the parser.
+
+  One limit: in Firefox the protocol the suite uses (WebDriver BiDi) does
+  not show request bodies, so the network-side check that no write
+  reached Stash (`leaks`) only sees the method and address there. The
+  in-page guard works the same in both browsers.
 - Use more than the background cores: everything it starts runs on cores
   8-15 and 24-31.
 
@@ -91,8 +123,11 @@ size (Firefox, which has no touch emulation over its remote protocol).
 
 | Check | What it proves |
 | --- | --- |
-| `writes/guard-works` | a mutation by fetch and by XHR is refused and never reaches Stash |
-| `page/<name>` | home, scene list and page, performer list and page, studio, tag, group, galleries, images, settings and New performer load with no exceptions, no console errors and no failed requests, and their main part shows (desktop and phone) |
+| `writes/guard-works` | a mutation by fetch and by XHR is refused and never reaches Stash, and so are two hidden behind the allowed write |
+| `page/<name>` | home, scene list and page, performer list and page, studio, tag, group, galleries, images, settings and New performer load with no exceptions, no console errors and no failed requests, Refract's own surface for the page can be seen, and the screen is not one flat colour (desktop and phone) |
+| `click/<grid>-card` | on each canvas grid (performers, scenes, studios, tags, groups, galleries, images) a click or tap on the first card opens it: the address becomes the card's link and that page draws |
+| `settings/round-trip-to-another-device` | Blue accent, Larger text and hidden favourite hearts, set by clicking Refract's settings panel, reach the server and show in a second browser with empty storage (`--accent` #3b82f6) |
+| `writes/cold-boot` | a first visit from a new browser, with nothing saved on the server, saves Refract's settings exactly once (`COLD_BOOT_WRITES` in `checks/outcomes.mjs`) |
 | `topbar/present` | Refract's top bar replaces Stash's on desktop |
 | `topbar/first-run-order` | its first order is Stash's library order, then the plugin buttons |
 | `topbar/tab-first` | the first Tab lands in the bar |
@@ -103,14 +138,56 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `topbar/label-change-keeps-place` | a button that changes its label and icon keeps its place |
 | `topbar/drag-past-line-and-back` | dragging a button past the line hides it, dragging it back shows it again in the same place |
 | `topbar/menu-reset` | right-click, Hide, then Reset puts back Stash's order |
-| `topbar/phone-dock` | on a phone there is no top bar and the dock shows |
+| `topbar/library-links-go-there` | a click on each library link on the bar (Scenes, Images, ..., Settings) lands on its page |
+| `topbar/phone-dock` | on a phone there is no top bar and the dock shows at the bottom with at least 5 buttons that can be seen |
+| `topbar/dock-links-go-there` | a tap on each link in the phone dock lands on its page |
 | `performer/no-raw-fields-*` | the card-picture fields never show as raw text on the performer page, while other plugins' fields still list |
 | `performer/card-picture-tiles` | the Front and Back tiles show, the sheet opens with focus inside, Escape closes it |
 | `performer/first-flip-shows-back` | the first flip of a performer card shows a back, not a blank (desktop click and phone tap) |
-| `settings/accent` | the Refract section renders, an accent swatch sets its body class and the default takes it off |
+| `settings/accent` | the Refract section renders, Blue sets `--accent` to #3b82f6 and Orange puts back #f97316 |
 | `settings/ascension-switch` | the Ascension history switch shows when performers hold its data, even with Ascension not installed |
-| `lite/canvas-pages-rest` | in lite mode the canvas pages (home, performers, studios) stop drawing once the page is still |
+| `lite/canvas-pages-rest` | in lite mode the lite stylesheet applies (the navbar turns opaque rgb(35, 35, 35)) and the canvas pages (home, performers, studios) stop drawing once the page is still |
+| `plugins/rude-neighbour` | with a badly behaved plugin turned on (below), Refract still draws its home, scene list, scene, performer list, performer and group pages and its top bar, and nothing throws |
 | `writes/summary` | lists the writes the guard let through |
+
+### What fails every check
+
+After each check the runner looks at the page and fails the check, even
+if its own test passed, when any of these happened while it ran:
+
+- a console error or an uncaught exception (`NOISE` in
+  `smoke/harness.mjs` lists the few browser messages that are not
+  Refract's and are ignored);
+- a write the guard refused;
+- an error Refract caught and carried on from. Refract's own `try {}
+  catch {}` blocks around its page work (`runAll` and the other watchers)
+  write each one to `window.__refractErrors` (where it threw, the message,
+  the first line of the stack; 50 at most, nothing on the console). The
+  suite reads that list. `SWALLOWED_OK` in `smoke/harness.mjs` is the
+  allowlist; it is empty, and every entry added must say why in a comment;
+- more than 2 "ResizeObserver loop" reports on one page (`RO_LOOPS_PER_PAGE`).
+  One or two can happen while a page lays itself out; more means
+  something resizes in a loop.
+
+The page checks also take a screenshot and fail if the whole screen is
+one flat colour (an opaque layer over everything, or nothing drawn).
+
+"Can be seen" (`__vis` in `smoke/harness.mjs`) means laid out, inside the
+window, and on top at one of five points across it: an element under an
+opaque overlay does not count. A canvas grid is under its own row of
+click targets, so for those the click targets count as the grid.
+
+### The fake plugins
+
+`fixtures/refract-smoke-nav` adds a drop-down and a toggle to Stash's top
+bar, as most menu plugins do. It is on for every check.
+
+`fixtures/refract-smoke-rude` breaks the rules on purpose, as real plugins
+have: an `instead` patch that never calls the rest of the chain (on
+ExternalLinkButtons), the scene page thrown away and mounted again every 3
+seconds, an extra row on the home page, and a button put into the navbar
+by hand outside the slot plugins are meant to use. It is installed but
+off; `plugins/rude-neighbour` turns it on for itself and off again.
 
 ## Adding a smoke check
 
@@ -134,9 +211,17 @@ export const myCheck = {
 Add it to that file's default export (or to `CHECKS` in `smoke/run.mjs`
 for a new file). What `ctx` gives you (see `smoke/harness.mjs`):
 
-- `ctx.goto(path)` opens a page and waits for Refract to start.
+- `ctx.goto(path)` opens a page and waits for Refract to start. Start
+  every check with it: a check must not depend on where the one before
+  it left off, so that `--only` can run any of them alone.
 - `ctx.waitFor(expr, ms, what)` waits for a page expression to be true, and
-  fails with "timed out waiting for <what>".
+  fails with "timed out waiting for <what>". `ms` is scaled to the machine.
+- `ctx.settle()` waits until the page stops changing (no DOM change, no
+  new request) for a moment. Use it, or `waitFor`, instead of a pause.
+- `ctx.frames(n)` waits for the page to draw n frames.
+- `ctx.notBlank(what)` fails if the screen is one flat colour.
+- `ctx.otherDevice(async (page) => ...)` runs code in a tab with its own
+  storage and cookies, as a second device would be.
 - `ctx.ev(expr)` runs an expression in the page and returns its value
   (plain data only, not elements).
 - `ctx.page.click(x, y)`, `tap`, `key`, `mouse`, `drag` send real input.
@@ -144,11 +229,13 @@ for a new file). What `ctx` gives you (see `smoke/harness.mjs`):
   put things back in a `finally`.
 - `ctx.ids` holds the library's ids (`performerCardPics`, `studioNetwork`, ...).
 - `ctx.vp` and `ctx.browser` say where it runs.
-- `JS.visible` is a snippet that defines `__vis(el)`, true when the
-  element is really on screen.
+- `JS.visible` is a snippet that defines `__vis(el, scope)`, true when the
+  element is laid out, in the window and not covered (`scope` is what
+  may cover it and still count, `__scopeOf(el)` for canvas grids), and
+  `__laid(el)`, true when it is only laid out.
 
-After every check the runner also fails it on any console error or refused
-write, so a check only needs to prove its own point.
+After every check the runner also fails it on the problems listed under
+"What fails every check", so a check only needs to prove its own point.
 
 ## The unit tests
 
@@ -158,6 +245,7 @@ write, so a check only needs to prove its own point.
 | `unit/icons-weight.test.mjs` | how much a heavy icon shrinks (`scaleFor`), the icon hash and signature |
 | `unit/dom.test.mjs` | `cleanSvg` and `harvest`, in headless Chromium on a blank page (no Stash) |
 | `unit/cardpics.test.mjs` | card-picture crop geometry, the stored-field contract, face anchor and largest-card size |
+| `unit/guard.test.mjs` | the smoke suite's write guard: what it lets through, the ways past the old guard (a second mutation, the allowed text in a comment), strings, fragments, directives, and the guard running in a sandbox page |
 
 `unit/lib/ts-hooks.mjs` lets Node import the `.ts` sources directly (it
 adds the missing `.ts` to imports, and `?expose=a,b` exports names a file

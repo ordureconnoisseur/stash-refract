@@ -3,45 +3,60 @@
 // a fake plugin installed, driven by headless Chromium and Firefox.
 //
 //   node tests/smoke/run.mjs [--browser chromium|firefox|both] [--rev <commit>]
-//                            [--only <text>] [--keep] [--rebuild-library]
+//                            [--tree <dir>] [--only <text>] [--no-retry]
+//                            [--keep] [--rebuild-library]
 //
-// --rev tests a commit instead of the working tree. --only runs the checks
-// whose id contains the text (several: --only page/,topbar/). --keep leaves
-// the run's Stash folder in ~/.cache/refract-tests for a look afterwards.
+// --rev tests a commit instead of the working tree. --tree tests the files
+// of another checkout (a git worktree), uncommitted changes and all. --only
+// runs the checks whose id contains the text (several: --only page/,topbar/).
+// --no-retry fails a check at its first failure instead of trying it once
+// more (a check that fails and then passes is FLAKY, never PASS). --keep
+// leaves the run's Stash folder in ~/.cache/refract-tests for a look.
 import fs from "node:fs";
 import path from "node:path";
 import { CACHE, ensureLibrary, freshStash } from "../lib/library.mjs";
 import { installPlugins, REPO } from "../lib/install.mjs";
 import { assertScratch } from "../lib/stash.mjs";
 import { launch } from "../lib/browser.mjs";
-import { ALLOW } from "../lib/guard.mjs";
 import { killOnExit, removeOnExit, forget } from "../lib/proc.mjs";
 import { Ctx, Fail, VIEWPORTS } from "./harness.mjs";
 import { gateSelfTest, allowedSummary } from "./checks/gate.mjs";
 import pages from "./checks/pages.mjs";
+import outcomes from "./checks/outcomes.mjs";
 import topbar from "./checks/topbar.mjs";
 import performer from "./checks/performer.mjs";
 import settings from "./checks/settings.mjs";
+import rude, { RUDE } from "./checks/rude.mjs";
 
-// Run order. Within a viewport the checks run top to bottom in one tab.
-const CHECKS = [gateSelfTest, ...pages, ...topbar, ...performer, ...settings];
+// Run order. Within a viewport the checks run top to bottom in one tab;
+// each goes to its own start page first, so any subset runs the same.
+const CHECKS = [gateSelfTest, ...pages, ...outcomes, ...topbar, ...performer, ...settings, ...rude];
 const CHECK_TIMEOUT = 120000;
 
+// How long the first home page took to show its rows, per browser, on an
+// idle machine (lemonpc, 2026-12-10). A run that takes longer than this
+// scales every wait and timeout by the same factor (at most 4x), so a busy
+// machine (three suites at once) is slow, not failing.
+const FIRST_LOAD_MS = { chromium: 1500, firefox: 2500 };
+
 function args(argv) {
-    const o = { browser: "both", rev: null, only: null, keep: false, rebuild: false };
+    const o = { browser: "both", rev: null, tree: null, only: null, keep: false, rebuild: false, retry: true };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         if (a === "--browser") o.browser = argv[++i];
         else if (a === "--rev") o.rev = argv[++i];
+        else if (a === "--tree") o.tree = path.resolve(argv[++i]);
         else if (a === "--only") o.only = argv[++i].split(",").filter(Boolean);
+        else if (a === "--no-retry") o.retry = false;
         else if (a === "--keep") o.keep = true;
         else if (a === "--rebuild-library") o.rebuild = true;
         else if (a === "-h" || a === "--help") {
-            console.log(fs.readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 10).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+            console.log(fs.readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(1, 14).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
             process.exit(0);
         } else throw new Error(`unknown option ${a}`);
     }
     if (!["chromium", "firefox", "both"].includes(o.browser)) throw new Error(`--browser must be chromium, firefox or both`);
+    if (o.tree && !fs.existsSync(path.join(o.tree, "refract.yml"))) throw new Error(`--tree ${o.tree} has no refract.yml`);
     return o;
 }
 
@@ -50,6 +65,23 @@ const secs = (ms) => (ms / 1000).toFixed(1) + "s";
 function withTimeout(p, ms, what) {
     let t;
     return Promise.race([p, new Promise((_, rej) => (t = setTimeout(() => rej(new Fail(`${what} took longer than ${ms / 1000}s`)), ms)))]).finally(() => clearTimeout(t));
+}
+
+// One check, once: its own result, then whatever the page did on the way
+// that fails any check (console errors, refused writes, errors Refract
+// swallowed, ResizeObserver loops).
+async function attempt(c, ctx, timeout) {
+    ctx.mark();
+    try {
+        const reason = await withTimeout(c.run(ctx), timeout, c.id);
+        const bad = await ctx.problems();
+        if (bad.length) return { ok: false, reason: `${reason}, but ${bad.join("; and ")}` };
+        return { ok: true, reason };
+    } catch (e) {
+        const reason = e instanceof Fail ? e.message : `error: ${String((e && e.stack) || e).split("\n").slice(0, 2).join(" ")}`;
+        const bad = await ctx.problems().catch(() => []);
+        return { ok: false, reason: reason + (bad.length ? `; also ${bad.join("; and ")}` : "") };
+    }
 }
 
 async function runBrowser(kind, opt, lib, outDir) {
@@ -65,17 +97,31 @@ async function runBrowser(kind, opt, lib, outDir) {
     let stash, browser, page;
     try {
         stash = await freshStash(dir);
-        const build = await installPlugins(dir, opt.rev ? { rev: opt.rev } : {});
+        const from = opt.rev ? { rev: opt.rev } : opt.tree ? { tree: opt.tree } : {};
+        const build = await installPlugins(dir, { ...from, fixtures: ["refract-smoke-nav", RUDE] });
         await stash.start();
         await stash.gql("mutation { reloadPlugins }");
+        // The badly behaved plugin is off except in its own check.
+        await stash.gql("mutation($m: BoolMap!) { setPluginsEnabled(enabledMap: $m) }", { m: { [RUDE]: false } });
         const plugins = (await stash.gql("{ plugins { id enabled } }")).plugins || [];
         for (const id of ["refract", "refract-smoke-nav"]) {
             if (!plugins.some((p) => p.id === id && p.enabled)) throw new Error(`Stash did not load the ${id} plugin (it has: ${plugins.map((p) => p.id).join(", ") || "none"})`);
         }
+        if (!plugins.some((p) => p.id === RUDE && !p.enabled)) throw new Error(`the ${RUDE} plugin is missing or would not turn off`);
+        const tb = Date.now();
         browser = await launch(kind, dir);
+        const launchMs = Date.now() - tb;
         page = await browser.newPage();
-        console.log(`[${kind.padEnd(8)}] Refract ${build} on Stash ${stash.base}, ${browser.version || ""} ready in ${secs(Date.now() - t0)}`);
-        const ctx = new Ctx({ page, stash, ids: lib.ids, browser: kind, out: outDir, allow: ALLOW });
+        const ctx = new Ctx({ page, stash, ids: lib.ids, browser, kind, out: outDir });
+        // Measure this machine: the first home page, from nothing to rows.
+        const tl = Date.now();
+        await page.viewport(VIEWPORTS.desktop.w, VIEWPORTS.desktop.h, { mobile: false });
+        await ctx.goto("/");
+        await ctx.homeLoaded();
+        const loadMs = Date.now() - tl;
+        ctx.slow = Math.min(4, Math.max(1, loadMs / FIRST_LOAD_MS[kind]));
+        await ctx.gather();
+        console.log(`[${kind.padEnd(8)}] Refract ${build} on Stash ${stash.base}, ${browser.version || ""}; browser up in ${secs(launchMs)}, first page in ${secs(loadMs)}, waits x${ctx.slow.toFixed(2)}; ready in ${secs(Date.now() - t0)}`);
         const want = (c) => !opt.only || opt.only.some((s) => c.id.includes(s));
         for (const vp of ["desktop", "phone"]) {
             const list = CHECKS.filter((c) => c.vp.includes(vp) && want(c));
@@ -85,20 +131,24 @@ async function runBrowser(kind, opt, lib, outDir) {
             ctx.vp = vp;
             for (const c of list) {
                 const s = Date.now();
-                ctx.mark();
-                try {
-                    let reason = await withTimeout(c.run(ctx), CHECK_TIMEOUT, c.id);
-                    // Every check, not only the page loads: no console errors
-                    // and no refused writes on the way.
-                    const errs = ctx.errors();
-                    const blocked = c === gateSelfTest ? [] : await ctx.writes();
-                    if (errs.length) throw new Fail(`${reason}, but the console logged: ${errs.slice(0, 2).map((e) => e.text.slice(0, 160)).join(" | ")}`);
-                    if (blocked.length) throw new Fail(`${reason}, but the page tried to write: ${blocked.slice(0, 2).map((w) => w.what).join(" | ")}`);
-                    say(vp, "PASS", c.id, Date.now() - s, reason);
-                } catch (e) {
-                    const reason = e instanceof Fail ? e.message : `error: ${String((e && e.stack) || e).split("\n").slice(0, 2).join(" ")}`;
-                    const shot = await ctx.shot(c.id);
-                    say(vp, "FAIL", c.id, Date.now() - s, reason + (shot ? ` [screenshot ${path.relative(REPO, shot)}]` : ""));
+                const timeout = ctx.t(CHECK_TIMEOUT);
+                let r = await attempt(c, ctx, timeout);
+                if (r.ok) {
+                    say(vp, "PASS", c.id, Date.now() - s, r.reason);
+                    continue;
+                }
+                const shot = await ctx.shot(c.id);
+                const first = r.reason + (shot ? ` [screenshot ${path.relative(REPO, shot)}]` : "");
+                if (opt.retry) {
+                    r = await attempt(c, ctx, timeout);
+                    if (r.ok) {
+                        say(vp, "FLAKY", c.id, Date.now() - s, `failed, then passed when tried again. First try: ${first}`);
+                        continue;
+                    }
+                    const shot2 = await ctx.shot(c.id + "-again");
+                    say(vp, "FAIL", c.id, Date.now() - s, `${first}; tried again: ${r.reason}` + (shot2 ? ` [screenshot ${path.relative(REPO, shot2)}]` : ""));
+                } else {
+                    say(vp, "FAIL", c.id, Date.now() - s, first);
                 }
             }
         }
@@ -128,19 +178,24 @@ async function main() {
     const t0 = Date.now();
     const lib = await ensureLibrary({ rebuild: opt.rebuild });
     const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
-    const outDir = path.join(REPO, "tests/out", `${stamp}${opt.rev ? "-" + opt.rev.replace(/[^\w.-]/g, "_") : ""}`);
+    const tag = opt.rev ? "-" + opt.rev.replace(/[^\w.-]/g, "_") : opt.tree ? "-tree-" + path.basename(opt.tree).replace(/[^\w.-]/g, "_") : "";
+    const outDir = path.join(REPO, "tests/out", `${stamp}-${process.pid}${tag}`);
     console.log(`library ready (${lib.counts ? JSON.stringify(lib.counts) : "cached"}) in ${secs(Date.now() - t0)}`);
     const kinds = opt.browser === "both" ? ["chromium", "firefox"] : [opt.browser];
     const runs = await Promise.all(kinds.map((k) => runBrowser(k, opt, lib, outDir)));
     const all = runs.flatMap((r) => r.results);
     const failed = all.filter((r) => r.status === "FAIL");
+    const flaky = all.filter((r) => r.status === "FLAKY");
+    const passed = all.filter((r) => r.status === "PASS");
     console.log("\n==== summary ====");
     for (const r of runs) {
-        const f = r.results.filter((x) => x.status === "FAIL").length;
-        console.log(`${r.kind}: ${r.results.length - f} passed, ${f} failed, ${secs(r.ms)}`);
+        const n = (st) => r.results.filter((x) => x.status === st).length;
+        console.log(`${r.kind}: ${n("PASS")} passed, ${n("FLAKY")} flaky, ${n("FAIL")} failed, ${secs(r.ms)}`);
     }
+    for (const f of flaky) console.log(`FLAKY [${f.browser} ${f.vp}] ${f.id}: ${f.reason}`);
     for (const f of failed) console.log(`FAIL [${f.browser} ${f.vp}] ${f.id}: ${f.reason}`);
-    console.log(`${failed.length ? "FAILED" : "ALL PASSED"}: ${all.length - failed.length}/${all.length} in ${secs(Date.now() - t0)}${failed.length ? `; screenshots in ${path.relative(process.cwd(), outDir)}` : ""}`);
+    const verdict = failed.length ? "FAILED" : flaky.length ? "PASSED WITH FLAKY CHECKS" : "ALL PASSED";
+    console.log(`${verdict}: ${passed.length}/${all.length} passed${flaky.length ? `, ${flaky.length} flaky` : ""}${failed.length ? `, ${failed.length} failed` : ""} in ${secs(Date.now() - t0)}${failed.length || flaky.length ? `; screenshots in ${path.relative(process.cwd(), outDir)}` : ""}`);
     process.exit(failed.length ? 1 : 0);
 }
 

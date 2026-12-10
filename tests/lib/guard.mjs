@@ -1,48 +1,282 @@
 // The script every page runs before its own: it stops the page from
-// writing to Stash and counts WebGL draws.
+// writing to Stash, writes down what Refract swallowed, and counts WebGL
+// draws.
 //
 // Writes. Every GraphQL mutation and every request that is not a GET is
-// refused (the page gets a GraphQL error back) and written down, except the
-// ones in ALLOW, which go through to the throwaway Stash and are written
-// down as allowed. The list survives navigation (sessionStorage), so the
-// suite reads it once per page.
+// refused (the page gets a GraphQL error back) and written down, except
+// the one write a page may make on its own (see allowedWrite), which goes
+// through to the throwaway Stash and is written down as allowed. The list
+// survives navigation (sessionStorage), so the suite reads it once per
+// check.
+//
+// Swallowed errors. Refract notes every error its handlers swallow on
+// window.__refractErrors. The list is made here, before Refract runs, so
+// each entry is also kept in sessionStorage and survives navigation.
+//
+// ResizeObserver loops. The browser reports "ResizeObserver loop ..." as a
+// window error event, not always on the console. Each one is counted per
+// page here (1.25.0's flashing bug showed dozens a page).
 //
 // Draws. drawArrays / drawElements and their instanced forms are counted on
 // every WebGL context, for the lite mode check.
 
-// Refract keeps its settings on the server under ui.refract; the top bar's
-// first run and every settings change write it. That is the only write a
-// page is allowed to make on its own.
-export const ALLOW = [/configureUISetting\s*\(\s*key:\s*"refract"/];
+// Read a GraphQL document far enough to judge it: every definition, and for
+// each operation its type and the selections at its top level (fields with
+// their arguments, and fragment spreads). Strings, block strings and
+// comments are read as what they are, so text inside them never counts.
+// Returns null for text that is not a document this can read.
+//
+// Plain ES2020 with no outside names: it is also put into every page as
+// source text (see PRELOAD).
+export function gqlDocument(text) {
+    const src = String(text == null ? "" : text);
+    const n = src.length;
+    const toks = [];
+    const NAME = /[_A-Za-z][_0-9A-Za-z]*/y;
+    const NUM = /-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/y;
+    let i = 0;
+    while (i < n) {
+        const c = src[i];
+        if (c === " " || c === "\t" || c === "\n" || c === "\r" || c === "," || c === "﻿") { i++; continue; }
+        if (c === "#") {
+            while (i < n && src[i] !== "\n" && src[i] !== "\r") i++;
+            continue;
+        }
+        if (c === '"') {
+            let v = "";
+            let j;
+            if (src.startsWith('"""', i)) {
+                j = i + 3;
+                for (;;) {
+                    if (j >= n) return null;
+                    if (src.startsWith('\\"""', j)) { v += '"""'; j += 4; continue; }
+                    if (src.startsWith('"""', j)) { j += 3; break; }
+                    v += src[j++];
+                }
+            } else {
+                j = i + 1;
+                for (;;) {
+                    if (j >= n || src[j] === "\n" || src[j] === "\r") return null;
+                    const d = src[j];
+                    if (d === '"') { j++; break; }
+                    if (d === "\\") {
+                        const e = src[j + 1];
+                        if (e === "u") {
+                            let hex;
+                            if (src[j + 2] === "{") {
+                                const end = src.indexOf("}", j + 3);
+                                if (end < 0) return null;
+                                hex = src.slice(j + 3, end);
+                                j = end + 1;
+                            } else {
+                                hex = src.slice(j + 2, j + 6);
+                                j += 6;
+                            }
+                            if (!/^[0-9A-Fa-f]{1,6}$/.test(hex)) return null;
+                            v += String.fromCodePoint(parseInt(hex, 16));
+                            continue;
+                        }
+                        const esc = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
+                        if (!(e in esc)) return null;
+                        v += esc[e];
+                        j += 2;
+                        continue;
+                    }
+                    v += d;
+                    j++;
+                }
+            }
+            toks.push({ t: "str", v });
+            i = j;
+            continue;
+        }
+        if (src.startsWith("...", i)) { toks.push({ t: "p", v: "..." }); i += 3; continue; }
+        if ("!$&():=@[]{}|".indexOf(c) >= 0) { toks.push({ t: "p", v: c }); i++; continue; }
+        NAME.lastIndex = i;
+        let m = NAME.exec(src);
+        if (m) { toks.push({ t: "name", v: m[0] }); i += m[0].length; continue; }
+        NUM.lastIndex = i;
+        m = NUM.exec(src);
+        if (m && m[0] && m[0] !== "-") { toks.push({ t: "num", v: m[0] }); i += m[0].length; continue; }
+        return null;
+    }
+
+    let p = 0;
+    const isP = (v) => !!toks[p] && toks[p].t === "p" && toks[p].v === v;
+    const isName = () => !!toks[p] && toks[p].t === "name";
+    const bad = () => { throw new Error("not a document"); };
+    const expect = (v) => { if (!isP(v)) bad(); p++; };
+    const name = () => { if (!isName()) bad(); return toks[p++].v; };
+    function value() {
+        const k = toks[p];
+        if (!k) bad();
+        if (k.t === "str") { p++; return { str: k.v }; }
+        if (k.t === "num" || k.t === "name") { p++; return {}; }
+        if (isP("$")) { p++; return { variable: name() }; }
+        if (isP("[")) { p++; while (!isP("]")) value(); p++; return {}; }
+        if (isP("{")) { p++; while (!isP("}")) { name(); expect(":"); value(); } p++; return {}; }
+        return bad();
+    }
+    function args() {
+        const a = {};
+        if (!isP("(")) return a;
+        p++;
+        while (!isP(")")) {
+            const k = name();
+            expect(":");
+            const v = value();
+            // The same argument twice: never the allowed write.
+            a[k] = Object.prototype.hasOwnProperty.call(a, k) ? { dup: true } : v;
+        }
+        p++;
+        return a;
+    }
+    function directives() {
+        let any = false;
+        while (isP("@")) { p++; name(); args(); any = true; }
+        return any;
+    }
+    function type() {
+        if (isP("[")) { p++; type(); expect("]"); } else name();
+        if (isP("!")) p++;
+    }
+    function selections() {
+        expect("{");
+        const out = [];
+        while (!isP("}")) {
+            if (isP("...")) {
+                p++;
+                if (isName() && toks[p].v !== "on") {
+                    out.push({ spread: name(), directives: directives() });
+                } else {
+                    if (isName()) { p++; name(); }
+                    const d = directives();
+                    out.push({ inline: selections(), directives: d });
+                }
+                continue;
+            }
+            let field = name();
+            let alias = null;
+            if (isP(":")) { p++; alias = field; field = name(); }
+            const a = args();
+            const d = directives();
+            const sub = isP("{") ? selections() : null;
+            out.push({ field, alias, args: a, directives: d, sub });
+        }
+        p++;
+        return out;
+    }
+    const defs = [];
+    try {
+        while (p < toks.length) {
+            if (isP("{")) { defs.push({ kind: "query", top: selections() }); continue; }
+            const kw = name();
+            if (kw === "query" || kw === "mutation" || kw === "subscription") {
+                const nm = isName() ? name() : null;
+                if (isP("(")) {
+                    p++;
+                    while (!isP(")")) {
+                        expect("$"); name(); expect(":"); type();
+                        if (isP("=")) { p++; value(); }
+                        directives();
+                    }
+                    p++;
+                }
+                const d = directives();
+                defs.push({ kind: kw, name: nm, directives: d, top: selections() });
+            } else if (kw === "fragment") {
+                const nm = name();
+                if (name() !== "on") bad();
+                name();
+                directives();
+                defs.push({ kind: "fragment", name: nm, top: selections() });
+            } else {
+                bad();
+            }
+        }
+    } catch (e) {
+        return null;
+    }
+    return defs.length ? defs : null;
+}
+
+// Is one GraphQL request a write, and is it the one write a page may make?
+// That one is Refract saving its settings: a document holding nothing but a
+// single mutation whose only selection is configureUISetting with the
+// literal argument key: "refract" (an alias is fine, a directive is not: a
+// directive could make the server skip it or run something else). A second
+// operation, a fragment, a second field, a spread, a variable for the key:
+// all blocked. Text that cannot be read as a document is a write when the
+// word mutation appears in it at all.
+//
+// Returns { write: false } or { write: true, allowed, what }.
+export function judgeQuery(text) {
+    const q = String(text == null ? "" : text);
+    const doc = gqlDocument(q);
+    const flat = q.replace(/\s+/g, " ").slice(0, 80);
+    if (!doc) {
+        return /(^|[^_0-9A-Za-z])mutation([^_0-9A-Za-z]|$)/.test(q)
+            ? { write: true, allowed: false, what: "unreadable document: " + flat }
+            : { write: false };
+    }
+    const muts = doc.filter((d) => d.kind === "mutation");
+    if (!muts.length) return { write: false };
+    const m = muts[0];
+    const first = m.top[0] || {};
+    const ok = doc.length === 1 && !m.directives && m.top.length === 1 &&
+        first.field === "configureUISetting" && !first.directives && !first.sub &&
+        !!first.args.key && first.args.key.str === "refract";
+    if (ok) return { write: true, allowed: true, what: 'configureUISetting(key: "refract")' };
+    const names = [];
+    for (const d of muts) for (const s of d.top) names.push(s.field || (s.spread ? "..." + s.spread : "...inline"));
+    return { write: true, allowed: false, what: (names.join(", ") || "empty mutation") + (doc.length > 1 ? " (" + doc.length + " definitions)" : "") + ": " + flat };
+}
+
+// The one write a page may make, as people read it.
+export const ALLOWED_WRITE = 'a document holding only mutation { configureUISetting(key: "refract", value: ...) }';
 
 export const PRELOAD = `(() => {
   if (window.__smoke) return;
-  const ALLOW = [${ALLOW.map((r) => r.toString()).join(", ")}];
+  ${gqlDocument.toString()}
+  ${judgeQuery.toString()}
   const S = window.__smoke = { draws: 0, writes: [] };
-  const KEY = "__smoke.writes";
+  function keep(key, item, max) {
+    try {
+      const a = JSON.parse(sessionStorage.getItem(key) || "[]");
+      a.push(item);
+      sessionStorage.setItem(key, JSON.stringify(a.slice(-max)));
+    } catch (e) {}
+  }
   function note(w) {
     w.at = location.pathname;
     S.writes.push(w);
-    try {
-      const a = JSON.parse(sessionStorage.getItem(KEY) || "[]");
-      a.push(w);
-      sessionStorage.setItem(KEY, JSON.stringify(a.slice(-200)));
-    } catch (e) {}
+    keep("__smoke.writes", w, 200);
   }
+
+  // Refract's swallowed errors (refract.js refractNoteError pushes here).
+  const errs = [];
+  Object.defineProperty(errs, "push", {
+    value: function () {
+      for (let k = 0; k < arguments.length; k++) {
+        const x = arguments[k];
+        Array.prototype.push.call(this, x);
+        try { keep("__smoke.rfxerr", { where: String(x && x.where), message: String(x && x.message), stack: String((x && x.stack) || ""), at: location.pathname }, 100); } catch (e) {}
+      }
+      return this.length;
+    },
+  });
+  window.__refractErrors = errs;
+
+  // ResizeObserver loop reports, counted per page.
+  window.addEventListener("error", (ev) => {
+    if (/ResizeObserver loop/i.test(String((ev && ev.message) || ""))) keep("__smoke.roloop", location.pathname, 500);
+  }, true);
+
   function opsOf(text) {
     // One GraphQL body, a batch, or the "operations" part of a multipart body.
     let j = null;
     try { j = JSON.parse(text); } catch (e) { return [{ query: String(text || "") }]; }
     return (Array.isArray(j) ? j : [j]).filter(Boolean);
-  }
-  function mutationIn(op) {
-    const q = String((op && op.query) || "").replace(/"(?:[^"\\\\]|\\\\.)*"/g, '""').replace(/#[^\\n]*/g, "");
-    return /(^|[\\s}])mutation\\b/.test(q);
-  }
-  function nameOf(op) {
-    const q = String((op && op.query) || "");
-    const m = q.match(/mutation\\s*([A-Za-z_][\\w]*)?[\\s\\S]*?\\{\\s*([A-Za-z_][\\w]*)/);
-    return (op && op.operationName) || (m ? (m[1] || m[2]) : "?");
   }
   // Decide on one request. Returns null to let it through, or the reason.
   function judge(method, url, body) {
@@ -59,10 +293,14 @@ export const PRELOAD = `(() => {
     if (body && typeof FormData !== "undefined" && body instanceof FormData) text = body.get("operations");
     if (typeof text !== "string") text = "";
     for (const op of opsOf(text)) {
-      if (!mutationIn(op)) continue;
-      const q = String(op.query || "");
-      if (ALLOW.some((r) => r.test(q))) { note({ kind: "allowed", what: nameOf(op) + ": " + q.replace(/\\s+/g, " ").slice(0, 80) }); continue; }
-      note({ kind: "blocked", what: nameOf(op) + ": " + q.replace(/\\s+/g, " ").slice(0, 80) });
+      if (!op || typeof op.query !== "string") {
+        note({ kind: "blocked", what: "a GraphQL request with no query text" });
+        return "mutation";
+      }
+      const v = judgeQuery(op.query);
+      if (!v.write) continue;
+      if (v.allowed) { note({ kind: "allowed", what: v.what }); continue; }
+      note({ kind: "blocked", what: v.what });
       return "mutation";
     }
     return null;
@@ -106,10 +344,10 @@ export const PRELOAD = `(() => {
   WebSocket.prototype.send = function (data) {
     try {
       const j = JSON.parse(data);
-      const p = j && j.payload;
-      if (p && mutationIn(p)) {
-        const q = String(p.query || "");
-        if (!ALLOW.some((r) => r.test(q))) { note({ kind: "blocked", what: "websocket " + nameOf(p) }); return; }
+      const pl = j && j.payload;
+      if (pl && typeof pl.query === "string") {
+        const v = judgeQuery(pl.query);
+        if (v.write && !v.allowed) { note({ kind: "blocked", what: "websocket " + v.what }); return; }
       }
     } catch (e) {}
     return owsSend.apply(this, arguments);
@@ -141,10 +379,10 @@ export const PRELOAD = `(() => {
   } catch (e) {}
 })();`;
 
-// Read and clear the write list a page has gathered (all pages since the
-// last read, in this tab).
-export const TAKE_WRITES = `(() => {
-  let a = [];
-  try { a = JSON.parse(sessionStorage.getItem("__smoke.writes") || "[]"); sessionStorage.removeItem("__smoke.writes"); } catch (e) {}
-  return a;
+// Read and clear what the tab has gathered since the last read, across
+// every page it went through: the writes, Refract's swallowed errors and
+// the ResizeObserver loop reports (the path of the page each came from).
+export const TAKE = `(() => {
+  const take = (k) => { let a = []; try { a = JSON.parse(sessionStorage.getItem(k) || "[]"); sessionStorage.removeItem(k); } catch (e) {} return a; };
+  return { writes: take("__smoke.writes"), errors: take("__smoke.rfxerr"), roLoops: take("__smoke.roloop") };
 })()`;

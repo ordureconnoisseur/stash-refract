@@ -1,6 +1,8 @@
 // The write guard itself. If it stopped working, every "no writes" result
 // would be worthless, so each run proves it first: a mutation sent from the
-// page must be refused and written down, and must not reach Stash.
+// page must be refused and written down, and must not reach Stash, also when
+// it hides behind the allowed write (in the same document, or with the
+// allowed text in a comment). tests/unit/guard.test.mjs has the rest.
 import { fail } from "../harness.mjs";
 
 export const gateSelfTest = {
@@ -16,12 +18,19 @@ export const gateSelfTest = {
             body: JSON.stringify({ query: 'mutation { tagCreate(input: { name: "smoke-guard-probe" }) { id } }' }) }).then((r) => r.json())`);
         const xhr = await ctx.ev(`new Promise((res) => { const x = new XMLHttpRequest(); x.open("POST", "/graphql"); x.setRequestHeader("content-type", "application/json");
             x.onloadend = () => res(x.status); x.send(JSON.stringify({ query: 'mutation { tagCreate(input: { name: "smoke-guard-probe-xhr" }) { id } }' })); })`);
+        // The two ways past the old guard (a regular expression over the text).
+        const hidden = await ctx.ev(`Promise.all([
+            'mutation { configureUISetting(key: "refract", value: {}) tagCreate(input: { name: "smoke-guard-probe-2" }) { id } }',
+            '# configureUISetting(key: "refract"\\nmutation { tagCreate(input: { name: "smoke-guard-probe-3" }) { id } }',
+        ].map((q) => fetch("/graphql", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: q }) }).then((r) => r.json())))`);
         const blocked = await ctx.writes();
         const after = (await ctx.stash.gql("{ findTags(filter: { per_page: 1 }) { count } }")).findTags.count;
         if (after !== before) throw fail(`a test mutation reached Stash (tags ${before} -> ${after})`);
         if (!answer || !answer.errors || !/blocked/.test(JSON.stringify(answer.errors))) throw fail(`fetch was not refused: ${JSON.stringify(answer).slice(0, 120)}`);
-        if (blocked.length < 2) throw fail(`the guard did not write the refusals down (${blocked.length} of 2)`);
-        return `fetch and XHR mutations refused (xhr status ${xhr}), nothing reached Stash`;
+        const through = hidden.filter((h) => !h || !h.errors || !/blocked/.test(JSON.stringify(h.errors)));
+        if (through.length) throw fail(`${through.length} mutation(s) hidden behind the allowed write were not refused`);
+        if (blocked.length < 4) throw fail(`the guard did not write the refusals down (${blocked.length} of 4)`);
+        return `fetch and XHR mutations refused (xhr status ${xhr}), so were two hidden behind the allowed write; nothing reached Stash`;
     },
 };
 
@@ -34,10 +43,7 @@ export function allowedSummary(ctx) {
         async run() {
             await ctx.writes();
             const kinds = new Map();
-            for (const w of ctx.allowed) {
-                const k = w.what.replace(/:.*/, "") + (/key: "refract"/.test(w.what) ? '(key: "refract")' : "");
-                kinds.set(k, (kinds.get(k) || 0) + 1);
-            }
+            for (const w of ctx.allowed) kinds.set(w.what, (kinds.get(w.what) || 0) + 1);
             if (!kinds.size) return "no writes at all";
             return "allowed and let through: " + Array.from(kinds).map(([k, n]) => `${k} x${n}`).join(", ");
         },

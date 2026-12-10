@@ -3,9 +3,13 @@ import { fail, JS } from "../harness.mjs";
 
 async function openSettings(ctx) {
     await ctx.goto("/settings?tab=interface");
-    await ctx.waitFor(`(() => { ${JS.visible}; return __vis(document.querySelector("#refract-settings-section #plugin-refract-accent")); })()`, 15000, "the Refract section with its accent row");
-    await ctx.sleep(600);
+    await ctx.waitFor(`(() => { ${JS.visible}; return __laid(document.querySelector("#refract-settings-section #plugin-refract-accent")); })()`, 15000, "the Refract section with its accent row");
+    await ctx.settle();
 }
+
+// What each swatch must give --accent (css/01_tokens.css).
+const ACCENTS = { Orange: "#f97316", Blue: "#3b82f6" };
+const ACCENT_NOW = `getComputedStyle(document.body).getPropertyValue("--accent").trim().toLowerCase()`;
 
 const swatch = (name) => `#refract-settings-section .refract-accent-swatch[aria-label="${name}"]`;
 
@@ -14,6 +18,8 @@ export const settingsAccent = {
     title: "the Refract section renders and an accent swatch recolours the page",
     vp: ["desktop", "phone"],
     async run(ctx) {
+        await ctx.goto("/settings?tab=interface");
+        await ctx.settings({ "refract.accent": null });
         await openSettings(ctx);
         const st = await ctx.ev(`(() => { const s = document.getElementById("refract-settings-section");
           return { swatches: s.querySelectorAll(".refract-accent-swatch").length, rows: s.querySelectorAll(".setting").length, on: (s.querySelector(".refract-accent-swatch.is-active") || {}).ariaLabel || null }; })()`);
@@ -21,21 +27,26 @@ export const settingsAccent = {
         if (st.on !== "Orange") throw fail(`the default accent is "${st.on}", not Orange`);
         const click = async (name) => {
             const c = await ctx.ev(`(() => { const b = document.querySelector(${JSON.stringify(swatch(name))}); b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-            await ctx.sleep(200);
+            await ctx.frames(2);
             const c2 = await ctx.ev(`(() => { const r = document.querySelector(${JSON.stringify(swatch(name))}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
             if (ctx.vp === "phone") await ctx.page.tap(c2.x, c2.y);
             else await ctx.page.click(c2.x, c2.y);
             return c;
         };
         try {
+            const before = await ctx.ev(ACCENT_NOW);
+            if (before !== ACCENTS.Orange) throw fail(`--accent is ${before || "not set"} before any change, not Orange's ${ACCENTS.Orange}`);
             await click("Blue");
             await ctx.waitFor(`document.body.classList.contains("refract-blue")`, 3000, "body.refract-blue after a click on Blue");
             const pressed = await ctx.ev(`document.querySelector(${JSON.stringify(swatch("Blue"))}).getAttribute("aria-pressed")`);
             if (pressed !== "true") throw fail("the Blue swatch does not say it is pressed");
-            const accent = await ctx.ev(`getComputedStyle(document.body).getPropertyValue("--accent").trim() || getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()`);
+            const blue = await ctx.waitFor(`${ACCENT_NOW} === ${JSON.stringify(ACCENTS.Blue)} && ${ACCENT_NOW}`, 2000, "--accent to turn Blue").catch(() => null);
+            if (!blue) throw fail(`Blue gave body.refract-blue, but --accent is ${(await ctx.ev(ACCENT_NOW)) || "not set"}, not ${ACCENTS.Blue}`);
             await click("Orange");
             await ctx.waitFor(`!Array.from(document.body.classList).some((c) => /^refract-(blue|pink|red|yellow|purple|green|teal)$/.test(c))`, 3000, "the accent class to go after a click on Orange");
-            return `${st.swatches} swatches, ${st.rows} setting rows; Blue gave body.refract-blue${accent ? ` (--accent ${accent})` : ""}, Orange took it off`;
+            const orange = await ctx.waitFor(`${ACCENT_NOW} === ${JSON.stringify(ACCENTS.Orange)} && ${ACCENT_NOW}`, 2000, "--accent to turn Orange").catch(() => null);
+            if (!orange) throw fail(`after Orange --accent is ${await ctx.ev(ACCENT_NOW)}, not ${ACCENTS.Orange}`);
+            return `${st.swatches} swatches, ${st.rows} setting rows; Blue gave --accent ${blue}, Orange gave ${orange} back`;
         } finally {
             await ctx.settings({ "refract.accent": null });
         }
@@ -49,7 +60,7 @@ export const settingsAscension = {
     async run(ctx) {
         await openSettings(ctx);
         try {
-            await ctx.waitFor(`(() => { ${JS.visible}; return __vis(document.getElementById("plugin-refract-ascension-history")) && !!document.getElementById("refract-ascension-history-toggle"); })()`, 8000, "the Ascension match history switch");
+            await ctx.waitFor(`(() => { ${JS.visible}; const e = document.getElementById("plugin-refract-ascension-history"); if (!e) return false; e.scrollIntoView({ block: "center" }); return __vis(e) && !!document.getElementById("refract-ascension-history-toggle"); })()`, 8000, "the Ascension match history switch");
         } catch {
             const asc = await ctx.ev(`!!document.querySelector(".hon-battle-rank-badge, [data-plugin='hotornot']")`);
             throw fail(`no Ascension history switch, although performer ${ctx.ids.performerAscension} holds hotornot_stats${asc ? "" : " (Ascension is not installed)"}`);
@@ -58,8 +69,14 @@ export const settingsAscension = {
     },
 };
 
-// Lite mode: the canvas pages stop drawing once nothing moves. WebGL draw
-// calls are counted by the page guard (window.__smoke.draws).
+// Lite mode: the lite stylesheet applies, and the canvas pages stop drawing
+// once nothing moves. WebGL draw calls are counted by the page guard
+// (window.__smoke.draws).
+//
+// The style token: lite pins the glass platforms (the navbar among them)
+// to an opaque rgb(35, 35, 35) (css/15_lite.css, section 4), where the
+// full look has a see-through glass fill.
+const LITE_NAV = "rgb(35, 35, 35)";
 const LITE_PAGES = [
     ["/", "home", ".refract-front-canvas"],
     ["/performers", "performers", ".refract-grid-canvas"],
@@ -81,16 +98,33 @@ export const liteQuiet = {
                 await ctx.goto(p);
                 await ctx.waitFor(`document.body.classList.contains("refract-lite")`, 5000, "body.refract-lite");
                 await ctx.waitFor(`document.querySelector(${JSON.stringify(sel)})`, 15000, `the ${name} canvas`);
-                // The pointer rests in a corner, away from every card.
+                const nav = await ctx.ev(`(() => { const n = document.querySelector("nav.top-nav"); return n ? getComputedStyle(n).backgroundColor : null; })()`);
+                if (nav !== LITE_NAV) bad.push(`${name}: lite mode is on but the navbar's fill is ${nav}, not lite's ${LITE_NAV} (is css/15_lite.css applied?)`);
+                // The pointer rests in a corner, away from every card. At
+                // rest means: no draw for 2 s, within 12 s of arriving.
                 await ctx.page.mouse("move", 1595, 995);
-                await ctx.sleep(6000);
+                const t0 = Date.now();
+                let last = Date.now();
+                let n = await ctx.ev("window.__smoke.draws");
+                const first = n;
+                let rest = false;
+                while (Date.now() - t0 < ctx.t(12000)) {
+                    await ctx.sleep(250);
+                    const m = await ctx.ev("window.__smoke.draws");
+                    if (m !== n) {
+                        n = m;
+                        last = Date.now();
+                    } else if (Date.now() - last >= 2000) {
+                        rest = true;
+                        break;
+                    }
+                }
                 const a = await ctx.ev("window.__smoke.draws");
-                await ctx.sleep(2000);
-                const b = await ctx.ev("window.__smoke.draws");
-                const rate = (b - a) / 2;
-                if (!a) bad.push(`${name}: no WebGL draws counted at all (is the counter working?)`);
-                else if (rate > 0) bad.push(`${name}: ${rate} draws a second at rest`);
-                out.push(`${name} ${rate}/s`);
+                await ctx.sleep(1000);
+                const rate = (await ctx.ev("window.__smoke.draws")) - a;
+                if (!first && !a) bad.push(`${name}: no WebGL draws counted at all (is the counter working?)`);
+                else if (!rest || rate > 0) bad.push(`${name}: still drawing ${rate} a second after ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+                out.push(`${name} at rest after ${((last - t0) / 1000).toFixed(1)}s, navbar ${nav}`);
             }
         } finally {
             await ctx.settings({ "refract.liteMode": null });
