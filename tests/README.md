@@ -6,7 +6,9 @@ the files `.github/workflows/sync.yml` lists, and `tests/` is not one of them.
 - **Smoke suite** (`smoke/`): starts its own Stash on a made-up library,
   installs Refract and a fake plugin into it, and drives headless Chromium
   and headless Firefox through the pages and features that have broken
-  before. About 3 minutes for both browsers (they run side by side).
+  before. About 3 minutes for both browsers (they run side by side),
+  plus 1 to 2 for page/scenes-cold's ten new browsers; longer on a busy
+  machine (8 minutes for Chromium at a load average of 33).
 - **Unit tests** (`unit/`): the small pure parts of the bundles (the top
   bar's saved order, icon cleaning and weights, which key each nav item
   gets, the card-picture maths) and the smoke suite's own write guard.
