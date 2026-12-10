@@ -27,6 +27,26 @@ export const PAGES = [
     ["new-performer", "/performers/new", [".refract-oc-host"], null],
 ];
 
+// Layout a page must have once its surface shows, by page id and view.
+// The script returns { ok, why }. Scene page on desktop: the player sits
+// beside the details panel and takes the rest of the row (the scene
+// player stylesheet does that; without it the player keeps Stash's width
+// and leaves a third of the row empty).
+export const LAYOUT = {
+    scene: {
+        desktop: `(() => {
+            const panel = document.querySelector(".refract-sp");
+            const player = document.querySelector(".scene-player-container");
+            if (!panel || !player) return { ok: false, why: "no " + (panel ? ".scene-player-container" : ".refract-sp") };
+            const a = panel.getBoundingClientRect(), b = player.getBoundingClientRect();
+            const free = Math.round(document.documentElement.clientWidth - b.right);
+            if (b.left < a.right - 1) return { ok: false, why: "the player (x " + Math.round(b.left) + ") overlaps the details panel (ends at x " + Math.round(a.right) + ")" };
+            if (free > 60) return { ok: false, why: "the player is " + Math.round(b.width) + " px wide and leaves " + free + " px of the row empty to its right" };
+            return { ok: true, why: "player " + Math.round(b.width) + " px beside the panel" };
+        })()`,
+    },
+};
+
 // For each selector: the first element that is laid out, scrolled into
 // view if it is off screen, then tested for being seen. Returns
 // { ok, seen: [description...], missing: "what is wrong" }.
@@ -69,7 +89,9 @@ function pageCheck([id, p, sels, text]) {
                 // detail page can hold a card or two of its own.
                 const grid = sels.some((s) => /-canvas$/.test(s)) && (!got || / is not in the page$/.test(got.missing));
                 const stash = grid ? await ctx.ev(`document.querySelectorAll(".performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card").length`).catch(() => 0) : 0;
-                throw fail(`${got ? got.missing : sels.join(" + ") + " never showed"}${stash ? ` (Stash's own cards are there instead: ${stash})` : ""}`);
+                const empty = grid && !stash ? await ctx.ev(`(() => { const m = document.querySelector(".main"); return !!m && !m.children.length; })()`).catch(() => false) : false;
+                const why = stash ? ` (Stash's own cards are there instead: ${stash})` : empty ? " (the page's main area is empty: Stash drew no list at all)" : "";
+                throw fail(`${got ? got.missing : sels.join(" + ") + " never showed"}${why}`);
             }
             if (text) await ctx.waitFor(`document.body.innerText.toLowerCase().includes(${JSON.stringify(text.toLowerCase())})`, 8000, `the text "${text}"`);
             // Late errors: whatever a timer or a fetch throws once the page
@@ -78,6 +100,12 @@ function pageCheck([id, p, sels, text]) {
             got = await ctx.ev(surfaceScript(sels));
             if (!got.ok) throw fail(`it showed, then: ${got.missing}`);
             await ctx.notBlank(`the ${id} page`);
+            const layout = LAYOUT[id] && LAYOUT[id][ctx.vp];
+            if (layout) {
+                const l = await ctx.ev(layout);
+                if (!l.ok) throw fail(`the ${id} page is laid out wrong: ${l.why}`);
+                got.seen.push(l.why);
+            }
             const problems = [];
             const bad = ctx.badRequests();
             if (bad.length) problems.push(`${bad.length} failed request(s): ${bad.slice(0, 3).map((n) => `${n.status || n.failed} ${n.url.replace(ctx.base, "")}`).join(", ")}`);

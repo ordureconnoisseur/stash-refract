@@ -124,7 +124,7 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | Check | What it proves |
 | --- | --- |
 | `writes/guard-works` | a mutation by fetch and by XHR is refused and never reaches Stash, and so are two hidden behind the allowed write |
-| `page/<name>` | home, scene list and page, performer list and page, studio, tag, group, galleries, images, settings and New performer load with no exceptions, no console errors and no failed requests, Refract's own surface for the page can be seen, and the screen is not one flat colour (desktop and phone) |
+| `page/<name>` | home, scene list and page, performer list and page, studio, tag, group, galleries, images, settings and New performer load with no exceptions, no console errors and no failed requests, Refract's own surface for the page can be seen, and the screen is not one flat colour (desktop and phone). Pages listed in `LAYOUT` (`smoke/checks/pages.mjs`) also check their layout: on desktop the scene player takes the row beside the details panel |
 | `click/<grid>-card` | on each canvas grid (performers, scenes, studios, tags, groups, galleries, images) a click or tap on the first card opens it: the address becomes the card's link and that page draws |
 | `settings/round-trip-to-another-device` | Blue accent, Larger text and hidden favourite hearts, set by clicking Refract's settings panel, reach the server and show in a second browser with empty storage (`--accent` #3b82f6) |
 | `writes/cold-boot` | a first visit from a new browser, with nothing saved on the server, saves Refract's settings exactly once (`COLD_BOOT_WRITES` in `checks/outcomes.mjs`) |
@@ -249,6 +249,7 @@ After every check the runner also fails it on the problems listed under
 | `unit/cardpics.test.mjs` | card-picture crop geometry, the stored-field contract, face anchor and largest-card size |
 | `unit/guard.test.mjs` | the smoke suite's write guard: what it lets through, the ways past the old guard (a second mutation, the allowed text in a comment), strings, fragments, directives, and the guard running in a sandbox page |
 | `unit/png.test.mjs` | the flat-screen reading behind `ctx.notBlank`: one colour, a page with something on it, a black layer beside a scrollbar |
+| `unit/css.test.mjs` | every file `refract.yml` lists exists; every stylesheet has rules and its braces pair up, comments and strings left out (an emptied or cut-short file; Stash serves the stylesheets as one response, so a lost file is not a failed request) |
 
 `unit/lib/ts-hooks.mjs` lets Node import the `.ts` sources directly (it
 adds the missing `.ts` to imports, and `?expose=a,b` exports names a file
