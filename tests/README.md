@@ -151,6 +151,7 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `perf/playback-quiet` | while a scene plays for 2.5 s, Refract makes at most 5 DOM writes outside the player and Stash's scrubber and at most 5 element size reads (1.26.0: about 60 to 170 writes, mostly body class rewrites). Stash's own "Track activity" is off for the check, since the guard would refuse the play it records |
 | `perf/nav-flat` | after a warm-up round of five list pages (scenes, galleries, images, studios, performers), two more rounds add at most 2 document listeners and 2 MutationObservers made by Refract (1.26.0: 10 more document click listeners, one per list page visited) |
 | `perf/one-webgl-probe` | one page load makes one throwaway WebGL context to find out whether WebGL works, counted as the canvases Refract asks for a WebGL context with no options (1.26.0: 4, one per canvas bundle) |
+| `perf/one-config-read` | a load of /performers and then opening Refract's settings section ask Stash for `{ configuration { ui } }` once in all, counted at the page's XHR and fetch (1.26.0: 4 at load and a 5th on opening settings) |
 | `plugins/rude-neighbour` | with a badly behaved plugin turned on (below), Refract still draws its home, scene list, scene, performer list, performer and group pages and its top bar, and nothing throws |
 | `writes/summary` | lists the writes the guard let through |
 

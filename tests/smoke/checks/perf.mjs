@@ -250,4 +250,59 @@ export const oneWebglProbe = {
     },
 };
 
-export default [playbackQuiet, navFlat, oneWebglProbe];
+// ---- one read of Stash's UI config --------------------------------------------
+//
+// refract.js's settings pull and rating-system class and the performer and
+// entity grids all read Stash's `configuration { ui }` at load, and each
+// sent the query itself: 4 requests on every page load, and a 5th each
+// time the settings page drew Refract's section (audit 2026-12, 4.7 and
+// the dead Custom CSS Source control). refract.js now sends it once and
+// shares the answer.
+//
+// A preload counts the requests, by XHR or fetch, whose body is that query
+// ({ configuration { ui } } and nothing else: the scene grid and front page
+// ask for `interface` fields with it, which this one answer cannot give, so
+// they are not counted). Loads /performers, then opens the Refract
+// settings section in the same page. Limit 1; rel-1.26.1 sends 5. A count,
+// so a slow machine does not move it.
+const CFG_INSTALL = `(() => {
+    const N = window.__smokeCfg = { n: 0 };
+    const hit = (body) => typeof body === "string" && /^\\s*(query\\s*)?\\{\\s*configuration\\s*\\{\\s*ui\\s*\\}\\s*\\}\\s*$/.test((() => { try { return JSON.parse(body).query || ""; } catch (e) { return ""; } })());
+    const send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.send = function (body) {
+        if (hit(body)) N.n++;
+        return send.apply(this, arguments);
+    };
+    const f = window.fetch;
+    window.fetch = function (input, init) {
+        if (init && hit(init.body)) N.n++;
+        return f.apply(this, arguments);
+    };
+})();`;
+
+export const oneConfigRead = {
+    id: "perf/one-config-read",
+    title: "a page load, then opening Refract's settings, reads Stash's UI config once",
+    vp: ["desktop"],
+    async run(ctx) {
+        const stop = await ctx.page.preload(CFG_INSTALL);
+        let n;
+        try {
+            await ctx.goto("/performers");
+            await ctx.waitFor(`!!window.__smokeCfg && window.__smokeCfg.n > 0`, 15000, "the UI config to be asked for");
+            await ctx.settle(500, 4000);
+            const atLoad = await ctx.ev(`window.__smokeCfg.n`);
+            await ctx.ev(`(() => { history.pushState(null, "", "/settings?tab=interface"); dispatchEvent(new PopStateEvent("popstate")); return true; })()`);
+            await ctx.waitFor(`!!document.querySelector("#refract-settings-section #plugin-refract-accent")`, 15000, "the Refract settings section");
+            await ctx.settle(500, 4000);
+            n = { atLoad, total: await ctx.ev(`window.__smokeCfg.n`) };
+        } finally {
+            await stop();
+        }
+        if (n.total > 1) throw fail(`Stash's UI config was asked for ${n.total} times (${n.atLoad} at load, ${n.total - n.atLoad} on opening settings; limit 1 in all)`);
+        await ctx.goto("/performers");
+        return `the UI config was asked for ${n.total} time over a page load and opening settings`;
+    },
+};
+
+export default [playbackQuiet, navFlat, oneWebglProbe, oneConfigRead];

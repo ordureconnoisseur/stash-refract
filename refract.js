@@ -1540,11 +1540,9 @@
                    "tenth" }), and configureUISetting replaces the whole
                    object. So read it back first and change only the type,
                    otherwise the user's precision is silently clobbered. */
-                gql("query { configuration { ui } }")
-                    .then(function (res) {
-                        var ui = (res && res.data && res.data.configuration
-                            && res.data.configuration.ui) || {};
-                        var cur = ui.ratingSystemOptions || {};
+                refractUiConfig(true)
+                    .then(function (ui) {
+                        var cur = (ui && ui.ratingSystemOptions) || {};
                         var opts = {};
                         Object.keys(cur).forEach(function (k) { opts[k] = cur[k]; });
                         opts.type = (v === "stars") ? "stars" : "decimal";
@@ -1561,7 +1559,7 @@
                             { v: opts }
                         );
                     })
-                    .then(function () { refractFetchRatingSystem(); })
+                    .then(function () { refractFetchRatingSystem(true); })
                     .catch(function () { /* no perms / offline - Stash keeps what it had */ });
             }
 
@@ -6571,6 +6569,31 @@
         return gqlXhr(JSON.stringify({ query: query, variables: variables }));
     }
 
+    /* Stash's UI config (`configuration { ui }`), asked for ONCE per page.
+       The settings pull, the rating-system class and two canvas bundles
+       all read it at load, and each used to send the query itself, so
+       every page load sent it four times (audit 2026-12, 4.7). It is
+       asked for here, while refract.js loads, and the promise of the `ui`
+       map (null when the answer has none) is left on
+       window.__refractUiConfig, where the bundles read it too
+       (grid/src/uiConfig.ts). A failed request is dropped, so the next
+       reader asks again. `fresh` asks again whatever is held, for a reader
+       that has to see a change just written; a write of our own drops
+       what is held (scheduleServerSync). */
+    function refractUiConfig(fresh) {
+        var held = window.__refractUiConfig;
+        if (held && !fresh) { return held; }
+        var p = gql("query { configuration { ui } }").then(function (res) {
+            return (res && res.data && res.data.configuration && res.data.configuration.ui) || null;
+        });
+        window.__refractUiConfig = p;
+        p.catch(function () {
+            if (window.__refractUiConfig === p) { window.__refractUiConfig = null; }
+        });
+        return p;
+    }
+    refractInit(function () { refractUiConfig(); });
+
     /* ── Asking for a field the server may not have ─────────────────────
        Refract runs on Stash 0.26 upwards and several fields it reads
        arrived later: Scene.groups and Performer.group_count in 0.27,
@@ -6626,7 +6649,11 @@
             gqlWithVars(
                 'mutation($v: Any){ configureUISetting(key: "refract", value: $v) }',
                 { v: snapshotRefractSettings() }
-            ).catch(function () { /* offline / no perms - localStorage still holds it */ });
+            ).then(function () {
+                /* The config read at load no longer says what the server
+                   holds; the next reader asks again. */
+                window.__refractUiConfig = null;
+            }).catch(function () { /* offline / no perms - localStorage still holds it */ });
         }, 400);
     }
 
@@ -6690,8 +6717,7 @@
         REFRACT_SYNC_KEYS.forEach(function (k) {
             try { atBoot[k] = localStorage.getItem(k); } catch (e) { atBoot[k] = null; }
         });
-        gql("query { configuration { ui } }").then(function (res) {
-            var ui = res && res.data && res.data.configuration && res.data.configuration.ui;
+        refractUiConfig().then(function (ui) {
             var server = ui && ui.refract;
             if (server && typeof server === "object" && Object.keys(server).length) {
                 var changed = false;
@@ -6753,7 +6779,9 @@
         document.body.classList.toggle("refract-rating-system-stars",
             typeof type === "string" && type.toLowerCase() === "stars");
     }
-    function refractFetchRatingSystem() {
+    /* `fresh` after a change to the rating system: the config read at load
+       would still say the old one. */
+    function refractFetchRatingSystem(fresh) {
         try {
             var cached = localStorage.getItem(RATING_SYSTEM_STORAGE_KEY);
             if (cached) { applyRatingSystemClass(cached); }
@@ -6774,10 +6802,8 @@
            "Decimal" and the card banners kept the 0-10 scale. Stash
            always writes an explicit type once the setting is changed,
            so absent can only mean the default. */
-        gql("query { configuration { ui } }")
-            .then(function (res) {
-                var ui = res && res.data && res.data.configuration
-                    && res.data.configuration.ui;
+        refractUiConfig(fresh === true)
+            .then(function (ui) {
                 /* No usable config blob in a *successful* response - don't
                    clobber the cached value. (An errored/auth-failed
                    response now rejects in gqlXhr and lands in .catch below,

@@ -5,6 +5,7 @@
    published the API. `import type` is erased at compile time, so the types
    below cost nothing at runtime. */
 import type * as ReactNS from 'react'
+import { sharedUiConfig, type UiMap } from './uiConfig'
 
 export type React = typeof ReactNS
 
@@ -184,17 +185,17 @@ export async function setFavorite(id: string, favorite: boolean): Promise<void> 
    subselected: the whole blob comes back and the caller reads one field out
    of it. The same query and the same reasoning as refract.js's
    refractFetchRatingSystem, which reads the type off it; this reads the
-   precision, which refract.js has never needed and therefore never
-   published. Read-only, once per page. */
+   precision. Read-only, and the one request refract.js already made for
+   the page (uiConfig.ts). */
 interface UIConfigResponse {
-  configuration?: {
-    ui?: {
-      ratingSystemOptions?: { type?: string; starPrecision?: string }
-    }
-  }
+  configuration?: { ui?: UiMap }
 }
 
 export async function readStarPrecision(): Promise<string | null> {
-  const data = await gql<UIConfigResponse>('query { configuration { ui } }')
-  return data.configuration?.ui?.ratingSystemOptions?.starPrecision ?? null
+  const ui = await sharedUiConfig(async () => {
+    const data = await gql<UIConfigResponse>('query { configuration { ui } }')
+    return data.configuration?.ui ?? null
+  })
+  const o = ui && (ui.ratingSystemOptions as { starPrecision?: unknown } | undefined)
+  return o && typeof o.starPrecision === 'string' ? o.starPrecision : null
 }
