@@ -12,7 +12,7 @@ import path from "node:path";
 import { run, freePort } from "./proc.mjs";
 import { Stash, writeConfig, assertScratch } from "./stash.mjs";
 
-export const RECIPE = 7;
+export const RECIPE = 8;
 export const CACHE = process.env.REFRACT_TEST_CACHE || path.join(os.homedir(), ".cache/refract-tests");
 export const LIB = path.join(CACHE, `library-v${RECIPE}`);
 
@@ -229,16 +229,23 @@ async function seed(stash, lib) {
     const scenes = (await q('{ findScenes(filter: { per_page: -1, sort: "path" }) { scenes { id files { path } } } }')).findScenes.scenes;
     const STUDIO_FOR = ["NORTH", "QUARRY", "HARBOUR", "KESTREL", "LUMEN", "VIEWBOX", "WIDE"];
     const RATINGS = [100, 94, 88, 83, 78, 72, 66, 60, 54, null, 91, 85, 75, 69, 58, 52, null, 80, 47, 63];
+    // Scene codes, for the card's "Scene code" item: a short one, a long one
+    // (wider than its pill), none on the third, and one on a scene whose
+    // title is too long for the card, so the title shortens beside it. The
+    // eleventh is the newest scene, so the home page's rows carry a code too.
+    const CODES = { 0: "SSIS-482", 1: "DCL-2023-0417-PARIS", 3: "100877", 10: "NLF-0110" };
+    const LONG_TITLE = { 3: "Glass Study No. 3, Slow Light Turning Through a Window at the End of Winter" };
     for (const [i, s] of scenes.entries()) {
         const base = path.basename(s.files[0].path, ".mp4");
         const title = base.split("-").map((w, k) => (k > 0 && ["at", "no", "on"].includes(w) ? w : w[0].toUpperCase() + w.slice(1))).join(" ").replace("No 3", "No. 3");
         const inp = {
-            id: s.id, title, date: `2026-${String(1 + (i % 11)).padStart(2, "0")}-${String(3 + i).padStart(2, "0")}`,
+            id: s.id, title: LONG_TITLE[i] || title, date: `2026-${String(1 + (i % 11)).padStart(2, "0")}-${String(3 + i).padStart(2, "0")}`,
             studio_id: st[STUDIO_FOR[i % STUDIO_FOR.length]], performer_ids: r.sample(perf.slice(0, 13), 1 + (i % 3)),
             tag_ids: r.sample(Object.values(tag), 2 + (i % 4)), organized: i % 3 === 0,
             details: "Generated placeholder footage for the Refract tests. Nothing here is real.",
         };
         if (RATINGS[i]) inp.rating100 = RATINGS[i];
+        if (CODES[i]) inp.code = CODES[i];
         if (i % 3 === 0) inp.groups = [{ group_id: grp[0], scene_index: Math.floor(i / 3) + 1 }];
         else if (i % 4 === 1) inp.groups = [{ group_id: grp[1], scene_index: Math.floor(i / 4) + 1 }];
         await q("mutation($i: SceneUpdateInput!){ sceneUpdate(input: $i){ id } }", { i: inp });
@@ -296,6 +303,7 @@ async function seed(stash, lib) {
             performerNoPicture: perf[13], studioNetwork: st.LUMEN, studioChild: st.NORTH, tagParent: tag.Landscape, tagChild: tag.Coast,
             group: grp[0], gallery: galleries[0] && galleries[0].id, scene: scenes[0].id, image: img0.id,
             galleryLong: (galleries.find((g) => g.folder && path.basename(g.folder.path) === LONG_GALLERY[0]) || {}).id,
+            sceneCode: scenes[0].id, sceneLongCode: scenes[1].id, sceneNoCode: scenes[2].id, sceneLongTitle: scenes[3].id,
         },
     };
 }

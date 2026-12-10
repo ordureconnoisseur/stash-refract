@@ -147,7 +147,8 @@ the window), and made-up performers, studios (with a
 parent network), tags (with parents) and two groups (one with front and
 back covers), all with ratings and dates. Some performers carry Refract's card
 picture fields (`refract_front`, `refract_back`) and one carries
-Ascension's `hotornot_stats`.
+Ascension's `hotornot_stats`. Four scenes carry a scene code (one of them
+long), and one has a title too long for a card.
 
 If you change the recipe, bump `RECIPE` in `lib/library.mjs`; the old
 library is then rebuilt on the next run.
@@ -209,6 +210,8 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `scrape/create-read-keeps-typing` | the New performer page: a result of a slow scraper picked, then Fill in by hand pressed while it reads and a name and details typed; when the record comes back it is dropped, and the draft keeps what was typed (desktop) |
 | `settings/accent` | the Refract section renders, Blue sets `--accent` to #3b82f6 and Orange puts back #f97316 |
 | `settings/ascension-switch` | the Ascension history switch shows when performers hold its data, even with Ascension not installed |
+| `scenecode/places` | the Scene code is off by default; in each of its three places the canvas scene grid's card reads it and a Classic card shows it where that place puts it (the pill under its 110px cap and clear of the performer circles), and a scene with no code shows nothing extra |
+| `scenecode/customiser` | the customiser's Scene code chip switches it on and the preview card shows a code, its menu moves it beside the counts, and both settings reach the server and a second browser |
 | `lite/canvas-pages-rest` | in lite mode the lite stylesheet applies (the navbar turns opaque rgb(35, 35, 35)) and the canvas pages (home, performers, studios) stop drawing once the page is still |
 | `plugins/rude-neighbour` | with a badly behaved plugin turned on (below), Refract still draws its home, scene list, scene, performer list, performer and group pages and its top bar, and nothing throws |
 | `writes/summary` | lists the writes the guard let through |
@@ -374,6 +377,7 @@ After every check the runner also fails it on the problems listed under
 | `unit/icons-weight.test.mjs` | how much a heavy icon shrinks (`scaleFor`), the icon hash and signature |
 | `unit/dom.test.mjs` | `cleanSvg` and `harvest`, in headless Chromium on a blank page (no Stash) |
 | `unit/cardpics.test.mjs` | card-picture crop geometry, the stored-field contract, face anchor and largest-card size |
+| `unit/scenecode.test.mjs` | the Scene code's placement on both canvas scene cards: reading its body classes, which place draws it, the card link's words, the title room after the code, and the code pill's width beside the performer circles |
 | `unit/guard.test.mjs` | the smoke suite's write guard: what it lets through, the ways past the old guard (a second mutation, the allowed text in a comment), strings, fragments, directives, and the guard running in a sandbox page; a permit lets through only its own field and record (not a second write, an inline input, a directive, a second argument, a fragment spread, a null input or an input with no id), and the page keeps a permitted write's variables |
 | `unit/edit-model.test.mjs` | the Edit page's model: the sheet's starting values from a performer, what counts as a change (not whitespace, empty rows or tag order), custom fields as `partial` and `remove` only (never `full`, never the card picture fields), the update input holding only changed fields with clears and the picture, and a scrape filling the sheet (a stash-box replaces only its own stash ID); a scraped height or weight in its unit (cm, m, feet and inches, kg, stone, pounds), aliases without the name or repeats, and matched tags under the library's names; which custom values have several lines and keep their line ends when edited; the lists at save (`rebaseLists`): the author's own additions, removals and renames (capitals only included) laid over the server's aliases, links, tags and stash IDs, a list that comes out as stored left out, a list nobody else touched sent as typed, and an alias equal to the new name or a repeat dropped |
 | `unit/browser-answer.test.mjs` | the browser driver's answer limit: a command with no answer fails and is counted (so the runner opens a new tab), an answer or an error in time is passed on and never counted |
