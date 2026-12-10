@@ -46,6 +46,8 @@ export interface SceneSubject {
     vtt?: string | null
   } | null
   studio?: { id: string; name: string; image_path?: string | null } | null
+  /** Stash's scene code, in its own `SlimSceneData` */
+  code?: string | null
   performers?: CardPerformer[]
   tags?: { id: string }[]
   files?: SceneFile[]

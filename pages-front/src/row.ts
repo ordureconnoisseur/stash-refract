@@ -20,6 +20,7 @@ import { setFavorite } from './pluginApi'
 import { preview } from './preview'
 import { configSignature, readFrontConfig, type FrontConfig, type RowKind } from './settings'
 import { isScene, sceneTitle, type PerformerSubject, type Subject } from './subject'
+import { cardLabel } from '../../grid-scenes/src/scenecode'
 
 /* One carousel row: the layout, the virtualisation, the hit layer and the
    scroll behaviour. React owns one div; everything inside it is this.
@@ -868,7 +869,10 @@ export class RowController {
     hit.className = 'refract-front-hit'
     hit.draggable = false
     hit.href = item.href
-    hit.textContent = isScene(item) ? sceneTitle(item) : (item as PerformerSubject).name
+    /* A scene's words include its code wherever the card draws it. */
+    hit.textContent = isScene(item)
+      ? cardLabel(sceneTitle(item), item.code, this.cfg.sceneCode)
+      : (item as PerformerSubject).name
     hit.addEventListener('click', (e) => this.onCardClick(e, item.href))
 
     const extras: HTMLElement[] = []

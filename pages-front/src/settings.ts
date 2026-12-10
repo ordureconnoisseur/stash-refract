@@ -11,6 +11,7 @@
      its defaults, migrations and the server pull that lands after boot. */
 
 import { readCardConfig, type CardConfig } from '../../grid/src/settings'
+import { readCodeConfig, type CodeConfig } from '../../grid-scenes/src/scenecode'
 
 export const ENABLE_KEY = 'refract.ownFrontPage'
 
@@ -65,6 +66,9 @@ export interface FrontConfig extends CardConfig {
   hideSceneTagCount: boolean
   hideSceneRating: boolean
   hideSceneTier: boolean
+  /** The Scene code item and its place, read the one way the scene grid
+      reads it (grid-scenes/src/scenecode.ts) */
+  sceneCode: CodeConfig
 }
 
 export function readFrontConfig(): FrontConfig {
@@ -88,6 +92,7 @@ export function readFrontConfig(): FrontConfig {
        follow. Picking is a body class, so it is in the signature and a toggle
        rebakes the row's frames once. */
     hideSceneTier: bodyHas('refract-sc-hide-tier') || bodyHas('mv-picking-mode'),
+    sceneCode: { ...readCodeConfig(bodyHas), hideTitle: bodyHas('refract-sc-hide-title') },
   }
 }
 
@@ -279,6 +284,8 @@ export function configSignature(cfg: FrontConfig): string {
     .concat('|', cfg.starPrecision[0], '|', cfg.pills.join(','))
     /* The Favourite hearts switch, read by the shared CardConfig. */
     .concat(cfg.hideHearts ? 'h' : '-')
+    /* The Scene code item and its place. */
+    .concat('|', cfg.sceneCode.showCode ? cfg.sceneCode.codePlace[0] : '-')
 }
 
 export type { CardConfig }

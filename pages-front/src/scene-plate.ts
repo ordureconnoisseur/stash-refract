@@ -2,6 +2,16 @@ import { Texture } from 'pixi.js'
 import { rgba, type RGB, type Tier } from '../../grid/src/tiers'
 import type { FrontConfig } from './settings'
 import { sceneTitle, timestamp, type SceneSubject } from './subject'
+import {
+  CODE_ALPHA,
+  CODE_MARGIN,
+  CODE_TRACK,
+  CODE_WEIGHT,
+  avatarRowRight,
+  codeAt,
+  codeLine,
+  codePillSlot,
+} from '../../grid-scenes/src/scenecode'
 
 /* The Refract scene card's furniture, baked into ONE card-sized texture per
    scene: the chin gradient and its title, the count pills, and the rating
@@ -184,6 +194,8 @@ interface CountPill {
   value: string
   icon: 'tag' | 'drop' | null
   accent: boolean
+  /** the text's tracking in em, when it is not the counts' 0.01 */
+  track?: number
 }
 
 function countsFor(s: SceneSubject, cfg: FrontConfig): CountPill[] {
@@ -242,8 +254,30 @@ export function bakeScenePlate(
     track(ctx, size * TITLE_TRACK)
     ctx.textAlign = 'left'
     ctx.textBaseline = 'alphabetic'
-    const text = ellipsise(ctx, sceneTitle(s), maxW)
     const base = baselineFor(ctx, chinTop + rem(CHIN_PAD_TOP), lineH)
+    /* THE SCENE CODE (grid-scenes/src/scenecode.ts). Before the title it is
+       a run of its own, a step dimmer and never shortened, and the title
+       takes what is left; instead of the title it IS the title. */
+    const before = codeAt(s.code, cfg.sceneCode, 'before')
+    const instead = codeAt(s.code, cfg.sceneCode, 'instead')
+    let tx = x
+    let room = maxW
+    if (before) {
+      ctx.save()
+      ctx.font = CODE_WEIGHT + ' ' + size + 'px "Albert Sans", system-ui, sans-serif'
+      track(ctx, size * CODE_TRACK)
+      const gap = ctx.measureText('\u00a0').width + CODE_MARGIN
+      const line = codeLine(x, maxW, ctx.measureText(before).width, gap)
+      ctx.beginPath()
+      ctx.rect(line.codeX, chinTop, line.codeW, lineH + rem(CHIN_PAD_TOP) * 2)
+      ctx.clip()
+      ctx.fillStyle = 'rgba(255,255,255,' + CODE_ALPHA + ')'
+      ctx.fillText(before, line.codeX, base)
+      ctx.restore()
+      tx = line.titleX
+      room = line.titleRoom
+    }
+    const text = room > 0 ? ellipsise(ctx, instead || sceneTitle(s), room) : ''
     /* `background-clip: text` with a 110deg gradient: white for the first
        third, then into the accent. On a tiered card the tier owns the colour
        (section 4 rule 4). */
@@ -257,13 +291,29 @@ export function bakeScenePlate(
        title legible over any cover. A shadow here reads as a heavier title
        beside the real one. */
     ctx.fillStyle = grad
-    ctx.fillText(text, x, base)
+    ctx.fillText(text, tx, base)
     ctx.restore()
   }
 
   const pills = countsFor(s, cfg)
   if (pills.length) {
     drawCounts(ctx, pills, tier && cfg.tiers ? tier.color : accent, w, bandTop, bandH)
+  }
+  const codePill = codePillBox(ctx, s, cfg, pills, w, bandTop, bandH)
+  if (codePill) {
+    ctx.save()
+    codeFont(ctx)
+    drawCountPill(
+      ctx,
+      { value: codePill.text, icon: null, accent: false, track: CODE_TRACK },
+      accent,
+      codePill.x,
+      codePill.y,
+      codePill.w,
+      codePill.h,
+      rem(PILL_SIZE),
+    )
+    ctx.restore()
   }
 
   if (!cfg.hideSceneRating && s.rating100 != null) {
@@ -308,6 +358,47 @@ function countBoxes(
   return out
 }
 
+/* THE SCENE CODE'S PILL, in the "Beside the counts" place: the duration
+   pill's twin at the left end of the counts, `--gap-md` clear of the circles,
+   at most 110px wide, and the one thing in the band that shortens. The
+   arithmetic is the scene grid's (scenecode.ts). */
+const CODE_PILL_GAP = 0.5 /* rem: the counts' margin-left beside a code pill */
+
+function codeFont(ctx: CanvasRenderingContext2D): void {
+  const size = rem(PILL_SIZE)
+  ctx.font = CODE_WEIGHT + ' ' + size + 'px "Albert Sans", system-ui, sans-serif'
+  track(ctx, size * CODE_TRACK)
+}
+
+function codePillBox(
+  ctx: CanvasRenderingContext2D,
+  s: SceneSubject,
+  cfg: FrontConfig,
+  pills: CountPill[],
+  w: number,
+  bandTop: number,
+  bandH: number,
+): { x: number; y: number; w: number; h: number; text: string } | null {
+  const code = codeAt(s.code, cfg.sceneCode, 'pill')
+  if (!code) return null
+  ctx.save()
+  countFont(ctx)
+  const boxes = pills.length ? countBoxes(ctx, pills, w, bandTop, bandH) : []
+  codeFont(ctx)
+  const pad = PILL_PAD_X * 2 + 2
+  const natural = ctx.measureText(code).width + pad
+  const minW = ctx.measureText('…').width + pad
+  const faces = cfg.hideScenePerformers ? 0 : (s.performers?.length ?? 0)
+  const x0 = CARD_BORDER + rem(BAND_PAD_X)
+  const leftLimit = avatarRowRight(x0, faces, AVATAR_PITCH, AVATAR, AVATAR_MAX, 0) + rem(CODE_PILL_GAP)
+  const right = w - CARD_BORDER - rem(BAND_PAD_X)
+  const slot = codePillSlot(boxes.length ? boxes[0].x : right, boxes.length > 0, rem(COUNTS_GAP), leftLimit, natural, minW)
+  const text = slot ? (slot.w >= natural ? code : ellipsise(ctx, code, slot.w - pad)) : ''
+  ctx.restore()
+  if (!slot) return null
+  return { x: slot.x, y: bandTop + bandH - rem(BAND_PAD_BOTTOM) - PILL_H, w: slot.w, h: PILL_H, text }
+}
+
 function countFont(ctx: CanvasRenderingContext2D): number {
   const size = rem(PILL_SIZE)
   ctx.font = '600 ' + size + 'px "Albert Sans", system-ui, sans-serif'
@@ -334,7 +425,7 @@ function measurer(): CanvasRenderingContext2D | null {
 
 /** What a count pill stands for, so the hit layer knows which one to put a
     tag popover behind. */
-export type CountKind = 'o' | 'tag' | 'duration'
+export type CountKind = 'o' | 'tag' | 'duration' | 'code'
 
 export interface CountRect {
   kind: CountKind
@@ -349,17 +440,22 @@ export interface CountRect {
     2d context to measure text with. */
 export function countRects(s: SceneSubject, cfg: FrontConfig, w: number, h: number): CountRect[] {
   const pills = countsFor(s, cfg)
-  if (!pills.length) return []
   const ctx = measurer()
   if (!ctx) return []
-  countFont(ctx)
   const bandH = bandHeight()
   const bandTop = h - CARD_BORDER - chinHeight() - bandH
+  /* the code pill, first when it is drawn, as the bake draws it */
+  const code = codePillBox(ctx, s, cfg, pills, w, bandTop, bandH)
+  const out: CountRect[] = code ? [{ kind: 'code', x: code.x, y: code.y, w: code.w, h: code.h }] : []
+  if (!pills.length) return out
+  countFont(ctx)
   const boxes = countBoxes(ctx, pills, w, bandTop, bandH)
-  return boxes.map((b, i) => ({
-    kind: pills[i].icon === 'tag' ? 'tag' : pills[i].icon === 'drop' ? 'o' : 'duration',
-    ...b,
-  }))
+  return out.concat(
+    boxes.map((b, i) => ({
+      kind: pills[i].icon === 'tag' ? 'tag' : pills[i].icon === 'drop' ? 'o' : 'duration',
+      ...b,
+    })),
+  )
 }
 
 /* The count pills, bottom-aligned in the band and right-aligned in the card,
@@ -454,7 +550,7 @@ function drawCountPill(
 
   ctx.save()
   ctx.font = '600 ' + size + 'px "Albert Sans", system-ui, sans-serif'
-  track(ctx, size * 0.01)
+  track(ctx, size * (pill.track ?? 0.01))
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = pill.accent ? '#ffffff' : 'rgba(255,255,255,0.92)'
