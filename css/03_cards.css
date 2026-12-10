@@ -2373,6 +2373,11 @@ body.stash-liquid-glass.refract-sc-hide-title.refract-sc-hide-title .scene-card 
 body.stash-liquid-glass.refract-im-hide-title.refract-im-hide-title .image-card .card-section-title {
     display: none !important;
 }
+/* Scene code, off by default. refract.js adds nothing while it is off, so
+   this gate only covers the moment between the class and the next pass. */
+body.stash-liquid-glass.refract-sc-hide-code.refract-sc-hide-code .scene-card .refract-sc-code {
+    display: none !important;
+}
 /* Ascension's rank read-out, wherever it is parked (inside the country
    caption or standalone in the chin). Tripled like the country gate, to beat
    the plugin-styling rules that place it. */

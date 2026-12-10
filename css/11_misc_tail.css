@@ -3329,6 +3329,105 @@ body.stash-liquid-glass .refract-cc-art-title.is-shifted {
     width: 36%;
 }
 
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Scene code
+   Stash's scene `code`, off by default. refract.js gives a card with a code
+   two spans, `.refract-sc-code` on the title line and
+   `.refract-sc-code-chip` in the counts cluster, and marks the card
+   `refract-has-code`. The body's place class picks the one that shows:
+   none for "Before the title", `refract-sc-code-pill` for "Beside the
+   counts", `refract-sc-code-instead` for "Instead of the title".
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* On the title line the code and the title flow as ONE run of text. Stash's
+   `.TruncatedText` is a clamped box of its own, and in the heading's vertical
+   -webkit-box a box beside the code is a second row, so it goes inline and
+   the heading's own clamp truncates the line: one line on the Refract card,
+   two on Classic, and the code first, so only the title is ever cut. */
+body.stash-liquid-glass:not(.refract-sc-code-pill) .scene-card.refract-has-code h5.card-section-title > .TruncatedText {
+    display: inline !important;
+    -webkit-line-clamp: none !important;
+    overflow: visible !important;
+}
+/* A step dimmer than the title, so the title still reads first. Its own
+   fill, because the Refract title paints a gradient through transparent ink
+   and the code would take the gradient too. The no-break space refract.js
+   puts after the code is about 3.5px; the margin makes the gap 6px. */
+body.stash-liquid-glass .scene-card h5.card-section-title > .refract-sc-code {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    color: rgba(255, 255, 255, 0.66) !important;
+    -webkit-text-fill-color: rgba(255, 255, 255, 0.66);
+    white-space: nowrap;
+    margin-right: 2.5px;
+}
+/* Instead of the title: the code takes the title's place and its style, on a
+   scene that has a code. A scene without one keeps its title. */
+body.stash-liquid-glass.refract-sc-code-instead .scene-card.refract-has-code h5.card-section-title > .TruncatedText {
+    display: none !important;
+}
+body.stash-liquid-glass.refract-sc-code-instead .scene-card h5.card-section-title > .refract-sc-code {
+    font-weight: inherit;
+    letter-spacing: inherit;
+    color: inherit !important;
+    -webkit-text-fill-color: inherit;
+    margin-right: 0;
+}
+/* Beside the counts: a pill drawn like the duration pill (08_misc_mid.css),
+   at the start of the cluster. A long code shortens, to 110px at most and
+   further when the row is full; the full code is the pill's tooltip.
+
+   The row normally lets the avatars give way (they overlap the counts on a
+   crowded card). With a code pill beside the counts the PILL gives way
+   instead, which is what the pill can do and a face cannot: the cluster may
+   shrink, only the code pill inside it does, and the avatars keep their
+   width. */
+body.stash-liquid-glass.refract-sc-code-pill .scene-card.refract-has-code .stash-performer-avatars {
+    flex-shrink: 0;
+}
+body.stash-liquid-glass.refract-sc-code-pill .scene-card.refract-has-code .stash-card-counts {
+    flex-shrink: 1;
+    min-width: 0;
+    margin-left: var(--gap-md);
+}
+body.stash-liquid-glass.refract-sc-code-pill .scene-card.refract-has-code .stash-card-counts > :not(.refract-sc-code-chip) {
+    flex-shrink: 0;
+}
+body.stash-liquid-glass .scene-card .refract-sc-code-chip {
+    display: none;
+}
+body.stash-liquid-glass.refract-sc-code-pill .scene-card h5.card-section-title > .refract-sc-code {
+    display: none !important;
+}
+body.stash-liquid-glass.refract-sc-code-pill .scene-card .stash-card-counts > .refract-sc-code-chip {
+    order: -1;
+    display: block;
+    min-width: 0;
+    max-width: 110px;
+    flex-shrink: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding: 0.18em 0.55em;
+    background: rgba(var(--scrim-rgb), 0.4);
+    -webkit-backdrop-filter: var(--glass-blur-sm-sat);
+            backdrop-filter: var(--glass-blur-sm-sat);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: var(--radius-pill);
+    color: var(--text);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+    box-shadow:
+        0 2px 8px rgba(0, 0, 0, 0.35),
+        0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+}
+
 /* ── The card back in the customiser ──────────────────────────────────────
    The back previews on the performer card, so the stage shows the performer
    for it too, and the image band gets its own ring shape: full width, not a

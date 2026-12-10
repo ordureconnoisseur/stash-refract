@@ -2113,6 +2113,9 @@
                because otherwise there is no way back to a logo. */
             function zoneOfElem(d) {
                 if (ELEM_ZONE_FIXED[d.key]) { return ELEM_ZONE_FIXED[d.key]; }
+                /* The scene code sits with the title, or as a pill with the
+                   counts in the bottom-right corner. */
+                if (d.key === "refract.scHideCode") { return cardSides[d.key] === "pill" ? "br" : "bl"; }
                 if (cardSides[d.key] === "bottom") { return "br"; }
                 return "top";
             }
@@ -2173,6 +2176,9 @@
                             role: "radio",
                             "aria-checked": cur === sd ? "true" : "false",
                             title: (function () {
+                                /* An element whose places are not corners
+                                   names them itself (the scene code). */
+                                if (d.sideLabels) { return "Put the " + elemLabel(d).toLowerCase() + " " + d.sideLabels[sd].toLowerCase(); }
                                 var t = "Put " + elemLabel(d).toLowerCase() + " in the " + SIDE_LABEL[sd].toLowerCase() + " corner";
                                 var moved = displacedBy(d.key, sd).map(function (k) {
                                     return elemLabel(elemDef(k)).toLowerCase();
@@ -2181,7 +2187,7 @@
                                 return t;
                             })(),
                             onClick: function () { setElemSide(d, sd); elemMenuState[1](null); }
-                        }, R.createElement("span", { className: "refract-cc-chip-box" }), SIDE_LABEL[sd]));
+                        }, R.createElement("span", { className: "refract-cc-chip-box" }), (d.sideLabels || SIDE_LABEL)[sd]));
                     });
                 }
                 /* The studio is the one element with a FORM as well as a place:
@@ -4574,7 +4580,9 @@
                not Stash's hidden native nested banner. */
             '<div class="rating-banner">8.6</div>' +
             '<div class="card-section">' +
-                '<a><h5 class="card-section-title">Example Scene</h5></a>' +
+                /* The title in its `.TruncatedText`, as Stash renders it, so
+                   "Instead of the title" can hide the title and keep the code. */
+                '<a><h5 class="card-section-title"><div class="TruncatedText">Example Scene</div></h5></a>' +
                 /* Shown only in Classic card style (refract-minimal-cards
                    hides .scene-card__details); lets the "Scene card style"
                    segmented control visibly flip the preview. */
@@ -4620,7 +4628,7 @@
     }
 
     var PREVIEW_SCENE_FIELDS_BASE =
-        "id title details date rating100 o_counter organized interactive interactive_speed resume_time " +
+        "id title code details date rating100 o_counter organized interactive interactive_speed resume_time " +
         "files { id path basename width height duration video_codec frame_rate bit_rate size format " +
             "fingerprints { type value } } " +
         "paths { screenshot preview stream webp vtt sprite interactive_heatmap } " +
@@ -4832,6 +4840,19 @@
            setting. */
         { key: "refract.imHideTitle",      cls: "refract-im-hide-title",      group: "image",     label: "Title",
           sel: ".image-card .card-section-title" },
+        /* Stash's scene `code` (a release number such as SSIS-482). Ships
+           OFF, like the Ascended score: most libraries have no codes, and a
+           card that grew a line nobody asked for is the opposite of a tidy
+           chin. Three places rather than corners, so its classes are named
+           per place in `sideClasses` rather than through sideCls/bottomCls:
+           "before" (the default) puts it on the title line ahead of the
+           title, "pill" beside the count pills, "instead" in the title's
+           place on a scene that has one. No code, nothing drawn, anywhere. */
+        { key: "refract.scHideCode",       cls: "refract-sc-hide-code",       group: "scene",     label: "Scene code",
+          defaultHidden: true, sel: ".refract-sc-code",
+          sideKey: "refract.scCodeSide", sideDefault: "before", sides: ["before", "pill", "instead"],
+          sideClasses: { pill: "refract-sc-code-pill", instead: "refract-sc-code-instead" },
+          sideLabels: { before: "Before the title", pill: "Beside the counts", instead: "Instead of the title" } },
         /* refract.pcHideRating stood here as a no-op entry: its rule hid
            `.performer-card .rating-banner`, and a performer card never renders
            one (checked live across four performers under BOTH card styles,
@@ -5507,6 +5528,9 @@
            never sees a body CLASS change. Re-home the badges here, at the one
            place every element-visibility change passes through. */
         try { integrateAscensionBadges(); } catch (e) { /* Ascension absent */ }
+        /* The scene code is added only while it is shown, and a body class
+           change does not wake the DOM observer either. */
+        try { applySceneCodes(); } catch (e) { /* cards not built yet */ }
     }
     /* Only the NON-default side gets a class, so the shipped layout costs no
        extra CSS and nothing changes for anyone who never opens this. */
@@ -5523,6 +5547,13 @@
                the class on and drew the badge on the RIGHT, straight into the
                corner already holding the tier sash and the studio logo. That
                is the "triple stacked top right by default". */
+            if (d.sideClasses) {
+                /* One class per non-default place, named by the place. */
+                Object.keys(d.sideClasses).forEach(function (s) {
+                    document.body.classList.toggle(d.sideClasses[s], side === s);
+                });
+                return;
+            }
             document.body.classList.toggle(d.sideCls, side === (d.sideClsSide || "left"));
             if (d.bottomCls) { document.body.classList.toggle(d.bottomCls, side === "bottom"); }
         });
@@ -15368,7 +15399,7 @@
 
     var QUERY_SCENE_CARDS =
         'query SceneCards($ids: [Int]) { findScenes(scene_ids: $ids) {' +
-        '  scenes { id o_counter rating100 performers { id name } tags { id name } }' +
+        '  scenes { id code o_counter rating100 performers { id name } tags { id name } }' +
         '} }';
 
     var MAX_PERFORMER_CIRCLES = 5;
@@ -15632,6 +15663,10 @@
     var FILE_EXT_RE = /\.(mp4|m4v|mkv|mov|avi|webm|wmv|flv|ts|m2ts|mpg|mpeg|3gp|f4v|ogv|asf)$/i;
     function stripTitleExt(el) {
         if (!el) { return; }
+        /* The title's own text, not the heading's: the heading can also hold
+           the studio name and the scene code, and rewriting its whole text
+           would fold them into the title. */
+        el = el.querySelector(".TruncatedText") || el;
         var text = (el.textContent || "").trim();
         if (!FILE_EXT_RE.test(text)) { return; }
         el.textContent = text.replace(FILE_EXT_RE, "");
@@ -15676,7 +15711,7 @@
            enough to silently break every card in the page. findScene(id:)
            returns null for missing ids, so other aliases in the same
            query still resolve and the rest of the cards get badges. */
-        var fields = 'id o_counter rating100 performers { id name } tags { id name }';
+        var fields = 'id code o_counter rating100 performers { id name } tags { id name }';
         var aliases = ids.map(function (id) {
             return 's' + id + ': findScene(id: ' + id + ') { ' + fields + ' }';
         }).join(' ');
@@ -15692,6 +15727,7 @@
                                       .filter(function (t) { return t.id && t.name; });
                     var oCount = parseInt(scene.o_counter, 10) || 0;
                     var rating = parseInt(scene.rating100, 10) || 0;
+                    sceneCodeById[String(scene.id)] = String(scene.code || "").trim();
                     /* Re-query the live DOM by scene-id href instead of
                        trusting cardMap. On the home page, React + slick
                        reshuffle/clone scene-card nodes between when we
@@ -15721,6 +15757,7 @@
                 /* Re-tag freshly-injected banners so tier classes + the
                    --refract-rating var land for intensity/tiers modes. */
                 try { tagFilledRatings(); } catch (e) { /* ignore */ }
+                try { applySceneCodes(); } catch (e) { refractNoteError("applySceneCodes", e); }
             })
             .catch(function () {
                 /* Query failed (expired ApiKey, network blip, Stash
@@ -15742,6 +15779,89 @@
                     });
                 });
             });
+    }
+
+    /* ── Scene code ──────────────────────────────────────────────────
+       The CARD_ELEMS "Scene code" item. The card query above fetches each
+       scene's code and keeps it here by id, because React re-renders the
+       title and drops whatever was added to it: this pass puts the code back
+       from the map, the way applyStudioTextPrefix puts the studio name back.
+
+       A card with a code gets two spans, one on the title line and one in
+       the counts cluster, and `refract-has-code`. The body's place classes
+       decide in CSS which one shows, so changing the place needs no pass.
+       Nothing is added while the item is off or to a scene with no code.
+
+       The preview has to show the item to be clicked, so a preview card
+       whose scene has no code shows SCENE_CODE_SAMPLE instead. */
+    var sceneCodeById = {};
+    var SCENE_CODE_SAMPLE = "ABC-123";
+    function applySceneCodes() {
+        if (!document.body || !sceneCodeById) { return; }
+        var on = !document.body.classList.contains("refract-sc-hide-code");
+        var cards = document.querySelectorAll(".scene-card");
+        for (var i = 0; i < cards.length; i++) {
+            var card = cards[i];
+            if (card.classList.contains("refract-scenegrid-card")) { continue; }
+            var code = "";
+            if (on) {
+                var id = extractSceneId(card);
+                code = id === null ? "" : (sceneCodeById[String(id)] || "");
+                if (!code && card.closest(".refract-preview-cards")) { code = SCENE_CODE_SAMPLE; }
+            }
+            var title = card.querySelector("h5.card-section-title");
+            var inTitle = title ? title.querySelector(":scope > .refract-sc-code") : null;
+            var counts = card.querySelector(".stash-performer-circles .stash-card-counts");
+            var inCounts = counts ? counts.querySelector(":scope > .refract-sc-code") : null;
+            if (!code) {
+                if (inTitle) { inTitle.parentNode.removeChild(inTitle); }
+                if (inCounts) { inCounts.parentNode.removeChild(inCounts); }
+                if (counts && counts.hasAttribute("data-refract-code-counts") && !counts.firstChild) {
+                    counts.parentNode.removeChild(counts);
+                }
+                if (card.classList.contains("refract-has-code")) { card.classList.remove("refract-has-code"); }
+                continue;
+            }
+            if (!card.classList.contains("refract-has-code")) { card.classList.add("refract-has-code"); }
+            if (title) {
+                /* A no-break space after the code: the gap on screen, and the
+                   word break a screen reader needs between code and title. */
+                var titleText = code + "\u00a0";
+                if (!inTitle) {
+                    inTitle = document.createElement("span");
+                    inTitle.className = "refract-sc-code";
+                }
+                if (inTitle.textContent !== titleText) { inTitle.textContent = titleText; }
+                var before = title.querySelector(":scope > .TruncatedText");
+                if (!before) {
+                    var studio = title.querySelector(":scope > .refract-sc-studio-name");
+                    before = studio ? studio.nextSibling : title.firstChild;
+                }
+                if (inTitle.parentNode !== title || (before !== inTitle && inTitle.nextSibling !== before)) {
+                    title.insertBefore(inTitle, before);
+                }
+            }
+            if (!counts) {
+                var row = card.querySelector(".stash-performer-circles");
+                if (row) {
+                    counts = document.createElement("div");
+                    counts.className = "stash-card-counts";
+                    counts.setAttribute("data-refract-code-counts", "1");
+                    row.appendChild(counts);
+                }
+            }
+            if (counts) {
+                if (!inCounts) {
+                    inCounts = document.createElement("span");
+                    inCounts.className = "refract-sc-code refract-sc-code-chip";
+                    counts.insertBefore(inCounts, counts.firstChild);
+                }
+                if (inCounts.textContent !== code) {
+                    inCounts.textContent = code;
+                    inCounts.title = code;
+                }
+            }
+        }
     }
 
     /* Inject a .rating-banner inside a scene card (mirrors the badge
@@ -23705,6 +23825,7 @@
             try { reformatSceneStats(); } catch (e) { refractNoteError("reformatSceneStats", e); }
             try { injectStudioName(); } catch (e) { refractNoteError("injectStudioName", e); }
             try { applyStudioTextPrefix(); } catch (e) { refractNoteError("applyStudioTextPrefix", e); }
+            try { applySceneCodes(); } catch (e) { refractNoteError("applySceneCodes", e); }
             try { applyPerformerBackControl(); } catch (e) { refractNoteError("applyPerformerBackControl", e); }
             try { refractCardPicturesTiles(); } catch (e) { refractNoteError("refractCardPicturesTiles", e); }
             try { applyBackClasses(); } catch (e) { refractNoteError("applyBackClasses", e); }
