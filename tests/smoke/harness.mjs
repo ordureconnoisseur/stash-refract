@@ -261,7 +261,10 @@ export class Ctx {
         } catch (e) {
             throw fail(`could not take a screenshot to look at ${what}: ${e.message}`);
         }
-        const f = flatness(png);
+        // The page area only: a scrollbar is drawn beside it, outside
+        // anything the page puts over itself.
+        const [iw, ih, cw, chh] = await this.ev("[innerWidth, innerHeight, document.documentElement.clientWidth, document.documentElement.clientHeight]").catch(() => [1, 1, 1, 1]);
+        const f = flatness(png, { width: Math.floor((png.w * cw) / iw), height: Math.floor((png.h * chh) / ih) });
         if (f.flat) throw fail(`${what} is one flat colour (${f.colour}) across the whole screen`);
         return f;
     }

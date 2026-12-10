@@ -54,8 +54,12 @@ export function decodePng(buf) {
 // every cell is (almost) a single colour and every cell is the same one: a
 // page covered by an opaque layer, or one that drew nothing at all. A page
 // with any text, picture or panel on it has cells that differ.
-export function flatness(png, { cols = 4, rows = 4 } = {}) {
-    const { w, h, ch, data } = png;
+// width and height: look at the top-left part only (the page without its
+// scrollbars, which no overlay covers).
+export function flatness(png, { cols = 4, rows = 4, width = png.w, height = png.h } = {}) {
+    const { ch, data } = png;
+    const w = Math.max(cols, Math.min(png.w, width));
+    const h = Math.max(rows, Math.min(png.h, height));
     const cells = [];
     // Every third pixel of a full screenshot, every pixel of a small one.
     const step = w * h > 400000 ? 3 : 1;
@@ -67,7 +71,7 @@ export function flatness(png, { cols = 4, rows = 4 } = {}) {
             let n = 0;
             for (let y = y0; y < y1; y += step) {
                 for (let x = x0; x < x1; x += step) {
-                    const i = (y * w + x) * ch;
+                    const i = (y * png.w + x) * ch;
                     for (let k = 0; k < 3; k++) {
                         sum[k] += data[i + k];
                         sq[k] += data[i + k] * data[i + k];

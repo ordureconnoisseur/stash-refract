@@ -170,7 +170,9 @@ if its own test passed, when any of these happened while it ran:
   something resizes in a loop.
 
 The page checks also take a screenshot and fail if the whole screen is
-one flat colour (an opaque layer over everything, or nothing drawn).
+one flat colour (an opaque layer over everything, or nothing drawn). The
+scrollbars are left out of that reading: they are drawn beside the page,
+so a layer over the page never covers them.
 
 "Can be seen" (`__vis` in `smoke/harness.mjs`) means laid out, inside the
 window, and on top at one of five points across it: an element under an
@@ -246,6 +248,7 @@ After every check the runner also fails it on the problems listed under
 | `unit/dom.test.mjs` | `cleanSvg` and `harvest`, in headless Chromium on a blank page (no Stash) |
 | `unit/cardpics.test.mjs` | card-picture crop geometry, the stored-field contract, face anchor and largest-card size |
 | `unit/guard.test.mjs` | the smoke suite's write guard: what it lets through, the ways past the old guard (a second mutation, the allowed text in a comment), strings, fragments, directives, and the guard running in a sandbox page |
+| `unit/png.test.mjs` | the flat-screen reading behind `ctx.notBlank`: one colour, a page with something on it, a black layer beside a scrollbar |
 
 `unit/lib/ts-hooks.mjs` lets Node import the `.ts` sources directly (it
 adds the missing `.ts` to imports, and `?expose=a,b` exports names a file

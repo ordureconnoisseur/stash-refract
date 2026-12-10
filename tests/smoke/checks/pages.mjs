@@ -64,7 +64,11 @@ function pageCheck([id, p, sels, text]) {
                 await ctx.waitFor(`(${surfaceScript(sels)}).ok`, 15000, "Refract's surface");
             } catch {
                 got = await ctx.ev(surfaceScript(sels)).catch(() => null);
-                const stash = await ctx.ev(`(() => { const n = document.querySelectorAll(".performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card").length; return n; })()`).catch(() => 0);
+                // On a list page with no canvas grid, say whether Stash's own
+                // cards drew instead (the patch did not take). Only there: a
+                // detail page can hold a card or two of its own.
+                const grid = sels.some((s) => /-canvas$/.test(s)) && (!got || / is not in the page$/.test(got.missing));
+                const stash = grid ? await ctx.ev(`document.querySelectorAll(".performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card").length`).catch(() => 0) : 0;
                 throw fail(`${got ? got.missing : sels.join(" + ") + " never showed"}${stash ? ` (Stash's own cards are there instead: ${stash})` : ""}`);
             }
             if (text) await ctx.waitFor(`document.body.innerText.toLowerCase().includes(${JSON.stringify(text.toLowerCase())})`, 8000, `the text "${text}"`);
