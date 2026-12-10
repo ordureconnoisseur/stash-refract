@@ -27,6 +27,11 @@ const NOISE = [
     /WebSocket|ws:\/\/|websocket/i,
     /Error loading plugins: (NetworkError|The operation was aborted)/i,
     /Download the React DevTools/i,
+    // Firefox, when a check leaves a page while its fonts still load:
+    // status 2152398850 is 0x804B0002, NS_BINDING_ABORTED, the load was
+    // cancelled. Only that code: a font that is really missing (404, bad
+    // path) logs another status, and badRequests fails on its response.
+    /downloadable font: download failed \(.*\): status=2152398850\b/,
 ];
 
 // "ResizeObserver loop completed with undelivered notifications" is not

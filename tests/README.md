@@ -157,7 +157,10 @@ if its own test passed, when any of these happened while it ran:
 
 - a console error or an uncaught exception (`NOISE` in
   `smoke/harness.mjs` lists the few browser messages that are not
-  Refract's and are ignored);
+  Refract's and are ignored, among them Firefox's "downloadable font:
+  download failed" with the aborted-load status only, which it logs when
+  a check leaves a page before its fonts arrive; a missing font still
+  fails, as a failed request);
 - a write the guard refused;
 - an error Refract caught and carried on from. Refract's own `try {}
   catch {}` blocks around its page work (`runAll` and the other watchers)
