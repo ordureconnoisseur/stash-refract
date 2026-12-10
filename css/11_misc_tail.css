@@ -3427,6 +3427,10 @@ body.stash-liquid-glass.refract-sc-code-pill .scene-card .stash-card-counts > .r
         0 2px 8px rgba(0, 0, 0, 0.35),
         0 0 0 1px rgba(255, 255, 255, 0.06) inset;
 }
+/* Squeezed past its first letter and the ellipsis: no pill (refract.js). */
+body.stash-liquid-glass.refract-sc-code-pill .scene-card .stash-card-counts > .refract-sc-code-chip.refract-sc-code-stub {
+    visibility: hidden;
+}
 
 /* ── The card back in the customiser ──────────────────────────────────────
    The back previews on the performer card, so the stage shows the performer

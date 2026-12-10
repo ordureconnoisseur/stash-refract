@@ -387,7 +387,10 @@ function codePillBox(
   codeFont(ctx)
   const pad = PILL_PAD_X * 2 + 2
   const natural = ctx.measureText(code).width + pad
-  const minW = ctx.measureText('…').width + pad
+  /* The least a pill may show: the code's first letter and the ellipsis,
+     or the whole code when it is that short. Less is a pill that says
+     nothing, so no pill. */
+  const minW = Math.min(natural, ctx.measureText(code.charAt(0) + '…').width + pad)
   const faces = cfg.hideScenePerformers ? 0 : (s.performers?.length ?? 0)
   const x0 = CARD_BORDER + rem(BAND_PAD_X)
   const leftLimit = avatarRowRight(x0, faces, AVATAR_PITCH, AVATAR, AVATAR_MAX, 0) + rem(CODE_PILL_GAP)

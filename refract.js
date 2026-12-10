@@ -15860,8 +15860,56 @@
                     inCounts.textContent = code;
                     inCounts.title = code;
                 }
+                watchSceneCodeChip(inCounts);
             }
         }
+        for (var w = sceneCodeChips.length - 1; w >= 0; w--) {
+            if (!sceneCodeChips[w].isConnected) {
+                if (sceneCodeChipWatch) { sceneCodeChipWatch.unobserve(sceneCodeChips[w]); }
+                sceneCodeChips.splice(w, 1);
+            }
+        }
+    }
+
+    /* The pill gives way when the row is full, and on a narrow card with
+       several faces it can give way to a sliver that shows one clipped
+       letter and no ellipsis. The canvas cards draw no pill then, and this
+       does the same: a pill that cannot show the code's first letter and
+       the ellipsis (or the whole code, when it is that short) is hidden.
+       `visibility`, not `display`, so hiding it does not change the size
+       being watched. */
+    var sceneCodeChips = [];
+    var sceneCodeChipWatch = null;
+    var sceneCodeMeasure = null;
+    function sceneCodeChipShows(chip) {
+        if (chip.scrollWidth <= chip.clientWidth + 1) { return true; }
+        var text = chip.textContent || "";
+        var cs = getComputedStyle(chip);
+        var room = chip.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        if (!sceneCodeMeasure) { sceneCodeMeasure = document.createElement("canvas").getContext("2d"); }
+        if (!sceneCodeMeasure) { return true; }
+        sceneCodeMeasure.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+        var size = parseFloat(cs.fontSize) || 0;
+        var need = sceneCodeMeasure.measureText(text.charAt(0) + "…").width + 2 * 0.02 * size;
+        return room >= need;
+    }
+    function watchSceneCodeChip(chip) {
+        if (chip._rfxCodeWatched || typeof ResizeObserver === "undefined") { return; }
+        if (!sceneCodeChipWatch) {
+            sceneCodeChipWatch = new ResizeObserver(function (entries) {
+                for (var i = 0; i < entries.length; i++) {
+                    var el = entries[i].target;
+                    if (!el.isConnected || !el.clientWidth) { continue; }
+                    var stub = !sceneCodeChipShows(el);
+                    if (el.classList.contains("refract-sc-code-stub") !== stub) {
+                        el.classList.toggle("refract-sc-code-stub", stub);
+                    }
+                }
+            });
+        }
+        chip._rfxCodeWatched = true;
+        sceneCodeChips.push(chip);
+        sceneCodeChipWatch.observe(chip);
     }
 
     /* Inject a .rating-banner inside a scene card (mirrors the badge

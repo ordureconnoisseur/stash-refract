@@ -613,7 +613,10 @@ function codePillRect(
   codePillFont(ctx)
   const pad = DUR_PAD_X * 2 + PILL_BORDER * 2
   const natural = ctx.measureText(code).width + pad
-  const minW = ctx.measureText('…').width + pad
+  /* The least a pill may show: the code's first letter and the ellipsis,
+     or the whole code when it is that short. Less is a pill that says
+     nothing, so no pill. */
+  const minW = Math.min(natural, ctx.measureText(code.charAt(0) + '…').width + pad)
   const faces = cfg.hidePerformers ? 0 : (p.performers?.length ?? 0)
   const leftLimit =
     avatarRowRight(g.avatarX, faces, AVATAR - AVATAR_OVERLAP, AVATAR, MAX_AVATARS, MORE_SIZE) + rem(CODE_PILL_GAP)

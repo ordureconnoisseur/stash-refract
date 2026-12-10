@@ -58,6 +58,11 @@ async function cardState(ctx, ids) {
         const av = card.querySelector(".stash-performer-avatars");
         const cb = chip && chip.getBoundingClientRect();
         const ab = av && __laid(av) ? av.getBoundingClientRect() : null;
+        // A pill squeezed past a letter and the ellipsis shows a clipped
+        // sliver of the code: it should be hidden instead.
+        const cs = chip && getComputedStyle(chip);
+        const room = chip ? chip.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : 0;
+        const sliver = __laid(chip) && chip.scrollWidth > chip.clientWidth + 1 && room < 1.2 * parseFloat(cs.fontSize);
         return {
           any: !!card.querySelector(".refract-sc-code"),
           inTitle: __laid(inTitle) ? inTitle.textContent.trim() : null,
@@ -65,6 +70,7 @@ async function cardState(ctx, ids) {
           // the layout width: a tiered card is scaled up, its rects with it
           chipW: chip ? chip.offsetWidth : 0,
           chipClear: cb && ab ? cb.left >= ab.right - 0.5 : true,
+          sliver,
           title: __laid(trunc) ? trunc.textContent.trim() : null,
         };
       }); })()`);
@@ -120,6 +126,7 @@ export const sceneCodeShown = {
                     if (c.inTitle) bad.push("pill: the title line shows the code too");
                     if (l && l.chipW > 110.5) bad.push(`pill: the long code's pill is ${l.chipW.toFixed(1)}px wide, past its 110px cap`);
                     if (l && !l.chipClear) bad.push("pill: the long code's pill runs into the performer circles");
+                    if (l && l.sliver) bad.push("pill: the long code's pill is squeezed to a clipped sliver instead of being hidden");
                 } else {
                     if (c.inTitle !== s.code.code) bad.push(`instead: the Classic title line reads "${c.inTitle}", not "${s.code.code}"`);
                     if (c.title) bad.push(`instead: the title "${c.title}" still shows beside the code`);
