@@ -1,6 +1,16 @@
 import { Texture } from 'pixi.js'
 import type { CardConfig, Side } from './settings'
 import { rgba, type RGB } from './tiers'
+import {
+  CODE_ALPHA,
+  CODE_MARGIN,
+  CODE_TRACK,
+  CODE_WEIGHT,
+  avatarRowRight,
+  codeAt,
+  codeLine,
+  codePillSlot,
+} from './scenecode'
 
 /* The scene card's furniture, baked into ONE card-sized texture per scene:
    the chin gradient and its title, the count pills, the duration pill, the
@@ -215,6 +225,8 @@ export interface PlateSubject {
   tags?: { id: string; name: string }[] | null
   performers?: { id: string; name: string; image_path?: string | null }[] | null
   studio?: { id: string; name: string; image_path?: string | null } | null
+  /** Stash's scene code, in its own `SlimSceneData` */
+  code?: string | null
 }
 
 /* Stash: src/core/files.ts objectTitle, and TextUtils.fileNameFromPath. */
@@ -530,7 +542,9 @@ export interface PillRect {
 }
 
 export interface CountPillRect extends PillRect {
-  kind: 'o' | 'tag' | 'duration'
+  /* `code` is the Scene code item's pill, at the cluster's left end, and its
+     `text` is what fits: the code, or the start of it and an ellipsis. */
+  kind: 'o' | 'tag' | 'duration' | 'code'
 }
 
 /* WHERE EVERY COUNT PILL SITS, computed ONCE and read by all four owners.
@@ -574,7 +588,53 @@ export function countPillRects(
     })
     x += widths[i] + COUNT_GAP
   }
+  const code = codePillRect(p, cfg, g, out.length ? out[0].x : g.countsRight, out.length > 0)
+  if (code) out.unshift(code)
   return out
+}
+
+/* THE SCENE CODE'S PILL, when the item is in the "Beside the counts" place.
+
+   The DOM puts it first in the counts cluster (`order: -1`) and lets it alone
+   shrink (`flex-shrink: 1; min-width: 0` with the circles and the other pills
+   held at their size), with a 110px cap and an ellipsis, and the cluster keeps
+   a `--gap-md` margin from the circles. So: the other pills keep their places,
+   and the code takes what is left between them and the last circle. */
+function codePillRect(
+  p: PlateSubject,
+  cfg: CardConfig,
+  g: PlateGeometry,
+  clusterLeft: number,
+  hasOthers: boolean,
+): CountPillRect | null {
+  const code = codeAt(p.code, cfg, 'pill')
+  if (!code) return null
+  const ctx = measureCtx()
+  codePillFont(ctx)
+  const pad = DUR_PAD_X * 2 + PILL_BORDER * 2
+  const natural = ctx.measureText(code).width + pad
+  const minW = ctx.measureText('…').width + pad
+  const faces = cfg.hidePerformers ? 0 : (p.performers?.length ?? 0)
+  const leftLimit =
+    avatarRowRight(g.avatarX, faces, AVATAR - AVATAR_OVERLAP, AVATAR, MAX_AVATARS, MORE_SIZE) + rem(CODE_PILL_GAP)
+  const slot = codePillSlot(clusterLeft, hasOthers, COUNT_GAP, leftLimit, natural, minW)
+  if (!slot) return null
+  return {
+    kind: 'code',
+    x: slot.x,
+    y: g.countsBottom - DUR_PILL_H,
+    w: slot.w,
+    h: DUR_PILL_H,
+    text: slot.w >= natural ? code : clipChars(ctx, code, slot.w - pad),
+  }
+}
+
+/* `margin-left: var(--gap-md)` on the counts beside a code pill */
+const CODE_PILL_GAP = 0.5 /* rem */
+
+function codePillFont(ctx: CanvasRenderingContext2D): void {
+  ctx.font = CODE_WEIGHT + ' ' + rem(PILL_FONT) + 'px "Albert Sans", system-ui, sans-serif'
+  track(ctx, rem(PILL_FONT) * CODE_TRACK)
 }
 
 /* WHERE THE O-COUNT PILL SITS.
@@ -592,9 +652,9 @@ export function oPillMetrics(
   cfg: CardConfig,
   g: PlateGeometry,
 ): PillRect | null {
-  const rects = countPillRects(p, cfg, g)
-  if (!rects.length || rects[0].kind !== 'o') return null
-  return rects[0]
+  /* Found by kind: the code pill, when it is shown, is first. */
+  for (const r of countPillRects(p, cfg, g)) if (r.kind === 'o') return r
+  return null
 }
 
 /* The tag pill's rectangle, for the anchor the theme's tag popover opens
@@ -735,6 +795,7 @@ function drawDurationPill(
   x: number,
   y: number,
   w: number,
+  trackEm: number = DUR_TRACK,
 ): void {
   const h = DUR_PILL_H
   const r = h / 2
@@ -764,7 +825,7 @@ function drawDurationPill(
 
   ctx.save()
   ctx.font = '600 ' + rem(PILL_FONT) + 'px "Albert Sans", system-ui, sans-serif'
-  track(ctx, rem(PILL_FONT) * DUR_TRACK)
+  track(ctx, rem(PILL_FONT) * trackEm)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   /* `text-shadow: rgba(0,0,0,0.6) 0 1px 2px`, read off the live
@@ -976,9 +1037,39 @@ export function bakePlate(
       }
     }
 
+    /* The gradient spans the line from here, code and title alike, the way
+       the DOM heading's one background runs under both runs of text. */
+    const lineX = x
+    const lineRoom = room
+
+    /* THE SCENE CODE. Before the title it is a run of its own, a step dimmer
+       and never shortened; the title takes what is left. Instead of the title
+       it IS the title, in the title's own style. */
+    const before = codeAt(p.code, cfg, 'before')
+    const instead = codeAt(p.code, cfg, 'instead')
+    if (before) {
+      ctx.font = CODE_WEIGHT + ' ' + titleSize + 'px "Albert Sans", system-ui, sans-serif'
+      track(ctx, titleSize * CODE_TRACK)
+      const gap = ctx.measureText('\u00a0').width + CODE_MARGIN
+      const line = codeLine(x, room, ctx.measureText(before).width, gap)
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(line.codeX, boxTop - 2, line.codeW, lineH + 4)
+      ctx.clip()
+      ctx.fillStyle = 'rgba(255,255,255,' + CODE_ALPHA + ')'
+      ctx.fillText(before, line.codeX, base)
+      ctx.restore()
+      x = line.titleX
+      room = line.titleRoom
+    }
+
     ctx.font = '700 ' + titleSize + 'px "Albert Sans", system-ui, sans-serif'
     track(ctx, titleSize * TITLE_TRACK)
-    const title = ellipsise(ctx, stripExt(sceneTitle(p)), room)
+    const title = instead
+      ? ellipsise(ctx, instead, room)
+      : room > 0
+        ? ellipsise(ctx, stripExt(sceneTitle(p)), room)
+        : ''
     /* The heading is `overflow: hidden`. The clip is the safety net, not the
        truncation: `ellipsise` fits the ellipsis inside `room` itself, because
        a clip can only take the ellipsis away, never shorten the word in front
@@ -989,7 +1080,7 @@ export function bakePlate(
     ctx.clip()
     /* The DOM clips a 110deg gradient into the glyphs: white for the first
        third, then a run to the accent's bright. */
-    const tg = ctx.createLinearGradient(x, base - lineH, x + room, base)
+    const tg = ctx.createLinearGradient(lineX, base - lineH, lineX + lineRoom, base)
     tg.addColorStop(0, 'rgba(255,255,255,0.92)')
     tg.addColorStop(0.35, 'rgba(255,255,255,0.92)')
     tg.addColorStop(1, rgba(accentBright, 1))
@@ -1010,6 +1101,9 @@ export function bakePlate(
          Its slot is still counted here, so the pills after it do not move. */
     } else if (r.kind === 'duration') {
       drawDurationPill(ctx, r.text, r.x, r.y, r.w)
+    } else if (r.kind === 'code') {
+      /* the DOM chip is the duration pill's twin, at 0.02em */
+      drawDurationPill(ctx, r.text, r.x, r.y, r.w, CODE_TRACK)
     } else {
       drawCountPill(ctx, { kind: r.kind, text: r.text }, r.x, r.y, r.w, accent)
     }

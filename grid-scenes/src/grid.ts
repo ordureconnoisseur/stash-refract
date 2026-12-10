@@ -22,6 +22,7 @@ import {
   themeHoverListsBound,
 } from './hosts'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
+import { cardLabel } from './scenecode'
 import { PreviewLayer } from './preview'
 
 /* The imperative half. React owns one div; everything inside it is this.
@@ -391,6 +392,9 @@ export class GridController {
     const isSel = this.selected.has(s.id)
     const handle = this.renderer.createCard(s, x, y, isSel)
     const title = stripExt(sceneTitle(s)) || 'Scene ' + s.id
+    /* What the card's words say, the Scene code included wherever the card
+       draws it, so the link reads what the plate shows. */
+    const linkName = cardLabel(title, s.code, this.cfg)
 
     /* ONE host per card, carrying Stash's own `scene-card` class.
 
@@ -431,9 +435,9 @@ export class GridController {
     const hit = document.createElement('a')
     hit.className = 'refract-scenegrid-hit'
     hit.href = this.cb.href(s.id, i)
-    hit.setAttribute('aria-label', title)
+    hit.setAttribute('aria-label', linkName)
     hit.setAttribute('aria-selected', isSel ? 'true' : 'false')
-    hit.textContent = title
+    hit.textContent = linkName
     host.appendChild(hit)
 
     /* A POINTER THAT IS OVER A CARD IS OVER THE CARD.
@@ -615,7 +619,7 @@ export class GridController {
     check.className = 'refract-scenegrid-check'
     check.setAttribute('role', 'checkbox')
     check.setAttribute('aria-checked', isSel ? 'true' : 'false')
-    check.setAttribute('aria-label', 'Select ' + title)
+    check.setAttribute('aria-label', 'Select ' + linkName)
     check.style.left = CHECK_X + 'px'
     check.style.top = CHECK_Y + 'px'
     check.style.width = CHECK_SIZE + 'px'

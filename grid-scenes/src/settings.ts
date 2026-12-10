@@ -13,6 +13,8 @@
      lands after boot. Reading storage here would be a second reader of one
      question, which 6.1 records as exactly how these drift apart. */
 
+import { readCodeConfig, type CodePlace } from './scenecode'
+
 export const ENABLE_KEY = 'refract.webglSceneGrid'
 
 function bodyHas(cls: string): boolean {
@@ -69,6 +71,10 @@ export interface CardConfig {
   hideOCount: boolean
   hideTagCount: boolean
   hideTitle: boolean
+  /** The Scene code item: off by default (`refract-sc-hide-code`), and its
+      place, read the one way both canvas cards read it (scenecode.ts). */
+  showCode: boolean
+  codePlace: CodePlace
   /** refract-hide-fav-hearts: the "Favourite hearts" switch is off, so a
       scene tagged Favourite draws no heart vignette */
   hideHearts: boolean
@@ -114,6 +120,7 @@ export function readCardConfig(): CardConfig {
     hideTagCount: bodyHas('refract-sc-hide-tagcount'),
     hideTitle: bodyHas('refract-sc-hide-title'),
     hideHearts: bodyHas('refract-hide-fav-hearts'),
+    ...readCodeConfig(bodyHas),
   }
 }
 
@@ -201,4 +208,5 @@ export function configSignature(cfg: CardConfig): string {
     /* Appended after a separator, never inserted, so the leading positions
        still read the way earlier logs quote them. */
     .concat('|', cfg.hideHearts ? 'h' : '-')
+    .concat('|', cfg.showCode ? cfg.codePlace[0] : '-')
 }
