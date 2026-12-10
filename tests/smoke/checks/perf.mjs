@@ -111,4 +111,99 @@ export const playbackQuiet = {
     },
 };
 
-export default [playbackQuiet];
+// ---- navigation ------------------------------------------------------------
+//
+// Moving between pages must not leave Refract's listeners and observers
+// behind. Before 1.26.1 every visit to a list page added a document click
+// listener and a MutationObserver for the view-mode menu and removed
+// neither: each held the page it was made on, so a session's memory grew
+// with every page opened (audit 2026-12, 4.2: about 20,000 nodes and 15
+// document listeners per round of pages).
+//
+// The check counts, from the moment it starts, the document listeners
+// Refract's script adds and has not removed, and the MutationObservers it
+// starts and has not disconnected. It goes round the list pages once to
+// warm up, then twice more, and compares the counts after the first and
+// the last round: they must not grow by more than NAV_GROWTH_MAX. A
+// count, not a timing, so a busy machine does not move it. Limit 2, not
+// 0: a carousel observer is let go when its carousel next changes, so one
+// or two can be pending at any moment. 1.26.0 grew by 10 document click
+// listeners over the same two rounds.
+const NAV_ROUTES = ["/scenes", "/galleries", "/images", "/studios", "/performers"];
+const NAV_GROWTH_MAX = 2;
+
+const NAV_INSTALL = `(() => {
+    if (window.__smokeNav) return true;
+    const mine = (s) => /\\/plugin\\/refract\\//.test(s || "");
+    const N = window.__smokeNav = { doc: [], mo: new Set() };
+    const capOf = (o) => !!(o && typeof o === "object" ? o.capture : o);
+    const add = EventTarget.prototype.addEventListener;
+    const rem = EventTarget.prototype.removeEventListener;
+    EventTarget.prototype.addEventListener = function (type, fn, opts) {
+        if (this === document && fn && mine(new Error().stack)) {
+            const c = capOf(opts);
+            if (!N.doc.some((x) => x.type === type && x.fn === fn && x.cap === c)) N.doc.push({ type, fn, cap: c });
+        }
+        return add.apply(this, arguments);
+    };
+    EventTarget.prototype.removeEventListener = function (type, fn, opts) {
+        if (this === document) {
+            const c = capOf(opts);
+            N.doc = N.doc.filter((x) => !(x.type === type && x.fn === fn && x.cap === c));
+        }
+        return rem.apply(this, arguments);
+    };
+    const obs = MutationObserver.prototype.observe;
+    const dis = MutationObserver.prototype.disconnect;
+    MutationObserver.prototype.observe = function () {
+        if (mine(new Error().stack)) N.mo.add(this);
+        return obs.apply(this, arguments);
+    };
+    MutationObserver.prototype.disconnect = function () {
+        N.mo.delete(this);
+        return dis.apply(this, arguments);
+    };
+    return true;
+})()`;
+
+const NAV_COUNT = `(() => {
+    const N = window.__smokeNav;
+    const types = {};
+    for (const x of N.doc) types[x.type] = (types[x.type] || 0) + 1;
+    return { doc: N.doc.length, mo: N.mo.size, types };
+})()`;
+
+export const navFlat = {
+    id: "perf/nav-flat",
+    title: "going round the list pages leaves no Refract listeners or observers behind",
+    vp: ["desktop"],
+    async run(ctx) {
+        // A fresh load of a list page sometimes draws nothing under the
+        // navbar on 1.26.x (seen on /scenes and /performers, under
+        // investigation separately); if that happens here the check fails
+        // on this wait and the run's retry has another go.
+        await ctx.goto("/performers");
+        await ctx.waitFor(`!!document.querySelector(".filtered-list-toolbar")`, 15000, "the performers page");
+        await ctx.settle();
+        await ctx.ev(NAV_INSTALL);
+        const round = async () => {
+            for (const r of NAV_ROUTES) {
+                await ctx.ev(`(() => { history.pushState(null, "", ${JSON.stringify(r)}); dispatchEvent(new PopStateEvent("popstate")); return true; })()`);
+                await ctx.waitFor(`location.pathname === ${JSON.stringify(r)} && !!document.querySelector(".filtered-list-toolbar")`, 15000, `the ${r} page`);
+                await ctx.settle(300, 4000);
+            }
+        };
+        await round();
+        const first = await ctx.ev(NAV_COUNT);
+        await round();
+        await round();
+        const last = await ctx.ev(NAV_COUNT);
+        const grew = (k) => last[k] - first[k];
+        const kinds = Object.keys(last.types).filter((t) => last.types[t] > (first.types[t] || 0)).map((t) => `${t} +${last.types[t] - (first.types[t] || 0)}`).join(", ");
+        if (grew("doc") > NAV_GROWTH_MAX) throw fail(`Refract's document listeners grew from ${first.doc} to ${last.doc} over two rounds of ${NAV_ROUTES.length} pages (limit +${NAV_GROWTH_MAX}): ${kinds}`);
+        if (grew("mo") > NAV_GROWTH_MAX) throw fail(`Refract's live MutationObservers grew from ${first.mo} to ${last.mo} over two rounds of ${NAV_ROUTES.length} pages (limit +${NAV_GROWTH_MAX})`);
+        return `after two more rounds of ${NAV_ROUTES.length} pages: document listeners ${first.doc} -> ${last.doc}, observers ${first.mo} -> ${last.mo}`;
+    },
+};
+
+export default [playbackQuiet, navFlat];

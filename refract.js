@@ -17457,7 +17457,41 @@
 
     /* ── View-mode dropdown: replaces the btn-group in the filter bar ── */
 
+    /* Every view-mode dropdown on the page, with its observers and its
+       close(). Each one used to add its own document click listener and
+       never remove it or its observer: the listener's closure kept the
+       whole list page it was built on alive after navigation (6,160
+       detached nodes and one more listener and observer per list-page
+       visit, audit 2026-12, 4.2). Now one document listener, added once,
+       closes whichever is open, and the observers of a dropdown whose
+       group has left the page are disconnected on the next pass. */
+    var refractViewGroups = [];
+    var refractViewClickBound = false;
+    function refractViewGroupGone(g) {
+        return !g.wrap.isConnected || !g.group.isConnected;
+    }
+    function refractViewDrop(g) {
+        g.mo.disconnect();
+        if (g.mvObs) { g.mvObs.disconnect(); }
+    }
+    function refractViewSweep() {
+        if (!refractViewGroups.length) { return; }
+        refractViewGroups = refractViewGroups.filter(function (g) {
+            if (!refractViewGroupGone(g)) { return true; }
+            refractViewDrop(g);
+            return false;
+        });
+    }
+    function refractViewBindClick() {
+        if (refractViewClickBound) { return; }
+        refractViewClickBound = true;
+        document.addEventListener("click", function () {
+            for (var i = 0; i < refractViewGroups.length; i++) { refractViewGroups[i].closeIfOpen(); }
+        });
+    }
+
     function initViewModeDropdown() {
+        refractViewSweep();
         if (!isViewMinimiserEnabled()) { return; }
         document.querySelectorAll("[data-stash-filter]").forEach(function (container) {
             if (container.querySelector(".stash-view-wrap")) { return; }
@@ -17501,12 +17535,13 @@
             /* Rescue the multiview picking button from the hidden group so it
                stays visible as a standalone button after the dropdown. */
             var mvBtn = group.querySelector(".mv-picking-toggle-btn");
+            var mvObs = null;
             if (mvBtn && !container.querySelector(".stash-mv-rescued")) {
                 var rescued = mvBtn.cloneNode(true);
                 rescued.classList.add("stash-mv-rescued");
                 rescued.addEventListener("click", function () { mvBtn.click(); });
                 /* Keep rescued button in sync when multiview toggles active state */
-                var mvObs = new MutationObserver(function () {
+                mvObs = new MutationObserver(function () {
                     rescued.className = mvBtn.className + " stash-mv-rescued";
                 });
                 mvObs.observe(mvBtn, { attributes: true, attributeFilter: ["class"] });
@@ -17613,11 +17648,15 @@
 
             trigger.addEventListener("click", toggle);
             activeInd.addEventListener("click", toggle);
-            document.addEventListener("click", function () { if (isOpen) { close(); } });
 
             /* Stay in sync when React changes the active button class or replaces elements */
             var mo = new MutationObserver(syncActive);
             mo.observe(group, { attributes: true, subtree: true, attributeFilter: ["class", "aria-pressed"], childList: true });
+            refractViewGroups.push({
+                wrap: wrap, group: group, mo: mo, mvObs: mvObs,
+                closeIfOpen: function () { if (isOpen) { close(); } }
+            });
+            refractViewBindClick();
 
             syncActive();
             /* DOM order: [active-indicator][panel][chevron]
@@ -17633,6 +17672,8 @@
        btn-group of view buttons. Used when the user toggles the
        minimiser feature off in plugin settings. */
     function teardownViewModeDropdown() {
+        refractViewGroups.forEach(refractViewDrop);
+        refractViewGroups = [];
         document.querySelectorAll(".stash-view-wrap").forEach(function (w) { w.remove(); });
         document.querySelectorAll(".stash-mv-rescued").forEach(function (b) { b.remove(); });
         document.querySelectorAll(".btn-group[data-stash-view-hidden]").forEach(function (g) {
