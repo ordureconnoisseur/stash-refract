@@ -1,0 +1,114 @@
+// Speed and leaks: what Refract costs while nothing is asked of it, and
+// what it leaves behind. Audit 2026-12, sections 4.1, 4.2, 4.5 and 4.7.
+//
+// Each check counts something exact (writes, reads, requests, contexts,
+// observers) instead of timing it: a count does not move with how busy
+// the machine is, so the limits can be tight without being flaky.
+import { fail } from "../harness.mjs";
+
+// ---- playback -------------------------------------------------------------
+//
+// While a scene plays, video.js changes its progress bar about 48 times a
+// second. Before 1.26.1 every change ran Refract's body-wide observers,
+// which measured the tab strip (a forced style and layout pass each time)
+// and rewrote body classes and the rating banner (each a full restyle):
+// about 240 writes and as many forced layouts per 10 s of playback.
+//
+// The check plays the scene for 2.5 s of video time and counts:
+// - DOM writes outside the player and Stash's scrubber. Nothing else on
+//   the page has a reason to change while a video plays. Limit 5, not 0:
+//   a late answer (an image, a count) may still land in the window.
+//   1.26.0 made about 60.
+// - element size reads (scrollWidth, scrollHeight, clientWidth,
+//   clientHeight, offsetWidth, offsetHeight, getBoundingClientRect) made
+//   by Refract's script. Limit 5, for the same reason. 1.26.0 made about
+//   two hundred.
+const PLAY_SECONDS = 2.5;
+const PLAY_WRITES_MAX = 5;
+const PLAY_READS_MAX = 5;
+
+const PLAYBACK = `new Promise((res, rej) => {
+    const v = document.querySelector(".video-js video, video");
+    if (!v) { rej(new Error("no video element")); return; }
+    const mine = (s) => /\\/plugin\\/refract\\//.test(s || "");
+    const desc = (n) => { const el = n && (n.nodeType === 1 ? n : n.parentElement); if (!el) return "?"; return el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\\s+/).slice(0, 3).join(".") : ""); };
+    const inPlayer = (n) => { const el = n && (n.nodeType === 1 ? n : n.parentElement); return !!(el && el.closest && el.closest(".video-js, .scrubber-wrapper")); };
+    const out = { writes: 0, reads: 0, w: {}, r: {}, played: 0 };
+    const mo = new MutationObserver((recs) => {
+        for (const r of recs) {
+            if (inPlayer(r.target)) continue;
+            out.writes++;
+            const k = r.type + (r.attributeName ? " " + r.attributeName : "") + " on " + desc(r.target);
+            out.w[k] = (out.w[k] || 0) + 1;
+        }
+    });
+    const undo = [];
+    const wrap = (proto, name, getter) => {
+        const d = Object.getOwnPropertyDescriptor(proto, name);
+        if (!d) return;
+        const fn = getter ? d.get : d.value;
+        const counted = function () {
+            const st = new Error().stack || "";
+            if (mine(st)) { out.reads++; const at = (st.split("\\n").find((l) => mine(l) && !/counted/.test(l)) || "").trim().slice(0, 80); out.r[name + " " + at] = (out.r[name + " " + at] || 0) + 1; }
+            return fn.apply(this, arguments);
+        };
+        Object.defineProperty(proto, name, getter ? { ...d, get: counted } : { ...d, value: counted });
+        undo.push(() => Object.defineProperty(proto, name, d));
+    };
+    for (const n of ["scrollWidth", "scrollHeight", "clientWidth", "clientHeight"]) wrap(Element.prototype, n, true);
+    for (const n of ["offsetWidth", "offsetHeight"]) wrap(HTMLElement.prototype, n, true);
+    wrap(Element.prototype, "getBoundingClientRect", false);
+    let last = null;
+    const tick = () => {
+        const t = v.currentTime;
+        if (last !== null && t > last && t - last < 1) out.played += t - last;
+        last = t;
+    };
+    const finish = (err) => {
+        clearInterval(iv); clearTimeout(to); v.removeEventListener("timeupdate", onTime);
+        mo.disconnect(); undo.forEach((f) => f());
+        if (err) rej(err); else res(out);
+    };
+    const onTime = () => { tick(); if (out.played >= ${PLAY_SECONDS}) finish(); };
+    const iv = setInterval(tick, 100);
+    const to = setTimeout(() => finish(new Error("the video played only " + out.played.toFixed(1) + " s in the time allowed (paused " + v.paused + ", readyState " + v.readyState + ")")), __LIMIT__);
+    v.muted = true; v.loop = true;
+    v.addEventListener("timeupdate", onTime);
+    mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    const p = v.play(); if (p && p.catch) p.catch((e) => finish(new Error("play() refused: " + e.message)));
+})`;
+
+export const playbackQuiet = {
+    id: "perf/playback-quiet",
+    title: "while a scene plays, Refract neither writes to the page nor measures it",
+    vp: ["desktop"],
+    async run(ctx) {
+        // Playing makes Stash record a play and the resume point, which the
+        // write guard refuses (and Stash's player then throws). Its own
+        // switch for that (Settings > Interface > Track activity) is off
+        // for this check, set on the test Stash, and put back after.
+        const ui = (await ctx.stash.gql("{ configuration { ui } }")).configuration.ui || {};
+        const had = Object.prototype.hasOwnProperty.call(ui, "trackActivity") ? ui.trackActivity : null;
+        await ctx.stash.gql(`mutation { configureUISetting(key: "trackActivity", value: false) }`);
+        let got;
+        try {
+            await ctx.goto(`/scenes/${ctx.ids.scene}`);
+            await ctx.waitFor(`!!document.querySelector(".refract-sp-details") && !!document.querySelector(".video-js video")`, 15000, "the scene page and its player");
+            await ctx.settle();
+            try {
+                got = await ctx.ev(PLAYBACK.replace("__LIMIT__", String(ctx.t(20000))));
+            } catch (e) {
+                throw fail(`could not play the scene: ${String(e.message || e).slice(0, 200)}`);
+            }
+            await ctx.ev(`(() => { const v = document.querySelector("video"); if (v) v.pause(); return true; })()`);
+        } finally {
+            await ctx.stash.gql(`mutation($v: Any) { configureUISetting(key: "trackActivity", value: $v) }`, { v: had });
+        }
+        const top = (m) => Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} x${n}`).join(" | ");
+        if (got.writes > PLAY_WRITES_MAX) throw fail(`${got.writes} DOM writes outside the player in ${got.played.toFixed(1)} s of playback (limit ${PLAY_WRITES_MAX}): ${top(got.w)}`);
+        if (got.reads > PLAY_READS_MAX) throw fail(`Refract read element sizes ${got.reads} times in ${got.played.toFixed(1)} s of playback (limit ${PLAY_READS_MAX}): ${top(got.r)}`);
+        return `${got.played.toFixed(1)} s played: ${got.writes} writes outside the player, ${got.reads} size reads by Refract`;
+    },
+};
+
+export default [playbackQuiet];

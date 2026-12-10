@@ -7316,7 +7316,10 @@
             document.body.appendChild(scrim);
         }
         if (!document.body.__refractToolbarDropdownObserver) {
-            var observer = new MutationObserver(function () {
+            var observer = new MutationObserver(function (records) {
+                /* Not the player's progress bar and tooltip (see
+                   refractDropPlayerRecords). */
+                if (!refractDropPlayerRecords(records).length) { return; }
                 /* The second selector is the list operations menu.
                    Stash gives ListOperationButtons
                    `menuPortalTarget={document.body}`, so that one menu
@@ -11168,7 +11171,12 @@
     function refractCardPicturesClear() {
         var b = document.body;
         if (!b) { return; }
-        b.classList.remove("refract-cp-stash-tiles");
+        /* toggle(name, false), not remove: this runs on every consolidated
+           pass on every page, and remove() rewrites the body's class
+           attribute even when the class is not there, which restyles the
+           whole document (about 60 times per 10 s of playback, audit
+           2026-12, 4.1). removeProperty writes nothing when unset. */
+        b.classList.toggle("refract-cp-stash-tiles", false);
         b.style.removeProperty("--refract-cp-band");
         b.style.removeProperty("--refract-cp-push");
     }
@@ -14223,6 +14231,56 @@
     var SP_STRIP_WRAPS = "refract-sp-strip-wraps";
     var SP_STRIP_TIGHT = "refract-sp-strip-tight";
     var SP_STRIP_COMPACT = "refract-sp-strip-compact";
+    /* The body classes are written, and the strip measured, only when the
+       answer can have changed. This runs on every consolidated pass (about
+       5 a second while a video plays), and it used to take all three
+       classes off and put them back each time and measure the strip up to
+       three times: 172 body class writes per 10 s of playback, each one
+       restyling the whole document, plus a forced layout per pass (audit
+       2026-12, 4.1). Now each strip keeps a note of what it was measured
+       with (the step, the window width, its classes, its text, whether
+       fonts were still loading) that costs no layout to read, and a
+       ResizeObserver clears the note when the strip's own width changes
+       (the details panel resized or collapsed). Only then is it measured
+       again. toggle(name, false) writes nothing when the class is already
+       off, where remove() always rewrites the attribute. */
+    var spStripRo = null;
+    var spStripLast = null;
+    function sceneStripState(cl) {
+        return cl.contains(SP_STRIP_WRAPS) ? "wraps"
+            : cl.contains(SP_STRIP_COMPACT) ? "compact"
+            : cl.contains(SP_STRIP_TIGHT) ? "tight" : "";
+    }
+    function sceneStripSig(strip, cl) {
+        return sceneStripState(cl) + "|" + window.innerWidth + "|" + strip.className
+            + "|" + strip.textContent + "|" + (document.fonts ? document.fonts.status : "");
+    }
+    function sceneStripWatch(strip) {
+        if (strip.__refractFitRo || typeof ResizeObserver === "undefined") { return; }
+        strip.__refractFitRo = true;
+        if (!spStripRo) {
+            /* Width only: the ladder changes the strip's height (a second
+               row) but never its width. Measured on the next frame, not in
+               the callback, so a height change from the ladder cannot loop
+               the observer. */
+            spStripRo = new ResizeObserver(function (entries) {
+                var again = false;
+                for (var i = 0; i < entries.length; i++) {
+                    var s = entries[i].target;
+                    if (!s.isConnected) { spStripRo.unobserve(s); continue; }
+                    var w = Math.round(entries[i].contentRect.width);
+                    if (s.__refractFitW !== undefined && s.__refractFitW !== w) { s.__refractFitSig = null; again = true; }
+                    s.__refractFitW = w;
+                }
+                if (again) { window.requestAnimationFrame(function () { safeRun(sceneStripFit); }); }
+            });
+        }
+        /* One strip at a time: the last one is let go of here, since a
+           removed element may never get a notification to do it. */
+        if (spStripLast && spStripLast !== strip) { spStripRo.unobserve(spStripLast); }
+        spStripLast = strip;
+        spStripRo.observe(strip);
+    }
     function sceneStripFit() {
         var cl = document.body.classList;
         var strip = document.querySelector(".refract-sp-strip");
@@ -14231,18 +14289,33 @@
            steps and the closed row's controls wrapped under the chip.
            The state measured closed is kept until it closes. */
         if (strip && strip.classList.contains("st-rating-open")) { return; }
-        cl.remove(SP_STRIP_WRAPS);
-        cl.remove(SP_STRIP_TIGHT);
-        cl.remove(SP_STRIP_COMPACT);
-        if (!strip) { return; }
-        if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
-        cl.add(SP_STRIP_TIGHT);
-        if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
-        cl.add(SP_STRIP_COMPACT);
-        if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
-        cl.remove(SP_STRIP_TIGHT);
-        cl.remove(SP_STRIP_COMPACT);
-        cl.add(SP_STRIP_WRAPS);
+        if (strip && strip.__refractFitSig && strip.__refractFitSig === sceneStripSig(strip, cl)) { return; }
+        if (!strip) {
+            cl.toggle(SP_STRIP_WRAPS, false);
+            cl.toggle(SP_STRIP_TIGHT, false);
+            cl.toggle(SP_STRIP_COMPACT, false);
+            return;
+        }
+        sceneStripWatch(strip);
+        /* A strip that fits with no step on is left as it is, unwritten. */
+        if (sceneStripState(cl) || strip.scrollWidth > strip.clientWidth + 1) {
+            cl.toggle(SP_STRIP_WRAPS, false);
+            cl.toggle(SP_STRIP_TIGHT, false);
+            cl.toggle(SP_STRIP_COMPACT, false);
+            if (strip.scrollWidth > strip.clientWidth + 1) {
+                cl.add(SP_STRIP_TIGHT);
+                if (strip.scrollWidth > strip.clientWidth + 1) {
+                    cl.add(SP_STRIP_COMPACT);
+                    if (strip.scrollWidth > strip.clientWidth + 1) {
+                        cl.remove(SP_STRIP_TIGHT);
+                        cl.remove(SP_STRIP_COMPACT);
+                        cl.add(SP_STRIP_WRAPS);
+                    }
+                }
+            }
+        }
+        /* Taken on the step it ended on, which is what the next pass reads. */
+        strip.__refractFitSig = sceneStripSig(strip, cl);
     }
     var spStripQueued = false;
     window.addEventListener("resize", function () {
@@ -15029,11 +15102,14 @@
            Hidden, not removed: their menu items are what the panel
            forwards clicks to, and a display:none <li> still runs its
            handler. */
+        /* toggle(name, true), not add: add rewrites the attribute every
+           pass even when the class is there, and this runs on every pass
+           while a video plays (61 writes per 10 s, audit 2026-12, 4.1). */
         var vrBtn = refractVrMenuButton();
-        if (vrBtn) { vrBtn.classList.add("refract-vr-folded"); }
+        if (vrBtn) { vrBtn.classList.toggle("refract-vr-folded", true); }
         if (panel.querySelector('[data-kind="rate"]')) {
             var rateBtn = document.querySelector(".vjs-control-bar .vjs-playback-rate");
-            if (rateBtn) { rateBtn.classList.add("refract-rate-folded"); }
+            if (rateBtn) { rateBtn.classList.toggle("refract-rate-folded", true); }
         }
         mark('[data-kind="format"]', cur && !cur.direct ? cur.format : null);
         mark('[data-kind="res"]', cur && !cur.direct ? cur.res : null);
@@ -15043,13 +15119,13 @@
         var heldFmt = (cur && !cur.direct) ? cur.format : formats[0];
         Array.prototype.forEach.call(panel.querySelectorAll('[data-kind="format"]'), function (b) {
             var ok = !!(find(b.getAttribute("data-v"), heldRes) || find(b.getAttribute("data-v"), resolutions[0]));
-            b.disabled = !ok;
+            if (b.disabled !== !ok) { b.disabled = !ok; }
         });
         Array.prototype.forEach.call(panel.querySelectorAll('[data-kind="res"]'), function (b) {
             var ok = !!(find(heldFmt, b.getAttribute("data-v")) || find(formats[0], b.getAttribute("data-v")));
-            b.disabled = !ok;
+            if (b.disabled !== !ok) { b.disabled = !ok; }
         });
-        list.classList.add("refract-src-hidden");
+        list.classList.toggle("refract-src-hidden", true);
     }
 
     /* Does this batch of mutations consist of nothing but nodes Refract
@@ -15108,8 +15184,36 @@
         return true;
     }
 
+    /* The player's own churn is no reason to re-inject anything. While a
+       video plays, Video.js rewrites its progress bar's attributes about
+       48 times a second and rebuilds the time tooltip about 18 times a
+       second. Each of those woke the body-wide observers, and the one
+       below is synchronous: over 10 s of playback that was 224 batches of
+       38 injectors (1.9 s), none of which has anything to do inside the
+       player (audit 2026-12, 4.1). Records whose target is inside a
+       .video-js are dropped first, and a batch with nothing left does no
+       work. The player arriving or leaving is still seen, because that
+       record's target is the player's parent. */
+    function refractInPlayer(n) {
+        var el = n && (n.nodeType === 1 ? n : n.parentElement);
+        return !!(el && el.closest && el.closest(".video-js"));
+    }
+    function refractDropPlayerRecords(records) {
+        var out = null;
+        for (var i = 0; i < records.length; i++) {
+            if (refractInPlayer(records[i].target)) {
+                if (!out) { out = Array.prototype.slice.call(records, 0, i); }
+            } else if (out) {
+                out.push(records[i]);
+            }
+        }
+        return out || records;
+    }
+
     function watchForReinjection() {
         var observer = new MutationObserver(function (records) {
+            records = refractDropPlayerRecords(records);
+            if (!records.length) { return; }
             if (refractOwnsBatch(records)) { return; }
             /* Disconnect while mutating so our DOM updates do not synchronously re-trigger this observer
                (can freeze the tab / block Stash from finishing load). */
@@ -17591,14 +17695,63 @@
         revealActiveTab();
     }
 
+    /* The "already done" checks come before any size is read. This runs on
+       every reinjection batch, and reading scrollWidth first forced a full
+       style and layout pass each time: 1.6 s of every 10 s of playback, and
+       about 26 ms of every page load (audit 2026-12, 4.1). A strip that
+       fits is marked "fit:" plus the tab and what the strip holds, so it
+       is not measured again until one of those changes or the strip
+       changes width, which the ResizeObserver below watches without
+       forcing a layout. */
+    var refractTabStripRo = null;
+    var refractTabStripsSeen = [];
+    function refractWatchTabStrip(strip) {
+        if (!window.ResizeObserver) { return; }
+        if (!refractTabStripRo) {
+            refractTabStripRo = new ResizeObserver(function (entries) {
+                for (var i = 0; i < entries.length; i++) {
+                    var s = entries[i].target;
+                    if (!s.isConnected) { refractTabStripRo.unobserve(s); continue; }
+                    var w = Math.round(entries[i].contentRect.width);
+                    if (s.__refractTabW === w) { continue; }
+                    s.__refractTabW = w;
+                    var mark = s.getAttribute("data-refract-tab-shown");
+                    if (mark && mark.indexOf("fit:") === 0) {
+                        s.removeAttribute("data-refract-tab-shown");
+                    }
+                }
+            });
+        }
+        if (strip.__refractTabRo) { return; }
+        /* Let go of strips that have left the page: a removed element may
+           never get another notification to unobserve itself with. */
+        refractTabStripsSeen = refractTabStripsSeen.filter(function (s) {
+            if (s.isConnected) { return true; }
+            refractTabStripRo.unobserve(s);
+            return false;
+        });
+        strip.__refractTabRo = true;
+        refractTabStripsSeen.push(strip);
+        refractTabStripRo.observe(strip);
+    }
+
     function revealActiveTab() {
         document.querySelectorAll(REFRACT_TAB_STRIPS).forEach(function (strip) {
-            /* Nothing is hidden, so there is nothing to reveal. */
-            if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
             var active = strip.querySelector(".nav-link.active");
             if (!active) { return; }
             var key = active.id || active.textContent || "active";
-            if (strip.getAttribute("data-refract-tab-shown") === key) { return; }
+            /* A tab added, or a count arriving in a label, can make the
+               strip overflow without changing its width, so the fit mark
+               also carries what the strip holds. */
+            var fitKey = "fit:" + key + ":" + strip.childElementCount + ":" + strip.textContent.length;
+            var mark = strip.getAttribute("data-refract-tab-shown");
+            if (mark === key || mark === fitKey) { return; }
+            refractWatchTabStrip(strip);
+            /* Nothing is hidden, so there is nothing to reveal. */
+            if (strip.scrollWidth <= strip.clientWidth + 1) {
+                strip.setAttribute("data-refract-tab-shown", fitKey);
+                return;
+            }
             strip.setAttribute("data-refract-tab-shown", key);
             var sr = strip.getBoundingClientRect();
             var ar = active.getBoundingClientRect();
@@ -20989,6 +21142,8 @@
        Also tags `.rating-banner` (the small badge on performer cards)
        with --refract-rating and a tier class so the rating-style modes
        (intensity / tiers) can react via CSS. */
+    var REFRACT_BAND_TIERS = ["low", "mid", "high"];
+    var REFRACT_CARD_TIERS = ["bronze", "silver", "gold", "diamond", "legendary", "perfect"];
     function tagFilledRatings() {
         document.querySelectorAll(".rating-number").forEach(function (el) {
             var span = el.querySelector(":scope > span");
@@ -21081,46 +21236,61 @@
                 }
             }
             var v = rating100 == null ? 0 : rating100 / 10; /* 0–10 normalized */
+            var rated = !!rating100 && v > 0;
 
-            ["refract-tier-low", "refract-tier-mid", "refract-tier-high"]
-                .forEach(function (c) { el.classList.remove(c); });
-            /* Also clear any prior card-tier class on the enclosing card so
-               a re-rendered banner with a new value (or no value) doesn't
-               leave the old tier glow lingering. */
+            /* Only what differs is written. This runs on every
+               consolidated pass, and it used to strip every tier class
+               and put the right one back on every banner each time:
+               classList.remove and add rewrite the attribute even when
+               nothing changes, so a playing video cost 172 writes per
+               10 s, each a restyle (audit 2026-12, 4.1). The end state
+               is the same as before: one band class and the rating on a
+               rated banner, nothing on an unrated one, and on the card
+               only the tier its rating earns (none outside tiers mode or
+               below 5), so a re-rendered banner with a new value (or no
+               value) does not leave the old tier glow lingering. */
+            refractClassOnly(el, "refract-tier-", REFRACT_BAND_TIERS,
+                !rated ? null : v <= 3.4 ? "low" : v <= 6.7 ? "mid" : "high");
+            refractStyleVar(el, "--refract-rating", rated ? String(v) : null);
             var card = el.closest(".performer-card, .scene-card");
-            var cardTiers = ["bronze", "silver", "gold", "diamond", "legendary", "perfect"];
-            if (card) {
-                cardTiers.forEach(function (t) {
-                    card.classList.remove("refract-card-tier-" + t);
-                });
-                card.style.removeProperty("--refract-rating");
-            }
-            if (!rating100 || v <= 0) {
-                el.style.removeProperty("--refract-rating");
-                return;
-            }
-            el.style.setProperty("--refract-rating", String(v));
-            if (v <= 3.4) { el.classList.add("refract-tier-low"); }
-            else if (v <= 6.7) { el.classList.add("refract-tier-mid"); }
-            else { el.classList.add("refract-tier-high"); }
+            if (!card) { return; }
             /* Card-frame tier (Bronze→Perfect). Applied in the "tiers"
                rating style (full card-frame treatment) AND in the
                "playing-card" style (drives the name-banner glow at the
                top of each performer card). The "intensity" (mono) mode
                is left untouched: just the existing banner glow that
                scales with --refract-rating. */
+            var tier = null;
             var inTiersMode = document.body.classList.contains("refract-flourish-tiers");
-            if (card && inTiersMode && v >= 5) {
-                var tier;
+            if (rated && inTiersMode && v >= 5) {
                 if (v >= 10)      { tier = "perfect"; }
                 else if (v >= 9.5) { tier = "legendary"; }
                 else if (v >= 8.5) { tier = "diamond"; }
                 else if (v >= 7.5) { tier = "gold"; }
                 else if (v >= 6.5) { tier = "silver"; }
                 else               { tier = "bronze"; }
-                card.classList.add("refract-card-tier-" + tier);
             }
+            refractClassOnly(card, "refract-card-tier-", REFRACT_CARD_TIERS, tier);
+            refractStyleVar(card, "--refract-rating", null);
         });
+    }
+
+    /* Give `el` the class prefix+keep and none of prefix+the other names,
+       writing nothing that is already so. toggle(name, force) leaves the
+       attribute alone when the class is already in the asked state. */
+    function refractClassOnly(el, prefix, names, keep) {
+        for (var i = 0; i < names.length; i++) {
+            el.classList.toggle(prefix + names[i], names[i] === keep);
+        }
+    }
+    /* Set (or with null, remove) a custom property, only if it differs. */
+    function refractStyleVar(el, name, value) {
+        var cur = el.style.getPropertyValue(name);
+        if (value === null) {
+            if (cur !== "") { el.style.removeProperty(name); }
+        } else if (cur !== value) {
+            el.style.setProperty(name, value);
+        }
     }
 
     function initRatingInputSelectAll() {

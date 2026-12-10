@@ -131,6 +131,11 @@ const headObs = new MutationObserver((recs) => {
   for (const r of recs) {
     const t = r.target as Element
     if (t.nodeName === 'TITLE' || (t.parentElement && t.parentElement.nodeName === 'TITLE')) continue
+    /* video.js writes the player's size into a style of its own when a
+       video starts or the player resizes: it draws no icons, and a pass
+       here measures every button on the bar. */
+    const own = t.nodeType === 1 ? t : t.parentElement
+    if (own && own.nodeName === 'STYLE' && own.classList.contains('vjs-styles-dimensions')) continue
     if (r.type === 'childList' && t === document.head) {
       const nodes = Array.from(r.addedNodes).concat(Array.from(r.removedNodes))
       if (!nodes.some((n) => n.nodeName === 'STYLE' || n.nodeName === 'LINK')) continue

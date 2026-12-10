@@ -147,6 +147,7 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `settings/accent` | the Refract section renders, Blue sets `--accent` to #3b82f6 and Orange puts back #f97316 |
 | `settings/ascension-switch` | the Ascension history switch shows when performers hold its data, even with Ascension not installed |
 | `lite/canvas-pages-rest` | in lite mode the lite stylesheet applies (the navbar turns opaque rgb(35, 35, 35)) and the canvas pages (home, performers, studios) stop drawing once the page is still |
+| `perf/playback-quiet` | while a scene plays for 2.5 s, Refract makes at most 5 DOM writes outside the player and Stash's scrubber and at most 5 element size reads (1.26.0: about 60 to 170 writes, mostly body class rewrites). Stash's own "Track activity" is off for the check, since the guard would refuse the play it records |
 | `plugins/rude-neighbour` | with a badly behaved plugin turned on (below), Refract still draws its home, scene list, scene, performer list, performer and group pages and its top bar, and nothing throws |
 | `writes/summary` | lists the writes the guard let through |
 
