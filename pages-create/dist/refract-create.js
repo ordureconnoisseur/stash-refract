@@ -685,6 +685,18 @@ var RefractCreate = function(exports) {
     }
     return { partial, remove, keys };
   }
+  function hasLineBreak(v) {
+    return typeof v === "string" && /[\r\n]/.test(v);
+  }
+  function multilineKeys(cf) {
+    return Object.keys(cf).filter((k) => !isCardPictureField(k) && hasLineBreak(cf[k])).sort();
+  }
+  function multilineShown(v) {
+    return typeof v === "string" ? v.replace(/\r\n?/g, "\n") : v === null || v === void 0 ? "" : String(v);
+  }
+  function multilineTyped(stored, typed) {
+    return typeof stored === "string" && stored.indexOf("\r\n") >= 0 ? typed.replace(/\r?\n/g, "\r\n") : typed;
+  }
   function toUpdateInput(id, base, d, image, stored) {
     const input = { id };
     for (const k of changedFields(base, d)) {
@@ -2139,6 +2151,55 @@ var RefractCreate = function(exports) {
       }
     )) : /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, "Stash's custom field editor is not available here; add them on the performer's page after adding."), problems.custom_fields ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", id: fieldId("custom_fields") + "-err", role: "alert" }, problems.custom_fields) : null)));
   };
+  const hasKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const EditCustomFields = ({ values, update, customError, setCustomError, CustomFieldsInput }) => {
+    const [multi, setMulti] = useState(() => multilineKeys(values));
+    const own = multi.filter((k) => hasKey(values, k));
+    const ownKey = own.join("\0");
+    const latest = useRef(values);
+    latest.current = values;
+    const clash = useRef(null);
+    const stashValues = useMemo(() => {
+      const out = {};
+      for (const [k, v] of Object.entries(values)) if (own.indexOf(k) < 0) out[k] = v;
+      return out;
+    }, [values, ownKey]);
+    const onStashChange = (v) => {
+      const now = latest.current;
+      const out = { ...v };
+      clash.current = null;
+      for (const k of own) {
+        if (hasKey(out, k)) clash.current = k;
+        out[k] = now[k];
+      }
+      update("custom_fields", out);
+    };
+    const setStashError = (e) => setCustomError(e || (clash.current ? "There is already a field called " + clash.current + ". Give the new one another name." : void 0));
+    const setOwn = (k, typed) => {
+      const now = latest.current;
+      update("custom_fields", { ...now, [k]: multilineTyped(now[k], typed) });
+    };
+    const removeOwn = (k) => {
+      const next = { ...latest.current };
+      delete next[k];
+      setMulti((m) => m.filter((x) => x !== k));
+      update("custom_fields", next);
+    };
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, CustomFieldsInput ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control roc-custom" }, /* @__PURE__ */ R.createElement(CustomFieldsInput, { values: stashValues, onChange: onStashChange, error: customError, setError: setStashError })) : /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, "Stash’s custom field editor is not available here; use Stash’s form for them."), own.map((k, i) => {
+      const text = multilineShown(values[k]);
+      const id = fieldId("custom_fields") + "-multi-" + i;
+      return /* @__PURE__ */ R.createElement("div", { className: "roc-custom-multi", "data-custom-key": k, key: k }, /* @__PURE__ */ R.createElement("label", { className: "roc-row-label", htmlFor: id }, k), /* @__PURE__ */ R.createElement("div", { className: "roc-custom-multi-row" }, /* @__PURE__ */ R.createElement(
+        "textarea",
+        {
+          id,
+          className: "form-control",
+          rows: Math.min(10, Math.max(3, text.split("\n").length)),
+          value: text,
+          onChange: (e) => setOwn(k, e.currentTarget.value)
+        }
+      ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-icon-btn", "aria-label": "Remove " + k, onClick: () => removeOwn(k) }, /* @__PURE__ */ R.createElement(CrossGlyph, null))));
+    }));
+  };
   const EditSheet = ({
     root,
     draft,
@@ -2199,15 +2260,16 @@ var RefractCreate = function(exports) {
         "data-field": "custom_fields"
       },
       /* @__PURE__ */ R.createElement("p", { className: "roc-quiet roc-custom-note" }, "Fields other plugins keep on this performer show here. Refract’s own card-picture fields stay hidden; the tiles under the card edit them."),
-      CustomFieldsInput ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control roc-custom" }, /* @__PURE__ */ R.createElement(
-        CustomFieldsInput,
+      /* @__PURE__ */ R.createElement(
+        EditCustomFields,
         {
           values: draft.custom_fields,
-          onChange: (v) => update("custom_fields", v),
-          error: customError,
-          setError: setCustomError
+          update,
+          customError,
+          setCustomError,
+          CustomFieldsInput
         }
-      )) : /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, "Stash’s custom field editor is not available here; use Stash’s form for them."),
+      ),
       problems.custom_fields ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", id: fieldId("custom_fields") + "-err", role: "alert" }, problems.custom_fields) : null
     )));
   };

@@ -737,6 +737,33 @@ export function customDiff(
     return { partial, remove, keys };
 }
 
+/* A custom value of several lines, such as stashScribe's review. Stash's
+   custom field editor holds each value in a one-line text input, and a
+   browser takes the line breaks out of an input's value, so the first
+   letter typed there wrote a review of several paragraphs back as one
+   line. The Edit sheet shows these in a box of several lines of its own
+   instead (DetailsForm) and gives Stash's editor the rest. */
+export function hasLineBreak(v: unknown): boolean {
+    return typeof v === "string" && /[\r\n]/.test(v);
+}
+
+export function multilineKeys(cf: Record<string, unknown>): string[] {
+    return Object.keys(cf)
+        .filter((k) => !isCardPictureField(k) && hasLineBreak(cf[k]))
+        .sort();
+}
+
+/* A box of several lines hands back "\n" for every line end whatever it
+   was given (the HTML rule for a textarea's value). It is shown that
+   text, and a value stored with "\r\n" gets those back once edited. */
+export function multilineShown(v: unknown): string {
+    return typeof v === "string" ? v.replace(/\r\n?/g, "\n") : v === null || v === undefined ? "" : String(v);
+}
+
+export function multilineTyped(stored: unknown, typed: string): string {
+    return typeof stored === "string" && stored.indexOf("\r\n") >= 0 ? typed.replace(/\r?\n/g, "\r\n") : typed;
+}
+
 /* What happens to the picture: left alone, replaced (a link Stash fetches
    or a data URL from a file), or taken away. */
 export type ImageChange = { kind: "keep" } | { kind: "set"; src: string } | { kind: "remove" };

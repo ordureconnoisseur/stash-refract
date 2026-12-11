@@ -141,6 +141,27 @@ test("custom fields: the card pictures' keys are never written or removed, whate
     assert.deepEqual(M.customDiff({}, { " ": "x" }, {}).keys, []);
 });
 
+test("custom fields: a value of several lines goes to the sheet's own box and keeps every line end", () => {
+    const review = "One.\nTwo.\n\nFour.";
+    const cf = { stashScribe_review: review, plain: "x", n: 5, obj: '{"a":"b\\nc"}', crlf: "a\r\nb", refract_back: "x\ny" };
+    // JSON text writes a break as \n, two characters: one line. The card
+    // pictures' keys are never in the sheet at all.
+    assert.deepEqual(M.multilineKeys(cf), ["crlf", "stashScribe_review"]);
+    assert.equal(M.hasLineBreak("a\rb"), true);
+    assert.equal(M.hasLineBreak(5), false);
+    // Shown as the box will hand it back, so an untouched value is not a change.
+    assert.equal(M.multilineShown(review), review);
+    assert.equal(M.multilineShown("a\r\nb\rc"), "a\nb\nc");
+    // Typed text keeps the stored value's line ends.
+    assert.equal(M.multilineTyped(review, review + "!"), review + "!");
+    assert.equal(M.multilineTyped("a\r\nb", "a\nb!\nc"), "a\r\nb!\r\nc");
+    // One letter typed at the end is a partial write of the whole value, breaks and all.
+    const d = M.customDiff(cf, { ...cf, stashScribe_review: M.multilineTyped(review, M.multilineShown(review) + "!") }, cf);
+    assert.deepEqual(d, { partial: { stashScribe_review: review + "!" }, remove: [], keys: ["stashScribe_review"] });
+    // A CRLF value shown and handed back untouched is no change.
+    assert.deepEqual(M.customDiff(cf, { ...cf, crlf: M.multilineTyped(cf.crlf, M.multilineShown(cf.crlf)) }, cf).keys, []);
+});
+
 // ── toUpdateInput ────────────────────────────────────────────────────────
 
 test("no change sends the id alone", () => {

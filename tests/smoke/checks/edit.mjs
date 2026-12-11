@@ -82,6 +82,14 @@ window.__oe = {
   cfKeys() { return this.all(".custom-fields-row label[title]").map((l) => l.title); },
   cfSet(k, v) { const i = this.cfRow(k).querySelector("input"); i.focus(); this.set(i, v); this.leave(i); return true; },
   cfRemove(k) { this.cfRow(k).querySelector(".custom-fields-remove").click(); return true; },
+  // Every box the sheet holds for custom field k: Refract's own box of
+  // several lines (a value with line breaks) or a row of Stash's editor.
+  cfBoxes(k) {
+    const own = this.all(".roc-custom-multi").filter((r) => r.dataset.customKey === k).map((r) => r.querySelector("textarea"));
+    const row = this.cfRow(k);
+    return own.concat(row ? [row.querySelector("input")] : []).filter(Boolean);
+  },
+  cfBox(k) { return this.cfBoxes(k)[0] || null; },
   // The new row, a step at a time (cfAdd below): Stash's editor resets
   // the value box in an effect once the name is in, so a step must wait
   // for the page to draw, as a person typing would.
@@ -894,6 +902,85 @@ export const multilineMarks = {
     },
 };
 
+// stashScribe keeps a review of several paragraphs in a custom field.
+// Stash's custom field editor is one line a value, and a one-line box
+// drops line breaks: typing one letter there wrote the review back as one
+// long line (found on the real library, 6 breaks to 0).
+const REVIEW = "First paragraph of the review.\nIts second line.\n\nA new paragraph.\n- one point\n- another point\nThe last line.";
+const breaks = (v) => (String(v).match(/\n/g) || []).length;
+
+export const customMultiline = {
+    id: "edit/custom-multiline-kept",
+    title: "a custom field of several lines (stashScribe's review) keeps every line break: left alone through a save, and edited in a box of several lines",
+    vp: ["desktop"],
+    timeout: 150000,
+    async run(ctx) {
+        let id = null;
+        try {
+            id = await makePerformer(ctx, "multiline custom", {
+                custom_fields: { stashScribe_review: REVIEW, plain_key: "plain", refract_front: FRONT, refract_back: BACK },
+            });
+            await openProfile(ctx, id);
+            await ctx.permit("performerUpdate", id);
+            await ctx.captured();
+            const problems = [];
+            // A save of another field leaves the review byte for byte.
+            await editPage(ctx);
+            await ctx.ev(`(__oe.field("tattoos", "A star"), true)`);
+            await save(ctx);
+            sameKeys(await savedInput(ctx, id), ["id", "tattoos"], "a save of one other field");
+            let p = await readBack(ctx, id);
+            expectEqual(p.custom_fields.stashScribe_review, REVIEW, "the review after a save of another field", problems);
+            if (problems.length) throw fail(problems.join("; "));
+
+            // The review shows once, in a box of several lines with every break.
+            await editPage(ctx);
+            await ctx.ev(`__oe.cfOpen()`);
+            await ctx.waitFor(`__oe.cfReady()`, 4000, "Stash's custom field editor to open");
+            const box = await ctx.ev(`(() => { const bs = __oe.cfBoxes("stashScribe_review"); const b = bs[0];
+              return { n: bs.length, tag: b ? b.tagName.toLowerCase() : null, value: b ? b.value : null, cls: b ? b.className : "", stash: __oe.cfKeys() }; })()`);
+            if (box.n !== 1) throw fail(`the sheet has ${box.n} boxes for stashScribe_review, not one`);
+            if (box.tag !== "textarea") problems.push(`stashScribe_review is in a one-line ${box.tag}, which drops line breaks`);
+            if (!/\bform-control\b/.test(box.cls)) problems.push(`the review's box is not dressed like Tattoos and Piercings (class "${box.cls}")`);
+            if (box.value !== REVIEW) problems.push(`the review's box shows ${breaks(box.value)} of its ${breaks(REVIEW)} line breaks`);
+            expectEqual(box.stash, ["plain_key"], "the keys Stash's editor lists", problems);
+
+            // A new field named after the review is refused, as Stash
+            // refuses a name it lists itself, and the review stays.
+            await ctx.ev(`__oe.cfNewName("stashScribe_review")`);
+            await ctx.frames(2);
+            const clash = await ctx.ev(`({ said: (__oe.q(".custom-fields-input") || {}).textContent || "", value: __oe.cfBox("stashScribe_review").value, status: __oe.status() })`);
+            if (!/already a field called stashScribe_review/.test(clash.said)) problems.push("a new field named stashScribe_review was not refused");
+            if (clash.value !== REVIEW) problems.push("naming a new field stashScribe_review changed the review's box");
+            if (clash.status !== "No changes yet") problems.push(`naming a new field after the review counts as "${clash.status}"`);
+            await ctx.ev(`__oe.cfNewName("")`);
+            await ctx.frames(2);
+            if (await ctx.ev(`/already a field called/.test((__oe.q(".custom-fields-input") || {}).textContent || "")`)) problems.push("the refusal stayed after the new name was cleared");
+
+            // One letter typed at the end, as a person would.
+            await ctx.ev(`(() => { const b = __oe.cfBox("stashScribe_review"); b.focus(); __oe.set(b, b.value + "!"); __oe.leave(b); return true; })()`);
+            await ctx.waitFor(`__oe.status() === "1 change"`, 4000, `"1 change" in the foot`).catch(async () => {
+                problems.push(`the foot says "${await ctx.ev(`__oe.status()`)}" after one letter in the review`);
+            });
+            await save(ctx);
+            const sent = await savedInput(ctx, id);
+            sameKeys(sent, ["id", "custom_fields"], "a save of the review");
+            expectEqual(sent.custom_fields, { partial: { stashScribe_review: REVIEW + "!" } }, "the custom fields write", problems);
+            p = await readBack(ctx, id);
+            const back = p.custom_fields.stashScribe_review;
+            if (back !== REVIEW + "!") problems.push(`the review reads back with ${breaks(back)} of its ${breaks(REVIEW)} line breaks: ${JSON.stringify(back).slice(0, 120)}`);
+            expectEqual(p.custom_fields.plain_key, "plain", "plain_key", problems);
+            cardPicturesKept(p.custom_fields, problems);
+            if (problems.length) throw fail(problems.join("; "));
+            noLeaks(ctx);
+            return `a save of another field left the review byte for byte; the review showed once in a box of several lines, and one letter typed there saved with all ${breaks(REVIEW)} line breaks, as partial`;
+        } finally {
+            await ctx.unpermit();
+            await dropPerformer(ctx, id);
+        }
+    },
+};
+
 // Every control in the sheet with the name a screen reader reads out: its
 // row's label (or its own words for a button), never a placeholder.
 const NAMELESS = `(() => {
@@ -955,4 +1042,4 @@ export const namesForReaders = {
     },
 };
 
-export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, lateSave, multilineMarks, namesForReaders, unsendableKey, fillKeepsTyping];
+export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, customMultiline, lateSave, multilineMarks, namesForReaders, unsendableKey, fillKeepsTyping];

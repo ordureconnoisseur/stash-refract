@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { stashComponent } from "../plugin-api";
-import { CIRCUMCISED, GENDERS } from "./model";
+import { CIRCUMCISED, GENDERS, multilineKeys, multilineShown, multilineTyped } from "./model";
 import type { Draft, FieldKey, Problems, Source, StashIdValue, TagValue } from "./model";
 import { CrossGlyph, PlusGlyph } from "./parts";
 
@@ -610,6 +610,108 @@ export const DetailsForm: React.FC<{
 */
 type Comp<P> = React.ComponentType<P> | undefined;
 
+type CustomFieldsComp = Comp<{
+    values: Record<string, unknown>;
+    onChange: (v: Record<string, unknown>) => void;
+    error?: string;
+    setError: (e?: string) => void;
+}>;
+
+const hasKey = (o: Record<string, unknown>, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+/* The Edit sheet's custom fields. Stash's editor holds each value in a
+   one-line input, which drops line breaks (model.ts hasLineBreak), so a
+   value that held one when the page opened (stashScribe's review) is
+   shown in a box of several lines of ours, the Tattoos box's kind, and
+   Stash's editor gets every other key. What either one changes lands in
+   the same map, so the save is the same partial and remove. A new field
+   named in Stash's editor after one of ours is refused the way Stash
+   refuses a name it already lists. */
+const EditCustomFields: React.FC<{
+    values: Record<string, unknown>;
+    update: Update;
+    customError: string | undefined;
+    setCustomError: (e?: string) => void;
+    CustomFieldsInput: CustomFieldsComp;
+}> = ({ values, update, customError, setCustomError, CustomFieldsInput }) => {
+    /* Fixed when the sheet opens; a key removed here leaves the list, so
+       a field added again by that name is Stash's to edit. */
+    const [multi, setMulti] = useState<string[]>(() => multilineKeys(values));
+    const own = multi.filter((k) => hasKey(values, k));
+    const ownKey = own.join("\u0000");
+    /* The map as it is now, for Stash's editor's callbacks. */
+    const latest = useRef(values);
+    latest.current = values;
+    const clash = useRef<string | null>(null);
+
+    const stashValues = useMemo(() => {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(values)) if (own.indexOf(k) < 0) out[k] = v;
+        return out;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [values, ownKey]);
+
+    const onStashChange = (v: Record<string, unknown>) => {
+        const now = latest.current;
+        const out: Record<string, unknown> = { ...v };
+        clash.current = null;
+        for (const k of own) {
+            if (hasKey(out, k)) clash.current = k;
+            out[k] = now[k];
+        }
+        update("custom_fields", out);
+    };
+    /* Stash's editor calls this right after onChange for its new row. */
+    const setStashError = (e?: string) =>
+        setCustomError(e || (clash.current ? "There is already a field called " + clash.current + ". Give the new one another name." : undefined));
+
+    const setOwn = (k: string, typed: string) => {
+        const now = latest.current;
+        update("custom_fields", { ...now, [k]: multilineTyped(now[k], typed) });
+    };
+    const removeOwn = (k: string) => {
+        const next = { ...latest.current };
+        delete next[k];
+        setMulti((m) => m.filter((x) => x !== k));
+        update("custom_fields", next);
+    };
+
+    return (
+        <>
+            {CustomFieldsInput ? (
+                <div className="roc-stash-control roc-custom">
+                    <CustomFieldsInput values={stashValues} onChange={onStashChange} error={customError} setError={setStashError} />
+                </div>
+            ) : (
+                <p className="roc-quiet">Stash&rsquo;s custom field editor is not available here; use Stash&rsquo;s form for them.</p>
+            )}
+            {own.map((k, i) => {
+                const text = multilineShown(values[k]);
+                const id = fieldId("custom_fields") + "-multi-" + i;
+                return (
+                    <div className="roc-custom-multi" data-custom-key={k} key={k}>
+                        <label className="roc-row-label" htmlFor={id}>
+                            {k}
+                        </label>
+                        <div className="roc-custom-multi-row">
+                            <textarea
+                                id={id}
+                                className="form-control"
+                                rows={Math.min(10, Math.max(3, text.split("\n").length))}
+                                value={text}
+                                onChange={(e) => setOwn(k, e.currentTarget.value)}
+                            />
+                            <button type="button" className="roc-icon-btn" aria-label={"Remove " + k} onClick={() => removeOwn(k)}>
+                                <CrossGlyph />
+                            </button>
+                        </div>
+                    </div>
+                );
+            })}
+        </>
+    );
+};
+
 const EditSheet: React.FC<{
     root: React.RefObject<HTMLDivElement>;
     draft: Draft;
@@ -636,12 +738,7 @@ const EditSheet: React.FC<{
         onSelect?: (items: TagValue[]) => void;
         menuPortalTarget?: HTMLElement | null;
     }>;
-    CustomFieldsInput: Comp<{
-        values: Record<string, unknown>;
-        onChange: (v: Record<string, unknown>) => void;
-        error?: string;
-        setError: (e?: string) => void;
-    }>;
+    CustomFieldsInput: CustomFieldsComp;
 }> = ({
     root,
     draft,
@@ -777,18 +874,13 @@ const EditSheet: React.FC<{
                         Fields other plugins keep on this performer show here. Refract&rsquo;s own card-picture fields stay
                         hidden; the tiles under the card edit them.
                     </p>
-                    {CustomFieldsInput ? (
-                        <div className="roc-stash-control roc-custom">
-                            <CustomFieldsInput
-                                values={draft.custom_fields}
-                                onChange={(v) => update("custom_fields", v)}
-                                error={customError}
-                                setError={setCustomError}
-                            />
-                        </div>
-                    ) : (
-                        <p className="roc-quiet">Stash&rsquo;s custom field editor is not available here; use Stash&rsquo;s form for them.</p>
-                    )}
+                    <EditCustomFields
+                        values={draft.custom_fields}
+                        update={update}
+                        customError={customError}
+                        setCustomError={setCustomError}
+                        CustomFieldsInput={CustomFieldsInput}
+                    />
                     {problems.custom_fields ? (
                         <p className="roc-field-err" id={fieldId("custom_fields") + "-err"} role="alert">
                             {problems.custom_fields}

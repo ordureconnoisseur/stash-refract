@@ -2083,6 +2083,27 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
     margin: 0;
     font-size: var(--fs-md);
 }
+/* A custom field of several lines, in a box of ours under Stash's editor
+   (DetailsForm EditCustomFields): its key above it, the remove button
+   beside its first line. */
+.refract-oe .roc-custom-multi {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+}
+.refract-oe .roc-custom-multi > .roc-row-label {
+    overflow-wrap: anywhere;
+}
+.refract-oe .roc-custom-multi-row {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+}
+.refract-oe .roc-custom-multi-row > textarea.form-control {
+    flex: 1 1 auto;
+    min-width: 0;
+}
 
 /* "Fill from a stash-box or scraper" and what a fill would change. */
 .refract-oe .roe-fill,
