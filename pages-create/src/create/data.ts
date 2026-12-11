@@ -15,6 +15,7 @@
    would be just as wrong here.
 */
 import { apolloClient, gqlDoc, stashDocument } from "../plugin-api";
+import { storedTagIds, withLibraryTagNames } from "./model";
 import type { Scraped, Source } from "./model";
 
 function client() {
@@ -95,6 +96,24 @@ export async function reloadScrapers(): Promise<void> {
 
 /* ---------- search ---------- */
 
+const TAG_NAMES_Q = "query RefractCreateTagNames($ids: [ID!]) { findTags(ids: $ids, filter: { per_page: -1 }) { tags { id name } } }";
+
+/* The library's names for the tags Stash matched (model.ts
+   withLibraryTagNames). One read of your own library per answer; if it
+   fails the records keep the scraped spelling. */
+async function libraryTagNames(recs: Scraped[]): Promise<Scraped[]> {
+    const ids = storedTagIds(recs);
+    if (!ids.length) return recs;
+    try {
+        const d = await run<{ findTags?: { tags?: Array<{ id: string; name: string }> } }>(gqlDoc(TAG_NAMES_Q), { ids });
+        const names: Record<string, string> = {};
+        for (const t of (d.findTags && d.findTags.tags) || []) names[String(t.id)] = t.name;
+        return recs.map((r) => withLibraryTagNames(r, names));
+    } catch {
+        return recs;
+    }
+}
+
 export async function search(source: Source, query: string): Promise<Scraped[]> {
     const doc = stashDocument("ScrapeSinglePerformerDocument");
     const src =
@@ -108,7 +127,7 @@ export async function search(source: Source, query: string): Promise<Scraped[]> 
         source: src,
         input: { query },
     });
-    return (d.scrapeSinglePerformer || []).filter(Boolean);
+    return libraryTagNames((d.scrapeSinglePerformer || []).filter(Boolean));
 }
 
 export function looksLikeLink(text: string): boolean {
@@ -119,7 +138,7 @@ export async function scrapeLink(url: string): Promise<Scraped[]> {
     const d = await run<{ scrapePerformerURL?: Scraped | null }>(stashDocument("ScrapePerformerUrlDocument"), {
         url: url.trim(),
     });
-    return d.scrapePerformerURL ? [d.scrapePerformerURL] : [];
+    return d.scrapePerformerURL ? libraryTagNames([d.scrapePerformerURL]) : [];
 }
 
 /* A site scraper's search returns names; the record is a second read with
@@ -139,7 +158,7 @@ export async function readRecord(source: Source, picked: Scraped): Promise<Scrap
     });
     const list = d.scrapeSinglePerformer || [];
     if (!list.length) throw new ReadError(source.name + " returned nothing for this result.");
-    return mergeRead(source, picked, list[0]);
+    return (await libraryTagNames([mergeRead(source, picked, list[0])]))[0];
 }
 
 function empty(v: unknown): boolean {

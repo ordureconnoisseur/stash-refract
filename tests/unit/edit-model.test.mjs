@@ -292,3 +292,18 @@ test("scraped aliases drop the name and repeats, ignoring capitals", () => {
     assert.equal(filled.draft.name, "Zoe Other");
     assert.deepEqual(filled.draft.alias_list, ["Ada E", "New One"], "Stash refuses an alias equal to the name, so the fill drops it");
 });
+
+test("a matched tag shows the library's name, not the scraper's spelling", () => {
+    const recs = [
+        { name: "Ada Example", tags: [{ stored_id: "30", name: "night" }, { name: "Glitter" }, { stored_id: "11", name: "TALL" }] },
+        { name: "Zoe Other", tags: [{ stored_id: "30", name: "Night" }] },
+        { name: "No Tags" },
+    ];
+    assert.deepEqual(M.storedTagIds(recs), ["30", "11"]);
+    const named = recs.map((r) => M.withLibraryTagNames(r, { 30: "Night", 11: "Tall" }));
+    assert.deepEqual(named[0].tags, [{ stored_id: "30", name: "Night" }, { name: "Glitter" }, { stored_id: "11", name: "Tall" }]);
+    assert.equal(named[2], recs[2], "a record without tags is left as it is");
+    assert.deepEqual(M.withLibraryTagNames(recs[0], {}).tags, recs[0].tags, "a tag the lookup missed keeps the scraped name");
+    const d = M.fillFromScraped(base(), named[0], { kind: "scraper", id: "s", name: "Site" }).draft;
+    assert.ok(d.tags.some((t) => t.id === "30" && t.name === "Night"));
+});

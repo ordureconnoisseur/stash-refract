@@ -118,6 +118,31 @@ export interface Scraped {
     remote_site_id?: string | null;
 }
 
+/* Stash matches a scraped tag to the library ignoring capitals and keeps
+   the scraper's spelling ("night" for the library's "Night"). The sheet
+   shows the library's name, as Stash's own form does: data.ts looks the
+   matched ids up and lays the names over the record here. A tag the
+   lookup missed keeps the scraped name; it is still the right tag. */
+export function storedTagIds(recs: Scraped[]): string[] {
+    const out: string[] = [];
+    for (const r of recs) for (const t of (r && r.tags) || []) {
+        const id = t && t.stored_id ? String(t.stored_id) : "";
+        if (id && out.indexOf(id) < 0) out.push(id);
+    }
+    return out;
+}
+
+export function withLibraryTagNames(rec: Scraped, names: Record<string, string>): Scraped {
+    if (!rec || !rec.tags || !rec.tags.length) return rec;
+    return {
+        ...rec,
+        tags: rec.tags.map((t) => {
+            const n = t && t.stored_id ? names[String(t.stored_id)] : undefined;
+            return n ? { ...t, name: n } : t;
+        }),
+    };
+}
+
 /* Where a record came from. A stash-box answers a search with full
    records; a site scraper answers with names and needs a second read for
    the record itself (Stash's PerformerScrapeModal does the same). A link
