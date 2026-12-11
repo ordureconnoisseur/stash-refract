@@ -264,3 +264,13 @@ test("a stash-box record replaces only its own box's stash ID", () => {
         ["https://box.test/graphql", "new-id"],
     ]);
 });
+
+test("dates: the format is not enough, the day must be on the calendar", () => {
+    const draft = (k, v) => ({ ...M.draftFromPerformer(PERFORMER), [k]: v });
+    for (const v of ["1990-13-01", "1990-00", "2021-02-30", "2021-04-31", "1990-01-00", "2023-02-29"]) {
+        assert.ok(M.validate(draft("birthdate", v)).birthdate, `${v} passed as a date`);
+    }
+    for (const v of ["1990", "1990-12", "2020-02-29", "2021-04-30", "1996-03-14"]) {
+        assert.equal(M.validate(draft("career_start", v)).career_start, undefined, `${v} refused`);
+    }
+});

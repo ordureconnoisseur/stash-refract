@@ -233,6 +233,16 @@ export function draftFromScraped(rec: Scraped, source: Source | null): FromScrap
 /* Stash accepts a year, a year and month, or a full date. */
 const DATE_RE = /^\d{4}(-\d{2}(-\d{2})?)?$/;
 
+/* A month and day that exist: Stash refuses 1990-13 or 2021-02-30 with
+   its parser's own words, so the sheet says it first, in plain ones. */
+function onCalendar(v: string): boolean {
+    const [y, m, d] = v.split("-").map(Number);
+    if (m === undefined) return true;
+    if (m < 1 || m > 12) return false;
+    if (d === undefined) return true;
+    return d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
 export type Problems = Partial<Record<FieldKey, string>>;
 
 export function validate(d: Draft): Problems {
@@ -242,6 +252,8 @@ export function validate(d: Draft): Problems {
         const v = d[k].trim();
         if (v && !DATE_RE.test(v)) {
             p[k] = "Use a year, a year and month, or a full date: 1996, 1996-03 or 1996-03-14.";
+        } else if (v && !onCalendar(v)) {
+            p[k] = "There is no such date. Use a year, a year and month, or a full date: 1996, 1996-03 or 1996-03-14.";
         }
     }
     for (const k of ["height_cm", "weight"] as const) {

@@ -450,6 +450,13 @@ var RefractCreate = function(exports) {
     return { draft: d, unmatchedTags: unmatched };
   }
   const DATE_RE = /^\d{4}(-\d{2}(-\d{2})?)?$/;
+  function onCalendar(v) {
+    const [y, m, d] = v.split("-").map(Number);
+    if (m === void 0) return true;
+    if (m < 1 || m > 12) return false;
+    if (d === void 0) return true;
+    return d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+  }
   function validate(d) {
     const p = {};
     if (!d.name.trim()) p.name = "A performer needs a name.";
@@ -457,6 +464,8 @@ var RefractCreate = function(exports) {
       const v = d[k].trim();
       if (v && !DATE_RE.test(v)) {
         p[k] = "Use a year, a year and month, or a full date: 1996, 1996-03 or 1996-03-14.";
+      } else if (v && !onCalendar(v)) {
+        p[k] = "There is no such date. Use a year, a year and month, or a full date: 1996, 1996-03 or 1996-03-14.";
       }
     }
     for (const k of ["height_cm", "weight"]) {
