@@ -15,6 +15,8 @@
 // judgePermit in lib/guard.mjs). Every other write is still refused, and
 // the permitted write's variables are read back from the guard, which is
 // how "only the changed fields are sent" is proved.
+import fs from "node:fs";
+import path from "node:path";
 import { fail, JS, VIEWPORTS } from "../harness.mjs";
 
 // The fake plugin that patches Stash's DateInput (fixtures/).
@@ -704,6 +706,86 @@ export const unsendableKey = {
     },
 };
 
+// A performer scraper in the run's throwaway Stash: a name search answers
+// one hit, and reading it takes FILL_READ_MS and answers FILL_RECORD, so a
+// check can type while the page waits for it.
+const FILL_READ_MS = 2500;
+const FILL_RECORD = { name: "Fill Result Name", hair_color: "Fill hair", eye_color: "Fill eyes", ethnicity: "Fill ethnicity" };
+const FILL_SCRIPT = `let s = ""; process.stdin.on("data", (d) => (s += d)); process.stdin.on("end", () => {
+  if (process.argv[2] === "name") { process.stdout.write(JSON.stringify([{ name: ${JSON.stringify(FILL_RECORD.name)} }])); return; }
+  setTimeout(() => process.stdout.write(${JSON.stringify(JSON.stringify(FILL_RECORD))}), ${FILL_READ_MS});
+});`;
+
+async function installFillScraper(ctx) {
+    const dir = path.join(ctx.stash.dir, "scrapers");
+    const script = path.join(dir, "smoke-fill.cjs");
+    fs.writeFileSync(script, FILL_SCRIPT);
+    const run = (arg) => `    action: script\n    script:\n      - ${JSON.stringify(process.execPath)}\n      - ${JSON.stringify(script)}\n      - ${arg}\n`;
+    fs.writeFileSync(path.join(dir, "smoke-fill.yml"), `name: Smoke Fill\nperformerByName:\n${run("name")}performerByFragment:\n${run("fragment")}`);
+    await ctx.stash.gql(`mutation { reloadScrapers }`);
+}
+
+async function removeFillScraper(ctx) {
+    for (const f of ["smoke-fill.yml", "smoke-fill.cjs"]) fs.rmSync(path.join(ctx.stash.dir, "scrapers", f), { force: true });
+    try {
+        await ctx.stash.gql(`mutation { reloadScrapers }`);
+    } catch { /* the run's Stash is thrown away anyway */ }
+}
+
+export const fillKeepsTyping = {
+    id: "edit/fill-keeps-typing",
+    title: "filling from a scraper keeps what was typed while it read, and Undo the fill takes back only the fill",
+    vp: ["desktop"],
+    timeout: 90000,
+    async run(ctx) {
+        let id = null;
+        try {
+            await installFillScraper(ctx);
+            id = await makePerformer(ctx, "fill", { hair_color: "Stored hair" });
+            const stored = await readBack(ctx, id);
+            await openProfile(ctx, id);
+            await editPage(ctx);
+            await ctx.ev(`(__oe.q(".roe-fill-btn").click(), true)`);
+            await ctx.waitFor(`(() => { const s = document.querySelector(".roe-fill select"); return !!s && Array.from(s.options).some((o) => o.textContent === "Smoke Fill"); })()`, 8000, "the Smoke Fill scraper in the fill panel's sources");
+            await ctx.ev(`(() => { const s = document.querySelector(".roe-fill select"); const o = Array.from(s.options).find((x) => x.textContent === "Smoke Fill");
+              Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, o.value); s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+            await ctx.frames(2);
+            await ctx.ev(`(Array.from(document.querySelectorAll(".roe-fill button")).find((b) => b.textContent.trim() === "Search").click(), true)`);
+            await ctx.waitFor(`!!document.querySelector(".roe-fill-hit")`, 10000, "the scraper's hit");
+            await ctx.ev(`(document.querySelector(".roe-fill-hit").click(), true)`);
+            // The scraper is reading; the author goes on typing meanwhile.
+            await ctx.waitFor(`/^Reading /.test((document.querySelector(".roe-fill-out") || {}).textContent || "")`, 4000, "the fill panel to say it is reading");
+            await ctx.ev(`(__oe.field("details", "typed while it read"), true)`);
+            await ctx.waitFor(`!!document.querySelector(".roe-filled")`, FILL_READ_MS + 8000, "the filled panel");
+            const problems = [];
+            const val = (k) => ctx.ev(`__oe.input(${JSON.stringify(k)}).value`);
+            expectEqual(await val("details"), "typed while it read", "details typed while the scraper read", problems);
+            expectEqual(await val("eye_color"), FILL_RECORD.eye_color, "eye color from the fill", problems);
+            if (problems.length) throw fail("after the fill: " + problems.join("; "));
+            // After the fill: one of its fields corrected, another field typed.
+            await ctx.ev(`(__oe.field("hair_color", "Corrected hair"), true)`);
+            await ctx.ev(`(__oe.field("piercings", "typed after the fill"), true)`);
+            await ctx.frames(2);
+            await ctx.ev(`(Array.from(document.querySelectorAll(".roe-filled button")).find((b) => b.textContent.trim() === "Undo the fill").click(), true)`);
+            await ctx.frames(3);
+            expectEqual(await val("details"), "typed while it read", "details (typed while it read) after Undo the fill", problems);
+            expectEqual(await val("piercings"), "typed after the fill", "piercings (typed after the fill) after Undo the fill", problems);
+            expectEqual(await val("hair_color"), "Corrected hair", "hair color (the fill's, corrected by hand) after Undo the fill", problems);
+            expectEqual(await val("eye_color"), "", "eye color (the fill's alone) after Undo the fill", problems);
+            expectEqual(await val("ethnicity"), "", "ethnicity (the fill's alone) after Undo the fill", problems);
+            expectEqual(await val("name"), stored.name, "name (the fill's alone) after Undo the fill", problems);
+            if (problems.length) throw fail(problems.join("; "));
+            await ctx.ev(`(window.confirm = () => true, __oe.q(".roe-cancel").click(), true)`);
+            await ctx.waitFor(PROFILE, 8000, "Cancel to go back to the profile");
+            noLeaks(ctx);
+            return "typing during the read survived the fill; Undo the fill took back only the fields the fill set and nobody touched since";
+        } finally {
+            await dropPerformer(ctx, id);
+            await removeFillScraper(ctx);
+        }
+    },
+};
+
 // Hold every performerUpdate the page sends until window.__smokeRelease().
 const HOLD_SAVES = `(() => { const of = window.fetch; window.__smokeHeld = 0; let go; const gate = new Promise((r) => (go = r));
   window.__smokeRelease = () => go();
@@ -873,4 +955,4 @@ export const namesForReaders = {
     },
 };
 
-export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, lateSave, multilineMarks, namesForReaders, unsendableKey];
+export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, lateSave, multilineMarks, namesForReaders, unsendableKey, fillKeepsTyping];

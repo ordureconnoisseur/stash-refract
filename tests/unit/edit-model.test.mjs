@@ -290,3 +290,17 @@ test("custom fields: a key Stash's request code would drop is refused, not saved
         assert.equal(M.validate(e).custom_fields, undefined, `${k} refused`);
     }
 });
+
+test("undoing a fill takes back its values only: an edit made since stays", () => {
+    const before = base();
+    const rec = { country: "FR", ethnicity: "Fill ethnicity", eye_color: "Fill eyes", aliases: "Fill Alias" };
+    const after = M.fillFromScraped(before, rec, { kind: "scraper", id: "s", name: "Site" }).draft;
+    const now = { ...after, eye_color: "Corrected eyes", details: "typed since", alias_list: [...after.alias_list, "Mine"] };
+    const d = M.unfill(before, after, now);
+    assert.equal(d.country, before.country, "a fill value nobody touched goes back");
+    assert.equal(d.ethnicity, before.ethnicity, "a fill value nobody touched goes back");
+    assert.equal(d.eye_color, "Corrected eyes", "a fill value edited since stays as edited");
+    assert.equal(d.details, "typed since", "a field the fill left alone keeps what was typed");
+    assert.deepEqual(d.alias_list, now.alias_list, "a list the author added to since stays as it is");
+    assert.deepEqual(M.unfill(before, after, after), before, "with nothing edited since, the sheet is as it was");
+});

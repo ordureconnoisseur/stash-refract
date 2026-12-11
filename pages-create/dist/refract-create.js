@@ -716,6 +716,13 @@ var RefractCreate = function(exports) {
   function changedFields(base, d) {
     return EDIT_FIELDS.filter((k) => comparable(base, k) !== comparable(d, k));
   }
+  function unfill(before, after, now) {
+    const out = { ...now };
+    for (const k of changedFields(before, after)) {
+      if (comparable(now, k) === comparable(after, k)) out[k] = before[k];
+    }
+    return out;
+  }
   function shown(v) {
     if (v === null || v === void 0) return "";
     return typeof v === "object" ? JSON.stringify(v) : String(v);
@@ -3321,6 +3328,8 @@ var RefractCreate = function(exports) {
     );
     const framesRef = useRef(frames);
     framesRef.current = frames;
+    const latest = useRef({ draft, chosen, unmatched });
+    latest.current = { draft, chosen, unmatched };
     const head = useRef(null);
     const leftCol = useRef(null);
     useEffect(() => {
@@ -3433,15 +3442,17 @@ var RefractCreate = function(exports) {
     );
     const onFill = useCallback(
       (rec, source) => {
-        const got = fillFromScraped(draft, rec, source);
-        const lines = changedFields(draft, got.draft).map((k) => ({
+        const { draft: now, chosen: chosenNow, unmatched: unmatchedNow } = latest.current;
+        const framesNow = framesRef.current;
+        const got = fillFromScraped(now, rec, source);
+        const lines = changedFields(now, got.draft).map((k) => ({
           k,
           label: FIELD_LABELS[k],
-          from: shownValue(draft, k, boxes),
+          from: shownValue(now, k, boxes),
           to: shownValue(got.draft, k, boxes)
         }));
         const have = {};
-        frames.forEach((f) => have[f.src] = true);
+        framesNow.forEach((f) => have[f.src] = true);
         const pics = [];
         for (const src of rec.images || []) {
           if (!src || have[src]) continue;
@@ -3450,10 +3461,11 @@ var RefractCreate = function(exports) {
         }
         setFilled({
           source: source.name,
-          before: draft,
-          framesBefore: frames.length,
-          chosenBefore: chosen,
-          unmatchedBefore: unmatched,
+          before: now,
+          after: got.draft,
+          framesBefore: framesNow.length,
+          chosenBefore: chosenNow,
+          unmatchedBefore: unmatchedNow,
           lines,
           pictures: pics.length
         });
@@ -3464,13 +3476,15 @@ var RefractCreate = function(exports) {
         if (pics.length) setFrames((fr) => fr.concat(pics));
         setFillOpen(false);
       },
-      [draft, frames, chosen, unmatched, boxes]
+      [boxes]
     );
     const undoFill = useCallback(() => {
       if (!filled) return;
-      setDraft(filled.before);
-      setFrames((fr) => fr.slice(0, filled.framesBefore));
-      setChosen(filled.chosenBefore);
+      const from = filled.framesBefore;
+      const to = from + filled.pictures;
+      setDraft((d) => unfill(filled.before, filled.after, d));
+      setFrames((fr) => fr.slice(0, from).concat(fr.slice(to)));
+      setChosen((c) => c >= to ? c - filled.pictures : c >= from ? filled.chosenBefore : c);
       setUnmatched(filled.unmatchedBefore);
       setFilled(null);
     }, [filled]);

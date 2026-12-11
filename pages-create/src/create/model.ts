@@ -591,6 +591,17 @@ export function changedFields(base: Draft, d: Draft): FieldKey[] {
     return EDIT_FIELDS.filter((k) => comparable(base, k) !== comparable(d, k));
 }
 
+/* Undo a fill, not the author: each field the fill changed (`before` to
+   `after`) goes back to what it held before, unless it was edited since,
+   and then the edit stays. Fields the fill left alone are not touched. */
+export function unfill(before: Draft, after: Draft, now: Draft): Draft {
+    const out: Draft = { ...now };
+    for (const k of changedFields(before, after)) {
+        if (comparable(now, k) === comparable(after, k)) (out as unknown as Record<string, unknown>)[k] = before[k];
+    }
+    return out;
+}
+
 /* Two custom values the same once the editor has been through them: its
    blur turns "5" into 5 and true into "true", and an object went in as
    its JSON text. Neither is a change the author made. */

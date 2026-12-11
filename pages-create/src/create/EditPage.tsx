@@ -26,6 +26,7 @@ import {
     plural,
     statStrip,
     toUpdateInput,
+    unfill,
     validate,
 } from "./model";
 import type { Draft, FieldKey, ImageChange, PerformerRecord, Problems, Scraped, Source } from "./model";
@@ -155,6 +156,9 @@ const RESERVED_TEXT =
 interface Filled {
     source: string;
     before: Draft;
+    /* The sheet as the fill left it, so its undo can tell the fill's
+       values from the author's later edits (unfill). */
+    after: Draft;
     framesBefore: number;
     chosenBefore: number;
     unmatchedBefore: string[];
@@ -221,6 +225,12 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
     );
     const framesRef = useRef(frames);
     framesRef.current = frames;
+    /* The sheet as it is now, for a fill. The fill panel calls onFill when
+       a scraper answers, which can be seconds after the pick; the render
+       that made its callback is stale by then, and filling that would
+       drop whatever was typed while the scraper read. */
+    const latest = useRef({ draft, chosen, unmatched });
+    latest.current = { draft, chosen, unmatched };
     const head = useRef<HTMLHeadingElement>(null);
     const leftCol = useRef<HTMLDivElement>(null);
 
@@ -374,15 +384,17 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
 
     const onFill = useCallback(
         (rec: Scraped, source: Source) => {
-            const got = fillFromScraped(draft, rec, source);
-            const lines = changedFields(draft, got.draft).map((k) => ({
+            const { draft: now, chosen: chosenNow, unmatched: unmatchedNow } = latest.current;
+            const framesNow = framesRef.current;
+            const got = fillFromScraped(now, rec, source);
+            const lines = changedFields(now, got.draft).map((k) => ({
                 k,
                 label: FIELD_LABELS[k],
-                from: shownValue(draft, k, boxes),
+                from: shownValue(now, k, boxes),
                 to: shownValue(got.draft, k, boxes),
             }));
             const have: Record<string, boolean> = {};
-            frames.forEach((f) => (have[f.src] = true));
+            framesNow.forEach((f) => (have[f.src] = true));
             const pics: Frame[] = [];
             for (const src of rec.images || []) {
                 if (!src || have[src]) continue;
@@ -391,10 +403,11 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
             }
             setFilled({
                 source: source.name,
-                before: draft,
-                framesBefore: frames.length,
-                chosenBefore: chosen,
-                unmatchedBefore: unmatched,
+                before: now,
+                after: got.draft,
+                framesBefore: framesNow.length,
+                chosenBefore: chosenNow,
+                unmatchedBefore: unmatchedNow,
                 lines,
                 pictures: pics.length,
             });
@@ -405,14 +418,18 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
             if (pics.length) setFrames((fr) => fr.concat(pics));
             setFillOpen(false);
         },
-        [draft, frames, chosen, unmatched, boxes]
+        [boxes]
     );
 
+    /* Takes back the fill's values and pictures only: a field edited
+       since and a picture added since stay (unfill). */
     const undoFill = useCallback(() => {
         if (!filled) return;
-        setDraft(filled.before);
-        setFrames((fr) => fr.slice(0, filled.framesBefore));
-        setChosen(filled.chosenBefore);
+        const from = filled.framesBefore;
+        const to = from + filled.pictures;
+        setDraft((d) => unfill(filled.before, filled.after, d));
+        setFrames((fr) => fr.slice(0, from).concat(fr.slice(to)));
+        setChosen((c) => (c >= to ? c - filled.pictures : c >= from ? filled.chosenBefore : c));
         setUnmatched(filled.unmatchedBefore);
         setFilled(null);
     }, [filled]);
