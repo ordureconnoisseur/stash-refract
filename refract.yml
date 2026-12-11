@@ -49,7 +49,6 @@ ui:
     - grid-scenes/dist/refract-scenegrid.css
     - pages-studio/dist/refract-studio.css
     - pages-create/dist/refract-create.css
-    - pages-tagger/dist/refract-tagger.css
     - pages-cardpics/dist/refract-cardpics.css
 settings:
   accent:

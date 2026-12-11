@@ -1,13 +1,11 @@
-import React, { useEffect, useState } from "react";
-import { RefractErrorBoundary } from "./ErrorBoundary";
-import { announceOnce, missingSceneServices, missingServices, pluginApi, sceneServices, services, warnOnce } from "./plugin-api";
+import React from "react";
+import { missingSceneServices, missingServices, pluginApi, sceneServices, services, warnOnce } from "./plugin-api";
 import { keepLinkPlace, markLink } from "./patch-link";
 import { ownTaggerEnabled } from "./settings";
-import type { Kind, Rec } from "./tagger/builders";
-import { Desk } from "./tagger/Desk";
-import { dropHandOff, handOff, ScraperPick, StashTaggerHandoff, useHandOff } from "./tagger/scenes/handoff";
-import { SceneDesk, storeSceneBox } from "./tagger/scenes/SceneDesk";
-import "./styles/tagger.css";
+import { bodyNow, useBody } from "./load-body";
+import { NativeList, type NextFn } from "./native";
+import type { DoorKind } from "./body";
+import type { Rec } from "./tagger/builders";
 
 /*
    Registration: the tagger's four doors.
@@ -42,8 +40,6 @@ import "./styles/tagger.css";
 
 const TAGGER = 3; /* DisplayMode.Tagger in models/list-filter/types.ts */
 
-type DoorKind = Kind | "scene";
-
 const POINTS: Array<{ point: string; kind: DoorKind; items: string }> = [
     { point: "PerformerList", kind: "performer", items: "performers" },
     { point: "StudioList", kind: "studio", items: "studios" },
@@ -51,61 +47,20 @@ const POINTS: Array<{ point: string; kind: DoorKind; items: string }> = [
     { point: "SceneList", kind: "scene", items: "scenes" },
 ];
 
-export const OWNED_BODY_CLASS = "refract-owned-tagger";
-
-type NextFn = (...a: unknown[]) => React.ReactNode;
-
-/* Stash's own list body, as its own element, for the boundary to fall back
-   to. */
-const NativeList: React.FC<{ next: NextFn; args: unknown[] }> = ({ next, args }) => <>{next(...args)}</>;
-
-const TaggerHost: React.FC<{ kind: DoorKind; items: Rec[]; next: NextFn; args: unknown[]; onUseScraper?: (s: ScraperPick) => void }> = ({
-    kind,
-    items,
-    next,
-    args,
-    onUseScraper,
-}) => {
-    const [tripped, setTripped] = useState(false);
-    const svc = services();
-    useEffect(() => {
-        if (tripped) return undefined;
-        announceOnce(kind + " tagger drawn by Refract");
-        document.body.classList.add(OWNED_BODY_CLASS);
-        return () => document.body.classList.remove(OWNED_BODY_CLASS);
-    }, [kind, tripped]);
-    if (!svc || tripped) return <NativeList next={next} args={args} />;
-    return (
-        <RefractErrorBoundary fallback={<NativeList next={next} args={args} />} onTrip={() => setTripped(true)}>
-            {kind === "scene" ? (
-                <SceneDesk items={items} svc={svc} ssvc={sceneServices()!} onUseScraper={onUseScraper} />
-            ) : (
-                <Desk kind={kind} items={items} svc={svc} />
-            )}
-        </RefractErrorBoundary>
-    );
-};
-
-/* The scene door: Refract's desk, or Stash's own tagger while the user
-   matches with a scraper (handoff.tsx keeps which, across pages). Going
-   back takes along a stash-box the user chose in Stash's tagger. */
-const toStashTagger = (s: ScraperPick) => handOff(s);
-const SceneDoor: React.FC<{ native: React.ReactNode; items: Rec[]; next: NextFn; args: unknown[] }> = ({ native, items, next, args }) => {
-    const scraper = useHandOff();
-    if (scraper) {
-        return (
-            <StashTaggerHandoff
-                pick={scraper}
-                onBack={(box) => {
-                    if (box) storeSceneBox(box);
-                    handOff(null);
-                }}
-            >
-                {native}
-            </StashTaggerHandoff>
-        );
-    }
-    return <TaggerHost kind="scene" items={items} next={next} args={args} onUseScraper={toStashTagger} />;
+/*
+   What each door draws in Tagger mode. The desks themselves are the
+   tagger's body (body.tsx), which is not part of the script Stash serves
+   on every page load: the first door drawn fetches it (load-body.ts) and
+   draws nothing until it is in, a moment on a local Stash. If it cannot
+   load, the door is Stash's own tagger: `native` for scenes (Stash's
+   element, already made in the same render), Stash's list for the rest.
+*/
+const Door: React.FC<{ kind: DoorKind; items: Rec[]; next: NextFn; args: unknown[]; native?: React.ReactNode }> = ({ kind, items, next, args, native }) => {
+    const body = useBody();
+    if (body === "failed") return kind === "scene" ? <>{native}</> : <NativeList next={next} args={args} />;
+    if (!body) return null;
+    if (kind === "scene") return <body.SceneDoor native={native} items={items} next={next} args={args} />;
+    return <body.TaggerHost kind={kind} items={items} next={next} args={args} />;
 };
 
 /*
@@ -157,7 +112,12 @@ function register(): void {
                 const props = (args[0] || {}) as Record<string, unknown>;
                 const filter = props.filter as { displayMode?: number } | undefined;
                 if (!filter || filter.displayMode !== TAGGER || !ownTaggerEnabled()) {
-                    if (kind === "scene") dropHandOff();
+                    if (kind === "scene") {
+                        /* The hand-off lives in the body; with no body
+                           loaded there is none to drop. */
+                        const body = bodyNow();
+                        if (body) body.dropHandOff();
+                    }
                     return next.apply(this, args);
                 }
                 if (!services()) {
@@ -173,8 +133,9 @@ function register(): void {
                         return native;
                     }
                     return (
-                        <SceneDoor
+                        <Door
                             key="refract-tagger-scene"
+                            kind="scene"
                             native={native}
                             items={Array.isArray(list) ? (list as Rec[]) : []}
                             next={next}
@@ -183,7 +144,7 @@ function register(): void {
                     );
                 }
                 return (
-                    <TaggerHost
+                    <Door
                         key={"refract-tagger-" + kind}
                         kind={kind}
                         items={Array.isArray(list) ? (list as Rec[]) : []}

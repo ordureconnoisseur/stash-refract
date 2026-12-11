@@ -7,6 +7,13 @@
 // `window.RefractPixi` (pixi/), and these checks hold that: Pixi is in the
 // served script exactly once, and every canvas grid still puts pixels on
 // the screen with it.
+//
+// The tagger (pages-tagger) is opt-in, so only its stub rides in that one
+// script: the desks and their stylesheet are two files the stub fetches
+// from the plugin's assets the first time a list draws in Tagger mode with
+// the switch on. The tagger checks hold that: nothing is fetched while the
+// switch is off, turning it on fetches the body once and the desks draw,
+// and the switch itself still shows in Settings.
 import { fail, JS } from "../harness.mjs";
 import { decodePng, flatness } from "../../lib/png.mjs";
 
@@ -96,4 +103,152 @@ function draws([name, p, sel]) {
     };
 }
 
-export default [pixiOnce, ...CANVASES.map(draws)];
+// The tagger's body: two files beside the stub in pages-tagger/dist, not
+// listed in refract.yml.
+const BODY = "refract-tagger-body";
+const BODY_JS = `pages-tagger/dist/${BODY}.js`;
+const BODY_CSS = `pages-tagger/dist/${BODY}.css`;
+// A class only the body's markup and stylesheet use.
+const BODY_CLASS = "rtg-empty-title";
+const SWITCH_KEY = "refract.ownTagger";
+
+// [name, Tagger view of the list, what the desk calls the list's items].
+// disp=3 is DisplayMode.Tagger. The suite's Stash has no stash-box, so
+// Stash's tagger and Refract's desk both draw what they draw without one.
+const TAGGER_LISTS = [
+    ["performers", "/performers?disp=3", "performers"],
+    ["scenes", "/scenes?disp=3", "scenes"],
+    ["studios", "/studios?disp=3", "studios"],
+    ["tags", "/tags?disp=3", "tags"],
+];
+
+// Stash's own tagger: the scene tagger's container, or the notice the
+// other three give when no stash-box is set up.
+const STASH_TAGGER = `(!!document.querySelector(".tagger-container") || /To use the \\w+ tagger a stash-box/.test(document.body.innerText))`;
+
+// Refract's desk for that list, drawn and visible.
+const deskFor = (plural) => `(() => { ${JS.visible};
+    const d = document.querySelector(".refract-tg");
+    return !!d && __laid(d) && document.body.classList.contains("refract-owned-tagger") && d.innerText.includes(${JSON.stringify(plural)}); })()`;
+
+// What of the body is in the page now.
+const BODY_IN_PAGE = `(() => ({
+    desk: !!document.querySelector(".refract-tg"),
+    els: Array.from(document.querySelectorAll('[data-refract="tagger"]')).map((e) => e.src || e.href),
+    global: typeof window.RefractTaggerBody,
+}))()`;
+
+// Go to a path inside the app, the way a link in Stash does.
+async function within(ctx, p) {
+    await ctx.ev(`(() => { history.pushState(null, "", ${JSON.stringify(p)}); dispatchEvent(new PopStateEvent("popstate")); return true; })()`);
+}
+
+const bodyAsks = (ctx, from) => ctx.page.net.slice(from).filter((r) => r.url.includes(BODY));
+
+const taggerOff = {
+    id: "weight/tagger-off",
+    title: "with the tagger switch off, its body is not in the served script or stylesheet and is never fetched",
+    vp: ["desktop"],
+    async run(ctx) {
+        await ctx.goto("/");
+        await ctx.settings({ [SWITCH_KEY]: null });
+        const from = ctx.page.net.length;
+        const served = await ctx.ev(`Promise.all([
+            fetch("/plugin/refract/javascript", { credentials: "same-origin" }).then((r) => r.text()),
+            fetch("/plugin/refract/css", { credentials: "same-origin" }).then((r) => r.text()),
+        ]).then(([js, css]) => ({ stub: js.includes(${JSON.stringify(BODY_JS)}), js: js.includes(${JSON.stringify(BODY_CLASS)}), css: css.includes(${JSON.stringify(BODY_CLASS)}) }))`);
+        if (!served.stub) throw fail(`the served script has no tagger stub (it never names ${BODY_JS})`);
+        if (served.js) throw fail("the tagger's desks are in the script every page load runs");
+        if (served.css) throw fail("the tagger's stylesheet is in the one every page load fetches");
+        for (const [name, p] of TAGGER_LISTS) {
+            await ctx.goto(p);
+            await ctx.waitFor(STASH_TAGGER, 15000, `Stash's own ${name} tagger`);
+            await ctx.settle();
+            const s = await ctx.ev(BODY_IN_PAGE);
+            if (s.desk) throw fail(`Refract's desk drew on the ${name} list with the switch off`);
+            if (s.els.length || s.global !== "undefined") throw fail(`the tagger's body was put in the ${name} page with the switch off (${s.els[0] || "window.RefractTaggerBody"})`);
+        }
+        const asked = bodyAsks(ctx, from);
+        if (asked.length) throw fail(`with the switch off the page asked for ${asked[0].url}`);
+        return `stub only in the served script and stylesheet; Stash's tagger on all ${TAGGER_LISTS.length} lists, nothing of the body fetched`;
+    },
+};
+
+// Turned on the way a user does it: the switch in Settings, then the lists
+// in Tagger view, reached inside the app without a reload. The body comes
+// in once, as two files from the plugin's assets, and every desk draws
+// with its stylesheet.
+const taggerOn = {
+    id: "weight/tagger-on",
+    title: "turning the tagger on fetches its body once, and the four desks draw with their stylesheet",
+    vp: ["desktop"],
+    async run(ctx) {
+        await ctx.goto("/");
+        await ctx.settings({ [SWITCH_KEY]: null });
+        try {
+            await ctx.goto("/settings?tab=interface");
+            const row = `document.getElementById("plugin-refract-own-tagger")`;
+            await ctx.waitFor(`(() => { ${JS.visible}; const e = ${row}; if (!e) return false; e.scrollIntoView({ block: "center" }); return __vis(e); })()`, 15000, "the Refract tagger switch in Settings");
+            await ctx.settle();
+            const from = ctx.page.net.length;
+            const pt = await ctx.ev(`(() => { const l = ${row}.querySelector(".custom-switch"); const r = l.getBoundingClientRect(); return { x: r.left + 18, y: r.top + r.height / 2 }; })()`);
+            await ctx.page.click(pt.x, pt.y);
+            await ctx.waitFor(`localStorage.getItem(${JSON.stringify(SWITCH_KEY)}) === "1" && document.getElementById("refract-own-tagger-toggle").checked`, 3000, "the switch to turn on after a click");
+            const drew = [];
+            for (const [name, p, plural] of TAGGER_LISTS) {
+                await within(ctx, p);
+                await ctx.waitFor(deskFor(plural), 15000, `Refract's ${name} desk`);
+                drew.push(name);
+            }
+            const sticky = await ctx.ev(`getComputedStyle(document.querySelector(".refract-tg")).getPropertyValue("--rtg-sticky-top").trim()`);
+            if (sticky !== "120px") throw fail(`the desk drew without its stylesheet (--rtg-sticky-top is "${sticky}", not 120px)`);
+            const s = await ctx.ev(BODY_IN_PAGE);
+            if (s.global !== "object") throw fail(`window.RefractTaggerBody is ${s.global} after the desks drew`);
+            const asked = bodyAsks(ctx, from);
+            const of = (f) => asked.filter((r) => r.url.split("?")[0].endsWith("/plugin/refract/assets/" + f));
+            const js = of(BODY_JS), css = of(BODY_CSS);
+            if (js.length !== 1 || css.length !== 1) throw fail(`the body was asked for ${js.length} and ${css.length} times (script, stylesheet; want once each): ${asked.map((r) => r.url).join(" ") || "nothing"}`);
+            const bad = [...js, ...css].filter((r) => r.status !== 200 || !/[?&]v=[0-9a-f]{12}$/.test(r.url));
+            if (bad.length) throw fail(`body request ${bad[0].url} came back ${bad[0].status}${bad[0].failed ? " " + bad[0].failed : ""}`);
+            return `switch on in Settings, then ${drew.join(", ")} drew Refract's desk; body fetched once (${js[0].url.split("/").pop()})`;
+        } finally {
+            await ctx.settings({ [SWITCH_KEY]: null });
+        }
+    },
+};
+
+// The switch lives in refract.js, not in the tagger's bundles, but it is
+// the only way in to everything above: it must still show in Settings, say
+// what it is, and say what is stored.
+const taggerSetting = {
+    id: "weight/tagger-setting",
+    title: "the Refract tagger switch shows in Settings and reflects what is stored",
+    vp: ["desktop"],
+    async run(ctx) {
+        await ctx.goto("/");
+        const row = `document.getElementById("plugin-refract-own-tagger")`;
+        const read = `(() => { ${JS.visible}; const e = ${row}; if (!e) return null; e.scrollIntoView({ block: "center" });
+            const t = document.getElementById("refract-own-tagger-toggle");
+            return { vis: __vis(e), label: (e.querySelector("h3") || {}).textContent || "", help: ((e.querySelector(".sub-heading") || {}).textContent || "").length, on: !!t && t.checked, there: !!t }; })()`;
+        const open = async () => {
+            await ctx.goto("/settings?tab=interface");
+            await ctx.waitFor(`(() => { const r = ${read}; return !!r && r.vis && r.there; })()`, 15000, "the Refract tagger switch in Settings");
+            return ctx.ev(read);
+        };
+        try {
+            await ctx.settings({ [SWITCH_KEY]: null });
+            const off = await open();
+            if (!/^Tagger for scenes, performers, studios and tags$/.test(off.label.trim())) throw fail(`the tagger row is labelled "${off.label}"`);
+            if (off.help < 40) throw fail("the tagger row has no help text");
+            if (off.on) throw fail("the switch shows on with nothing stored (the default is off)");
+            await ctx.settings({ [SWITCH_KEY]: "1" });
+            const on = await open();
+            if (!on.on) throw fail(`the switch shows off with ${SWITCH_KEY} stored as "1"`);
+            return `"${off.label.trim()}" shows, off by default and on once stored`;
+        } finally {
+            await ctx.settings({ [SWITCH_KEY]: null });
+        }
+    },
+};
+
+export default [pixiOnce, ...CANVASES.map(draws), taggerOff, taggerOn, taggerSetting];

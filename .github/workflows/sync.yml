@@ -30,9 +30,13 @@ jobs:
           # Every bundle file refract.yml lists, read from refract.yml itself,
           # so a new bundle cannot be left out of the published copy (1.25.0
           # shipped without pages-tagger this way).
-          for f in $(grep -oE '^ +- +[A-Za-z0-9_-]+/dist/[A-Za-z0-9._-]+\.(js|css)$' refract.yml | awk '{print $2}'); do
-            mkdir -p "plugins-repo/plugins/refract/$(dirname "$f")"
-            cp "$f" "plugins-repo/plugins/refract/$f"
+          # The whole dist folder of each listed bundle goes, not only the
+          # listed file: a bundle may fetch a file of its own from the
+          # plugin's assets that refract.yml does not list (pages-tagger's
+          # refract-tagger-body.js and .css, loaded when the tagger is used).
+          for d in $(grep -oE '^ +- +[A-Za-z0-9_-]+/dist/[A-Za-z0-9._-]+\.(js|css)$' refract.yml | awk '{print $2}' | xargs -n1 dirname | sort -u); do
+            mkdir -p "plugins-repo/plugins/refract/$d"
+            cp "$d"/* "plugins-repo/plugins/refract/$d/"
           done
 
       - name: Check every file refract.yml loads is in the published copy
@@ -41,6 +45,12 @@ jobs:
           for f in $(grep -oE '^ +- +[A-Za-z0-9_./-]+\.(js|css)$' refract.yml | awk '{print $2}'); do
             if [ ! -f "plugins-repo/plugins/refract/$f" ]; then
               echo "missing from the published copy: $f"
+              missing=1
+            fi
+          done
+          for f in pages-tagger/dist/refract-tagger-body.js pages-tagger/dist/refract-tagger-body.css; do
+            if [ ! -f "plugins-repo/plugins/refract/$f" ]; then
+              echo "missing from the published copy: $f (the tagger loads it on demand)"
               missing=1
             fi
           done
