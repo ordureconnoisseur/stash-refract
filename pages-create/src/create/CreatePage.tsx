@@ -72,9 +72,9 @@ const historyHook = routerLib && (routerLib.useHistory as (() => { push: (to: st
    so a leave through Stash's router (a link, the navbar, Back) asks the same
    way Stash asks: the router's own confirm, before the route changes. */
 type PromptProps = { when: boolean; message: string | ((location: { pathname: string }) => string | boolean) };
-const PromptC = routerLib && (routerLib.Prompt as React.ComponentType<PromptProps> | undefined);
+export const PromptC = routerLib && (routerLib.Prompt as React.ComponentType<PromptProps> | undefined);
 
-function rawMutate(doc: string): Mutate {
+export function rawMutate(doc: string): Mutate {
     return async ({ variables }) => {
         const c = apolloClient();
         const m = stashDocument(doc);
@@ -89,11 +89,11 @@ function useCreateMutation(): Mutate {
     if (performerCreateHook) return performerCreateHook()[0];
     return rawCreate;
 }
-function useTagMutation(): Mutate {
+export function useTagMutation(): Mutate {
     if (tagCreateHook) return tagCreateHook()[0];
     return rawTagCreate;
 }
-function useToastSafe() {
+export function useToastSafe() {
     if (toastHook) return toastHook();
     return { success: () => undefined, error: () => undefined };
 }
@@ -102,12 +102,12 @@ function useHistorySafe() {
     return { push: (to: string) => (window.location.href = to) };
 }
 
-function messageOf(e: unknown): string {
+export function messageOf(e: unknown): string {
     const m = (e as { message?: string }).message;
     return String(m || e || "unknown error").replace(/^GraphQL error: /, "");
 }
 
-function useNarrow(): boolean {
+export function useNarrow(): boolean {
     const q = "(max-width: 768px)";
     const [n, setN] = useState(() => !!(window.matchMedia && window.matchMedia(q).matches));
     useEffect(() => {
@@ -126,7 +126,7 @@ function useNarrow(): boolean {
 
 /* The draft, settled for the card: a card that remounted on every keystroke
    would re-run the theme's card decoration twenty times a word. */
-function useSettled<T>(value: T, ms: number): T {
+export function useSettled<T>(value: T, ms: number): T {
     const [v, setV] = useState(value);
     useEffect(() => {
         const t = window.setTimeout(() => setV(value), ms);
@@ -826,7 +826,7 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
 /* Stash's default picture for this name and gender, while there is no
    chosen one. Starts as Stash's neutral silhouette and becomes the exact
    picture once the library has been read (once per page). */
-function useDefaultFace(name: string, gender: string | null, on: boolean): string {
+export function useDefaultFace(name: string, gender: string | null, on: boolean): string {
     const [src, setSrc] = useState(DEFAULT_SILHOUETTE);
     useEffect(() => {
         if (!on) return undefined;

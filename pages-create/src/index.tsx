@@ -5,6 +5,7 @@ import { announceOnce, pluginApi, warnOnce } from "./plugin-api";
 import { clearCreateUnavailable, ownCreatePageEnabled } from "./settings";
 import { watchSideDoor } from "./selfcheck";
 import { CreatePage } from "./create/CreatePage";
+import { EditPage } from "./create/EditPage";
 import "./styles/create.css";
 
 /*
@@ -411,3 +412,16 @@ register();
    its create form, or stops accepting the patch, is exactly the case this
    has to catch. */
 watchSideDoor();
+
+/* Refract's own Edit page (create/EditPage.tsx), drawn by the pages
+   bundle's performer route, which owns the route, the mode and the way
+   back. This bundle owns the form, so the Edit page and the New performer
+   page share one. The bundles load in either order: the route waits for
+   the ready event when this global is not there yet. */
+const performerEdit = { version: 1, EditPage };
+(window as unknown as { RefractPerformerEdit?: typeof performerEdit }).RefractPerformerEdit = performerEdit;
+try {
+    window.dispatchEvent(new CustomEvent("refract:performer-edit-ready"));
+} catch {
+    /* ignore */
+}

@@ -406,3 +406,340 @@ export function countryName(code: string | null | undefined): string {
 export function plural(n: number, one: string, many: string): string {
     return n + " " + (n === 1 ? one : many);
 }
+
+/* ---------- editing a performer that is already in the library ----------
+
+   The Edit page (EditPage.tsx) is this page's twin and builds the same
+   Draft, from the performer as Stash's page already holds it. What it
+   sends is different in kind: a performerUpdate that names ONLY the
+   fields that differ from the performer as the page opened it, so a value
+   changed somewhere else meanwhile (another tab, a plugin, the card
+   pictures sheet) is never written back over with the value this page
+   started from. */
+
+/* The card pictures' own keys (pages-cardpics contract.ts). The sheet
+   never shows them, writes them or removes them: the tiles under the card
+   edit them, through their own sheet. */
+export const CARD_PICTURE_FIELDS = ["refract_front", "refract_back"];
+
+export function isCardPictureField(k: string): boolean {
+    return CARD_PICTURE_FIELDS.indexOf(k) >= 0;
+}
+
+/* The performer as Stash's PerformerData fragment carries it. */
+export interface PerformerRecord {
+    id: string | number;
+    name?: string | null;
+    disambiguation?: string | null;
+    urls?: string[] | null;
+    gender?: string | null;
+    birthdate?: string | null;
+    ethnicity?: string | null;
+    country?: string | null;
+    eye_color?: string | null;
+    height_cm?: number | null;
+    measurements?: string | null;
+    fake_tits?: string | null;
+    penis_length?: number | null;
+    circumcised?: string | null;
+    career_start?: string | null;
+    career_end?: string | null;
+    tattoos?: string | null;
+    piercings?: string | null;
+    alias_list?: string[] | null;
+    ignore_auto_tag?: boolean | null;
+    image_path?: string | null;
+    tags?: Array<{ id: string | number; name: string }> | null;
+    stash_ids?: Array<{ endpoint: string; stash_id: string; updated_at?: string | null }> | null;
+    details?: string | null;
+    death_date?: string | null;
+    hair_color?: string | null;
+    weight?: number | null;
+    custom_fields?: Record<string, unknown> | null;
+    [key: string]: unknown;
+}
+
+function numString(v: number | null | undefined): string {
+    return typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+}
+
+/* A custom value as Stash's CustomFieldInput can hold it. That editor is a
+   text box: a number or a word goes in as itself, but an object or a list
+   would show as "[object Object]" and be written back that way on the
+   first blur, so those go in as their JSON text and come back out as
+   JSON when saved (customDiff). */
+function editableValue(v: unknown): unknown {
+    return v !== null && typeof v === "object" ? JSON.stringify(v) : v;
+}
+
+/* The custom fields the sheet shows: every key but the card pictures'. */
+export function editableCustomFields(cf: Record<string, unknown> | null | undefined): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(cf || {})) {
+        if (isCardPictureField(k)) continue;
+        out[k] = editableValue(v);
+    }
+    return out;
+}
+
+export function draftFromPerformer(p: PerformerRecord): Draft {
+    const d = emptyDraft(str(p.name));
+    d.disambiguation = str(p.disambiguation);
+    d.alias_list = (p.alias_list || []).filter((a) => typeof a === "string");
+    d.gender = str(p.gender);
+    d.birthdate = str(p.birthdate);
+    d.death_date = str(p.death_date);
+    d.country = str(p.country);
+    d.ethnicity = str(p.ethnicity);
+    d.hair_color = str(p.hair_color);
+    d.eye_color = str(p.eye_color);
+    d.height_cm = numString(p.height_cm);
+    d.weight = numString(p.weight);
+    d.penis_length = numString(p.penis_length);
+    d.circumcised = str(p.circumcised);
+    d.measurements = str(p.measurements);
+    d.fake_tits = str(p.fake_tits);
+    d.tattoos = str(p.tattoos);
+    d.piercings = str(p.piercings);
+    d.career_start = str(p.career_start);
+    d.career_end = str(p.career_end);
+    d.urls = (p.urls || []).filter((u) => typeof u === "string");
+    d.details = str(p.details);
+    d.tags = (p.tags || []).map((t) => ({ id: String(t.id), name: t.name }));
+    d.ignore_auto_tag = !!p.ignore_auto_tag;
+    d.stash_ids = (p.stash_ids || []).map((s) => {
+        const o: StashIdValue = { endpoint: s.endpoint, stash_id: s.stash_id };
+        if (s.updated_at) o.updated_at = s.updated_at;
+        return o;
+    });
+    d.custom_fields = editableCustomFields(p.custom_fields);
+    return d;
+}
+
+/* Every field the sheet edits except the custom fields, which change key
+   by key (customDiff). */
+export const EDIT_FIELDS: FieldKey[] = [
+    "name", "disambiguation", "alias_list", "gender", "birthdate", "death_date", "country",
+    "ethnicity", "hair_color", "eye_color", "height_cm", "weight", "penis_length", "circumcised",
+    "measurements", "fake_tits", "tattoos", "piercings", "details", "career_start", "career_end",
+    "urls", "tags", "stash_ids", "ignore_auto_tag",
+];
+
+function list(v: string[]): string[] {
+    return v.map((x) => x.trim()).filter(Boolean);
+}
+
+function wholeNumber(v: string): string {
+    const t = v.trim();
+    return /^\d+$/.test(t) ? String(parseInt(t, 10)) : t;
+}
+
+function decimal(v: string): string {
+    const t = v.trim();
+    return /^\d+(\.\d+)?$/.test(t) ? String(parseFloat(t)) : t;
+}
+
+/* A field as it would be stored, so that typing a space or an empty alias
+   row, or re-ordering tags (Stash keeps them by name), is not a change. */
+function comparable(d: Draft, k: FieldKey): string {
+    switch (k) {
+        case "alias_list":
+        case "urls":
+            return JSON.stringify(list(d[k]));
+        case "tags":
+            return JSON.stringify(d.tags.map((t) => String(t.id)).sort());
+        case "stash_ids":
+            return JSON.stringify(
+                d.stash_ids
+                    .filter((x) => x.endpoint && x.stash_id.trim())
+                    .map((x) => x.endpoint + "\u0000" + x.stash_id.trim())
+                    .sort()
+            );
+        case "ignore_auto_tag":
+            return d.ignore_auto_tag ? "1" : "0";
+        case "height_cm":
+        case "weight":
+            return wholeNumber(d[k]);
+        case "penis_length":
+            return decimal(d[k]);
+        case "custom_fields":
+            return "";
+        default:
+            return String(d[k] || "").trim();
+    }
+}
+
+export function changedFields(base: Draft, d: Draft): FieldKey[] {
+    return EDIT_FIELDS.filter((k) => comparable(base, k) !== comparable(d, k));
+}
+
+/* Two custom values the same once the editor has been through them: its
+   blur turns "5" into 5 and true into "true", and an object went in as
+   its JSON text. Neither is a change the author made. */
+function shown(v: unknown): string {
+    if (v === null || v === undefined) return "";
+    return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
+export function sameCustomValue(a: unknown, b: unknown): boolean {
+    return JSON.stringify(a) === JSON.stringify(b) || shown(a) === shown(b);
+}
+
+export interface CustomDiff {
+    partial: Record<string, unknown>;
+    remove: string[];
+    /* Every key that differs, in the order the sheet lists them. */
+    keys: string[];
+}
+
+/* The custom fields as a write: `partial` for every key added or changed,
+   `remove` for every key deleted, and nothing for the rest. Never `full`,
+   which would replace the whole map and delete what other plugins keep
+   in it, including a key written after this page opened. The card
+   pictures' keys are never in either list, whatever the editor holds.
+   `stored` is the map as the server sent it, so a value that went into
+   the editor as JSON text goes back as the object or list it was. */
+export function customDiff(
+    base: Record<string, unknown>,
+    now: Record<string, unknown>,
+    stored: Record<string, unknown> | null | undefined
+): CustomDiff {
+    const partial: Record<string, unknown> = {};
+    const remove: string[] = [];
+    const keys: string[] = [];
+    const was = stored || {};
+    for (const k of Object.keys(now).sort()) {
+        if (isCardPictureField(k) || !k.trim()) continue;
+        if (Object.prototype.hasOwnProperty.call(base, k) && sameCustomValue(base[k], now[k])) continue;
+        let v = now[k];
+        const before = was[k];
+        if (typeof v === "string" && before !== null && typeof before === "object") {
+            try {
+                v = JSON.parse(v);
+            } catch {
+                /* the author typed text over it: text it is */
+            }
+        }
+        partial[k] = v;
+        keys.push(k);
+    }
+    for (const k of Object.keys(base).sort()) {
+        if (isCardPictureField(k)) continue;
+        if (!Object.prototype.hasOwnProperty.call(now, k)) {
+            remove.push(k);
+            keys.push(k);
+        }
+    }
+    return { partial, remove, keys };
+}
+
+/* What happens to the picture: left alone, replaced (a link Stash fetches
+   or a data URL from a file), or taken away. */
+export type ImageChange = { kind: "keep" } | { kind: "set"; src: string } | { kind: "remove" };
+
+/* The draft as a PerformerUpdateInput holding the id and the changed
+   fields only. A cleared text field goes as "" (what Stash's own form
+   sends), a cleared date, number or choice as null. */
+export function toUpdateInput(
+    id: string,
+    base: Draft,
+    d: Draft,
+    image: ImageChange,
+    stored: Record<string, unknown> | null | undefined
+): Record<string, unknown> {
+    const input: Record<string, unknown> = { id };
+    for (const k of changedFields(base, d)) {
+        switch (k) {
+            case "birthdate":
+            case "death_date":
+            case "career_start":
+            case "career_end":
+                input[k] = d[k].trim() || null;
+                break;
+            case "gender":
+            case "circumcised":
+                input[k] = d[k] || null;
+                break;
+            case "height_cm":
+            case "weight":
+                input[k] = d[k].trim() ? parseInt(d[k], 10) : null;
+                break;
+            case "penis_length":
+                input[k] = d[k].trim() ? parseFloat(d[k]) : null;
+                break;
+            case "alias_list":
+            case "urls":
+                input[k] = list(d[k]);
+                break;
+            case "tags":
+                input.tag_ids = d.tags.map((t) => String(t.id));
+                break;
+            case "stash_ids":
+                input.stash_ids = d.stash_ids
+                    .filter((x) => x.endpoint && x.stash_id.trim())
+                    .map((x) => {
+                        const o: Record<string, string> = { endpoint: x.endpoint, stash_id: x.stash_id.trim() };
+                        if (x.updated_at) o.updated_at = x.updated_at;
+                        return o;
+                    });
+                break;
+            case "ignore_auto_tag":
+                input.ignore_auto_tag = d.ignore_auto_tag;
+                break;
+            default:
+                input[k] = String(d[k] || "").trim();
+        }
+    }
+    const cf = customDiff(base.custom_fields, d.custom_fields, stored);
+    if (cf.keys.length) {
+        const w: Record<string, unknown> = {};
+        if (Object.keys(cf.partial).length) w.partial = cf.partial;
+        if (cf.remove.length) w.remove = cf.remove;
+        input.custom_fields = w;
+    }
+    if (image.kind === "set") input.image = image.src;
+    else if (image.kind === "remove") input.image = null;
+    return input;
+}
+
+/* A scraped record laid over the draft the way Stash's own edit form takes
+   one (updatePerformerEditStateFromScraper): a field the record carries
+   replaces the field, a field it lacks leaves the field alone. Tags,
+   links and aliases are added to rather than replaced, so a fill never
+   takes away what the performer already has; a stash-box record's id
+   replaces only that stash-box's own entry. */
+export function fillFromScraped(d: Draft, rec: Scraped, source: Source | null): FromScraped {
+    const got = draftFromScraped(rec, source);
+    const s = got.draft;
+    const out: Draft = { ...d };
+    const strings: FieldKey[] = [
+        "name", "disambiguation", "gender", "birthdate", "death_date", "country", "ethnicity", "hair_color",
+        "eye_color", "height_cm", "weight", "penis_length", "circumcised", "measurements", "fake_tits",
+        "tattoos", "piercings", "career_start", "career_end", "details",
+    ];
+    for (const k of strings) {
+        const v = String(s[k] || "").trim();
+        if (v) (out as unknown as Record<string, unknown>)[k] = v;
+    }
+    const union = (a: string[], b: string[]) => {
+        const seen: Record<string, boolean> = {};
+        const r: string[] = [];
+        for (const x of a.concat(b)) {
+            const t = x.trim();
+            if (!t || seen[t.toLowerCase()]) continue;
+            seen[t.toLowerCase()] = true;
+            r.push(t);
+        }
+        return r;
+    };
+    out.alias_list = union(list(d.alias_list), s.alias_list);
+    out.urls = union(list(d.urls), s.urls);
+    const have: Record<string, boolean> = {};
+    d.tags.forEach((t) => (have[String(t.id)] = true));
+    out.tags = d.tags.concat(s.tags.filter((t) => !have[String(t.id)]));
+    if (s.stash_ids.length) {
+        const ep = s.stash_ids[0].endpoint;
+        out.stash_ids = d.stash_ids.filter((x) => x.endpoint !== ep).concat(s.stash_ids);
+    }
+    return { draft: out, unmatchedTags: got.unmatchedTags };
+}

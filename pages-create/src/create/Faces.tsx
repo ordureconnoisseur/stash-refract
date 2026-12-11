@@ -29,9 +29,10 @@ import { PlusGlyph } from "./parts";
    clipboard, is read to a data URL, exactly as Stash's ImageInput does.
 */
 
+/* "current" is the Edit page's: the picture the performer has now. */
 export interface Frame {
     src: string;
-    origin: "record" | "link" | "file";
+    origin: "record" | "link" | "file" | "current";
 }
 
 export const Faces: React.FC<{
@@ -197,7 +198,18 @@ export const Faces: React.FC<{
     }, [chosen, frames.length]);
 
     const recordCount = frames.filter((f) => f.origin === "record").length;
+    /* A record picture's place among the record's own pictures: on the Edit
+       page the performer's current picture comes first. */
+    const recordIndex = (i: number) => frames.slice(0, i + 1).filter((f) => f.origin === "record").length;
     const current = chosen >= 0 ? frames[chosen] : null;
+    const frameName = (f: Frame, i: number) =>
+        f.origin === "record"
+            ? "Picture " + recordIndex(i) + " of " + recordCount
+            : f.origin === "current"
+              ? "Current picture"
+              : f.origin === "file"
+                ? "Your file"
+                : "Your link";
 
     /* The panel closes on a click outside it and on Escape, and hands focus
        back to the "+" it came from. */
@@ -256,10 +268,12 @@ export const Faces: React.FC<{
     let which: React.ReactNode;
     if (!current) {
         which = <span className="roc-faces-which">No picture. Stash gives the performer its default one.</span>;
+    } else if (current.origin === "current") {
+        which = <span className="roc-faces-which">The current picture.</span>;
     } else if (current.origin === "record") {
         which = (
             <span className="roc-faces-which">
-                Picture {chosen + 1} of {recordCount}
+                Picture {recordIndex(chosen)} of {recordCount}
                 <span className="roc-muted">, from {sourceName}.</span>
             </span>
         );
@@ -336,10 +350,7 @@ export const Faces: React.FC<{
                             data-face={i}
                             aria-busy={!broken[f.src] && !loaded[f.src]}
                             aria-pressed={i === chosen}
-                            aria-label={
-                                (f.origin === "record" ? "Picture " + (i + 1) + " of " + recordCount : f.origin === "file" ? "Your file" : "Your link") +
-                                (broken[f.src] ? ", did not load" : "")
-                            }
+                            aria-label={frameName(f, i) + (broken[f.src] ? ", did not load" : "")}
                             style={{ width: size.w, height: size.h }}
                             onClick={() => choose(i)}
                         >

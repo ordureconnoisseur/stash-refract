@@ -29,6 +29,9 @@ export interface Zone {
 export function pageCard(): HTMLElement | null {
     return (
         (document.querySelector(".refract-pr-card .performer-card") as HTMLElement | null) ||
+        /* Refract's Edit page (pages-create EditPage), where the tiles sit
+           under the live card. */
+        (document.querySelector(".refract-oe .roe-card .performer-card") as HTMLElement | null) ||
         (document.querySelector(".detail-header-image.refract-ph-card") as HTMLElement | null)
     );
 }

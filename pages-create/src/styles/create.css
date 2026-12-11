@@ -1943,3 +1943,354 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
         transform: none;
     }
 }
+
+/* ---------- the Edit page (EditPage.tsx) ----------
+
+   The New performer page's twin, laid out as the approved Edit mockup
+   (refract-notes performer-edit-1.27): the live card in a 380px column on
+   the left with the picture strip and the card pictures tiles under it,
+   the grouped sheet on the right with Save in a foot that stays in reach.
+   One column from 900px down, the card column first and not sticky. */
+
+.refract-oe .roe-page {
+    padding-top: 14px;
+}
+.refract-oe .roe-grid {
+    display: grid;
+    grid-template-columns: 380px minmax(0, 1fr);
+    gap: 36px;
+    align-items: start;
+}
+/* Sticky below the navbar. A column taller than the window sticks by its
+   foot instead (EditPage sets --roe-top negative), so the tiles at its end
+   are never out of reach while the sheet scrolls. */
+.refract-oe .roe-left {
+    position: sticky;
+    top: var(--roe-top, 16px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    min-width: 0;
+}
+.refract-oe .roe-back {
+    gap: 8px;
+    min-height: 32px;
+    padding: 0;
+    font-size: var(--fs-md);
+}
+.refract-oe .roe-back:hover {
+    color: var(--roc-ink);
+}
+.refract-oe .roe-card {
+    position: relative;
+    max-width: 100%;
+}
+.refract-oe .roe-pic,
+.refract-oe .roe-cp {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(346px, 100%);
+    min-width: 0;
+}
+.refract-oe .roe-h {
+    margin: 0;
+    color: var(--accent-ink);
+}
+.refract-oe .roe-pic .roc-faces-strip {
+    justify-content: flex-start;
+}
+.refract-oe .roe-pic .roc-faces-cap {
+    justify-content: flex-start;
+    text-align: left;
+    margin-top: 4px;
+    font-size: var(--fs-sm);
+}
+.refract-oe .roe-pic .roc-faces-cap .roc-link {
+    font-size: var(--fs-sm);
+}
+/* The tiles' own slot is empty until the card pictures bundle draws into
+   it; with no tiles there is no section to title. */
+.refract-oe .roe-cp:has(> .refract-pr-cardpics:empty) {
+    display: none;
+}
+.refract-oe .roe-cp-note {
+    margin: 0;
+    font-size: var(--fs-sm);
+}
+
+/* The sheet: the near-opaque surface the create page's drawer uses. No
+   overflow clip, or the foot would stick to the sheet instead of the
+   window. */
+.refract-oe .roe-sheet {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    border-radius: var(--radius);
+    border: 1px solid var(--roc-rim);
+    background: linear-gradient(var(--glass-bg-strong), var(--glass-bg-strong)), var(--bg-1);
+    box-shadow: var(--shadow-xl);
+}
+.refract-oe .roe-sheet-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--roc-rim);
+}
+.refract-oe .roe-title {
+    margin: 0;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    line-height: 1.3;
+}
+.refract-oe .roe-title:focus {
+    outline: none;
+}
+.refract-oe .roe-sub {
+    flex: 1 1 260px;
+    font-size: var(--fs-md);
+}
+.refract-oe .roe-fill-btn {
+    align-self: center;
+    margin-left: auto;
+}
+.refract-oe .roe-sheet-body {
+    padding: 16px 18px 22px;
+}
+
+/* A changed field wears the accent on its control, as in the mockup. */
+.refract-oe .roc-row.is-changed > .roc-row-label,
+.refract-oe .roc-row.is-changed .roc-check span {
+    color: var(--accent-ink);
+}
+.refract-oe .roc-row.is-changed .form-control,
+.refract-oe .roc-row.is-changed .react-select__control {
+    border-color: rgba(var(--accent-rgb), 0.55);
+}
+.refract-oe .roc-custom-note {
+    margin: 0;
+    font-size: var(--fs-md);
+}
+
+/* "Fill from a stash-box or scraper" and what a fill would change. */
+.refract-oe .roe-fill,
+.refract-oe .roe-filled {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 14px 18px 0;
+    padding: 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--roc-rim);
+    background: var(--fill-2, rgba(255, 255, 255, 0.04));
+}
+.refract-oe .roe-filled {
+    border-color: rgba(var(--accent-rgb), 0.45);
+}
+.refract-oe .roe-fill-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.refract-oe .roe-fill-head .roc-link {
+    min-height: 32px;
+}
+.refract-oe .roe-fill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.refract-oe .roe-fill-row .form-control {
+    flex: 1 1 200px;
+    min-width: 0;
+    height: 44px;
+}
+.refract-oe .roe-fill-row select.form-control {
+    flex: 0 1 220px;
+}
+.refract-oe .roe-fill-out p {
+    margin: 0;
+    font-size: var(--fs-md);
+}
+.refract-oe .roe-fill-list,
+.refract-oe .roe-filled-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+.refract-oe .roe-fill-hit {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: none;
+    color: var(--roc-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.refract-oe .roe-fill-hit:hover {
+    border-color: var(--roc-rim);
+    background: var(--fill-3);
+}
+.refract-oe .roe-fill-name {
+    font-weight: 600;
+}
+.refract-oe .roe-filled p {
+    margin: 0;
+    font-size: var(--fs-md);
+}
+.refract-oe .roe-filled-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    font-size: var(--fs-md);
+}
+.refract-oe .roe-filled-k {
+    flex: 0 0 9.5em;
+    color: var(--roc-muted);
+}
+.refract-oe .roe-from {
+    color: var(--roc-muted);
+    text-decoration: line-through;
+    text-decoration-color: rgba(255, 255, 255, 0.3);
+    overflow-wrap: anywhere;
+}
+.refract-oe .roe-arrow {
+    color: var(--roc-muted);
+}
+.refract-oe .roe-to {
+    color: var(--accent-ink);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.refract-oe .roe-filled-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+}
+.refract-oe .roe-filled-actions .roc-link {
+    min-height: 32px;
+    padding: 0;
+}
+
+/* The foot: Save and Cancel, the change count, and the way to Stash's
+   form at the far end. Sticky to the window's foot while the sheet
+   scrolls. */
+.refract-oe .roe-foot {
+    position: sticky;
+    bottom: calc(var(--refract-dock-footprint, 0px));
+    z-index: 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 12px 18px;
+    border-top: 1px solid var(--roc-rim);
+    border-radius: 0 0 var(--radius) var(--radius);
+    background: linear-gradient(var(--glass-bg-strong), var(--glass-bg-strong)), var(--bg-1);
+}
+.refract-oe .roe-foot-err {
+    flex: 1 1 100%;
+    margin: 0;
+}
+.refract-oe .roe-save {
+    min-width: 96px;
+    box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.25);
+}
+.refract-oe .roe-save:disabled {
+    box-shadow: none;
+}
+.refract-oe .roe-status {
+    color: var(--roc-muted);
+    font-size: var(--fs-md);
+}
+.refract-oe .roe-stash {
+    margin-left: auto;
+    min-height: 44px;
+    font-size: var(--fs-md);
+}
+.refract-oe .roe-page.is-saving .roe-sheet-body {
+    opacity: 0.7;
+    pointer-events: none;
+}
+
+@media (max-width: 900px) {
+    .refract-oe .roe-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+    }
+    .refract-oe .roe-left {
+        position: static;
+        align-items: center;
+    }
+    .refract-oe .roe-back {
+        align-self: flex-start;
+    }
+}
+
+/* On a phone <body> clips sideways, which stops sticky from engaging
+   (the create page measured it), so the foot is fixed above the dock with
+   room kept for it at the end of the page, as the create page's bar is. */
+@media (max-width: 768px) {
+    .refract-oe .roe-page {
+        padding-bottom: calc(var(--refract-dock-footprint, 0px) + 150px);
+    }
+    .refract-oe .roe-sheet-head,
+    .refract-oe .roe-sheet-body {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+    .refract-oe .roe-fill,
+    .refract-oe .roe-filled {
+        margin-left: 14px;
+        margin-right: 14px;
+    }
+    .refract-oe .roe-fill-btn {
+        margin-left: 0;
+    }
+    .refract-oe .roe-foot {
+        position: fixed;
+        left: 8px;
+        right: 8px;
+        bottom: calc(var(--refract-dock-footprint, 0px) + 8px);
+        z-index: 5;
+        gap: 6px 10px;
+        padding: 10px 12px;
+        border: 1px solid var(--roc-rim);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-xl);
+    }
+    .refract-oe .roe-save,
+    .refract-oe .roe-cancel {
+        flex: 1 1 0;
+    }
+    .refract-oe .roe-status {
+        flex: 1 1 auto;
+    }
+    .refract-oe .roe-stash {
+        margin-left: auto;
+        padding: 0;
+    }
+    .refract-oe .roe-filled-k {
+        flex-basis: 100%;
+    }
+}
+@media (max-width: 768px), (pointer: coarse) {
+    .refract-oe .roe-back,
+    .refract-oe .roe-fill-head .roc-link,
+    .refract-oe .roe-filled-actions .roc-link {
+        min-height: 44px;
+    }
+}

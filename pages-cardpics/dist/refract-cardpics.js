@@ -398,7 +398,9 @@
     return { size: `${sw}% ${sh}%`, position: `${px}% ${py}%` };
   }
   function pageCard() {
-    return document.querySelector(".refract-pr-card .performer-card") || document.querySelector(".detail-header-image.refract-ph-card");
+    return document.querySelector(".refract-pr-card .performer-card") || /* Refract's Edit page (pages-create EditPage), where the tiles sit
+    under the live card. */
+    document.querySelector(".refract-oe .roe-card .performer-card") || document.querySelector(".detail-header-image.refract-ph-card");
   }
   function pictureEl(card) {
     return card.querySelector(".refract-pp-stage") || card.querySelector("img.performer-card-image") || card.querySelector("img.performer");

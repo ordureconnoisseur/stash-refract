@@ -36,8 +36,14 @@ const Row: React.FC<{
     problem?: string;
     children: React.ReactNode;
     labelFor?: boolean;
-}> = ({ k, label, span = "half", problem, children, labelFor = true }) => (
-    <div className={"roc-row is-" + span + (problem ? " has-problem" : "")} id={fieldId(k)} data-field={k}>
+    /* The Edit page marks a field that differs from the stored performer. */
+    changed?: boolean;
+}> = ({ k, label, span = "half", problem, children, labelFor = true, changed }) => (
+    <div
+        className={"roc-row is-" + span + (problem ? " has-problem" : "") + (changed ? " is-changed" : "")}
+        id={fieldId(k)}
+        data-field={k}
+    >
         {labelFor ? (
             <label className="roc-row-label" htmlFor={fieldId(k) + "-in"}>
                 {label}
@@ -114,25 +120,31 @@ const Choice: React.FC<{
     </select>
 );
 
-const DateField: React.FC<{ k: FieldKey; value: string; update: Update; problem?: string }> = ({
+const DateField: React.FC<{ k: FieldKey; value: string; update: Update; problem?: string; placeholder?: string }> = ({
     k,
     value,
     update,
     problem,
+    placeholder,
 }) => {
     const DateInput = stashComponent<{
         value: string;
         onValueChange: (v: string) => void;
         error?: string;
         placeholder?: string;
+        placeholderOverride?: string;
     }>("DateInput");
-    if (!DateInput) return <Text k={k} value={value} update={update} problem={problem} placeholder="YYYY-MM-DD" />;
+    if (!DateInput) return <Text k={k} value={value} update={update} problem={problem} placeholder={placeholder || "YYYY-MM-DD"} />;
     /* Stash's DateInput renders its own input and picker; the id our label
        points at is carried by the wrapper, and the focus helper reaches the
        input inside it. */
     return (
         <div className="roc-stash-control" id={fieldId(k) + "-in"}>
-            <DateInput value={value} onValueChange={(v) => update(k, v as Draft[typeof k])} />
+            <DateInput
+                value={value}
+                onValueChange={(v) => update(k, v as Draft[typeof k])}
+                placeholderOverride={placeholder}
+            />
         </div>
     );
 };
@@ -306,7 +318,7 @@ export const UnmatchedTags: React.FC<{
 };
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-    <fieldset className="roc-sec">
+    <fieldset className="roc-sec" data-section={title}>
         <legend className="roc-eyebrow">{title}</legend>
         <div className="roc-sec-grid">{children}</div>
     </fieldset>
@@ -324,7 +336,26 @@ export const DetailsForm: React.FC<{
     focused: () => void;
     customError: string | undefined;
     setCustomError: (e?: string) => void;
-}> = ({ draft, update, problems, boxes, unmatched, unmatchedSource, createTag, focusField, focused, customError, setCustomError }) => {
+    /* "edit" is the Edit page's sheet: the mockup's grouping (Links, Tags
+       and Stash IDs each their own group), the custom field editor open,
+       and every field that differs from the stored performer marked. */
+    variant?: "create" | "edit";
+    changed?: Partial<Record<FieldKey, boolean>>;
+}> = ({
+    draft,
+    update,
+    problems,
+    boxes,
+    unmatched,
+    unmatchedSource,
+    createTag,
+    focusField,
+    focused,
+    customError,
+    setCustomError,
+    variant = "create",
+    changed = {},
+}) => {
     const root = useRef<HTMLDivElement>(null);
 
     /* Opened from a read-out cell: arrive at that field with focus in it. */
@@ -366,10 +397,32 @@ export const DetailsForm: React.FC<{
     }>("CustomFieldsInput");
 
     const t = (k: FieldKey, label: string, span: "full" | "half" | "third" = "half", extra: Partial<React.ComponentProps<typeof Text>> = {}) => (
-        <Row k={k} label={label} span={span} problem={problems[k]}>
+        <Row k={k} label={label} span={span} problem={problems[k]} changed={!!changed[k]}>
             <Text k={k} value={String(draft[k] || "")} update={update} problem={problems[k]} {...extra} />
         </Row>
     );
+
+    if (variant === "edit") {
+        return (
+            <EditSheet
+                root={root}
+                draft={draft}
+                update={update}
+                problems={problems}
+                boxes={boxes}
+                unmatched={unmatched}
+                unmatchedSource={unmatchedSource}
+                createTag={createTag}
+                customError={customError}
+                setCustomError={setCustomError}
+                changed={changed}
+                t={t}
+                CountrySelect={CountrySelect}
+                TagSelect={TagSelect}
+                CustomFieldsInput={CustomFieldsInput}
+            />
+        );
+    }
 
     return (
         <div className="roc-form" ref={root}>
@@ -489,6 +542,207 @@ export const DetailsForm: React.FC<{
                     ) : (
                         <p className="roc-quiet">Stash's custom field editor is not available here; add them on the performer's page after adding.</p>
                     )}
+                </div>
+            </Section>
+        </div>
+    );
+};
+
+/*
+   The Edit page's sheet: the same rows, controls and Stash components as
+   the create form above, grouped the way the Edit mockup groups them
+   (Identity, Appearance, Marks and notes, Career, Links, Tags, Stash IDs,
+   Custom fields). Two fields the mockup leaves out are kept so that every
+   field Stash's form edits is here: penis length and circumcised at the
+   end of Appearance, and "Ignore auto tag" under the tags it is about.
+
+   The custom field editor shows every key but the card pictures' two
+   (model.ts editableCustomFields): the tiles under the card edit those.
+*/
+type Comp<P> = React.ComponentType<P> | undefined;
+
+const EditSheet: React.FC<{
+    root: React.RefObject<HTMLDivElement>;
+    draft: Draft;
+    update: Update;
+    problems: Problems;
+    boxes: Source[];
+    unmatched: string[];
+    unmatchedSource: string;
+    createTag: (name: string) => Promise<void>;
+    customError: string | undefined;
+    setCustomError: (e?: string) => void;
+    changed: Partial<Record<FieldKey, boolean>>;
+    t: (
+        k: FieldKey,
+        label: string,
+        span?: "full" | "half" | "third",
+        extra?: Partial<React.ComponentProps<typeof Text>>
+    ) => React.ReactNode;
+    CountrySelect: Comp<{ value?: string; onChange?: (v: string) => void; showFlag?: boolean; menuPortalTarget?: HTMLElement | null }>;
+    TagSelect: Comp<{
+        isMulti?: boolean;
+        creatable?: boolean;
+        values?: TagValue[];
+        onSelect?: (items: TagValue[]) => void;
+        menuPortalTarget?: HTMLElement | null;
+    }>;
+    CustomFieldsInput: Comp<{
+        values: Record<string, unknown>;
+        onChange: (v: Record<string, unknown>) => void;
+        error?: string;
+        setError: (e?: string) => void;
+    }>;
+}> = ({
+    root,
+    draft,
+    update,
+    problems,
+    boxes,
+    unmatched,
+    unmatchedSource,
+    createTag,
+    customError,
+    setCustomError,
+    changed,
+    t,
+    CountrySelect,
+    TagSelect,
+    CustomFieldsInput,
+}) => {
+    const ch = (k: FieldKey) => !!changed[k];
+    const date = (k: "birthdate" | "death_date" | "career_start" | "career_end", label: string, placeholder?: string) => (
+        <Row k={k} label={label} span="half" problem={problems[k]} changed={ch(k)}>
+            <DateField k={k} value={draft[k]} update={update} problem={problems[k]} placeholder={placeholder} />
+        </Row>
+    );
+    return (
+        <div className="roc-form is-edit" ref={root}>
+            <Section title="Identity">
+                {t("name", "Name", "full")}
+                {t("disambiguation", "Disambiguation", "half")}
+                <Row k="gender" label="Gender" changed={ch("gender")}>
+                    <Choice k="gender" value={draft.gender} update={update} table={GENDERS} />
+                </Row>
+                <Row k="alias_list" label="Aliases" span="full" labelFor={false} changed={ch("alias_list")}>
+                    <StringList k="alias_list" values={draft.alias_list} update={update} addLabel="Add an alias" itemLabel="Alias" />
+                </Row>
+            </Section>
+
+            <Section title="Appearance">
+                {date("birthdate", "Birthdate")}
+                {date("death_date", "Death date")}
+                <Row k="country" label="Country" span="half" labelFor={!CountrySelect} changed={ch("country")}>
+                    {CountrySelect ? (
+                        <div className="roc-stash-control" aria-labelledby={fieldId("country") + "-label"}>
+                            <CountrySelect
+                                value={draft.country}
+                                onChange={(v) => update("country", v || "")}
+                                showFlag
+                                menuPortalTarget={document.body}
+                            />
+                        </div>
+                    ) : (
+                        <Text k="country" value={draft.country} update={update} />
+                    )}
+                </Row>
+                {t("ethnicity", "Ethnicity", "half")}
+                {t("hair_color", "Hair colour", "third")}
+                {t("eye_color", "Eye colour", "third")}
+                {t("height_cm", "Height (cm)", "third", { inputMode: "numeric" })}
+                {t("weight", "Weight (kg)", "third", { inputMode: "numeric" })}
+                {t("measurements", "Measurements", "third")}
+                {t("fake_tits", "Fake tits", "third")}
+                {t("penis_length", "Penis length (cm)", "half", { inputMode: "decimal" })}
+                <Row k="circumcised" label="Circumcised" span="half" changed={ch("circumcised")}>
+                    <Choice k="circumcised" value={draft.circumcised} update={update} table={CIRCUMCISED} />
+                </Row>
+            </Section>
+
+            <Section title="Marks and notes">
+                {t("tattoos", "Tattoos", "half")}
+                {t("piercings", "Piercings", "half")}
+                {t("details", "Details", "full", { multiline: true })}
+            </Section>
+
+            <Section title="Career">
+                {date("career_start", "Career start")}
+                {date("career_end", "Career end", "Still active")}
+            </Section>
+
+            <Section title="Links">
+                <Row k="urls" label="URLs" span="full" problem={problems.urls} labelFor={false} changed={ch("urls")}>
+                    <StringList k="urls" values={draft.urls} update={update} addLabel="Add a link" itemLabel="Link" type="url" />
+                </Row>
+            </Section>
+
+            <Section title="Tags">
+                <Row k="tags" label="Tags" span="full" labelFor={false} changed={ch("tags")}>
+                    {TagSelect ? (
+                        <div className="roc-stash-control" aria-labelledby={fieldId("tags") + "-label"}>
+                            <TagSelect
+                                isMulti
+                                creatable
+                                values={draft.tags}
+                                onSelect={(items) => update("tags", items.map((x) => ({ id: String(x.id), name: x.name })))}
+                                menuPortalTarget={document.body}
+                            />
+                        </div>
+                    ) : (
+                        <p className="roc-quiet">Stash&rsquo;s tag picker is not available here; use Stash&rsquo;s form for tags.</p>
+                    )}
+                    <UnmatchedTags names={unmatched} source={unmatchedSource} create={createTag} />
+                </Row>
+                <div
+                    className={"roc-row is-full" + (ch("ignore_auto_tag") ? " is-changed" : "")}
+                    id={fieldId("ignore_auto_tag")}
+                    data-field="ignore_auto_tag"
+                >
+                    <label className="roc-check">
+                        <input
+                            type="checkbox"
+                            id={fieldId("ignore_auto_tag") + "-in"}
+                            checked={draft.ignore_auto_tag}
+                            onChange={(e) => update("ignore_auto_tag", e.currentTarget.checked)}
+                        />
+                        <span>Ignore auto tag</span>
+                    </label>
+                </div>
+            </Section>
+
+            <Section title="Stash IDs">
+                <Row k="stash_ids" label="Stash IDs" span="full" labelFor={false} changed={ch("stash_ids")}>
+                    <StashIds values={draft.stash_ids} update={update} boxes={boxes} />
+                </Row>
+            </Section>
+
+            <Section title="Custom fields">
+                <div
+                    className={"roc-row is-full" + (ch("custom_fields") ? " is-changed" : "") + (problems.custom_fields ? " has-problem" : "")}
+                    id={fieldId("custom_fields")}
+                    data-field="custom_fields"
+                >
+                    <p className="roc-quiet roc-custom-note">
+                        Fields other plugins keep on this performer show here. Refract&rsquo;s own card-picture fields stay
+                        hidden; the tiles under the card edit them.
+                    </p>
+                    {CustomFieldsInput ? (
+                        <div className="roc-stash-control roc-custom">
+                            <CustomFieldsInput
+                                values={draft.custom_fields}
+                                onChange={(v) => update("custom_fields", v)}
+                                error={customError}
+                                setError={setCustomError}
+                            />
+                        </div>
+                    ) : (
+                        <p className="roc-quiet">Stash&rsquo;s custom field editor is not available here; use Stash&rsquo;s form for them.</p>
+                    )}
+                    {problems.custom_fields ? (
+                        <p className="roc-field-err" id={fieldId("custom_fields") + "-err"} role="alert">
+                            {problems.custom_fields}
+                        </p>
+                    ) : null}
                 </div>
             </Section>
         </div>
