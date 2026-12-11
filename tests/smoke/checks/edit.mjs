@@ -671,6 +671,39 @@ export const customSurvive = {
     },
 };
 
+export const unsendableKey = {
+    id: "edit/custom-key-proto-refused",
+    title: "a custom field called __proto__, which Stash's request code drops, is refused with a message rather than saved as nothing",
+    vp: ["desktop"],
+    async run(ctx) {
+        let id = null;
+        try {
+            id = await makePerformer(ctx, "proto key");
+            await openProfile(ctx, id);
+            await editPage(ctx);
+            await ctx.permit("performerUpdate", id);
+            await ctx.captured();
+            await ctx.ev(`__oe.cfOpen()`);
+            await ctx.waitFor(`__oe.cfReady()`, 4000, "Stash's custom field editor to open");
+            await cfAdd(ctx, "__proto__", "lost");
+            await ctx.waitFor(`!__oe.q(".roe-save").disabled`, 4000, "Save to turn on");
+            await ctx.ev(`(__oe.q(".roe-save").click(), true)`);
+            await ctx.sleep(1500);
+            const s = await ctx.ev(`(() => { const e = document.getElementById("roc-f-custom_fields-err"); return { open: !!document.querySelector(".refract-oe .roe-sheet"), msg: e ? e.textContent : null }; })()`);
+            const sent = await ctx.captured();
+            if (sent.length) throw fail(`Save sent ${sent.length} write(s) for a key Stash drops: ${JSON.stringify(sent.map((c) => c.variables && c.variables.input))}`);
+            if (!s.open) throw fail("the Edit page closed as if it had saved");
+            if (!/__proto__/.test(s.msg || "")) throw fail(`no message under the custom fields names the key (got ${JSON.stringify(s.msg)})`);
+            await ctx.ev(`(window.confirm = () => true, __oe.q(".roe-cancel").click(), true)`);
+            await ctx.waitFor(PROFILE, 8000, "Cancel to go back to the profile");
+            return "Save stayed on the page, sent nothing and said why";
+        } finally {
+            await ctx.unpermit();
+            await dropPerformer(ctx, id);
+        }
+    },
+};
+
 // Hold every performerUpdate the page sends until window.__smokeRelease().
 const HOLD_SAVES = `(() => { const of = window.fetch; window.__smokeHeld = 0; let go; const gate = new Promise((r) => (go = r));
   window.__smokeRelease = () => go();
@@ -840,4 +873,4 @@ export const namesForReaders = {
     },
 };
 
-export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, lateSave, multilineMarks, namesForReaders];
+export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, lateSave, multilineMarks, namesForReaders, unsendableKey];

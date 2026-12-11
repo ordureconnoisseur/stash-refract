@@ -262,6 +262,12 @@ export function validate(d: Draft): Problems {
     }
     const pl = d.penis_length.trim();
     if (pl && !(parseFloat(pl) > 0)) p.penis_length = "A number above zero.";
+    /* Stash's request code copies the input into plain objects, where a
+       key called __proto__ sets the prototype instead of a field, so its
+       value would never leave the page and Save would still say Saved. */
+    if (Object.prototype.hasOwnProperty.call(d.custom_fields, "__proto__")) {
+        p.custom_fields = "Stash cannot take a custom field called __proto__: it would be dropped on the way. Give it another name.";
+    }
     const seen: Record<string, boolean> = {};
     for (const u of d.urls) {
         const k = u.trim();

@@ -474,6 +474,9 @@ var RefractCreate = function(exports) {
     }
     const pl = d.penis_length.trim();
     if (pl && !(parseFloat(pl) > 0)) p.penis_length = "A number above zero.";
+    if (Object.prototype.hasOwnProperty.call(d.custom_fields, "__proto__")) {
+      p.custom_fields = "Stash cannot take a custom field called __proto__: it would be dropped on the way. Give it another name.";
+    }
     const seen = {};
     for (const u of d.urls) {
       const k = u.trim();
@@ -2009,7 +2012,7 @@ var RefractCreate = function(exports) {
         error: customError,
         setError: setCustomError
       }
-    )) : /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, "Stash's custom field editor is not available here; add them on the performer's page after adding."))));
+    )) : /* @__PURE__ */ R.createElement("p", { className: "roc-quiet" }, "Stash's custom field editor is not available here; add them on the performer's page after adding."), problems.custom_fields ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", id: fieldId("custom_fields") + "-err", role: "alert" }, problems.custom_fields) : null)));
   };
   const EditSheet = ({
     root,
@@ -3480,6 +3483,7 @@ var RefractCreate = function(exports) {
       const all = validate(draft);
       const p = {};
       for (const k of changedList) if (all[k]) p[k] = all[k];
+      if (all.custom_fields) p.custom_fields = all.custom_fields;
       if (reserved) p.custom_fields = RESERVED_TEXT;
       if (Object.keys(p).length) {
         setProblems(p);

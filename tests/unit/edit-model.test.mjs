@@ -274,3 +274,19 @@ test("dates: the format is not enough, the day must be on the calendar", () => {
         assert.equal(M.validate(draft("career_start", v)).career_start, undefined, `${v} refused`);
     }
 });
+
+test("custom fields: a key Stash's request code would drop is refused, not saved as nothing", () => {
+    /* Stash's request code copies the input into plain objects, where a
+       key called __proto__ sets the prototype instead of a field: the
+       value never leaves the page and Save would still say Saved. The
+       other built-in names arrive as fields and stay allowed. */
+    const d = M.draftFromPerformer(PERFORMER);
+    d.custom_fields = JSON.parse('{"__proto__": "lost", "keep": "x"}');
+    assert.ok(Object.keys(d.custom_fields).includes("__proto__"), "the test's draft holds the key as its own");
+    assert.match(M.validate(d).custom_fields || "", /__proto__/, "a __proto__ key passed");
+    for (const k of ["constructor", "toString", "hasOwnProperty"]) {
+        const e = M.draftFromPerformer(PERFORMER);
+        e.custom_fields = { [k]: "fine" };
+        assert.equal(M.validate(e).custom_fields, undefined, `${k} refused`);
+    }
+});

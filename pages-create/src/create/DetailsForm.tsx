@@ -586,6 +586,11 @@ export const DetailsForm: React.FC<{
                     ) : (
                         <p className="roc-quiet">Stash's custom field editor is not available here; add them on the performer's page after adding.</p>
                     )}
+                    {problems.custom_fields ? (
+                        <p className="roc-field-err" id={fieldId("custom_fields") + "-err"} role="alert">
+                            {problems.custom_fields}
+                        </p>
+                    ) : null}
                 </div>
             </Section>
         </div>

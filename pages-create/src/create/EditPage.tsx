@@ -430,6 +430,7 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
         const all = validate(draft);
         const p: Problems = {};
         for (const k of changedList) if (all[k]) p[k] = all[k];
+        if (all.custom_fields) p.custom_fields = all.custom_fields;
         if (reserved) p.custom_fields = RESERVED_TEXT;
         if (Object.keys(p).length) {
             setProblems(p);
