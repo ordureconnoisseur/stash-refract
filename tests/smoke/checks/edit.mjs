@@ -1,0 +1,674 @@
+// Refract's own performer Edit page (pages-create EditPage.tsx, opened by
+// the pages bundle's PerformerRoute in place of Stash's form).
+//
+// The rules it must keep: the save is one performerUpdate holding the id
+// and only the fields that changed; custom fields go as `partial` and
+// `remove`, never `full`, so other plugins' keys survive, even one written
+// while the page is open; refract_front and refract_back are never in the
+// sheet or the write; Cancel sends nothing; leaving with changes asks
+// first. Stash's own components (DateInput here, patched by the fake
+// plugin below) are borrowed, not copied.
+//
+// The checks that save work on performers they make themselves on this
+// run's throwaway Stash ("Zz Smoke edit ..."), and permit exactly one
+// write: performerUpdate on that performer's id (ctx.permit, see
+// judgePermit in lib/guard.mjs). Every other write is still refused, and
+// the permitted write's variables are read back from the guard, which is
+// how "only the changed fields are sent" is proved.
+import { fail, JS, VIEWPORTS } from "../harness.mjs";
+
+// The fake plugin that patches Stash's DateInput (fixtures/).
+export const DATEINPUT = "refract-smoke-dateinput";
+
+const EDIT_OPENS = "refract.performerEditOpens";
+const CARD_KEYS = ["refract_front", "refract_back"];
+// Card pictures as pages-cardpics stores them (any JSON text will do: the
+// sheet must leave the two keys exactly as they are).
+const FRONT = JSON.stringify({ v: 1, kind: "crop", crop: [0.1, 0.05, 0.8, 0.9] });
+const BACK = JSON.stringify({ v: 1, kind: "image", src: "https://example.test/back.jpg" });
+const ENDPOINT = "https://stashbox.example.test/graphql";
+// An 8x12 PNG.
+const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAMCAIAAADkharWAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
+const PNG = "data:image/png;base64," + PNG_B64;
+
+const READ = `query($id: ID!) { findPerformer(id: $id) {
+  name disambiguation alias_list gender birthdate death_date country ethnicity hair_color eye_color
+  height_cm weight penis_length circumcised measurements fake_tits tattoos piercings career_start career_end
+  urls details tags { id name } ignore_auto_tag stash_ids { endpoint stash_id } custom_fields image_path } }`;
+
+// Page helpers for the sheet, defined again on each page as window.__oe.
+const HELP = `(() => { const R = () => document.querySelector(".refract-oe");
+window.__oe = {
+  q(s) { const r = R(); return r ? r.querySelector(s) : null; },
+  all(s) { const r = R(); return r ? Array.from(r.querySelectorAll(s)) : []; },
+  // The control a field's label points at (a date's wrapper holds Stash's input).
+  input(k) { const w = document.getElementById("roc-f-" + k + "-in"); if (!w) return null; return /^(INPUT|TEXTAREA|SELECT)$/.test(w.tagName) ? w : w.querySelector("input"); },
+  // A value set the way typing sets it, so React sees it.
+  set(el, v) {
+    const P = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement : el instanceof HTMLSelectElement ? HTMLSelectElement : HTMLInputElement;
+    Object.getOwnPropertyDescriptor(P.prototype, "value").set.call(el, v);
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+    return true;
+  },
+  field(k, v) { const el = this.input(k); if (!el) throw new Error("no field " + k); return this.set(el, v); },
+  // Leave a box; Stash's custom field editor keeps a value on blur.
+  leave(el) {
+    let fired = false; const on = () => { fired = true; };
+    el.addEventListener("focusout", on);
+    el.blur();
+    el.removeEventListener("focusout", on);
+    if (!fired) el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  },
+  labelled(l) { return this.q('[aria-label="' + l + '"]'); },
+  setLabelled(l, v) { const el = this.labelled(l); if (!el) throw new Error("no box " + l); return this.set(el, v); },
+  button(text) { return this.all("button").find((b) => b.textContent.trim() === text) || null; },
+  press(text) { const b = this.button(text); if (!b) throw new Error("no button " + text); b.click(); return true; },
+  pressLabelled(l) { const b = this.labelled(l); if (!b) throw new Error("no button " + l); b.click(); return true; },
+  status() { const s = this.q(".roe-status"); return s ? s.textContent.trim() : null; },
+  changed() { return this.all(".roc-row.is-changed").map((r) => r.dataset.field); },
+  sections() { return this.all(".roe-sheet [data-section]").map((e) => e.dataset.section); },
+  // Stash's react-select pickers (country, tags).
+  select(k) { return document.querySelector('[aria-labelledby="roc-f-' + k + '-label"] input.react-select__input'); },
+  chips(k) { return Array.from(document.querySelectorAll('[aria-labelledby="roc-f-' + k + '-label"] .react-select__multi-value')).map((x) => x.textContent.trim()); },
+  single(k) { const v = document.querySelector('[aria-labelledby="roc-f-' + k + '-label"] .react-select__single-value'); return v ? v.textContent.trim() : ""; },
+  focusedOption() { const o = document.querySelector(".react-select__option--is-focused"); return o ? o.textContent.trim() : null; },
+  options() { return Array.from(document.querySelectorAll(".react-select__option")).map((o) => o.textContent.trim()); },
+  // Stash's custom field editor.
+  cfOpen() { const b = this.q(".custom-fields-input .collapse-button"); if (b && !this.q(".custom-fields-input .collapse.show")) b.click(); return true; },
+  cfReady() { return !!this.q(".custom-fields-input .collapse.show .custom-fields-new"); },
+  cfRow(k) { const l = this.q('.custom-fields-row label[title="' + k + '"]'); return l ? l.closest(".custom-fields-row") : null; },
+  cfKeys() { return this.all(".custom-fields-row label[title]").map((l) => l.title); },
+  cfSet(k, v) { const i = this.cfRow(k).querySelector("input"); i.focus(); this.set(i, v); this.leave(i); return true; },
+  cfRemove(k) { this.cfRow(k).querySelector(".custom-fields-remove").click(); return true; },
+  // The new row, a step at a time (cfAdd below): Stash's editor resets
+  // the value box in an effect once the name is in, so a step must wait
+  // for the page to draw, as a person typing would.
+  cfNewName(k) { const i = this.q(".custom-fields-new input"); i.focus(); this.set(i, k); this.leave(i); return true; },
+  cfNewValue(v) { const i = this.q(".custom-fields-new").querySelectorAll("input")[1]; i.focus(); this.set(i, v); this.leave(i); return true; },
+  cfNewAdd() { const add = this.q(".custom-fields-add"); if (!add || add.disabled) throw new Error("the add button is off"); add.click(); return true; },
+  // A picture from a file, as the file box hands one over.
+  file(b64, name) {
+    const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const dt = new DataTransfer(); dt.items.add(new File([bytes], name, { type: "image/png" }));
+    const inp = this.q("input.roc-file"); inp.files = dt.files;
+    inp.dispatchEvent(new Event("change", { bubbles: true })); return true;
+  },
+  cardText() { const c = this.q(".roe-card"); return c ? c.textContent : ""; },
+}; return true; })()`;
+
+// ── getting there ────────────────────────────────────────────────────────
+
+async function openProfile(ctx, id) {
+    await ctx.goto(`/performers/${id}`);
+    await ctx.waitFor(`(() => { ${JS.visible}; return __vis(document.querySelector(".refract-pr-edit")); })()`, 15000, "the performer page's Edit button");
+    await ctx.settle();
+}
+
+// A real click (a tap on a phone) in the middle of an element.
+async function press(ctx, sel, what) {
+    const pt = await ctx.ev(`(() => { const e = ${sel}; if (!e) return null; e.scrollIntoView({ block: "center" });
+      const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    if (!pt) throw fail(`no ${what} to press`);
+    await ctx.frames(2);
+    if (ctx.vp === "phone") await ctx.page.tap(pt[0], pt[1]);
+    else await ctx.page.click(pt[0], pt[1]);
+}
+
+const OWN_EDIT = `!!document.querySelector(".refract-oe .roe-sheet [data-section]")`;
+const STASH_FORM = `(() => { ${JS.visible}; return __vis(document.querySelector("form#performer-edit")); })()`;
+const PROFILE = `(() => { ${JS.visible}; return !document.querySelector(".refract-oe") && document.body.classList.contains("refract-owned-performer") && __vis(document.querySelector(".refract-pr-edit")); })()`;
+
+// From the profile, open Refract's Edit page: "button" (a real click),
+// "key" (the e key) or "quick" (the button's click(), for checks that are
+// about the sheet).
+async function openEdit(ctx, how = "quick") {
+    if (how === "key") {
+        await ctx.ev(`(document.activeElement && document.activeElement !== document.body && document.activeElement.blur(), true)`);
+        await ctx.page.key("e");
+    } else if (how === "button") {
+        await press(ctx, `document.querySelector(".refract-pr-edit")`, "Edit button");
+    } else {
+        await ctx.ev(`(document.querySelector(".refract-pr-edit").click(), true)`);
+    }
+}
+
+async function editPage(ctx, how) {
+    await openEdit(ctx, how);
+    await ctx.waitFor(OWN_EDIT, 10000, "Refract's Edit page (.refract-oe)");
+    await ctx.ev(HELP);
+    await ctx.settle();
+}
+
+// Cancel on Stash's own form (its return path to Refract's profile).
+async function cancelStashForm(ctx) {
+    await ctx.ev(`(() => { const b = Array.from(document.querySelectorAll("form#performer-edit button")).find((x) => /^cancel$/i.test(x.textContent.trim())); if (!b) throw new Error("no Cancel on Stash's form"); b.click(); return true; })()`);
+    await ctx.waitFor(PROFILE, 10000, "Refract's performer page after Stash's Cancel");
+}
+
+// ── the throwaway performers ─────────────────────────────────────────────
+
+async function makePerformer(ctx, what, input = {}) {
+    const r = await ctx.stash.gql(`mutation($i: PerformerCreateInput!) { performerCreate(input: $i) { id } }`, {
+        i: { name: `Zz Smoke edit ${what} ${Date.now()}`, ...input },
+    });
+    return String(r.performerCreate.id);
+}
+
+async function dropPerformer(ctx, id) {
+    if (!id) return;
+    try {
+        await ctx.stash.gql(`mutation($id: ID!) { performerDestroy(input: { id: $id }) }`, { id });
+    } catch { /* the run's Stash is thrown away anyway */ }
+}
+
+async function readBack(ctx, id) {
+    return (await ctx.stash.gql(READ, { id })).findPerformer;
+}
+
+// Two tags of the library by name, for the tag picker.
+async function libraryTags(ctx, n = 2) {
+    const r = await ctx.stash.gql(`{ findTags(filter: { per_page: 40, sort: "name", direction: ASC }) { tags { id name } } }`);
+    const tags = r.findTags.tags.filter((t) => /^[A-Za-z][A-Za-z ]+$/.test(t.name));
+    // A name no other tag starts with, so the picker's first option is it.
+    const unique = tags.filter((t) => !tags.some((o) => o !== t && o.name.toLowerCase().startsWith(t.name.toLowerCase())));
+    if (unique.length < n) throw fail(`the library has only ${unique.length} tags the picker can be typed into`);
+    return unique.slice(0, n);
+}
+
+// Type into one of Stash's pickers and take the option that matches.
+async function pick(ctx, k, text) {
+    await ctx.ev(`(() => { const i = __oe.select(${JSON.stringify(k)}); i.focus(); __oe.set(i, ${JSON.stringify(text)}); return true; })()`);
+    await ctx.waitFor(`__oe.options().includes(${JSON.stringify(text)})`, 8000, `"${text}" among the ${k} picker's options`);
+    for (let i = 0; i < 8; i++) {
+        if ((await ctx.ev(`__oe.focusedOption()`)) === text) break;
+        await ctx.page.key("ArrowDown");
+    }
+    if ((await ctx.ev(`__oe.focusedOption()`)) !== text) throw fail(`could not move to "${text}" in the ${k} picker`);
+    await ctx.page.key("Enter");
+}
+
+// Empty one of Stash's pickers with Backspace, as a person would.
+async function emptyPicker(ctx, k) {
+    for (let i = 0; i < 12; i++) {
+        const left = await ctx.ev(`(() => { const i = __oe.select(${JSON.stringify(k)}); i.focus(); return ${k === "tags" ? `__oe.chips("tags").length` : `__oe.single(${JSON.stringify(k)}).length`}; })()`);
+        if (!left) return;
+        await ctx.page.key("Backspace");
+        await ctx.sleep(60);
+    }
+    throw fail(`Backspace did not empty the ${k} picker`);
+}
+
+// Press a remove button until there is none, one press per frame so each
+// press acts on the list as it now stands.
+async function removeAll(ctx, sel, what) {
+    for (let i = 0; i < 12; i++) {
+        if (!(await ctx.ev(`(() => { const b = ${sel}; if (!b) return false; b.click(); return true; })()`))) return;
+        await ctx.frames(2);
+    }
+    throw fail(`${what} is still there after 12 presses`);
+}
+
+async function cfAdd(ctx, k, v) {
+    await ctx.ev(`__oe.cfNewName(${JSON.stringify(k)})`);
+    await ctx.frames(2);
+    await ctx.ev(`__oe.cfNewValue(${JSON.stringify(v)})`);
+    await ctx.frames(2);
+    await ctx.ev(`__oe.cfNewAdd()`);
+    await ctx.frames(2);
+}
+
+async function save(ctx) {
+    await ctx.waitFor(`!__oe.q(".roe-save").disabled`, 4000, "Save to turn on");
+    await ctx.ev(`(__oe.q(".roe-save").click(), true)`);
+    await ctx.waitFor(PROFILE, 15000, "the save to finish and the profile to come back");
+}
+
+// The one permitted save since the last call: its input.
+async function savedInput(ctx, id) {
+    const got = await ctx.captured();
+    const mine = got.filter((c) => c.field === "performerUpdate" && c.id === String(id));
+    if (mine.length !== 1) throw fail(`expected one performerUpdate for performer ${id}, the guard saw ${mine.length}`);
+    if (got.length !== mine.length) throw fail(`other permitted writes went out too: ${got.map((c) => c.field + " " + c.id).join(", ")}`);
+    const input = mine[0].variables && mine[0].variables.input;
+    if (!input || String(input.id) !== String(id)) throw fail(`the save did not carry performer ${id} as its input`);
+    return input;
+}
+
+function sameKeys(input, want, what) {
+    const got = Object.keys(input).sort();
+    const exp = want.slice().sort();
+    const extra = got.filter((k) => !exp.includes(k));
+    const missing = exp.filter((k) => !got.includes(k));
+    if (extra.length || missing.length) {
+        throw fail(`${what}: the save sent ${got.join(", ")}` + (extra.length ? `; not changed but sent: ${extra.join(", ")}` : "") + (missing.length ? `; changed but not sent: ${missing.join(", ")}` : ""));
+    }
+}
+
+function noLeaks(ctx) {
+    const leaks = ctx.leaks();
+    if (leaks.length) throw fail(`a write reached Stash without the guard: ${leaks[0].method} ${leaks[0].url.replace(ctx.base, "")}`);
+}
+
+const sorted = (a) => (a || []).slice().sort();
+function expectEqual(got, want, what, problems) {
+    if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${what} is ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+}
+
+function cardPicturesKept(cf, problems) {
+    if (!cf || cf.refract_front !== FRONT) problems.push(`refract_front changed (${JSON.stringify(cf && cf.refract_front).slice(0, 80)})`);
+    if (!cf || cf.refract_back !== BACK) problems.push(`refract_back changed (${JSON.stringify(cf && cf.refract_back).slice(0, 80)})`);
+}
+
+// ── the checks ───────────────────────────────────────────────────────────
+
+export const opens = {
+    id: "edit/opens-refract-page",
+    title: "Edit (the button and the e key) opens Refract's Edit page; with Edit opens set to Stash's form, both open Stash's form",
+    vp: ["desktop"],
+    async run(ctx) {
+        const id = ctx.ids.performerTall;
+        await openProfile(ctx, id);
+        for (const how of ["button", "key"]) {
+            await openEdit(ctx, how);
+            await ctx.waitFor(OWN_EDIT, 10000, `Refract's Edit page after the ${how === "key" ? "e key" : "Edit button"}`);
+            const s = await ctx.ev(`(() => { ${HELP}; return { form: !!document.querySelector("form#performer-edit"), owned: document.body.classList.contains("refract-owned-performer"), title: document.title, url: location.pathname }; })()`);
+            if (s.form) throw fail(`Stash's form opened beside Refract's Edit page (${how})`);
+            if (!s.owned) throw fail("the body lost refract-owned-performer on the Edit page");
+            await ctx.ev(`(__oe.q(".roe-cancel").click(), true)`);
+            await ctx.waitFor(PROFILE, 8000, "Cancel to go back to the profile");
+        }
+        await ctx.settings({ [EDIT_OPENS]: "stash" });
+        try {
+            await openProfile(ctx, id);
+            for (const how of ["button", "key"]) {
+                await openEdit(ctx, how);
+                await ctx.waitFor(STASH_FORM, 10000, `Stash's form after the ${how === "key" ? "e key" : "Edit button"} with Edit opens set to Stash's form`);
+                if (await ctx.ev(`!!document.querySelector(".refract-oe")`)) throw fail("Refract's Edit page opened although the setting says Stash's form");
+                await cancelStashForm(ctx);
+            }
+        } finally {
+            await ctx.settings({ [EDIT_OPENS]: null });
+        }
+        return "the button and e open Refract's page; set to Stash's form, both open Stash's form and its Cancel comes back";
+    },
+};
+
+export const stashFormLink = {
+    id: "edit/stash-form-link",
+    title: `"Use Stash's form instead" opens Stash's form, its Cancel comes back to Refract's profile, and Edit opens Refract's page again`,
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        await openProfile(ctx, ctx.ids.performerTall);
+        await editPage(ctx);
+        // The link shows once: in the foot on a desktop, in the sheet's head on a phone.
+        const shown = await ctx.ev(`(() => { ${JS.visible}; return __oe.all(".roe-stash").filter((e) => __laid(e)).map((e) => e.classList.contains("roe-stash-head") ? "head" : "foot"); })()`);
+        const want = ctx.vp === "phone" ? "head" : "foot";
+        if (shown.length !== 1 || shown[0] !== want) throw fail(`the Stash form link shows in ${JSON.stringify(shown)}, expected the ${want} only`);
+        await press(ctx, `Array.from(document.querySelectorAll(".refract-oe .roe-stash")).find((e) => e.getClientRects().length)`, "Use Stash's form instead link");
+        await ctx.waitFor(STASH_FORM, 10000, "Stash's form after the link");
+        if (await ctx.ev(`!!document.querySelector(".refract-oe")`)) throw fail("Refract's Edit page stayed open under Stash's form");
+        await cancelStashForm(ctx);
+        await editPage(ctx);
+        await ctx.ev(`(__oe.q(".roe-cancel").click(), true)`);
+        await ctx.waitFor(PROFILE, 8000, "Cancel to go back to the profile");
+        return `the ${want} link opened Stash's form; its Cancel came back to Refract's profile and Edit opened Refract's page again`;
+    },
+};
+
+export const layout = {
+    id: "edit/layout",
+    title: "the Edit page's layout: card column beside the sheet (sticky on a desktop, in the flow on a phone), tiles under the card, nothing overlapping",
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        await openProfile(ctx, ctx.ids.performerCardPics);
+        await editPage(ctx);
+        await ctx.waitFor(`__oe.all(".roe-cp .refract-cp-tile").length === 2`, 8000, "the two card picture tiles under the card");
+        // A phone is measured at the suite's width and again at 393 px, the
+        // width the layout was drawn for.
+        const notes = [];
+        try {
+            for (const width of ctx.vp === "phone" ? [0, 393] : [0]) {
+                if (width) await ctx.page.viewport(width, 852, { mobile: true });
+                await ctx.ev(`(window.scrollTo(0, 0), true)`);
+                await ctx.frames(width ? 6 : 3);
+                const m = await ctx.ev(`(() => { ${JS.visible};
+                  const r = (s) => { const e = __oe.q(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top + scrollY, r: b.right, b: b.bottom + scrollY, w: b.width, h: b.height }; };
+                  const left = __oe.q(".roe-left"); const foot = __oe.q(".roe-foot"); const dock = document.querySelector(".refract-mobile-dock");
+                  const fr = foot.getBoundingClientRect(); const dr = dock && __laid(dock) ? dock.getBoundingClientRect() : null;
+                  // The card wrapper: a top-rated card floats a little out of it.
+                  return { pos: getComputedStyle(left).position, card: r(".roe-card"), cardIn: r(".roe-card .performer-card") || r(".roe-card"), pic: r(".roe-pic"), cp: r(".roe-cp"), sheet: r(".roe-sheet"), left: r(".roe-left"),
+                    docW: document.documentElement.scrollWidth, vw: innerWidth, sections: __oe.sections(), status: __oe.status(), saveOff: __oe.q(".roe-save").disabled,
+                    footPos: getComputedStyle(foot).position, foot: { t: fr.top, b: fr.bottom, h: fr.height }, dockTop: dr ? dr.top : null, vh: innerHeight,
+                    profileTiles: document.querySelectorAll(".refract-pr .refract-cp-tile").length };
+                })()`);
+                const problems = [];
+                const SECTIONS = ["Identity", "Appearance", "Marks and notes", "Career", "Links", "Tags", "Stash IDs", "Custom fields"];
+                expectEqual(m.sections, SECTIONS, "the sheet's sections", problems);
+                if (m.status !== "No changes yet" || !m.saveOff) problems.push(`a fresh sheet says "${m.status}" with Save ${m.saveOff ? "off" : "on"}`);
+                if (m.docW > m.vw + 1) problems.push(`the page scrolls sideways (${m.docW} px wide in a ${m.vw} px window)`);
+                if (m.profileTiles) problems.push("the profile's own tiles are still drawn under the Edit page");
+                const over = (a, b) => a && b && Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1;
+                if (m.cp && m.card && m.cp.t < m.card.b - 1) problems.push("the tiles are not under the card");
+                if (ctx.vp === "desktop") {
+                    if (m.pos !== "sticky") problems.push(`the card column is ${m.pos}, not sticky`);
+                    if (!(m.left.r <= m.sheet.l + 1)) problems.push("the card column is not beside the sheet");
+                    if (m.footPos !== "sticky") problems.push(`the foot is ${m.footPos}, not sticky`);
+                } else {
+                    if (m.pos === "sticky" || m.pos === "fixed") problems.push(`the card column is ${m.pos} on a phone`);
+                    const parts = { card: m.card, picture: m.pic, tiles: m.cp, sheet: m.sheet };
+                    const names = Object.keys(parts);
+                    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+                        if (over(parts[names[i]], parts[names[j]])) problems.push(`the ${names[i]} overlaps the ${names[j]}`);
+                    }
+                    if (m.cardIn && (m.cardIn.l < -1 || m.cardIn.r > m.vw + 1)) problems.push(`the card runs off the screen (${Math.round(m.cardIn.l)} to ${Math.round(m.cardIn.r)})`);
+                    if (m.footPos !== "fixed") problems.push(`the foot is ${m.footPos}, not fixed`);
+                    if (m.foot.h > 80) problems.push(`the foot is ${Math.round(m.foot.h)} px high, more than one row`);
+                    if (m.dockTop != null && m.foot.b > m.dockTop + 1) problems.push("the foot sits over the dock");
+                    if (m.foot.b > m.vh + 1) problems.push("the foot is below the screen");
+                }
+                if (problems.length) throw fail((width ? `at ${width} px: ` : "") + problems.join("; "));
+                notes.push(ctx.vp === "desktop"
+                    ? `sticky card column ${Math.round(m.left.w)} px beside the sheet, tiles under the card, ${m.sections.length} sections in order, Save off`
+                    : `card ${Math.round(m.cardIn.w)} px in a ${m.vw} px screen`);
+            }
+        } finally {
+            if (ctx.vp === "phone") { await ctx.page.viewport(VIEWPORTS.phone.w, VIEWPORTS.phone.h, { mobile: true }); await ctx.frames(3); }
+        }
+        return ctx.vp === "desktop" ? notes[0] : `card column in the flow, nothing overlaps, foot fixed above the dock; ${notes.join(", ")}`;
+    },
+};
+
+export const dateInputPatch = {
+    id: "edit/borrowed-dateinput-patched",
+    title: "a plugin's patch to Stash's DateInput shows on Refract's Edit page (each date field carries the fake plugin's marker)",
+    vp: ["desktop"],
+    async run(ctx) {
+        await openProfile(ctx, ctx.ids.performerTall);
+        await editPage(ctx);
+        const m = await ctx.ev(`["birthdate", "death_date", "career_start", "career_end"].map((k) => { const w = document.getElementById("roc-f-" + k + "-in"); return { k, marked: !!w && !!w.querySelector("[data-smoke-dateinput]"), input: !!w && !!w.querySelector("input") }; })`);
+        const missing = m.filter((x) => !x.marked).map((x) => x.k);
+        if (missing.length) throw fail(`no DateInput patch marker beside ${missing.join(", ")}: Refract drew its own date box instead of Stash's`);
+        const plain = m.filter((x) => !x.input).map((x) => x.k);
+        if (plain.length) throw fail(`no date box in ${plain.join(", ")}`);
+        return "all four date fields are Stash's DateInput with the fake plugin's patch";
+    },
+};
+
+export const cancelSendsNothing = {
+    id: "edit/cancel-sends-nothing",
+    title: "changes then Cancel send nothing; leaving with changes asks first (Back to, a link, a reload)",
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        const id = ctx.ids.performerTall;
+        const before = await readBack(ctx, id);
+        await openProfile(ctx, id);
+        await editPage(ctx);
+        await ctx.ev(`(() => { __oe.field("name", "Zz Smoke cancelled name"); __oe.field("details", "Never saved."); __oe.field("gender", "${before.gender === "MALE" ? "FEMALE" : "MALE"}"); return true; })()`);
+        await ctx.waitFor(`__oe.status() === "3 changes"`, 4000, `"3 changes" in the foot`);
+        await ctx.waitFor(`__oe.cardText().includes("Zz Smoke cancelled name")`, 4000, "the card to show the new name");
+        // Every leave but Cancel asks first; the answer here is "stay".
+        await ctx.ev(`(window.__asked = [], window.confirm = (m) => { window.__asked.push(String(m)); return false; }, true)`);
+        await ctx.ev(`(__oe.q(".roe-back").click(), true)`);
+        await ctx.ev(`(() => { const top = document.getElementById("refract-topbar"); const a = (top && top.shadowRoot && top.shadowRoot.querySelector('a[href="/scenes"]'))
+            || document.querySelector('.refract-mobile-dock a[data-href="/scenes"]') || document.querySelector('a[href="/scenes"]');
+            if (!a) throw new Error("no link to /scenes"); a.click(); return true; })()`);
+        await ctx.frames(3);
+        const st = await ctx.ev(`(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e);
+          return { asked: window.__asked, still: !!document.querySelector(".refract-oe"), path: location.pathname, unload: e.defaultPrevented }; })()`);
+        const problems = [];
+        if (!st.still || !/^\/performers\//.test(st.path)) problems.push(`the page left to ${st.path} without waiting for an answer`);
+        if (st.asked.length !== 2) problems.push(`asked ${st.asked.length} time(s) for Back to and a link, not 2`);
+        else if (!st.asked.every((m) => /Leave without saving/.test(m))) problems.push(`the question was "${st.asked[0]}"`);
+        if (!st.unload) problems.push("a reload or closed tab would not ask (beforeunload not held)");
+        if (problems.length) throw fail(problems.join("; "));
+        await ctx.ev(`(__oe.q(".roe-cancel").click(), true)`);
+        await ctx.waitFor(PROFILE, 8000, "Cancel to go back to the profile");
+        const asked = await ctx.ev(`(window.__asked || []).length`);
+        if (asked !== 2) throw fail("Cancel asked before leaving");
+        const blocked = await ctx.writes();
+        if (blocked.length) throw fail(`Cancel tried to write: ${blocked.map((w) => w.what).join(", ")}`);
+        noLeaks(ctx);
+        const after = await readBack(ctx, id);
+        if (JSON.stringify(after) !== JSON.stringify(before)) throw fail("the performer changed although nothing was saved");
+        return "three changes showed on the card; Back to and a link asked and stayed, a reload would ask; Cancel left with no write and the performer is as it was";
+    },
+};
+
+export const saveEveryField = {
+    id: "edit/save-every-field",
+    title: "every field set through the sheet is saved and reads back, and clearing every field clears it",
+    vp: ["desktop"],
+    timeout: 180000,
+    async run(ctx) {
+        const [t1, t2] = await libraryTags(ctx, 2);
+        let id = null;
+        try {
+            id = await makePerformer(ctx, "every field", {
+                stash_ids: [{ endpoint: ENDPOINT, stash_id: "seed-1" }],
+                custom_fields: { smoke_note: "first", refract_front: FRONT, refract_back: BACK },
+            });
+            await openProfile(ctx, id);
+            await ctx.permit("performerUpdate", id);
+            await ctx.captured();
+            await editPage(ctx);
+            const name = `Zz Smoke edit saved ${Date.now()}`;
+            const W = {
+                name, disambiguation: "smoke", gender: "FEMALE", birthdate: "1990-04-02", death_date: "2030-05-06",
+                ethnicity: "Mixed", hair_color: "Auburn", eye_color: "Green", height_cm: "171", weight: "58", penis_length: "12.5",
+                circumcised: "CUT", measurements: "34C-26-36", fake_tits: "Natural", tattoos: "Rose on the left arm", piercings: "Navel",
+                details: "Line one.\nLine two.", career_start: "2012-01-01", career_end: "2020-06-30",
+            };
+            await ctx.ev(`(() => { const w = ${JSON.stringify(W)}; for (const k in w) __oe.field(k, w[k]); return true; })()`);
+            await ctx.ev(`(() => { __oe.setLabelled("Alias 1", "Smoke Alias"); __oe.press("Add an alias"); return true; })()`);
+            await ctx.ev(`(__oe.setLabelled("Alias 2", "Second Alias"), true)`);
+            await ctx.ev(`(() => { __oe.setLabelled("Link 1", "https://example.test/one"); __oe.press("Add a link"); return true; })()`);
+            await ctx.ev(`(__oe.setLabelled("Link 2", "https://example.test/two"), true)`);
+            await ctx.ev(`(__oe.setLabelled("Stash ID 1", "seed-2"), true)`);
+            await ctx.ev(`(__oe.input("ignore_auto_tag").click(), true)`);
+            await pick(ctx, "country", "France");
+            await pick(ctx, "tags", t1.name);
+            await pick(ctx, "tags", t2.name);
+            await ctx.ev(`__oe.cfOpen()`);
+            await ctx.waitFor(`__oe.cfReady()`, 4000, "Stash's custom field editor to open");
+            const keys = await ctx.ev(`__oe.cfKeys()`);
+            if (keys.some((k) => CARD_KEYS.includes(k))) throw fail(`the sheet lists ${keys.filter((k) => CARD_KEYS.includes(k)).join(", ")}`);
+            await ctx.ev(`__oe.cfSet("smoke_note", "second")`);
+            await ctx.ev(`(() => { __oe.pressLabelled("Add a picture from a link or a file"); return true; })()`);
+            await ctx.waitFor(`!!document.getElementById("roc-add-url")`, 3000, "the picture link box");
+            await ctx.ev(`(() => { __oe.set(document.getElementById("roc-add-url"), ${JSON.stringify(PNG)}); __oe.press("Use link"); return true; })()`);
+            const ALL = ["name", "disambiguation", "alias_list", "gender", "birthdate", "death_date", "country", "ethnicity", "hair_color", "eye_color",
+                "height_cm", "weight", "penis_length", "circumcised", "measurements", "fake_tits", "tattoos", "piercings", "career_start", "career_end",
+                "urls", "details", "tags", "ignore_auto_tag", "stash_ids", "custom_fields"];
+            await ctx.waitFor(`__oe.status() === "${ALL.length + 1} changes"`, 5000, `"${ALL.length + 1} changes" in the foot`).catch(async () => {
+                throw fail(`the foot says "${await ctx.ev(`__oe.status()`)}" with ${JSON.stringify(await ctx.ev(`__oe.changed()`))} marked`);
+            });
+            await save(ctx);
+            const sent = await savedInput(ctx, id);
+            sameKeys(sent, ["id", ...ALL.filter((k) => k !== "tags"), "tag_ids", "image"], "setting every field");
+            if (sent.custom_fields.full || sent.custom_fields.remove) throw fail(`custom fields went as ${JSON.stringify(sent.custom_fields)}`);
+            let p = await readBack(ctx, id);
+            const problems = [];
+            for (const k of ["name", "disambiguation", "gender", "birthdate", "death_date", "ethnicity", "hair_color", "eye_color", "circumcised",
+                "measurements", "fake_tits", "tattoos", "piercings", "details", "career_start", "career_end"]) expectEqual(p[k], W[k], k, problems);
+            expectEqual(p.height_cm, 171, "height_cm", problems);
+            expectEqual(p.weight, 58, "weight", problems);
+            expectEqual(p.penis_length, 12.5, "penis_length", problems);
+            expectEqual(p.country, "FR", "country", problems);
+            expectEqual(sorted(p.alias_list), ["Second Alias", "Smoke Alias"], "alias_list", problems);
+            expectEqual(p.urls, ["https://example.test/one", "https://example.test/two"], "urls", problems);
+            expectEqual(sorted(p.tags.map((t) => String(t.id))), sorted([String(t1.id), String(t2.id)]), "tags", problems);
+            expectEqual(p.ignore_auto_tag, true, "ignore_auto_tag", problems);
+            expectEqual(p.stash_ids, [{ endpoint: ENDPOINT, stash_id: "seed-2" }], "stash_ids", problems);
+            expectEqual(p.custom_fields.smoke_note, "second", "custom_fields.smoke_note", problems);
+            cardPicturesKept(p.custom_fields, problems);
+            if (/[?&]default=true/.test(p.image_path || "")) problems.push("the picture was not stored");
+            if (problems.length) throw fail("after setting every field: " + problems.join("; "));
+
+            // Now clear every field the sheet can clear (a name is required).
+            await editPage(ctx);
+            const opened = await ctx.ev(`({ name: __oe.input("name").value, aliases: [1, 2, 3].map((i) => __oe.labelled("Alias " + i)).filter(Boolean).map((e) => e.value) })`);
+            if (opened.name !== name || JSON.stringify(sorted(opened.aliases)) !== JSON.stringify(["Second Alias", "Smoke Alias"])) throw fail(`the sheet reopened without the saved values (${JSON.stringify(opened)})`);
+            const CLEAR = ["disambiguation", "gender", "birthdate", "death_date", "ethnicity", "hair_color", "eye_color", "height_cm", "weight", "penis_length",
+                "circumcised", "measurements", "fake_tits", "tattoos", "piercings", "details", "career_start", "career_end"];
+            await ctx.ev(`(() => { for (const k of ${JSON.stringify(CLEAR)}) __oe.field(k, ""); return true; })()`);
+            for (const l of ["Remove alias 1", "Remove link 1", "Remove stash ID 1"]) await removeAll(ctx, `__oe.labelled(${JSON.stringify(l)})`, l);
+            await ctx.ev(`(__oe.input("ignore_auto_tag").click(), true)`);
+            await emptyPicker(ctx, "country");
+            await emptyPicker(ctx, "tags");
+            await ctx.ev(`__oe.cfOpen()`);
+            await ctx.waitFor(`__oe.cfReady()`, 4000, "Stash's custom field editor to open");
+            await removeAll(ctx, `(__oe.cfRow(__oe.cfKeys()[0]) || { querySelector: () => null }).querySelector(".custom-fields-remove")`, "a custom field's remove button");
+            await ctx.ev(`(__oe.q(".roc-faces-none").click(), true)`);
+            const CLEARED = [...CLEAR, "alias_list", "urls", "stash_ids", "ignore_auto_tag", "country", "tags", "custom_fields"];
+            await ctx.waitFor(`__oe.status() === "${CLEARED.length + 1} changes"`, 5000, `"${CLEARED.length + 1} changes" in the foot`).catch(async () => {
+                throw fail(`clearing: the foot says "${await ctx.ev(`__oe.status()`)}" with ${JSON.stringify(await ctx.ev(`__oe.changed()`))} marked`);
+            });
+            await save(ctx);
+            const cleared = await savedInput(ctx, id);
+            sameKeys(cleared, ["id", ...CLEARED.filter((k) => k !== "tags"), "tag_ids", "image"], "clearing every field");
+            expectEqual(cleared.custom_fields, { remove: ["smoke_note"] }, "the cleared custom fields write", problems);
+            expectEqual(cleared.image, null, "the cleared picture", problems);
+            p = await readBack(ctx, id);
+            for (const k of ["disambiguation", "ethnicity", "hair_color", "eye_color", "measurements", "fake_tits", "tattoos", "piercings", "details"]) {
+                if (p[k]) problems.push(`${k} is still "${p[k]}"`);
+            }
+            for (const k of ["gender", "birthdate", "death_date", "height_cm", "weight", "penis_length", "circumcised", "career_start", "career_end"]) {
+                if (p[k] !== null) problems.push(`${k} is still ${JSON.stringify(p[k])}`);
+            }
+            if (p.country) problems.push(`country is still ${p.country}`);
+            for (const k of ["alias_list", "urls", "tags", "stash_ids"]) if ((p[k] || []).length) problems.push(`${k} still holds ${JSON.stringify(p[k])}`);
+            if (p.ignore_auto_tag) problems.push("ignore_auto_tag is still on");
+            expectEqual(Object.keys(p.custom_fields || {}).sort(), CARD_KEYS.slice().sort(), "the custom fields left", problems);
+            cardPicturesKept(p.custom_fields, problems);
+            if (!/[?&]default=true/.test(p.image_path || "")) problems.push("the picture was not removed");
+            expectEqual(p.name, name, "name", problems);
+            if (problems.length) throw fail("after clearing every field: " + problems.join("; "));
+            noLeaks(ctx);
+            return `${ALL.length} fields and the picture saved and read back, then ${CLEARED.length} fields and the picture cleared; refract_front and refract_back untouched`;
+        } finally {
+            await ctx.unpermit();
+            await dropPerformer(ctx, id);
+        }
+    },
+};
+
+export const onlyChanged = {
+    id: "edit/only-changed-fields-sent",
+    title: "the save holds the id and only the changed fields (a picture from a file among them); the rest is not sent and stays",
+    vp: ["desktop"],
+    async run(ctx) {
+        const [t1, t2] = await libraryTags(ctx, 2);
+        let id = null;
+        try {
+            id = await makePerformer(ctx, "only changed", {
+                disambiguation: "kept", alias_list: ["Kept Alias"], gender: "FEMALE", birthdate: "1991-02-03", country: "GB",
+                ethnicity: "Mixed", hair_color: "Black", eye_color: "Brown", height_cm: 165, weight: 52, measurements: "32B-24-34",
+                tattoos: "None", piercings: "Ears", career_start: "2015-01-01", urls: ["https://example.test/kept"], details: "Before.",
+                tag_ids: [String(t1.id)], stash_ids: [{ endpoint: ENDPOINT, stash_id: "kept-1" }],
+                custom_fields: { otherplugin_key: "kept", refract_front: FRONT, refract_back: BACK },
+            });
+            const before = await readBack(ctx, id);
+            await openProfile(ctx, id);
+            await ctx.permit("performerUpdate", id);
+            await ctx.captured();
+            await editPage(ctx);
+            await ctx.ev(`(__oe.field("details", "After."), true)`);
+            await pick(ctx, "tags", t2.name);
+            await ctx.ev(`(() => { __oe.pressLabelled("Add a picture from a link or a file"); return true; })()`);
+            await ctx.waitFor(`!!__oe.q("input.roc-file")`, 3000, "the picture file box");
+            await ctx.ev(`__oe.file(${JSON.stringify(PNG_B64)}, "smoke.png")`);
+            await ctx.waitFor(`__oe.status() === "3 changes"`, 5000, `"3 changes" in the foot`).catch(async () => {
+                throw fail(`the foot says "${await ctx.ev(`__oe.status()`)}" with ${JSON.stringify(await ctx.ev(`__oe.changed()`))} marked`);
+            });
+            await save(ctx);
+            const sent = await savedInput(ctx, id);
+            sameKeys(sent, ["id", "details", "tag_ids", "image"], "one text field, one tag and a picture");
+            const problems = [];
+            expectEqual(sorted(sent.tag_ids.map(String)), sorted([String(t1.id), String(t2.id)]), "the tag_ids sent", problems);
+            if (!/^data:image\/png;base64,/.test(sent.image || "")) problems.push(`the picture went as ${String(sent.image).slice(0, 40)}, not the file's data`);
+            const after = await readBack(ctx, id);
+            for (const k of Object.keys(before)) {
+                if (k === "details" || k === "tags" || k === "image_path") continue;
+                if (JSON.stringify(after[k]) !== JSON.stringify(before[k])) problems.push(`${k} changed from ${JSON.stringify(before[k])} to ${JSON.stringify(after[k])}`);
+            }
+            expectEqual(after.details, "After.", "details", problems);
+            if (/[?&]default=true/.test(after.image_path || "")) problems.push("the picture from the file was not stored");
+            if (problems.length) throw fail(problems.join("; "));
+            noLeaks(ctx);
+            return `sent ${Object.keys(sent).join(", ")} and nothing else; every other field reads back as it was`;
+        } finally {
+            await ctx.unpermit();
+            await dropPerformer(ctx, id);
+        }
+    },
+};
+
+export const customSurvive = {
+    id: "edit/custom-fields-survive",
+    title: "other plugins' custom fields (one written while the page is open) and the card pictures survive a save; adding, changing and deleting a custom field goes as partial and remove, never full",
+    vp: ["desktop"],
+    timeout: 150000,
+    async run(ctx) {
+        let id = null;
+        try {
+            id = await makePerformer(ctx, "custom fields", {
+                custom_fields: { otherplugin_key: "kept", edit_me: "old", drop_me: "bye", refract_front: FRONT, refract_back: BACK },
+            });
+            await openProfile(ctx, id);
+            await ctx.permit("performerUpdate", id);
+            await ctx.captured();
+            await editPage(ctx);
+            // Another plugin writes while the page is open.
+            await ctx.stash.gql(`mutation($i: PerformerUpdateInput!) { performerUpdate(input: $i) { id } }`, {
+                i: { id, custom_fields: { partial: { otherplugin_late: "written while open" } } },
+            });
+            await ctx.ev(`(__oe.field("tattoos", "A star"), true)`);
+            await ctx.waitFor(`__oe.status() === "1 change"`, 4000, `"1 change" in the foot`);
+            await save(ctx);
+            const first = await savedInput(ctx, id);
+            sameKeys(first, ["id", "tattoos"], "one field changed");
+            const problems = [];
+            let p = await readBack(ctx, id);
+            expectEqual(p.tattoos, "A star", "tattoos", problems);
+            expectEqual(p.custom_fields.otherplugin_key, "kept", "otherplugin_key", problems);
+            expectEqual(p.custom_fields.otherplugin_late, "written while open", "otherplugin_late (written while the page was open)", problems);
+            cardPicturesKept(p.custom_fields, problems);
+            if (problems.length) throw fail("after saving one field: " + problems.join("; "));
+
+            // Add, change and delete through Stash's editor in the sheet.
+            await editPage(ctx);
+            await ctx.ev(`__oe.cfOpen()`);
+            await ctx.waitFor(`__oe.cfReady()`, 4000, "Stash's custom field editor to open");
+            const keys = await ctx.ev(`__oe.cfKeys()`);
+            expectEqual(keys.slice().sort(), ["drop_me", "edit_me", "otherplugin_key", "otherplugin_late"], "the keys the sheet lists", problems);
+            if (problems.length) throw fail(problems.join("; "));
+            await ctx.ev(`__oe.cfSet("edit_me", "new")`);
+            await ctx.ev(`__oe.cfRemove("drop_me")`);
+            await cfAdd(ctx, "added_key", "added");
+            await ctx.waitFor(`__oe.status() === "3 changes"`, 4000, `"3 changes" in the foot`).catch(async () => {
+                throw fail(`the foot says "${await ctx.ev(`__oe.status()`)}"; the editor holds ${JSON.stringify(await ctx.ev(`__oe.cfKeys()`))}`);
+            });
+            await save(ctx);
+            const second = await savedInput(ctx, id);
+            sameKeys(second, ["id", "custom_fields"], "custom fields changed");
+            expectEqual(second.custom_fields, { partial: { added_key: "added", edit_me: "new" }, remove: ["drop_me"] }, "the custom fields write", problems);
+            p = await readBack(ctx, id);
+            const cf = p.custom_fields || {};
+            expectEqual(Object.keys(cf).sort(), ["added_key", "edit_me", "otherplugin_key", "otherplugin_late", "refract_back", "refract_front"], "the custom field keys", problems);
+            expectEqual(cf.edit_me, "new", "edit_me", problems);
+            expectEqual(cf.added_key, "added", "added_key", problems);
+            expectEqual(cf.otherplugin_key, "kept", "otherplugin_key", problems);
+            expectEqual(cf.otherplugin_late, "written while open", "otherplugin_late", problems);
+            cardPicturesKept(cf, problems);
+            if (problems.length) throw fail("after the custom field edits: " + problems.join("; "));
+            noLeaks(ctx);
+            return "a save of one field sent only it; both foreign keys and the card pictures survived; add, change and delete went as partial and remove, no full";
+        } finally {
+            await ctx.unpermit();
+            await dropPerformer(ctx, id);
+        }
+    },
+};
+
+export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive];

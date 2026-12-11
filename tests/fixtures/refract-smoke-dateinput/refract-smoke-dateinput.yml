@@ -1,0 +1,6 @@
+name: Refract Smoke DateInput
+description: Test fixture for the Refract smoke suite. Patches Stash's DateInput the way third-party plugins patch shared components. Never install it on a real Stash.
+version: 1.0.0
+ui:
+  javascript:
+    - smoke-dateinput.js

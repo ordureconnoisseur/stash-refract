@@ -58,13 +58,22 @@ export const fieldsBoth = fieldsCheck("performerCardPics", "both", { note: "fron
 export const fieldsFront = fieldsCheck("performerFrontOnly", "front", { note: "front only" });
 export const fieldsOthers = fieldsCheck("performerAscension", "others", { note: "another plugin's fields stay", others: ["hotornot_stats"] });
 
+// The tiles live under the card on Refract's Edit page; the profile no
+// longer draws them.
 export const cardPicTiles = {
     id: "performer/card-picture-tiles",
-    title: "the Front and Back tiles show, and the card-picture sheet opens and closes",
+    title: "the Front and Back tiles are on the Edit page (not the profile), and the card-picture sheet opens and closes",
     vp: ["desktop", "phone"],
     async run(ctx) {
         await openPerformer(ctx, ctx.ids.performerCardPics);
-        await ctx.waitFor(`document.querySelectorAll(".refract-cp-tiles .refract-cp-tile").length === 2`, 8000, "the Front and Back tiles");
+        await ctx.frames(3);
+        const onProfile = await ctx.ev(`document.querySelectorAll(".refract-cp-tile").length`);
+        if (onProfile) throw fail(`the profile still draws ${onProfile} card picture tile(s)`);
+        await ctx.ev(`(document.querySelector(".refract-pr-edit").click(), true)`);
+        await ctx.waitFor(`document.querySelectorAll(".refract-oe .roe-cp .refract-cp-tiles .refract-cp-tile").length === 2`, 10000, "the Front and Back tiles under the card on the Edit page");
+        // The tiles mount with the page and fill in once the performer's
+        // pictures load; judge the labels after that, or after 6 s.
+        await ctx.waitFor(`(() => { const l = Array.from(document.querySelectorAll(".refract-cp-tile")).map((x) => x.getAttribute("aria-label") || ""); return /, cropped/.test(l[0] || "") && /^Back: Your pick/.test(l[1] || ""); })()`, 6000, "the tiles to show the stored pictures").catch(() => {});
         const t = await ctx.ev(`(() => { ${JS.visible}; const ts = Array.from(document.querySelectorAll(".refract-cp-tile"));
           const f = ts.find((x) => x.dataset.side === "front"); f.scrollIntoView({ block: "center" });
           return { shown: ts.filter(__vis).length, labels: ts.map((x) => x.getAttribute("aria-label")) }; })()`);
@@ -84,7 +93,10 @@ export const cardPicTiles = {
         if (!s.focus) throw fail("focus did not move into the sheet");
         await ctx.page.key("Escape");
         await ctx.waitFor(`!document.querySelector(".refract-cp-sheet")`, 4000, "Escape to close the sheet");
-        return `the tiles show the stored crop and pick; the sheet opened with focus inside and Escape closed it`;
+        if (!(await ctx.ev(`!!document.querySelector(".refract-oe")`))) throw fail("Escape closed the Edit page as well as the sheet");
+        await ctx.ev(`(document.querySelector(".refract-oe .roe-cancel").click(), true)`);
+        await ctx.waitFor(`!document.querySelector(".refract-oe")`, 6000, "Cancel to leave the Edit page");
+        return `none on the profile; on the Edit page the tiles show the stored crop and pick, the sheet opened with focus inside and Escape closed it`;
     },
 };
 

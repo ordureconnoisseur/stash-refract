@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { gqlDocument, judgeQuery, PRELOAD, TAKE } from "../lib/guard.mjs";
+import { gqlDocument, judgeQuery, judgePermit, PRELOAD, TAKE } from "../lib/guard.mjs";
 
 const REFRACT = 'mutation($v: Any){ configureUISetting(key: "refract", value: $v) }';
 const OLD_ALLOW = /configureUISetting\s*\(\s*key:\s*"refract"/;
@@ -154,4 +154,59 @@ test("in the page: Refract's swallowed errors and ResizeObserver loops are kept"
     const got = take();
     assert.deepEqual(got.errors, [{ where: "injectStudioName", message: "boom", stack: "at x (refract.js:1:2)", at: "/scenes" }]);
     assert.deepEqual(got.roLoops, ["/scenes"]);
+});
+
+// Permits: the Edit page checks save a performer they made, and nothing else.
+const UPDATE = `mutation PerformerUpdate($input: PerformerUpdateInput!) {
+  performerUpdate(input: $input) { ...PerformerData }
+}
+fragment PerformerData on Performer { id name custom_fields tags { ...SlimTag } }
+fragment SlimTag on Tag { id name }`;
+const P = [{ field: "performerUpdate", id: "42" }];
+
+test("a permit lets through its own field on its own record only", () => {
+    assert.deepEqual(judgePermit(UPDATE, { input: { id: "42", name: "x" } }, P), P[0]);
+    assert.deepEqual(judgePermit(UPDATE, { input: { id: 42 } }, P), P[0], "a numeric id is the same id");
+    assert.deepEqual(judgePermit('mutation($i: PerformerUpdateInput!) { done: performerUpdate(input: $i) { id } }', { i: { id: "42" } }, P), P[0]);
+    // Another record, or no permit at all.
+    assert.equal(judgePermit(UPDATE, { input: { id: "43" } }, P), null);
+    assert.equal(judgePermit(UPDATE, { input: { id: "42" } }, []), null);
+    assert.equal(judgePermit(UPDATE, { input: { id: "42" } }, undefined), null);
+    // Another field on the same id.
+    assert.equal(judgePermit('mutation($input: PerformerDestroyInput!) { performerDestroy(input: $input) }', { input: { id: "42" } }, P), null);
+    assert.equal(judgePermit('mutation($input: TagUpdateInput!) { tagUpdate(input: $input) { id } }', { input: { id: "42" } }, P), null);
+});
+
+test("a permit refuses a second write, an inline input and other dressing", () => {
+    const v = { input: { id: "42" } };
+    assert.equal(judgePermit('mutation($input: PerformerUpdateInput!) { performerUpdate(input: $input) { id } tagCreate(input: { name: "x" }) { id } }', v, P), null);
+    assert.equal(judgePermit('mutation A($input: PerformerUpdateInput!) { performerUpdate(input: $input) { id } } mutation B { tagDestroy(input: { id: 1 }) }', v, P), null);
+    assert.equal(judgePermit('query Q { version { version } } mutation($input: PerformerUpdateInput!) { performerUpdate(input: $input) { id } }', v, P), null);
+    assert.equal(judgePermit('mutation { performerUpdate(input: { id: "42", name: "x" }) { id } }', {}, P), null);
+    assert.equal(judgePermit('mutation($input: PerformerUpdateInput!) { performerUpdate(input: $input) @skip(if: false) { id } }', v, P), null);
+    assert.equal(judgePermit('mutation($input: PerformerUpdateInput!) @x { performerUpdate(input: $input) { id } }', v, P), null);
+    assert.equal(judgePermit('mutation($input: PerformerUpdateInput!, $o: PerformerUpdateInput!) { performerUpdate(input: $input, other: $o) { id } }', { input: { id: "42" }, o: { id: "1" } }, P), null);
+    assert.equal(judgePermit('mutation($input: PerformerUpdateInput!) { ...F } fragment F on Mutation { performerUpdate(input: $input) { id } }', v, P), null);
+    assert.equal(judgePermit(UPDATE, { input: null }, P), null);
+    assert.equal(judgePermit(UPDATE, { input: { name: "no id" } }, P), null);
+    assert.equal(judgePermit("not a document", v, P), null);
+});
+
+test("in the page: a permitted save goes through with its variables kept, the rest is refused", async () => {
+    const { win, sent, take } = sandbox();
+    const post = (query, variables) => win.fetch("/graphql", { method: "POST", body: JSON.stringify({ query, variables }) }).then((r) => r.json());
+    // No permit yet: refused.
+    const a = await post(UPDATE, { input: { id: "42", details: "a" } });
+    assert.match(JSON.stringify(a.errors), /blocked/);
+    win.sessionStorage.setItem("__smoke.permits", JSON.stringify(P));
+    const b = await post(UPDATE, { input: { id: "42", details: "b" } });
+    const c = await post(UPDATE, { input: { id: "7", details: "c" } });
+    const d = await post('mutation { tagCreate(input: { name: "x" }) { id } }');
+    assert.equal(b.errors, undefined);
+    for (const r of [c, d]) assert.match(JSON.stringify(r.errors), /blocked/);
+    assert.equal(sent.length, 1, "only the permitted save reached the network");
+    const got = take();
+    assert.deepEqual(got.writes.map((w) => w.kind), ["blocked", "permitted", "blocked", "blocked"]);
+    assert.deepEqual(got.captured, [{ field: "performerUpdate", id: "42", variables: { input: { id: "42", details: "b" } }, at: "/scenes" }]);
+    assert.deepEqual(take().captured, [], "reading clears the list");
 });

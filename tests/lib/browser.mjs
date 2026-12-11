@@ -28,10 +28,12 @@ const CDP_KEYS = {
     ArrowDown: { code: "ArrowDown", vk: 40 },
     F10: { code: "F10", vk: 121 },
     Shift: { code: "ShiftLeft", vk: 16 },
+    Backspace: { code: "Backspace", vk: 8 },
 };
 const BIDI_KEYS = {
     Tab: "", Enter: "", Escape: "", Space: " ", ArrowLeft: "", ArrowUp: "",
     ArrowRight: "", ArrowDown: "", F10: "", Shift: "",
+    Backspace: "\uE003",
 };
 
 // ── Chromium ────────────────────────────────────────────────────────────
@@ -140,7 +142,9 @@ class CdpPage {
     }
 
     async key(name, { shift = false } = {}) {
-        const k = CDP_KEYS[name] || { code: name, vk: 0 };
+        // A single letter types itself (a page's keyboard shortcut: e, f).
+        const letter = /^[a-z]$/.test(name) ? { key: name, code: "Key" + name.toUpperCase(), vk: name.toUpperCase().charCodeAt(0), text: name } : null;
+        const k = CDP_KEYS[name] || letter || { code: name, vk: 0 };
         const key = k.key || name;
         const modifiers = shift ? 8 : 0;
         if (shift) await this.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16, modifiers });

@@ -11,7 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { sleep } from "../lib/proc.mjs";
-import { TAKE, judgeQuery } from "../lib/guard.mjs";
+import { TAKE, judgeQuery, judgePermit } from "../lib/guard.mjs";
 import { decodePng, flatness } from "../lib/png.mjs";
 
 export class Fail extends Error {}
@@ -84,8 +84,9 @@ export function badRequests(net, base) {
 
 // Writes that reached the network without the page's guard seeing them:
 // anything but a GET to somewhere other than /graphql, and (in Chromium,
-// which shows request bodies) a mutation other than the allowed ones.
-export function leakedWrites(net, base, allow) {
+// which shows request bodies) a mutation other than the allowed ones and
+// the ones the check permitted (permits, see judgePermit).
+export function leakedWrites(net, base, permits = []) {
     return net.filter((n) => {
         if (!n.url.startsWith(base)) return false;
         const m = (n.method || "GET").toUpperCase();
@@ -103,7 +104,7 @@ export function leakedWrites(net, base, allow) {
         return ops.some((o) => {
             if (typeof o.query !== "string") return true;
             const v = judgeQuery(o.query);
-            return v.write && !v.allowed;
+            return v.write && !v.allowed && !judgePermit(o.query, o.variables, permits);
         });
     });
 }
@@ -119,6 +120,11 @@ export class Ctx {
         this.out = out;
         this.vp = "desktop";
         this.allowed = [];
+        // Writes the checks permitted (ctx.permit), for the summary, and
+        // the permits in force.
+        this.permitted = [];
+        this.permits = [];
+        this.captures = [];
         // How much slower this machine is than the one the timeouts were
         // set on (from how long the browser took to start and load a first
         // page). Every wait is multiplied by it; see t().
@@ -154,7 +160,33 @@ export class Ctx {
     }
 
     leaks() {
-        return leakedWrites(this.page.net.slice(this.netMark), this.base);
+        return leakedWrites(this.page.net.slice(this.netMark), this.base, this.permits);
+    }
+
+    // Let the page write field (a mutation such as performerUpdate) for
+    // the record id only, a record the check made itself on this throwaway
+    // Stash. The guard still refuses everything else, and keeps each
+    // permitted write's variables for ctx.captured(). Take it back with
+    // ctx.unpermit() in a finally.
+    async permit(field, id) {
+        this.permits.push({ field, id: String(id) });
+        await this.page.ev(`(sessionStorage.setItem("__smoke.permits", ${JSON.stringify(JSON.stringify(this.permits))}), true)`);
+    }
+
+    async unpermit() {
+        this.permits = [];
+        try {
+            await this.page.ev(`(sessionStorage.removeItem("__smoke.permits"), true)`);
+        } catch { /* between documents: the next permit() writes over it */ }
+    }
+
+    // The permitted writes since the last call, oldest first: each
+    // { field, id, variables }.
+    async captured() {
+        await this.gather();
+        const c = this.captures;
+        this.captures = [];
+        return c;
     }
 
     // Read what the preload gathered in a tab (this one unless given)
@@ -165,7 +197,8 @@ export class Ctx {
             g = await page.ev(TAKE);
         } catch { /* between documents */ }
         if (!g) return;
-        for (const w of g.writes || []) (w.kind === "allowed" ? this.allowed : this.got.blocked).push(w);
+        for (const w of g.writes || []) (w.kind === "allowed" ? this.allowed : w.kind === "permitted" ? this.permitted : this.got.blocked).push(w);
+        this.captures.push(...(g.captured || []));
         this.got.swallowed.push(...(g.errors || []));
         this.got.roLoops.push(...(g.roLoops || []));
     }

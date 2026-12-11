@@ -1,0 +1,266 @@
+// pages-create model.ts, the Edit page's half: the performer as the sheet
+// holds it (draftFromPerformer), what counts as a change (changedFields),
+// the custom fields as a write (customDiff: partial and remove, never
+// full, never the card pictures' keys), the save itself (toUpdateInput:
+// the id and the changed fields only) and a scraped record laid over the
+// sheet (fillFromScraped). The smoke check edit/* runs the same rules
+// against a real Stash; this file covers the corners.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { src } from "./lib/ts-hooks.mjs";
+
+const M = await import(src("pages-create/src/create/model.ts"));
+
+const PERFORMER = {
+    id: "7",
+    name: "Ada Example",
+    disambiguation: "",
+    urls: ["https://example.test/ada"],
+    gender: "FEMALE",
+    birthdate: "1990-04-02",
+    ethnicity: null,
+    country: "GB",
+    eye_color: "Green",
+    height_cm: 170,
+    measurements: "34C-26-36",
+    fake_tits: "",
+    penis_length: null,
+    circumcised: null,
+    career_start: "2012",
+    career_end: null,
+    tattoos: "",
+    piercings: "Navel",
+    alias_list: ["Ada E", "A. Example"],
+    ignore_auto_tag: false,
+    image_path: "http://stash.local/performer/7/image",
+    tags: [{ id: 3, name: "Blonde" }, { id: "11", name: "Tall" }],
+    stash_ids: [{ endpoint: "https://box.test/graphql", stash_id: "abc", updated_at: "2026-01-01T00:00:00Z" }],
+    details: "Some words.",
+    death_date: null,
+    hair_color: "Blonde",
+    weight: 55,
+    custom_fields: {
+        refract_front: { url: "x", crop: [0, 0, 1, 1] },
+        refract_back: "y",
+        otherplugin_key: "kept",
+        count: 5,
+        flags: { a: 1, b: [1, 2] },
+    },
+};
+
+const base = () => M.draftFromPerformer(PERFORMER);
+const edit = (f) => {
+    const d = base();
+    f(d);
+    return d;
+};
+
+// ── draftFromPerformer ───────────────────────────────────────────────────
+
+test("the sheet holds the performer as text, with the card pictures' keys left out", () => {
+    const d = base();
+    assert.equal(d.name, "Ada Example");
+    assert.equal(d.height_cm, "170");
+    assert.equal(d.weight, "55");
+    assert.equal(d.penis_length, "");
+    assert.equal(d.ethnicity, "");
+    assert.equal(d.career_end, "");
+    assert.deepEqual(d.tags, [{ id: "3", name: "Blonde" }, { id: "11", name: "Tall" }]);
+    assert.deepEqual(d.stash_ids, [{ endpoint: "https://box.test/graphql", stash_id: "abc", updated_at: "2026-01-01T00:00:00Z" }]);
+    assert.deepEqual(Object.keys(d.custom_fields).sort(), ["count", "flags", "otherplugin_key"]);
+    assert.equal(d.custom_fields.count, 5, "a number goes in as itself");
+    assert.equal(d.custom_fields.flags, '{"a":1,"b":[1,2]}', "an object goes in as its JSON text");
+    assert.equal(M.isCardPictureField("refract_front"), true);
+    assert.equal(M.isCardPictureField("refract_frontx"), false);
+});
+
+test("a performer with nothing set opens as an empty sheet", () => {
+    const d = M.draftFromPerformer({ id: 1, name: "Bare", custom_fields: null, tags: null, stash_ids: null, urls: null, alias_list: null });
+    assert.deepEqual(d, M.emptyDraft("Bare"));
+    assert.deepEqual(M.changedFields(d, M.emptyDraft("Bare")), []);
+});
+
+// ── changedFields ────────────────────────────────────────────────────────
+
+test("nothing touched is no change; spaces, empty rows and tag order are not changes", () => {
+    assert.deepEqual(M.changedFields(base(), base()), []);
+    const same = edit((d) => {
+        d.name = " Ada Example ";
+        d.alias_list = ["Ada E", "", " A. Example "];
+        d.urls = ["https://example.test/ada", "  "];
+        d.tags = [d.tags[1], d.tags[0]];
+        d.height_cm = "0170";
+        d.stash_ids = [{ ...d.stash_ids[0], stash_id: " abc " }, { endpoint: "", stash_id: "" }];
+    });
+    assert.deepEqual(M.changedFields(base(), same), []);
+});
+
+test("each edited field is listed once, in the sheet's order", () => {
+    const d = edit((d) => {
+        d.details = "Other words.";
+        d.name = "Ada Two";
+        d.ignore_auto_tag = true;
+        d.tags = d.tags.slice(1);
+    });
+    assert.deepEqual(M.changedFields(base(), d), ["name", "details", "tags", "ignore_auto_tag"]);
+});
+
+// ── customDiff ───────────────────────────────────────────────────────────
+
+test("custom fields: added and changed keys go in partial, deleted ones in remove, never a full map", () => {
+    const b = base().custom_fields;
+    const now = { ...b, count: "6", fresh: "new" };
+    delete now.otherplugin_key;
+    const cf = M.customDiff(b, now, PERFORMER.custom_fields);
+    assert.deepEqual(cf, { partial: { count: "6", fresh: "new" }, remove: ["otherplugin_key"], keys: ["count", "fresh", "otherplugin_key"] });
+    assert.equal("full" in cf, false);
+});
+
+test("custom fields: the editor's own rewrites are not changes", () => {
+    const b = { n: 5, t: true, s: "x" };
+    assert.deepEqual(M.customDiff(b, { n: "5", t: "true", s: "x" }, b).keys, []);
+    assert.equal(M.sameCustomValue(5, "5"), true);
+    assert.equal(M.sameCustomValue(null, ""), true);
+    assert.equal(M.sameCustomValue("5", "6"), false);
+});
+
+test("custom fields: a JSON value edited as text goes back as an object, text typed over it stays text", () => {
+    const b = base().custom_fields;
+    const back = M.customDiff(b, { ...b, flags: '{"a":2,"b":[1,2]}' }, PERFORMER.custom_fields);
+    assert.deepEqual(back.partial, { flags: { a: 2, b: [1, 2] } });
+    const text = M.customDiff(b, { ...b, flags: "not json" }, PERFORMER.custom_fields);
+    assert.deepEqual(text.partial, { flags: "not json" });
+});
+
+test("custom fields: the card pictures' keys are never written or removed, whatever the sheet holds", () => {
+    const b = { ...base().custom_fields, refract_front: "a" };
+    const now = { ...base().custom_fields, refract_back: "b" };
+    const cf = M.customDiff(b, now, PERFORMER.custom_fields);
+    assert.deepEqual(cf, { partial: {}, remove: [], keys: [] });
+    // An empty key name is not written either.
+    assert.deepEqual(M.customDiff({}, { " ": "x" }, {}).keys, []);
+});
+
+// ── toUpdateInput ────────────────────────────────────────────────────────
+
+test("no change sends the id alone", () => {
+    assert.deepEqual(M.toUpdateInput("7", base(), base(), { kind: "keep" }, PERFORMER.custom_fields), { id: "7" });
+});
+
+test("only the changed fields are sent, each in the type Stash takes", () => {
+    const d = edit((d) => {
+        d.name = "Ada Two ";
+        d.height_cm = "172";
+        d.penis_length = "12.5";
+        d.weight = "";
+        d.birthdate = "1991";
+        d.alias_list = ["Ada E", " ", "New"];
+        d.tags = [{ id: "11", name: "Tall" }, { id: "20", name: "New" }];
+        d.ignore_auto_tag = true;
+        d.custom_fields = { ...d.custom_fields, count: "9" };
+    });
+    const input = M.toUpdateInput("7", base(), d, { kind: "keep" }, PERFORMER.custom_fields);
+    assert.deepEqual(input, {
+        id: "7",
+        name: "Ada Two",
+        alias_list: ["Ada E", "New"],
+        birthdate: "1991",
+        height_cm: 172,
+        weight: null,
+        penis_length: 12.5,
+        tag_ids: ["11", "20"],
+        ignore_auto_tag: true,
+        custom_fields: { partial: { count: "9" } },
+    });
+    assert.equal("tags" in input, false, "tags go as tag_ids");
+    assert.equal("image" in input, false, "the picture is left alone");
+});
+
+test("cleared fields: text as an empty string, dates, numbers and choices as null, lists empty", () => {
+    const d = edit((d) => {
+        d.disambiguation = "";
+        d.details = "";
+        d.gender = "";
+        d.birthdate = "";
+        d.career_start = " ";
+        d.height_cm = "";
+        d.urls = [];
+        d.alias_list = [];
+        d.tags = [];
+        d.stash_ids = [];
+        d.custom_fields = {};
+    });
+    const input = M.toUpdateInput("7", base(), d, { kind: "keep" }, PERFORMER.custom_fields);
+    assert.deepEqual(input, {
+        id: "7",
+        alias_list: [],
+        gender: null,
+        birthdate: null,
+        height_cm: null,
+        details: "",
+        career_start: null,
+        urls: [],
+        tag_ids: [],
+        stash_ids: [],
+        custom_fields: { remove: ["count", "flags", "otherplugin_key"] },
+    });
+    assert.doesNotMatch(JSON.stringify(input.custom_fields), /refract_(front|back)/, "the card pictures stay");
+});
+
+test("the picture: set from a link or a file, or removed", () => {
+    assert.deepEqual(M.toUpdateInput("7", base(), base(), { kind: "set", src: "https://x.test/a.jpg" }, {}), { id: "7", image: "https://x.test/a.jpg" });
+    assert.deepEqual(M.toUpdateInput("7", base(), base(), { kind: "set", src: "data:image/png;base64,AA==" }, {}), { id: "7", image: "data:image/png;base64,AA==" });
+    assert.deepEqual(M.toUpdateInput("7", base(), base(), { kind: "remove" }, {}), { id: "7", image: null });
+});
+
+test("stash IDs: a changed id is sent whole, trimmed, blank rows dropped", () => {
+    const d = edit((d) => {
+        d.stash_ids = [{ endpoint: "https://box.test/graphql", stash_id: " def " }, { endpoint: "https://box.test/graphql", stash_id: "" }];
+    });
+    assert.deepEqual(M.toUpdateInput("7", base(), d, { kind: "keep" }, {}), {
+        id: "7",
+        stash_ids: [{ endpoint: "https://box.test/graphql", stash_id: "def" }],
+    });
+});
+
+// ── fillFromScraped ──────────────────────────────────────────────────────
+
+test("a scraped record fills what it carries and leaves the rest", () => {
+    const rec = {
+        name: "Ada Example",
+        country: "FR",
+        height: "171",
+        weight: "",
+        hair_color: null,
+        aliases: "Ada E, Another",
+        urls: ["https://example.test/ada", "https://other.test/ada"],
+        tags: [{ stored_id: "11", name: "Tall" }, { stored_id: "30", name: "Brunette" }, { name: "Unknown tag" }],
+        gender: "Female",
+        remote_site_id: "zzz",
+    };
+    const got = M.fillFromScraped(base(), rec, { kind: "scraper", id: "s", name: "Site" });
+    const d = got.draft;
+    assert.equal(d.country, "FR");
+    assert.equal(d.height_cm, "171");
+    assert.equal(d.weight, "55", "an empty scraped value leaves the field");
+    assert.equal(d.hair_color, "Blonde");
+    assert.equal(d.gender, "FEMALE");
+    assert.deepEqual(d.alias_list, ["Ada E", "A. Example", "Another"], "aliases are added to, not replaced");
+    assert.deepEqual(d.urls, ["https://example.test/ada", "https://other.test/ada"]);
+    assert.deepEqual(d.tags.map((t) => t.id), ["3", "11", "30"]);
+    assert.deepEqual(got.unmatchedTags, ["Unknown tag"]);
+    assert.deepEqual(d.stash_ids, base().stash_ids, "a site scraper does not touch stash IDs");
+    assert.deepEqual(d.custom_fields, base().custom_fields);
+    assert.deepEqual(M.changedFields(base(), d), ["alias_list", "country", "height_cm", "urls", "tags"]);
+});
+
+test("a stash-box record replaces only its own box's stash ID", () => {
+    const start = edit((d) => {
+        d.stash_ids = [...d.stash_ids, { endpoint: "https://other.test/graphql", stash_id: "keep" }];
+    });
+    const got = M.fillFromScraped(start, { name: "Ada Example", remote_site_id: "new-id" }, { kind: "box", endpoint: "https://box.test/graphql", name: "Box", index: 0 });
+    assert.deepEqual(got.draft.stash_ids.map((s) => [s.endpoint, s.stash_id]), [
+        ["https://other.test/graphql", "keep"],
+        ["https://box.test/graphql", "new-id"],
+    ]);
+});

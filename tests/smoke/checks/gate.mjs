@@ -38,14 +38,19 @@ export const gateSelfTest = {
 export function allowedSummary(ctx) {
     return {
         id: "writes/summary",
-        title: "only Refract's own settings sync wrote to Stash",
+        title: "only Refract's own settings sync, and the saves checks permitted on performers they made, wrote to Stash",
         vp: ["desktop"],
         async run() {
             await ctx.writes();
-            const kinds = new Map();
-            for (const w of ctx.allowed) kinds.set(w.what, (kinds.get(w.what) || 0) + 1);
-            if (!kinds.size) return "no writes at all";
-            return "allowed and let through: " + Array.from(kinds).map(([k, n]) => `${k} x${n}`).join(", ");
+            const count = (list) => {
+                const kinds = new Map();
+                for (const w of list) kinds.set(w.what, (kinds.get(w.what) || 0) + 1);
+                return Array.from(kinds).map(([k, n]) => `${k} x${n}`).join(", ");
+            };
+            const allowed = count(ctx.allowed);
+            const permitted = count(ctx.permitted);
+            if (!allowed && !permitted) return "no writes at all";
+            return [allowed && "allowed and let through: " + allowed, permitted && "permitted by a check: " + permitted].filter(Boolean).join("; ");
         },
     };
 }

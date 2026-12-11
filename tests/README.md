@@ -97,6 +97,18 @@ No npm packages. Nothing is installed.
   proves the guard holds; the last, `writes/summary`, lists what was let
   through. `unit/guard.test.mjs` covers the parser.
 
+  The Edit page checks (`edit/save-*`, `edit/only-changed-fields-sent`,
+  `edit/custom-fields-survive`) have to save. Each one makes its own
+  throwaway performer over GraphQL, then gives the page a permit for it
+  (`ctx.permit("performerUpdate", id)`). A permit lets through one more
+  shape and no other: a document with exactly one mutation, holding one
+  field with that name, whose only argument is `input`, passed as a
+  variable whose `id` is the permitted one. Anything else (another
+  performer, a second field, an inline input, a directive) is still
+  refused. Each permitted write is noted, and its variables are kept so
+  the check can read exactly what the page sent (`ctx.captured()`). The
+  check removes its permit and deletes its performer when it ends.
+
   One limit: in Firefox the protocol the suite uses (WebDriver BiDi) does
   not show request bodies, so the network-side check that no write
   reached Stash (`leaks`) only sees the method and address there. The
@@ -154,8 +166,16 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `topbar/phone-dock` | on a phone there is no top bar and the dock shows at the bottom with at least 5 buttons that can be seen |
 | `topbar/dock-links-go-there` | a tap on each link in the phone dock lands on its page |
 | `performer/no-raw-fields-*` | the card-picture fields never show as raw text on the performer page, while other plugins' fields still list |
-| `performer/card-picture-tiles` | the Front and Back tiles show, the sheet opens with focus inside, Escape closes it |
+| `performer/card-picture-tiles` | the profile draws no Front and Back tiles; on the Edit page they show under the card with the stored crop and pick, the sheet opens with focus inside, Escape closes it |
 | `performer/first-flip-shows-back` | the first flip of a performer card shows a back, not a blank (desktop click and phone tap) |
+| `edit/opens-refract-page` | the Edit button and the `e` key open Refract's Edit page; with "Edit opens" set to Stash's form, both open Stash's form, and its Cancel comes back (desktop) |
+| `edit/stash-form-link` | "Use Stash's form instead" shows once (in the foot on a desktop, the sheet's head on a phone), opens Stash's form, its Cancel comes back to Refract's profile, and Edit opens Refract's page again |
+| `edit/layout` | the sheet's eight sections in order, "No changes yet" with Save off, no sideways scroll, the tiles under the card and not on the profile; on a desktop the card column is sticky beside the sheet; on a phone (390 px and again at 393 px) the column is in the flow, the card, picture, tiles and sheet do not overlap, the card fits the screen and the one-row foot sits above the dock |
+| `edit/borrowed-dateinput-patched` | all four date fields are Stash's own DateInput: the fake DateInput plugin's marker shows in each (desktop) |
+| `edit/cancel-sends-nothing` | three changes show on the card as they are typed; Back to and a link ask before leaving and stay when told to, a reload would ask, Cancel leaves without asking, and nothing is written |
+| `edit/save-every-field` | every field, the picture and a custom field saved and read back, the sheet reopened with them, then every field cleared and read back; only the changed fields are sent, custom fields go as `partial` and `remove` (never `full`), and `refract_front` and `refract_back` stay (desktop) |
+| `edit/only-changed-fields-sent` | a save of details, one tag and a picture from a file sends `id`, `details`, `tag_ids` and `image` and nothing else, and every other field reads back unchanged (desktop) |
+| `edit/custom-fields-survive` | with a foreign custom field seeded and another written over GraphQL while the page is open, a save of one field leaves both and the card picture fields alone; then add, change and delete through the sheet go as `partial` and `remove` (desktop) |
 | `settings/accent` | the Refract section renders, Blue sets `--accent` to #3b82f6 and Orange puts back #f97316 |
 | `settings/ascension-switch` | the Ascension history switch shows when performers hold its data, even with Ascension not installed |
 | `lite/canvas-pages-rest` | in lite mode the lite stylesheet applies (the navbar turns opaque rgb(35, 35, 35)) and the canvas pages (home, performers, studios) stop drawing once the page is still |
@@ -214,6 +234,12 @@ click targets, so for those the click targets count as the grid.
 `fixtures/refract-smoke-nav` adds a drop-down and a toggle to Stash's top
 bar, as most menu plugins do. It is on for every check.
 
+`fixtures/refract-smoke-dateinput` patches Stash's `DateInput` (an
+`after` patch, as a date-picker plugin would) to draw a hidden marker
+beside it. It is on for every check; `edit/borrowed-dateinput-patched`
+looks for the marker on Refract's Edit page, which proves the page uses
+Stash's own component and so picks up other plugins' patches.
+
 `fixtures/refract-smoke-rude` breaks the rules on purpose, as real plugins
 have: an `instead` patch that never calls the rest of the chain (on
 ExternalLinkButtons), the scene page thrown away and mounted again every 3
@@ -259,6 +285,11 @@ for a new file). What `ctx` gives you (see `smoke/harness.mjs`):
 - `ctx.page.click(x, y)`, `tap`, `key`, `mouse`, `drag` send real input.
 - `ctx.settings({ key: value })` sets Refract settings (null removes one);
   put things back in a `finally`.
+- `ctx.permit(field, id)` lets the page send one mutation `field` for the
+  record `id` (see "What it will never do"); `ctx.unpermit()` takes the
+  permits back, and `ctx.captured()` returns the permitted writes since
+  the last call (`{ field, id, variables, at }`). Only for records the
+  check made itself.
 - `ctx.ids` holds the library's ids (`performerCardPics`, `studioNetwork`, ...).
 - `ctx.vp` and `ctx.browser` say where it runs.
 - `JS.visible` is a snippet that defines `__vis(el, scope)`, true when the
@@ -277,7 +308,8 @@ After every check the runner also fails it on the problems listed under
 | `unit/icons-weight.test.mjs` | how much a heavy icon shrinks (`scaleFor`), the icon hash and signature |
 | `unit/dom.test.mjs` | `cleanSvg` and `harvest`, in headless Chromium on a blank page (no Stash) |
 | `unit/cardpics.test.mjs` | card-picture crop geometry, the stored-field contract, face anchor and largest-card size |
-| `unit/guard.test.mjs` | the smoke suite's write guard: what it lets through, the ways past the old guard (a second mutation, the allowed text in a comment), strings, fragments, directives, and the guard running in a sandbox page |
+| `unit/guard.test.mjs` | the smoke suite's write guard: what it lets through, the ways past the old guard (a second mutation, the allowed text in a comment), strings, fragments, directives, and the guard running in a sandbox page; a permit lets through only its own field and record (not a second write, an inline input, a directive, a second argument, a fragment spread, a null input or an input with no id), and the page keeps a permitted write's variables |
+| `unit/edit-model.test.mjs` | the Edit page's model: the sheet's starting values from a performer, what counts as a change (not whitespace, empty rows or tag order), custom fields as `partial` and `remove` only (never `full`, never the card picture fields), the update input holding only changed fields with clears and the picture, and a scrape filling the sheet (a stash-box replaces only its own stash ID) |
 | `unit/png.test.mjs` | the flat-screen reading behind `ctx.notBlank`: one colour, a page with something on it, a black layer beside a scrollbar |
 | `unit/css.test.mjs` | every file `refract.yml` lists exists; every stylesheet has rules and its braces pair up, comments and strings left out (an emptied or cut-short file; Stash serves the stylesheets as one response, so a lost file is not a failed request) |
 

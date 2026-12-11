@@ -5,9 +5,10 @@
 // Writes. Every GraphQL mutation and every request that is not a GET is
 // refused (the page gets a GraphQL error back) and written down, except
 // the one write a page may make on its own (see allowedWrite), which goes
-// through to the throwaway Stash and is written down as allowed. The list
-// survives navigation (sessionStorage), so the suite reads it once per
-// check.
+// through to the throwaway Stash and is written down as allowed, and a
+// write a check permits for a record it made (see judgePermit), which goes
+// through and is written down with its variables. The list survives
+// navigation (sessionStorage), so the suite reads it once per check.
 //
 // Swallowed errors. Refract notes every error its handlers swallow on
 // window.__refractErrors. The list is made here, before Refract runs, so
@@ -235,11 +236,47 @@ export function judgeQuery(text) {
 // The one write a page may make, as people read it.
 export const ALLOWED_WRITE = 'a document holding only mutation { configureUISetting(key: "refract", value: ...) }';
 
+// A permit: a write one check lets through on purpose, to a record that
+// check made itself on the throwaway Stash (the Edit page's save, say).
+// permits is a list of { field, id }. A request passes when its document
+// holds exactly one mutation, that mutation holds exactly one field, the
+// field is a permit's field, its one argument is `input` given as a
+// variable, and that variable's id is the permit's id. Fragments may come
+// along (they only shape what comes back). A second field, a second
+// mutation, a query beside it, a directive, an input written into the
+// document instead of passed as a variable, another id or another field:
+// all refused, as before. Returns the permit used, or null.
+export function judgePermit(text, variables, permits) {
+    if (!Array.isArray(permits) || !permits.length) return null;
+    const doc = gqlDocument(String(text == null ? "" : text));
+    if (!doc) return null;
+    if (doc.some((d) => d.kind !== "mutation" && d.kind !== "fragment")) return null;
+    const muts = doc.filter((d) => d.kind === "mutation");
+    if (muts.length !== 1) return null;
+    const m = muts[0];
+    if (m.directives || m.top.length !== 1) return null;
+    const f = m.top[0];
+    if (!f.field || f.directives || f.spread || f.inline) return null;
+    const names = Object.keys(f.args || {});
+    if (names.length !== 1 || names[0] !== "input" || !f.args.input.variable) return null;
+    const v = variables && typeof variables === "object" ? variables[f.args.input.variable] : null;
+    if (!v || typeof v !== "object" || v.id === null || v.id === undefined) return null;
+    for (const p of permits) {
+        if (p && p.field === f.field && String(p.id) === String(v.id)) return p;
+    }
+    return null;
+}
+
 export const PRELOAD = `(() => {
   if (window.__smoke) return;
   ${gqlDocument.toString()}
   ${judgeQuery.toString()}
+  ${judgePermit.toString()}
   const S = window.__smoke = { draws: 0, writes: [] };
+  // The writes a check permits (see judgePermit), set by the check itself.
+  function permits() {
+    try { return JSON.parse(sessionStorage.getItem("__smoke.permits") || "[]"); } catch (e) { return []; }
+  }
   function keep(key, item, max) {
     try {
       const a = JSON.parse(sessionStorage.getItem(key) || "[]");
@@ -300,6 +337,13 @@ export const PRELOAD = `(() => {
       const v = judgeQuery(op.query);
       if (!v.write) continue;
       if (v.allowed) { note({ kind: "allowed", what: v.what }); continue; }
+      const p = judgePermit(op.query, op.variables, permits());
+      if (p) {
+        // Let through, and the variables kept for the check to read.
+        note({ kind: "permitted", what: p.field + " on " + p.id });
+        keep("__smoke.captured", { field: p.field, id: String(p.id), variables: op.variables || null, at: location.pathname }, 50);
+        continue;
+      }
       note({ kind: "blocked", what: v.what });
       return "mutation";
     }
@@ -380,9 +424,10 @@ export const PRELOAD = `(() => {
 })();`;
 
 // Read and clear what the tab has gathered since the last read, across
-// every page it went through: the writes, Refract's swallowed errors and
-// the ResizeObserver loop reports (the path of the page each came from).
+// every page it went through: the writes, Refract's swallowed errors, the
+// ResizeObserver loop reports (the path of the page each came from), and
+// the variables of every permitted write.
 export const TAKE = `(() => {
   const take = (k) => { let a = []; try { a = JSON.parse(sessionStorage.getItem(k) || "[]"); sessionStorage.removeItem(k); } catch (e) {} return a; };
-  return { writes: take("__smoke.writes"), errors: take("__smoke.rfxerr"), roLoops: take("__smoke.roloop") };
+  return { writes: take("__smoke.writes"), errors: take("__smoke.rfxerr"), roLoops: take("__smoke.roloop"), captured: take("__smoke.captured") };
 })()`;
