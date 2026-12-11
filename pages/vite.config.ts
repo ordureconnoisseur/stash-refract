@@ -44,7 +44,12 @@ export default defineConfig({
         outDir: "dist",
         emptyOutDir: true,
         cssCodeSplit: false,
-        minify: false,
+        /* Minified, JS and CSS alike (cssMinify follows this). Nothing reads
+           the dist by eye at runtime, and Stash serves every listed file to
+           every page load, so the whitespace and comments were weight that
+           every user downloaded and parsed. The source in src/ is the
+           readable copy. */
+        minify: "esbuild",
         sourcemap: false,
         lib: {
             entry: here("./src/index.ts"),
