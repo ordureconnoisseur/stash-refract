@@ -405,6 +405,36 @@ var RefractCreate = function(exports) {
     const n = parseInt(v, 10);
     return Number.isFinite(n) && n > 0 ? String(n) : "";
   }
+  function num(v) {
+    return parseFloat(v.replace(",", "."));
+  }
+  function positive(n) {
+    const r = Math.round(n);
+    return Number.isFinite(r) && r > 0 ? String(r) : "";
+  }
+  function heightCm(v) {
+    const t = String(v == null ? "" : v).toLowerCase();
+    let m = t.match(/(\d+(?:[.,]\d+)?)\s*cm\b/);
+    if (m) return positive(num(m[1]));
+    m = t.match(/(\d(?:[.,]\d+)?)\s*m\b/);
+    if (m) return positive(num(m[1]) * 100);
+    m = t.match(/(\d+)\s*(?:'|\u2032|ft\b|feet\b|foot\b)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|''|\u2033|in\b|inch(?:es)?\b)?)?/);
+    if (m) return positive((parseInt(m[1], 10) * 12 + (m[2] ? parseFloat(m[2]) : 0)) * 2.54);
+    m = t.match(/(\d+(?:\.\d+)?)\s*(?:"|\u2033|in\b|inch(?:es)?\b)/);
+    if (m) return positive(parseFloat(m[1]) * 2.54);
+    return intString(t);
+  }
+  function weightKg(v) {
+    const t = String(v == null ? "" : v).toLowerCase();
+    const LB = 0.45359237;
+    let m = t.match(/(\d+(?:[.,]\d+)?)\s*kgs?\b/);
+    if (m) return positive(num(m[1]));
+    m = t.match(/(\d+)\s*(?:st|stone)s?\b\s*(?:(\d+(?:\.\d+)?)\s*(?:lbs?|pounds?)\b)?/);
+    if (m) return positive((parseInt(m[1], 10) * 14 + (m[2] ? parseFloat(m[2]) : 0)) * LB);
+    m = t.match(/(\d+(?:\.\d+)?)\s*(?:lbs?|pounds?)\b/);
+    if (m) return positive(parseFloat(m[1]) * LB);
+    return intString(t);
+  }
   function floatString(v) {
     if (!v) return "";
     const n = parseFloat(v);
@@ -421,8 +451,8 @@ var RefractCreate = function(exports) {
     d.ethnicity = str(rec.ethnicity);
     d.hair_color = str(rec.hair_color);
     d.eye_color = str(rec.eye_color);
-    d.height_cm = intString(rec.height);
-    d.weight = intString(rec.weight);
+    d.height_cm = heightCm(rec.height);
+    d.weight = weightKg(rec.weight);
     d.penis_length = floatString(rec.penis_length);
     d.circumcised = toEnum(rec.circumcised, CIRCUMCISED);
     d.measurements = str(rec.measurements);
@@ -3502,18 +3532,18 @@ var RefractCreate = function(exports) {
     const cardImage = chosenFrame && !broken[chosenFrame.src] ? chosenFrame.src : null;
     const stock = useDefaultFace(settled2.name.trim(), settled2.gender || null, !cardImage);
     const liveCustom = performer.custom_fields || {};
-    const num = (v) => typeof v === "number" ? v : 0;
+    const num2 = (v) => typeof v === "number" ? v : 0;
     const perf = {
       ...cardPerformer(settled2, cardImage || stock, id),
       name: settled2.name.trim() || storedName,
       favorite: !!performer.favorite,
       rating100: typeof performer.rating100 === "number" ? performer.rating100 : null,
-      o_counter: num(performer.o_counter),
-      scene_count: num(performer.scene_count),
-      image_count: num(performer.image_count),
-      gallery_count: num(performer.gallery_count),
-      group_count: num(performer.group_count),
-      performer_count: num(performer.performer_count),
+      o_counter: num2(performer.o_counter),
+      scene_count: num2(performer.scene_count),
+      image_count: num2(performer.image_count),
+      gallery_count: num2(performer.gallery_count),
+      group_count: num2(performer.group_count),
+      performer_count: num2(performer.performer_count),
       /* The live record's, so a crop saved from the tiles shows here at
          once. */
       custom_fields: liveCustom

@@ -176,6 +176,44 @@ function intString(v: string | null | undefined): string {
     return Number.isFinite(n) && n > 0 ? String(n) : "";
 }
 
+/* A scraper sends height and weight as text, often with its unit
+   ("5' 7\"", "1.70 m", "121 lbs", "8 st 9 lb"); Stash keeps them in cm
+   and kg. A unit is read where there is one, metric first when a record
+   gives both; a bare number is taken as cm or kg, as before. */
+function num(v: string): number {
+    return parseFloat(v.replace(",", "."));
+}
+
+function positive(n: number): string {
+    const r = Math.round(n);
+    return Number.isFinite(r) && r > 0 ? String(r) : "";
+}
+
+export function heightCm(v: string | null | undefined): string {
+    const t = String(v == null ? "" : v).toLowerCase();
+    let m = t.match(/(\d+(?:[.,]\d+)?)\s*cm\b/);
+    if (m) return positive(num(m[1]));
+    m = t.match(/(\d(?:[.,]\d+)?)\s*m\b/);
+    if (m) return positive(num(m[1]) * 100);
+    m = t.match(/(\d+)\s*(?:'|\u2032|ft\b|feet\b|foot\b)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|''|\u2033|in\b|inch(?:es)?\b)?)?/);
+    if (m) return positive((parseInt(m[1], 10) * 12 + (m[2] ? parseFloat(m[2]) : 0)) * 2.54);
+    m = t.match(/(\d+(?:\.\d+)?)\s*(?:"|\u2033|in\b|inch(?:es)?\b)/);
+    if (m) return positive(parseFloat(m[1]) * 2.54);
+    return intString(t);
+}
+
+export function weightKg(v: string | null | undefined): string {
+    const t = String(v == null ? "" : v).toLowerCase();
+    const LB = 0.45359237;
+    let m = t.match(/(\d+(?:[.,]\d+)?)\s*kgs?\b/);
+    if (m) return positive(num(m[1]));
+    m = t.match(/(\d+)\s*(?:st|stone)s?\b\s*(?:(\d+(?:\.\d+)?)\s*(?:lbs?|pounds?)\b)?/);
+    if (m) return positive((parseInt(m[1], 10) * 14 + (m[2] ? parseFloat(m[2]) : 0)) * LB);
+    m = t.match(/(\d+(?:\.\d+)?)\s*(?:lbs?|pounds?)\b/);
+    if (m) return positive(parseFloat(m[1]) * LB);
+    return intString(t);
+}
+
 function floatString(v: string | null | undefined): string {
     if (!v) return "";
     const n = parseFloat(v);
@@ -201,8 +239,8 @@ export function draftFromScraped(rec: Scraped, source: Source | null): FromScrap
     d.ethnicity = str(rec.ethnicity);
     d.hair_color = str(rec.hair_color);
     d.eye_color = str(rec.eye_color);
-    d.height_cm = intString(rec.height);
-    d.weight = intString(rec.weight);
+    d.height_cm = heightCm(rec.height);
+    d.weight = weightKg(rec.weight);
     d.penis_length = floatString(rec.penis_length);
     d.circumcised = toEnum(rec.circumcised, CIRCUMCISED);
     d.measurements = str(rec.measurements);

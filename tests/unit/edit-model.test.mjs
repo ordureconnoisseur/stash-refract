@@ -264,3 +264,20 @@ test("a stash-box record replaces only its own box's stash ID", () => {
         ["https://box.test/graphql", "new-id"],
     ]);
 });
+
+// ── what scrapers send as text ───────────────────────────────────────────
+
+test("a height or weight given as text with its unit is read in cm and kg", () => {
+    const fill = (rec) => M.draftFromScraped({ name: "Ada Example", ...rec }, { kind: "scraper", id: "s", name: "Site" }).draft;
+    const heights = [
+        ["170", "170"], ["170 cm", "170"], ["170cm", "170"], ["1.70 m", "170"], ["1,70 m", "170"],
+        ["5' 7\"", "170"], ["5'7", "170"], ["5 ft 7 in", "170"], ["5 feet 7 inches", "170"], ["5ft", "152"],
+        ["67 in", "170"], ["5' 7\" (170 cm)", "170"], ["Tall", ""], ["", ""], ["0", ""],
+    ];
+    for (const [v, want] of heights) assert.equal(fill({ height: v }).height_cm, want, `height ${JSON.stringify(v)}`);
+    const weights = [
+        ["55", "55"], ["55 kg", "55"], ["55kg", "55"], ["121 lbs", "55"], ["121 lb", "55"], ["121 pounds", "55"],
+        ["8 st 9 lb", "55"], ["8st", "51"], ["121 lbs (55 kg)", "55"], ["slim", ""],
+    ];
+    for (const [v, want] of weights) assert.equal(fill({ weight: v }).weight, want, `weight ${JSON.stringify(v)}`);
+});
