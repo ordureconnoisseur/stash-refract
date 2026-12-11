@@ -281,3 +281,14 @@ test("a height or weight given as text with its unit is read in cm and kg", () =
     ];
     for (const [v, want] of weights) assert.equal(fill({ weight: v }).weight, want, `weight ${JSON.stringify(v)}`);
 });
+
+test("scraped aliases drop the name and repeats, ignoring capitals", () => {
+    const got = M.draftFromScraped({ name: "Ada Example", aliases: "A. Example, ada example, Another, a. example, ANOTHER" }, null);
+    assert.deepEqual(got.draft.alias_list, ["A. Example", "Another"]);
+    const start = edit((d) => {
+        d.alias_list = ["Ada E", "Zoe Other"];
+    });
+    const filled = M.fillFromScraped(start, { name: "Zoe Other", aliases: "zoe other, Ada E, New One" }, { kind: "scraper", id: "s", name: "Site" });
+    assert.equal(filled.draft.name, "Zoe Other");
+    assert.deepEqual(filled.draft.alias_list, ["Ada E", "New One"], "Stash refuses an alias equal to the name, so the fill drops it");
+});

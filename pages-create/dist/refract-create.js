@@ -435,6 +435,17 @@ var RefractCreate = function(exports) {
     if (m) return positive(parseFloat(m[1]) * LB);
     return intString(t);
   }
+  function cleanAliases(list2, name) {
+    const seen = { [name.trim().toLowerCase()]: true };
+    const out = [];
+    for (const a of list2) {
+      const t = a.trim();
+      if (!t || seen[t.toLowerCase()]) continue;
+      seen[t.toLowerCase()] = true;
+      out.push(t);
+    }
+    return out;
+  }
   function floatString(v) {
     if (!v) return "";
     const n = parseFloat(v);
@@ -443,7 +454,7 @@ var RefractCreate = function(exports) {
   function draftFromScraped(rec, source) {
     const d = emptyDraft(str(rec.name));
     d.disambiguation = str(rec.disambiguation);
-    d.alias_list = str(rec.aliases).split(",").map((a) => a.trim()).filter(Boolean);
+    d.alias_list = cleanAliases(str(rec.aliases).split(","), d.name);
     d.gender = toEnum(rec.gender, GENDERS);
     d.birthdate = str(rec.birthdate);
     d.death_date = str(rec.death_date);
@@ -863,7 +874,7 @@ var RefractCreate = function(exports) {
       }
       return r;
     };
-    out.alias_list = union(list(d.alias_list), s.alias_list);
+    out.alias_list = cleanAliases(union(list(d.alias_list), s.alias_list), out.name);
     out.urls = union(list(d.urls), s.urls);
     const have = {};
     d.tags.forEach((t) => have[String(t.id)] = true);

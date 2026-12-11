@@ -214,6 +214,21 @@ export function weightKg(v: string | null | undefined): string {
     return intString(t);
 }
 
+/* Aliases as Stash takes them: trimmed, no repeats and none equal to the
+   name, capitals ignored (Stash refuses the save otherwise, "performer
+   contains duplicate alias"). The first spelling stays. */
+export function cleanAliases(list: string[], name: string): string[] {
+    const seen: Record<string, boolean> = { [name.trim().toLowerCase()]: true };
+    const out: string[] = [];
+    for (const a of list) {
+        const t = a.trim();
+        if (!t || seen[t.toLowerCase()]) continue;
+        seen[t.toLowerCase()] = true;
+        out.push(t);
+    }
+    return out;
+}
+
 function floatString(v: string | null | undefined): string {
     if (!v) return "";
     const n = parseFloat(v);
@@ -228,10 +243,7 @@ export interface FromScraped {
 export function draftFromScraped(rec: Scraped, source: Source | null): FromScraped {
     const d = emptyDraft(str(rec.name));
     d.disambiguation = str(rec.disambiguation);
-    d.alias_list = str(rec.aliases)
-        .split(",")
-        .map((a) => a.trim())
-        .filter(Boolean);
+    d.alias_list = cleanAliases(str(rec.aliases).split(","), d.name);
     d.gender = toEnum(rec.gender, GENDERS);
     d.birthdate = str(rec.birthdate);
     d.death_date = str(rec.death_date);
@@ -744,8 +756,9 @@ export function toUpdateInput(
    one (updatePerformerEditStateFromScraper): a field the record carries
    replaces the field, a field it lacks leaves the field alone. Tags,
    links and aliases are added to rather than replaced, so a fill never
-   takes away what the performer already has; a stash-box record's id
-   replaces only that stash-box's own entry. */
+   takes away what the performer already has (bar an alias equal to the
+   new name, which Stash would refuse); a stash-box record's id replaces
+   only that stash-box's own entry. */
 export function fillFromScraped(d: Draft, rec: Scraped, source: Source | null): FromScraped {
     const got = draftFromScraped(rec, source);
     const s = got.draft;
@@ -770,7 +783,7 @@ export function fillFromScraped(d: Draft, rec: Scraped, source: Source | null): 
         }
         return r;
     };
-    out.alias_list = union(list(d.alias_list), s.alias_list);
+    out.alias_list = cleanAliases(union(list(d.alias_list), s.alias_list), out.name);
     out.urls = union(list(d.urls), s.urls);
     const have: Record<string, boolean> = {};
     d.tags.forEach((t) => (have[String(t.id)] = true));
