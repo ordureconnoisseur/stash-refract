@@ -45,7 +45,7 @@ const Row: React.FC<{
         data-field={k}
     >
         {labelFor ? (
-            <label className="roc-row-label" htmlFor={fieldId(k) + "-in"}>
+            <label className="roc-row-label" id={fieldId(k) + "-label"} htmlFor={fieldId(k) + "-in"}>
                 {label}
             </label>
         ) : (
@@ -120,6 +120,50 @@ const Choice: React.FC<{
     </select>
 );
 
+/* A box of Stash's (DateInput, CountrySelect, TagSelect) draws its own
+   input, which the row's label cannot reach: a label's `for` names only a
+   box of the page's own, so a reader heard the placeholder ("YYYY-MM-DD")
+   or nothing. This names that input by the row's label, marks it invalid
+   with the row's message, and names DateInput's calendar button, which
+   holds only an icon. Set on every render, as Stash redraws them. */
+function setAttr(n: Element, a: string, v: string | null) {
+    if (v === null) {
+        if (n.hasAttribute(a)) n.removeAttribute(a);
+    } else if (n.getAttribute(a) !== v) n.setAttribute(a, v);
+}
+
+const StashControl: React.FC<{ k: FieldKey; id?: string; problem?: string; calendar?: boolean; children: React.ReactNode }> = ({
+    k,
+    id,
+    problem,
+    calendar,
+    children,
+}) => {
+    const box = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const el = box.current;
+        if (!el) return;
+        const label = fieldId(k) + "-label";
+        const input = el.querySelector("input:not([type='hidden'])");
+        if (input) {
+            setAttr(input, "aria-labelledby", label);
+            setAttr(input, "aria-invalid", problem ? "true" : null);
+            setAttr(input, "aria-describedby", problem ? fieldId(k) + "-err" : null);
+        }
+        if (!calendar) return;
+        const words = ((document.getElementById(label) || {}).textContent || "").trim();
+        el.querySelectorAll("button").forEach((b) => {
+            if ((b.textContent || "").trim()) return;
+            setAttr(b, "aria-label", (words ? words + ": " : "") + "pick from a calendar");
+        });
+    });
+    return (
+        <div className="roc-stash-control" id={id} aria-labelledby={id ? undefined : fieldId(k) + "-label"} ref={box}>
+            {children}
+        </div>
+    );
+};
+
 const DateField: React.FC<{ k: FieldKey; value: string; update: Update; problem?: string; placeholder?: string }> = ({
     k,
     value,
@@ -139,13 +183,13 @@ const DateField: React.FC<{ k: FieldKey; value: string; update: Update; problem?
        points at is carried by the wrapper, and the focus helper reaches the
        input inside it. */
     return (
-        <div className="roc-stash-control" id={fieldId(k) + "-in"}>
+        <StashControl k={k} id={fieldId(k) + "-in"} problem={problem} calendar>
             <DateInput
                 value={value}
                 onValueChange={(v) => update(k, v as Draft[typeof k])}
                 placeholderOverride={placeholder}
             />
-        </div>
+        </StashControl>
     );
 };
 
@@ -446,14 +490,14 @@ export const DetailsForm: React.FC<{
                 </Row>
                 <Row k="country" label="Country" span="wide" labelFor={!CountrySelect}>
                     {CountrySelect ? (
-                        <div className="roc-stash-control" aria-labelledby={fieldId("country") + "-label"}>
+                        <StashControl k="country">
                             <CountrySelect
                                 value={draft.country}
                                 onChange={(v) => update("country", v || "")}
                                 showFlag
                                 menuPortalTarget={document.body}
                             />
-                        </div>
+                        </StashControl>
                     ) : (
                         <Text k="country" value={draft.country} update={update} />
                     )}
@@ -498,7 +542,7 @@ export const DetailsForm: React.FC<{
             <Section title="Tags">
                 <Row k="tags" label="Tags" span="full" labelFor={false}>
                     {TagSelect ? (
-                        <div className="roc-stash-control" aria-labelledby={fieldId("tags") + "-label"}>
+                        <StashControl k="tags">
                             <TagSelect
                                 isMulti
                                 creatable
@@ -506,7 +550,7 @@ export const DetailsForm: React.FC<{
                                 onSelect={(items) => update("tags", items.map((x) => ({ id: String(x.id), name: x.name })))}
                                 menuPortalTarget={document.body}
                             />
-                        </div>
+                        </StashControl>
                     ) : (
                         <p className="roc-quiet">Stash's tag picker is not available here; add tags on the performer's page after adding.</p>
                     )}
@@ -634,14 +678,14 @@ const EditSheet: React.FC<{
                 {date("death_date", "Death date")}
                 <Row k="country" label="Country" span="half" labelFor={!CountrySelect} changed={ch("country")}>
                     {CountrySelect ? (
-                        <div className="roc-stash-control" aria-labelledby={fieldId("country") + "-label"}>
+                        <StashControl k="country">
                             <CountrySelect
                                 value={draft.country}
                                 onChange={(v) => update("country", v || "")}
                                 showFlag
                                 menuPortalTarget={document.body}
                             />
-                        </div>
+                        </StashControl>
                     ) : (
                         <Text k="country" value={draft.country} update={update} />
                     )}
@@ -681,7 +725,7 @@ const EditSheet: React.FC<{
             <Section title="Tags">
                 <Row k="tags" label="Tags" span="full" labelFor={false} changed={ch("tags")}>
                     {TagSelect ? (
-                        <div className="roc-stash-control" aria-labelledby={fieldId("tags") + "-label"}>
+                        <StashControl k="tags">
                             <TagSelect
                                 isMulti
                                 creatable
@@ -689,7 +733,7 @@ const EditSheet: React.FC<{
                                 onSelect={(items) => update("tags", items.map((x) => ({ id: String(x.id), name: x.name })))}
                                 menuPortalTarget={document.body}
                             />
-                        </div>
+                        </StashControl>
                     ) : (
                         <p className="roc-quiet">Stash&rsquo;s tag picker is not available here; use Stash&rsquo;s form for tags.</p>
                     )}

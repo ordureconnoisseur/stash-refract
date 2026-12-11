@@ -779,4 +779,65 @@ export const multilineMarks = {
     },
 };
 
-export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, lateSave, multilineMarks];
+// Every control in the sheet with the name a screen reader reads out: its
+// row's label (or its own words for a button), never a placeholder.
+const NAMELESS = `(() => {
+  const text = (id) => { const x = document.getElementById(id); return x ? x.textContent.trim() : ""; };
+  const name = (el) => {
+    const lb = el.getAttribute("aria-labelledby");
+    if (lb) { const t = lb.split(/\\s+/).map(text).join(" ").trim(); if (t) return t; }
+    const al = el.getAttribute("aria-label"); if (al && al.trim()) return al.trim();
+    if (el.labels && el.labels.length) { const t = Array.from(el.labels).map((l) => l.textContent.trim()).join(" ").trim(); if (t) return t; }
+    if (el.tagName === "BUTTON" && el.textContent.trim()) return el.textContent.trim();
+    if (el.title && el.title.trim()) return el.title.trim();
+    return "";
+  };
+  const sheet = document.querySelector(".refract-oe .roe-sheet");
+  const els = Array.from(sheet.querySelectorAll("input, select, textarea, button"))
+    .filter((e) => e.type !== "hidden" && e.type !== "file" && e.getClientRects().length && !e.closest("[aria-hidden=true]"));
+  const row = (e) => { const r = e.closest("[data-field]"); return r ? r.dataset.field : "?"; };
+  return { count: els.length, nameless: els.filter((e) => !name(e)).map((e) => row(e) + " " + e.tagName.toLowerCase() + (e.placeholder ? ' (placeholder "' + e.placeholder + '")' : "")),
+    dates: ["birthdate", "death_date", "career_start", "career_end"].map((k) => { const i = __oe.input(k); return [k, i ? name(i) : null]; }) };
+})()`;
+
+export const namesForReaders = {
+    id: "edit/names-for-readers",
+    title: "every control in the sheet has a name from its label, and a refused date says so to a screen reader",
+    vp: ["desktop"],
+    timeout: 120000,
+    async run(ctx) {
+        let id = null;
+        try {
+            const [t1] = await libraryTags(ctx, 1);
+            id = await makePerformer(ctx, "names", {
+                alias_list: ["One"], urls: ["https://example.test/one"], tag_ids: [t1.id], country: "FR",
+                stash_ids: [{ endpoint: ENDPOINT, stash_id: "names-1" }],
+            });
+            await openProfile(ctx, id);
+            await editPage(ctx);
+            const problems = [];
+            const got = await ctx.ev(NAMELESS);
+            if (got.nameless.length) problems.push(`${got.nameless.length} of ${got.count} controls have no name: ${got.nameless.join(", ")}`);
+            const want = { birthdate: "Birthdate", death_date: "Death date", career_start: "Career start", career_end: "Career end" };
+            for (const [k, n] of got.dates) if (n !== want[k]) problems.push(`the ${k} box is named ${JSON.stringify(n)}, not "${want[k]}"`);
+            // A refused date: the box is marked invalid and points at the message.
+            await ctx.ev(`(__oe.field("birthdate", "1990-1"), true)`);
+            await ctx.waitFor(`!__oe.q(".roe-save").disabled`, 4000, "Save to turn on");
+            await ctx.ev(`(__oe.q(".roe-save").click(), true)`);
+            await ctx.waitFor(`!!document.getElementById("roc-f-birthdate-err")`, 4000, "the birthdate message");
+            const bad = await ctx.ev(`(() => { const i = __oe.input("birthdate"); const d = (i.getAttribute("aria-describedby") || "").split(/\\s+/).map((x) => document.getElementById(x)).filter(Boolean);
+              return { invalid: i.getAttribute("aria-invalid"), said: d.map((x) => x.textContent.trim()).join(" ") }; })()`);
+            if (bad.invalid !== "true") problems.push(`a refused birthdate box is not marked invalid (aria-invalid ${JSON.stringify(bad.invalid)})`);
+            if (!/a year and month/.test(bad.said)) problems.push(`a refused birthdate box does not point at its message (reads ${JSON.stringify(bad.said)})`);
+            if (problems.length) throw fail(problems.join("; "));
+            if ((await ctx.writes()).length) throw fail("a refused date still tried to write");
+            await ctx.ev(`(window.confirm = () => true, __oe.q(".roe-cancel").click(), true)`);
+            await ctx.waitFor(PROFILE, 8000, "Cancel");
+            return `${got.count} controls named, the four date boxes by their labels; a refused date is marked invalid and points at its message`;
+        } finally {
+            await dropPerformer(ctx, id);
+        }
+    },
+};
+
+export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, lateSave, multilineMarks, namesForReaders];

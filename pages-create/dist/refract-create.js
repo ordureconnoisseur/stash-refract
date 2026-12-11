@@ -1709,7 +1709,7 @@ var RefractCreate = function(exports) {
       id: fieldId(k),
       "data-field": k
     },
-    labelFor ? /* @__PURE__ */ R.createElement("label", { className: "roc-row-label", htmlFor: fieldId(k) + "-in" }, label) : /* @__PURE__ */ R.createElement("span", { className: "roc-row-label", id: fieldId(k) + "-label" }, label),
+    labelFor ? /* @__PURE__ */ R.createElement("label", { className: "roc-row-label", id: fieldId(k) + "-label", htmlFor: fieldId(k) + "-in" }, label) : /* @__PURE__ */ R.createElement("span", { className: "roc-row-label", id: fieldId(k) + "-label" }, label),
     children,
     problem ? /* @__PURE__ */ R.createElement("p", { className: "roc-field-err", id: fieldId(k) + "-err", role: "alert" }, problem) : null
   );
@@ -1753,6 +1753,38 @@ var RefractCreate = function(exports) {
     /* @__PURE__ */ R.createElement("option", { value: "" }, "Not set"),
     table.map(([v, l]) => /* @__PURE__ */ R.createElement("option", { key: v, value: v }, l))
   );
+  function setAttr(n, a, v) {
+    if (v === null) {
+      if (n.hasAttribute(a)) n.removeAttribute(a);
+    } else if (n.getAttribute(a) !== v) n.setAttribute(a, v);
+  }
+  const StashControl = ({
+    k,
+    id,
+    problem,
+    calendar,
+    children
+  }) => {
+    const box = useRef(null);
+    useEffect(() => {
+      const el = box.current;
+      if (!el) return;
+      const label = fieldId(k) + "-label";
+      const input = el.querySelector("input:not([type='hidden'])");
+      if (input) {
+        setAttr(input, "aria-labelledby", label);
+        setAttr(input, "aria-invalid", problem ? "true" : null);
+        setAttr(input, "aria-describedby", problem ? fieldId(k) + "-err" : null);
+      }
+      if (!calendar) return;
+      const words = ((document.getElementById(label) || {}).textContent || "").trim();
+      el.querySelectorAll("button").forEach((b) => {
+        if ((b.textContent || "").trim()) return;
+        setAttr(b, "aria-label", (words ? words + ": " : "") + "pick from a calendar");
+      });
+    });
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", id, "aria-labelledby": id ? void 0 : fieldId(k) + "-label", ref: box }, children);
+  };
   const DateField = ({
     k,
     value,
@@ -1762,7 +1794,7 @@ var RefractCreate = function(exports) {
   }) => {
     const DateInput = stashComponent("DateInput");
     if (!DateInput) return /* @__PURE__ */ R.createElement(Text, { k, value, update, problem, placeholder: placeholder || "YYYY-MM-DD" });
-    return /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", id: fieldId(k) + "-in" }, /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement(StashControl, { k, id: fieldId(k) + "-in", problem, calendar: true }, /* @__PURE__ */ R.createElement(
       DateInput,
       {
         value,
@@ -1944,7 +1976,7 @@ var RefractCreate = function(exports) {
         }
       );
     }
-    return /* @__PURE__ */ R.createElement("div", { className: "roc-form", ref: root }, /* @__PURE__ */ R.createElement(Section, { title: "Identity" }, t("name", "Name", "full"), t("disambiguation", "Disambiguation", "half"), /* @__PURE__ */ R.createElement(Row, { k: "gender", label: "Gender" }, /* @__PURE__ */ R.createElement(Choice, { k: "gender", value: draft.gender, update, table: GENDERS })), /* @__PURE__ */ R.createElement(Row, { k: "alias_list", label: "Aliases", span: "full", labelFor: false }, /* @__PURE__ */ R.createElement(StringList, { k: "alias_list", values: draft.alias_list, update, addLabel: "Add an alias", itemLabel: "Alias" }))), /* @__PURE__ */ R.createElement(Section, { title: "Appearance" }, /* @__PURE__ */ R.createElement(Row, { k: "birthdate", label: "Birthdate", span: "half", problem: problems.birthdate }, /* @__PURE__ */ R.createElement(DateField, { k: "birthdate", value: draft.birthdate, update, problem: problems.birthdate })), /* @__PURE__ */ R.createElement(Row, { k: "death_date", label: "Death date", span: "half", problem: problems.death_date }, /* @__PURE__ */ R.createElement(DateField, { k: "death_date", value: draft.death_date, update, problem: problems.death_date })), /* @__PURE__ */ R.createElement(Row, { k: "country", label: "Country", span: "wide", labelFor: !CountrySelect }, CountrySelect ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", "aria-labelledby": fieldId("country") + "-label" }, /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-form", ref: root }, /* @__PURE__ */ R.createElement(Section, { title: "Identity" }, t("name", "Name", "full"), t("disambiguation", "Disambiguation", "half"), /* @__PURE__ */ R.createElement(Row, { k: "gender", label: "Gender" }, /* @__PURE__ */ R.createElement(Choice, { k: "gender", value: draft.gender, update, table: GENDERS })), /* @__PURE__ */ R.createElement(Row, { k: "alias_list", label: "Aliases", span: "full", labelFor: false }, /* @__PURE__ */ R.createElement(StringList, { k: "alias_list", values: draft.alias_list, update, addLabel: "Add an alias", itemLabel: "Alias" }))), /* @__PURE__ */ R.createElement(Section, { title: "Appearance" }, /* @__PURE__ */ R.createElement(Row, { k: "birthdate", label: "Birthdate", span: "half", problem: problems.birthdate }, /* @__PURE__ */ R.createElement(DateField, { k: "birthdate", value: draft.birthdate, update, problem: problems.birthdate })), /* @__PURE__ */ R.createElement(Row, { k: "death_date", label: "Death date", span: "half", problem: problems.death_date }, /* @__PURE__ */ R.createElement(DateField, { k: "death_date", value: draft.death_date, update, problem: problems.death_date })), /* @__PURE__ */ R.createElement(Row, { k: "country", label: "Country", span: "wide", labelFor: !CountrySelect }, CountrySelect ? /* @__PURE__ */ R.createElement(StashControl, { k: "country" }, /* @__PURE__ */ R.createElement(
       CountrySelect,
       {
         value: draft.country,
@@ -1952,7 +1984,7 @@ var RefractCreate = function(exports) {
         showFlag: true,
         menuPortalTarget: document.body
       }
-    )) : /* @__PURE__ */ R.createElement(Text, { k: "country", value: draft.country, update })), t("ethnicity", "Ethnicity", "third"), t("hair_color", "Hair colour", "third"), t("eye_color", "Eye colour", "third"), t("height_cm", "Height (cm)", "third", { inputMode: "numeric" }), t("weight", "Weight (kg)", "third", { inputMode: "numeric" }), t("measurements", "Measurements", "third"), t("fake_tits", "Fake tits", "third"), t("penis_length", "Penis length (cm)", "half", { inputMode: "decimal" }), /* @__PURE__ */ R.createElement(Row, { k: "circumcised", label: "Circumcised", span: "half" }, /* @__PURE__ */ R.createElement(Choice, { k: "circumcised", value: draft.circumcised, update, table: CIRCUMCISED }))), /* @__PURE__ */ R.createElement(Section, { title: "Marks and notes" }, t("tattoos", "Tattoos", "half", { multiline: true }), t("piercings", "Piercings", "half", { multiline: true }), t("details", "Details", "full", { multiline: true })), /* @__PURE__ */ R.createElement(Section, { title: "Career" }, /* @__PURE__ */ R.createElement(Row, { k: "career_start", label: "Career start", problem: problems.career_start }, /* @__PURE__ */ R.createElement(DateField, { k: "career_start", value: draft.career_start, update, problem: problems.career_start })), /* @__PURE__ */ R.createElement(Row, { k: "career_end", label: "Career end", problem: problems.career_end }, /* @__PURE__ */ R.createElement(DateField, { k: "career_end", value: draft.career_end, update, problem: problems.career_end }))), /* @__PURE__ */ R.createElement(Section, { title: "Links and identifiers" }, /* @__PURE__ */ R.createElement(Row, { k: "urls", label: "Links", span: "full", problem: problems.urls, labelFor: false }, /* @__PURE__ */ R.createElement(StringList, { k: "urls", values: draft.urls, update, addLabel: "Add a link", itemLabel: "Link", type: "url" })), /* @__PURE__ */ R.createElement(Row, { k: "stash_ids", label: "Stash IDs", span: "full", labelFor: false }, /* @__PURE__ */ R.createElement(StashIds, { values: draft.stash_ids, update, boxes }))), /* @__PURE__ */ R.createElement(Section, { title: "Tags" }, /* @__PURE__ */ R.createElement(Row, { k: "tags", label: "Tags", span: "full", labelFor: false }, TagSelect ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", "aria-labelledby": fieldId("tags") + "-label" }, /* @__PURE__ */ R.createElement(
+    )) : /* @__PURE__ */ R.createElement(Text, { k: "country", value: draft.country, update })), t("ethnicity", "Ethnicity", "third"), t("hair_color", "Hair colour", "third"), t("eye_color", "Eye colour", "third"), t("height_cm", "Height (cm)", "third", { inputMode: "numeric" }), t("weight", "Weight (kg)", "third", { inputMode: "numeric" }), t("measurements", "Measurements", "third"), t("fake_tits", "Fake tits", "third"), t("penis_length", "Penis length (cm)", "half", { inputMode: "decimal" }), /* @__PURE__ */ R.createElement(Row, { k: "circumcised", label: "Circumcised", span: "half" }, /* @__PURE__ */ R.createElement(Choice, { k: "circumcised", value: draft.circumcised, update, table: CIRCUMCISED }))), /* @__PURE__ */ R.createElement(Section, { title: "Marks and notes" }, t("tattoos", "Tattoos", "half", { multiline: true }), t("piercings", "Piercings", "half", { multiline: true }), t("details", "Details", "full", { multiline: true })), /* @__PURE__ */ R.createElement(Section, { title: "Career" }, /* @__PURE__ */ R.createElement(Row, { k: "career_start", label: "Career start", problem: problems.career_start }, /* @__PURE__ */ R.createElement(DateField, { k: "career_start", value: draft.career_start, update, problem: problems.career_start })), /* @__PURE__ */ R.createElement(Row, { k: "career_end", label: "Career end", problem: problems.career_end }, /* @__PURE__ */ R.createElement(DateField, { k: "career_end", value: draft.career_end, update, problem: problems.career_end }))), /* @__PURE__ */ R.createElement(Section, { title: "Links and identifiers" }, /* @__PURE__ */ R.createElement(Row, { k: "urls", label: "Links", span: "full", problem: problems.urls, labelFor: false }, /* @__PURE__ */ R.createElement(StringList, { k: "urls", values: draft.urls, update, addLabel: "Add a link", itemLabel: "Link", type: "url" })), /* @__PURE__ */ R.createElement(Row, { k: "stash_ids", label: "Stash IDs", span: "full", labelFor: false }, /* @__PURE__ */ R.createElement(StashIds, { values: draft.stash_ids, update, boxes }))), /* @__PURE__ */ R.createElement(Section, { title: "Tags" }, /* @__PURE__ */ R.createElement(Row, { k: "tags", label: "Tags", span: "full", labelFor: false }, TagSelect ? /* @__PURE__ */ R.createElement(StashControl, { k: "tags" }, /* @__PURE__ */ R.createElement(
       TagSelect,
       {
         isMulti: true,
@@ -1998,7 +2030,7 @@ var RefractCreate = function(exports) {
   }) => {
     const ch = (k) => !!changed[k];
     const date = (k, label, placeholder) => /* @__PURE__ */ R.createElement(Row, { k, label, span: "half", problem: problems[k], changed: ch(k) }, /* @__PURE__ */ R.createElement(DateField, { k, value: draft[k], update, problem: problems[k], placeholder }));
-    return /* @__PURE__ */ R.createElement("div", { className: "roc-form is-edit", ref: root }, /* @__PURE__ */ R.createElement(Section, { title: "Identity" }, t("name", "Name", "full"), t("disambiguation", "Disambiguation", "half"), /* @__PURE__ */ R.createElement(Row, { k: "gender", label: "Gender", changed: ch("gender") }, /* @__PURE__ */ R.createElement(Choice, { k: "gender", value: draft.gender, update, table: GENDERS })), /* @__PURE__ */ R.createElement(Row, { k: "alias_list", label: "Aliases", span: "full", labelFor: false, changed: ch("alias_list") }, /* @__PURE__ */ R.createElement(StringList, { k: "alias_list", values: draft.alias_list, update, addLabel: "Add an alias", itemLabel: "Alias" }))), /* @__PURE__ */ R.createElement(Section, { title: "Appearance" }, date("birthdate", "Birthdate"), date("death_date", "Death date"), /* @__PURE__ */ R.createElement(Row, { k: "country", label: "Country", span: "half", labelFor: !CountrySelect, changed: ch("country") }, CountrySelect ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", "aria-labelledby": fieldId("country") + "-label" }, /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("div", { className: "roc-form is-edit", ref: root }, /* @__PURE__ */ R.createElement(Section, { title: "Identity" }, t("name", "Name", "full"), t("disambiguation", "Disambiguation", "half"), /* @__PURE__ */ R.createElement(Row, { k: "gender", label: "Gender", changed: ch("gender") }, /* @__PURE__ */ R.createElement(Choice, { k: "gender", value: draft.gender, update, table: GENDERS })), /* @__PURE__ */ R.createElement(Row, { k: "alias_list", label: "Aliases", span: "full", labelFor: false, changed: ch("alias_list") }, /* @__PURE__ */ R.createElement(StringList, { k: "alias_list", values: draft.alias_list, update, addLabel: "Add an alias", itemLabel: "Alias" }))), /* @__PURE__ */ R.createElement(Section, { title: "Appearance" }, date("birthdate", "Birthdate"), date("death_date", "Death date"), /* @__PURE__ */ R.createElement(Row, { k: "country", label: "Country", span: "half", labelFor: !CountrySelect, changed: ch("country") }, CountrySelect ? /* @__PURE__ */ R.createElement(StashControl, { k: "country" }, /* @__PURE__ */ R.createElement(
       CountrySelect,
       {
         value: draft.country,
@@ -2006,7 +2038,7 @@ var RefractCreate = function(exports) {
         showFlag: true,
         menuPortalTarget: document.body
       }
-    )) : /* @__PURE__ */ R.createElement(Text, { k: "country", value: draft.country, update })), t("ethnicity", "Ethnicity", "half"), t("hair_color", "Hair colour", "third"), t("eye_color", "Eye colour", "third"), t("height_cm", "Height (cm)", "third", { inputMode: "numeric" }), t("weight", "Weight (kg)", "third", { inputMode: "numeric" }), t("measurements", "Measurements", "third"), t("fake_tits", "Fake tits", "third"), t("penis_length", "Penis length (cm)", "half", { inputMode: "decimal" }), /* @__PURE__ */ R.createElement(Row, { k: "circumcised", label: "Circumcised", span: "half", changed: ch("circumcised") }, /* @__PURE__ */ R.createElement(Choice, { k: "circumcised", value: draft.circumcised, update, table: CIRCUMCISED }))), /* @__PURE__ */ R.createElement(Section, { title: "Marks and notes" }, t("tattoos", "Tattoos", "half", { multiline: true }), t("piercings", "Piercings", "half", { multiline: true }), t("details", "Details", "full", { multiline: true })), /* @__PURE__ */ R.createElement(Section, { title: "Career" }, date("career_start", "Career start"), date("career_end", "Career end", "Still active")), /* @__PURE__ */ R.createElement(Section, { title: "Links" }, /* @__PURE__ */ R.createElement(Row, { k: "urls", label: "URLs", span: "full", problem: problems.urls, labelFor: false, changed: ch("urls") }, /* @__PURE__ */ R.createElement(StringList, { k: "urls", values: draft.urls, update, addLabel: "Add a link", itemLabel: "Link", type: "url" }))), /* @__PURE__ */ R.createElement(Section, { title: "Tags" }, /* @__PURE__ */ R.createElement(Row, { k: "tags", label: "Tags", span: "full", labelFor: false, changed: ch("tags") }, TagSelect ? /* @__PURE__ */ R.createElement("div", { className: "roc-stash-control", "aria-labelledby": fieldId("tags") + "-label" }, /* @__PURE__ */ R.createElement(
+    )) : /* @__PURE__ */ R.createElement(Text, { k: "country", value: draft.country, update })), t("ethnicity", "Ethnicity", "half"), t("hair_color", "Hair colour", "third"), t("eye_color", "Eye colour", "third"), t("height_cm", "Height (cm)", "third", { inputMode: "numeric" }), t("weight", "Weight (kg)", "third", { inputMode: "numeric" }), t("measurements", "Measurements", "third"), t("fake_tits", "Fake tits", "third"), t("penis_length", "Penis length (cm)", "half", { inputMode: "decimal" }), /* @__PURE__ */ R.createElement(Row, { k: "circumcised", label: "Circumcised", span: "half", changed: ch("circumcised") }, /* @__PURE__ */ R.createElement(Choice, { k: "circumcised", value: draft.circumcised, update, table: CIRCUMCISED }))), /* @__PURE__ */ R.createElement(Section, { title: "Marks and notes" }, t("tattoos", "Tattoos", "half", { multiline: true }), t("piercings", "Piercings", "half", { multiline: true }), t("details", "Details", "full", { multiline: true })), /* @__PURE__ */ R.createElement(Section, { title: "Career" }, date("career_start", "Career start"), date("career_end", "Career end", "Still active")), /* @__PURE__ */ R.createElement(Section, { title: "Links" }, /* @__PURE__ */ R.createElement(Row, { k: "urls", label: "URLs", span: "full", problem: problems.urls, labelFor: false, changed: ch("urls") }, /* @__PURE__ */ R.createElement(StringList, { k: "urls", values: draft.urls, update, addLabel: "Add a link", itemLabel: "Link", type: "url" }))), /* @__PURE__ */ R.createElement(Section, { title: "Tags" }, /* @__PURE__ */ R.createElement(Row, { k: "tags", label: "Tags", span: "full", labelFor: false, changed: ch("tags") }, TagSelect ? /* @__PURE__ */ R.createElement(StashControl, { k: "tags" }, /* @__PURE__ */ R.createElement(
       TagSelect,
       {
         isMulti: true,
