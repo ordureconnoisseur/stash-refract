@@ -1,10 +1,10 @@
-import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+import { PIXI_GLOBAL, pixiShared } from '../pixi/external'
 
 /* One IIFE bundle plus one stylesheet, both committed to dist/ because the
    plugin has no build step on any user's machine. Same shape as grid/, for
-   the same reasons: pixi.js is bundled IN because the host has no module
-   loader and no CDN; React is never imported at all, only read off
+   the same reasons: pixi.js comes from the one shared copy in ../pixi, read
+   off `window.RefractPixi`, and is never compiled in; React is never imported at all, only read off
    `window.PluginApi` after the readiness poll, so there is exactly one React
    instance and nothing in this bundle evaluates before Stash has published
    its API. `external` below is a tripwire rather than the mechanism: an
@@ -13,19 +13,12 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   /* The 3D tilt and its glare are ONE module for every canvas grid,
      `../grid/src/tilt.ts`, so the performer grid, the scene grid and these
-     five draw the same thing from the same source. That tree is the grid
-     lane's and is read-only here; its own `node_modules` is gitignored and
-     does not follow a worktree, so an `import 'pixi.js'` from a file over
-     there resolves nowhere. Point it at ours, the way `pages-front` already
-     points the shared plate code at its own: one pixi in the bundle, one
-     copy of the tilt, and nothing in the grid's tree is touched. Two pixis
-     would be worse than a build error, because a `PerspectiveMesh` from one
-     copy in a `Container` from the other type-checks and draws nothing. */
-  resolve: {
-    alias: {
-      'pixi.js': fileURLToPath(new URL('./node_modules/pixi.js', import.meta.url)),
-    },
-  },
+     five draw the same thing from the same source. Its `import 'pixi.js'`
+     is external like ours, so it and this bundle's own code use the one
+     shared Pixi. That matters beyond size: two pixis would be worse than a
+     build error, because a `PerspectiveMesh` from one copy in a `Container`
+     from the other type-checks and draws nothing. */
+  plugins: [pixiShared()],
   build: {
     outDir: 'dist',
     emptyOutDir: false,
@@ -72,9 +65,9 @@ export default defineConfig({
       fileName: () => 'refract-entitygrids.js',
     },
     rollupOptions: {
-      external: ['react', 'react-dom'],
+      external: ['react', 'react-dom', 'pixi.js'],
       output: {
-        globals: { react: 'PluginApi.React', 'react-dom': 'PluginApi.ReactDOM' },
+        globals: { react: 'PluginApi.React', 'react-dom': 'PluginApi.ReactDOM', 'pixi.js': PIXI_GLOBAL },
         assetFileNames: 'refract-entitygrids.[ext]',
         extend: true,
       },

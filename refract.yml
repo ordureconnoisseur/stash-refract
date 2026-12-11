@@ -8,6 +8,7 @@ ui:
   javascript:
     - refract.js
     - pages/dist/refract-pages.js
+    - pixi/dist/refract-pixi.js
     - grid/dist/refract-grid.js
     - pages-scene/dist/refract-scene.js
     - pages-tag/dist/refract-tag.js

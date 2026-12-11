@@ -3,6 +3,7 @@ description: Development-only plugin for the WebGL scene card grid lane. Loads t
 version: 0.1.0
 ui:
   javascript:
+    - refract-pixi.js
     - refract-scenegrid.js
   css:
     - refract-scenegrid.css

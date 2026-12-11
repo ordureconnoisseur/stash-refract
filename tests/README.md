@@ -164,6 +164,8 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `perf/nav-flat` | after a warm-up round of five list pages (scenes, galleries, images, studios, performers), two more rounds add at most 2 document listeners and 2 MutationObservers made by Refract (1.26.0: 10 more document click listeners, one per list page visited) |
 | `perf/one-webgl-probe` | one page load makes one throwaway WebGL context to find out whether WebGL works, counted as the canvases Refract asks for a WebGL context with no options (1.26.0: 4, one per canvas bundle) |
 | `perf/one-config-read` | a load of /performers and then opening Refract's settings section ask Stash for `{ configuration { ui } }` once in all, counted at the page's XHR and fetch (1.26.0: 4 at load and a 5th on opening settings) |
+| `weight/pixi-once` | the script Stash serves at `/plugin/refract/javascript` holds Pixi exactly once (counted by `__PIXI_APP_INIT__`, a name only Pixi's source says), and `window.RefractPixi` has every name the four canvas bundles read (1.26.0: 4 copies, one per canvas bundle) |
+| `draw/<grid>-grid` | each canvas grid (home rows, performers, scenes, studios, tags, groups, galleries, images) puts pixels on screen: the canvas's own rectangle in a screenshot is not one flat colour (desktop). The page checks see the element and the whole screen; this looks at the canvas |
 | `plugins/rude-neighbour` | with a badly behaved plugin turned on (below), Refract still draws its home, scene list, scene, performer list, performer and group pages and its top bar, and nothing throws |
 | `writes/summary` | lists the writes the guard let through |
 
@@ -285,6 +287,7 @@ After every check the runner also fails it on the problems listed under
 | `unit/cardpics.test.mjs` | card-picture crop geometry, the stored-field contract, face anchor and largest-card size |
 | `unit/guard.test.mjs` | the smoke suite's write guard: what it lets through, the ways past the old guard (a second mutation, the allowed text in a comment), strings, fragments, directives, and the guard running in a sandbox page |
 | `unit/png.test.mjs` | the flat-screen reading behind `ctx.notBlank`: one colour, a page with something on it, a black layer beside a scrollbar |
+| `unit/pixi.test.mjs` | the shared Pixi: refract.yml lists `pixi/dist/refract-pixi.js` before the four canvas bundles, Pixi's marker is in the listed scripts once (in that file), the four dists read `window.RefractPixi`, and every package and lock pins the same pixi.js |
 | `unit/css.test.mjs` | every file `refract.yml` lists exists; every stylesheet has rules and its braces pair up, comments and strings left out (an emptied or cut-short file; Stash serves the stylesheets as one response, so a lost file is not a failed request) |
 
 `unit/lib/ts-hooks.mjs` lets Node import the `.ts` sources directly (it

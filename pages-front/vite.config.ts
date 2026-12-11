@@ -1,27 +1,22 @@
-import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+import { PIXI_GLOBAL, pixiShared } from '../pixi/external'
 
 /* One IIFE bundle plus one stylesheet, both committed to dist/, because no
    user's machine has a build step for a Stash plugin.
 
    Same two rules the grid's build follows, for the same reasons. pixi.js is
-   bundled IN (no module loader, no reachable CDN). React is never imported:
+   not compiled in: it comes from the one shared copy in ../pixi, read off
+   `window.RefractPixi`. React is never imported:
    every component is built from `PluginApi.React.createElement`, read off the
    window after the readiness poll, so there is exactly one React instance and
    nothing evaluates before Stash has published its API. `external` below is a
    tripwire rather than the mechanism: an accidental `import React` fails the
    build instead of shipping a second copy. */
 export default defineConfig({
-  /* The shared plate, tier and layout code lives in `../grid/src`, which is
-     the grid lane's tree and read-only to this one. Its own `node_modules` is
-     gitignored and does not follow a worktree, so an import of `pixi.js` from
-     a file over there resolves nowhere. Point it at ours: one pixi in the
-     bundle, one copy of the code, and nothing in the grid's tree is touched. */
-  resolve: {
-    alias: {
-      'pixi.js': fileURLToPath(new URL('./node_modules/pixi.js', import.meta.url)),
-    },
-  },
+  /* The shared plate, tier and layout code lives in `../grid/src`. Its
+     imports of `pixi.js` are external like ours, so it and this bundle use
+     the one shared Pixi. */
+  plugins: [pixiShared()],
   build: {
     outDir: 'dist',
     emptyOutDir: false,
@@ -48,9 +43,9 @@ export default defineConfig({
       fileName: () => 'refract-front.js',
     },
     rollupOptions: {
-      external: ['react', 'react-dom'],
+      external: ['react', 'react-dom', 'pixi.js'],
       output: {
-        globals: { react: 'PluginApi.React', 'react-dom': 'PluginApi.ReactDOM' },
+        globals: { react: 'PluginApi.React', 'react-dom': 'PluginApi.ReactDOM', 'pixi.js': PIXI_GLOBAL },
         assetFileNames: 'refract-front.[ext]',
         extend: true,
       },

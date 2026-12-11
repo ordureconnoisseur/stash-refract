@@ -14,10 +14,12 @@ DEST="${REFRACT_GRID_DEV_DIR:-C:/Users/ethork/.stash/plugins/refract-grid-dev}"
 
 [ -f "$HERE/dist/refract-grid.js" ] || { echo "no dist; run the build first" >&2; exit 1; }
 mkdir -p "$DEST"
-cp "$HERE/dist/refract-grid.js" "$HERE/dist/refract-grid.css" "$DEST/"
+# The bundle reads Pixi off window.RefractPixi (../pixi), so the shared copy
+# goes along and the dev plugin's yml lists refract-pixi.js first.
+cp "$HERE/../pixi/dist/refract-pixi.js" "$HERE/dist/refract-grid.js" "$HERE/dist/refract-grid.css" "$DEST/"
 
 echo "deployed:"
-for f in refract-grid.js refract-grid.css; do
+for f in refract-pixi.js refract-grid.js refract-grid.css; do
   printf '  %s  %s\n' "$(sha256sum < "$DEST/$f" | cut -c1-12)" "$f"
 done
 
