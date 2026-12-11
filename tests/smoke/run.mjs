@@ -141,6 +141,20 @@ async function runBrowser(kind, opt, lib, outDir) {
             const v = VIEWPORTS[vp];
             await page.viewport(v.w, v.h, { mobile: v.mobile });
             ctx.vp = vp;
+            // A tab where the browser dropped an answer (lib/browser.mjs,
+            // ANSWER_MS) may not answer again: what comes next gets a new
+            // one, and the failure says so.
+            let lost = page.lost || 0;
+            const newTabIfLost = async () => {
+                if ((page.lost || 0) <= lost) return "";
+                await page.close().catch(() => {});
+                page = await browser.newPage();
+                ctx.page = page;
+                ctx.mark();
+                await page.viewport(v.w, v.h, { mobile: v.mobile });
+                lost = page.lost || 0;
+                return " (the browser stopped answering in that tab; it was replaced by a new one)";
+            };
             for (const c of list) {
                 const s = Date.now();
                 const timeout = ctx.t(c.timeout || CHECK_TIMEOUT);
@@ -150,7 +164,7 @@ async function runBrowser(kind, opt, lib, outDir) {
                     continue;
                 }
                 const shot = await ctx.shot(c.id);
-                const first = r.reason + (shot ? ` [screenshot ${path.relative(REPO, shot)}]` : "");
+                const first = r.reason + (shot ? ` [screenshot ${path.relative(REPO, shot)}]` : "") + (await newTabIfLost());
                 if (opt.retry) {
                     r = await attempt(c, ctx, timeout);
                     if (r.ok) {
@@ -158,7 +172,7 @@ async function runBrowser(kind, opt, lib, outDir) {
                         continue;
                     }
                     const shot2 = await ctx.shot(c.id + "-again");
-                    say(vp, "FAIL", c.id, Date.now() - s, `${first}; tried again: ${r.reason}` + (shot2 ? ` [screenshot ${path.relative(REPO, shot2)}]` : ""));
+                    say(vp, "FAIL", c.id, Date.now() - s, `${first}; tried again: ${r.reason}` + (shot2 ? ` [screenshot ${path.relative(REPO, shot2)}]` : "") + (await newTabIfLost()));
                 } else {
                     say(vp, "FAIL", c.id, Date.now() - s, first);
                 }

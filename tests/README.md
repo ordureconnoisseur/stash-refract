@@ -225,6 +225,13 @@ if its own test passed, when any of these happened while it ran:
   One or two can happen while a page lays itself out; more means
   something resizes in a loop.
 
+A check also fails when the browser does not answer one command within
+60 seconds (`ANSWER_MS` in `lib/browser.mjs`). Firefox has dropped the
+answer to a page script right after a navigation (its log says "argument
+is not a global object"), and without the limit the run waited for good.
+The tab may not answer again, so the next check gets a new tab, and the
+failure says so.
+
 ### A new browser's first page
 
 Stash keeps its sidebar and view settings in the browser's IndexedDB
@@ -359,6 +366,7 @@ After every check the runner also fails it on the problems listed under
 | `unit/cardpics.test.mjs` | card-picture crop geometry, the stored-field contract, face anchor and largest-card size |
 | `unit/guard.test.mjs` | the smoke suite's write guard: what it lets through, the ways past the old guard (a second mutation, the allowed text in a comment), strings, fragments, directives, and the guard running in a sandbox page; a permit lets through only its own field and record (not a second write, an inline input, a directive, a second argument, a fragment spread, a null input or an input with no id), and the page keeps a permitted write's variables |
 | `unit/edit-model.test.mjs` | the Edit page's model: the sheet's starting values from a performer, what counts as a change (not whitespace, empty rows or tag order), custom fields as `partial` and `remove` only (never `full`, never the card picture fields), the update input holding only changed fields with clears and the picture, and a scrape filling the sheet (a stash-box replaces only its own stash ID); a scraped height or weight in its unit (cm, m, feet and inches, kg, stone, pounds), aliases without the name or repeats, and matched tags under the library's names |
+| `unit/browser-answer.test.mjs` | the browser driver's answer limit: a command with no answer fails and is counted (so the runner opens a new tab), an answer or an error in time is passed on and never counted |
 | `unit/create-data.test.mjs` | the scrape reads' words: a stash-box's failure as Stash passes it on (JSON) put in words, other errors left alone, and a link sent only when a scraper's URL pattern claims it |
 | `unit/png.test.mjs` | the flat-screen reading behind `ctx.notBlank`: one colour, a page with something on it, a black layer beside a scrollbar |
 | `unit/css.test.mjs` | every file `refract.yml` lists exists; every stylesheet has rules and its braces pair up, comments and strings left out (an emptied or cut-short file; Stash serves the stylesheets as one response, so a lost file is not a failed request) |

@@ -15,6 +15,23 @@ import { assertScratch } from "./stash.mjs";
 export const CHROMIUM = process.env.REFRACT_TEST_CHROMIUM || "/usr/bin/chromium";
 export const FIREFOX = process.env.REFRACT_TEST_FIREFOX || path.join(os.homedir(), "Apps/firefox-developer-edition/firefox");
 
+// How long the browser has to answer one command. Every wait a check runs
+// in the page is far shorter; past this the browser has dropped the answer
+// (Firefox has lost a script.evaluate after a navigation, with "argument is
+// not a global object" in its log, and the run then waited for good). The
+// command fails instead, and owner.lost counts it so the runner can give
+// the next check a new tab.
+export const ANSWER_MS = 60000;
+
+export function awaitAnswer(owner, pend, i, method, res, rej, ms = ANSWER_MS) {
+    const t = setTimeout(() => {
+        if (!pend.delete(i)) return;
+        owner.lost = (owner.lost || 0) + 1;
+        rej(new Error(`${method}: the browser gave no answer in ${ms / 1000}s`));
+    }, ms);
+    pend.set(i, { method, res: (v) => (clearTimeout(t), res(v)), rej: (e) => (clearTimeout(t), rej(e)) });
+}
+
 // ── Keys ────────────────────────────────────────────────────────────────
 
 const CDP_KEYS = {
@@ -46,6 +63,7 @@ class CdpPage {
         this.ws = ws;
         this.id = 0;
         this.pend = new Map();
+        this.lost = 0;
         this.logs = [];
         this.net = [];
         this.reqs = new Map();
@@ -59,7 +77,7 @@ class CdpPage {
     send(method, params = {}) {
         return new Promise((res, rej) => {
             const i = ++this.id;
-            this.pend.set(i, { res, rej, method });
+            awaitAnswer(this, this.pend, i, method, res, rej);
             this.ws.send(JSON.stringify({ id: i, method, params }));
         });
     }
@@ -247,7 +265,7 @@ export class Chromium {
             ws,
             send: (method, params = {}) => new Promise((res, rej) => {
                 const i = ++id;
-                pend.set(i, { res, rej, method });
+                awaitAnswer(this.bs, pend, i, method, res, rej);
                 ws.send(JSON.stringify({ id: i, method, params }));
             }),
         };
@@ -289,6 +307,7 @@ class BidiSession {
         this.ws = ws;
         this.id = 0;
         this.pend = new Map();
+        this.lost = 0;
         this.listeners = new Set();
         ws.onmessage = (m) => {
             const msg = JSON.parse(m.data);
@@ -308,7 +327,7 @@ class BidiSession {
     send(method, params = {}) {
         return new Promise((res, rej) => {
             const i = ++this.id;
-            this.pend.set(i, { res, rej, method });
+            awaitAnswer(this, this.pend, i, method, res, rej);
             this.ws.send(JSON.stringify({ id: i, method, params }));
         });
     }
@@ -340,6 +359,11 @@ class BidiPage {
 
     send(method, params) {
         return this.s.send(method, params);
+    }
+
+    // Answers the browser dropped (awaitAnswer), on this tab's session.
+    get lost() {
+        return this.s.lost || 0;
     }
 
     async init() {
