@@ -164,7 +164,15 @@ async function runBrowser(kind, opt, lib, outDir) {
                     continue;
                 }
                 const shot = await ctx.shot(c.id);
-                const first = r.reason + (shot ? ` [screenshot ${path.relative(REPO, shot)}]` : "") + (await newTabIfLost());
+                let first = r.reason + (shot ? ` [screenshot ${path.relative(REPO, shot)}]` : "");
+                try {
+                    first += await newTabIfLost();
+                } catch (e) {
+                    // Not even a new tab: the browser has stopped answering
+                    // altogether. Name the check it happened in, then stop.
+                    say(vp, "FAIL", c.id, Date.now() - s, first + " (the browser stopped answering, and a new tab could not be opened either)");
+                    throw e;
+                }
                 if (opt.retry) {
                     r = await attempt(c, ctx, timeout);
                     if (r.ok) {
@@ -172,7 +180,15 @@ async function runBrowser(kind, opt, lib, outDir) {
                         continue;
                     }
                     const shot2 = await ctx.shot(c.id + "-again");
-                    say(vp, "FAIL", c.id, Date.now() - s, `${first}; tried again: ${r.reason}` + (shot2 ? ` [screenshot ${path.relative(REPO, shot2)}]` : "") + (await newTabIfLost()));
+                    const again = `${first}; tried again: ${r.reason}` + (shot2 ? ` [screenshot ${path.relative(REPO, shot2)}]` : "");
+                    let note = "";
+                    try {
+                        note = await newTabIfLost();
+                    } catch (e) {
+                        say(vp, "FAIL", c.id, Date.now() - s, again + " (the browser stopped answering, and a new tab could not be opened either)");
+                        throw e;
+                    }
+                    say(vp, "FAIL", c.id, Date.now() - s, again + note);
                 } else {
                     say(vp, "FAIL", c.id, Date.now() - s, first);
                 }
