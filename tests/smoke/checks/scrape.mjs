@@ -141,13 +141,30 @@ function checkFaces(sheet, n, source, f, problems) {
 // has settled after the scroll, and only where the picture itself is.
 async function pressFace(ctx, i) {
     const el = `document.querySelectorAll(".roc-face[data-face]")[${i}]`;
-    await ctx.ev(`(${el}.scrollIntoView({ block: "center" }), true)`);
-    await ctx.frames(4);
+    await ctx.ev(`(${el}.scrollIntoView({ block: "center", behavior: "instant" }), window.__sfAt = null, window.__sfStill = 0, true)`);
+    // The picture must hold still (the same place over three reads) before
+    // it is pressed: a press aimed at where it was a moment ago misses.
+    await ctx.waitFor(`(() => { const r = ${el}.getBoundingClientRect(); const k = [r.left, r.top, r.width, r.height].map(Math.round).join(",");
+      if (k === window.__sfAt) window.__sfStill++; else { window.__sfAt = k; window.__sfStill = 0; } return window.__sfStill >= 3; })()`, 5000, `picture ${i + 1} to hold still`);
     const at = await ctx.ev(`(() => { ${JS.visible}; const e = ${el}; const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
       const h = __hitAt(x, y); return { x, y, ok: __inside(e, h), on: __desc(h) }; })()`);
     if (!at.ok) throw fail(`picture ${i + 1} is covered by ${at.on} where it would be pressed`);
+    // What the press reaches, to say so if it does not choose the picture.
+    await ctx.ev(`(() => { ${JS.visible}; const log = window.__sfPress = []; const face = ${el};
+      ["pointerdown", "mousedown", "pointerup", "mouseup", "click"].forEach((t) => document.addEventListener(t, (ev) => {
+        if (window.__sfPress === log) log.push(t + " " + Math.round(ev.clientX) + "," + Math.round(ev.clientY) + " on " + __desc(ev.target) + (__inside(face, ev.target) ? " (the picture)" : ""));
+      }, true)); return true; })()`);
     if (ctx.vp === "phone") await ctx.page.tap(at.x, at.y);
     else await ctx.page.click(at.x, at.y);
+    try {
+        await ctx.waitFor(`__sf.faces()[${i}] && __sf.faces()[${i}].chosen`, 4000, `picture ${i + 1} to be chosen`);
+    } catch (e) {
+        const after = await ctx.ev(`(() => { ${JS.visible}; const e = ${el}; const r = e ? e.getBoundingClientRect() : null;
+          return { now: r ? [r.left, r.top, r.width, r.height].map(Math.round).join(",") : "gone", events: (window.__sfPress || []).join("; ") || "no events", chosen: __sf.faces().map((f) => f.chosen) }; })()`);
+        throw fail(`pressing picture ${i + 1} at ${Math.round(at.x)},${Math.round(at.y)} did not choose it: it was at ${await ctx.ev("window.__sfAt")}, now ${after.now}; the press reached: ${after.events}; chosen ${JSON.stringify(after.chosen)}`);
+    } finally {
+        await ctx.ev(`(window.__sfPress = null, true)`).catch(() => {});
+    }
 }
 
 // A performer's picture address without Stash's "t=" (its last update, there
@@ -394,7 +411,6 @@ export const editFromBox = {
 
             // Choose the second picture: the card shows it and Save sends it.
             await pressFace(ctx, 1);
-            await ctx.waitFor(`__sf.faces()[1] && __sf.faces()[1].chosen`, 4000, "the second picture to be chosen");
             const faces = await ctx.ev(`__sf.faces()`);
             if (faces[1].src !== F.img("box-vera-2")) problems.push(`the second picture is ${faces[1].src.slice(0, 80)}`);
             const st = await ctx.ev(`__oe.status()`);
