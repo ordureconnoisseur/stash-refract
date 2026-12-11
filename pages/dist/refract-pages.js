@@ -2025,8 +2025,23 @@
       }
     }, [mode]);
     useStashPageEvent(!ours, "page:performer:any");
-    const startEdit = useCallback(() => setMode(ownEditOn() ? "own-edit" : "edit"), []);
+    const editFrom = useRef(null);
+    const startEdit = useCallback(() => {
+      const own = ownEditOn();
+      if (own) editFrom.current = { id: String(performer.id), y: window.pageYOffset || 0 };
+      setMode(own ? "own-edit" : "edit");
+    }, [performer.id]);
     const closeEdit = useCallback(() => setMode("view"), []);
+    useLayoutEffect(() => {
+      if (mode !== "view" || !editFrom.current) return;
+      const from = editFrom.current;
+      editFrom.current = null;
+      if (from.id !== String(performer.id)) return;
+      try {
+        window.scrollTo(0, from.y);
+      } catch {
+      }
+    }, [mode, performer.id]);
     const stashFormInstead = useCallback(() => setMode("edit"), []);
     const handOver = useCallback((why) => {
       setIntent(why);

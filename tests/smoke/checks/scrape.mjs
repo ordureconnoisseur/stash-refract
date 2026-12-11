@@ -19,7 +19,7 @@ import { fail, JS } from "../harness.mjs";
 import { SCRAPER_NAME, BOX_NAME, Q, LINKS } from "../../lib/fakes.mjs";
 import {
     FRONT, BACK, ENDPOINT, PROFILE, openProfile, press, editPage, makePerformer, dropPerformer, readBack,
-    save, savedInput, sameKeys, noLeaks, expectEqual, cardPicturesKept, sorted,
+    savedInput, sameKeys, noLeaks, expectEqual, cardPicturesKept, sorted,
 } from "./edit.mjs";
 
 // Page helpers for the fill panel and what a fill leaves, as window.__sf
@@ -137,6 +137,23 @@ function checkFaces(sheet, n, source, f, problems) {
     if (!f.note.includes(note)) problems.push(`the fill's picture note is "${f.note}"`);
 }
 
+// A real click on one of the listed pictures, once the sticky card column
+// has settled after the scroll, and only where the picture itself is.
+async function pressFace(ctx, i) {
+    const el = `document.querySelectorAll(".roc-face[data-face]")[${i}]`;
+    await ctx.ev(`(${el}.scrollIntoView({ block: "center" }), true)`);
+    await ctx.frames(4);
+    const at = await ctx.ev(`(() => { ${JS.visible}; const e = ${el}; const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const h = __hitAt(x, y); return { x, y, ok: __inside(e, h), on: __desc(h) }; })()`);
+    if (!at.ok) throw fail(`picture ${i + 1} is covered by ${at.on} where it would be pressed`);
+    if (ctx.vp === "phone") await ctx.page.tap(at.x, at.y);
+    else await ctx.page.click(at.x, at.y);
+}
+
+// A performer's picture address without Stash's "t=" (its last update, there
+// to beat the browser cache): the same picture after any save.
+const picture = (u) => String(u || "").replace(/([?&])t=\d+&?/, "$1").replace(/[?&]$/, "");
+
 async function libraryTag(ctx, name) {
     const r = await ctx.stash.gql(`query($n: String!) { findTags(tag_filter: { name: { value: $n, modifier: EQUALS } }) { tags { id name } } }`, { n: name });
     const t = r.findTags.tags.find((x) => x.name === name);
@@ -152,10 +169,31 @@ async function pictureSha(ctx, imagePath) {
     return createHash("sha256").update(Buffer.from(await r.arrayBuffer())).digest("hex");
 }
 
+// Back on the profile after Save or Cancel, where Edit was opened from:
+// its Edit button in view, not as deep in the profile as the Edit sheet
+// (made long by a fill) had been scrolled.
+const LEFT = `!document.querySelector(".refract-oe") && document.body.classList.contains("refract-owned-performer")`;
+
+async function backOnProfile(ctx, what, deep) {
+    await ctx.waitFor(LEFT, 15000, `${what} to go back to the profile`);
+    await ctx.frames(3);
+    if (!(await ctx.ev(PROFILE))) {
+        throw fail(`after ${what} the profile shows scrolled to ${await ctx.ev(`Math.round(scrollY)`)} px with its head and Edit button off screen (the Edit sheet was at ${deep} px)`);
+    }
+}
+
+async function saveBack(ctx) {
+    const deep = await ctx.ev(`Math.round(scrollY)`);
+    await ctx.waitFor(`!__oe.q(".roe-save").disabled`, 4000, "Save to turn on");
+    await ctx.ev(`(__oe.q(".roe-save").click(), true)`);
+    await backOnProfile(ctx, "Save", deep);
+}
+
 async function cancelToProfile(ctx) {
     if (await ctx.ev(`!!document.querySelector(".refract-oe .roe-cancel")`)) {
+        const deep = await ctx.ev(`Math.round(scrollY)`);
         await ctx.ev(`(document.querySelector(".refract-oe .roe-cancel").click(), true)`);
-        await ctx.waitFor(PROFILE, 8000, "Cancel to go back to the profile");
+        await backOnProfile(ctx, "Cancel", deep);
     }
 }
 
@@ -228,7 +266,7 @@ export const editByName = {
             expectEqual(changed, sorted(["name", ...Object.keys(VERA_LINES)]), "the fields marked changed", problems);
             if (problems.length) throw fail(problems.join("; "));
 
-            await save(ctx);
+            await saveBack(ctx);
             const sent = await savedInput(ctx, id);
             sameKeys(sent, ["id", "name", ...Object.keys(VERA_LINES).filter((k) => k !== "tags"), "tag_ids"], "a save after a fill");
             const p = await readBack(ctx, id);
@@ -244,9 +282,10 @@ export const editByName = {
             expectEqual(p.urls, [LINKS.vera, "https://social.smoke.test/veralind"], "urls", problems);
             expectEqual(sorted(p.tags.map((t) => t.name)), ["Landscape", "Night"], "tags", problems);
             if (!p.tags.some((t) => t.id === night.id)) problems.push("the matched tag is not the library's Night");
-            for (const k of ["gender", "ethnicity", "eye_color", "stash_ids", "image_path", "disambiguation", "death_date", "tattoos", "fake_tits"]) {
+            for (const k of ["gender", "ethnicity", "eye_color", "stash_ids", "disambiguation", "death_date", "tattoos", "fake_tits"]) {
                 expectEqual(p[k], before[k], k + " (untouched)", problems);
             }
+            expectEqual(picture(p.image_path), picture(before.image_path), "the picture (none chosen)", problems);
             expectEqual(p.custom_fields, before.custom_fields, "custom fields", problems);
             cardPicturesKept(p.custom_fields, problems);
             noLeaks(ctx);
@@ -284,13 +323,13 @@ export const editByLink = {
             const first = (await ctx.ev(`__sf.faces()`))[0];
             if (!first || !/^data:image\/png;base64,/.test(first.src)) problems.push("the listed picture is not the one Stash read off the page");
             if (problems.length) throw fail(problems.join("; "));
-            await save(ctx);
+            await saveBack(ctx);
             const sent = await savedInput(ctx, id);
             sameKeys(sent, ["id", "name", ...Object.keys(VERA_LINES).filter((k) => k !== "tags"), "tag_ids"], "a save after a link fill");
             const p = await readBack(ctx, id);
             expectEqual(p.height_cm, 170, "height_cm", problems);
             expectEqual(p.weight, 55, "weight", problems);
-            expectEqual(p.image_path, before.image_path, "the picture (none chosen)", problems);
+            expectEqual(picture(p.image_path), picture(before.image_path), "the picture (none chosen)", problems);
             expectEqual(p.custom_fields, before.custom_fields, "custom fields", problems);
             noLeaks(ctx);
             if (problems.length) throw fail("read back: " + problems.join("; "));
@@ -354,7 +393,7 @@ export const editFromBox = {
             if (problems.length) throw fail(problems.join("; "));
 
             // Choose the second picture: the card shows it and Save sends it.
-            await press(ctx, `document.querySelectorAll(".roc-face[data-face]")[1]`, "the second picture");
+            await pressFace(ctx, 1);
             await ctx.waitFor(`__sf.faces()[1] && __sf.faces()[1].chosen`, 4000, "the second picture to be chosen");
             const faces = await ctx.ev(`__sf.faces()`);
             if (faces[1].src !== F.img("box-vera-2")) problems.push(`the second picture is ${faces[1].src.slice(0, 80)}`);
@@ -362,7 +401,7 @@ export const editFromBox = {
             const n = Object.keys(WANT).length + 1;
             if (st !== `${n} changes`) problems.push(`with a picture chosen the foot says "${st}", not "${n} changes"`);
             if (problems.length) throw fail(problems.join("; "));
-            await save(ctx);
+            await saveBack(ctx);
             const sent = await savedInput(ctx, id);
             sameKeys(sent, ["id", ...Object.keys(WANT), "image"], "a save after a stash-box fill and a chosen picture");
             if (sent.image !== F.img("box-vera-2")) problems.push(`the save sent the picture ${String(sent.image).slice(0, 80)}, not the second one`);
@@ -480,7 +519,7 @@ export const editTags = {
             made = await libraryTag(ctx, "Glitter").catch(() => null);
             if (!made) problems.push("Glitter is not in the library");
             if (problems.length) throw fail(problems.join("; "));
-            await save(ctx);
+            await saveBack(ctx);
             const sent = await savedInput(ctx, id);
             const p = await readBack(ctx, id);
             expectEqual(sorted(p.tags.map((t) => t.name)), ["Glitter", "Landscape", "Night"], "tags read back", problems);
@@ -553,8 +592,8 @@ export const editErrors = {
 
 export const editUndoCancel = {
     id: "scrape/edit-fill-undo-cancel",
-    title: "Edit page: Undo the fill puts the sheet back as it was; Cancel after a fill sends nothing and the performer is as it was",
-    vp: ["desktop"],
+    title: "Edit page: Undo the fill puts the sheet back as it was; Cancel after a fill sends nothing, the profile comes back where Edit was opened and the performer is as it was",
+    vp: ["desktop", "phone"],
     timeout: 120000,
     async run(ctx) {
         let id = null;
@@ -576,8 +615,9 @@ export const editUndoCancel = {
             for (const k of Object.keys(was)) expectEqual(undone[k], was[k], `after Undo, ${k}`, problems);
             if (problems.length) throw fail(problems.join("; "));
             await fillFrom(ctx, SCRAPER_NAME, Q.vera, "Vera Lind");
-            await ctx.ev(`(__oe.q(".roe-cancel").click(), true)`);
-            await ctx.waitFor(PROFILE, 8000, "Cancel to go back to the profile");
+            await ctx.ev(`(document.querySelector(".refract-oe .roe-filled-list li:last-child").scrollIntoView({ block: "center" }), true)`);
+            await ctx.frames(2);
+            await cancelToProfile(ctx);
             const sent = await ctx.captured();
             if (sent.length) throw fail(`Cancel sent ${sent.map((c) => c.field).join(", ")}`);
             const blocked = await ctx.writes();
