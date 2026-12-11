@@ -1087,6 +1087,11 @@
             var ownPerfPageState = R.useState(isOwnPerformerPage());
             var ownPerfPageOn = ownPerfPageState[0];
             var setOwnPerfPageOn = ownPerfPageState[1];
+            var editOpensState = R.useState(function () {
+                try { return localStorage.getItem(PERFORMER_EDIT_OPENS_KEY) === "stash" ? "stash" : "refract"; } catch (e) { return "refract"; }
+            });
+            var editOpens = editOpensState[0];
+            var setEditOpens = editOpensState[1];
 
             var ownScenePageState = R.useState(isOwnScenePage());
             var ownScenePageOn = ownScenePageState[0];
@@ -1738,6 +1743,14 @@
                 try { localStorage.setItem(OWN_PERFORMER_PAGE_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setOwnPerfPageOn(next);
+            }
+
+            /* Same contract: the performer page reads the key each time Edit
+               is pressed. */
+            function pickEditOpens(v) {
+                try { localStorage.setItem(PERFORMER_EDIT_OPENS_KEY, v); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                setEditOpens(v);
             }
 
             /* Same contract as the performer switch above: the owned scene
@@ -3579,9 +3592,34 @@
                             rowId: "plugin-refract-own-performer-page",
                             toggleId: "refract-own-performer-page-toggle",
                             label: "Performer page",
-                            help: "Refract draws the performer page instead of restyling Stash's. Stash's own details collapse and blurred background image stop applying here. Edit hands the page over to Stash's own form and takes it back when the form closes. Takes effect the next time you open a performer.",
+                            help: "Refract draws the performer page instead of restyling Stash's. Stash's own details collapse and blurred background image stop applying here. Edit opens Refract's own edit page or Stash's form, as set below. Takes effect the next time you open a performer.",
                             checked: ownPerfPageOn,
                             onChange: toggleOwnPerformerPage
+                        }),
+                        refractSettingRow(R, {
+                            rowId: "plugin-refract-performer-edit-opens",
+                            label: "Edit opens",
+                            help: "What Edit opens on Refract's performer page. Refract's page edits beside the performer's card, which updates as you type, and holds the card pictures; it saves only the fields you changed. Stash's form is the one Stash draws, for plugins that add to it, and the card pictures then stay on the performer page. Refract's page always has a link to Stash's form.",
+                            /* Only Refract's performer page has an Edit to
+                               send anywhere: with it off, Edit is Stash's. */
+                            disabled: !ownPerfPageOn,
+                            why: ownPerfPageOn ? null : "Turn on Performer page first",
+                            control: R.createElement("div", {
+                                className: "refract-cc-seg",
+                                role: "group",
+                                "aria-label": "Edit opens"
+                            },
+                                [["refract", "Refract's page"], ["stash", "Stash's form"]].map(function (o) {
+                                    return R.createElement("button", {
+                                        key: o[0],
+                                        type: "button",
+                                        className: "refract-cc-seg-btn" + (editOpens === o[0] ? " is-active" : ""),
+                                        "aria-pressed": editOpens === o[0] ? "true" : "false",
+                                        disabled: !ownPerfPageOn,
+                                        onClick: function () { pickEditOpens(o[0]); }
+                                    }, o[1]);
+                                })
+                            )
                         }),
                         refractSettingRow(R, {
                             rowId: "plugin-refract-own-studio-page",
@@ -4361,6 +4399,12 @@
        on body.refract-owned-performer) while that page is mounted. On by
        default from 1.25.0. */
     var OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
+    /* What Edit opens on that page: "refract" (Refract's own Edit page,
+       drawn by the refract-create bundle) or "stash" (Stash's own form, the
+       hand-over). The pages bundle reads it on every press; unset is
+       Refract's page. Stored as a value either way, so the server sync
+       carries both. */
+    var PERFORMER_EDIT_OPENS_KEY = "refract.performerEditOpens";
     /* Scene page: the same arrangement for the panel beside the player.
        The panel lives in the separate refract-scene bundle, which reads
        this key on every render; refract.js owns the switch and the sync,
@@ -5504,6 +5548,7 @@
         HIDE_SCENE_META_KEY,
         HIDE_ASCENSION_HISTORY_KEY,
         OWN_PERFORMER_PAGE_KEY,
+        PERFORMER_EDIT_OPENS_KEY,
         OWN_SCENE_PAGE_KEY,
         OWN_TAG_PAGE_KEY,
         WEBGL_PERFORMER_GRID_KEY,
@@ -16286,6 +16331,24 @@
                        list is the order you see. */
                     el.style.order = String(i);
                 });
+            }
+            /* A performer being edited (pages-create EditPage): the
+               author's slots as on any list card, but the record pills the
+               query would fill read the edit sheet's values instead, so
+               they follow what is typed rather than what is stored. */
+            var editHost = wantsQuery.length ? card.closest(".refract-oc-host [data-refract-edit-stats]") : null;
+            if (editHost) {
+                var editRec = {};
+                try { editRec = JSON.parse(editHost.getAttribute("data-refract-edit-stats")) || {}; } catch (e) { editRec = {}; }
+                wantsQuery.forEach(function (k) {
+                    var v = refractFrontRecordValue(k, editRec);
+                    var el = row.querySelector('[data-refract-stat="' + k + '"]');
+                    if (v == null || !el) { return; }
+                    el.classList.remove("stash-perf-empty");
+                    el.lastChild.textContent = v;
+                    anyStat = true;
+                });
+                wantsQuery = [];
             }
             /* A performer being created (refractBuildDraftStrip says why):
                its strip is built from the draft's values instead of the
