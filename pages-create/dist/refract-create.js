@@ -779,7 +779,31 @@ var RefractCreate = function(exports) {
   function errorText(e) {
     if (!e) return "unknown error";
     const m = e.message;
-    return String(m || e).replace(/^GraphQL error: /, "");
+    return plainError(String(m || e));
+  }
+  function plainError(text) {
+    const t = String(text || "").replace(/^GraphQL error: /, "");
+    const at = t.indexOf("{");
+    if (at < 0) return t;
+    let o;
+    try {
+      o = JSON.parse(t.slice(at));
+    } catch {
+      return t;
+    }
+    if (!o || typeof o !== "object" || !("networkErrors" in o || "graphqlErrors" in o)) return t;
+    const r = o;
+    const lead = t.slice(0, at);
+    const said = (r.graphqlErrors || []).map((g) => g && g.message ? String(g.message).trim() : "").filter(Boolean);
+    if (said.length) return lead + said.join("; ");
+    const n = r.networkErrors;
+    if (!n) return t;
+    let body = String(n.message || "").replace(/^Response body\s*/i, "").trim();
+    if (/<[a-z!/][^>]*>/i.test(body)) body = "";
+    if (body.length > 140) body = body.slice(0, 137).trim() + "...";
+    let out = "failed with " + (n.code ? "error " + n.code : "an error") + (body ? " (" + body + ")" : "");
+    if (n.code === 401 || n.code === 403) out += "; check its API key under Settings, Metadata providers";
+    return lead + out;
   }
   class ReadError extends Error {
   }
@@ -849,9 +873,27 @@ var RefractCreate = function(exports) {
   function looksLikeLink(text) {
     return /^https?:\/\/\S+$/i.test(text.trim());
   }
+  function linkScraped(url2, patterns) {
+    return patterns.some((p) => !!p && url2.indexOf(p) >= 0);
+  }
+  function hostOf(url2) {
+    try {
+      return new URL(url2).host || url2;
+    } catch {
+      return url2;
+    }
+  }
   async function scrapeLink(url2) {
+    const u = url2.trim();
+    let patterns = null;
+    try {
+      patterns = (await loadSources()).urlPatterns;
+    } catch {
+      patterns = null;
+    }
+    if (patterns && !linkScraped(u, patterns)) throw new ReadError("No scraper reads links from " + hostOf(u) + ".");
     const d = await run(stashDocument("ScrapePerformerUrlDocument"), {
-      url: url2.trim()
+      url: u
     });
     return d.scrapePerformerURL ? libraryTagNames([d.scrapePerformerURL]) : [];
   }
@@ -1148,6 +1190,10 @@ var RefractCreate = function(exports) {
       }
     )));
   };
+  function sentence(text) {
+    const t = String(text || "").trim().replace(/\.+$/, "");
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) + "." : "";
+  }
   function sourceLabel(s) {
     return s ? s.name : "";
   }
@@ -1423,7 +1469,7 @@ var RefractCreate = function(exports) {
         reload: p.reloadScrapers,
         reloading: p.reloading
       }
-    ) : null), /* @__PURE__ */ R.createElement("p", { id: "roc-status", className: "roc-status", "aria-live": "polite" }, status || (!typed ? noSources ? "" : "Type a name and press Enter to search " + (srcName || "your sources") + ". Your library is checked as you type. Paste a link to read it with a scraper." : ""))), p.kept ? /* @__PURE__ */ R.createElement("p", { className: "roc-kept", role: "status" }, /* @__PURE__ */ R.createElement("span", null, p.kept.byHand ? "What you filled in for " : "Your changes to ", p.kept.name || "this performer", " ", p.kept.byHand ? "is" : "are", " kept."), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.resumeKept }, "Go back to ", p.kept.byHand ? "it" : "them")) : null, noSources ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "No stash-box or performer scraper is set up."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add a stash-box under Settings, Metadata providers, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.byHand }, "Fill in by hand"))) : null, p.sourcesError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "Your stash-boxes and scrapers could not be listed."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.sourcesError)) : null, /* @__PURE__ */ R.createElement(LibraryPlate, { name: typed, list: p.dupes.list, count: p.dupes.count, open: p.openPerformer, onDifferent: p.differentPerson }), failed ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, srcName || "The source", " did not answer."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.search.error, ". Try again, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary roc-retry", onClick: tryAgain }, "Try again"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand"))) : null, zero ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, shownSource && shownSource.kind === "link" ? "No scraper could read that link." : "Nobody called " + typed + " on " + srcName + "."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add ", shownSource && shownSource.kind === "link" ? "the performer" : typed, " by hand and the card fills in as you type, or search another source."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big", onClick: p.byHand }, "Add ", shownSource && shownSource.kind === "link" ? "by hand" : typed + " by hand"))) : null, p.readError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "That result could not be read."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.readError)) : null, nameOnly ? /* @__PURE__ */ R.createElement(
+    ) : null), /* @__PURE__ */ R.createElement("p", { id: "roc-status", className: "roc-status", "aria-live": "polite" }, status || (!typed ? noSources ? "" : "Type a name and press Enter to search " + (srcName || "your sources") + ". Your library is checked as you type. Paste a link to read it with a scraper." : ""))), p.kept ? /* @__PURE__ */ R.createElement("p", { className: "roc-kept", role: "status" }, /* @__PURE__ */ R.createElement("span", null, p.kept.byHand ? "What you filled in for " : "Your changes to ", p.kept.name || "this performer", " ", p.kept.byHand ? "is" : "are", " kept."), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.resumeKept }, "Go back to ", p.kept.byHand ? "it" : "them")) : null, noSources ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "No stash-box or performer scraper is set up."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add a stash-box under Settings, Metadata providers, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.byHand }, "Fill in by hand"))) : null, p.sourcesError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "Your stash-boxes and scrapers could not be listed."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.sourcesError)) : null, /* @__PURE__ */ R.createElement(LibraryPlate, { name: typed, list: p.dupes.list, count: p.dupes.count, open: p.openPerformer, onDifferent: p.differentPerson }), failed ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, srcName || "The source", " did not answer."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, sentence(p.search.error), " Try again, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary roc-retry", onClick: tryAgain }, "Try again"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand"))) : null, zero ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, shownSource && shownSource.kind === "link" ? "No scraper could read that link." : "Nobody called " + typed + " on " + srcName + "."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add ", shownSource && shownSource.kind === "link" ? "the performer" : typed, " by hand and the card fills in as you type, or search another source."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big", onClick: p.byHand }, "Add ", shownSource && shownSource.kind === "link" ? "by hand" : typed + " by hand"))) : null, p.readError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "That result could not be read."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.readError)) : null, nameOnly ? /* @__PURE__ */ R.createElement(
       "ul",
       {
         ref: list2,

@@ -27,7 +27,43 @@ function client() {
 function errorText(e: unknown): string {
     if (!e) return "unknown error";
     const m = (e as { message?: string }).message;
-    return String(m || e).replace(/^GraphQL error: /, "");
+    return plainError(String(m || e));
+}
+
+/* Stash passes a stash-box's failure on as the stash-box client's own
+   error, an object in JSON: {"networkErrors":{"code":503,"message":
+   "Response body ..."},"graphqlErrors":null}. That is said in words: the
+   error number and what the stash-box said, unless what it said is a web
+   page; for a refused key, where the key is set. Anything else is left
+   as Stash wrote it. */
+export function plainError(text: string): string {
+    const t = String(text || "").replace(/^GraphQL error: /, "");
+    const at = t.indexOf("{");
+    if (at < 0) return t;
+    let o: unknown;
+    try {
+        o = JSON.parse(t.slice(at));
+    } catch {
+        return t;
+    }
+    if (!o || typeof o !== "object" || !("networkErrors" in o || "graphqlErrors" in o)) return t;
+    const r = o as {
+        networkErrors?: { code?: number; message?: string } | null;
+        graphqlErrors?: Array<{ message?: string } | null> | null;
+    };
+    const lead = t.slice(0, at);
+    const said = (r.graphqlErrors || []).map((g) => (g && g.message ? String(g.message).trim() : "")).filter(Boolean);
+    if (said.length) return lead + said.join("; ");
+    const n = r.networkErrors;
+    if (!n) return t;
+    let body = String(n.message || "")
+        .replace(/^Response body\s*/i, "")
+        .trim();
+    if (/<[a-z!/][^>]*>/i.test(body)) body = "";
+    if (body.length > 140) body = body.slice(0, 137).trim() + "...";
+    let out = "failed with " + (n.code ? "error " + n.code : "an error") + (body ? " (" + body + ")" : "");
+    if (n.code === 401 || n.code === 403) out += "; check its API key under Settings, Metadata providers";
+    return lead + out;
 }
 
 export class ReadError extends Error {}
@@ -134,9 +170,35 @@ export function looksLikeLink(text: string): boolean {
     return /^https?:\/\/\S+$/i.test(text.trim());
 }
 
+/* Whether a scraper claims the link: a scraper's URL pattern is a piece
+   of the address, as Stash's own form checks before it offers to scrape
+   (urlScrapable). */
+export function linkScraped(url: string, patterns: Array<string | null | undefined>): boolean {
+    return patterns.some((p) => !!p && url.indexOf(p) >= 0);
+}
+
+function hostOf(url: string): string {
+    try {
+        return new URL(url).host || url;
+    } catch {
+        return url;
+    }
+}
+
+/* A link no scraper claims is not sent: Stash 0.32 answers it with an
+   internal error ("runtime error: index out of range"). If the scrapers
+   cannot be listed, Stash is asked anyway and answers for itself. */
 export async function scrapeLink(url: string): Promise<Scraped[]> {
+    const u = url.trim();
+    let patterns: string[] | null = null;
+    try {
+        patterns = (await loadSources()).urlPatterns;
+    } catch {
+        patterns = null;
+    }
+    if (patterns && !linkScraped(u, patterns)) throw new ReadError("No scraper reads links from " + hostOf(u) + ".");
     const d = await run<{ scrapePerformerURL?: Scraped | null }>(stashDocument("ScrapePerformerUrlDocument"), {
-        url: url.trim(),
+        url: u,
     });
     return d.scrapePerformerURL ? libraryTagNames([d.scrapePerformerURL]) : [];
 }

@@ -807,4 +807,35 @@ export const createFill = {
     },
 };
 
-export default [editByName, editByLink, editFromBox, editSame, editTags, editErrors, editUndoCancel, editPhone, createFill];
+export const createErrors = {
+    id: "scrape/create-fill-errors",
+    title: "New performer page with the same fakes: a stash-box that fails and a link no scraper reads say so in words, not in Stash's internals",
+    vp: ["desktop"],
+    timeout: 90000,
+    async run(ctx) {
+        await ctx.goto("/performers/new");
+        await ctx.waitFor(`!!document.getElementById("roc-q")`, 15000, "the New performer page's search");
+        await ctx.ev(NEW);
+        const plate = `(() => { const p = document.querySelector(".roc-stage .roc-plate.is-error"); return p ? p.innerText.replace(/\\s+/g, " ").trim() : null; })()`;
+        const STEPS = [
+            { what: "the stash-box's search fails", source: BOX_NAME, q: Q.broken, want: /^Smoke Box did not answer\. .*error 503.*down for maintenance/ },
+            { what: "a link no scraper reads", source: BOX_NAME, q: "https://unknown.example.test/people/vera", want: /No scraper reads links from unknown\.example\.test\b/ },
+        ];
+        const problems = [];
+        const notes = [];
+        for (const s of STEPS) {
+            await newSearch(ctx, s.source, s.q);
+            await ctx.waitFor(`!!${plate}`, 15000, `the error for ${s.what}`);
+            const text = await ctx.ev(plate);
+            if (!s.want.test(text)) problems.push(`${s.what}: the page says "${text}"`);
+            else if (/[{}[\]]|\\"|Internal system error|runtime error|index out of range|\.\./.test(text)) problems.push(`${s.what}: the page shows Stash's internals or a doubled stop: "${text}"`);
+            else notes.push(text);
+        }
+        if (problems.length) throw fail(problems.join("; "));
+        const blocked = await ctx.writes();
+        if (blocked.length) throw fail(`the page tried to write: ${blocked.map((w) => w.what).join(", ")}`);
+        return notes.map((n) => `"${n.slice(0, 90)}"`).join(", ");
+    },
+};
+
+export default [editByName, editByLink, editFromBox, editSame, editTags, editErrors, editUndoCancel, editPhone, createFill, createErrors];

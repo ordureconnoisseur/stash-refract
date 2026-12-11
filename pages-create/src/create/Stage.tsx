@@ -60,6 +60,14 @@ export interface StageProps {
     narrow: boolean;
 }
 
+/* An error as a sentence of the plate's note: a capital first, one stop
+   at the end (Stash's own messages start in lower case, some end in a
+   stop and some do not). */
+function sentence(text: string): string {
+    const t = String(text || "").trim().replace(/\.+$/, "");
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) + "." : "";
+}
+
 function sourceLabel(s: Source | null): string {
     return s ? s.name : "";
 }
@@ -474,7 +482,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                 <div className="roc-plate is-error" role="alert">
                     <p className="roc-plate-line">{srcName || "The source"} did not answer.</p>
                     <p className="roc-plate-note">
-                        {(p.search as { error: string }).error}. Try again, or fill the performer in by hand.
+                        {sentence((p.search as { error: string }).error)} Try again, or fill the performer in by hand.
                     </p>
                     <p className="roc-plate-actions">
                         <button type="button" className="roc-btn is-primary roc-retry" onClick={tryAgain}>
