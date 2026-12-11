@@ -514,7 +514,9 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
            once. */
         custom_fields: liveCustom,
     };
-    const strip = statStrip(settled);
+    /* The author's list slots, with the record pills read from the sheet
+       (LiveCard says how). */
+    const strip = statStrip(settled) || "{}";
     const cardKey = [
         perf.name,
         perf.disambiguation,
@@ -543,7 +545,7 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
                         Back to {storedName}
                     </button>
                     <div className="roe-card">
-                        <LiveCard performer={perf} width={cardWidth} cardKey={cardKey} strip={strip} />
+                        <LiveCard performer={perf} width={cardWidth} cardKey={cardKey} editStats={strip} />
                         {savingNow ? (
                             <div className="roc-card-saving" role="status">
                                 Saving {name}
@@ -597,6 +599,12 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
                             onClick={() => setFillOpen((o) => !o)}
                         >
                             Fill from a stash-box or scraper
+                        </button>
+                        {/* On a phone the link lives here instead of in the
+                            foot, which then stays one row high over the
+                            page (create.css). */}
+                        <button type="button" className="roc-link roe-stash roe-stash-head" onClick={useStashForm} disabled={savingNow}>
+                            Use Stash's form instead
                         </button>
                     </div>
                     {fillOpen ? (
@@ -690,7 +698,7 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
                         <span className="roe-status" aria-live="polite">
                             {status}
                         </span>
-                        <button type="button" className="roc-link roe-stash" onClick={useStashForm} disabled={savingNow}>
+                        <button type="button" className="roc-link roe-stash roe-stash-foot" onClick={useStashForm} disabled={savingNow}>
                             Use Stash's form instead
                         </button>
                     </div>

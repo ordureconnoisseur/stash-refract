@@ -52,3 +52,13 @@ export function bodyHasClass(cls: string): boolean {
         return false;
     }
 }
+
+/* What Edit opens on the owned performer page: Refract's own Edit page
+   (the create bundle's EditPage) or Stash's own edit form. refract.js
+   owns the switch ("Edit opens" in the settings panel); unset is
+   Refract's page. Read on every render like the switches above. */
+export const PERFORMER_EDIT_OPENS_KEY = "refract.performerEditOpens";
+
+export function editOpensStashForm(): boolean {
+    return readSetting(PERFORMER_EDIT_OPENS_KEY) === "stash";
+}

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { AliasChips } from "./AliasChips";
 import { CardPicturesSlot } from "./CardPicturesSlot";
+import { useOwnEditOn } from "./editPage";
 import { FavouriteButton } from "./FavouriteButton";
 import { PageCard } from "./PageCard";
 import { portraitPath } from "./format";
@@ -80,6 +81,10 @@ export const Band: React.FC<{
     const aliases = (performer.alias_list || []).filter(Boolean);
     const nameRef = useRef<HTMLSpanElement | null>(null);
     useTruncationTitle(nameRef, performer.name, owned);
+    /* The card pictures tiles live under the card on Refract's Edit page.
+       They stay here only when Edit opens Stash's form instead (or the
+       Edit page is missing), so they are always reachable somewhere. */
+    const tilesOnEdit = useOwnEditOn();
 
     return (
         <div className={"refract-pr-band" + (sparse ? " is-sparse" : "")}>
@@ -99,12 +104,15 @@ export const Band: React.FC<{
                 <div className="refract-pr-veil" />
             </div>
 
-            {/* The card and, under it, the front and back tiles. One
-                column, so the tiles follow the card wherever the band
-                puts it (pages.css, .refract-pr-cardcol). */}
+            {/* The card and, when Edit opens Stash's form, the front and
+                back tiles under it. One column, so the tiles follow the
+                card wherever the band puts it (pages.css,
+                .refract-pr-cardcol). */}
             <div className="refract-pr-cardcol">
                 <PageCard performer={performer} />
-                <CardPicturesSlot pid={String(performer.id)} image={performer.image_path || null} />
+                {tilesOnEdit ? null : (
+                    <CardPicturesSlot pid={String(performer.id)} image={performer.image_path || null} />
+                )}
             </div>
 
             <div className="refract-pr-head">

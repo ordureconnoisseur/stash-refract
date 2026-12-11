@@ -631,6 +631,42 @@
     }, [pid, image]);
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-cardpics", ref });
   };
+  const OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
+  function readSetting(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+  function ownPerformerPageEnabled() {
+    return readSetting(OWN_PERFORMER_PAGE_KEY) !== "0";
+  }
+  const HIDE_ASCENSION_HISTORY_KEY = "refract.hideAscensionHistory";
+  function ascensionHistoryHidden() {
+    return readSetting(HIDE_ASCENSION_HISTORY_KEY) === "1";
+  }
+  const PERFORMER_EDIT_OPENS_KEY = "refract.performerEditOpens";
+  function editOpensStashForm() {
+    return readSetting(PERFORMER_EDIT_OPENS_KEY) === "stash";
+  }
+  function performerEditApi() {
+    const api = window.RefractPerformerEdit;
+    return api && typeof api.EditPage === "function" ? api : null;
+  }
+  function ownEditOn() {
+    return !editOpensStashForm() && !!performerEditApi();
+  }
+  function useOwnEditOn() {
+    const [, setSeen] = useState(0);
+    useEffect(() => {
+      if (performerEditApi()) return void 0;
+      const on = () => setSeen((n) => n + 1);
+      window.addEventListener("refract:performer-edit-ready", on);
+      return () => window.removeEventListener("refract:performer-edit-ready", on);
+    }, []);
+    return ownEditOn();
+  }
   const HeartIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 512 512", fill: "currentColor", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("path", { d: "M225.8 468.2l-2.5-2.3L48.1 303.2C17.4 274.7 0 234.7 0 192.8l0-3.3c0-70.4 50-130.8 119.2-144 39.1-7.4 79.4 .9 109.4 22.8c12.2 8.9 19.4 18.2 27.4 28.5 8-10.3 15.3-19.6 27.4-28.5 30-21.9 70.3-30.2 109.4-22.8C462 53.5 512 113.9 512 184.3l0 3.5c0 41.9-17.4 81.9-48.1 110.4L289.6 466c-.8 .8-1.7 1.5-2.5 2.3-9.5 8.8-22 13.7-35 13.7s-25.5-4.9-35-13.7z" }));
   const PhotoFlipIcon = () => /* @__PURE__ */ R.createElement("svg", { viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", focusable: "false" }, /* @__PURE__ */ R.createElement("rect", { x: "2", y: "5", width: "8", height: "14", rx: "1.5", fill: "currentColor" }), /* @__PURE__ */ R.createElement(
     "rect",
@@ -666,21 +702,6 @@
       /* @__PURE__ */ R.createElement(HeartIcon, null)
     );
   };
-  const OWN_PERFORMER_PAGE_KEY = "refract.ownPerformerPage";
-  function readSetting(key) {
-    try {
-      return window.localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  }
-  function ownPerformerPageEnabled() {
-    return readSetting(OWN_PERFORMER_PAGE_KEY) !== "0";
-  }
-  const HIDE_ASCENSION_HISTORY_KEY = "refract.hideAscensionHistory";
-  function ascensionHistoryHidden() {
-    return readSetting(HIDE_ASCENSION_HISTORY_KEY) === "1";
-  }
   const BACK_FIELD = "refract_back";
   const BACK_SRC_KEY = "refract.cbSrc";
   function backSourcePref() {
@@ -1111,6 +1132,7 @@
     const aliases = (performer.alias_list || []).filter(Boolean);
     const nameRef = useRef(null);
     useTruncationTitle(nameRef, performer.name, owned);
+    const tilesOnEdit = useOwnEditOn();
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-band" + (sparse ? " is-sparse" : "") }, /* @__PURE__ */ R.createElement(
       "div",
       {
@@ -1123,7 +1145,7 @@
       },
       /* @__PURE__ */ R.createElement("div", { className: "refract-pr-blur" }),
       /* @__PURE__ */ R.createElement("div", { className: "refract-pr-veil" })
-    ), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-cardcol" }, /* @__PURE__ */ R.createElement(PageCard, { performer }), /* @__PURE__ */ R.createElement(CardPicturesSlot, { pid: String(performer.id), image: performer.image_path || null })), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name", ref: nameRef }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
+    ), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-cardcol" }, /* @__PURE__ */ R.createElement(PageCard, { performer }), tilesOnEdit ? null : /* @__PURE__ */ R.createElement(CardPicturesSlot, { pid: String(performer.id), image: performer.image_path || null })), /* @__PURE__ */ R.createElement("div", { className: "refract-pr-head" }, /* @__PURE__ */ R.createElement("h2", { className: "refract-pr-title" }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name", ref: nameRef }, performer.name), performer.disambiguation ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-disambiguation" }, performer.disambiguation) : null, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-name-icons" }, /* @__PURE__ */ R.createElement(
       FavouriteButton,
       {
         id: performer.id,
@@ -1981,13 +2003,18 @@
     const capable = useCapability();
     const mounted = enabled && capable && !handedBack;
     const owning = mounted && mode === "view";
+    const ownEditing = mounted && mode === "own-edit";
+    const ours = owning || ownEditing;
     const [stage, host2] = useStandbyStage(owning, mounted);
     useEffect(() => {
-      if (!owning) return void 0;
+      if (!owning) return;
       announceOnce("owns /performers/" + performer.id);
+    }, [owning, performer.id]);
+    useEffect(() => {
+      if (!ours) return void 0;
       setBodyClass(true);
       return () => setBodyClass(false);
-    }, [owning, performer.id]);
+    }, [ours]);
     useEffect(() => {
       if (mode !== "edit") return;
       const mt = mousetrap();
@@ -1997,8 +2024,10 @@
       } catch {
       }
     }, [mode]);
-    useStashPageEvent(!owning, "page:performer:any");
-    const startEdit = useCallback(() => setMode("edit"), []);
+    useStashPageEvent(!ours, "page:performer:any");
+    const startEdit = useCallback(() => setMode(ownEditOn() ? "own-edit" : "edit"), []);
+    const closeEdit = useCallback(() => setMode("view"), []);
+    const stashFormInstead = useCallback(() => setMode("edit"), []);
     const handOver = useCallback((why) => {
       setIntent(why);
       setMode("stash");
@@ -2038,7 +2067,7 @@
       return () => window.clearInterval(t);
     }, [mode, intent]);
     useEffect(() => setMode("view"), [performer.id]);
-    useEffect(() => setMode((m) => m === "stash" ? "view" : m), [tabKey]);
+    useEffect(() => setMode((m) => m === "stash" || m === "own-edit" ? "view" : m), [tabKey]);
     useReturnFromEdit(mode === "edit", takeBack);
     useReturnFromDialog(mode === "stash" && intent === void 0, takeBack);
     useEscapeToReturn(mode === "stash", takeBack);
@@ -2051,7 +2080,7 @@
     }, [updatePerformer, performer.id, performer.favorite]);
     usePageKeybinds({ e: startEdit, f: toggleFavourite }, owning);
     const fallback = /* @__PURE__ */ R.createElement(Next, { performer, tabKey });
-    return /* @__PURE__ */ R.createElement(R.Fragment, null, mounted && mode === "stash" ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-return" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "refract-pr-more", onClick: takeBack }, "Back to Refract’s page")) : null, owning ? null : fallback, mounted ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-host", style: HOST_STYLE, ref: host2 }, stage ? createPortal(
+    return /* @__PURE__ */ R.createElement(R.Fragment, null, mounted && mode === "stash" ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-return" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "refract-pr-more", onClick: takeBack }, "Back to Refract’s page")) : null, ours ? null : fallback, mounted ? /* @__PURE__ */ R.createElement("div", { className: "refract-pr-host", style: HOST_STYLE, ref: host2 }, stage ? createPortal(
       /* @__PURE__ */ R.createElement(
         RefractErrorBoundary,
         {
@@ -2070,7 +2099,32 @@
         )
       ),
       stage
-    ) : null) : null);
+    ) : null) : null, ownEditing ? /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback: null, onTrip: stashFormInstead }, /* @__PURE__ */ R.createElement(OwnEdit, { performer, onClose: closeEdit, onUseStashForm: stashFormInstead })) : null);
+  };
+  const OwnEdit = ({ performer, onClose, onUseStashForm }) => {
+    useEffect(() => {
+      const was = document.title;
+      document.title = performer.name;
+      return () => {
+        document.title = was;
+      };
+    }, [performer.name]);
+    const api = performerEditApi();
+    useEffect(() => {
+      if (!api) onUseStashForm();
+    }, [api, onUseStashForm]);
+    if (!api) return null;
+    const EditPage = api.EditPage;
+    return /* @__PURE__ */ R.createElement(
+      EditPage,
+      {
+        key: performer.id,
+        performer,
+        onClose,
+        onUseStashForm,
+        tiles: /* @__PURE__ */ R.createElement(CardPicturesSlot, { pid: String(performer.id), image: performer.image_path || null })
+      }
+    );
   };
   const HOST_STYLE = { display: "contents" };
   const STANDBY_STYLE = { display: "none" };

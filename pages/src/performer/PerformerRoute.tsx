@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from "react-dom";
 import { ActionBar } from "./ActionBar";
 import { Band } from "./Band";
+import { CardPicturesSlot } from "./CardPicturesSlot";
+import { ownEditOn, performerEditApi } from "./editPage";
 import { ExtensionSlot, hasCustomFields, slotFields } from "./ExtensionSlot";
 import { portraitPath } from "./format";
 import {
@@ -49,8 +51,14 @@ export const REQUIRED_COMPONENTS = [
 export const OWNED_BODY_CLASS = "refract-owned-performer";
 
 /*
-   view    ours.
-   edit    Stash's page, told to open its edit form.
+   view      ours.
+   own-edit  ours too: Refract's own Edit page (the create bundle's
+             EditPage, editPage.ts), in the fourth slot. The profile
+             stands by exactly as it does for a hand-over, and the body
+             class stays on, because no part of Stash's page is up.
+   edit      Stash's page, told to open its edit form: Edit when "Edit
+             opens" is set to Stash's form, and "Use Stash's form
+             instead" on Refract's Edit page.
    stash   Stash's page, told to open its Merge dialog. The one action
            in Stash's own row that this Stash publishes no component
            for, so the only way to it is Stash's own button.
@@ -82,7 +90,7 @@ export const OWNED_BODY_CLASS = "refract-owned-performer";
    IN BOTH HANDED-OVER MODES THE BAND STAYS MOUNTED AND HIDDEN, and
    Stash's page renders beside it. See STANDBY below.
 */
-type Mode = "view" | "edit" | "stash";
+type Mode = "view" | "own-edit" | "edit" | "stash";
 
 export interface RouteProps extends PerformerPageProps {
     /* Stash's own PerformerPage. Rendered as an ELEMENT, never called
@@ -265,14 +273,23 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
     */
     const mounted = enabled && capable && !handedBack;
     const owning = mounted && mode === "view";
+    /* Refract's Edit page is on screen. Stash's page is not, so the body
+       class that tells refract.js and the theme "this page is Refract's"
+       stays on through it (refractOwnsPerformerPage). */
+    const ownEditing = mounted && mode === "own-edit";
+    const ours = owning || ownEditing;
     const [stage, host] = useStandbyStage(owning, mounted);
 
     useEffect(() => {
-        if (!owning) return undefined;
+        if (!owning) return;
         announceOnce("owns /performers/" + performer.id);
+    }, [owning, performer.id]);
+
+    useEffect(() => {
+        if (!ours) return undefined;
         setBodyClass(true);
         return () => setBodyClass(false);
-    }, [owning, performer.id]);
+    }, [ours]);
 
     /* Edit is Stash's. Ours is a door to it: flip to the handed-over
        render, then fire the key Stash binds to toggleEditing. React runs
@@ -292,9 +309,13 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
     /* Whenever Stash's page is the one on screen, a plugin that set up on
        the userscript library's page event gets to set up on it again if
        an earlier copy of the page took its work away (pageEvent.ts). */
-    useStashPageEvent(!owning, "page:performer:any");
+    useStashPageEvent(!ours, "page:performer:any");
 
-    const startEdit = useCallback(() => setMode("edit"), []);
+    /* Edit: Refract's own Edit page, unless the author chose Stash's form
+       or the create bundle that draws it is missing (editPage.ts). */
+    const startEdit = useCallback(() => setMode(ownEditOn() ? "own-edit" : "edit"), []);
+    const closeEdit = useCallback(() => setMode("view"), []);
+    const stashFormInstead = useCallback(() => setMode("edit"), []);
     const handOver = useCallback((why: MoreIntent) => {
         setIntent(why);
         setMode("stash");
@@ -378,7 +399,7 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
        tab change, because Stash's form holds unsaved input and snapping
        back to our page would discard it. Edit ends on the signal below
        instead, which is the form itself closing. */
-    useEffect(() => setMode((m) => (m === "stash" ? "view" : m)), [tabKey]);
+    useEffect(() => setMode((m) => (m === "stash" || m === "own-edit" ? "view" : m)), [tabKey]);
 
     /* The way back from the edit door. Watches for Stash's own
        `.detail-header.edit` to appear and then go: appearing proves the
@@ -427,7 +448,7 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
     const fallback = <Next performer={performer} tabKey={tabKey} />;
 
     /*
-       Three slots, and they never change shape.
+       Four slots, and they never change shape.
 
        React reconciles a fragment's children by position, so the slots
        are fixed and each one is emptied rather than removed. That is
@@ -454,7 +475,7 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
                     </button>
                 </div>
             ) : null}
-            {owning ? null : fallback}
+            {ours ? null : fallback}
             {mounted ? (
                 <div className="refract-pr-host" style={HOST_STYLE} ref={host}>
                     {stage
@@ -482,7 +503,47 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
                         : null}
                 </div>
             ) : null}
+            {/* Slot four: Refract's Edit page, while it is open. It goes
+                when the page closes; the profile in slot three is what
+                has to survive, and it does, on standby. */}
+            {ownEditing ? (
+                <RefractErrorBoundary fallback={null} onTrip={stashFormInstead}>
+                    <OwnEdit performer={performer} onClose={closeEdit} onUseStashForm={stashFormInstead} />
+                </RefractErrorBoundary>
+            ) : null}
         </>
+    );
+};
+
+/* Refract's Edit page, with the card pictures tiles under its card (they
+   live here now, not on the profile). A throw hands over to Stash's form
+   (the boundary above), as a missing create bundle does. */
+const OwnEdit: React.FC<{
+    performer: PerformerPageProps["performer"];
+    onClose: () => void;
+    onUseStashForm: () => void;
+}> = ({ performer, onClose, onUseStashForm }) => {
+    useEffect(() => {
+        const was = document.title;
+        document.title = performer.name;
+        return () => {
+            document.title = was;
+        };
+    }, [performer.name]);
+    const api = performerEditApi();
+    useEffect(() => {
+        if (!api) onUseStashForm();
+    }, [api, onUseStashForm]);
+    if (!api) return null;
+    const EditPage = api.EditPage;
+    return (
+        <EditPage
+            key={performer.id}
+            performer={performer}
+            onClose={onClose}
+            onUseStashForm={onUseStashForm}
+            tiles={<CardPicturesSlot pid={String(performer.id)} image={performer.image_path || null} />}
+        />
     );
 };
 

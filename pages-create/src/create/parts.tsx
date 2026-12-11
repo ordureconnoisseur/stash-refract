@@ -28,14 +28,21 @@ import type { LocalPerformer } from "./data";
    measurements and weight that tell two candidates apart. `fit="row"`
    (the search results) keeps their strip to one row, dropping from the
    end what does not fit; the preview wraps to two rows instead.
+
+   `editStats` is the Edit page's: the same record values, for a performer
+   that exists. The theme then draws the author's list slots as on any list
+   card (rating, O count, scenes and the rest are real), and fills the pills
+   it would ask the server for (height, career, measurements, weight) from
+   these instead, so they follow the sheet.
 */
 export const LiveCard: React.FC<{
     performer: Record<string, unknown>;
     width: number;
     cardKey: string;
     strip?: string;
+    editStats?: string;
     fit?: "row";
-}> = ({ performer, width, cardKey, strip, fit }) => {
+}> = ({ performer, width, cardKey, strip, editStats, fit }) => {
     const ref = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const el = ref.current;
@@ -50,6 +57,7 @@ export const LiveCard: React.FC<{
             aria-hidden="true"
             style={{ width }}
             data-refract-draft-stats={strip}
+            data-refract-edit-stats={editStats}
             data-refract-draft-fit={fit}
         >
             {PerformerCard ? (

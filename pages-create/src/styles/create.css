@@ -1973,7 +1973,12 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
     gap: 14px;
     min-width: 0;
 }
+/* Above the card in paint order: a top-rated card floats up and glows
+   (03_cards.css, refractCardFloatPerfect), and the link stays readable
+   through it. */
 .refract-oe .roe-back {
+    position: relative;
+    z-index: 1;
     gap: 8px;
     min-height: 32px;
     padding: 0;
@@ -1982,9 +1987,12 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
 .refract-oe .roe-back:hover {
     color: var(--roc-ink);
 }
+/* Room above for that float (up to 12px and 6% larger at its peak), so
+   the card never covers the link. */
 .refract-oe .roe-card {
     position: relative;
     max-width: 100%;
+    margin-top: 12px;
 }
 .refract-oe .roe-pic,
 .refract-oe .roe-cp {
@@ -2221,6 +2229,9 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
     min-height: 44px;
     font-size: var(--fs-md);
 }
+.refract-oe .roe-stash-head {
+    display: none;
+}
 .refract-oe .roe-page.is-saving .roe-sheet-body {
     opacity: 0.7;
     pointer-events: none;
@@ -2245,7 +2256,7 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
    room kept for it at the end of the page, as the create page's bar is. */
 @media (max-width: 768px) {
     .refract-oe .roe-page {
-        padding-bottom: calc(var(--refract-dock-footprint, 0px) + 150px);
+        padding-bottom: calc(var(--refract-dock-footprint, 0px) + 96px);
     }
     .refract-oe .roe-sheet-head,
     .refract-oe .roe-sheet-body {
@@ -2279,8 +2290,15 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
     .refract-oe .roe-status {
         flex: 1 1 auto;
     }
-    .refract-oe .roe-stash {
-        margin-left: auto;
+    /* One row over the page: Save, Cancel and the count. "Use Stash's
+       form instead" moves to the sheet's head, where it sits beside
+       "Fill from" (a second row here covered a sixth of the screen). */
+    .refract-oe .roe-stash-foot {
+        display: none;
+    }
+    .refract-oe .roe-stash-head {
+        display: inline-flex;
+        margin-left: 0;
         padding: 0;
     }
     .refract-oe .roe-filled-k {

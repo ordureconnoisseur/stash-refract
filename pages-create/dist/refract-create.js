@@ -915,7 +915,7 @@ var RefractCreate = function(exports) {
       out.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
     }, asLoaded);
   }
-  const LiveCard = ({ performer, width, cardKey, strip, fit }) => {
+  const LiveCard = ({ performer, width, cardKey, strip, editStats, fit }) => {
     const ref = useRef(null);
     useEffect(() => {
       const el = ref.current;
@@ -931,6 +931,7 @@ var RefractCreate = function(exports) {
         "aria-hidden": "true",
         style: { width },
         "data-refract-draft-stats": strip,
+        "data-refract-edit-stats": editStats,
         "data-refract-draft-fit": fit
       },
       PerformerCard ? /* @__PURE__ */ R.createElement(PerformerCard, { key: cardKey, performer, cardWidth: width }) : /* @__PURE__ */ R.createElement("div", { className: "roc-card-fallback" }, String(performer.name || ""))
@@ -3517,7 +3518,7 @@ var RefractCreate = function(exports) {
          once. */
       custom_fields: liveCustom
     };
-    const strip = statStrip(settled2);
+    const strip = statStrip(settled2) || "{}";
     const cardKey = [
       perf.name,
       perf.disambiguation,
@@ -3533,7 +3534,7 @@ var RefractCreate = function(exports) {
     ].join("|");
     const savingNow = saving.status === "saving";
     const status = count === 0 ? "No changes yet" : count === 1 ? "1 change" : count + " changes";
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-oc-host refract-oe", "data-refract-edit": id }, /* @__PURE__ */ R.createElement("div", { className: "roc-page roe-page" + (savingNow ? " is-saving" : "") }, prompt, /* @__PURE__ */ R.createElement("div", { className: "roe-grid" }, /* @__PURE__ */ R.createElement("div", { className: "roe-left", ref: leftCol }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet roe-back", onClick: back }, /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true", className: "roc-back-glyph" }), "Back to ", storedName), /* @__PURE__ */ R.createElement("div", { className: "roe-card" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: perf, width: cardWidth, cardKey, strip }), savingNow ? /* @__PURE__ */ R.createElement("div", { className: "roc-card-saving", role: "status" }, "Saving ", name) : null), /* @__PURE__ */ R.createElement("section", { className: "roe-pic", "aria-labelledby": "roe-pic-h" }, /* @__PURE__ */ R.createElement("h2", { className: "roc-eyebrow roe-h", id: "roe-pic-h" }, "Picture"), /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-oc-host refract-oe", "data-refract-edit": id }, /* @__PURE__ */ R.createElement("div", { className: "roc-page roe-page" + (savingNow ? " is-saving" : "") }, prompt, /* @__PURE__ */ R.createElement("div", { className: "roe-grid" }, /* @__PURE__ */ R.createElement("div", { className: "roe-left", ref: leftCol }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet roe-back", onClick: back }, /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true", className: "roc-back-glyph" }), "Back to ", storedName), /* @__PURE__ */ R.createElement("div", { className: "roe-card" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: perf, width: cardWidth, cardKey, editStats: strip }), savingNow ? /* @__PURE__ */ R.createElement("div", { className: "roc-card-saving", role: "status" }, "Saving ", name) : null), /* @__PURE__ */ R.createElement("section", { className: "roe-pic", "aria-labelledby": "roe-pic-h" }, /* @__PURE__ */ R.createElement("h2", { className: "roc-eyebrow roe-h", id: "roe-pic-h" }, "Picture"), /* @__PURE__ */ R.createElement(
       Faces,
       {
         frames,
@@ -3563,7 +3564,7 @@ var RefractCreate = function(exports) {
           onClick: () => setFillOpen((o) => !o)
         },
         "Fill from a stash-box or scraper"
-      )),
+      ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link roe-stash roe-stash-head", onClick: useStashForm, disabled: savingNow }, "Use Stash's form instead")),
       fillOpen ? /* @__PURE__ */ R.createElement(
         EditFill,
         {
@@ -3605,7 +3606,7 @@ var RefractCreate = function(exports) {
           }
         },
         savingNow ? "Saving" : "Save"
-      ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn roe-cancel", onClick: cancel, disabled: savingNow }, "Cancel"), /* @__PURE__ */ R.createElement("span", { className: "roe-status", "aria-live": "polite" }, status), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link roe-stash", onClick: useStashForm, disabled: savingNow }, "Use Stash's form instead"))
+      ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn roe-cancel", onClick: cancel, disabled: savingNow }, "Cancel"), /* @__PURE__ */ R.createElement("span", { className: "roe-status", "aria-live": "polite" }, status), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link roe-stash roe-stash-foot", onClick: useStashForm, disabled: savingNow }, "Use Stash's form instead"))
     ))));
   };
   const CREATE_PATH = /\/performers\/new\/?$/;
