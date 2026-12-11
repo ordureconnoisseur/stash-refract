@@ -55,10 +55,6 @@ export interface RouteProps extends GroupPageProps {
        inline: calling it would interleave its hooks with ours in one
        fiber and the hook order would change with our mode. */
     next: React.ComponentType<GroupPageProps>;
-    /* Where the tab strip writes its URLs. `/groups/:id` on the real
-       page; the development mount (DevMount.tsx) passes its own path so
-       clicking a tab there does not navigate off it. */
-    baseUrl?: string;
 }
 
 function setBodyClass(on: boolean): void {
@@ -111,7 +107,7 @@ function useCapability(): boolean {
 }
 
 export const GroupRoute: React.FC<RouteProps> = (props) => {
-    const { group, tabKey, next: Next, baseUrl } = props;
+    const { group, tabKey, next: Next } = props;
     const [mode, setMode] = useState<Mode>("view");
     const [handedBack, setHandedBack] = useState(false);
 
@@ -169,7 +165,7 @@ export const GroupRoute: React.FC<RouteProps> = (props) => {
 
     return (
         <RefractErrorBoundary fallback={fallback} onTrip={() => setHandedBack(true)}>
-            <GroupView group={group} tabKey={tabKey} baseUrl={baseUrl} onEdit={startEdit} />
+            <GroupView group={group} tabKey={tabKey} onEdit={startEdit} />
         </RefractErrorBoundary>
     );
 };
@@ -180,9 +176,11 @@ export const GroupRoute: React.FC<RouteProps> = (props) => {
    go on working. The `row` class Stash puts beside it is NOT kept: it is
    a Bootstrap row whose negative side margins the theme then has to
    cancel, and this page has no Bootstrap grid inside it to serve. */
-const GroupView: React.FC<
-    GroupPageProps & { onEdit: () => void; baseUrl?: string }
-> = ({ group, tabKey, baseUrl, onEdit }) => {
+const GroupView: React.FC<GroupPageProps & { onEdit: () => void }> = ({
+    group,
+    tabKey,
+    onEdit,
+}) => {
     useEffect(() => {
         const was = document.title;
         document.title = group.name;
@@ -205,7 +203,7 @@ const GroupView: React.FC<
                 />
                 <Notes group={group} />
             </Band>
-            <GroupTabs group={group} tabKey={tabKey} baseUrl={baseUrl} />
+            <GroupTabs group={group} tabKey={tabKey} />
         </div>
     );
 };

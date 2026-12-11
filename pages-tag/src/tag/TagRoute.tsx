@@ -49,9 +49,8 @@ type Mode = "view" | "edit" | "stash";
 export interface RouteProps extends TagPageProps {
     /* Stash's own TagPage. Rendered as an ELEMENT, never called inline:
        calling it would interleave its hooks with ours in one fiber and
-       the hook order would change with our mode. Absent in the
-       development mount, where there is no original to hand back to. */
-    next?: React.ComponentType<TagPageProps>;
+       the hook order would change with our mode. */
+    next: React.ComponentType<TagPageProps>;
 }
 
 function setBodyClass(on: boolean): void {
@@ -148,7 +147,7 @@ export const TagRoute: React.FC<RouteProps> = (props) => {
     useReturnFromEdit(mode !== "view", returnToView);
     useEscapeToReturn(mode === "stash", returnToView);
 
-    const fallback = Next ? <Next tag={tag} tabKey={tabKey} /> : null;
+    const fallback = <Next tag={tag} tabKey={tabKey} />;
 
     if (!owning) return fallback;
 

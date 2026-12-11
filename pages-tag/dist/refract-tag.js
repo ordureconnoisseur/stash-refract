@@ -173,7 +173,6 @@
     return api && api.libraries && api.libraries.ReactRouterDOM;
   })();
   const useRouterHistory = routerLibrary && routerLibrary.useHistory;
-  const useRouterLocation = routerLibrary && routerLibrary.useLocation;
   function useHistory() {
     if (useRouterHistory) return useRouterHistory();
     return {
@@ -184,10 +183,6 @@
         window.location.replace(to);
       }
     };
-  }
-  function useLocationPathname() {
-    if (useRouterLocation) return useRouterLocation().pathname;
-    return window.location.pathname;
   }
   const configurationHook = stashService().useConfiguration;
   function useUiConfig() {
@@ -1018,7 +1013,6 @@
     }, [stashPageUp, eventName]);
   }
   const OWN_TAG_PAGE_KEY = "refract.ownTagPage";
-  const TAG_PAGE_DEV_MOUNT_KEY = "refract.tagPageDevMount";
   function readSetting(key) {
     try {
       return window.localStorage.getItem(key);
@@ -1026,14 +1020,8 @@
       return null;
     }
   }
-  function settingIsOn(key) {
-    return readSetting(key) === "1";
-  }
   function ownTagPageEnabled() {
     return readSetting(OWN_TAG_PAGE_KEY) !== "0";
-  }
-  function devMountEnabled() {
-    return settingIsOn(TAG_PAGE_DEV_MOUNT_KEY);
   }
   const REQUIRED_COMPONENTS = ["TagLink", "TabTitleCounter", "CustomFields"];
   const OWNED_BODY_CLASS = "refract-owned-tag";
@@ -1093,7 +1081,7 @@
     const returnToView = useCallback(() => setMode("view"), []);
     useReturnFromEdit(mode !== "view", returnToView);
     useEscapeToReturn(mode === "stash", returnToView);
-    const fallback = Next ? /* @__PURE__ */ R.createElement(Next, { tag, tabKey }) : null;
+    const fallback = /* @__PURE__ */ R.createElement(Next, { tag, tabKey });
     if (!owning) return fallback;
     return /* @__PURE__ */ R.createElement(RefractErrorBoundary, { fallback, onTrip: () => setHandedBack(true) }, /* @__PURE__ */ R.createElement(TagView, { tag, tabKey, onEdit: startEdit, onHandOver: handOver }));
   };
@@ -1140,75 +1128,6 @@
       }
     ), /* @__PURE__ */ R.createElement(TagTabs, { tag, tabKey, wide }));
   };
-  const DEV_CONTAINER_ID = "refract-tag-dev-mount";
-  function tagRouteMatch(pathname) {
-    const m = /^\/tags\/(\d+)(?:\/([a-z]+))?\/?$/.exec(pathname || "");
-    if (!m) return null;
-    const tab = m[2];
-    return {
-      id: m[1],
-      tabKey: tab && VALID_TABS.indexOf(tab) >= 0 ? tab : void 0
-    };
-  }
-  const findTagHook = stashService().useFindTag;
-  const TagDevMountHost = () => {
-    const pathname = useLocationPathname();
-    const match = tagRouteMatch(pathname);
-    const active = devMountEnabled() && ownTagPageEnabled() && !!match;
-    const result = findTagHook ? findTagHook(match ? match.id : "") : void 0;
-    const tag = result && result.data && result.data.findTag || null;
-    const [container, setContainer] = useState(null);
-    const tokenRef = useRef({});
-    useEffect(() => {
-      if (!active) {
-        setContainer(null);
-        return void 0;
-      }
-      const t = window.setInterval(() => {
-        const stashPage = document.querySelector(
-          "#tag-page:not(.refract-tr)"
-        );
-        const parent = stashPage ? stashPage.parentElement : null;
-        if (!stashPage || !parent) return;
-        const holder = parent;
-        const claim2 = holder._refractTagClaim;
-        const now = Date.now();
-        if (claim2 && claim2.token !== tokenRef.current && now - claim2.at < 2e3) return;
-        holder._refractTagClaim = { token: tokenRef.current, at: now };
-        stashPage.id = "tag-page-stash";
-        stashPage.setAttribute("data-refract-tag-dev-hidden", "1");
-        let box = document.getElementById(DEV_CONTAINER_ID);
-        if (!box || !box.isConnected) {
-          box = document.createElement("div");
-          box.id = DEV_CONTAINER_ID;
-          parent.insertBefore(box, stashPage);
-        }
-        setContainer((prev) => prev === box ? prev : box);
-      }, 300);
-      return () => {
-        window.clearInterval(t);
-        const box = document.getElementById(DEV_CONTAINER_ID);
-        if (box && box.parentNode) box.parentNode.removeChild(box);
-        const hidden = document.querySelector("[data-refract-tag-dev-hidden]");
-        if (hidden) {
-          hidden.removeAttribute("data-refract-tag-dev-hidden");
-          hidden.id = "tag-page";
-        }
-      };
-    }, [active]);
-    if (!active || !container || !tag) return null;
-    const api = pluginApi();
-    const dom = api && api.ReactDOM;
-    if (!dom || typeof dom.createPortal !== "function") {
-      warnOnce("development mount needs ReactDOM.createPortal");
-      return null;
-    }
-    return dom.createPortal(
-      /* @__PURE__ */ R.createElement(TagRoute, { tag, tabKey: match ? match.tabKey : void 0 }),
-      container
-    );
-  };
-  let tagPageIsPatchable = false;
   function register() {
     const api = pluginApi();
     if (!api || !api.patch || typeof api.patch.instead !== "function" || !api.React) {
@@ -1217,7 +1136,6 @@
     }
     try {
       api.patch.instead("TagPage", function(...args) {
-        tagPageIsPatchable = true;
         const next = args.pop();
         const props = args[0];
         if (!props || !props.tag) {
@@ -1232,46 +1150,6 @@
     } catch (e) {
       warnOnce("could not patch TagPage", e);
     }
-    const instead = api.patch.instead;
-    ["HeaderImage", "BackgroundImage"].forEach((point) => {
-      try {
-        instead(point, function(...args) {
-          const next = args.pop();
-          const props = args[0] || {};
-          return R.createElement(
-            R.Fragment,
-            null,
-            R.createElement(next, props),
-            R.createElement(TagDevMountHost, { key: "refract-tag-dev-host" })
-          );
-        });
-      } catch (e) {
-        warnOnce("could not patch " + point, e);
-      }
-    });
-    watchForUnpatchableTagPage();
-  }
-  const TAG_ROUTE = /^\/tags\/\d+(\/|$)/;
-  function watchForUnpatchableTagPage() {
-    let ticks = 0;
-    let onRoute = 0;
-    const t = window.setInterval(() => {
-      ticks += 1;
-      if (tagPageIsPatchable || ticks > 600) {
-        window.clearInterval(t);
-        return;
-      }
-      if (!TAG_ROUTE.test(window.location.pathname || "")) {
-        onRoute = 0;
-        return;
-      }
-      onRoute += 1;
-      if (onRoute < 3) return;
-      window.clearInterval(t);
-      warnOnce(
-        `TagPage not patchable on this Stash, so the theme's tag page is in use. The override point arrives upstream in 3050d900 (PR 6967) and is in no release up to v0.31.1. To look at the owned page here, set localStorage refract.tagPageDevMount to "1" and reload.`
-      );
-    }, 1e3);
   }
   register();
 })();

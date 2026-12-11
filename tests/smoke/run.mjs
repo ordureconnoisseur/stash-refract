@@ -28,10 +28,12 @@ import topbar from "./checks/topbar.mjs";
 import performer from "./checks/performer.mjs";
 import settings from "./checks/settings.mjs";
 import rude, { RUDE } from "./checks/rude.mjs";
+import perf from "./checks/perf.mjs";
+import boot from "./checks/boot.mjs";
 
 // Run order. Within a viewport the checks run top to bottom in one tab;
 // each goes to its own start page first, so any subset runs the same.
-const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...topbar, ...performer, ...settings, ...rude];
+const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...topbar, ...performer, ...settings, ...boot, ...perf, ...rude];
 const CHECK_TIMEOUT = 120000;
 
 // How long the first home page took to show its rows, per browser, on an

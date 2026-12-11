@@ -98,9 +98,8 @@ function useGroupFilterHook(group: GroupData) {
 export const GroupTabs: React.FC<{
     group: GroupData;
     tabKey?: TabKey;
-    baseUrl?: string;
-}> = ({ group, tabKey, baseUrl }) => {
-    const base = baseUrl || "/groups/" + group.id;
+}> = ({ group, tabKey }) => {
+    const base = "/groups/" + group.id;
     const history = useHistory();
     const { abbreviateCounters } = useStashUiConfig();
     const filterHook = useGroupFilterHook(group);

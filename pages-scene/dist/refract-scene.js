@@ -431,7 +431,6 @@
   const faThumbsUp = icon("faThumbsUp");
   const faBox = icon("faBox");
   const faEllipsisV = icon("faEllipsisV");
-  icon("faChevronDown");
   const PLAYER_ID = "VideoJsPlayer";
   function getPlayer() {
     try {

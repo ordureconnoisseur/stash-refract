@@ -21,6 +21,7 @@ import {
   switchReport,
   type RowProps,
 } from './component'
+import { webglAvailable } from '../../grid/src/webgl'
 
 /* Registration and the two gates.
 
@@ -52,20 +53,6 @@ type NextFn = (props: unknown) => ReactElement | null
 interface SwitchProps<P> {
   next: NextFn
   inner: P
-}
-
-function webglAvailable(): boolean {
-  try {
-    const c = document.createElement('canvas')
-    const gl =
-      c.getContext('webgl2') ?? c.getContext('webgl') ?? c.getContext('experimental-webgl')
-    if (!gl) return false
-    const lose = (gl as WebGLRenderingContext).getExtension('WEBGL_lose_context')
-    if (lose) lose.loseContext()
-    return true
-  } catch {
-    return false
-  }
 }
 
 export function register(): void {

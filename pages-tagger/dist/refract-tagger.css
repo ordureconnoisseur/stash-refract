@@ -1670,11 +1670,6 @@ body.stash-liquid-glass.refract-owned-tagger [data-pager-row="float"] {
     font-size: var(--fs-sm);
     overflow-wrap: anywhere;
 }
-.refract-tg .rtg-meta {
-    margin: 0;
-    font-size: var(--fs-base);
-    font-variant-numeric: tabular-nums;
-}
 .refract-tg .rtg-search.is-scene {
     max-width: 820px;
 }
