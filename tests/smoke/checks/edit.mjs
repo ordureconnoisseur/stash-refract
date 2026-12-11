@@ -26,20 +26,20 @@ const EDIT_OPENS = "refract.performerEditOpens";
 const CARD_KEYS = ["refract_front", "refract_back"];
 // Card pictures as pages-cardpics stores them (any JSON text will do: the
 // sheet must leave the two keys exactly as they are).
-const FRONT = JSON.stringify({ v: 1, kind: "crop", crop: [0.1, 0.05, 0.8, 0.9] });
-const BACK = JSON.stringify({ v: 1, kind: "image", src: "https://example.test/back.jpg" });
-const ENDPOINT = "https://stashbox.example.test/graphql";
+export const FRONT = JSON.stringify({ v: 1, kind: "crop", crop: [0.1, 0.05, 0.8, 0.9] });
+export const BACK = JSON.stringify({ v: 1, kind: "image", src: "https://example.test/back.jpg" });
+export const ENDPOINT = "https://stashbox.example.test/graphql";
 // An 8x12 PNG.
-const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAMCAIAAADkharWAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
-const PNG = "data:image/png;base64," + PNG_B64;
+export const PNG_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAMCAIAAADkharWAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
+export const PNG = "data:image/png;base64," + PNG_B64;
 
-const READ = `query($id: ID!) { findPerformer(id: $id) {
+export const READ = `query($id: ID!) { findPerformer(id: $id) {
   name disambiguation alias_list gender birthdate death_date country ethnicity hair_color eye_color
   height_cm weight penis_length circumcised measurements fake_tits tattoos piercings career_start career_end
   urls details tags { id name } ignore_auto_tag stash_ids { endpoint stash_id } custom_fields image_path } }`;
 
 // Page helpers for the sheet, defined again on each page as window.__oe.
-const HELP = `(() => { const R = () => document.querySelector(".refract-oe");
+export const HELP = `(() => { const R = () => document.querySelector(".refract-oe");
 window.__oe = {
   q(s) { const r = R(); return r ? r.querySelector(s) : null; },
   all(s) { const r = R(); return r ? Array.from(r.querySelectorAll(s)) : []; },
@@ -101,14 +101,14 @@ window.__oe = {
 
 // ── getting there ────────────────────────────────────────────────────────
 
-async function openProfile(ctx, id) {
+export async function openProfile(ctx, id) {
     await ctx.goto(`/performers/${id}`);
     await ctx.waitFor(`(() => { ${JS.visible}; return __vis(document.querySelector(".refract-pr-edit")); })()`, 15000, "the performer page's Edit button");
     await ctx.settle();
 }
 
 // A real click (a tap on a phone) in the middle of an element.
-async function press(ctx, sel, what) {
+export async function press(ctx, sel, what) {
     const pt = await ctx.ev(`(() => { const e = ${sel}; if (!e) return null; e.scrollIntoView({ block: "center" });
       const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
     if (!pt) throw fail(`no ${what} to press`);
@@ -117,9 +117,9 @@ async function press(ctx, sel, what) {
     else await ctx.page.click(pt[0], pt[1]);
 }
 
-const OWN_EDIT = `!!document.querySelector(".refract-oe .roe-sheet [data-section]")`;
+export const OWN_EDIT = `!!document.querySelector(".refract-oe .roe-sheet [data-section]")`;
 const STASH_FORM = `(() => { ${JS.visible}; return __vis(document.querySelector("form#performer-edit")); })()`;
-const PROFILE = `(() => { ${JS.visible}; return !document.querySelector(".refract-oe") && document.body.classList.contains("refract-owned-performer") && __vis(document.querySelector(".refract-pr-edit")); })()`;
+export const PROFILE = `(() => { ${JS.visible}; return !document.querySelector(".refract-oe") && document.body.classList.contains("refract-owned-performer") && __vis(document.querySelector(".refract-pr-edit")); })()`;
 
 // From the profile, open Refract's Edit page: "button" (a real click),
 // "key" (the e key) or "quick" (the button's click(), for checks that are
@@ -135,7 +135,7 @@ async function openEdit(ctx, how = "quick") {
     }
 }
 
-async function editPage(ctx, how) {
+export async function editPage(ctx, how) {
     await openEdit(ctx, how);
     await ctx.waitFor(OWN_EDIT, 10000, "Refract's Edit page (.refract-oe)");
     await ctx.ev(HELP);
@@ -150,26 +150,26 @@ async function cancelStashForm(ctx) {
 
 // ── the throwaway performers ─────────────────────────────────────────────
 
-async function makePerformer(ctx, what, input = {}) {
+export async function makePerformer(ctx, what, input = {}) {
     const r = await ctx.stash.gql(`mutation($i: PerformerCreateInput!) { performerCreate(input: $i) { id } }`, {
         i: { name: `Zz Smoke edit ${what} ${Date.now()}`, ...input },
     });
     return String(r.performerCreate.id);
 }
 
-async function dropPerformer(ctx, id) {
+export async function dropPerformer(ctx, id) {
     if (!id) return;
     try {
         await ctx.stash.gql(`mutation($id: ID!) { performerDestroy(input: { id: $id }) }`, { id });
     } catch { /* the run's Stash is thrown away anyway */ }
 }
 
-async function readBack(ctx, id) {
+export async function readBack(ctx, id) {
     return (await ctx.stash.gql(READ, { id })).findPerformer;
 }
 
 // Two tags of the library by name, for the tag picker.
-async function libraryTags(ctx, n = 2) {
+export async function libraryTags(ctx, n = 2) {
     const r = await ctx.stash.gql(`{ findTags(filter: { per_page: 40, sort: "name", direction: ASC }) { tags { id name } } }`);
     const tags = r.findTags.tags.filter((t) => /^[A-Za-z][A-Za-z ]+$/.test(t.name));
     // A name no other tag starts with, so the picker's first option is it.
@@ -220,14 +220,14 @@ async function cfAdd(ctx, k, v) {
     await ctx.frames(2);
 }
 
-async function save(ctx) {
+export async function save(ctx) {
     await ctx.waitFor(`!__oe.q(".roe-save").disabled`, 4000, "Save to turn on");
     await ctx.ev(`(__oe.q(".roe-save").click(), true)`);
     await ctx.waitFor(PROFILE, 15000, "the save to finish and the profile to come back");
 }
 
 // The one permitted save since the last call: its input.
-async function savedInput(ctx, id) {
+export async function savedInput(ctx, id) {
     const got = await ctx.captured();
     const mine = got.filter((c) => c.field === "performerUpdate" && c.id === String(id));
     if (mine.length !== 1) throw fail(`expected one performerUpdate for performer ${id}, the guard saw ${mine.length}`);
@@ -237,7 +237,7 @@ async function savedInput(ctx, id) {
     return input;
 }
 
-function sameKeys(input, want, what) {
+export function sameKeys(input, want, what) {
     const got = Object.keys(input).sort();
     const exp = want.slice().sort();
     const extra = got.filter((k) => !exp.includes(k));
@@ -247,17 +247,17 @@ function sameKeys(input, want, what) {
     }
 }
 
-function noLeaks(ctx) {
+export function noLeaks(ctx) {
     const leaks = ctx.leaks();
     if (leaks.length) throw fail(`a write reached Stash without the guard: ${leaks[0].method} ${leaks[0].url.replace(ctx.base, "")}`);
 }
 
-const sorted = (a) => (a || []).slice().sort();
-function expectEqual(got, want, what, problems) {
+export const sorted = (a) => (a || []).slice().sort();
+export function expectEqual(got, want, what, problems) {
     if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${what} is ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
 }
 
-function cardPicturesKept(cf, problems) {
+export function cardPicturesKept(cf, problems) {
     if (!cf || cf.refract_front !== FRONT) problems.push(`refract_front changed (${JSON.stringify(cf && cf.refract_front).slice(0, 80)})`);
     if (!cf || cf.refract_back !== BACK) problems.push(`refract_back changed (${JSON.stringify(cf && cf.refract_back).slice(0, 80)})`);
 }

@@ -19,6 +19,7 @@ import { installPlugins, REPO } from "../lib/install.mjs";
 import { assertScratch } from "../lib/stash.mjs";
 import { launch } from "../lib/browser.mjs";
 import { killOnExit, removeOnExit, forget } from "../lib/proc.mjs";
+import { Fakes } from "../lib/fakes.mjs";
 import { Ctx, Fail, VIEWPORTS } from "./harness.mjs";
 import { gateSelfTest, allowedSummary } from "./checks/gate.mjs";
 import pages from "./checks/pages.mjs";
@@ -29,10 +30,11 @@ import performer from "./checks/performer.mjs";
 import settings from "./checks/settings.mjs";
 import rude, { RUDE } from "./checks/rude.mjs";
 import edit, { DATEINPUT } from "./checks/edit.mjs";
+import scrape from "./checks/scrape.mjs";
 
 // Run order. Within a viewport the checks run top to bottom in one tab;
 // each goes to its own start page first, so any subset runs the same.
-const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...topbar, ...performer, ...edit, ...settings, ...rude];
+const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...topbar, ...performer, ...edit, ...scrape, ...settings, ...rude];
 const CHECK_TIMEOUT = 120000;
 
 // How long the first home page took to show its rows, per browser, on an
@@ -96,12 +98,16 @@ async function runBrowser(kind, opt, lib, outDir) {
         console.log(line);
         results.push({ browser: kind, vp, status, id, ms, reason });
     };
-    let stash, browser, page;
+    let stash, browser, page, fakes;
     try {
         stash = await freshStash(dir);
+        // The fake scraper and stash-box (lib/fakes.mjs), before Stash starts.
+        fakes = await new Fakes().start();
+        fakes.install(dir);
         const from = opt.rev ? { rev: opt.rev } : opt.tree ? { tree: opt.tree } : {};
         const build = await installPlugins(dir, { ...from, fixtures: ["refract-smoke-nav", DATEINPUT, RUDE] });
         await stash.start();
+        await fakes.seed(stash);
         await stash.gql("mutation { reloadPlugins }");
         // The badly behaved plugin is off except in its own check.
         await stash.gql("mutation($m: BoolMap!) { setPluginsEnabled(enabledMap: $m) }", { m: { [RUDE]: false } });
@@ -115,6 +121,7 @@ async function runBrowser(kind, opt, lib, outDir) {
         const launchMs = Date.now() - tb;
         page = await browser.newPage();
         const ctx = new Ctx({ page, stash, ids: lib.ids, browser, kind, out: outDir });
+        ctx.fakes = fakes;
         // Measure this machine: the first home page, from nothing to rows.
         const tl = Date.now();
         await page.viewport(VIEWPORTS.desktop.w, VIEWPORTS.desktop.h, { mobile: false });
@@ -134,6 +141,20 @@ async function runBrowser(kind, opt, lib, outDir) {
             const v = VIEWPORTS[vp];
             await page.viewport(v.w, v.h, { mobile: v.mobile });
             ctx.vp = vp;
+            // A tab where the browser dropped an answer (lib/browser.mjs,
+            // ANSWER_MS) may not answer again: what comes next gets a new
+            // one, and the failure says so.
+            let lost = page.lost || 0;
+            const newTabIfLost = async () => {
+                if ((page.lost || 0) <= lost) return "";
+                await page.close().catch(() => {});
+                page = await browser.newPage();
+                ctx.page = page;
+                ctx.mark();
+                await page.viewport(v.w, v.h, { mobile: v.mobile });
+                lost = page.lost || 0;
+                return " (the browser stopped answering in that tab; it was replaced by a new one)";
+            };
             for (const c of list) {
                 const s = Date.now();
                 const timeout = ctx.t(c.timeout || CHECK_TIMEOUT);
@@ -143,7 +164,15 @@ async function runBrowser(kind, opt, lib, outDir) {
                     continue;
                 }
                 const shot = await ctx.shot(c.id);
-                const first = r.reason + (shot ? ` [screenshot ${path.relative(REPO, shot)}]` : "");
+                let first = r.reason + (shot ? ` [screenshot ${path.relative(REPO, shot)}]` : "");
+                try {
+                    first += await newTabIfLost();
+                } catch (e) {
+                    // Not even a new tab: the browser has stopped answering
+                    // altogether. Name the check it happened in, then stop.
+                    say(vp, "FAIL", c.id, Date.now() - s, first + " (the browser stopped answering, and a new tab could not be opened either)");
+                    throw e;
+                }
                 if (opt.retry) {
                     r = await attempt(c, ctx, timeout);
                     if (r.ok) {
@@ -151,7 +180,15 @@ async function runBrowser(kind, opt, lib, outDir) {
                         continue;
                     }
                     const shot2 = await ctx.shot(c.id + "-again");
-                    say(vp, "FAIL", c.id, Date.now() - s, `${first}; tried again: ${r.reason}` + (shot2 ? ` [screenshot ${path.relative(REPO, shot2)}]` : ""));
+                    const again = `${first}; tried again: ${r.reason}` + (shot2 ? ` [screenshot ${path.relative(REPO, shot2)}]` : "");
+                    let note = "";
+                    try {
+                        note = await newTabIfLost();
+                    } catch (e) {
+                        say(vp, "FAIL", c.id, Date.now() - s, again + " (the browser stopped answering, and a new tab could not be opened either)");
+                        throw e;
+                    }
+                    say(vp, "FAIL", c.id, Date.now() - s, again + note);
                 } else {
                     say(vp, "FAIL", c.id, Date.now() - s, first);
                 }
@@ -168,6 +205,7 @@ async function runBrowser(kind, opt, lib, outDir) {
         if (page) await page.close().catch(() => {});
         if (browser) await browser.close().catch(() => {});
         if (stash) await stash.stop().catch(() => {});
+        if (fakes) await fakes.stop().catch(() => {});
         if (!opt.keep) {
             fs.rmSync(dir, { recursive: true, force: true });
             forget(dir);

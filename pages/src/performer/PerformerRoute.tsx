@@ -313,8 +313,32 @@ export const PerformerRoute: React.FC<RouteProps> = (props) => {
 
     /* Edit: Refract's own Edit page, unless the author chose Stash's form
        or the create bundle that draws it is missing (editPage.ts). */
-    const startEdit = useCallback(() => setMode(ownEditOn() ? "own-edit" : "edit"), []);
+    const editFrom = useRef<{ id: string; y: number } | null>(null);
+    const startEdit = useCallback(() => {
+        const own = ownEditOn();
+        if (own) editFrom.current = { id: String(performer.id), y: window.pageYOffset || 0 };
+        setMode(own ? "own-edit" : "edit");
+    }, [performer.id]);
     const closeEdit = useCallback(() => setMode("view"), []);
+
+    /* The way back from Refract's Edit page lands where the way in
+       started. The Edit page opens at the top and a fill makes its sheet
+       long; without this, Save or Cancel left the profile as deep as the
+       sheet had been scrolled, its head and Edit button off screen on a
+       phone. A layout effect after the stage's own, so the profile is
+       back in the document and the frame is painted in place. Another
+       performer's page starts where it starts. */
+    useLayoutEffect(() => {
+        if (mode !== "view" || !editFrom.current) return;
+        const from = editFrom.current;
+        editFrom.current = null;
+        if (from.id !== String(performer.id)) return;
+        try {
+            window.scrollTo(0, from.y);
+        } catch {
+            /* ignore */
+        }
+    }, [mode, performer.id]);
     const stashFormInstead = useCallback(() => setMode("edit"), []);
     const handOver = useCallback((why: MoreIntent) => {
         setIntent(why);

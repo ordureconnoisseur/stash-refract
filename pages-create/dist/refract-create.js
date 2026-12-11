@@ -204,138 +204,6 @@ var RefractCreate = function(exports) {
       }
     }
   }
-  function client() {
-    const c = apolloClient();
-    if (!c) throw new Error("Stash's data client is not available on this page.");
-    return c;
-  }
-  function errorText(e) {
-    if (!e) return "unknown error";
-    const m = e.message;
-    return String(m || e).replace(/^GraphQL error: /, "");
-  }
-  class ReadError extends Error {
-  }
-  async function run(query, variables, policy = "network-only") {
-    if (!query) throw new ReadError("This Stash does not publish the query this page needs.");
-    try {
-      const r = await client().query({ query, variables, fetchPolicy: policy });
-      return r.data || {};
-    } catch (e) {
-      throw new ReadError(errorText(e));
-    }
-  }
-  const CONFIG_Q = "query RefractCreateBoxes { configuration { general { stashBoxes { name endpoint } } } }";
-  async function loadSources(fresh = false) {
-    const [cfg, list2] = await Promise.all([
-      run(
-        gqlDoc(CONFIG_Q),
-        {},
-        "cache-first"
-      ),
-      run(stashDocument("ListPerformerScrapersDocument"), {}, fresh ? "network-only" : "cache-first")
-    ]);
-    const boxesRaw = cfg.configuration && cfg.configuration.general && cfg.configuration.general.stashBoxes || [];
-    const boxes = boxesRaw.map((b, index) => ({
-      kind: "box",
-      endpoint: b.endpoint,
-      /* Stash's stashboxDisplayName: the name, or "Stash-Box #n" when the
-         author left it blank. */
-      name: b.name || "Stash-Box #" + (index + 1),
-      index
-    }));
-    const rows = list2.listScrapers || [];
-    const scrapers = rows.filter((s) => !!(s.performer && (s.performer.supported_scrapes || []).indexOf("NAME") >= 0)).map((s) => ({ kind: "scraper", id: s.id, name: s.name }));
-    const urlPatterns = [];
-    for (const s of rows) for (const u of s.performer && s.performer.urls || []) urlPatterns.push(u);
-    return { boxes, scrapers, urlPatterns };
-  }
-  async function reloadScrapers() {
-    const c = client();
-    const m = stashDocument("ReloadScrapersDocument");
-    if (!m || !c.mutate) throw new ReadError("This Stash cannot reload scrapers from here.");
-    await c.mutate({ mutation: m });
-  }
-  async function search(source, query) {
-    const doc = stashDocument("ScrapeSinglePerformerDocument");
-    const src = source.kind === "box" ? { stash_box_endpoint: source.endpoint } : source.kind === "scraper" ? { scraper_id: source.id } : null;
-    if (!src) return [];
-    const d = await run(doc, {
-      source: src,
-      input: { query }
-    });
-    return (d.scrapeSinglePerformer || []).filter(Boolean);
-  }
-  function looksLikeLink(text) {
-    return /^https?:\/\/\S+$/i.test(text.trim());
-  }
-  async function scrapeLink(url2) {
-    const d = await run(stashDocument("ScrapePerformerUrlDocument"), {
-      url: url2.trim()
-    });
-    return d.scrapePerformerURL ? [d.scrapePerformerURL] : [];
-  }
-  async function readRecord(source, picked) {
-    if (source.kind !== "scraper") return picked;
-    const input = {};
-    for (const [k, v] of Object.entries(picked)) {
-      if (k === "__typename" || k === "images" || k === "tags" || k === "stored_id") continue;
-      if (k === "image") continue;
-      input[k] = v;
-    }
-    const d = await run(stashDocument("ScrapeSinglePerformerDocument"), {
-      source: { scraper_id: source.id },
-      input: { performer_input: input }
-    });
-    const list2 = d.scrapeSinglePerformer || [];
-    if (!list2.length) throw new ReadError(source.name + " returned nothing for this result.");
-    return mergeRead(source, picked, list2[0]);
-  }
-  function empty(v) {
-    return v === null || v === void 0 || typeof v === "string" && !v.trim() || Array.isArray(v) && !v.length;
-  }
-  function frontPage(u) {
-    try {
-      const x = new URL(u);
-      return (x.pathname === "" || x.pathname === "/") && !x.search && !x.hash;
-    } catch {
-      return false;
-    }
-  }
-  function mergeRead(source, picked, read) {
-    const out = { ...read };
-    const from = picked;
-    for (const [k, v] of Object.entries(from)) {
-      if (k === "__typename" || k === "urls") continue;
-      if (empty(out[k]) && !empty(v)) out[k] = v;
-    }
-    const keep = (l) => Array.isArray(l) ? l.filter((u) => typeof u === "string" && u.trim() && !frontPage(u)) : [];
-    const urls = keep(read.urls);
-    out.urls = urls.length ? urls : keep(picked.urls);
-    if (empty(out.name)) throw new ReadError(source.name + " could not read this record.");
-    return out;
-  }
-  const DUPES_Q = 'query RefractCreateDupes($f: PerformerFilterType) { findPerformers(performer_filter: $f, filter: { per_page: 6, sort: "scenes_count", direction: DESC }) { count performers { id name disambiguation gender scene_count alias_list image_path } } }';
-  async function findDupes(name) {
-    const v = name.trim();
-    if (!v) return { count: 0, list: [] };
-    const d = await run(gqlDoc(DUPES_Q), {
-      f: {
-        name: { value: v, modifier: "EQUALS" },
-        OR: { aliases: { value: v, modifier: "EQUALS" } }
-      }
-    });
-    const r = d.findPerformers;
-    return r ? { count: r.count, list: r.performers || [] } : { count: 0, list: [] };
-  }
-  function fileToDataURL(file) {
-    return new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onloadend = () => resolve(String(r.result || ""));
-      r.onerror = () => reject(new Error("The file could not be read."));
-      r.readAsDataURL(file);
-    });
-  }
   function emptyDraft(name = "") {
     return {
       name,
@@ -364,6 +232,24 @@ var RefractCreate = function(exports) {
       ignore_auto_tag: false,
       stash_ids: [],
       custom_fields: {}
+    };
+  }
+  function storedTagIds(recs) {
+    const out = [];
+    for (const r of recs) for (const t of r && r.tags || []) {
+      const id = t && t.stored_id ? String(t.stored_id) : "";
+      if (id && out.indexOf(id) < 0) out.push(id);
+    }
+    return out;
+  }
+  function withLibraryTagNames(rec, names) {
+    if (!rec || !rec.tags || !rec.tags.length) return rec;
+    return {
+      ...rec,
+      tags: rec.tags.map((t) => {
+        const n = t && t.stored_id ? names[String(t.stored_id)] : void 0;
+        return n ? { ...t, name: n } : t;
+      })
     };
   }
   function sourceKey(s) {
@@ -405,6 +291,47 @@ var RefractCreate = function(exports) {
     const n = parseInt(v, 10);
     return Number.isFinite(n) && n > 0 ? String(n) : "";
   }
+  function num(v) {
+    return parseFloat(v.replace(",", "."));
+  }
+  function positive(n) {
+    const r = Math.round(n);
+    return Number.isFinite(r) && r > 0 ? String(r) : "";
+  }
+  function heightCm(v) {
+    const t = String(v == null ? "" : v).toLowerCase();
+    let m = t.match(/(\d+(?:[.,]\d+)?)\s*cm\b/);
+    if (m) return positive(num(m[1]));
+    m = t.match(/(\d(?:[.,]\d+)?)\s*m\b/);
+    if (m) return positive(num(m[1]) * 100);
+    m = t.match(/(\d+)\s*(?:'|\u2032|ft\b|feet\b|foot\b)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|''|\u2033|in\b|inch(?:es)?\b)?)?/);
+    if (m) return positive((parseInt(m[1], 10) * 12 + (m[2] ? parseFloat(m[2]) : 0)) * 2.54);
+    m = t.match(/(\d+(?:\.\d+)?)\s*(?:"|\u2033|in\b|inch(?:es)?\b)/);
+    if (m) return positive(parseFloat(m[1]) * 2.54);
+    return intString(t);
+  }
+  function weightKg(v) {
+    const t = String(v == null ? "" : v).toLowerCase();
+    const LB = 0.45359237;
+    let m = t.match(/(\d+(?:[.,]\d+)?)\s*kgs?\b/);
+    if (m) return positive(num(m[1]));
+    m = t.match(/(\d+)\s*(?:st|stone)s?\b\s*(?:(\d+(?:\.\d+)?)\s*(?:lbs?|pounds?)\b)?/);
+    if (m) return positive((parseInt(m[1], 10) * 14 + (m[2] ? parseFloat(m[2]) : 0)) * LB);
+    m = t.match(/(\d+(?:\.\d+)?)\s*(?:lbs?|pounds?)\b/);
+    if (m) return positive(parseFloat(m[1]) * LB);
+    return intString(t);
+  }
+  function cleanAliases(list2, name) {
+    const seen = { [name.trim().toLowerCase()]: true };
+    const out = [];
+    for (const a of list2) {
+      const t = a.trim();
+      if (!t || seen[t.toLowerCase()]) continue;
+      seen[t.toLowerCase()] = true;
+      out.push(t);
+    }
+    return out;
+  }
   function floatString(v) {
     if (!v) return "";
     const n = parseFloat(v);
@@ -413,7 +340,7 @@ var RefractCreate = function(exports) {
   function draftFromScraped(rec, source) {
     const d = emptyDraft(str(rec.name));
     d.disambiguation = str(rec.disambiguation);
-    d.alias_list = str(rec.aliases).split(",").map((a) => a.trim()).filter(Boolean);
+    d.alias_list = cleanAliases(str(rec.aliases).split(","), d.name);
     d.gender = toEnum(rec.gender, GENDERS);
     d.birthdate = str(rec.birthdate);
     d.death_date = str(rec.death_date);
@@ -421,8 +348,8 @@ var RefractCreate = function(exports) {
     d.ethnicity = str(rec.ethnicity);
     d.hair_color = str(rec.hair_color);
     d.eye_color = str(rec.eye_color);
-    d.height_cm = intString(rec.height);
-    d.weight = intString(rec.weight);
+    d.height_cm = heightCm(rec.height);
+    d.weight = weightKg(rec.weight);
     d.penis_length = floatString(rec.penis_length);
     d.circumcised = toEnum(rec.circumcised, CIRCUMCISED);
     d.measurements = str(rec.measurements);
@@ -852,7 +779,7 @@ var RefractCreate = function(exports) {
       }
       return r;
     };
-    out.alias_list = union(list(d.alias_list), s.alias_list);
+    out.alias_list = cleanAliases(union(list(d.alias_list), s.alias_list), out.name);
     out.urls = union(list(d.urls), s.urls);
     const have = {};
     d.tags.forEach((t) => have[String(t.id)] = true);
@@ -862,6 +789,193 @@ var RefractCreate = function(exports) {
       out.stash_ids = d.stash_ids.filter((x) => x.endpoint !== ep).concat(s.stash_ids);
     }
     return { draft: out, unmatchedTags: got.unmatchedTags };
+  }
+  function client() {
+    const c = apolloClient();
+    if (!c) throw new Error("Stash's data client is not available on this page.");
+    return c;
+  }
+  function errorText(e) {
+    if (!e) return "unknown error";
+    const m = e.message;
+    return plainError(String(m || e));
+  }
+  function plainError(text) {
+    const t = String(text || "").replace(/^GraphQL error: /, "");
+    const at = t.indexOf("{");
+    if (at < 0) return t;
+    let o;
+    try {
+      o = JSON.parse(t.slice(at));
+    } catch {
+      return t;
+    }
+    if (!o || typeof o !== "object" || !("networkErrors" in o || "graphqlErrors" in o)) return t;
+    const r = o;
+    const lead = t.slice(0, at);
+    const said = (r.graphqlErrors || []).map((g) => g && g.message ? String(g.message).trim() : "").filter(Boolean);
+    if (said.length) return lead + said.join("; ");
+    const n = r.networkErrors;
+    if (!n) return t;
+    let body = String(n.message || "").replace(/^Response body\s*/i, "").trim();
+    if (/<[a-z!/][^>]*>/i.test(body)) body = "";
+    if (body.length > 140) body = body.slice(0, 137).trim() + "...";
+    let out = "failed with " + (n.code ? "error " + n.code : "an error") + (body ? " (" + body + ")" : "");
+    if (n.code === 401 || n.code === 403) out += "; check its API key under Settings, Metadata providers";
+    return lead + out;
+  }
+  class ReadError extends Error {
+  }
+  async function run(query, variables, policy = "network-only") {
+    if (!query) throw new ReadError("This Stash does not publish the query this page needs.");
+    try {
+      const r = await client().query({ query, variables, fetchPolicy: policy });
+      return r.data || {};
+    } catch (e) {
+      throw new ReadError(errorText(e));
+    }
+  }
+  const CONFIG_Q = "query RefractCreateBoxes { configuration { general { stashBoxes { name endpoint } } } }";
+  async function loadSources(fresh = false) {
+    const [cfg, list2] = await Promise.all([
+      run(
+        gqlDoc(CONFIG_Q),
+        {},
+        "cache-first"
+      ),
+      run(stashDocument("ListPerformerScrapersDocument"), {}, fresh ? "network-only" : "cache-first")
+    ]);
+    const boxesRaw = cfg.configuration && cfg.configuration.general && cfg.configuration.general.stashBoxes || [];
+    const boxes = boxesRaw.map((b, index) => ({
+      kind: "box",
+      endpoint: b.endpoint,
+      /* Stash's stashboxDisplayName: the name, or "Stash-Box #n" when the
+         author left it blank. */
+      name: b.name || "Stash-Box #" + (index + 1),
+      index
+    }));
+    const rows = list2.listScrapers || [];
+    const scrapers = rows.filter((s) => !!(s.performer && (s.performer.supported_scrapes || []).indexOf("NAME") >= 0)).map((s) => ({ kind: "scraper", id: s.id, name: s.name }));
+    const urlPatterns = [];
+    for (const s of rows) for (const u of s.performer && s.performer.urls || []) urlPatterns.push(u);
+    return { boxes, scrapers, urlPatterns };
+  }
+  async function reloadScrapers() {
+    const c = client();
+    const m = stashDocument("ReloadScrapersDocument");
+    if (!m || !c.mutate) throw new ReadError("This Stash cannot reload scrapers from here.");
+    await c.mutate({ mutation: m });
+  }
+  const TAG_NAMES_Q = "query RefractCreateTagNames($ids: [ID!]) { findTags(ids: $ids, filter: { per_page: -1 }) { tags { id name } } }";
+  async function libraryTagNames(recs) {
+    const ids = storedTagIds(recs);
+    if (!ids.length) return recs;
+    try {
+      const d = await run(gqlDoc(TAG_NAMES_Q), { ids });
+      const names = {};
+      for (const t of d.findTags && d.findTags.tags || []) names[String(t.id)] = t.name;
+      return recs.map((r) => withLibraryTagNames(r, names));
+    } catch {
+      return recs;
+    }
+  }
+  async function search(source, query) {
+    const doc = stashDocument("ScrapeSinglePerformerDocument");
+    const src = source.kind === "box" ? { stash_box_endpoint: source.endpoint } : source.kind === "scraper" ? { scraper_id: source.id } : null;
+    if (!src) return [];
+    const d = await run(doc, {
+      source: src,
+      input: { query }
+    });
+    return libraryTagNames((d.scrapeSinglePerformer || []).filter(Boolean));
+  }
+  function looksLikeLink(text) {
+    return /^https?:\/\/\S+$/i.test(text.trim());
+  }
+  function linkScraped(url2, patterns) {
+    return patterns.some((p) => !!p && url2.indexOf(p) >= 0);
+  }
+  function hostOf(url2) {
+    try {
+      return new URL(url2).host || url2;
+    } catch {
+      return url2;
+    }
+  }
+  async function scrapeLink(url2) {
+    const u = url2.trim();
+    let patterns = null;
+    try {
+      patterns = (await loadSources()).urlPatterns;
+    } catch {
+      patterns = null;
+    }
+    if (patterns && !linkScraped(u, patterns)) throw new ReadError("No scraper reads links from " + hostOf(u) + ".");
+    const d = await run(stashDocument("ScrapePerformerUrlDocument"), {
+      url: u
+    });
+    return d.scrapePerformerURL ? libraryTagNames([d.scrapePerformerURL]) : [];
+  }
+  async function readRecord(source, picked) {
+    if (source.kind !== "scraper") return picked;
+    const input = {};
+    for (const [k, v] of Object.entries(picked)) {
+      if (k === "__typename" || k === "images" || k === "tags" || k === "stored_id") continue;
+      if (k === "image") continue;
+      input[k] = v;
+    }
+    const d = await run(stashDocument("ScrapeSinglePerformerDocument"), {
+      source: { scraper_id: source.id },
+      input: { performer_input: input }
+    });
+    const list2 = d.scrapeSinglePerformer || [];
+    if (!list2.length) throw new ReadError(source.name + " returned nothing for this result.");
+    return (await libraryTagNames([mergeRead(source, picked, list2[0])]))[0];
+  }
+  function empty(v) {
+    return v === null || v === void 0 || typeof v === "string" && !v.trim() || Array.isArray(v) && !v.length;
+  }
+  function frontPage(u) {
+    try {
+      const x = new URL(u);
+      return (x.pathname === "" || x.pathname === "/") && !x.search && !x.hash;
+    } catch {
+      return false;
+    }
+  }
+  function mergeRead(source, picked, read) {
+    const out = { ...read };
+    const from = picked;
+    for (const [k, v] of Object.entries(from)) {
+      if (k === "__typename" || k === "urls") continue;
+      if (empty(out[k]) && !empty(v)) out[k] = v;
+    }
+    const keep = (l) => Array.isArray(l) ? l.filter((u) => typeof u === "string" && u.trim() && !frontPage(u)) : [];
+    const urls = keep(read.urls);
+    out.urls = urls.length ? urls : keep(picked.urls);
+    if (empty(out.name)) throw new ReadError(source.name + " could not read this record.");
+    return out;
+  }
+  const DUPES_Q = 'query RefractCreateDupes($f: PerformerFilterType) { findPerformers(performer_filter: $f, filter: { per_page: 6, sort: "scenes_count", direction: DESC }) { count performers { id name disambiguation gender scene_count alias_list image_path } } }';
+  async function findDupes(name) {
+    const v = name.trim();
+    if (!v) return { count: 0, list: [] };
+    const d = await run(gqlDoc(DUPES_Q), {
+      f: {
+        name: { value: v, modifier: "EQUALS" },
+        OR: { aliases: { value: v, modifier: "EQUALS" } }
+      }
+    });
+    const r = d.findPerformers;
+    return r ? { count: r.count, list: r.performers || [] } : { count: 0, list: [] };
+  }
+  function fileToDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onloadend = () => resolve(String(r.result || ""));
+      r.onerror = () => reject(new Error("The file could not be read."));
+      r.readAsDataURL(file);
+    });
   }
   const plain = /* @__PURE__ */ new Set();
   const MIN_SIDE = 300;
@@ -1095,6 +1209,10 @@ var RefractCreate = function(exports) {
       }
     )));
   };
+  function sentence(text) {
+    const t = String(text || "").trim().replace(/\.+$/, "");
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) + "." : "";
+  }
   function sourceLabel(s) {
     return s ? s.name : "";
   }
@@ -1370,7 +1488,7 @@ var RefractCreate = function(exports) {
         reload: p.reloadScrapers,
         reloading: p.reloading
       }
-    ) : null), /* @__PURE__ */ R.createElement("p", { id: "roc-status", className: "roc-status", "aria-live": "polite" }, status || (!typed ? noSources ? "" : "Type a name and press Enter to search " + (srcName || "your sources") + ". Your library is checked as you type. Paste a link to read it with a scraper." : ""))), p.kept ? /* @__PURE__ */ R.createElement("p", { className: "roc-kept", role: "status" }, /* @__PURE__ */ R.createElement("span", null, p.kept.byHand ? "What you filled in for " : "Your changes to ", p.kept.name || "this performer", " ", p.kept.byHand ? "is" : "are", " kept."), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.resumeKept }, "Go back to ", p.kept.byHand ? "it" : "them")) : null, noSources ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "No stash-box or performer scraper is set up."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add a stash-box under Settings, Metadata providers, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.byHand }, "Fill in by hand"))) : null, p.sourcesError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "Your stash-boxes and scrapers could not be listed."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.sourcesError)) : null, /* @__PURE__ */ R.createElement(LibraryPlate, { name: typed, list: p.dupes.list, count: p.dupes.count, open: p.openPerformer, onDifferent: p.differentPerson }), failed ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, srcName || "The source", " did not answer."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.search.error, ". Try again, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary roc-retry", onClick: tryAgain }, "Try again"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand"))) : null, zero ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, shownSource && shownSource.kind === "link" ? "No scraper could read that link." : "Nobody called " + typed + " on " + srcName + "."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add ", shownSource && shownSource.kind === "link" ? "the performer" : typed, " by hand and the card fills in as you type, or search another source."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big", onClick: p.byHand }, "Add ", shownSource && shownSource.kind === "link" ? "by hand" : typed + " by hand"))) : null, p.readError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "That result could not be read."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.readError)) : null, nameOnly ? /* @__PURE__ */ R.createElement(
+    ) : null), /* @__PURE__ */ R.createElement("p", { id: "roc-status", className: "roc-status", "aria-live": "polite" }, status || (!typed ? noSources ? "" : "Type a name and press Enter to search " + (srcName || "your sources") + ". Your library is checked as you type. Paste a link to read it with a scraper." : ""))), p.kept ? /* @__PURE__ */ R.createElement("p", { className: "roc-kept", role: "status" }, /* @__PURE__ */ R.createElement("span", null, p.kept.byHand ? "What you filled in for " : "Your changes to ", p.kept.name || "this performer", " ", p.kept.byHand ? "is" : "are", " kept."), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link", onClick: p.resumeKept }, "Go back to ", p.kept.byHand ? "it" : "them")) : null, noSources ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "No stash-box or performer scraper is set up."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add a stash-box under Settings, Metadata providers, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary", onClick: p.byHand }, "Fill in by hand"))) : null, p.sourcesError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "Your stash-boxes and scrapers could not be listed."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.sourcesError)) : null, /* @__PURE__ */ R.createElement(LibraryPlate, { name: typed, list: p.dupes.list, count: p.dupes.count, open: p.openPerformer, onDifferent: p.differentPerson }), failed ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, srcName || "The source", " did not answer."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, sentence(p.search.error), " Try again, or fill the performer in by hand."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary roc-retry", onClick: tryAgain }, "Try again"), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn", onClick: p.byHand }, "Fill in by hand"))) : null, zero ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-empty", role: "status" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, shownSource && shownSource.kind === "link" ? "No scraper could read that link." : "Nobody called " + typed + " on " + srcName + "."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, "Add ", shownSource && shownSource.kind === "link" ? "the performer" : typed, " by hand and the card fills in as you type, or search another source."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-actions" }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-btn is-primary is-big", onClick: p.byHand }, "Add ", shownSource && shownSource.kind === "link" ? "by hand" : typed + " by hand"))) : null, p.readError ? /* @__PURE__ */ R.createElement("div", { className: "roc-plate is-error", role: "alert" }, /* @__PURE__ */ R.createElement("p", { className: "roc-plate-line" }, "That result could not be read."), /* @__PURE__ */ R.createElement("p", { className: "roc-plate-note" }, p.readError)) : null, nameOnly ? /* @__PURE__ */ R.createElement(
       "ul",
       {
         ref: list2,
@@ -3573,18 +3691,18 @@ var RefractCreate = function(exports) {
     const cardImage = chosenFrame && !broken[chosenFrame.src] ? chosenFrame.src : null;
     const stock = useDefaultFace(settled2.name.trim(), settled2.gender || null, !cardImage);
     const liveCustom = performer.custom_fields || {};
-    const num = (v) => typeof v === "number" ? v : 0;
+    const num2 = (v) => typeof v === "number" ? v : 0;
     const perf = {
       ...cardPerformer(settled2, cardImage || stock, id),
       name: settled2.name.trim() || storedName,
       favorite: !!performer.favorite,
       rating100: typeof performer.rating100 === "number" ? performer.rating100 : null,
-      o_counter: num(performer.o_counter),
-      scene_count: num(performer.scene_count),
-      image_count: num(performer.image_count),
-      gallery_count: num(performer.gallery_count),
-      group_count: num(performer.group_count),
-      performer_count: num(performer.performer_count),
+      o_counter: num2(performer.o_counter),
+      scene_count: num2(performer.scene_count),
+      image_count: num2(performer.image_count),
+      gallery_count: num2(performer.gallery_count),
+      group_count: num2(performer.group_count),
+      performer_count: num2(performer.performer_count),
       /* The live record's, so a crop saved from the tiles shows here at
          once. */
       custom_fields: liveCustom

@@ -173,6 +173,13 @@ export class Ctx {
         await this.page.ev(`(sessionStorage.setItem("__smoke.permits", ${JSON.stringify(JSON.stringify(this.permits))}), true)`);
     }
 
+    // The same for a record the page makes itself, known by its name (a
+    // new tag, say): field is the create mutation, name the exact name.
+    async permitNew(field, name) {
+        this.permits.push({ field, name: String(name) });
+        await this.page.ev(`(sessionStorage.setItem("__smoke.permits", ${JSON.stringify(JSON.stringify(this.permits))}), true)`);
+    }
+
     async unpermit() {
         this.permits = [];
         try {
@@ -181,7 +188,7 @@ export class Ctx {
     }
 
     // The permitted writes since the last call, oldest first: each
-    // { field, id, variables }.
+    // { field, id, variables }, or { field, name, variables } for permitNew.
     async captured() {
         await this.gather();
         const c = this.captures;

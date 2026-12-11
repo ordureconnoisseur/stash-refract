@@ -118,6 +118,31 @@ export interface Scraped {
     remote_site_id?: string | null;
 }
 
+/* Stash matches a scraped tag to the library ignoring capitals and keeps
+   the scraper's spelling ("night" for the library's "Night"). The sheet
+   shows the library's name, as Stash's own form does: data.ts looks the
+   matched ids up and lays the names over the record here. A tag the
+   lookup missed keeps the scraped name; it is still the right tag. */
+export function storedTagIds(recs: Scraped[]): string[] {
+    const out: string[] = [];
+    for (const r of recs) for (const t of (r && r.tags) || []) {
+        const id = t && t.stored_id ? String(t.stored_id) : "";
+        if (id && out.indexOf(id) < 0) out.push(id);
+    }
+    return out;
+}
+
+export function withLibraryTagNames(rec: Scraped, names: Record<string, string>): Scraped {
+    if (!rec || !rec.tags || !rec.tags.length) return rec;
+    return {
+        ...rec,
+        tags: rec.tags.map((t) => {
+            const n = t && t.stored_id ? names[String(t.stored_id)] : undefined;
+            return n ? { ...t, name: n } : t;
+        }),
+    };
+}
+
 /* Where a record came from. A stash-box answers a search with full
    records; a site scraper answers with names and needs a second read for
    the record itself (Stash's PerformerScrapeModal does the same). A link
@@ -176,6 +201,59 @@ function intString(v: string | null | undefined): string {
     return Number.isFinite(n) && n > 0 ? String(n) : "";
 }
 
+/* A scraper sends height and weight as text, often with its unit
+   ("5' 7\"", "1.70 m", "121 lbs", "8 st 9 lb"); Stash keeps them in cm
+   and kg. A unit is read where there is one, metric first when a record
+   gives both; a bare number is taken as cm or kg, as before. */
+function num(v: string): number {
+    return parseFloat(v.replace(",", "."));
+}
+
+function positive(n: number): string {
+    const r = Math.round(n);
+    return Number.isFinite(r) && r > 0 ? String(r) : "";
+}
+
+export function heightCm(v: string | null | undefined): string {
+    const t = String(v == null ? "" : v).toLowerCase();
+    let m = t.match(/(\d+(?:[.,]\d+)?)\s*cm\b/);
+    if (m) return positive(num(m[1]));
+    m = t.match(/(\d(?:[.,]\d+)?)\s*m\b/);
+    if (m) return positive(num(m[1]) * 100);
+    m = t.match(/(\d+)\s*(?:'|\u2032|ft\b|feet\b|foot\b)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|''|\u2033|in\b|inch(?:es)?\b)?)?/);
+    if (m) return positive((parseInt(m[1], 10) * 12 + (m[2] ? parseFloat(m[2]) : 0)) * 2.54);
+    m = t.match(/(\d+(?:\.\d+)?)\s*(?:"|\u2033|in\b|inch(?:es)?\b)/);
+    if (m) return positive(parseFloat(m[1]) * 2.54);
+    return intString(t);
+}
+
+export function weightKg(v: string | null | undefined): string {
+    const t = String(v == null ? "" : v).toLowerCase();
+    const LB = 0.45359237;
+    let m = t.match(/(\d+(?:[.,]\d+)?)\s*kgs?\b/);
+    if (m) return positive(num(m[1]));
+    m = t.match(/(\d+)\s*(?:st|stone)s?\b\s*(?:(\d+(?:\.\d+)?)\s*(?:lbs?|pounds?)\b)?/);
+    if (m) return positive((parseInt(m[1], 10) * 14 + (m[2] ? parseFloat(m[2]) : 0)) * LB);
+    m = t.match(/(\d+(?:\.\d+)?)\s*(?:lbs?|pounds?)\b/);
+    if (m) return positive(parseFloat(m[1]) * LB);
+    return intString(t);
+}
+
+/* Aliases as Stash takes them: trimmed, no repeats and none equal to the
+   name, capitals ignored (Stash refuses the save otherwise, "performer
+   contains duplicate alias"). The first spelling stays. */
+export function cleanAliases(list: string[], name: string): string[] {
+    const seen: Record<string, boolean> = { [name.trim().toLowerCase()]: true };
+    const out: string[] = [];
+    for (const a of list) {
+        const t = a.trim();
+        if (!t || seen[t.toLowerCase()]) continue;
+        seen[t.toLowerCase()] = true;
+        out.push(t);
+    }
+    return out;
+}
+
 function floatString(v: string | null | undefined): string {
     if (!v) return "";
     const n = parseFloat(v);
@@ -190,10 +268,7 @@ export interface FromScraped {
 export function draftFromScraped(rec: Scraped, source: Source | null): FromScraped {
     const d = emptyDraft(str(rec.name));
     d.disambiguation = str(rec.disambiguation);
-    d.alias_list = str(rec.aliases)
-        .split(",")
-        .map((a) => a.trim())
-        .filter(Boolean);
+    d.alias_list = cleanAliases(str(rec.aliases).split(","), d.name);
     d.gender = toEnum(rec.gender, GENDERS);
     d.birthdate = str(rec.birthdate);
     d.death_date = str(rec.death_date);
@@ -201,8 +276,8 @@ export function draftFromScraped(rec: Scraped, source: Source | null): FromScrap
     d.ethnicity = str(rec.ethnicity);
     d.hair_color = str(rec.hair_color);
     d.eye_color = str(rec.eye_color);
-    d.height_cm = intString(rec.height);
-    d.weight = intString(rec.weight);
+    d.height_cm = heightCm(rec.height);
+    d.weight = weightKg(rec.weight);
     d.penis_length = floatString(rec.penis_length);
     d.circumcised = toEnum(rec.circumcised, CIRCUMCISED);
     d.measurements = str(rec.measurements);
@@ -735,8 +810,9 @@ export function toUpdateInput(
    one (updatePerformerEditStateFromScraper): a field the record carries
    replaces the field, a field it lacks leaves the field alone. Tags,
    links and aliases are added to rather than replaced, so a fill never
-   takes away what the performer already has; a stash-box record's id
-   replaces only that stash-box's own entry. */
+   takes away what the performer already has (bar an alias equal to the
+   new name, which Stash would refuse); a stash-box record's id replaces
+   only that stash-box's own entry. */
 export function fillFromScraped(d: Draft, rec: Scraped, source: Source | null): FromScraped {
     const got = draftFromScraped(rec, source);
     const s = got.draft;
@@ -761,7 +837,7 @@ export function fillFromScraped(d: Draft, rec: Scraped, source: Source | null): 
         }
         return r;
     };
-    out.alias_list = union(list(d.alias_list), s.alias_list);
+    out.alias_list = cleanAliases(union(list(d.alias_list), s.alias_list), out.name);
     out.urls = union(list(d.urls), s.urls);
     const have: Record<string, boolean> = {};
     d.tags.forEach((t) => (have[String(t.id)] = true));

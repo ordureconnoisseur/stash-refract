@@ -304,3 +304,46 @@ test("undoing a fill takes back its values only: an edit made since stays", () =
     assert.deepEqual(d.alias_list, now.alias_list, "a list the author added to since stays as it is");
     assert.deepEqual(M.unfill(before, after, after), before, "with nothing edited since, the sheet is as it was");
 });
+
+// ── what scrapers send as text ───────────────────────────────────────────
+
+test("a height or weight given as text with its unit is read in cm and kg", () => {
+    const fill = (rec) => M.draftFromScraped({ name: "Ada Example", ...rec }, { kind: "scraper", id: "s", name: "Site" }).draft;
+    const heights = [
+        ["170", "170"], ["170 cm", "170"], ["170cm", "170"], ["1.70 m", "170"], ["1,70 m", "170"],
+        ["5' 7\"", "170"], ["5'7", "170"], ["5 ft 7 in", "170"], ["5 feet 7 inches", "170"], ["5ft", "152"],
+        ["67 in", "170"], ["5' 7\" (170 cm)", "170"], ["Tall", ""], ["", ""], ["0", ""],
+    ];
+    for (const [v, want] of heights) assert.equal(fill({ height: v }).height_cm, want, `height ${JSON.stringify(v)}`);
+    const weights = [
+        ["55", "55"], ["55 kg", "55"], ["55kg", "55"], ["121 lbs", "55"], ["121 lb", "55"], ["121 pounds", "55"],
+        ["8 st 9 lb", "55"], ["8st", "51"], ["121 lbs (55 kg)", "55"], ["slim", ""],
+    ];
+    for (const [v, want] of weights) assert.equal(fill({ weight: v }).weight, want, `weight ${JSON.stringify(v)}`);
+});
+
+test("scraped aliases drop the name and repeats, ignoring capitals", () => {
+    const got = M.draftFromScraped({ name: "Ada Example", aliases: "A. Example, ada example, Another, a. example, ANOTHER" }, null);
+    assert.deepEqual(got.draft.alias_list, ["A. Example", "Another"]);
+    const start = edit((d) => {
+        d.alias_list = ["Ada E", "Zoe Other"];
+    });
+    const filled = M.fillFromScraped(start, { name: "Zoe Other", aliases: "zoe other, Ada E, New One" }, { kind: "scraper", id: "s", name: "Site" });
+    assert.equal(filled.draft.name, "Zoe Other");
+    assert.deepEqual(filled.draft.alias_list, ["Ada E", "New One"], "Stash refuses an alias equal to the name, so the fill drops it");
+});
+
+test("a matched tag shows the library's name, not the scraper's spelling", () => {
+    const recs = [
+        { name: "Ada Example", tags: [{ stored_id: "30", name: "night" }, { name: "Glitter" }, { stored_id: "11", name: "TALL" }] },
+        { name: "Zoe Other", tags: [{ stored_id: "30", name: "Night" }] },
+        { name: "No Tags" },
+    ];
+    assert.deepEqual(M.storedTagIds(recs), ["30", "11"]);
+    const named = recs.map((r) => M.withLibraryTagNames(r, { 30: "Night", 11: "Tall" }));
+    assert.deepEqual(named[0].tags, [{ stored_id: "30", name: "Night" }, { name: "Glitter" }, { stored_id: "11", name: "Tall" }]);
+    assert.equal(named[2], recs[2], "a record without tags is left as it is");
+    assert.deepEqual(M.withLibraryTagNames(recs[0], {}).tags, recs[0].tags, "a tag the lookup missed keeps the scraped name");
+    const d = M.fillFromScraped(base(), named[0], { kind: "scraper", id: "s", name: "Site" }).draft;
+    assert.ok(d.tags.some((t) => t.id === "30" && t.name === "Night"));
+});

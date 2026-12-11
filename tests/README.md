@@ -109,12 +109,23 @@ No npm packages. Nothing is installed.
   the check can read exactly what the page sent (`ctx.captured()`). The
   check removes its permit and deletes its performer when it ends.
 
+  A create has no id, so a check that has to make a record (the tag a
+  scrape check adds, the performer the New performer page saves) is
+  permitted it by its exact name instead
+  (`ctx.permitNew("tagCreate", "Glitter")`): the same one-field shape,
+  an input with no id and that `name`. Its captured write is
+  `{ field, name, variables, at }`.
+
   One limit: in Firefox the protocol the suite uses (WebDriver BiDi) does
   not show request bodies, so the network-side check that no write
   reached Stash (`leaks`) only sees the method and address there. The
   in-page guard works the same in both browsers.
 - Use more than the background cores: everything it starts runs on cores
   8-15 and 24-31.
+- Reach a real scraper site or stash-box. The scrape checks use fakes
+  (below, "The fake scraper and stash-box"), answered on 127.0.0.1 by the
+  suite itself, and the test Stash's proxy is set to a closed local port,
+  so anything else it tried to fetch would fail.
 
 ## The ship gate
 
@@ -176,6 +187,16 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `edit/save-every-field` | every field, the picture and a custom field saved and read back, the sheet reopened with them, then every field cleared and read back; only the changed fields are sent, custom fields go as `partial` and `remove` (never `full`), and `refract_front` and `refract_back` stay (desktop) |
 | `edit/only-changed-fields-sent` | a save of details, one tag and a picture from a file sends `id`, `details`, `tag_ids` and `image` and nothing else, and every other field reads back unchanged (desktop) |
 | `edit/custom-fields-survive` | with a foreign custom field seeded and another written over GraphQL while the page is open, a save of one field leaves both and the card picture fields alone; then add, change and delete through the sheet go as `partial` and `remove` (desktop) |
+| `scrape/edit-fill-by-name` | the Edit page's fill from the fake scraper by name: the sources (stash-box first), the results, the change list field by field with its count and the foot agreeing, "5' 7\"" as 170 cm and "121 lbs" as 55 kg, no alias that repeats the name, the library's tag names, three pictures listed and none chosen; Save sends only those fields, the profile comes back with its Edit button in view, and the read-back has the new values and everything else unchanged, custom fields and card pictures included |
+| `scrape/edit-fill-by-link` | the same from a pasted link the scraper claims: the fields, the one picture (read by Stash into a data address) listed and not chosen, Save sends only those fields (desktop) |
+| `scrape/edit-fill-from-box` | the fill from the fake stash-box: its stash ID added beside another box's, the fields filled, two pictures listed and none chosen; choosing the second sets it, the count goes up by one, Save sends it and the stored picture is that one byte for byte (desktop) |
+| `scrape/edit-fill-nothing-new` | a fill whose values the performer already holds, from the stash-box and from the scraper (aliases in other capitals, a height as text): "nothing the sheet did not already hold", no field marked, Save off, nothing written (desktop) |
+| `scrape/edit-fill-unknown-tags` | the tags the library lacks are listed as on the New performer page; adding one makes the tag (one permitted `tagCreate`) and puts it on the sheet, the other is not made, and Save sends the new tag's id (desktop) |
+| `scrape/edit-fill-errors` | a failed search on the scraper and on the stash-box, empty answers on both, a failed read, a link that reads as nothing, a link whose read fails and a link no scraper claims each say so in words (no JSON, no "Internal system error") and leave the sheet exactly as it was; nothing is written (desktop) |
+| `scrape/edit-fill-undo-cancel` | Undo the fill puts every field and the picture list back; Cancel from deep in a filled sheet sends nothing, the profile comes back with its Edit button in view, and the performer reads back unchanged |
+| `scrape/edit-fill-phone-fits` | on a phone the fill panel, its results, the change list, its buttons and the unknown-tag chips stay inside the screen, the fill row's parts do not overlap, a line's label does not cover its old value, and the page does not scroll sideways (phone) |
+| `scrape/create-fill` | the New performer page with the same fakes: the stash-box record composed with its first picture chosen and its stash ID, then the scraper's (170 cm, 55 kg, no alias that repeats the name, the same unknown-tag list as the Edit page); Add to library sends one permitted `performerCreate` and the stored picture is the first one (desktop) |
+| `scrape/create-fill-errors` | the New performer page: a failed stash-box and a link no scraper claims say so in words, with no doubled stop (desktop) |
 | `settings/accent` | the Refract section renders, Blue sets `--accent` to #3b82f6 and Orange puts back #f97316 |
 | `settings/ascension-switch` | the Ascension history switch shows when performers hold its data, even with Ascension not installed |
 | `lite/canvas-pages-rest` | in lite mode the lite stylesheet applies (the navbar turns opaque rgb(35, 35, 35)) and the canvas pages (home, performers, studios) stop drawing once the page is still |
@@ -204,6 +225,13 @@ if its own test passed, when any of these happened while it ran:
   One or two can happen while a page lays itself out; more means
   something resizes in a loop.
 
+A check also fails when the browser does not answer one command within
+60 seconds (`ANSWER_MS` in `lib/browser.mjs`). Firefox has dropped the
+answer to a page script right after a navigation (its log says "argument
+is not a global object"), and without the limit the run waited for good.
+The tab may not answer again, so the next check gets a new tab, and the
+failure says so.
+
 ### A new browser's first page
 
 Stash keeps its sidebar and view settings in the browser's IndexedDB
@@ -228,6 +256,32 @@ so a layer over the page never covers them.
 window, and on top at one of five points across it: an element under an
 opaque overlay does not count. A canvas grid is under its own row of
 click targets, so for those the click targets count as the grid.
+
+### The fake scraper and stash-box
+
+`lib/fakes.mjs` runs one small HTTP server on 127.0.0.1 for each browser's
+Stash and installs, in that Stash's scratch folder only:
+
+- "Smoke Scraper", a script scraper (`fixtures/refract-smoke-scraper/relay.mjs`
+  posts what Stash sends to the server and prints the answer) for a
+  performer by name, by fragment (the read of a chosen result) and by
+  link (any address with `smoke-scraper.test` in it).
+- "Smoke Box", a stash-box at the server's `/graphql` with a dummy key,
+  answering `searchPerformer` and `findPerformer` in the shape Stash's
+  stash-box client reads.
+- The tagger settings a Stash keeps once it has a stash-box, so Stash's
+  scene lists do not try to save them during a check.
+
+The records are awkward on purpose: dates with no day, a height and a
+weight as text ("5' 7\"", "121 lbs", "170 cm"), a country by name,
+aliases that repeat the name or differ only in capitals, tags the
+library has in other capitals and tags it lacks, several pictures (PNGs
+the server makes, so the checks can compare bytes), links the performer
+already has, empty and missing fields. "Broken Search" fails on both
+sources (the stash-box answers 503), "Nobody Here" finds nothing, reading
+"Vera Lindqvist" fails, one link reads as nothing and another fails
+(the checks add a third that no scraper claims). The checks get the server as `ctx.fakes`: its address, the
+records and the pictures' bytes.
 
 ### The fake plugins
 
@@ -289,7 +343,9 @@ for a new file). What `ctx` gives you (see `smoke/harness.mjs`):
   record `id` (see "What it will never do"); `ctx.unpermit()` takes the
   permits back, and `ctx.captured()` returns the permitted writes since
   the last call (`{ field, id, variables, at }`). Only for records the
-  check made itself.
+  check made itself. `ctx.permitNew(field, name)` permits one create by
+  its exact name.
+- `ctx.fakes` is the fake scraper and stash-box (see above).
 - `ctx.ids` holds the library's ids (`performerCardPics`, `studioNetwork`, ...).
 - `ctx.vp` and `ctx.browser` say where it runs.
 - `JS.visible` is a snippet that defines `__vis(el, scope)`, true when the
@@ -309,7 +365,9 @@ After every check the runner also fails it on the problems listed under
 | `unit/dom.test.mjs` | `cleanSvg` and `harvest`, in headless Chromium on a blank page (no Stash) |
 | `unit/cardpics.test.mjs` | card-picture crop geometry, the stored-field contract, face anchor and largest-card size |
 | `unit/guard.test.mjs` | the smoke suite's write guard: what it lets through, the ways past the old guard (a second mutation, the allowed text in a comment), strings, fragments, directives, and the guard running in a sandbox page; a permit lets through only its own field and record (not a second write, an inline input, a directive, a second argument, a fragment spread, a null input or an input with no id), and the page keeps a permitted write's variables |
-| `unit/edit-model.test.mjs` | the Edit page's model: the sheet's starting values from a performer, what counts as a change (not whitespace, empty rows or tag order), custom fields as `partial` and `remove` only (never `full`, never the card picture fields), the update input holding only changed fields with clears and the picture, and a scrape filling the sheet (a stash-box replaces only its own stash ID) |
+| `unit/edit-model.test.mjs` | the Edit page's model: the sheet's starting values from a performer, what counts as a change (not whitespace, empty rows or tag order), custom fields as `partial` and `remove` only (never `full`, never the card picture fields), the update input holding only changed fields with clears and the picture, and a scrape filling the sheet (a stash-box replaces only its own stash ID); a scraped height or weight in its unit (cm, m, feet and inches, kg, stone, pounds), aliases without the name or repeats, and matched tags under the library's names |
+| `unit/browser-answer.test.mjs` | the browser driver's answer limit: a command with no answer fails and is counted (so the runner opens a new tab), an answer or an error in time is passed on and never counted |
+| `unit/create-data.test.mjs` | the scrape reads' words: a stash-box's failure as Stash passes it on (JSON) put in words, other errors left alone, and a link sent only when a scraper's URL pattern claims it |
 | `unit/png.test.mjs` | the flat-screen reading behind `ctx.notBlank`: one colour, a page with something on it, a black layer beside a scrollbar |
 | `unit/css.test.mjs` | every file `refract.yml` lists exists; every stylesheet has rules and its braces pair up, comments and strings left out (an emptied or cut-short file; Stash serves the stylesheets as one response, so a lost file is not a failed request) |
 

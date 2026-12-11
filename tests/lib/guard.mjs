@@ -238,14 +238,17 @@ export const ALLOWED_WRITE = 'a document holding only mutation { configureUISett
 
 // A permit: a write one check lets through on purpose, to a record that
 // check made itself on the throwaway Stash (the Edit page's save, say).
-// permits is a list of { field, id }. A request passes when its document
+// permits is a list of { field, id }, or { field, name } for a record the
+// page itself makes (a new tag, say). A request passes when its document
 // holds exactly one mutation, that mutation holds exactly one field, the
 // field is a permit's field, its one argument is `input` given as a
-// variable, and that variable's id is the permit's id. Fragments may come
-// along (they only shape what comes back). A second field, a second
-// mutation, a query beside it, a directive, an input written into the
-// document instead of passed as a variable, another id or another field:
-// all refused, as before. Returns the permit used, or null.
+// variable, and that variable's id is the permit's id; for a name permit,
+// the variable has no id and its name is exactly the permit's name.
+// Fragments may come along (they only shape what comes back). A second
+// field, a second mutation, a query beside it, a directive, an input
+// written into the document instead of passed as a variable, another id,
+// another name or another field: all refused, as before. Returns the
+// permit used, or null.
 export function judgePermit(text, variables, permits) {
     if (!Array.isArray(permits) || !permits.length) return null;
     const doc = gqlDocument(String(text == null ? "" : text));
@@ -260,9 +263,13 @@ export function judgePermit(text, variables, permits) {
     const names = Object.keys(f.args || {});
     if (names.length !== 1 || names[0] !== "input" || !f.args.input.variable) return null;
     const v = variables && typeof variables === "object" ? variables[f.args.input.variable] : null;
-    if (!v || typeof v !== "object" || v.id === null || v.id === undefined) return null;
+    if (!v || typeof v !== "object") return null;
+    const hasId = v.id !== null && v.id !== undefined;
     for (const p of permits) {
-        if (p && p.field === f.field && String(p.id) === String(v.id)) return p;
+        if (!p || p.field !== f.field) continue;
+        if (p.name !== undefined) {
+            if (!hasId && typeof v.name === "string" && v.name === p.name) return p;
+        } else if (hasId && String(p.id) === String(v.id)) return p;
     }
     return null;
 }
@@ -340,8 +347,10 @@ export const PRELOAD = `(() => {
       const p = judgePermit(op.query, op.variables, permits());
       if (p) {
         // Let through, and the variables kept for the check to read.
-        note({ kind: "permitted", what: p.field + " on " + p.id });
-        keep("__smoke.captured", { field: p.field, id: String(p.id), variables: op.variables || null, at: location.pathname }, 50);
+        note({ kind: "permitted", what: p.field + " on " + (p.name !== undefined ? JSON.stringify(p.name) : p.id) });
+        keep("__smoke.captured", p.name !== undefined
+          ? { field: p.field, name: p.name, variables: op.variables || null, at: location.pathname }
+          : { field: p.field, id: String(p.id), variables: op.variables || null, at: location.pathname }, 50);
         continue;
       }
       note({ kind: "blocked", what: v.what });

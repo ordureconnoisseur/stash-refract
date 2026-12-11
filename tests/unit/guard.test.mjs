@@ -210,3 +210,40 @@ test("in the page: a permitted save goes through with its variables kept, the re
     assert.deepEqual(got.captured, [{ field: "performerUpdate", id: "42", variables: { input: { id: "42", details: "b" } }, at: "/scenes" }]);
     assert.deepEqual(take().captured, [], "reading clears the list");
 });
+
+// A record the page makes itself (a new tag from a scrape) has no id yet:
+// the permit names it instead.
+const TAG = `mutation TagCreate($input: TagCreateInput!) {
+  tagCreate(input: $input) { ...TagData }
+}
+fragment TagData on Tag { id name }`;
+const N = [{ field: "tagCreate", name: "Glitter" }];
+
+test("a name permit lets through its own create, by exact name, with no id", () => {
+    assert.deepEqual(judgePermit(TAG, { input: { name: "Glitter" } }, N), N[0]);
+    // Another name, other capitals, an id, another field, an inline input.
+    assert.equal(judgePermit(TAG, { input: { name: "glitter" } }, N), null);
+    assert.equal(judgePermit(TAG, { input: { name: "Glitter2" } }, N), null);
+    assert.equal(judgePermit(TAG, { input: { name: "Glitter", id: "3" } }, N), null);
+    assert.equal(judgePermit(TAG, { input: {} }, N), null);
+    assert.equal(judgePermit('mutation($input: PerformerCreateInput!) { performerCreate(input: $input) { id } }', { input: { name: "Glitter" } }, N), null);
+    assert.equal(judgePermit('mutation { tagCreate(input: { name: "Glitter" }) { id } }', {}, N), null);
+    assert.equal(judgePermit('mutation($input: TagCreateInput!) { tagCreate(input: $input) { id } tagDestroy(input: { id: 1 }) }', { input: { name: "Glitter" } }, N), null);
+    // An id permit never matches a create, and a name permit never an update.
+    assert.equal(judgePermit(TAG, { input: { name: "Glitter" } }, [{ field: "tagCreate", id: "Glitter" }]), null);
+    assert.equal(judgePermit('mutation($input: TagUpdateInput!) { tagUpdate(input: $input) { id } }', { input: { id: "5", name: "Glitter" } }, [{ field: "tagUpdate", name: "Glitter" }]), null);
+});
+
+test("in the page: a permitted create is kept by its name", async () => {
+    const { win, sent, take } = sandbox();
+    const post = (query, variables) => win.fetch("/graphql", { method: "POST", body: JSON.stringify({ query, variables }) }).then((r) => r.json());
+    win.sessionStorage.setItem("__smoke.permits", JSON.stringify(N));
+    const a = await post(TAG, { input: { name: "Glitter" } });
+    const b = await post(TAG, { input: { name: "Stage Smoke" } });
+    assert.equal(a.errors, undefined);
+    assert.match(JSON.stringify(b.errors), /blocked/);
+    assert.equal(sent.length, 1, "only the permitted create reached the network");
+    const got = take();
+    assert.deepEqual(got.writes.map((w) => w.kind), ["permitted", "blocked"]);
+    assert.deepEqual(got.captured, [{ field: "tagCreate", name: "Glitter", variables: { input: { name: "Glitter" } }, at: "/scenes" }]);
+});
