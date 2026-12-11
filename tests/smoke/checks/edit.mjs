@@ -742,4 +742,41 @@ export const lateSave = {
     },
 };
 
-export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, lateSave];
+export const multilineMarks = {
+    id: "edit/multiline-marks-kept",
+    title: "tattoos and piercings keep their lines when edited (Stash's form writes them as several lines)",
+    vp: ["desktop"],
+    timeout: 120000,
+    async run(ctx) {
+        let id = null;
+        try {
+            const TAT = "Rose on the left arm\nStar on the right ankle";
+            const PIE = "Ears\nNavel";
+            id = await makePerformer(ctx, "multiline marks", { tattoos: TAT, piercings: PIE });
+            await openProfile(ctx, id);
+            await ctx.permit("performerUpdate", id);
+            await ctx.captured();
+            await editPage(ctx);
+            const problems = [];
+            const shown = await ctx.ev(`({ t: __oe.input("tattoos").value, p: __oe.input("piercings").value })`);
+            if (shown.t !== TAT) problems.push(`Tattoos shows ${JSON.stringify(shown.t)}, not its two lines`);
+            if (shown.p !== PIE) problems.push(`Piercings shows ${JSON.stringify(shown.p)}, not its two lines`);
+            // Typing at the end of each box, from what the box holds.
+            await ctx.ev(`(() => { for (const k of ["tattoos", "piercings"]) { const i = __oe.input(k); i.focus(); __oe.set(i, i.value + " (new)"); } return true; })()`);
+            await save(ctx);
+            const sent = await savedInput(ctx, id);
+            sameKeys(sent, ["id", "tattoos", "piercings"], "a save of the two boxes");
+            const back = await readBack(ctx, id);
+            expectEqual(back.tattoos, TAT + " (new)", "tattoos after the save", problems);
+            expectEqual(back.piercings, PIE + " (new)", "piercings after the save", problems);
+            if (problems.length) throw fail(problems.join("; "));
+            noLeaks(ctx);
+            return "both boxes showed their two lines; typing at the end and saving kept every line";
+        } finally {
+            await ctx.unpermit();
+            await dropPerformer(ctx, id);
+        }
+    },
+};
+
+export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, lateSave, multilineMarks];

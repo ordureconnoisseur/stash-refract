@@ -660,8 +660,10 @@ const EditSheet: React.FC<{
             </Section>
 
             <Section title="Marks and notes">
-                {t("tattoos", "Tattoos", "half")}
-                {t("piercings", "Piercings", "half")}
+                {/* Several lines, as on the create page and Stash's form: a
+                    one-line box would join a stored list into one line. */}
+                {t("tattoos", "Tattoos", "half", { multiline: true })}
+                {t("piercings", "Piercings", "half", { multiline: true })}
                 {t("details", "Details", "full", { multiline: true })}
             </Section>
 
