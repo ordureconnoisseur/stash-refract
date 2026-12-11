@@ -671,4 +671,75 @@ export const customSurvive = {
     },
 };
 
-export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive];
+// Hold every performerUpdate the page sends until window.__smokeRelease().
+const HOLD_SAVES = `(() => { const of = window.fetch; window.__smokeHeld = 0; let go; const gate = new Promise((r) => (go = r));
+  window.__smokeRelease = () => go();
+  window.fetch = function (input, init) {
+    const b = init && init.body; const t = typeof b === "string" ? b : (b && b.get ? String(b.get("operations")) : "");
+    if (!/performerUpdate/.test(t)) return of.apply(this, arguments);
+    window.__smokeHeld++; const self = this, args = arguments; return gate.then(() => of.apply(self, args));
+  }; return true; })()`;
+
+// The browser's own Back and Forward, which leave a page without a click
+// the page can refuse (the router's Prompt asks instead). In-app moves
+// between two performers are a pushState plus the popstate the router
+// listens for, as a link from one to the other would be.
+const MOVE_TO = (p) => `(history.pushState(null, "", ${JSON.stringify(p)}), window.dispatchEvent(new PopStateEvent("popstate", { state: null })), true)`;
+
+export const lateSave = {
+    id: "edit/late-save-stays-put",
+    title: "a save still running when the page is left does not close the next Edit page, and Back to waits for it",
+    vp: ["desktop"],
+    timeout: 120000,
+    async run(ctx) {
+        let a = null, b = null;
+        try {
+            a = await makePerformer(ctx, "late save a");
+            b = await makePerformer(ctx, "late save b");
+            const nameB = (await readBack(ctx, b)).name;
+            // B first, so it is in Stash's cache and coming back to it
+            // keeps the same performer page (no loading screen between).
+            await openProfile(ctx, b);
+            await ctx.ev(MOVE_TO(`/performers/${a}`));
+            await ctx.waitFor(`location.pathname.startsWith("/performers/${a}") && ${PROFILE}`, 15000, "performer A's profile");
+            await ctx.settle();
+            await ctx.permit("performerUpdate", a);
+            await ctx.captured();
+            await editPage(ctx);
+            await ctx.ev(`(__oe.field("details", "Saved late."), true)`);
+            await ctx.ev(HOLD_SAVES);
+            await ctx.ev(`(__oe.q(".roe-save").click(), true)`);
+            await ctx.waitFor(`window.__smokeHeld === 1`, 4000, "the save to go out (and be held)");
+            const problems = [];
+            const backOff = await ctx.ev(`__oe.q(".roe-back").disabled`);
+            if (!backOff) problems.push("Back to stayed on while the save ran (Cancel and the Stash links are off)");
+            // The browser's Back, answered "leave".
+            await ctx.ev(`(window.confirm = () => true, history.back(), true)`);
+            await ctx.waitFor(`location.pathname.startsWith("/performers/${b}") && ${PROFILE}`, 8000, "performer B's profile after Back");
+            await editPage(ctx);
+            await ctx.waitFor(`document.querySelector(".refract-oe").textContent.includes(${JSON.stringify(nameB)})`, 4000, "B's Edit page");
+            await ctx.ev(`(__oe.field("hair_color", "Typed on B"), true)`);
+            await ctx.waitFor(`__oe.status() === "1 change"`, 4000, `"1 change" on B's page`);
+            await ctx.ev(`(window.__smokeRelease(), true)`);
+            await ctx.sleep(1200);
+            const end = await ctx.ev(`(() => { const r = document.querySelector(".refract-oe"); return { open: !!r && r.textContent.includes(${JSON.stringify(nameB)}),
+                hair: r && __oe.input("hair_color") ? __oe.input("hair_color").value : null, path: location.pathname }; })()`);
+            if (!end.open) problems.push(`A's save, ending, closed B's Edit page and dropped what was typed there (now on ${end.path})`);
+            else if (end.hair !== "Typed on B") problems.push(`B's typing is gone (hair colour reads ${JSON.stringify(end.hair)})`);
+            const sent = await savedInput(ctx, a);
+            sameKeys(sent, ["id", "details"], "A's save");
+            if ((await readBack(ctx, a)).details !== "Saved late.") problems.push("A's save did not land");
+            if (problems.length) throw fail(problems.join("; "));
+            await ctx.ev(`(__oe.q(".roe-cancel").click(), true)`);
+            await ctx.waitFor(PROFILE, 8000, "Cancel on B");
+            noLeaks(ctx);
+            return "Back to was off while A saved; after the browser's Back to B and typing there, A's save landed and B's page stayed open with its typing";
+        } finally {
+            await ctx.unpermit();
+            await dropPerformer(ctx, a);
+            await dropPerformer(ctx, b);
+        }
+    },
+};
+
+export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, lateSave];

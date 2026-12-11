@@ -3268,6 +3268,13 @@ var RefractCreate = function(exports) {
     const [sources, setSources] = useState(null);
     const [sourcesError, setSourcesError] = useState(null);
     const leaving = useRef(false);
+    const mounted = useRef(true);
+    useEffect(
+      () => () => {
+        mounted.current = false;
+      },
+      []
+    );
     const framesRef = useRef(frames);
     framesRef.current = frames;
     const head = useRef(null);
@@ -3439,19 +3446,24 @@ var RefractCreate = function(exports) {
         return;
       }
       const input = toUpdateInput(id, start2.draft, draft, imageChange, start2.stored);
+      const failed = (error) => {
+        if (mounted.current) setSaving({ status: "error", error });
+        else toast.error(storedName + ": " + error);
+      };
       setSaving({ status: "saving" });
       try {
         const r = await updatePerformer({ variables: { input } });
         const got = r && r.data && r.data.performerUpdate;
         if (!got || !got.id) {
-          setSaving({ status: "error", error: "Stash did not confirm the save, so it may not have happened. Try again." });
+          failed("Stash did not confirm the save, so it may not have happened. Try again.");
           return;
         }
         toast.success("Saved " + (draft.name.trim() || storedName));
+        if (!mounted.current) return;
         leaving.current = true;
         onClose();
       } catch (e) {
-        setSaving({ status: "error", error: "Not saved: " + messageOf(e) });
+        failed("Not saved: " + messageOf(e));
       }
     }, [saving.status, dirty, customError, draft, changedList, reserved, id, start2, imageChange, updatePerformer, toast, storedName, onClose]);
     const [colWidth, setColWidth] = useState(342);
@@ -3534,7 +3546,7 @@ var RefractCreate = function(exports) {
     ].join("|");
     const savingNow = saving.status === "saving";
     const status = count === 0 ? "No changes yet" : count === 1 ? "1 change" : count + " changes";
-    return /* @__PURE__ */ R.createElement("div", { className: "refract-oc-host refract-oe", "data-refract-edit": id }, /* @__PURE__ */ R.createElement("div", { className: "roc-page roe-page" + (savingNow ? " is-saving" : "") }, prompt, /* @__PURE__ */ R.createElement("div", { className: "roe-grid" }, /* @__PURE__ */ R.createElement("div", { className: "roe-left", ref: leftCol }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet roe-back", onClick: back }, /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true", className: "roc-back-glyph" }), "Back to ", storedName), /* @__PURE__ */ R.createElement("div", { className: "roe-card" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: perf, width: cardWidth, cardKey, editStats: strip }), savingNow ? /* @__PURE__ */ R.createElement("div", { className: "roc-card-saving", role: "status" }, "Saving ", name) : null), /* @__PURE__ */ R.createElement("section", { className: "roe-pic", "aria-labelledby": "roe-pic-h" }, /* @__PURE__ */ R.createElement("h2", { className: "roc-eyebrow roe-h", id: "roe-pic-h" }, "Picture"), /* @__PURE__ */ R.createElement(
+    return /* @__PURE__ */ R.createElement("div", { className: "refract-oc-host refract-oe", "data-refract-edit": id }, /* @__PURE__ */ R.createElement("div", { className: "roc-page roe-page" + (savingNow ? " is-saving" : "") }, prompt, /* @__PURE__ */ R.createElement("div", { className: "roe-grid" }, /* @__PURE__ */ R.createElement("div", { className: "roe-left", ref: leftCol }, /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-link is-quiet roe-back", onClick: back, disabled: savingNow }, /* @__PURE__ */ R.createElement("span", { "aria-hidden": "true", className: "roc-back-glyph" }), "Back to ", storedName), /* @__PURE__ */ R.createElement("div", { className: "roe-card" }, /* @__PURE__ */ R.createElement(LiveCard, { performer: perf, width: cardWidth, cardKey, editStats: strip }), savingNow ? /* @__PURE__ */ R.createElement("div", { className: "roc-card-saving", role: "status" }, "Saving ", name) : null), /* @__PURE__ */ R.createElement("section", { className: "roe-pic", "aria-labelledby": "roe-pic-h" }, /* @__PURE__ */ R.createElement("h2", { className: "roc-eyebrow roe-h", id: "roe-pic-h" }, "Picture"), /* @__PURE__ */ R.createElement(
       Faces,
       {
         frames,

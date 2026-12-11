@@ -209,6 +209,16 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
     const [sources, setSources] = useState<Sources | null>(null);
     const [sourcesError, setSourcesError] = useState<string | null>(null);
     const leaving = useRef(false);
+    /* Whether this page is still the one on screen. A save can end after
+       the page was left (the browser's Back, a link): its close would then
+       land on whatever Edit page is open by then, and drop its typing. */
+    const mounted = useRef(true);
+    useEffect(
+        () => () => {
+            mounted.current = false;
+        },
+        []
+    );
     const framesRef = useRef(frames);
     framesRef.current = frames;
     const head = useRef<HTMLHeadingElement>(null);
@@ -427,19 +437,26 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
             return;
         }
         const input = toUpdateInput(id, start.draft, draft, imageChange, start.stored);
+        /* On the page while it is open; once it was left, the page that
+           would show it is gone, so the message goes in a toast. */
+        const failed = (error: string) => {
+            if (mounted.current) setSaving({ status: "error", error });
+            else toast.error(storedName + ": " + error);
+        };
         setSaving({ status: "saving" });
         try {
             const r = await updatePerformer({ variables: { input } });
             const got = r && r.data && (r.data.performerUpdate as { id?: string } | undefined);
             if (!got || !got.id) {
-                setSaving({ status: "error", error: "Stash did not confirm the save, so it may not have happened. Try again." });
+                failed("Stash did not confirm the save, so it may not have happened. Try again.");
                 return;
             }
             toast.success("Saved " + (draft.name.trim() || storedName));
+            if (!mounted.current) return;
             leaving.current = true;
             onClose();
         } catch (e) {
-            setSaving({ status: "error", error: "Not saved: " + messageOf(e) });
+            failed("Not saved: " + messageOf(e));
         }
     }, [saving.status, dirty, customError, draft, changedList, reserved, id, start, imageChange, updatePerformer, toast, storedName, onClose]);
 
@@ -540,7 +557,7 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
             {prompt}
             <div className="roe-grid">
                 <div className="roe-left" ref={leftCol}>
-                    <button type="button" className="roc-link is-quiet roe-back" onClick={back}>
+                    <button type="button" className="roc-link is-quiet roe-back" onClick={back} disabled={savingNow}>
                         <span aria-hidden="true" className="roc-back-glyph" />
                         Back to {storedName}
                     </button>
