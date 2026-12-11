@@ -19,6 +19,7 @@ import { installPlugins, REPO } from "../lib/install.mjs";
 import { assertScratch } from "../lib/stash.mjs";
 import { launch } from "../lib/browser.mjs";
 import { killOnExit, removeOnExit, forget } from "../lib/proc.mjs";
+import { Fakes } from "../lib/fakes.mjs";
 import { Ctx, Fail, VIEWPORTS } from "./harness.mjs";
 import { gateSelfTest, allowedSummary } from "./checks/gate.mjs";
 import pages from "./checks/pages.mjs";
@@ -29,10 +30,11 @@ import performer from "./checks/performer.mjs";
 import settings from "./checks/settings.mjs";
 import rude, { RUDE } from "./checks/rude.mjs";
 import edit, { DATEINPUT } from "./checks/edit.mjs";
+import scrape from "./checks/scrape.mjs";
 
 // Run order. Within a viewport the checks run top to bottom in one tab;
 // each goes to its own start page first, so any subset runs the same.
-const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...topbar, ...performer, ...edit, ...settings, ...rude];
+const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...topbar, ...performer, ...edit, ...scrape, ...settings, ...rude];
 const CHECK_TIMEOUT = 120000;
 
 // How long the first home page took to show its rows, per browser, on an
@@ -96,12 +98,16 @@ async function runBrowser(kind, opt, lib, outDir) {
         console.log(line);
         results.push({ browser: kind, vp, status, id, ms, reason });
     };
-    let stash, browser, page;
+    let stash, browser, page, fakes;
     try {
         stash = await freshStash(dir);
+        // The fake scraper and stash-box (lib/fakes.mjs), before Stash starts.
+        fakes = await new Fakes().start();
+        fakes.install(dir);
         const from = opt.rev ? { rev: opt.rev } : opt.tree ? { tree: opt.tree } : {};
         const build = await installPlugins(dir, { ...from, fixtures: ["refract-smoke-nav", DATEINPUT, RUDE] });
         await stash.start();
+        await fakes.seed(stash);
         await stash.gql("mutation { reloadPlugins }");
         // The badly behaved plugin is off except in its own check.
         await stash.gql("mutation($m: BoolMap!) { setPluginsEnabled(enabledMap: $m) }", { m: { [RUDE]: false } });
@@ -115,6 +121,7 @@ async function runBrowser(kind, opt, lib, outDir) {
         const launchMs = Date.now() - tb;
         page = await browser.newPage();
         const ctx = new Ctx({ page, stash, ids: lib.ids, browser, kind, out: outDir });
+        ctx.fakes = fakes;
         // Measure this machine: the first home page, from nothing to rows.
         const tl = Date.now();
         await page.viewport(VIEWPORTS.desktop.w, VIEWPORTS.desktop.h, { mobile: false });
@@ -168,6 +175,7 @@ async function runBrowser(kind, opt, lib, outDir) {
         if (page) await page.close().catch(() => {});
         if (browser) await browser.close().catch(() => {});
         if (stash) await stash.stop().catch(() => {});
+        if (fakes) await fakes.stop().catch(() => {});
         if (!opt.keep) {
             fs.rmSync(dir, { recursive: true, force: true });
             forget(dir);
