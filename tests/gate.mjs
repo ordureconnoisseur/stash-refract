@@ -44,7 +44,8 @@ if (!unitPass) {
   console.error(`gate: unit tests failed (exit ${unit.code}). Nothing recorded.`);
   process.exit(1);
 }
-const smoke = await run("smoke", "npm", ["--prefix", "tests", "run", "smoke", "--", "--tree", ".", "--no-retry"]);
+// npm runs the script from tests/, so the tree is named by its full path.
+const smoke = await run("smoke", "npm", ["--prefix", "tests", "run", "smoke", "--", "--tree", top, "--no-retry"]);
 const verdict = (smoke.tail.match(/^(ALL PASSED|PASSED WITH FLAKY CHECKS|FAILED)[^\n]*/m) || [""])[0];
 if (smoke.code !== 0 || !verdict.startsWith("ALL PASSED")) {
   console.error(`gate: the smoke suite did not pass cleanly (exit ${smoke.code}: ${verdict || "no verdict line"}). Nothing recorded.`);
