@@ -6,9 +6,10 @@
 // Run it from the top of a checkout whose HEAD is the commit to ship:
 //   node tests/gate.mjs
 // The checkout must be clean: a pass is only worth recording for exactly what is
-// committed. It runs the unit tests, then the smoke suite on this tree in both browsers
-// with retries off, and records a pass only when both report no failure and no flaky
-// check. A flaky check is a finding to fix, not a pass.
+// committed. It runs the unit tests, then the smoke suite on this tree with retries off,
+// in Chromium and then in Firefox, one after the other (Firefox Developer Edition stalls
+// when both browsers run side by side under load), and records a pass only when both
+// report no failure and no flaky check. A flaky check is a finding to fix, not a pass.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -44,20 +45,25 @@ if (!unitPass) {
   console.error(`gate: unit tests failed (exit ${unit.code}). Nothing recorded.`);
   process.exit(1);
 }
-// npm runs the script from tests/, so the tree is named by its full path.
-const smoke = await run("smoke", "npm", ["--prefix", "tests", "run", "smoke", "--", "--tree", top, "--no-retry"]);
-const verdict = (smoke.tail.match(/^(ALL PASSED|PASSED WITH FLAKY CHECKS|FAILED)[^\n]*/m) || [""])[0];
-if (smoke.code !== 0 || !verdict.startsWith("ALL PASSED")) {
-  console.error(`gate: the smoke suite did not pass cleanly (exit ${smoke.code}: ${verdict || "no verdict line"}). Nothing recorded.`);
-  process.exit(1);
+// npm runs the script from tests/, so the tree is named by its full path. One browser at
+// a time; the first to fail ends the gate.
+const smoke = {};
+for (const browser of ["chromium", "firefox"]) {
+  const r = await run("smoke " + browser, "npm", ["--prefix", "tests", "run", "smoke", "--", "--tree", top, "--no-retry", "--browser", browser]);
+  const verdict = (r.tail.match(/^(ALL PASSED|PASSED WITH FLAKY CHECKS|FAILED)[^\n]*/m) || [""])[0];
+  if (r.code !== 0 || !verdict.startsWith("ALL PASSED")) {
+    console.error(`gate: the smoke suite did not pass cleanly in ${browser} (exit ${r.code}: ${verdict || "no verdict line"}). Nothing recorded.`);
+    process.exit(1);
+  }
+  smoke[browser] = { verdict, secs: r.secs };
 }
 const record = {
   sha,
   subject: git("log", "-1", "--format=%s"),
   date: new Date().toISOString(),
   unit: (unit.tail.match(/# pass \d+/) || [""])[0],
-  smoke: verdict,
-  seconds: { unit: unit.secs, smoke: smoke.secs },
+  smoke: { chromium: smoke.chromium.verdict, firefox: smoke.firefox.verdict },
+  seconds: { unit: unit.secs, chromium: smoke.chromium.secs, firefox: smoke.firefox.secs },
   node: process.version,
 };
 fs.writeFileSync(path.join(store, sha + ".json"), JSON.stringify(record, null, 1) + "\n");

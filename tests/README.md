@@ -131,7 +131,7 @@ No npm packages. Nothing is installed.
 
 Pushing `main` publishes Refract to every user, so a push to `main` needs a recorded test pass for the exact commit being pushed.
 
-1. In a clean checkout whose HEAD is the commit to ship, run `node tests/gate.mjs`. It runs the unit tests, then the smoke suite on that tree in both browsers with retries off. A pass is recorded only when nothing failed and nothing was flaky. Records live in `.git/refract-gate/<commit>.json`, shared by every worktree.
+1. In a clean checkout whose HEAD is the commit to ship, run `node tests/gate.mjs`. It runs the unit tests, then the smoke suite on that tree with retries off, in Chromium and then in Firefox, one after the other (Firefox Developer Edition stalls when both run side by side under load; the plain smoke command still runs them side by side). A pass is recorded only when nothing failed and nothing was flaky. Records live in `.git/refract-gate/<commit>.json`, shared by every worktree.
 2. Push. The pre-push hook (`tests/hooks/pre-push`) refuses a push to `main` without a record for that commit. Pushes to other branches are not checked.
 
 Install the hook once per clone with `sh tests/install-hooks.sh` (it copies the hook into the repository's shared hooks folder). `REFRACT_GATE_SKIP="<reason>" git push ...` lets one push through without a pass; it is printed and logged to `.git/refract-gate/skips.log`, and is only for when the user has said so.

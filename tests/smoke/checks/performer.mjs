@@ -81,8 +81,20 @@ export const cardPicTiles = {
         // Ada's front is a stored crop of her own picture, cut at its size.
         if (!/^Front: Performer image, cropped/.test(t.labels[0] || "")) throw fail(`the Front tile does not show the stored crop ("${t.labels[0]}")`);
         if (!/^Back: Your pick/.test(t.labels[1] || "")) throw fail(`the Back tile does not show the stored pick ("${t.labels[1]}")`);
-        await ctx.frames(2);
-        const c = await ctx.ev(`(() => { const r = document.querySelector('.refract-cp-tile[data-side="front"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        // The tile must hold still, in view and uncovered, before it is
+        // pressed (the same place over three reads): the card above it can
+        // still grow as its picture loads and push it under the foot, and a
+        // press aimed at where it was a moment ago misses. Scrolled back to
+        // the middle whenever it is not clear.
+        const front = `document.querySelector('.refract-cp-tile[data-side="front"]')`;
+        await ctx.ev(`(${front}.scrollIntoView({ block: "center", behavior: "instant" }), window.__cpAt = null, window.__cpStill = 0, true)`);
+        await ctx.waitFor(`(() => { ${JS.visible}; const e = ${front}; const r = e.getBoundingClientRect();
+          if (!__inside(e, __hitAt(r.left + r.width / 2, r.top + r.height / 2))) { e.scrollIntoView({ block: "center", behavior: "instant" }); window.__cpAt = null; window.__cpStill = 0; return false; }
+          const k = [r.left, r.top, r.width, r.height].map(Math.round).join(",");
+          if (k === window.__cpAt) window.__cpStill++; else { window.__cpAt = k; window.__cpStill = 0; } return window.__cpStill >= 3; })()`, 6000, "the Front tile to hold still in view");
+        const c = await ctx.ev(`(() => { ${JS.visible}; const e = ${front}; const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          const h = __hitAt(x, y); return { x, y, ok: __inside(e, h), on: __desc(h) }; })()`);
+        if (!c.ok) throw fail(`the Front tile is covered by ${c.on} where it would be pressed`);
         await ctx.page.click(c.x, c.y);
         await ctx.waitFor(`(() => { ${JS.visible}; const d = document.querySelector(".refract-cp-sheet[role=dialog]"); return __vis(d) && /Card pictures/.test(d.textContent); })()`, 6000, "the card-picture sheet to open");
         await ctx.waitFor(`(() => { const d = document.querySelector(".refract-cp-sheet"); return !!d && d.contains(document.activeElement); })()`, 3000, "focus to move into the sheet").catch(() => {});
