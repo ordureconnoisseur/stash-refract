@@ -717,14 +717,14 @@ export const unsendableKey = {
 // A performer scraper in the run's throwaway Stash: a name search answers
 // one hit, and reading it takes FILL_READ_MS and answers FILL_RECORD, so a
 // check can type while the page waits for it.
-const FILL_READ_MS = 2500;
-const FILL_RECORD = { name: "Fill Result Name", hair_color: "Fill hair", eye_color: "Fill eyes", ethnicity: "Fill ethnicity" };
+export const FILL_READ_MS = 2500;
+export const FILL_RECORD = { name: "Fill Result Name", hair_color: "Fill hair", eye_color: "Fill eyes", ethnicity: "Fill ethnicity" };
 const FILL_SCRIPT = `let s = ""; process.stdin.on("data", (d) => (s += d)); process.stdin.on("end", () => {
   if (process.argv[2] === "name") { process.stdout.write(JSON.stringify([{ name: ${JSON.stringify(FILL_RECORD.name)} }])); return; }
   setTimeout(() => process.stdout.write(${JSON.stringify(JSON.stringify(FILL_RECORD))}), ${FILL_READ_MS});
 });`;
 
-async function installFillScraper(ctx) {
+export async function installFillScraper(ctx) {
     const dir = path.join(ctx.stash.dir, "scrapers");
     const script = path.join(dir, "smoke-fill.cjs");
     fs.writeFileSync(script, FILL_SCRIPT);
@@ -733,7 +733,7 @@ async function installFillScraper(ctx) {
     await ctx.stash.gql(`mutation { reloadScrapers }`);
 }
 
-async function removeFillScraper(ctx) {
+export async function removeFillScraper(ctx) {
     for (const f of ["smoke-fill.yml", "smoke-fill.cjs"]) fs.rmSync(path.join(ctx.stash.dir, "scrapers", f), { force: true });
     try {
         await ctx.stash.gql(`mutation { reloadScrapers }`);

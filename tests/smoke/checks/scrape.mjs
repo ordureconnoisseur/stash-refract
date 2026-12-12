@@ -20,6 +20,7 @@ import { SCRAPER_NAME, BOX_NAME, Q, LINKS } from "../../lib/fakes.mjs";
 import {
     FRONT, BACK, ENDPOINT, PROFILE, openProfile, press, editPage, makePerformer, dropPerformer, readBack,
     savedInput, sameKeys, noLeaks, expectEqual, cardPicturesKept, sorted,
+    FILL_READ_MS, FILL_RECORD, installFillScraper, removeFillScraper,
 } from "./edit.mjs";
 
 // Page helpers for the fill panel and what a fill leaves, as window.__sf
@@ -854,4 +855,53 @@ export const createErrors = {
     },
 };
 
-export default [editByName, editByLink, editFromBox, editSame, editTags, editErrors, editUndoCancel, editPhone, createFill, createErrors];
+export const createReadKeepsTyping = {
+    id: "scrape/create-read-keeps-typing",
+    title: "New performer page: a scraper record still being read when the author moves on to Fill in by hand does not replace what they type",
+    vp: ["desktop"],
+    timeout: 90000,
+    async run(ctx) {
+        try {
+            await installFillScraper(ctx);
+            await ctx.goto("/performers/new");
+            await ctx.waitFor(`!!document.getElementById("roc-q")`, 15000, "the New performer page's search");
+            await ctx.ev(NEW);
+            await newSearch(ctx, "Smoke Fill", "Zz Smoke read race");
+            const picks = await ctx.ev(`__nc.picks()`);
+            const i = picks.findIndex((p) => p.startsWith(`Use ${FILL_RECORD.name}`));
+            if (i < 0) throw fail(`no "${FILL_RECORD.name}" among the results ${JSON.stringify(picks)}`);
+            await ctx.ev(`(document.querySelectorAll(".roc-stage .roc-pick")[${i}].click(), true)`);
+            await ctx.waitFor(`/Reading Smoke Fill/.test(document.querySelector(".roc-stage").textContent)`, 4000, "the page to say it is reading the record");
+            // The author does not wait: by hand, and typing.
+            await ctx.ev(`(() => { const b = Array.from(document.querySelectorAll(".roc-stage button")).find((x) => /^Fill in by hand$/.test(x.textContent.trim())); if (!b) throw new Error("no Fill in by hand"); b.click(); return true; })()`);
+            await ctx.waitFor(`__nc.composed() && !!document.getElementById("roc-f-details-in")`, 6000, "the page composed by hand");
+            const set = (id, v) => ctx.ev(`(() => { const e = document.getElementById(${JSON.stringify(id)}); if (!e) return false; const P = e instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
+              Object.getOwnPropertyDescriptor(P.prototype, "value").set.call(e, ${JSON.stringify(v)}); e.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+            await set("roc-f-name-in", "Zz Smoke typed name");
+            await set("roc-f-details-in", "typed while it read");
+            // Past the scraper's answer.
+            await ctx.sleep(FILL_READ_MS + ctx.t(2000));
+            const got = await ctx.ev(`({ composed: __nc.composed(), form: !!document.getElementById("roc-f-name-in"), record: (document.querySelector(".roc-composed") || document.body).innerText.includes(${JSON.stringify(FILL_RECORD.name)}), name: (document.getElementById("roc-f-name-in") || {}).value, details: (document.getElementById("roc-f-details-in") || {}).value,
+              hair: (document.getElementById("roc-f-hair_color-in") || {}).value, reading: /Reading Smoke Fill/.test(document.body.textContent) })`);
+            const problems = [];
+            if (!got.composed) problems.push("the page left the draft");
+            if (!got.form) problems.push(`the draft typed by hand was replaced (the form closed${got.record ? `; the page shows the record read before, "${FILL_RECORD.name}"` : ""})`);
+            expectEqual(got.name, "Zz Smoke typed name", "the name typed by hand", problems);
+            expectEqual(got.details, "typed while it read", "details typed by hand", problems);
+            expectEqual(got.hair || "", "", "hair colour (the record's would be " + JSON.stringify(FILL_RECORD.hair_color) + ")", problems);
+            if (got.reading) problems.push("the page still says it is reading");
+            // Emptied again, so leaving the page does not ask.
+            await set("roc-f-name-in", "");
+            await set("roc-f-details-in", "");
+            await ctx.frames(3);
+            if (problems.length) throw fail(problems.join("; "));
+            const blocked = await ctx.writes();
+            if (blocked.length) throw fail(`the page tried to write: ${blocked.map((w) => w.what).join(", ")}`);
+            return "the record read after Fill in by hand was dropped; the name and details typed stayed";
+        } finally {
+            await removeFillScraper(ctx);
+        }
+    },
+};
+
+export default [editByName, editByLink, editFromBox, editSame, editTags, editErrors, editUndoCancel, editPhone, createFill, createErrors, createReadKeepsTyping];

@@ -264,11 +264,25 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
     const [stageDupes, setStageDupes] = useState<Dupes>({ count: 0, list: [] });
     const seq = useRef(0);
     const timer = useRef<number>(0);
+    /* A scraper's record is read after the pick, which can take seconds.
+       The read is only wanted while nothing else has happened since: a
+       new search, another pick, "Fill in by hand" or a kept draft brought
+       back each take a new ticket, and a read that comes back holding an
+       old one is dropped, so it never replaces a draft the author has
+       moved on to (and is typing in). */
+    const readTicket = useRef(0);
+    const [reading, setReading] = useState<number | null>(null);
+    const [readError, setReadError] = useState<string | null>(null);
+    const dropRead = useCallback(() => {
+        readTicket.current += 1;
+        setReading(null);
+    }, []);
 
     const runSearch = useCallback(
         async (q: string, src: Source | null) => {
             const text = q.trim();
             seq.current += 1;
+            dropRead();
             const mine = seq.current;
             if (!text) {
                 setSearch({ status: "idle" });
@@ -320,7 +334,7 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
                 }));
             }
         },
-        []
+        [dropRead]
     );
 
     /* The source is searched on Enter, on arrival with a name, and on a
@@ -378,8 +392,6 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
     const [kept, setKept] = useState<Kept | null>(null);
     const draftKey = useRef<string>("");
     const [lastPicked, setLastPicked] = useState<number | null>(null);
-    const [reading, setReading] = useState<number | null>(null);
-    const [readError, setReadError] = useState<string | null>(null);
     const [draft, setDraft] = useState<Draft>(emptyDraft());
     const [unmatched, setUnmatched] = useState<string[]>([]);
     const [frames, setFrames] = useState<Frame[]>([]);
@@ -405,6 +417,7 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
     const leaving = useRef(false);
 
     const compose = useCallback((rec: Scraped | null, src: Source | null, index: number | null, name?: string, field?: FieldKey) => {
+        dropRead();
         draftKey.current = rec ? recordKey(src, rec, index) : handKey(name || "");
         setKept(null);
         if (rec) {
@@ -443,10 +456,11 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
                 if (top.current) top.current.focus({ preventScroll: true });
             }, 0);
         }
-    }, []);
+    }, [dropRead]);
 
     /* The kept draft comes back exactly as it was left. */
     const restore = useCallback((k: Kept) => {
+        dropRead();
         draftKey.current = k.key;
         setDraft(k.draft);
         setUnmatched(k.unmatched);
@@ -468,7 +482,7 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
         window.setTimeout(() => {
             if (top.current) top.current.focus({ preventScroll: true });
         }, 0);
-    }, []);
+    }, [dropRead]);
 
     /* A kept draft worth asking about: a picked record with changes, or a
        by-hand draft holding more than its name (the name is still in the
@@ -504,12 +518,16 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
             setReadError(null);
             if (takeOver(recordKey(src, rec, i)) !== "go") return;
             if (src && src.kind === "scraper") {
+                readTicket.current += 1;
+                const ticket = readTicket.current;
                 setReading(i);
                 try {
                     const full = await readRecord(src, rec);
+                    if (ticket !== readTicket.current) return;
                     setReading(null);
                     compose(full, src, i);
                 } catch (e) {
+                    if (ticket !== readTicket.current) return;
                     setReading(null);
                     setReadError(messageOf(e));
                 }

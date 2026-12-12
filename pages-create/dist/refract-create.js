@@ -2932,10 +2932,18 @@ var RefractCreate = function(exports) {
     const [stageDupes, setStageDupes] = useState({ count: 0, list: [] });
     const seq2 = useRef(0);
     const timer = useRef(0);
+    const readTicket = useRef(0);
+    const [reading, setReading] = useState(null);
+    const [readError, setReadError] = useState(null);
+    const dropRead = useCallback(() => {
+      readTicket.current += 1;
+      setReading(null);
+    }, []);
     const runSearch = useCallback(
       async (q, src) => {
         const text = q.trim();
         seq2.current += 1;
+        dropRead();
         const mine = seq2.current;
         if (!text) {
           setSearch({ status: "idle" });
@@ -2982,7 +2990,7 @@ var RefractCreate = function(exports) {
           }));
         }
       },
-      []
+      [dropRead]
     );
     const firstRun = useRef(true);
     useEffect(() => {
@@ -3027,8 +3035,6 @@ var RefractCreate = function(exports) {
     const [kept, setKept] = useState(null);
     const draftKey = useRef("");
     const [lastPicked, setLastPicked] = useState(null);
-    const [reading, setReading] = useState(null);
-    const [readError, setReadError] = useState(null);
     const [draft, setDraft] = useState(emptyDraft());
     const [unmatched, setUnmatched] = useState([]);
     const [frames, setFrames] = useState([]);
@@ -3046,6 +3052,7 @@ var RefractCreate = function(exports) {
     const baseline = useRef(null);
     const leaving = useRef(false);
     const compose = useCallback((rec, src, index, name, field) => {
+      dropRead();
       draftKey.current = rec ? recordKey(src, rec, index) : handKey(name || "");
       setKept(null);
       if (rec) {
@@ -3080,8 +3087,9 @@ var RefractCreate = function(exports) {
           if (top.current) top.current.focus({ preventScroll: true });
         }, 0);
       }
-    }, []);
+    }, [dropRead]);
     const restore = useCallback((k) => {
+      dropRead();
       draftKey.current = k.key;
       setDraft(k.draft);
       setUnmatched(k.unmatched);
@@ -3102,7 +3110,7 @@ var RefractCreate = function(exports) {
       window.setTimeout(() => {
         if (top.current) top.current.focus({ preventScroll: true });
       }, 0);
-    }, []);
+    }, [dropRead]);
     const keptDirty = !!kept && (kept.picked ? changedFrom(kept.baseline, JSON.stringify(kept.draft), kept.chosen >= 0 && kept.frames[kept.chosen] ? kept.frames[kept.chosen].src : null, kept.frames.length) : JSON.stringify(kept.draft) !== JSON.stringify(emptyDraft(kept.draft.name)) || kept.frames.length > 0);
     const takeOver = useCallback(
       (key) => {
@@ -3126,12 +3134,16 @@ var RefractCreate = function(exports) {
         setReadError(null);
         if (takeOver(recordKey(src, rec, i)) !== "go") return;
         if (src && src.kind === "scraper") {
+          readTicket.current += 1;
+          const ticket = readTicket.current;
           setReading(i);
           try {
             const full = await readRecord(src, rec);
+            if (ticket !== readTicket.current) return;
             setReading(null);
             compose(full, src, i);
           } catch (e) {
+            if (ticket !== readTicket.current) return;
             setReading(null);
             setReadError(messageOf(e));
           }
