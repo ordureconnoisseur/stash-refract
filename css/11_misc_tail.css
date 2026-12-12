@@ -3130,8 +3130,11 @@ body.stash-liquid-glass .refract-cc-preset-label {
     body.stash-liquid-glass .refract-cc-preset-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    /* Stacked, the groups keep the same gap between them as the two in
+       the left column do, so "Both cards" does not sit on the tile above. */
     body.stash-liquid-glass .refract-cc-strip {
         grid-template-columns: minmax(0, 1fr);
+        row-gap: var(--gap-lg);
     }
     body.stash-liquid-glass .refract-cc-group-both {
         border-left: none;
