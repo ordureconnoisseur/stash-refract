@@ -10,6 +10,10 @@ settles something it gets folded back here. `CLAUDE.md` wins on process
 newer, measured evidence wins over both.
 
 Every number here was read out of the shipped CSS or JS, not invented.
+Last brought level with the code at 1.27.0 (2026-12-12). Where this file
+says "proposed", the rule describes what is built or recommended but has
+not been ruled on; only section 8 and the passages marked "Ruled" are
+decisions.
 
 Merging this file: every branch's changes are additive prose, so a wholesale
 "take my side" conflict resolution silently discards a lane's thinking - it
@@ -63,6 +67,20 @@ owns presentation. Refract may move a control with CSS, wrap it, or paint a
 proxy in front of it, but the click reaches Stash's own element and Stash keeps
 its state. The moment Refract owns a piece of state, it owns every bug in it
 forever.
+
+Ruled 2026-09-06, at the 1.24 rollback: **no DOM patching for new
+surfaces.** Every 1.24 incident was a DOM-shape fault against roughly 1,250
+selector dependencies, so a surface Refract redesigns from now on is drawn
+by its own bundle through Stash's component override
+(`PluginApi.patch.instead`): the entity pages, the home page, the list
+grids (drawn on a canvas, "no nodes"), the New and Edit performer pages
+and the tagger. P4 still holds at the data. Stash keeps the toolbar,
+filter, paging and selection around an owned grid; the owned pages read
+and write through Stash's GraphQL, borrow Stash's own components where it
+has them (7.23), and leave anything they do not draw to Stash. Where
+Refract does hold state (the Edit page's unsaved sheet, the top bar's
+order), it says so in the section that owns it and writes back only what
+the user changed.
 
 **P5. Degrade in tiers, not cliffs.** Every effect must have a defined
 behaviour in four conditions: dark, lite, `prefers-reduced-motion`,
@@ -350,6 +368,32 @@ The font is forced onto everything except `code`, `pre`, `kbd`, `samp`.
 | `--fs-xl` | 1.5 | 21 | panel and section titles |
 | `--fs-2xl` | 2.0 | 28 | page title |
 
+**Text size** (issue #1, 2026-11-30). Settings > Interface > Text size:
+Standard, Larger and Largest. Standard sets no class and changes nothing.
+Larger and Largest put `refract-text-lg` or `refract-text-xl` on the body,
+which sets `--text-scale` to 1.125 or 1.25 and redefines each rung above as
+its rem value times the scale, and the body's own size with it. The root
+stays 14px, so every box, gap and padding written in rem keeps its size:
+the setting scales text, not the page, and it works because almost all of
+the theme's text is on the ladder. Three rules follow from it (proposed:
+they describe how the shipped setting works and have not been ruled on):
+
+- **A new size is a rung, or it does not scale.** A literal that must
+  scale is written `calc(<size> * var(--text-scale, 1))`. The fallback is
+  required: the property is undefined at Standard, and a `var()` with no
+  fallback would drop the whole declaration (7.13).
+- **Card faces keep the standard ladder.** The canvas grids draw each
+  card's text to fit the card and match the DOM card to the hundredth of a
+  pixel, so inside every card box, every canvas wrap and
+  `.refract-type-std` (the grid's caption probe) the rungs and the scale
+  are put back, and the outermost card box divides the body's scale back
+  out of the size it inherits.
+- **At the larger sizes a value wraps rather than ellipsising.** The
+  performer read-out tiles wrap inside their tile, and the card
+  customiser's strip stacks its two groups, so no value is cut off. A new
+  surface that clips text to one line should be looked at in Largest
+  (a proposed check, in 10.3).
+
 **Rules**
 
 1. Reach for a step. Do not invent another. The scale exists because the
@@ -412,6 +456,8 @@ The font is forced onto everything except `code`, `pre`, `kbd`, `samp`.
 Navbar controls scale with viewport: `--nav-btn-size` steps 2.4rem, then
 2.7rem at 1441px, 3rem at 1921px, 3.4rem at 2561px, with icon size and gap
 following. The defaults are tuned for a 13 to 15 inch laptop at 100% scaling.
+The top bar (6.3) reads the same steps; its icons are 22px, then 25, 28 and
+31px, in whole pixels so icon and button keep one proportion at every width.
 
 **The gap scale** (tokenized 2026-08-28 from the measured histogram):
 `--gap-2xs` 0.25rem (glyph-adjacent), `--gap-xs` 0.3 (inside a chip),
@@ -521,15 +567,31 @@ measured.
 
 Refract's one loud idea, and the reason P3 exists.
 
-Three rating styles, chosen by the user:
+How loud a card is comes from two settings in the card customiser. They
+were one setting, "Card rating style" (Minimal, Extravagant, Playing card),
+until 2026-08-18; that bundled two independent axes, so it was split and
+its stored value migrates at boot.
 
-- **Minimal** (default): an accent halo on the rating banner whose brightness
-  scales with the score. The rating is informational, not the centrepiece.
-- **Extravagant**: the six-tier collectible frame below, on scene and performer
-  cards both.
-- **Playing card**: performer cards become a trading-card layout. Name banner
-  on top with a gender glyph sitting to its left like a type symbol, neon stat
-  strip over the image at the bottom. Scene cards keep the Refract chin.
+- **Rating flourish**, the treatment, on scene and performer cards both:
+  - **Extravagant** (default): the six-tier collectible frame below.
+  - **Minimal**: an accent halo on the rating banner whose brightness
+    scales with the score. The rating is informational, not the
+    centrepiece.
+- **Performer card style**, the layout:
+  - **Refract** (default): the playing card (6.2). Name banner on top with
+    a gender glyph sitting to its left like a type symbol, neon stat strip
+    over the image at the bottom.
+  - **Classic**: Stash's own performer card layout, restyled.
+
+Scene cards have their own **Scene card style**: Refract (default) hides
+the description block so the grid stays even whether or not a scene has
+one; Classic keeps Stash's description, file path and details. The two
+card types have always had independent layouts, and merging the settings
+would lose combinations.
+
+The defaults were Classic and Minimal until the split. On a fresh install
+that hid the whole card back and every control gated on the Refract
+layout, so the defaults moved; a stored value is kept.
 
 **The tiers**
 
@@ -572,12 +634,21 @@ switch.
 | `stash-liquid-glass` | the theme is on. Every selector starts here. |
 | `refract-<hue>` | accent preset: blue, pink, red, yellow, purple, green, teal |
 | `refract-lite` | performance mode |
-| `refract-flourish-tiers` | Extravagant rating style |
-| `refract-minimal-cards` | Minimal rating style |
-| `refract-perf-layout-card` | playing-card performer layout |
+| `refract-flourish-tiers` | Rating flourish: Extravagant (the default; Minimal is its absence) |
+| `refract-minimal-cards` | Scene card style: Refract (the default; Classic is its absence) |
+| `refract-perf-layout-card` | Performer card style: Refract, the playing card (the default) |
 | `refract-rating-system-stars` | Stash is set to STARS, not DECIMAL |
-| `refract-sc-*`, `refract-pc-*` | per-element card visibility, from `CARD_ELEMS` |
+| `refract-sc-*`, `refract-pc-*`, `refract-im-*` | per-element card visibility, from `CARD_ELEMS` |
+| `refract-text-lg`, `refract-text-xl` | Text size Larger or Largest (3.5) |
+| `refract-hide-fav-hearts` | Favourite hearts: Hidden (6.1) |
+| `refract-hide-ascension-history` | Ascension's match history hidden on the performer page (6.20) |
+| `refract-cp-stash-tiles` | the card picture tiles are placed on Stash's own performer page (6.27) |
 | `stash-route-<path>` | the current route |
+
+Two classes sit on `<html>` instead, because they must hold before the body
+exists or over everything in it: `refract-tb-pending` hides Stash's navbar
+buttons until the top bar draws (6.3), and `refract-cp-open` locks the
+page's scroll while the card picture sheet is open (6.27).
 
 **Rules**
 
@@ -585,9 +656,22 @@ switch.
    sixteen combinations. Nothing may assume a combination.
 2. **Load order is the arbitration mechanism.** `refract.yml` lists
    `01_tokens` first, then `02` through `13_plugins`, then `18_entity_pages`,
-   `16_playing_card` and `17_scroll_perf`, and `15_lite` LAST. The numbering
-   does not match the order, so read the manifest, not the filenames. Lite is
-   the final word on performance and strips effects with `!important`.
+   `16_playing_card` and `17_scroll_perf`, and `15_lite` last of the theme's
+   own sheets. The numbering does not match the order, so read the manifest,
+   not the filenames. Lite is the final word on performance over the theme
+   sheets and strips effects with `!important`.
+
+   Every bundle's built stylesheet (`pages`, `grid`, `pages-scene` through
+   `pages-cardpics`, in the manifest's order) loads AFTER `15_lite`. So
+   `15_lite` does not get the last word on a bundle's surface: a bundle
+   that must go quiet in lite says so in its own sheet
+   (`body.refract-lite ...`), and the top bar, whose shadow root no page
+   sheet reaches, mirrors the class on its host as `:host(.lite)`. The
+   canvas grids have no stylesheet to obey, so they read the class: in lite
+   each stops its frame loop and draws only when something changed, and
+   the performer cards' hearts and shimmer hold one pose with the tier
+   float off, as `15_lite` does on DOM cards (2026-12-06; on the home page
+   that took 108 draws a second at rest to none).
 
    `17_scroll_perf.css` is a legacy filename. The document-wide mechanism it
    was named for is gone; all that remains in it is the scoped carousel
@@ -599,6 +683,16 @@ switch.
    triples it, because playing-card's country-with-rank rule ties a double.
 5. Retired setting keys migrate or purge at boot. Do not leave a dead key
    reading from localStorage.
+6. **The pages Refract draws are switched in JS, not by a class**
+   (proposed; it describes what is built). Each
+   owned page and list, the top bar and the Edit page has a setting that
+   decides whether its bundle draws it ("Pages and lists Refract draws",
+   and "Edit opens" for the Edit page; the scene page and the tagger
+   register their patches only while switched on, 7.25). Turned off, the
+   bundle steps aside and Stash's own component renders under the theme's
+   CSS, so every surface a bundle owns also has a CSS-only fallback that
+   must still read correctly. A bundle that meets something it cannot draw
+   falls back the same way by itself.
 
 **What lite actually does.** Kills `backdrop-filter` everywhere, hover glow
 halos, active-route icon glow, focused-chip glow, and the 3D tilt with its
@@ -644,6 +738,40 @@ switches the element on, or two looks collapse to one signature. 7.20's law abou
 selector you are reading has a JS twin, and the cure is the same: one
 reader, here one helper, owns the question.
 
+**Most cards are drawn twice.** The list grids (performers, scenes,
+studios, tags, groups, galleries, images, and the home rows) are drawn on
+a canvas by the grid bundles, which bake each card from the same rules the
+DOM card follows; the canvases shipped only once they drew everything the
+DOM card draws (the user's condition, 2026-09-08). Stash's DOM cards remain
+wherever a grid is switched off, inside Stash's own pages and in plugins.
+So a card change is made twice, in the CSS and in the canvas renderer, and
+measured on both (a proposed working rule).
+
+**Favourite hearts** (issue #5, 2026-11-30): Settings > Interface > Card
+customiser > Both cards, Shown (default) or Hidden. Hidden sets
+`refract-hide-fav-hearts`, which removes every heart drawn on a card (the
+particles, the favourite halo, Stash's heart buttons and those over the
+canvas grids, the playing-card back's heart, and the hearts the canvases
+draw). The favourite itself is untouched and stays settable on the
+entity's own page.
+
+**Image card title** (forum #239, his call 2026-12-12): Settings >
+Interface > Card customiser, the "Image card" group under the tab's own
+card, Shown (default) or Hidden. Most images have no title, so what it
+hides is the file name Stash prints in its place. It is a `CARD_ELEMS` row
+(`refract.imHideTitle`, group `image`, class `refract-im-hide-title`), so
+it syncs and resets with every other card setting; the image card has no
+tab on the stage, so the strip carries its one control (the placement is
+proposed). Hidden, the title row and its margin go on Stash's cards and on
+the canvas lists alike, and both cards come out the same height (269.2 to
+249.6px on a desktop, measured).
+
+**Every counter in a card's footer row is the same chip** (forum #216,
+2026-11-29): 24px tall, 11.19px icons and 11.2px/600 numbers in
+`--accent-bright`, on groups, studios, tags, galleries, images and markers
+alike. The image card's O counter keeps its plate, because a long press
+there takes one off; its number takes the row's colour.
+
 ### 6.2 The playing card
 
 The signature element. When `refract-perf-layout-card` is set, a performer card
@@ -662,13 +790,94 @@ The name and tier chip are never toggleable; a card must always be
 identifiable. Scene cards keep the Refract chin in this mode; the trading-card
 layout is performers only.
 
-### 6.3 Navbar
+### 6.3 Top bar
 
-Fixed and floating, inset 12px on three sides, `--radius`, the full glass
-recipe, `--shadow-navbar`. Clips horizontally (`overflow-x: clip`) and stays
-visible vertically so active-state halos are not cut off. Icons are
-drag-reorderable and the order persists. It scrolls horizontally rather than
-wrapping at narrow widths.
+Ruled 2026-12-03 (design H) and shipped in 1.26: on desktop Refract draws
+the top bar itself. Above 900px a fixed bar sits inset 12px from the top,
+left and right (z-index 1029) in a shadow root of its own, so no page or
+plugin stylesheet reaches in. The theme's tokens inherit through the shadow
+boundary, so it follows the accent, the size steps (3.6) and reduced
+transparency with no rule of its own; lite is mirrored on the host as
+`:host(.lite)`, which drops the blur and pins the bar opaque. At 900px and
+below it is not mounted: the dock is the navigation there (6.11).
+
+Stash's own `nav.top-nav` stays mounted, invisible and unclickable
+(`.refract-tb-decoy`), because Stash and plugins still render into it.
+No node in it is re-parented (7.1).
+
+**The look** is `02_navbar.css`'s, rebuilt for one element type:
+
+- The bar is the glass recipe (`--glass-bg`, `--glass-border`,
+  `--glass-blur-xl`, `--shadow-navbar`, `--radius`), painted on a
+  `::before` layer and not on the bar itself, because an element with a
+  `backdrop-filter` is a backdrop root, and the drop row inside it would
+  then have nothing to blur.
+- Every item is the same square: `--nav-btn-size`, `--radius-sm`, bare at
+  rest, lifting 1px and scaling 1.06 onto a glass plate on hover. Icons
+  are 22px and step with the button (3.6). Idle icons sit at 62% white
+  (`--tb-idle`), a step under the text, so the page you are on and the one
+  under the pointer lead (ruled 2026-12-08).
+- The current page and New wear the accent: `--accent-tint` fill,
+  `--accent-glow` rim and a glow (kept by ruling, 2026-12-08). Home is the
+  orb. Multiview's button is untouched (ruled 2026-12-03): its own glyph at
+  77.5% of the button, with its count swapping in on a change, hover or
+  focus.
+- Items are spaced `max(--gap-md, 2 x --nav-gap)`.
+
+**The order is the user's.** The bar has three zones: the front, the zone
+behind the line, and the right group (by default New, the global search
+trigger, Multiview, Stats, Help and Settings). A line, 2px by 22px at 38%
+white, ends the front, and a chevron after it opens what is hidden. There
+is no divider between the library links and the plugin buttons (ruled
+2026-12-03): with free ordering a plugin can sit among the links, so a
+divider there marked nothing. On first run everything present goes in
+front in Stash's order, carrying over the old drag order if there is one,
+with Stash's tools on the right. A plugin button that turns up later waits
+behind the line; a new library link goes in front beside its neighbours.
+
+- Drag an item, past 5px, to move it: a tilted copy follows the pointer,
+  and dropping it across the line hides or shows it. The line turns accent
+  while an item is moving.
+- The chevron opens the hidden zone in place, sliding out to the right
+  (0.26s), when there is room; when there is not, as a glass row under the
+  chevron, at most 640px wide. Open, the chevron turns over and takes
+  `--accent-bright`, with no tinted plate behind it (ruled 2026-12-03).
+  With nothing hidden it sits at 0.28 opacity.
+- A right-click, a 500ms press on touch, Shift+F10 or the context-menu key
+  opens a menu titled with the item's name: "Keep in front" or "Hide behind
+  the line"; for a plugin, "Show the plugin's own button" or "Show
+  Refract's copy"; then, after a divider, "Reset the bar to default" (ruled
+  2026-12-03). Reset is the first-run order without the old drag order:
+  nothing hidden, the zone closed, every plugin on Refract's copy. The menu
+  takes the house menu keys (6.24).
+- From the keyboard, the arrows move focus along the bar and Space picks
+  an item up; the arrows then move it, Space puts it down and Escape
+  cancels. Each step is announced ("X is hidden behind the line.").
+- The whole layout is one stored value, `refract.topBar`, synced with the
+  other settings.
+
+**Plugin buttons are copies.** The bar draws a copy of each plugin's button
+(its icon and label) and forwards a click to the real one. A copy cannot
+open a plugin's menu, which belongs to the real button and is positioned
+against it, so a click first moves the real button exactly over its copy
+with inline styles, clicks it, and, if it opens, leaves it visible there
+until it closes. A plugin that still misbehaves can show its own button
+from the menu. Plugin glyphs are never redrawn (6.20). A solid plugin icon
+drawn edge to edge carries two to three times the ink of the line icons,
+so each is measured once on a canvas and drawn smaller by its ink, never
+below 0.72 of the box (ruled 2026-12-08); icons in the line set's range,
+and every Stash and Refract icon, are left as they are.
+
+**It falls back to Stash's bar.** Three errors within ten seconds, or a
+first render that fails, removes the bar and brings Stash's navbar back,
+styled by `02_navbar.css`: fixed and floating, inset 12px on three sides,
+`--radius`, the full glass recipe, `--shadow-navbar`, clipping
+horizontally but not vertically so active-state halos are not cut off,
+drag-reorderable, and scrolling sideways rather than wrapping at narrow
+widths. The same bar shows with the "Top bar" switch off (Pages and lists
+Refract draws). Until the top bar draws, `refract-tb-pending` on `<html>`
+hides Stash's buttons so they do not flash, for at most 4 seconds; the
+class is not set when the switch is off.
 
 ### 6.4 Panels
 
@@ -753,7 +962,31 @@ which is a bug that already shipped once.
 
 The new-performer page has one action (ruled 2026-10-20): "Add to library".
 "Add and start another" was removed. A second submit that differs only in
-where it lands afterwards is not worth a button.
+where it lands afterwards is not worth a button. The New and Edit
+performer pages are 6.26.
+
+**Bulk edit checkboxes show three states** (issue #7, 2026-11-30).
+Refract draws every checkbox itself (`appearance: none`), which also drops
+the browser's indeterminate dash, so `:indeterminate` draws a dash. In the
+bulk edit dialogs (organised, favourite, ignore auto tag) unchecked means
+"set to not", so there it is drawn as a red X, the idiom of Stash's own
+three-state checkbox; plain checkboxes elsewhere are unchanged.
+
+**Settings rows Refract draws** (built 2026-11-02 from the user's picks:
+calm names, values in a field, editing in place). Refract's section
+renders inside Stash's own Interface panel, through the panel's patch
+point, and owns two kinds of row there:
+
+- A row that changes a value shows the value in a field you click,
+  "Not set" when empty, and a path cut from the left. Rows that print no
+  value, or name their own button, keep Stash's line and button.
+- A row that opened a dialog opens in place instead: Stash's own field,
+  Cancel and Save, Enter saving in a one-line field and Escape cancelling,
+  with the same validate and save steps as Stash's dialog.
+- Every owned row renders under a boundary that falls back to Stash's row.
+  Names are 14px semi-bold, descriptions 12.25px at a reading width, row
+  buttons one quiet style on one line, and on a phone the tab list is one
+  sideways strip that brings the open tab into view.
 
 ### 6.7 Pills and chips
 
@@ -880,12 +1113,34 @@ The dock deliberately breaks the floating-glass language: at phone size the
 theme imitates the platform's own chrome instead of its desktop self. That
 trade is settled.
 
+The dock's icons are the user's to pick, up to six, plugin buttons
+included (Settings > Interface > Refract > Mobile dock). The dock, its
+drawer, the dock picker, the top bar and the fallback bar draw Stash's
+routes with one icon set (6.12).
+
+Proposed, from the rule `12_mobile.css` states in its own comment:
+anything fixed to the bottom of a phone page sits above the dock, never
+under it: it reads `--refract-dock-footprint` (the dock's height plus its
+bottom inset, defined at 900px and below) for its `bottom`, and the page
+under it pads by the same amount. The Edit page's foot (6.26) is the
+reference.
+
 ### 6.12 Iconography
 
 - Inline SVG only, sized by the text box, coloured by `currentColor`. Two
   families in use: filled Font Awesome-style paths (matching Stash's own icon
   set) and stroke-based glyphs; keep to those, matching whichever the
   surrounding Stash context uses.
+- **Navigation has its own line set** (ruled 2026-12-03: 22px, the first
+  pick for every icon, navigation only). It is drawn to match the
+  Multiview glyph: one 1.75 round stroke on a 24 grid with a 2.5 inset,
+  closed shapes, tiles at radius 2 to 2.25 and a full frame at 3.5, two
+  units between parts. `MOBILE_NAV_ICONS` in `refract.js` holds it, and
+  the dock, its drawer, the dock picker, the fallback bar and the top bar's
+  Stash items all draw from it. The card counters keep the older drawings
+  (`CARD_COUNT_ICONS`), and plugin buttons keep their own icons: two
+  plugins' icons were redrawn in the set and put back the same day at the
+  user's word, so a plugin's glyph is its author's (6.20).
 - **Never emoji.** Beyond the house style rule, there is a technical one: on
   Windows, emoji glyphs render as colour bitmaps that ignore `fillStyle` and
   `currentColor` entirely. The heart is drawn as bezier paths for exactly this
@@ -1010,13 +1265,37 @@ The law for adding one:
    theme. Scope every rule to the plugin's own root class or id.
 3. **Navbar injections get slot ordering, not redesign.** A plugin's navbar
    button is arranged into the icon row and inherits `--nav-btn-size`; its
-   glyph is not redrawn.
+   glyph is not redrawn. In the top bar (6.3) the button is a copy that
+   clicks the real one, placed wherever the user puts it, and a solid
+   glyph is drawn smaller by its ink so it weighs what the line icons
+   weigh. Its shape stays the plugin's, but it is drawn in the bar's icon
+   colour (its fills and strokes become `currentColor`), except a colour
+   that carries state, such as a switch that turns green when on, which
+   is kept.
 4. Minimal-compat is a valid tier: some plugins (stashGlobalSearch) get one
    tweak, not a re-skin. Match effort to how visible the plugin's UI is
    inside the theme.
 5. **A plugin control with a hard-coded look gets the mask treatment**
    (6.12): hide its glyph, repaint with a currentColor mask, never edit its
    element.
+6. **On a page Refract draws, a plugin that hooks Stash's DOM finds a
+   place made for it** (proposed as a rule; the performer slot itself was
+   ruled 2026-11-29). The owned pages do not render the nodes such
+   plugins look for, so each known hook gets an empty, boxless slot of the
+   same shape: a `div.performer-head` with the name in a hidden `h2`, in a
+   row of its own under the aliases, for plugins that
+   add rows after the performer's name. On the home page the override
+   returns Stash's own tree untouched, so a plugin that adds rows to
+   `.recommendations-container` from an `after` patch finds it, and its
+   rows land between the canvas rows. A slot shows nothing and moves
+   nothing until a plugin puts a node in it.
+7. **Where a plugin draws the same thing as Refract, one of them steps
+   aside** (proposed; it describes what is built). Performer Tags
+   Overhaul's grouped tag panel replaces Refract's tag row on the
+   performer page; Ascension's match history shows by default and a
+   switch ("Ascension match history") gives its room back (2026-12-07). A
+   plugin panel's columns keep their room (Performer Tag Based Supporting
+   Images), so nothing slides under them.
 
 ### 6.21 Voice
 
@@ -1024,7 +1303,7 @@ The words are part of the theme and follow the same discipline:
 
 - **British English**: colour, customiser, organised, favourite. Refract's UI
   copy, settings labels and README already are; stay consistent.
-- **Sentence case everywhere**: "Accent colour", "Card rating style", "Show
+- **Sentence case everywhere**: "Accent colour", "Rating flourish", "Show
   performer names". Uppercase belongs to the eyebrow treatment (6.13), not to
   the words themselves.
 - Labels name what the user controls, in their vocabulary, not the
@@ -1086,8 +1365,9 @@ pages share one header.
   Its items are 44px tall at 820 and below or on a coarse pointer. Arrows
   walk the items, Home and End jump, Escape closes it and returns focus to
   the trigger, and Tab or a press outside closes it.
-- **Where Refract does not own the page** (Stash's own tag and group
-  pages), the menu is a proxy (P4): Stash's Merge and Delete stay in their
+- **Where Refract does not own the page** (the tag and group pages on a
+  Stash older than 0.32, which cannot patch them, or with their switch
+  off), the menu is a proxy (P4): Stash's Merge and Delete stay in their
   row, hidden, and the items click them, so Stash's own dialogs run. While
   open, the menu moves to the end of the body, fixed, so no ancestor can
   clip or offset it; scroll or resize closes it.
@@ -1114,6 +1394,18 @@ pages share one header.
 - **The performer header states only what the tabs do not**: Ranking and
   Active. The scene count is the Scenes tab's. The performer page's card
   stays 340px wide (section 8).
+- **The read-out states what is filled in.** Penis length and circumcised
+  show whenever they hold a value, for any gender, as Stash's own details
+  panel does (ruled 2026-12-01). Only the edit forms hide those two
+  inputs, and only for Female (forum #218).
+- **Plugins that add rows under the name get a slot there**: a boxless
+  `div.performer-head` in a grid row of its own under the aliases, over
+  the standing row (ruled 2026-11-29; 6.20 rule 6). Empty, it takes no
+  space and moves nothing above it.
+- **Details and a group's synopsis run the full width of the page**
+  (forum #215, 2026-11-29). The 72ch measure they had is gone.
+- **Edit on Refract's performer page opens Refract's Edit page** (6.26),
+  unless "Edit opens" is set to Stash's form.
 
 ### 6.25 The scene strip
 
@@ -1124,6 +1416,158 @@ play and O counts, each 32px) and the actions follow at the far end
 (favourite, organised, multiview, external player, the menu) as bare 18px
 glyphs in 32px boxes. Between 600 and 1200 the panel sits under the player
 at full width and the strip keeps its earlier layout.
+
+### 6.26 The performer forms: New and Edit
+
+Stash gives no patch point for its performer form (7.23), so Refract draws
+two pages of its own on one field sheet, one model and one live card, all
+in the `pages-create` bundle.
+
+**New performer** (designed as "The Mint", built 2026-09-29) replaces
+Stash's form at `/performers/new`.
+
+- Type a name and press Enter to search the chosen stash-box or scraper,
+  or paste a link to read it with a scraper. It searches on Enter, on
+  arriving with a name, or when the source changes, never on a pause in
+  typing (ruled 2026-11-27); a 500ms pause only checks the library, and
+  the page says when the name is already in it.
+- Results show as the cards they would become, carrying only the pills
+  the form can fill: age, height, career, measurements and weight (the
+  user's ask, 2026-10-02: a new performer has no scenes or O count yet).
+- One action, "Add to library" (6.6).
+
+**Edit** (ruled 2026-12-11, shipped in 1.27) is the New page's twin for a
+performer already in the library. Edit on Refract's performer page opens
+it in place of the profile.
+
+- **Two columns**, 380px and the rest, 36px apart. On the left, sticky
+  under the top bar: "Back to" the performer, their card, the picture
+  strip, and the Card pictures tiles (6.27). The card is Stash's own
+  performer card, inert, redrawn from the sheet 250ms after typing stops,
+  so it follows the sheet as you type. A left column taller than the
+  window sticks by its foot, so the tiles stay reachable. At 900px and
+  below the page is one column in that order, the sheet last.
+- **The sheet** opens with "Editing" and the name, and the line "Changes
+  show on the card as you type. Nothing is saved until you press Save."
+  Fields are grouped as on the New page: Identity, Appearance, Marks and
+  notes, Career, Links, Tags, Stash IDs, Custom fields. A changed field's
+  label takes the accent and its rim brightens.
+- **The foot** holds Save, Cancel, the change count ("No changes yet", "1
+  change", "4 changes", announced politely) and "Use Stash's form
+  instead". On desktop it sticks to the bottom of the sheet; at 768px and
+  below it is fixed 8px above the dock (6.11). Save is off with nothing
+  changed and reads "Saving" while it works. A failure says so in the
+  foot, and says when Stash did not confirm the save, so it may not have
+  happened.
+- **Leaving.** Cancel sends nothing and closes. "Back to", the browser's
+  own navigation and "Use Stash's form instead" ask before dropping
+  changes. Closing returns to the place on the performer page you left.
+- **Fill from a stash-box or scraper** searches on Enter, like the New
+  page, and then lists what would change when you save: each field's old
+  value struck through and muted, then its new value in the accent, read
+  to assistive tech as "becomes". A single value replaces the sheet's;
+  aliases, links and tags are added to; a stash ID replaces only that
+  stash-box's entry. Pictures the fill brought wait in the strip under the
+  card, and the current picture stays until another is picked. "Undo the
+  fill" puts back every field not edited since; "Keep it" closes the list.
+- **Stash's form is one link away**, for plugins that hook Stash's form
+  (the image croppers). On a phone the link moves up beside "Fill from".
+
+**Saving rules.** These are why the page exists (7.22), and the smoke
+suite saves through every one of them (10.4).
+
+- Only the fields the user changed are sent, and validation looks only at
+  changed fields.
+- Custom fields go as `partial` (keys added or changed) and `remove` (keys
+  deleted), never `full`, so a key another plugin wrote is never wiped.
+- `refract_front` and `refract_back` (6.27) never appear in the sheet, are
+  never written by it, and are refused if typed as new keys.
+- The sheet opens from the performer as stored now, read from the server
+  rather than from the copy the page holds. At save, each list the user
+  changed (aliases, links, tags, stash IDs) is read again and sent as the
+  user's own additions, removals and renames laid over what is stored, so
+  a change made elsewhere while the page was open survives. A list that
+  comes out as stored is not sent.
+- A custom field that held a line break opens in a box of several lines
+  and keeps its line ends.
+
+**Borrowed, not rebuilt.** Dates, country, tags and custom fields are
+Stash's own inputs (`DateInput`, `CountrySelect`, `TagSelect`,
+`CustomFieldsInput`) taken from `PluginApi.components`, so they behave as
+in Stash's form and a plugin that patches one of them patches it here too.
+Each has a plain fallback that says to use Stash's form if the component
+is missing, and each is named by its row's label for assistive tech.
+
+**Built but not ruled** (proposed, awaiting the user's word):
+
+- **"Edit opens"**: Refract's page (default) or Stash's form, under
+  "Performer page" in the settings. With Stash's form, Edit opens Stash's
+  form and the card picture tiles return to the profile. It was added in
+  the build, not asked for.
+- **Cancel discards without asking.** "Back to" asks; Cancel, being the
+  explicit verb, does not.
+- **Edit has no address of its own.** It is a mode of the performer page,
+  so a reload or a shared link lands on the profile.
+
+### 6.27 Card pictures
+
+Ruled 2026-11-29 (board A) and shipped in 1.26: two tiles, **Front** and
+**Back**, open one crop sheet that sets how a performer's playing card
+looks, without changing Stash's data unless asked to.
+
+- **Where the tiles are.** Under the card on the Edit page (6.26). On
+  Refract's performer page only when "Edit opens" is set to Stash's form
+  or the Edit page cannot load. On Stash's own performer page, placed
+  under its header, when Refract's performer page is off
+  (`refract-cp-stash-tiles`), and not while Stash's edit form is open.
+  They left the profile for the Edit page on 2026-12-11.
+- **The tiles** are controls, not chips: two columns 8px apart (one
+  column in a container 300px or narrower), each `--fill-2` under
+  `--glass-border`, `--fill-4` and `--glass-border-bright` on hover,
+  `--radius-sm`, holding a 44 by 66 thumbnail, an eyebrow ("Front",
+  "Back"), its source in plain words ("Performer image, cropped", "Your
+  pick", "Top-rated scene, your default") and the action in
+  `--accent-bright` ("Crop...", "Change...").
+- **The sheet.** On desktop, a centred dialog (at most 1280 by 860,
+  `--surface-solid`, `--radius`, over a `--glass-blur-sm` backdrop at
+  `--z-overlay`) in three columns: what to pick from, the stage, and "On
+  the card", a live preview with the save choice. At 600px and below, a
+  bottom sheet with a grab bar, the pick list as chips, and 44px targets.
+- **The frame shows what the card will cover**: on the front the name
+  banner and the stat pills, on the back its own parts, each measured off
+  the real card rather than assumed, drawn as striped, dashed and labelled
+  zones. Outside the frame the picture dims. The arrow keys nudge the
+  frame 2px, 10 with Shift.
+- **Sharpness is stated, not guessed**: "Sharp at every card size" or
+  "Soft on the largest cards", against the largest card this screen draws,
+  in device pixels.
+- **Front saves one of two ways.** "Crop the card only" keeps Stash's
+  whole image and stores the crop; "Replace the image" stores only the cut
+  in Stash, behind a confirmation whose focus starts on "Keep the
+  original". For a picture from a file only Replace is possible, and
+  before Stash 0.28, which has no custom fields, Replace is the only way
+  to set either side. Crop-only is the default, an unruled choice made in the
+  build (proposed).
+- **Back sources**: your default, the front cropped on its own, one of
+  twelve scenes or twelve photos by rating, a file or a link. A link from
+  a site that refuses CORS is allowed with a warning: it shows on the
+  performer page but not in the card grid (7.27).
+- **Storage**: the custom fields `refract_front` and `refract_back`,
+  versioned JSON, written as `partial` and `remove`, never `full`. They
+  are machine data, not user content: hidden from the performer page's
+  custom fields, left out of the Edit sheet, and ignored when deciding
+  whether a performer has custom fields to show.
+- **Drawing**: the canvas grids, the home rows, the DOM cards and both
+  card backs read the same fields. Until they arrive, cards known to have
+  a front crop are held back (at most 1.5s), so a card never draws the
+  old framing and then jumps. A pick that fails to load falls back to the
+  performer's own image, uncropped.
+- **Keys**: Escape closes the innermost thing first (the confirmation,
+  the link form, then the sheet) and never closes the sheet mid-save;
+  Tab stays inside the sheet; focus returns to the tile that opened it.
+
+The "Set image (back)..." button beside Stash's "Set image..." and its
+popover picker are gone; the tiles are the one way in.
 
 ---
 
@@ -1156,9 +1600,30 @@ bug.
 4. **Self-hosted assets resolve under `/plugin/refract/assets/<path>` only.**
    The plain `/plugin/refract/<path>` route serves manifest-listed CSS and JS
    and silently 404s everything else.
-5. **One ES5 file, no build step.** `refract.js` is a single IIFE. Injected
-   markup is built with `innerHTML` from a template, which makes novel layout
-   cheap and makes any build-time abstraction impossible.
+5. **`refract.js` is one ES5 file with no build step; the bundles are
+   built.** `refract.js` is a single IIFE. Injected markup is built with
+   `innerHTML` from a template, which makes novel layout cheap and makes any
+   build-time abstraction impossible. Every surface Refract draws itself
+   (P4) is a TypeScript and React bundle in a folder of its own (`pages`,
+   `grid`, `pages-create`, `topbar` and the rest), built with Vite and
+   committed with its `dist/`, because Stash loads exactly the files the
+   manifest names and nothing builds on the user's machine. Three rules
+   follow, each learned from a fault:
+   - React is never bundled. It resolves to `PluginApi.React`, so a page
+     runs on Stash's own React; a second copy has its own hook dispatcher
+     and every hook throws.
+   - A bundle leaks nothing into the page. Stash loads every plugin's
+     script into one document, so the build target is ES2022: at a lower
+     target the compiler writes its helpers as globals outside the IIFE,
+     another bundle's helpers of the same minified name overwrite them, and
+     one grid drew nothing from a single TypeError (2026-09-12).
+   - A conflict in a `dist/` file is resolved by rebuilding from the merged
+     source, never by merging the minified text.
+
+   The bundles and `refract.js` talk through a few named globals
+   (`window.RefractPerformerEdit`, `window.RefractCardPictures`, the top
+   bar's bridge). Each carries a version, and the side that finds its
+   partner missing falls back instead of failing.
 6. **One consolidated MutationObserver** drives a debounced `runAll()` that
    calls every DOM-augmenting function inside `try/catch`. New DOM work
    registers there. It pauses while the lightbox is open.
@@ -1337,6 +1802,84 @@ bug.
     never by reading a diff and never with a pattern that could span a
     line break. Only content that fails every marker is actually gone --
     which, across both lanes and one whole day, was exactly one rule.
+22. **Stash's own performer form writes custom fields whole.** It sends
+    the map as `full`, which replaces every key, including keys another
+    plugin keeps there and keys written while the form was open. Refract
+    writes custom fields only as `partial` (keys added or changed) and
+    `remove` (keys deleted), on the Edit page and in the card pictures
+    alike, and its own keys (`refract_front`, `refract_back`) are versioned
+    JSON that a reader checks before trusting. The same fault exists for
+    any list sent whole: the Edit page sent a changed list of aliases or
+    tags whole from the copy it opened with, and wrote over an alias added
+    elsewhere in the meantime. It now reads the performer fresh on open
+    and, at save, lays the user's own additions, removals and renames over
+    the list as the server holds it (2026-12-12).
+23. **Stash's performer form is not a patch point, so it is replaced
+    whole and its parts are borrowed.** `PerformerEditPanel` is not in
+    Stash's registry of patchable components (checked on 0.31.1 and on
+    Stash's source), and neither is `PerformerCreate`; a plugin route for
+    `/performers/new` loses to Stash's own. The New page mounts through
+    `ImageInput`, which the form renders and which is patchable, passing
+    it straight through everywhere else; the Edit page is a mode of the
+    owned performer page. Inside, every input Stash does expose
+    (`DateInput`, `CountrySelect`, `TagSelect`, `CustomFieldsInput`,
+    `PerformerCard`) is taken from `PluginApi.components` rather than
+    rebuilt, so a plugin's patch of one of them still applies, with a
+    plain fallback when one is missing.
+24. **A list card skips rendering off screen and starts as a 200px
+    placeholder.** `03_cards.css` gives every card `content-visibility:
+    auto` with `contain-intrinsic-size: auto none auto 200px`, which is a
+    large saving on a long grid. A card that is few, always on screen and
+    measured on its first frame must opt out (`content-visibility:
+    visible; contain-intrinsic-size: none`): the New and Edit pages' card
+    sat at 200px for one frame and then grew by about 300px on a phone,
+    pushing the tiles under the Save bar (2026-12-12). Cards in Stash's
+    slick carousels opted out earlier, because the placeholder made them
+    change size as each one scrolled in.
+25. **Another plugin's `instead` patch can remount Refract's page on every
+    render.** Stash runs plugins in the reverse of the order it lists their
+    folders, so a plugin that patches the same component can sit before
+    Refract in the chain, and it is handed Refract's function as a new
+    Proxy on each render. Rendered as an element type, that reads to React
+    as a new component every time: with Stash TV installed the scene page
+    was rebuilt on every watch-position save, back on Details with unsaved
+    edits gone (forum #225 to #227). Refract's `instead` functions carry a
+    mark, and an `after` patch on the same component swaps any element of
+    a marked type for one of a type that never changes (`patch-link.ts`,
+    one copy per bundle). Patches are registered only while their switch
+    is on, so a switched-off surface is not in the chain at all.
+26. **`after` patches run against whatever the `instead` chain
+    returned.** The home page's override returned an element of its own
+    with Stash's page inside, so a plugin that finds
+    `.recommendations-container` in that tree to add rows found nothing.
+    The override now calls `next` on every render, whatever its switch
+    says, which keeps the hook count fixed, and returns Stash's tree
+    untouched; Refract owns the rows one level down
+    (`FilteredRecommendationRow`), so other plugins' rows land in place
+    (forum #219, 2026-11-29).
+27. **A picture from another site must be asked for CORS before it is
+    drawn on a canvas.** Drawn without asking, it taints the canvas, the
+    WebGL upload throws, and the whole grid stops painting (Chrome: an
+    exception in the texture upload; Firefox: SecurityError). The grids,
+    card backs and home covers ask; a site that refuses fails to load and
+    the card draws as it would without that picture. Card pictures picked
+    from a link warn about this before saving (6.27).
+28. **Firefox draws an SVG that has only a `viewBox` through a 300 by 150
+    box.** Stash's default performer silhouettes, the play icon of a scene
+    without a file and the country flags are such files, so on every
+    canvas card they came out squeezed. `grid/src/svgSize.ts` writes the
+    size the `viewBox` implies onto a copy and loads it as a data URL; a
+    Blob URL is refused by Stash's image source policy. Only a picture 300
+    wide or 150 tall is looked at.
+29. **A size taken from the window can switch the page scrollbar on and
+    off in a loop.** When a grid's height lands within a scrollbar's width
+    of the window, the scrollbar appears, the row narrows, the cards
+    shrink, the grid fits, the scrollbar goes, and the cards grow again,
+    several times a second. Card sizes are taken from a width that narrows
+    at once and widens only past max(20px, the widest page scrollbar seen
+    + 2px), the rule Stash applies to the same loop (`grid/src/sizing.ts`,
+    2026-11-29). Proposed: anything sized from the window's width takes
+    the same rule.
 
 ---
 
@@ -1375,6 +1918,40 @@ bug.
   keys; leave it in place.
 - The performer page's card is 340px wide (2026-10-26). Do not shrink it to
   make room in the header.
+- New surfaces are drawn by Refract's own bundles through Stash's component
+  override, never by patching Stash's DOM, and the list grids are drawn on a
+  canvas ("no nodes") while Stash keeps the toolbar, filter, paging and
+  selection (2026-09-06, after the 1.24 rollback; P4).
+- Settings rows Refract draws use calm names, show their value in a field,
+  and edit in place (2026-11-02; 6.6).
+- The owned tagger is off by default, and the New performer page searches
+  its source on Enter, never on a pause in typing (2026-11-27).
+- Plugins that add rows under a performer's name get a slot in a row of its
+  own under the aliases (2026-11-29, option A).
+- Card pictures are board A: Front and Back tiles that open one crop sheet
+  (picked 2026-11-29, built on the user's go 2026-11-30).
+- The performer read-out shows penis length and circumcised whenever they
+  are filled, for any gender, as Stash's own panel does (2026-12-01).
+- The top bar is design H (2026-12-03): Refract draws its own bar on
+  desktop; one line, on the left of the hidden zone and opening to the
+  right, with a chevron; drag across the line to hide; no folders and no
+  edit mode. There is no divider between the library links and the
+  plugins. The item menu has "Reset the bar to default". The open chevron
+  alone turns accent, with no tinted plate behind it. Multiview's button
+  stays as it is, for now.
+- Navigation icons are the line set at 22px, the first pick for every icon
+  (2026-12-03). Plugin buttons keep their plugins' own icons: the redrawn
+  ones were reverted the same day.
+- Home row titles have no underline (2026-12-03).
+- In the top bar, plugin icons are drawn at an even weight and idle icons
+  are quieter (2026-12-08). Rejected the same day: the accent only on the
+  current page, no glow, and a solid New. The current page and New keep
+  their glow and the accent.
+- Refract owns the performer Edit page, the New page's twin: the card on
+  the left with the card picture tiles under it, the fields in one sheet
+  beside it, Save, Cancel and a change count, and "Use Stash's form
+  instead" kept for plugins that hook Stash's form. The tiles left the
+  profile for it (2026-12-11).
 
 ---
 
@@ -1389,23 +1966,25 @@ an explicit date were logged at the ledger's creation, 2026-08-27.
 
 | Area | State | Rule |
 |---|---|---|
-| Type | 301 uses of `var(--fs-*)` against 99 literal sizes, so 75% adoption. The literals cluster at 0.74, 0.66, 0.62, 0.6 and 0.58rem, which is a sub-`--fs-xs` tier the scale does not have. | 3.5 |
+| Type | 301 uses of `var(--fs-*)` against 99 literal sizes, so 75% adoption. The literals cluster at 0.74, 0.66, 0.62, 0.6 and 0.58rem, which is a sub-`--fs-xs` tier the scale does not have. Recounted 2026-12-12 with a plain text count over `css/` (comments included, so not comparable with the figures above): 439 `font-size` declarations on a `--fs-*` token, against 43 bare literals and 35 literals wrapped in the text scale (3.5), where the same count at 2026-10-26 gave 428 against 85. The literals did not go away: the Text size setting wrapped them. The bundles' own sheets are in neither count. | 3.5 |
 | Type, second ladder | RESOLVED 2026-08-28: the panel-local scale is gone and every size in the panel is a scale token. Folded as ruled, with two corrections measurement forced. `--sp-value` had no consumers left and was deleted rather than aliased. 21px was promoted by retuning `--fs-xl` (and moving 28px to `--fs-2xl`) rather than adding an eighth step, because both top rungs had zero consumers theme-wide. Measured before and after: 13 size/weight pairs across 9 distinct sizes became 10 across 5. Logged 2026-08-27. | 3.5 |
 | Type, sub-scale literals | 31 literal font sizes sit below `--fs-xs` across 16 distinct values from 5.04 to 9.5px, 20 of them clustered in 8.12 to 9.24. The scene panel's own (9.5px tag counts) folded UP to `--fs-xs` rather than down, which removed a size instead of adding a rung, so no `--fs-2xs` was created. Whether the other 30 want one rung or none is a measured pass, not a drive-by. Logged 2026-08-28; revisit with the padding pass. | 3.5 |
-| Contrast | RULED 2026-08-30: brighten. `.st-tag-caption` and `.st-tag-n` go to alpha 0.42, clearing the 3:1 secondary floor. The scene lane is executing; this row closes when the change lands and is measured. | 3.9 |
+| Contrast | RESOLVED 2026-08-30 (ruled and landed the same day): brighten. `.st-tag-caption` and `.st-tag-n` went to alpha 0.42 with the other 19 declarations under the floor, which measured 4.07:1 on the dark panel, clearing the 3:1 secondary floor. Confirmed still in place 2026-12-12. | 3.9 |
 | Destructive actions | RULED 2026-08-30: inline delete. 6.5 revised to codify shipped practice - inline destructive actions are legal in edit contexts with the quiet danger recipe (the performer band Delete as built is the reference; string-list compact removes likewise); outside edit contexts the menu law stands. No CSS changed anywhere; the ruling codifies what shipped. REVISED 2026-10-26: entity headers put Delete last in the "..." menu, the band Delete moved there, and the inline allowance narrows to edit forms and compact remove buttons in repeating rows. | 6.5, 6.24 |
 | Browser floor | RESOLVED 2026-08-30, ruled baked fallbacks: the documented Chrome 105 floor stands. A token that needs a pre-support fallback falls back to another token; a rule on a known surface bakes the resolved value instead, so 105-110 gets the same pixels as 111+ rather than a silent drop. | 3.1, 7.13 |
 | Tag-card heart | RESOLVED 2026-08-30, same day: no defect. The blank captures were a probe artifact - the hover reveal lives on an unclassed ancestor `<a>` at opacity 0, so the element computed visible and topmost while an ancestor kept it unpainted, and the black `fill` was the svg container's inert default (the path carries currentColor and the styled colour reaches it, measured). Method lesson recorded in 10.1. | 10.1 |
 | Em dashes | RESOLVED 2026-08-28: 1,091 swept from the shipped source in one mechanical commit (853 in the stylesheets, 236 in refract.js comments, plus two that were live UI strings, one of them a latent crash: `createElement("...")` with the dash as a TAG NAME, saved only by sitting behind a hardcoded-false flag). Zero remain; the `Edit` string-matching trap is gone with them. | 6.21, 7.8 |
 | Motion | Tokenized 2026-08-28 in three passes: the canonical five, then near-duplicates, then the 0.25 to 0.35s residue onto a new `--dur-settle` (shifts up to 14%, the one perceptible-in-principle fold; eyeball drawers and reveals). Remaining literals are deliberate: 0.08s micro-flashes and the player idle 1s fade. | 3.7 |
-| Radius | 17 hand-written `999px`, plus 2px, 3px, 6px, 8px and 10px literals. 9px is removed from this row: where commented as concentric (inner = outer minus padding) it is computed, correct, and exempt per 3.4; uncommented 9px uses still need their derivation stated or a token. The shared dropdown item's 8px folded to its concentric 6.4px on 2026-10-26 (6.8), and the scope control's `--radius-sm` was ruled correct the same day (6.23). | 3.4 |
+| Radius | 17 hand-written `999px` (24 in `css/` by a plain count on 2026-12-12, the same as at 2026-10-26), plus 2px, 3px, 6px, 8px and 10px literals. 9px is removed from this row: where commented as concentric (inner = outer minus padding) it is computed, correct, and exempt per 3.4; uncommented 9px uses still need their derivation stated or a token. The shared dropdown item's 8px folded to its concentric 6.4px on 2026-10-26 (6.8), and the scope control's `--radius-sm` was ruled correct the same day (6.23). | 3.4 |
 | Chips | RESOLVED 2026-10-26: the read-out chips off the recipe folded onto it (`--fill-3` under the glass rim): scene tags and counts, the studio Stash ID pill, and tags in Stash's own entity headers. | 6.7 |
 | Surfaces | RESOLVED 2026-08-28: the rogue `backdrop-filter` expressions folded to ladder rungs (the 16px saturate(1.1) pair sat behind 94 to 96 percent opaque fills, so the fold is invisible; 8px went to sm). Live shader count now equals the ladder: nine. | 3.2 |
-| Z-index | Values run 0, 1 through 12, then 20, 30, 50, 90, 99, 100, 400, 1050, 1060, 1100, 9999, 10000, each chosen ad hoc. A band map now exists (3.8); nothing has migrated to it yet. | 3.8 |
+| Z-index | Values run 0, 1 through 12, then 20, 30, 50, 90, 99, 100, 400, 1050, 1060, 1100, 9999, 10000, each chosen ad hoc. A band map now exists (3.8); nothing has migrated to it yet. 2026-12-12: the top bar's host adds 1029, one under the 1030 that `02_navbar.css` gives Stash's bar, and it is not on the band map; the card picture sheet already reads `--z-overlay`. | 3.8 |
 | Spacing | Gaps tokenized 2026-08-28. Padding/margins: histogram drawn 2026-08-30 (1,420 declarations, 69 distinct rem values forming a near-continuum from 0.1 to 1.5; heaviest: 0.5 at 96, 0.85 at 77, 0.4 at 69, 0.6 at 67, 0.7 at 58, 0.55 at 52). DRAFT scale, pending measurement: nine steps sharing the gap values where they coincide (0.25, 0.4, 0.5, 0.75, 1) plus padding-only steps near 0.15, 0.65, 0.85 and 1.25, fold bands capped at 0.075rem (about 1px); sub-7px pixel paddings and negative margins stay literal (optical and layout-special). Naming (unified --space-* vs parallel --pad-*) and every fold direction are stage-2 decisions, made against the live page. Measuring it needs the deploy dir to itself; two lanes cannot measure concurrently. | 3.6 |
-| Specificity | 8,268 `!important` declarations. Largely unavoidable against Bootstrap, but it means load order and class doubling are the only remaining levers. | 5.2 |
+| Specificity | 8,268 `!important` declarations (9,448 in `css/` by a plain count on 2026-12-12, from 9,346 at 2026-10-26; the bundles' source sheets hold another 376). Largely unavoidable against Bootstrap, but it means load order and class doubling are the only remaining levers. | 5.2 |
 | Type, band labels | The performer band's label rule intends weight 600 (`08_misc_mid` ~7793) but an earlier `font-weight: 500 !important` on `.detail-header .detail-item-title` (~1270) wins, so the whole band runs at 500 - a live 7.20 instance, found when a copied rule and the measured pixels disagreed. The Ascension section header (13_plugins, ascension-reconcile) copies 500 DELIBERATELY to match what is on screen. Fixing the band's weight must take that header with it, or it becomes the only label in the band at a different weight. Logged 2026-09-02. | 3.5, 7.20 |
 | Nested tracks | The Ascension stats row (13_plugins, ascension-reconcile) duplicates the performer band's three column-count breakpoints (`08_misc_mid`: 4 at 1400, 3 at 1200, 2 at 820) because a grid nested inside a cell cannot inherit its parent's track. The two must move together: at 420 with them out of step the tiles measured 55px with streak labels clipped and 28px of overflow. Prescribed remedy when either next moves, or at latest when a third consumer appears: the band publishes `--refract-band-cols` at its breakpoints and every nested grid reads it - custom properties inherit where tracks do not, which retires the class, not the instance. The band is the performer lane's; the property lands there. Logged 2026-09-02. | 3.6 |
+| Top bar sheet | `topbar/src/bar.css` lives in a shadow root and was ported from `02_navbar.css`, so it carries that sheet's hand-written values with it: `#fff`, white at 0.06, 0.1, 0.12, 0.18 and 0.3, several hand-written `box-shadow` stacks, radii of 2, 3, 5, 8, 10 and 12px beside the tokens, and the `drop-shadow` glows on the hovered, current and New icons that `02_navbar.css` already had (10.3 says no `drop-shadow` on a repeated element). Its context menu's surface is `rgba(28, 28, 32, 0.94)`, not the popover surface of 6.8 (`rgba(20,20,24,0.97)`). Tokens do reach the shadow root (they inherit), so each of these can move onto one. Logged 2026-12-12; revisit when the bar's sheet next changes, and take `02_navbar.css`'s copies with it, since that sheet styles the fallback bar. | 3.2, 3.4, 6.8 |
+| Card pictures sheet | `pages-cardpics` writes its own: the "sharp" badge's green (`rgba(46, 125, 91)`), white at 0.06 and 0.08 on the sliders, blacks at 0.35, 0.45, 0.5 and 0.62 for the mask and handles, a `#fff` handle, and 6, 8 and 3px radii. There is no success colour in the tokens for the green to use (success stays Bootstrap's until ruled, `01_tokens.css`). Logged 2026-12-12; revisit with a status-colour pass. | 3.1, 3.4 |
 
 If a sub-`--fs-xs` step is genuinely needed, add it to the scale once rather
 than writing `0.62rem` a sixth time.
@@ -1582,3 +2161,66 @@ Before a design ships:
 - [ ] If the change touched the canvas artboards:
       `node design-system/lint.mjs` passes. The bible is measured against its
       own laws by tool, not by eye.
+
+Proposed additions (not yet ruled), from what 1.25 to 1.27 broke or
+nearly broke:
+
+- [ ] Read in Largest text size (3.5) as well as Standard: nothing that
+      clips to one line loses the part that carries the meaning.
+- [ ] On a surface a bundle draws: it goes quiet in lite by its own rule
+      (5.2), and with its switch off Stash's own component still reads
+      correctly under the theme's CSS (5.6).
+- [ ] Anything that writes to Stash sends only what the user changed,
+      writes custom fields as `partial` and `remove`, and lays list
+      changes over the list as stored (7.22).
+- [ ] Anything on a canvas has been looked at in Firefox, and with a
+      picture from another site (7.27, 7.28).
+- [ ] The fault the change fixes has a smoke check that failed before it
+      and passes after (10.4).
+
+### 10.4 Tests and the ship gate
+
+Built from 2026-12-09, under `tests/` (none of it ships). The details are in
+`tests/README.md`; what follows is what a designer needs to know.
+
+- **The smoke suite** starts its own throwaway Stash on a made-up
+  library, installs Refract and fake plugins into it, and drives
+  headless Chromium and Firefox through the pages and features that have
+  broken before, at 1600x1000 and at a 390x844 phone. It never touches
+  the real Stash or a real library: every picture and clip in it is drawn
+  from test patterns and every name is invented. The fakes keep the
+  plugin rules honest: one plugin adds a drop-down and a toggle to
+  Stash's top bar; one patches Stash's `DateInput`, which proves the Edit
+  page borrows rather than rebuilds it (7.23); one breaks the rules on
+  purpose, as real plugins have (an `instead` patch that never calls the
+  rest of the chain, the scene page remounted every 3 seconds, a button
+  put into the navbar by hand); and a fake scraper and stash-box feed the
+  New and Edit pages' fills.
+- **Pages cannot write.** Every page loads behind a guard that refuses
+  every mutation except saving Refract's own settings. A check that must
+  save (the Edit page's) makes its own throwaway performer and is given a
+  permit for exactly one mutation on it.
+- **A check fails for more than its own test**: a console error or
+  uncaught exception, a refused write, an error Refract caught and carried
+  on from (each `try/catch` around page work records to
+  `window.__refractErrors`, and the allowed list is empty), or more than
+  two "ResizeObserver loop" reports on one page (7.29).
+- **Unit tests** (`node --test`) cover the small pure parts: the top bar's
+  saved order and icon weights, the card-picture maths, the Edit page's
+  field diff and list rebase, and the guard itself.
+- **The ship gate.** Pushing `main` publishes Refract to every user, so a
+  push to `main` needs a recorded pass for that exact commit.
+  `node tests/gate.mjs`, run in a clean checkout of the commit, runs the
+  unit tests and then the smoke suite with retries off, Chromium and then
+  Firefox, and records a pass only when nothing failed and nothing was
+  flaky (`.git/refract-gate/<commit>.json`). The pre-push hook
+  (`tests/hooks/pre-push`, installed once per clone with
+  `sh tests/install-hooks.sh`) refuses a push to `main` without one.
+  `REFRACT_GATE_SKIP="<reason>"` lets one push through and logs it; it is
+  only for when the user has said so.
+- **A fault becomes a check.** Each check is named for what it proves
+  (`edit/card-holds-still`, `topbar/menu-reset`). A check written with a
+  fix is shown to fail on the commit before it and pass after, as
+  `edit/card-holds-still` did on all four browser and screen pairs. The
+  suite measures behaviour; it does not replace the harness (10.1) for
+  how a surface looks.
