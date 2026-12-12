@@ -146,11 +146,16 @@ const CARD_H = `(() => {
 
 const segBtn = (wrap, label) => `(() => Array.from(document.querySelectorAll(${JSON.stringify(wrap + " button")})).find((b) => b.textContent.trim() === ${JSON.stringify(label)}) || null)()`;
 
+// Measured once the page has stopped moving: the customiser's preview card
+// sits above the switch and grows as its picture and its style load, so a
+// position read straight after the scroll can be a card's height stale.
 async function press(ctx, expr, what) {
-    const c = await ctx.ev(`(() => { const b = ${expr}; if (!b) return null; b.scrollIntoView({ block: "center" }); return true; })()`);
+    const c = await ctx.ev(`(() => { const b = ${expr}; if (!b) return null; const r = b.getBoundingClientRect();
+      if (r.top < 80 || r.bottom > innerHeight - 140) b.scrollIntoView({ block: "center" }); return true; })()`);
     if (!c) throw fail(`no ${what} to press`);
-    await ctx.frames(2);
-    const p = await ctx.ev(`(() => { const r = (${expr}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await ctx.settle();
+    const p = await ctx.waitFor(`(() => { const b = ${expr}; const r = b.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const e = document.elementFromPoint(x, y); return e && (e === b || b.contains(e)) ? { x, y } : null; })()`, 3000, `${what} clear to press`);
     if (ctx.vp === "phone") await ctx.page.tap(p.x, p.y);
     else await ctx.page.click(p.x, p.y);
 }
