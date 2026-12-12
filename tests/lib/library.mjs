@@ -12,7 +12,7 @@ import path from "node:path";
 import { run, freePort } from "./proc.mjs";
 import { Stash, writeConfig, assertScratch } from "./stash.mjs";
 
-export const RECIPE = 6;
+export const RECIPE = 7;
 export const CACHE = process.env.REFRACT_TEST_CACHE || path.join(os.homedir(), ".cache/refract-tests");
 export const LIB = path.join(CACHE, `library-v${RECIPE}`);
 
@@ -49,6 +49,12 @@ const GALLERIES = [
     ["Night Set", 5],
 ];
 
+// One long gallery: more pictures than Stash shows on a page (40), so its
+// page has a pager and a grid many rows taller than the window. Small
+// pictures, so it stays cheap. Its name sorts after the others, so the
+// first gallery and the first picture (by path) stay the ones above.
+const LONG_GALLERY = ["Whole Roll", 46];
+
 async function still(src, out, extra = []) {
     await run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", src, "-frames:v", "1", ...extra, out]);
 }
@@ -75,6 +81,15 @@ async function makeMedia(lib) {
             jobs.push(still(src, path.join(dir, `${String(i + 1).padStart(2, "0")}.jpg`), ["-q:v", "5"]));
         }
     });
+    {
+        const [name, n] = LONG_GALLERY;
+        const dir = path.join(lib, "media/images", name);
+        fs.mkdirSync(dir, { recursive: true });
+        for (let i = 0; i < n; i++) {
+            const s = i % 3 === 2 ? "640x480" : "480x640";
+            jobs.push(still(`gradients=s=${s}:seed=${500 + i}:n=${2 + (i % 5)}`, path.join(dir, `${String(i + 1).padStart(2, "0")}.jpg`), ["-q:v", "8"]));
+        }
+    }
     await Promise.all(jobs);
 }
 
@@ -280,6 +295,7 @@ async function seed(stash, lib) {
             performerCardPics: perf[0], performerFrontOnly: perf[1], performerTall: perf[12], performerAscension: perf[3],
             performerNoPicture: perf[13], studioNetwork: st.LUMEN, studioChild: st.NORTH, tagParent: tag.Landscape, tagChild: tag.Coast,
             group: grp[0], gallery: galleries[0] && galleries[0].id, scene: scenes[0].id, image: img0.id,
+            galleryLong: (galleries.find((g) => g.folder && path.basename(g.folder.path) === LONG_GALLERY[0]) || {}).id,
         },
     };
 }

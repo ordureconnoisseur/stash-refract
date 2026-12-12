@@ -141,7 +141,9 @@ Install the hook once per clone with `sh tests/install-hooks.sh` (it copies the 
 Built once into `~/.cache/refract-tests/library-v<N>` (about 25 MB, about
 10 seconds) and reused. Every picture and clip is drawn by ffmpeg from its test patterns,
 so `lib/library.mjs` alone makes the same library again. It holds 20 short
-clips, 15 pictures in 3 galleries, and made-up performers, studios (with a
+clips, 61 pictures in 4 galleries (one of them, "Whole Roll", holds 46
+small ones: more than Stash shows on a page, and many rows taller than
+the window), and made-up performers, studios (with a
 parent network), tags (with parents) and two groups (one with front and
 back covers), all with ratings and dates. Some performers carry Refract's card
 picture fields (`refract_front`, `refract_back`) and one carries
@@ -163,6 +165,7 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `click/<grid>-card` | on each canvas grid (performers, scenes, studios, tags, groups, galleries, images) a click or tap on the first card opens it: the address becomes the card's link and that page draws |
 | `settings/round-trip-to-another-device` | Blue accent, Larger text and hidden favourite hearts, set by clicking Refract's settings panel, reach the server and show in a second browser with empty storage (`--accent` #3b82f6) |
 | `writes/cold-boot` | a first visit from a new browser, with nothing saved on the server, saves Refract's settings exactly once (`COLD_BOOT_WRITES` in `checks/outcomes.mjs`) |
+| `gallery/picture-list-scrolls` | on the long gallery's page the picture list is drawn all the way down wherever it scrolls (on a desktop it scrolls inside its own panel, not the window): scrolled half way and to the end, the canvas covers all of the list in view, every row in view has its click targets, and no card in view is the flat page background in a screenshot (forum report 239) |
 | `topbar/present` | Refract's top bar replaces Stash's on desktop |
 | `topbar/first-run-order` | its first order is Stash's library order, then the plugin buttons |
 | `topbar/tab-first` | the first Tab lands in the bar |
