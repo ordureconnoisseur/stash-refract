@@ -154,9 +154,16 @@ const q = (sel) => `document.querySelector(${JSON.stringify(sel)})`;
 const middleOf = (find) => `(() => { ${JS.visible}; const e = (${find}); if (!__laid(e)) return null;
   const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
 
-// A real click at the middle of the element `find` returns.
+// A real click at the middle of the element `find` returns. The page is
+// scrolled only when the element is not already in view: the customiser
+// follows the pointer, and a page moved under a pointer that holds still
+// puts it over another part of the card, which closes the open band and
+// its menu before the click lands.
 async function press(ctx, find, what) {
-    await ctx.waitFor(`(() => { ${JS.visible}; const e = (${find}); if (!__laid(e)) return false; e.scrollIntoView({ block: "center" }); return true; })()`, 8000, what);
+    await ctx.waitFor(`(() => { ${JS.visible}; const e = (${find}); if (!__laid(e)) return false;
+      const r = e.getBoundingClientRect();
+      if (r.top < 80 || r.bottom > innerHeight - 10) e.scrollIntoView({ block: "center" });
+      return true; })()`, 8000, what);
     await ctx.frames(2);
     let c = await ctx.waitFor(middleOf(find), 5000, what);
     await ctx.page.mouse("move", c.x, c.y);
