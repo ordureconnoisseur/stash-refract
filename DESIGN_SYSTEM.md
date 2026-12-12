@@ -375,7 +375,8 @@ which sets `--text-scale` to 1.125 or 1.25 and redefines each rung above as
 its rem value times the scale, and the body's own size with it. The root
 stays 14px, so every box, gap and padding written in rem keeps its size:
 the setting scales text, not the page, and it works because almost all of
-the theme's text is on the ladder. Three rules follow from it:
+the theme's text is on the ladder. Three rules follow from it (proposed:
+they describe how the shipped setting works and have not been ruled on):
 
 - **A new size is a rung, or it does not scale.** A literal that must
   scale is written `calc(<size> * var(--text-scale, 1))`. The fallback is
@@ -682,7 +683,8 @@ page's scroll while the card picture sheet is open (6.27).
    triples it, because playing-card's country-with-rank rule ties a double.
 5. Retired setting keys migrate or purge at boot. Do not leave a dead key
    reading from localStorage.
-6. **The pages Refract draws are switched in JS, not by a class.** Each
+6. **The pages Refract draws are switched in JS, not by a class**
+   (proposed; it describes what is built). Each
    owned page and list, the top bar and the Edit page has a setting that
    decides whether its bundle draws it ("Pages and lists Refract draws",
    and "Edit opens" for the Edit page; the scene page and the tagger
@@ -743,7 +745,7 @@ DOM card follows; the canvases shipped only once they drew everything the
 DOM card draws (the user's condition, 2026-09-08). Stash's DOM cards remain
 wherever a grid is switched off, inside Stash's own pages and in plugins.
 So a card change is made twice, in the CSS and in the canvas renderer, and
-measured on both.
+measured on both (a proposed working rule).
 
 **Favourite hearts** (issue #5, 2026-11-30): Settings > Interface > Card
 customiser > Both cards, Shown (default) or Hidden. Hidden sets
@@ -1105,7 +1107,8 @@ included (Settings > Interface > Refract > Mobile dock). The dock, its
 drawer, the dock picker, the top bar and the fallback bar draw Stash's
 routes with one icon set (6.12).
 
-Anything fixed to the bottom of a phone page sits above the dock, never
+Proposed, from the rule `12_mobile.css` states in its own comment:
+anything fixed to the bottom of a phone page sits above the dock, never
 under it: it reads `--refract-dock-footprint` (the dock's height plus its
 bottom inset, defined at 900px and below) for its `bottom`, and the page
 under it pads by the same amount. The Edit page's foot (6.26) is the
@@ -1265,22 +1268,23 @@ The law for adding one:
    (6.12): hide its glyph, repaint with a currentColor mask, never edit its
    element.
 6. **On a page Refract draws, a plugin that hooks Stash's DOM finds a
-   place made for it.** The owned pages do not render the nodes such
+   place made for it** (proposed as a rule; the performer slot itself was
+   ruled 2026-11-29). The owned pages do not render the nodes such
    plugins look for, so each known hook gets an empty, boxless slot of the
    same shape: a `div.performer-head` with the name in a hidden `h2`, in a
-   row of its own under the aliases (ruled 2026-11-29), for plugins that
+   row of its own under the aliases, for plugins that
    add rows after the performer's name. On the home page the override
    returns Stash's own tree untouched, so a plugin that adds rows to
    `.recommendations-container` from an `after` patch finds it, and its
    rows land between the canvas rows. A slot shows nothing and moves
    nothing until a plugin puts a node in it.
 7. **Where a plugin draws the same thing as Refract, one of them steps
-   aside.** Performer Tags Overhaul's grouped tag panel replaces
-   Refract's tag row on the performer page; Ascension's
-   match history shows by default and a switch ("Ascension match
-   history") gives its room back (2026-12-07). A plugin panel's columns
-   keep their room (Performer Tag Based Supporting Images), so nothing
-   slides under them.
+   aside** (proposed; it describes what is built). Performer Tags
+   Overhaul's grouped tag panel replaces Refract's tag row on the
+   performer page; Ascension's match history shows by default and a
+   switch ("Ascension match history") gives its room back (2026-12-07). A
+   plugin panel's columns keep their room (Performer Tag Based Supporting
+   Images), so nothing slides under them.
 
 ### 6.21 Voice
 
@@ -1863,8 +1867,8 @@ bug.
     several times a second. Card sizes are taken from a width that narrows
     at once and widens only past max(20px, the widest page scrollbar seen
     + 2px), the rule Stash applies to the same loop (`grid/src/sizing.ts`,
-    2026-11-29). Anything sized from the window's width should take the
-    same rule.
+    2026-11-29). Proposed: anything sized from the window's width takes
+    the same rule.
 
 ---
 
