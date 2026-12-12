@@ -58,6 +58,20 @@ var RefractCreate = function(exports) {
     const gql = api && api.libraries && api.libraries.Apollo && api.libraries.Apollo.gql;
     return typeof gql === "function" ? gql(src) : void 0;
   }
+  async function readConfig(src) {
+    const c = apolloClient();
+    const doc = gqlDoc(src);
+    if (!c || !doc) return null;
+    if (typeof c.readQuery === "function") {
+      try {
+        const cached = c.readQuery({ query: doc });
+        if (cached) return cached;
+      } catch {
+      }
+    }
+    const r = await c.query({ query: doc, fetchPolicy: "no-cache" });
+    return r.data || null;
+  }
   function stashDocument(name) {
     const api = pluginApi();
     return api && api.GQL ? api.GQL[name] : void 0;
@@ -850,11 +864,11 @@ var RefractCreate = function(exports) {
   const CONFIG_Q = "query RefractCreateBoxes { configuration { general { stashBoxes { name endpoint } } } }";
   async function loadSources(fresh = false) {
     const [cfg, list2] = await Promise.all([
-      run(
-        gqlDoc(CONFIG_Q),
-        {},
-        "cache-first"
-      ),
+      /* From Stash's own cached configuration, never a query that writes
+         this part over it (readConfig). */
+      readConfig(CONFIG_Q).then((c) => c || {}).catch((e) => {
+        throw new ReadError(errorText(e));
+      }),
       run(stashDocument("ListPerformerScrapersDocument"), {}, fresh ? "network-only" : "cache-first")
     ]);
     const boxesRaw = cfg.configuration && cfg.configuration.general && cfg.configuration.general.stashBoxes || [];
@@ -2521,6 +2535,8 @@ var RefractCreate = function(exports) {
   };
   const MAIN_BOX = 30;
   const MALE_BOX = 6;
+  const PAGE = 100;
+  const MAX_PAGES = 5;
   const SILHOUETTE = "data:image/svg+xml," + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-136 -284 720 1080"><path d="M224 256A128 128 0 1 0 224 0a128 128 0 1 0 0 256zm-45.7 48C79.8 304 0 383.8 0 482.3C0 498.7 13.3 512 29.7 512l388.6 0c16.4 0 29.7-13.3 29.7-29.7C448 383.8 368.2 304 269.7 304l-91.4 0z" fill="#fff"/></svg>'
   ) + "#default=true";
@@ -2543,7 +2559,11 @@ var RefractCreate = function(exports) {
     const n = male ? MALE_BOX : MAIN_BOX;
     return (male ? "m" : "f") + String(fnv64a(name) % BigInt(n));
   }
-  const Q = 'query RefractCreateDefaults { configuration { interface { sfwContentMode } } findPerformers(filter: { per_page: -1, sort: "id", direction: ASC }) { performers { id name gender } } }';
+  const SFW_Q = "query RefractSfwMode { configuration { interface { sfwContentMode } } }";
+  const PAGE_Q = {
+    main: "query RefractDefaultFaces($page: Int!) { findPerformers(filter: { per_page: " + PAGE + ', page: $page, sort: "id", direction: ASC }) { performers { id name gender } } }',
+    male: "query RefractDefaultFacesMale($page: Int!) { findPerformers(filter: { per_page: " + PAGE + ', page: $page, sort: "id", direction: ASC }, performer_filter: { gender: { value_list: [MALE, TRANSGENDER_MALE], modifier: INCLUDES } }) { performers { id name gender } } }'
+  };
   function url(id) {
     return "/performer/" + encodeURIComponent(id) + "/image?default=true";
   }
@@ -2555,47 +2575,93 @@ var RefractCreate = function(exports) {
     for (let i = 0; i < b.length; i++) h = h * 31 + b[i] | 0;
     return b.length + ":" + h;
   }
+  const tables = {
+    main: { bySlot: {}, members: {}, pages: 0, ended: false },
+    male: { bySlot: {}, members: {}, pages: 0, ended: false }
+  };
+  let anyId = null;
+  let chain = Promise.resolve();
+  function serial(f) {
+    const r = chain.then(f, f);
+    chain = r.catch(() => void 0);
+    return r;
+  }
+  async function readPage(box) {
+    const t = tables[box];
+    if (t.ended || t.pages >= MAX_PAGES) return false;
+    const c = apolloClient();
+    const doc = gqlDoc(PAGE_Q[box]);
+    if (!c || !doc) {
+      t.ended = true;
+      return false;
+    }
+    const r = await c.query({ query: doc, variables: { page: t.pages + 1 }, fetchPolicy: "no-cache" });
+    t.pages++;
+    const d = r.data || {};
+    const list2 = d.findPerformers && d.findPerformers.performers || [];
+    if (list2.length < PAGE) t.ended = true;
+    for (const p of list2) {
+      const id = String(p.id);
+      if (!anyId) anyId = id;
+      if (isMale(p.gender) !== (box === "male")) continue;
+      const k = slot(p.name, p.gender);
+      if (!t.bySlot[k]) t.bySlot[k] = id;
+      (t.members[k] = t.members[k] || []).push(id);
+    }
+    return true;
+  }
   let pending = null;
-  function load() {
+  function mode() {
     if (pending) return pending;
     pending = (async () => {
-      const c = apolloClient();
-      const doc = gqlDoc(Q);
-      if (!c || !doc) return { mode: "none", any: null, bySlot: {} };
-      const r = await c.query({ query: doc, variables: {}, fetchPolicy: "network-only" });
-      const d = r.data || {};
-      const list2 = d.findPerformers && d.findPerformers.performers || [];
-      if (!list2.length) return { mode: "none", any: null, bySlot: {} };
-      const any = String(list2[0].id);
-      if (d.configuration && d.configuration.interface && d.configuration.interface.sfwContentMode) {
-        return { mode: "one", any, bySlot: {} };
-      }
-      const bySlot = {};
-      const members = {};
-      for (const p of list2) {
-        const k = slot(p.name, p.gender);
-        if (!bySlot[k]) bySlot[k] = String(p.id);
-        (members[k] = members[k] || []).push(String(p.id));
-      }
-      const shared = Object.keys(members).find((k) => k[0] === "f" && members[k].length >= 2);
-      const keys = Object.keys(bySlot).filter((k) => k[0] === "f");
-      if (!shared || keys.length < 2) return { mode: "none", any, bySlot: {} };
-      const other = keys.find((k) => k !== shared);
-      const [a, b, x] = await Promise.all([bytesOf(members[shared][0]), bytesOf(members[shared][1]), bytesOf(bySlot[other])]);
-      if (a !== b) return { mode: "none", any, bySlot: {} };
-      if (a === x) return { mode: "one", any, bySlot: {} };
-      return { mode: "rule", any, bySlot };
-    })().catch(() => ({ mode: "none", any: null, bySlot: {} }));
+      const cfg = await readConfig(SFW_Q).catch(() => null);
+      const sfw = !!(cfg && cfg.configuration && cfg.configuration.interface && cfg.configuration.interface.sfwContentMode);
+      const main = tables.main;
+      const pair = () => {
+        const shared = Object.keys(main.members).find((k) => main.members[k].length >= 2);
+        const other = shared ? Object.keys(main.bySlot).find((k) => k !== shared) : void 0;
+        return shared && other ? { shared, other } : null;
+      };
+      await serial(async () => {
+        if (!main.pages) await readPage("main");
+        if (sfw) return;
+        while (!pair() && await readPage("main")) {
+        }
+      });
+      if (!anyId) return "none";
+      if (sfw) return "one";
+      const p = pair();
+      if (!p) return "none";
+      const [a, b, x] = await Promise.all([bytesOf(main.members[p.shared][0]), bytesOf(main.members[p.shared][1]), bytesOf(main.bySlot[p.other])]);
+      if (a !== b) return "none";
+      if (a === x) return "one";
+      return "rule";
+    })().catch(() => "none");
     return pending;
   }
+  function find(k) {
+    const box = k[0] === "m" ? "male" : "main";
+    return serial(async () => {
+      const t = tables[box];
+      while (!t.bySlot[k] && await readPage(box)) {
+      }
+      return t.bySlot[k] || null;
+    });
+  }
   async function defaultFace(name, gender) {
-    const lib = await load();
-    if (lib.mode === "one" && lib.any) return url(lib.any);
-    if (lib.mode === "rule") {
-      const id = lib.bySlot[slot(name, gender)];
-      if (id) return url(id);
+    try {
+      const m = await mode();
+      if (m === "one" && anyId) return url(anyId);
+      if (m === "rule") {
+        const id = await find(slot(name, gender));
+        if (id) return url(id);
+      }
+    } catch {
     }
     return SILHOUETTE;
+  }
+  function ownDefaultFace(id) {
+    return url(id);
   }
   const DEFAULT_SILHOUETTE = SILHOUETTE;
   const performerCreateHook = stashService().usePerformerCreate;
@@ -3196,10 +3262,11 @@ var RefractCreate = function(exports) {
       }
     ));
   };
-  function useDefaultFace(name, gender, on) {
+  function useDefaultFace(name, gender, on, own) {
+    const mine = own && name === own.name && (gender || null) === (own.gender || null) ? ownDefaultFace(own.id) : null;
     const [src, setSrc] = useState(DEFAULT_SILHOUETTE);
     useEffect(() => {
-      if (!on) return void 0;
+      if (!on || mine) return void 0;
       let live = true;
       defaultFace(name, gender).then((u) => {
         if (live) setSrc(u);
@@ -3207,8 +3274,8 @@ var RefractCreate = function(exports) {
       return () => {
         live = false;
       };
-    }, [name, gender, on]);
-    return src;
+    }, [name, gender, on, mine]);
+    return mine || src;
   }
   const Composed = (p) => {
     const settledDraft = useSettled(p.draft, 250);
@@ -3750,8 +3817,12 @@ var RefractCreate = function(exports) {
       };
     }, []);
     const settled2 = useSettled(draft, 250);
+    const own = useMemo(
+      () => ({ id, name: String(performer.name || ""), gender: performer.gender ? String(performer.gender) : null }),
+      [id, performer.name, performer.gender]
+    );
     const cardImage = chosenFrame && !broken[chosenFrame.src] ? chosenFrame.src : null;
-    const stock = useDefaultFace(settled2.name.trim(), settled2.gender || null, !cardImage);
+    const stock = useDefaultFace(settled2.name.trim(), settled2.gender || null, !cardImage, own);
     const liveCustom = performer.custom_fields || {};
     const num2 = (v) => typeof v === "number" ? v : 0;
     const perf = {

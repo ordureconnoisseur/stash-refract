@@ -1042,4 +1042,140 @@ export const namesForReaders = {
     },
 };
 
-export default [opens, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, customMultiline, lateSave, multilineMarks, namesForReaders, unsendableKey, fillKeepsTyping];
+// What the page asks Stash for, by operation, from here on: window.__ops,
+// each { op, q (the query, one line), v (variables) }. Wraps fetch on top
+// of the guard, as HOLD_SAVES does.
+export const RECORD_OPS = `(() => { if (window.__ops) return true; window.__ops = []; const of = window.fetch;
+  window.fetch = function (input, init) {
+    try { const b = init && init.body; const t = typeof b === "string" ? b : (b && b.get ? String(b.get("operations")) : "");
+      if (t) for (const o of [].concat(JSON.parse(t))) window.__ops.push({ op: o.operationName || null, q: String(o.query || "").replace(/\\s+/g, " ").slice(0, 600), v: o.variables || null });
+    } catch (e) { /* not GraphQL */ }
+    return of.apply(this, arguments);
+  }; return true; })()`;
+
+// The heavy reads the default picture used to cost, among recorded
+// operations and console lines: Apollo's warning that a partial
+// configuration replaced Stash's cached one (in a production build, a
+// go.apollo.dev link carrying message 15 and "configuration"), Stash
+// fetching its whole configuration again after that, and a list of every
+// performer (per_page -1, or more than a page of 100).
+export function heavyReads(ops, logs) {
+    const out = [];
+    const warned = logs.map((l) => { try { return decodeURIComponent(l.text); } catch { return l.text; } })
+        .find((t) => /Cache data may be lost when replacing the configuration field/.test(t) || /go\.apollo\.dev\/c\/err[^]*"message":15[^]*"configuration"/.test(t));
+    if (warned) out.push(`Apollo warned that Stash's cached configuration was replaced (${warned.slice(0, 90)})`);
+    const again = ops.filter((o) => o.op === "Configuration").length;
+    if (again) out.push(`Stash fetched its whole configuration again (Configuration x${again})`);
+    for (const o of ops) {
+        if (!/\bfindPerformers\b/.test(o.q)) continue;
+        const inQ = /per_page:\s*(-?\d+)/.exec(o.q);
+        const f = o.v && (o.v.filter || o.v.f);
+        const n = inQ ? Number(inQ[1]) : f && typeof f.per_page === "number" ? f.per_page : null;
+        if (n === -1 || (n !== null && n > 100)) out.push(`${o.op || "a query"} asked for ${n === -1 ? "every performer" : n + " performers at once"}`);
+    }
+    return out;
+}
+
+// Stash's rule for a performer's default picture (internal/api/images.go):
+// FNV-64a of the name, mod 30 (or mod 6 for male and transgender male).
+function stashSlot(name, gender) {
+    let h = 0xcbf29ce484222325n;
+    for (const b of Buffer.from(name, "utf8")) h = ((h ^ BigInt(b)) * 0x100000001b3n) & 0xffffffffffffffffn;
+    const male = gender === "MALE" || gender === "TRANSGENDER_MALE";
+    return (male ? "m" : "f") + String(h % (male ? 6n : 30n));
+}
+
+// The card's picture, and whether its bytes are the ones Stash serves as
+// another performer's default picture.
+const CARD_SRC = (card) => `Array.from(document.querySelectorAll(${JSON.stringify(card + " img")})).map((i) => i.getAttribute("src") || "").find((s) => /image\\?default=true|^data:image\\/svg/.test(s)) || null`;
+const SAME_BYTES = (a, b) => `(async () => { const h = async (u) => { const r = await fetch(u, { credentials: "same-origin" }); const x = new Uint8Array(await r.arrayBuffer()); let k = 0; for (let i = 0; i < x.length; i++) k = (k * 31 + x[i]) | 0; return x.length + ":" + k; };
+  return (await h(${JSON.stringify(a)})) === (await h(${JSON.stringify(b)})); })()`;
+
+export const defaultFaceLight = {
+    id: "edit/default-face-light",
+    title: "the default picture on the Edit and New performer pages is Stash's, leaves Stash's cached configuration alone and never reads every performer",
+    vp: ["desktop"],
+    timeout: 90000,
+    async run(ctx) {
+        const made = [];
+        try {
+            // Three names on one of Stash's pictures: two performers that
+            // share it (so the page can check the rule), and a third name
+            // that is typed, which must borrow the picture from one of them.
+            const tag = String(Date.now());
+            const bySlot = {};
+            let three = null;
+            for (let i = 0; !three && i < 5000; i++) {
+                const n = `Zz Smoke face ${tag} ${i}`;
+                const k = stashSlot(n, null);
+                (bySlot[k] = bySlot[k] || []).push(n);
+                if (bySlot[k].length === 3) three = bySlot[k];
+            }
+            for (const n of three.slice(0, 2)) made.push(String((await ctx.stash.gql(`mutation($i: PerformerCreateInput!) { performerCreate(input: $i) { id } }`, { i: { name: n } })).performerCreate.id));
+            const typed = three[2];
+            const pair = made.slice();
+            const id = await makePerformer(ctx, "no picture");
+            made.push(id);
+            const problems = [];
+            const borrowed = async (card, where) => {
+                await ctx.waitFor(`(() => { const s = ${CARD_SRC(card)}; return /\\/performer\\/\\d+\\/image\\?default=true$/.test(s || "") && !s.endsWith("/performer/${id}/image?default=true"); })()`, 8000, `${where}: the picture for the typed name`).catch(() => {});
+                const src = await ctx.ev(CARD_SRC(card));
+                const m = /\/performer\/(\d+)\/image\?default=true$/.exec(src || "");
+                if (!m) return problems.push(`${where}: the card shows ${src ? src.slice(0, 50) : "no picture"}, not Stash's default picture for "${typed}"`);
+                const who = await readBack(ctx, m[1]);
+                if (stashSlot(who.name, who.gender) !== stashSlot(typed, null)) problems.push(`${where}: the card borrows ${who.name}'s picture, which is not the one Stash gives "${typed}"`);
+                else if (!(await ctx.ev(SAME_BYTES(src, `/performer/${pair[0]}/image?default=true`)))) problems.push(`${where}: the borrowed picture's bytes differ from Stash's for that name`);
+            };
+
+            // The Edit page of a performer with no picture: its own default
+            // picture, with nothing read.
+            await openProfile(ctx, id);
+            await ctx.ev(RECORD_OPS);
+            let from = ctx.logs().length;
+            await editPage(ctx);
+            const own = `/performer/${id}/image?default=true`;
+            await ctx.waitFor(`(${CARD_SRC(".roe-card")} || "").endsWith(${JSON.stringify(own)})`, 6000, "the performer's own default picture on the card").catch(() => {});
+            await ctx.sleep(ctx.t(1500));
+            let ops = await ctx.ev(`window.__ops`);
+            const src = await ctx.ev(CARD_SRC(".roe-card"));
+            if (!(src || "").endsWith(own)) problems.push(`the card does not show the performer's own default picture (${(src || "none").slice(0, 60)})`);
+            for (const h of heavyReads(ops, ctx.logs().slice(from))) problems.push(`opening Edit: ${h}`);
+            const looked = ops.filter((o) => /^Refract(CreateDefaults|DefaultFaces|SfwMode)/.test(o.op || "")).map((o) => o.op);
+            if (looked.length) problems.push(`opening Edit looked a default picture up although Stash serves the performer's own (${looked.join(", ")})`);
+
+            // A new name: the picture for it is looked up a page at a time.
+            await ctx.ev(`(__oe.field("name", ${JSON.stringify(typed)}), true)`);
+            await borrowed(".roe-card", "Edit page");
+            ops = await ctx.ev(`window.__ops`);
+            for (const h of heavyReads(ops, ctx.logs().slice(from))) problems.push(`after a new name: ${h}`);
+            await ctx.ev(`(__oe.q(".roe-cancel").click(), true)`);
+            await ctx.waitFor(PROFILE, 8000, "Cancel to go back to the profile");
+
+            // The New performer page, by hand with the same name.
+            await ctx.goto("/performers/new");
+            await ctx.waitFor(`!!document.getElementById("roc-q")`, 15000, "the New performer page's search field");
+            await ctx.ev(RECORD_OPS);
+            from = ctx.logs().length;
+            await ctx.ev(`(() => { const q = document.getElementById("roc-q"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(q, ${JSON.stringify(typed)}); q.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+            await ctx.frames(2);
+            await ctx.ev(`(() => { const b = Array.from(document.querySelectorAll(".roc-stage button")).find((x) => /^Fill in by hand$/.test(x.textContent.trim())); if (!b) throw new Error("no Fill in by hand"); b.click(); return true; })()`);
+            await ctx.waitFor(`!!document.querySelector(".roc-composed")`, 8000, "the page composed by hand");
+            await borrowed(".roc-composed", "New performer page");
+            await ctx.sleep(ctx.t(1000));
+            ops = await ctx.ev(`window.__ops`);
+            for (const h of heavyReads(ops, ctx.logs().slice(from))) problems.push(`New performer page: ${h}`);
+            const pages = ops.filter((o) => /^RefractDefaultFaces/.test(o.op || "")).length;
+            if (!pages) problems.push("the New performer page read no page of performers (the recorder may be blind)");
+            // The name taken out again, so the draft is empty and leaving
+            // the page does not ask.
+            await ctx.ev(`(() => { const i = document.getElementById("roc-f-name-in"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ""); i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+            await ctx.frames(3);
+            if (problems.length) throw fail(problems.join("; "));
+            return `Edit shows the performer's own default picture with nothing read; a new name borrows Stash's picture for it, on Edit and on the New page (${pages} page${pages === 1 ? "" : "s"} of 100 read); no configuration replaced or refetched`;
+        } finally {
+            for (const m of made) await dropPerformer(ctx, m);
+        }
+    },
+};
+
+export default [opens, defaultFaceLight, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, customMultiline, lateSave, multilineMarks, namesForReaders, unsendableKey, fillKeepsTyping];

@@ -530,8 +530,13 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
     }, []);
 
     const settled = useSettled(draft, 250);
+    /* The performer as stored, whose own default picture Stash serves. */
+    const own = useMemo(
+        () => ({ id, name: String(performer.name || ""), gender: performer.gender ? String(performer.gender) : null }),
+        [id, performer.name, performer.gender]
+    );
     const cardImage = chosenFrame && !broken[chosenFrame.src] ? chosenFrame.src : null;
-    const stock = useDefaultFace(settled.name.trim(), settled.gender || null, !cardImage);
+    const stock = useDefaultFace(settled.name.trim(), settled.gender || null, !cardImage, own);
     const liveCustom = (performer.custom_fields || {}) as Record<string, unknown>;
     const num = (v: unknown) => (typeof v === "number" ? v : 0);
     const perf: Record<string, unknown> = {

@@ -14,7 +14,7 @@
    stale results; this page does not read fetch, but a stale cache answer
    would be just as wrong here.
 */
-import { apolloClient, gqlDoc, stashDocument } from "../plugin-api";
+import { apolloClient, gqlDoc, readConfig, stashDocument } from "../plugin-api";
 import { storedTagIds, withLibraryTagNames } from "./model";
 import type { Scraped, Source } from "./model";
 
@@ -98,11 +98,13 @@ export interface Sources {
    and a cache-first read would answer with the list from before. */
 export async function loadSources(fresh = false): Promise<Sources> {
     const [cfg, list] = await Promise.all([
-        run<{ configuration?: { general?: { stashBoxes?: Array<{ name?: string; endpoint: string }> } } }>(
-            gqlDoc(CONFIG_Q),
-            {},
-            "cache-first"
-        ),
+        /* From Stash's own cached configuration, never a query that writes
+           this part over it (readConfig). */
+        readConfig<{ configuration?: { general?: { stashBoxes?: Array<{ name?: string; endpoint: string }> } } }>(CONFIG_Q)
+            .then((c) => c || {})
+            .catch((e) => {
+                throw new ReadError(errorText(e));
+            }),
         run<{ listScrapers?: ScraperRow[] }>(stashDocument("ListPerformerScrapersDocument"), {}, fresh ? "network-only" : "cache-first"),
     ]);
     const boxesRaw = (cfg.configuration && cfg.configuration.general && cfg.configuration.general.stashBoxes) || [];

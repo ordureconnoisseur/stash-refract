@@ -19,6 +19,7 @@ export interface ApolloClientLike {
         fetchPolicy?: string;
     }) => Promise<{ data?: unknown; errors?: unknown }>;
     mutate?: (opts: { mutation: unknown; variables?: Record<string, unknown> }) => Promise<{ data?: unknown }>;
+    readQuery?: (opts: { query: unknown; variables?: Record<string, unknown> }) => unknown;
 }
 
 export interface StashPluginApi {
@@ -84,6 +85,31 @@ export function gqlDoc(src: string): unknown {
     const api = pluginApi();
     const gql = api && api.libraries && api.libraries.Apollo && api.libraries.Apollo.gql;
     return typeof gql === "function" ? gql(src) : undefined;
+}
+
+/* A piece of Stash's configuration, read without touching Stash's cached
+   copy of it. A query of ours for part of `configuration` that goes to the
+   server writes its answer into Apollo's cache, and because Stash's
+   ConfigResult has no id, Apollo replaces Stash's whole cached
+   configuration with our part rather than merging them: it warns "Cache
+   data may be lost when replacing the configuration field of a Query
+   object", and Stash's own pages fetch their whole configuration again.
+   So this reads the copy Stash's app loaded at start, and only when that
+   is not there yet asks the server with "no-cache", which writes nothing. */
+export async function readConfig<T>(src: string): Promise<T | null> {
+    const c = apolloClient();
+    const doc = gqlDoc(src);
+    if (!c || !doc) return null;
+    if (typeof c.readQuery === "function") {
+        try {
+            const cached = c.readQuery({ query: doc });
+            if (cached) return cached as T;
+        } catch {
+            /* not all of it cached yet */
+        }
+    }
+    const r = await c.query({ query: doc, fetchPolicy: "no-cache" });
+    return (r.data || null) as T | null;
 }
 
 export function stashDocument(name: string): unknown {

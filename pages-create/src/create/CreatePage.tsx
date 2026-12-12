@@ -21,7 +21,7 @@ import { DetailsForm, FIELD_ORDER } from "./DetailsForm";
 import { Readouts } from "./Readouts";
 import { Ambient, LibraryPlate, LiveCard } from "./parts";
 import { Drawer } from "./Drawer";
-import { DEFAULT_SILHOUETTE, defaultFace } from "./defaultFace";
+import { DEFAULT_SILHOUETTE, defaultFace, ownDefaultFace } from "./defaultFace";
 
 /*
    The owned create page for /performers/new.
@@ -825,11 +825,19 @@ export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = 
 
 /* Stash's default picture for this name and gender, while there is no
    chosen one. Starts as Stash's neutral silhouette and becomes the exact
-   picture once the library has been read (once per page). */
-export function useDefaultFace(name: string, gender: string | null, on: boolean): string {
+   picture once the library has been read (defaultFace.ts). `own` is the
+   stored performer on the Edit page: while the name and gender are still
+   its own, the picture is the one Stash serves for it, with nothing read. */
+export function useDefaultFace(
+    name: string,
+    gender: string | null,
+    on: boolean,
+    own?: { id: string; name: string; gender: string | null }
+): string {
+    const mine = own && name === own.name && (gender || null) === (own.gender || null) ? ownDefaultFace(own.id) : null;
     const [src, setSrc] = useState(DEFAULT_SILHOUETTE);
     useEffect(() => {
-        if (!on) return undefined;
+        if (!on || mine) return undefined;
         let live = true;
         defaultFace(name, gender).then((u) => {
             if (live) setSrc(u);
@@ -837,8 +845,8 @@ export function useDefaultFace(name: string, gender: string | null, on: boolean)
         return () => {
             live = false;
         };
-    }, [name, gender, on]);
-    return src;
+    }, [name, gender, on, mine]);
+    return mine || src;
 }
 
 const Composed: React.FC<{
