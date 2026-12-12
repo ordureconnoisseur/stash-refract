@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { stashService } from "../plugin-api";
+import { stashService, warnOnce } from "../plugin-api";
 import {
     PromptC,
     messageOf,
@@ -10,11 +10,12 @@ import {
     useTagMutation,
     useToastSafe,
 } from "./CreatePage";
-import { fileToDataURL, loadSources } from "./data";
+import { fileToDataURL, loadSources, readPerformer, readStoredLists } from "./data";
 import type { Sources } from "./data";
 import {
     CIRCUMCISED,
     GENDERS,
+    LIST_INPUT,
     cardPerformer,
     changedFields,
     countryName,
@@ -24,6 +25,7 @@ import {
     fillFromScraped,
     isCardPictureField,
     plural,
+    rebaseLists,
     statStrip,
     toUpdateInput,
     unfill,
@@ -47,7 +49,12 @@ import { LiveCard } from "./parts";
    What it writes is ONE performerUpdate through Stash's own Apollo client
    (Stash's usePerformerUpdate hook, which also clears the cached lists the
    change touches), holding the id and ONLY the fields that differ from the
-   performer as this page opened it (model.ts toUpdateInput). Custom fields
+   performer as this page opened it (model.ts toUpdateInput), the
+   performer as read from the server when the page opened. A list it
+   changed (aliases, links, tags, stash IDs) goes as the author's own
+   additions, removals and renames laid over that list as the server holds
+   it when the save goes out (model.ts rebaseLists), so an alias or a tag
+   added elsewhere while the page is open stays. Custom fields
    go as `partial` for keys added or changed and `remove` for keys deleted,
    never `full`, so a key another plugin keeps, or writes while this page
    is open, is never replaced; the card pictures' two keys are not in the
@@ -179,7 +186,36 @@ export interface EditPageProps {
     tiles?: React.ReactNode;
 }
 
-export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseStashForm, tiles }) => {
+/* The page reads the performer from the server before the sheet opens, so
+   that what it measures changes against is the performer as stored now,
+   not the copy Stash's performer page loaded earlier (a change made since
+   in another tab, or by a plugin, would otherwise show the old value and
+   be written back over at save). If the read fails the sheet opens with
+   the page's copy; the save still lays its list changes over the lists as
+   stored then (rebaseLists). */
+export const EditPage: React.FC<EditPageProps> = (props) => {
+    const id = String(props.performer.id);
+    const [opened, setOpened] = useState<PerformerRecord | null>(null);
+    const fallback = useRef(props.performer);
+    useEffect(() => {
+        let live = true;
+        readPerformer(id)
+            .then((p) => {
+                if (live) setOpened(p);
+            })
+            .catch((e) => {
+                warnOnce("Could not read performer " + id + " from Stash; the Edit page opened with the copy on the page", e);
+                if (live) setOpened(fallback.current);
+            });
+        return () => {
+            live = false;
+        };
+    }, [id]);
+    if (!opened) return <div className="refract-oc-host refract-oe is-loading" data-refract-edit={id} aria-busy="true" />;
+    return <EditSheet {...props} opened={opened} />;
+};
+
+const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ performer, opened, onClose, onUseStashForm, tiles }) => {
     const id = String(performer.id);
     const updatePerformer = useUpdateMutation();
     const createTagM = useTagMutation();
@@ -189,10 +225,10 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
     /* The performer as this page opened it: what every change is measured
        against and what the save leaves alone. */
     const [start] = useState(() => {
-        const image = ownImage(performer.image_path);
+        const image = ownImage(opened.image_path);
         return {
-            draft: draftFromPerformer(performer),
-            stored: (performer.custom_fields || {}) as Record<string, unknown>,
+            draft: draftFromPerformer(opened),
+            stored: (opened.custom_fields || {}) as Record<string, unknown>,
             image,
             frames: image ? ([{ src: image, origin: "current" }] as Frame[]) : ([] as Frame[]),
         };
@@ -454,7 +490,7 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
             setFocusField(FIELD_ORDER.find((k) => p[k]) || "name");
             return;
         }
-        const input = toUpdateInput(id, start.draft, draft, imageChange, start.stored);
+        let input = toUpdateInput(id, start.draft, draft, imageChange, start.stored);
         /* On the page while it is open; once it was left, the page that
            would show it is gone, so the message goes in a toast. */
         const failed = (error: string) => {
@@ -463,6 +499,20 @@ export const EditPage: React.FC<EditPageProps> = ({ performer, onClose, onUseSta
         };
         setSaving({ status: "saving" });
         try {
+            /* A list the author changed goes as the author's own additions,
+               removals and renames laid over the list as stored now, so
+               what was added elsewhere while the page was open stays. */
+            if (LIST_INPUT.some(([, k]) => k in input)) {
+                input = rebaseLists(input, start.draft, draft, await readStoredLists(id));
+                if (Object.keys(input).length === 1) {
+                    /* Stash already holds every change. */
+                    toast.success("Saved " + (draft.name.trim() || storedName));
+                    if (!mounted.current) return;
+                    leaving.current = true;
+                    onClose();
+                    return;
+                }
+            }
             const r = await updatePerformer({ variables: { input } });
             const got = r && r.data && (r.data.performerUpdate as { id?: string } | undefined);
             if (!got || !got.id) {

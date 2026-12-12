@@ -16,7 +16,7 @@
 */
 import { apolloClient, gqlDoc, readConfig, stashDocument } from "../plugin-api";
 import { storedTagIds, withLibraryTagNames } from "./model";
-import type { Scraped, Source } from "./model";
+import type { PerformerRecord, Scraped, Source, StoredLists } from "./model";
 
 function client() {
     const c = apolloClient();
@@ -130,6 +130,31 @@ export async function reloadScrapers(): Promise<void> {
     const m = stashDocument("ReloadScrapersDocument");
     if (!m || !c.mutate) throw new ReadError("This Stash cannot reload scrapers from here.");
     await c.mutate({ mutation: m });
+}
+
+/* ---------- the performer on the Edit page ---------- */
+
+/* The performer as the server holds it now, through Stash's own
+   FindPerformer document, when the Edit page opens. The copy Stash's
+   performer page holds can be older than the server's (a change made in
+   another tab or by a plugin), and the page measures every change against
+   what it opened with. The answer also refreshes Stash's cached copy. */
+export async function readPerformer(id: string): Promise<PerformerRecord> {
+    const d = await run<{ findPerformer?: PerformerRecord | null }>(stashDocument("FindPerformerDocument"), { id });
+    if (!d.findPerformer) throw new ReadError("Stash has no performer " + id + ".");
+    return d.findPerformer;
+}
+
+const LISTS_Q =
+    "query RefractEditLists($id: ID!) { findPerformer(id: $id) { id name alias_list urls tags { id name } stash_ids { endpoint stash_id updated_at } } }";
+
+/* The performer's lists as the server holds them as a save goes out
+   (model.ts rebaseLists). Not written into Apollo's cache: the save's own
+   answer does that. */
+export async function readStoredLists(id: string): Promise<StoredLists> {
+    const d = await run<{ findPerformer?: StoredLists | null }>(gqlDoc(LISTS_Q), { id }, "no-cache");
+    if (!d.findPerformer) throw new ReadError("Stash no longer has this performer.");
+    return d.findPerformer;
 }
 
 /* ---------- search ---------- */

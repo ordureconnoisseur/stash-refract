@@ -833,6 +833,166 @@ export function toUpdateInput(
     return input;
 }
 
+/* ---------- the lists at save: the author's own changes, over the server's ---------- */
+
+/* The lists as the server holds them when the save goes out. */
+export interface StoredLists {
+    name?: string | null;
+    alias_list?: string[] | null;
+    urls?: string[] | null;
+    tags?: Array<{ id: string | number; name?: string | null }> | null;
+    stash_ids?: Array<{ endpoint: string; stash_id: string; updated_at?: string | null }> | null;
+}
+
+/* The list fields a save can carry, by their key in the input. */
+export const LIST_INPUT: Array<[FieldKey, string]> = [
+    ["alias_list", "alias_list"],
+    ["urls", "urls"],
+    ["tags", "tag_ids"],
+    ["stash_ids", "stash_ids"],
+];
+
+/* The author's changes to an ordered list (aliases, links), base to mine,
+   laid over theirs, the server's list now: a row taken out comes out of
+   theirs, a row added is added to the end of theirs, and a row changed in
+   place (a rename) changes in place in theirs. Rows are told apart by
+   `key` (aliases ignore capitals). A row someone else added, changed or
+   took out meanwhile stays as they left it, unless the author's own
+   change was to that same row. */
+export function mergeOrdered(base: string[], mine: string[], theirs: string[], key: (s: string) => string): string[] {
+    const b = list(base);
+    const m = list(mine);
+    const out = list(theirs);
+    /* Rows of base kept in mine, in order (a longest common run), so that
+       what lies between two kept rows is a removal, an addition or, side
+       by side, a rename. */
+    const L: number[][] = [];
+    for (let i = 0; i <= b.length; i++) L.push(new Array(m.length + 1).fill(0));
+    for (let i = b.length - 1; i >= 0; i--) {
+        for (let j = m.length - 1; j >= 0; j--) {
+            L[i][j] = key(b[i]) === key(m[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+        }
+    }
+    const renames: Array<[string, string]> = [];
+    const removed: string[] = [];
+    const added: string[] = [];
+    let i = 0;
+    let j = 0;
+    const gap = (bi: number, mj: number) => {
+        const gone = b.slice(i, bi);
+        const come = m.slice(j, mj);
+        const n = Math.min(gone.length, come.length);
+        for (let k = 0; k < n; k++) renames.push([gone[k], come[k]]);
+        removed.push(...gone.slice(n));
+        added.push(...come.slice(n));
+    };
+    while (i < b.length && j < m.length) {
+        if (key(b[i]) === key(m[j])) {
+            /* Kept, perhaps with other capitals: that is a rename too. */
+            if (b[i] !== m[j]) renames.push([b[i], m[j]]);
+            i++;
+            j++;
+            continue;
+        }
+        /* The next kept pair after this point. */
+        let bi = i;
+        let mj = j;
+        while (bi < b.length && mj < m.length && key(b[bi]) !== key(m[mj])) {
+            if (L[bi + 1][mj] >= L[bi][mj + 1]) bi++;
+            else mj++;
+        }
+        /* None left: the gap runs to the end of both. */
+        if (bi >= b.length || mj >= m.length) {
+            bi = b.length;
+            mj = m.length;
+        }
+        gap(bi, mj);
+        i = bi;
+        j = mj;
+    }
+    gap(b.length, m.length);
+    const at = (s: string) => out.findIndex((x) => key(x) === key(s));
+    for (const [from, to] of renames) {
+        const p = at(from);
+        if (key(from) === key(to)) {
+            if (p >= 0) out[p] = to;
+        } else if (at(to) >= 0) {
+            if (p >= 0) out.splice(p, 1);
+        } else if (p >= 0) out[p] = to;
+        else out.push(to);
+    }
+    for (const r of removed) {
+        const p = at(r);
+        if (p >= 0) out.splice(p, 1);
+    }
+    for (const a of added) if (at(a) < 0) out.push(a);
+    return out;
+}
+
+/* The same for sets: tags by id, stash IDs by stash-box and id. Theirs in
+   their order, the author's additions after. */
+function mergeSet<T>(base: T[], mine: T[], theirs: T[], key: (x: T) => string): T[] {
+    const inBase: Record<string, boolean> = {};
+    const inMine: Record<string, boolean> = {};
+    base.forEach((x) => (inBase[key(x)] = true));
+    mine.forEach((x) => (inMine[key(x)] = true));
+    const out = theirs.filter((x) => !(inBase[key(x)] && !inMine[key(x)]));
+    const have: Record<string, boolean> = {};
+    out.forEach((x) => (have[key(x)] = true));
+    for (const x of mine) {
+        if (inBase[key(x)] || have[key(x)]) continue;
+        have[key(x)] = true;
+        out.push(x);
+    }
+    return out;
+}
+
+const aliasKey = (s: string) => s.trim().toLowerCase();
+const urlKey = (s: string) => s.trim();
+const stashIdKey = (x: { endpoint: string; stash_id: string }) => x.endpoint + "\u0000" + x.stash_id.trim();
+
+/* A save's input with each list it carries rebased on the server's list
+   as it is now (`theirs`), so a change made elsewhere while the page was
+   open (an alias, a tag, a link, a stash ID) is not written over: the
+   author's own additions, removals and renames, against the performer as
+   the page opened it (`base`), are applied to the server's list. A list
+   that comes out as the server already holds it is left out of the
+   input. Lists the author did not change were never in it. */
+export function rebaseLists(input: Record<string, unknown>, base: Draft, d: Draft, theirs: StoredLists): Record<string, unknown> {
+    const out: Record<string, unknown> = { ...input };
+    const now = draftFromPerformer({ id: "", ...theirs } as PerformerRecord);
+    /* A list nobody else touched goes exactly as the author left it. */
+    const untouched = (k: FieldKey) => comparable(base, k) === comparable(now, k);
+    const finalName = typeof out.name === "string" ? out.name : String(theirs.name || base.name || "");
+    if ("alias_list" in out && !untouched("alias_list")) {
+        const merged = cleanAliases(mergeOrdered(base.alias_list, d.alias_list, now.alias_list, aliasKey), finalName);
+        if (JSON.stringify(merged) === JSON.stringify(list(now.alias_list))) delete out.alias_list;
+        else out.alias_list = merged;
+    }
+    if ("urls" in out && !untouched("urls")) {
+        const merged = mergeOrdered(base.urls, d.urls, now.urls, urlKey);
+        if (JSON.stringify(merged) === JSON.stringify(list(now.urls))) delete out.urls;
+        else out.urls = merged;
+    }
+    if ("tag_ids" in out && !untouched("tags")) {
+        const merged = mergeSet(base.tags, d.tags, now.tags, (t) => String(t.id)).map((t) => String(t.id));
+        if (JSON.stringify(merged.slice().sort()) === JSON.stringify(now.tags.map((t) => String(t.id)).sort())) delete out.tag_ids;
+        else out.tag_ids = merged;
+    }
+    if ("stash_ids" in out && !untouched("stash_ids")) {
+        const valid = (xs: StashIdValue[]) => xs.filter((x) => x.endpoint && x.stash_id.trim());
+        const merged = mergeSet(valid(base.stash_ids), valid(d.stash_ids), valid(now.stash_ids), stashIdKey).map((x) => {
+            const o: StashIdValue = { endpoint: x.endpoint, stash_id: x.stash_id.trim() };
+            if (x.updated_at) o.updated_at = x.updated_at;
+            return o;
+        });
+        const keys = (xs: Array<{ endpoint: string; stash_id: string }>) => JSON.stringify(xs.map(stashIdKey).sort());
+        if (keys(merged) === keys(valid(now.stash_ids))) delete out.stash_ids;
+        else out.stash_ids = merged;
+    }
+    return out;
+}
+
 /* A scraped record laid over the draft the way Stash's own edit form takes
    one (updatePerformerEditStateFromScraper): a field the record carries
    replaces the field, a field it lacks leaves the field alone. Tags,

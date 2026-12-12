@@ -368,3 +368,81 @@ test("a matched tag shows the library's name, not the scraper's spelling", () =>
     const d = M.fillFromScraped(base(), named[0], { kind: "scraper", id: "s", name: "Site" }).draft;
     assert.ok(d.tags.some((t) => t.id === "30" && t.name === "Night"));
 });
+
+// The lists at save (rebaseLists): the author's own additions, removals
+// and renames, made against the performer as the page opened it, laid
+// over the server's lists as they are when the save goes out.
+const opened = (over = {}) => M.draftFromPerformer({ ...PERFORMER, ...over });
+const saveOf = (b, d, theirs) => M.rebaseLists(M.toUpdateInput("7", b, d, { kind: "keep" }, {}), b, d, { name: PERFORMER.name, ...theirs });
+
+test("lists at save: an alias added elsewhere survives a rename of another alias", () => {
+    const b = opened();
+    const d = { ...b, alias_list: ["Ada E", "A. Exampel"] };
+    const got = saveOf(b, d, { alias_list: ["Ada E", "A. Example", "Ada from elsewhere"] });
+    assert.deepEqual(got.alias_list, ["Ada E", "A. Exampel", "Ada from elsewhere"]);
+});
+
+test("lists at save: removals and additions go onto the server's list; its own removals stay", () => {
+    const b = opened();
+    // Took out "Ada E", added "New one"; meanwhile "A. Example" was taken
+    // out elsewhere and "Other" added.
+    const d = { ...b, alias_list: ["A. Example", "New one"] };
+    const got = saveOf(b, d, { alias_list: ["Ada E", "Other"] });
+    assert.deepEqual(got.alias_list, ["Other", "New one"]);
+});
+
+test("lists at save: a change of capitals only is a rename, and a list nobody else touched goes as typed", () => {
+    const b = opened();
+    const d = { ...b, alias_list: ["ADA E", "A. Example"] };
+    assert.deepEqual(saveOf(b, d, { alias_list: ["Ada E", "A. Example", "Z"] }).alias_list, ["ADA E", "A. Example", "Z"]);
+    // Re-ordered, nothing else changed anywhere: sent in the new order.
+    const r = { ...b, alias_list: ["A. Example", "Ada E"] };
+    assert.deepEqual(saveOf(b, r, { alias_list: ["Ada E", "A. Example"] }).alias_list, ["A. Example", "Ada E"]);
+});
+
+test("lists at save: a list that comes out as the server holds it is not sent", () => {
+    const b = opened();
+    const d = { ...b, alias_list: ["Ada E", "A. Example", "Same"], urls: ["https://example.test/ada", "https://x.test/1"] };
+    const got = saveOf(b, d, { alias_list: ["Ada E", "A. Example", "same"], urls: ["https://example.test/ada", "https://x.test/1"] });
+    assert.equal("alias_list" in got, false);
+    assert.equal("urls" in got, false);
+    assert.deepEqual(Object.keys(got), ["id"]);
+});
+
+test("lists at save: an alias equal to the new name or a repeat is dropped, as Stash would refuse it", () => {
+    const b = opened();
+    const d = { ...b, name: "Other", alias_list: ["Ada E", "A. Example", "Mine"] };
+    const got = saveOf(b, d, { alias_list: ["Ada E", "A. Example", "Other", "MINE"] });
+    assert.deepEqual(got.alias_list, ["Ada E", "A. Example", "MINE"]);
+});
+
+test("lists at save: links, tags and stash IDs keep what was added elsewhere", () => {
+    const b = opened();
+    const d = {
+        ...b,
+        urls: ["https://example.test/ada-renamed"],
+        tags: [{ id: "3", name: "Blonde" }, { id: "20", name: "Mine" }],
+        stash_ids: [{ endpoint: "https://box.test/graphql", stash_id: "xyz" }],
+    };
+    const got = saveOf(b, d, {
+        urls: ["https://example.test/ada", "https://elsewhere.test/ada"],
+        tags: [{ id: "3", name: "Blonde" }, { id: "11", name: "Tall" }, { id: "30", name: "Theirs" }],
+        stash_ids: [
+            { endpoint: "https://box.test/graphql", stash_id: "abc", updated_at: "2026-01-01T00:00:00Z" },
+            { endpoint: "https://other.test/graphql", stash_id: "o1", updated_at: "2026-02-02T00:00:00Z" },
+        ],
+    });
+    assert.deepEqual(got.urls, ["https://example.test/ada-renamed", "https://elsewhere.test/ada"]);
+    assert.deepEqual(got.tag_ids, ["3", "30", "20"]);
+    assert.deepEqual(got.stash_ids, [
+        { endpoint: "https://other.test/graphql", stash_id: "o1", updated_at: "2026-02-02T00:00:00Z" },
+        { endpoint: "https://box.test/graphql", stash_id: "xyz" },
+    ]);
+});
+
+test("lists at save: a list the author did not change is still not sent, whatever the server holds", () => {
+    const b = opened();
+    const d = { ...b, details: "Changed." };
+    const got = saveOf(b, d, { alias_list: ["Something else"], tags: [] });
+    assert.deepEqual(Object.keys(got).sort(), ["details", "id"]);
+});

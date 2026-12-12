@@ -764,6 +764,126 @@ var RefractCreate = function(exports) {
     else if (image.kind === "remove") input.image = null;
     return input;
   }
+  const LIST_INPUT = [
+    ["alias_list", "alias_list"],
+    ["urls", "urls"],
+    ["tags", "tag_ids"],
+    ["stash_ids", "stash_ids"]
+  ];
+  function mergeOrdered(base, mine, theirs, key) {
+    const b = list(base);
+    const m = list(mine);
+    const out = list(theirs);
+    const L = [];
+    for (let i2 = 0; i2 <= b.length; i2++) L.push(new Array(m.length + 1).fill(0));
+    for (let i2 = b.length - 1; i2 >= 0; i2--) {
+      for (let j2 = m.length - 1; j2 >= 0; j2--) {
+        L[i2][j2] = key(b[i2]) === key(m[j2]) ? L[i2 + 1][j2 + 1] + 1 : Math.max(L[i2 + 1][j2], L[i2][j2 + 1]);
+      }
+    }
+    const renames = [];
+    const removed = [];
+    const added = [];
+    let i = 0;
+    let j = 0;
+    const gap = (bi, mj) => {
+      const gone = b.slice(i, bi);
+      const come = m.slice(j, mj);
+      const n = Math.min(gone.length, come.length);
+      for (let k = 0; k < n; k++) renames.push([gone[k], come[k]]);
+      removed.push(...gone.slice(n));
+      added.push(...come.slice(n));
+    };
+    while (i < b.length && j < m.length) {
+      if (key(b[i]) === key(m[j])) {
+        if (b[i] !== m[j]) renames.push([b[i], m[j]]);
+        i++;
+        j++;
+        continue;
+      }
+      let bi = i;
+      let mj = j;
+      while (bi < b.length && mj < m.length && key(b[bi]) !== key(m[mj])) {
+        if (L[bi + 1][mj] >= L[bi][mj + 1]) bi++;
+        else mj++;
+      }
+      if (bi >= b.length || mj >= m.length) {
+        bi = b.length;
+        mj = m.length;
+      }
+      gap(bi, mj);
+      i = bi;
+      j = mj;
+    }
+    gap(b.length, m.length);
+    const at = (s) => out.findIndex((x) => key(x) === key(s));
+    for (const [from, to] of renames) {
+      const p = at(from);
+      if (key(from) === key(to)) {
+        if (p >= 0) out[p] = to;
+      } else if (at(to) >= 0) {
+        if (p >= 0) out.splice(p, 1);
+      } else if (p >= 0) out[p] = to;
+      else out.push(to);
+    }
+    for (const r of removed) {
+      const p = at(r);
+      if (p >= 0) out.splice(p, 1);
+    }
+    for (const a of added) if (at(a) < 0) out.push(a);
+    return out;
+  }
+  function mergeSet(base, mine, theirs, key) {
+    const inBase = {};
+    const inMine = {};
+    base.forEach((x) => inBase[key(x)] = true);
+    mine.forEach((x) => inMine[key(x)] = true);
+    const out = theirs.filter((x) => !(inBase[key(x)] && !inMine[key(x)]));
+    const have = {};
+    out.forEach((x) => have[key(x)] = true);
+    for (const x of mine) {
+      if (inBase[key(x)] || have[key(x)]) continue;
+      have[key(x)] = true;
+      out.push(x);
+    }
+    return out;
+  }
+  const aliasKey = (s) => s.trim().toLowerCase();
+  const urlKey = (s) => s.trim();
+  const stashIdKey = (x) => x.endpoint + "\0" + x.stash_id.trim();
+  function rebaseLists(input, base, d, theirs) {
+    const out = { ...input };
+    const now = draftFromPerformer({ ...theirs });
+    const untouched = (k) => comparable(base, k) === comparable(now, k);
+    const finalName = typeof out.name === "string" ? out.name : String(theirs.name || base.name || "");
+    if ("alias_list" in out && !untouched("alias_list")) {
+      const merged = cleanAliases(mergeOrdered(base.alias_list, d.alias_list, now.alias_list, aliasKey), finalName);
+      if (JSON.stringify(merged) === JSON.stringify(list(now.alias_list))) delete out.alias_list;
+      else out.alias_list = merged;
+    }
+    if ("urls" in out && !untouched("urls")) {
+      const merged = mergeOrdered(base.urls, d.urls, now.urls, urlKey);
+      if (JSON.stringify(merged) === JSON.stringify(list(now.urls))) delete out.urls;
+      else out.urls = merged;
+    }
+    if ("tag_ids" in out && !untouched("tags")) {
+      const merged = mergeSet(base.tags, d.tags, now.tags, (t) => String(t.id)).map((t) => String(t.id));
+      if (JSON.stringify(merged.slice().sort()) === JSON.stringify(now.tags.map((t) => String(t.id)).sort())) delete out.tag_ids;
+      else out.tag_ids = merged;
+    }
+    if ("stash_ids" in out && !untouched("stash_ids")) {
+      const valid = (xs) => xs.filter((x) => x.endpoint && x.stash_id.trim());
+      const merged = mergeSet(valid(base.stash_ids), valid(d.stash_ids), valid(now.stash_ids), stashIdKey).map((x) => {
+        const o = { endpoint: x.endpoint, stash_id: x.stash_id.trim() };
+        if (x.updated_at) o.updated_at = x.updated_at;
+        return o;
+      });
+      const keys = (xs) => JSON.stringify(xs.map(stashIdKey).sort());
+      if (keys(merged) === keys(valid(now.stash_ids))) delete out.stash_ids;
+      else out.stash_ids = merged;
+    }
+    return out;
+  }
   function fillFromScraped(d, rec, source) {
     const got = draftFromScraped(rec, source);
     const s = got.draft;
@@ -891,6 +1011,17 @@ var RefractCreate = function(exports) {
     const m = stashDocument("ReloadScrapersDocument");
     if (!m || !c.mutate) throw new ReadError("This Stash cannot reload scrapers from here.");
     await c.mutate({ mutation: m });
+  }
+  async function readPerformer(id) {
+    const d = await run(stashDocument("FindPerformerDocument"), { id });
+    if (!d.findPerformer) throw new ReadError("Stash has no performer " + id + ".");
+    return d.findPerformer;
+  }
+  const LISTS_Q = "query RefractEditLists($id: ID!) { findPerformer(id: $id) { id name alias_list urls tags { id name } stash_ids { endpoint stash_id updated_at } } }";
+  async function readStoredLists(id) {
+    const d = await run(gqlDoc(LISTS_Q), { id }, "no-cache");
+    if (!d.findPerformer) throw new ReadError("Stash no longer has this performer.");
+    return d.findPerformer;
   }
   const TAG_NAMES_Q = "query RefractCreateTagNames($ids: [ID!]) { findTags(ids: $ids, filter: { per_page: -1 }) { tags { id name } } }";
   async function libraryTagNames(recs) {
@@ -2110,7 +2241,7 @@ var RefractCreate = function(exports) {
     const t = (k, label, span = "half", extra = {}) => /* @__PURE__ */ R.createElement(Row, { k, label, span, problem: problems[k], changed: !!changed[k] }, /* @__PURE__ */ R.createElement(Text, { k, value: String(draft[k] || ""), update, problem: problems[k], ...extra }));
     if (variant === "edit") {
       return /* @__PURE__ */ R.createElement(
-        EditSheet,
+        EditSheet$1,
         {
           root,
           draft,
@@ -2214,7 +2345,7 @@ var RefractCreate = function(exports) {
       ), /* @__PURE__ */ R.createElement("button", { type: "button", className: "roc-icon-btn", "aria-label": "Remove " + k, onClick: () => removeOwn(k) }, /* @__PURE__ */ R.createElement(CrossGlyph, null))));
     }));
   };
-  const EditSheet = ({
+  const EditSheet$1 = ({
     root,
     draft,
     update,
@@ -3536,17 +3667,36 @@ var RefractCreate = function(exports) {
     return v.length > 90 ? v.slice(0, 88) + "..." : v;
   }
   const RESERVED_TEXT = "refract_front and refract_back belong to the card pictures, and this sheet never writes them. Give the field another name; the tiles under the card edit those two.";
-  const EditPage = ({ performer, onClose, onUseStashForm, tiles }) => {
+  const EditPage = (props) => {
+    const id = String(props.performer.id);
+    const [opened, setOpened] = useState(null);
+    const fallback = useRef(props.performer);
+    useEffect(() => {
+      let live = true;
+      readPerformer(id).then((p) => {
+        if (live) setOpened(p);
+      }).catch((e) => {
+        warnOnce("Could not read performer " + id + " from Stash; the Edit page opened with the copy on the page", e);
+        if (live) setOpened(fallback.current);
+      });
+      return () => {
+        live = false;
+      };
+    }, [id]);
+    if (!opened) return /* @__PURE__ */ R.createElement("div", { className: "refract-oc-host refract-oe is-loading", "data-refract-edit": id, "aria-busy": "true" });
+    return /* @__PURE__ */ R.createElement(EditSheet, { ...props, opened });
+  };
+  const EditSheet = ({ performer, opened, onClose, onUseStashForm, tiles }) => {
     const id = String(performer.id);
     const updatePerformer = useUpdateMutation();
     const createTagM = useTagMutation();
     const toast = useToastSafe();
     const narrow = useNarrow();
     const [start2] = useState(() => {
-      const image = ownImage(performer.image_path);
+      const image = ownImage(opened.image_path);
       return {
-        draft: draftFromPerformer(performer),
-        stored: performer.custom_fields || {},
+        draft: draftFromPerformer(opened),
+        stored: opened.custom_fields || {},
         image,
         frames: image ? [{ src: image, origin: "current" }] : []
       };
@@ -3751,13 +3901,23 @@ var RefractCreate = function(exports) {
         setFocusField(FIELD_ORDER.find((k) => p[k]) || "name");
         return;
       }
-      const input = toUpdateInput(id, start2.draft, draft, imageChange, start2.stored);
+      let input = toUpdateInput(id, start2.draft, draft, imageChange, start2.stored);
       const failed = (error) => {
         if (mounted.current) setSaving({ status: "error", error });
         else toast.error(storedName + ": " + error);
       };
       setSaving({ status: "saving" });
       try {
+        if (LIST_INPUT.some(([, k]) => k in input)) {
+          input = rebaseLists(input, start2.draft, draft, await readStoredLists(id));
+          if (Object.keys(input).length === 1) {
+            toast.success("Saved " + (draft.name.trim() || storedName));
+            if (!mounted.current) return;
+            leaving.current = true;
+            onClose();
+            return;
+          }
+        }
         const r = await updatePerformer({ variables: { input } });
         const got = r && r.data && r.data.performerUpdate;
         if (!got || !got.id) {

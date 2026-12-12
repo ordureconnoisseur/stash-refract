@@ -1042,6 +1042,92 @@ export const namesForReaders = {
     },
 };
 
+const UPDATE = `mutation($i: PerformerUpdateInput!) { performerUpdate(input: $i) { id } }`;
+const OTHER_BOX = "https://other-box.example.test/graphql";
+
+export const opensFresh = {
+    id: "edit/opens-fresh",
+    title: "Edit opens with the performer as stored now: values changed over GraphQL after the profile loaded show on the sheet",
+    vp: ["desktop"],
+    async run(ctx) {
+        let id = null;
+        try {
+            id = await makePerformer(ctx, "fresh", { details: "Old details.", hair_color: "Old hair", alias_list: ["Smoke old alias"] });
+            await openProfile(ctx, id);
+            // Changed elsewhere after the profile loaded its copy.
+            await ctx.stash.gql(UPDATE, { i: { id, details: "Details from elsewhere.", hair_color: "Hair from elsewhere", alias_list: ["Smoke old alias", "Smoke alias from elsewhere"] } });
+            await editPage(ctx);
+            const got = await ctx.ev(`({ details: __oe.input("details").value, hair: __oe.input("hair_color").value,
+              aliases: [1, 2, 3].map((i) => __oe.labelled("Alias " + i)).filter(Boolean).map((e) => e.value), status: __oe.status() })`);
+            const problems = [];
+            expectEqual(got.details, "Details from elsewhere.", "details on the sheet", problems);
+            expectEqual(got.hair, "Hair from elsewhere", "hair colour on the sheet", problems);
+            // Stash keeps aliases in alphabetical order.
+            expectEqual(sorted(got.aliases), sorted(["Smoke old alias", "Smoke alias from elsewhere"]), "aliases on the sheet", problems);
+            expectEqual(got.status, "No changes yet", "the foot", problems);
+            await ctx.ev(`(__oe.q(".roe-cancel").click(), true)`);
+            await ctx.waitFor(PROFILE, 8000, "Cancel to go back to the profile");
+            const blocked = await ctx.writes();
+            if (blocked.length) problems.push(`Cancel tried to write: ${blocked.map((w) => w.what).join(", ")}`);
+            if (problems.length) throw fail(problems.join("; "));
+            return "details, hair colour and a new alias written after the profile loaded all showed on the sheet, with no changes counted";
+        } finally {
+            await dropPerformer(ctx, id);
+        }
+    },
+};
+
+export const listsKeepOutside = {
+    id: "edit/lists-keep-outside-changes",
+    title: "an alias, a link, a tag and a stash ID added over GraphQL while the Edit page is open survive a save that renames and adds others",
+    vp: ["desktop"],
+    timeout: 90000,
+    async run(ctx) {
+        let id = null;
+        try {
+            const [t1, t2, t3] = await libraryTags(ctx, 3);
+            id = await makePerformer(ctx, "lists", {
+                alias_list: ["Smoke first alias", "Smoke second alias"],
+                urls: ["https://example.test/first", "https://example.test/second"],
+                tag_ids: [t1.id],
+                stash_ids: [{ endpoint: ENDPOINT, stash_id: "smoke-mine" }],
+            });
+            await ctx.permit("performerUpdate", id);
+            await openProfile(ctx, id);
+            await editPage(ctx);
+            // Meanwhile, elsewhere: one more of each.
+            await ctx.stash.gql(UPDATE, { i: {
+                id,
+                alias_list: ["Smoke first alias", "Smoke second alias", "Smoke alias from elsewhere"],
+                urls: ["https://example.test/first", "https://example.test/second", "https://elsewhere.test/added"],
+                tag_ids: [t1.id, t2.id],
+                stash_ids: [{ endpoint: ENDPOINT, stash_id: "smoke-mine" }, { endpoint: OTHER_BOX, stash_id: "smoke-theirs" }],
+            } });
+            // On the page: a rename of another alias and another link, a
+            // tag added, a stash ID changed.
+            await ctx.ev(`(() => { __oe.setLabelled("Alias 2", "Smoke second alias renamed"); __oe.setLabelled("Link 1", "https://example.test/first-renamed"); __oe.setLabelled("Stash ID 1", "smoke-mine-2"); return true; })()`);
+            await pick(ctx, "tags", t3.name);
+            await ctx.waitFor(`__oe.status() === "4 changes"`, 4000, `"4 changes" in the foot`);
+            await ctx.captured();
+            await save(ctx);
+            const input = await savedInput(ctx, id);
+            sameKeys(input, ["id", "alias_list", "urls", "tag_ids", "stash_ids"], "the lists");
+            const p = await readBack(ctx, id);
+            const problems = [];
+            expectEqual(sorted(p.alias_list), sorted(["Smoke first alias", "Smoke second alias renamed", "Smoke alias from elsewhere"]), "aliases read back", problems);
+            expectEqual(sorted(p.urls), sorted(["https://example.test/first-renamed", "https://example.test/second", "https://elsewhere.test/added"]), "links read back", problems);
+            expectEqual(sorted(p.tags.map((t) => t.name)), sorted([t1.name, t2.name, t3.name]), "tags read back", problems);
+            expectEqual(sorted(p.stash_ids.map((x) => x.endpoint + " " + x.stash_id)), sorted([`${ENDPOINT} smoke-mine-2`, `${OTHER_BOX} smoke-theirs`]), "stash IDs read back", problems);
+            noLeaks(ctx);
+            if (problems.length) throw fail(problems.join("; "));
+            return "the alias, link, tag and stash ID added elsewhere survived; the rename, the new tag and the changed stash ID saved";
+        } finally {
+            await ctx.unpermit();
+            await dropPerformer(ctx, id);
+        }
+    },
+};
+
 // What the page asks Stash for, by operation, from here on: window.__ops,
 // each { op, q (the query, one line), v (variables) }. Wraps fetch on top
 // of the guard, as HOLD_SAVES does.
@@ -1178,4 +1264,4 @@ export const defaultFaceLight = {
     },
 };
 
-export default [opens, defaultFaceLight, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, customMultiline, lateSave, multilineMarks, namesForReaders, unsendableKey, fillKeepsTyping];
+export default [opens, opensFresh, defaultFaceLight, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, listsKeepOutside, customMultiline, lateSave, multilineMarks, namesForReaders, unsendableKey, fillKeepsTyping];
