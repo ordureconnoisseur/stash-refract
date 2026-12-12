@@ -197,8 +197,17 @@ export class GridController {
     root.appendChild(this.hits)
   }
 
+  /* The one card setting that changes what a card SAYS rather than how it
+     looks: the image card's title. It is marked on the described cards, so
+     the measurer, the baker and the chip hits all walk the same rows. */
+  private markTitles(): void {
+    const hide = this.kind === 'image' && this.cfg.hideImageTitle
+    for (const d of this.described) d.hideTitle = hide
+  }
+
   async start(items: Subject[], selected: Set<string>, zoomIndex: number): Promise<void> {
     this.described = items.map((o) => describe(this.kind, o, this.ctx))
+    this.markTitles()
     this.selected = selected
     this.zoomIndex = zoomIndex
     this.viewH = window.innerHeight
@@ -246,6 +255,7 @@ export class GridController {
   setItems(items: Subject[]): void {
     this.items = items
     this.described = items.map((o) => describe(this.kind, o, this.ctx))
+    this.markTitles()
     for (const d of this.described) {
       if (d.favourite !== null && this.favOverride.get(d.id) === d.favourite) {
         this.favOverride.delete(d.id)
@@ -297,6 +307,7 @@ export class GridController {
     }
     this.cfg = cfg
     this.sig = sig
+    this.markTitles()
     if (this.ready) {
       this.renderer.refreshTheme(cfg)
       this.relayout()

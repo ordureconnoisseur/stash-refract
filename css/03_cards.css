@@ -2365,6 +2365,14 @@ body.stash-liquid-glass.refract-sc-hide-details.refract-sc-hide-details .scene-c
 body.stash-liquid-glass.refract-sc-hide-title.refract-sc-hide-title .scene-card .card-section-title {
     display: none !important;
 }
+/* Image card title off ("Image card" in the card customiser's strip). Most
+   images have no title of their own, so what this takes away is the file
+   name Stash prints in its place; the picture keeps its date, description
+   and footer. The canvas image lists leave the same row out (grid-entities,
+   plate.ts), so both are one card shorter by the title's line and margin. */
+body.stash-liquid-glass.refract-im-hide-title.refract-im-hide-title .image-card .card-section-title {
+    display: none !important;
+}
 /* Ascension's rank read-out, wherever it is parked (inside the country
    caption or standalone in the chin). Tripled like the country gate, to beat
    the plugin-styling rules that place it. */

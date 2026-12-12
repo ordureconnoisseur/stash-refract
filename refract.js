@@ -2725,10 +2725,30 @@
             function bothCardsStrip() {
                 var thisCard = (editingBack || previewKind !== "scene") ? "Performer card" : "Scene card";
                 return R.createElement("div", { className: "refract-cc-strip" },
-                    R.createElement("div", { className: "refract-cc-group refract-cc-group-this" },
-                        R.createElement("div", { className: "refract-cc-group-head" },
-                            R.createElement("span", null, thisCard)),
-                        R.createElement("div", { className: "refract-cc-group-tiles" }, settingTiles())
+                    /* The left column holds two groups: the tab's own card,
+                       and under it the image card, which has no tab of its
+                       own and one setting. Stacked, they come out about the
+                       height of the two rows of "Both cards" beside them. */
+                    R.createElement("div", { className: "refract-cc-strip-col" },
+                        R.createElement("div", { className: "refract-cc-group refract-cc-group-this" },
+                            R.createElement("div", { className: "refract-cc-group-head" },
+                                R.createElement("span", null, thisCard)),
+                            R.createElement("div", { className: "refract-cc-group-tiles" }, settingTiles())
+                        ),
+                        R.createElement("div", { className: "refract-cc-group refract-cc-group-image" },
+                            R.createElement("div", { className: "refract-cc-group-head" },
+                                R.createElement("span", null, "Image card")),
+                            R.createElement("div", { className: "refract-cc-group-tiles" },
+                                segTile("plugin-refract-image-title", "Title",
+                                    [["on", "Shown"], ["off", "Hidden"]],
+                                    cardElems["refract.imHideTitle"] ? "off" : "on",
+                                    function (v) {
+                                        if ((v === "off") !== !!cardElems["refract.imHideTitle"]) {
+                                            toggleCardElem("refract.imHideTitle");
+                                        }
+                                    },
+                                    "The title or file name under each picture."))
+                        )
                     ),
                     R.createElement("div", { className: "refract-cc-group refract-cc-group-both" },
                         R.createElement("div", { className: "refract-cc-group-head" },
@@ -2772,7 +2792,7 @@
             function resetCardCustomiser() {
                 var ok = window.confirm(
                     "Reset the card customiser?\n\n"
-                    + "Every element, side, look, stat pill, tray and back setting on both cards goes back to how Refract ships.\n"
+                    + "Every element, side, look, stat pill, tray and back setting on the scene, performer and image cards goes back to how Refract ships.\n"
                     + "Rating flourish, card styles, the performer popover, favourite hearts and the rating system are not touched.\n\n"
                     + "The page will reload.");
                 if (!ok) { return; }
@@ -4802,6 +4822,16 @@
            poster -- same legitimate wall as hiding the performer's name. */
         { key: "refract.scHideTitle",      cls: "refract-sc-hide-title",      group: "scene",     label: "Title",
           sel: ".card-section-title" },
+        /* The image card's title, which for most images is the file name
+           (Stash falls back to it when the image has none of its own). A
+           wall of pictures with a file name under each is the complaint
+           (forum #239). Its own group, because the customiser has no image
+           card on its stage: the strip carries its one control instead, and
+           every reader that walks this table by group leaves it alone. The
+           canvas image lists read the body class like every other card
+           setting. */
+        { key: "refract.imHideTitle",      cls: "refract-im-hide-title",      group: "image",     label: "Title",
+          sel: ".image-card .card-section-title" },
         /* refract.pcHideRating stood here as a no-op entry: its rule hid
            `.performer-card .rating-banner`, and a performer card never renders
            one (checked live across four performers under BOTH card styles,

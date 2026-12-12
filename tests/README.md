@@ -166,6 +166,7 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `settings/round-trip-to-another-device` | Blue accent, Larger text and hidden favourite hearts, set by clicking Refract's settings panel, reach the server and show in a second browser with empty storage (`--accent` #3b82f6) |
 | `writes/cold-boot` | a first visit from a new browser, with nothing saved on the server, saves Refract's settings exactly once (`COLD_BOOT_WRITES` in `checks/outcomes.mjs`) |
 | `gallery/picture-list-scrolls` | on the long gallery's page the picture list is drawn all the way down wherever it scrolls (on a desktop it scrolls inside its own panel, not the window): scrolled half way and to the end, the canvas covers all of the list in view, every row in view has its click targets, and no card in view is the flat page background in a screenshot (forum report 239) |
+| `gallery/image-title-switch` | the card customiser's "Image card" title switch, pressed to Hidden in the settings panel, sets its class and reaches the server; on the long gallery's canvas list each image card is then shorter by one title row (12 to 60 px), a live flip back restores the height without a reload, and with Refract's lists off every `.image-card .card-section-title` on Stash's own cards is hidden (forum report 239) |
 | `topbar/present` | Refract's top bar replaces Stash's on desktop |
 | `topbar/first-run-order` | its first order is Stash's library order, then the plugin buttons |
 | `topbar/tab-first` | the first Tab lands in the bar |

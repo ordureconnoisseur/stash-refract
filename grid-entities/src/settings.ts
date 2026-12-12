@@ -48,6 +48,10 @@ export interface CardConfig {
   /** refract-hide-fav-hearts: the "Favourite hearts" switch is off, so a
       studio or tag card draws no heart at all */
   hideHearts: boolean
+  /** refract-im-hide-title: the card customiser's "Image card" title is
+      Hidden, so an image card is drawn without its title row. Only the
+      image card has the switch; the other four ignore it. */
+  hideImageTitle: boolean
 }
 
 export function readCardConfig(): CardConfig {
@@ -63,6 +67,7 @@ export function readCardConfig(): CardConfig {
     reducedMotion: reduced,
     ratingSig: r.type + '/' + r.starPrecision,
     hideHearts: bodyHas('refract-hide-fav-hearts'),
+    hideImageTitle: bodyHas('refract-im-hide-title'),
   }
 }
 
@@ -87,5 +92,6 @@ export function configSignature(cfg: CardConfig, themeSig: string): string {
     cfg.ratingSig,
     themeSig,
     cfg.hideHearts ? 'h' : '-',
+    cfg.hideImageTitle ? 'T' : '-',
   ].join('')
 }

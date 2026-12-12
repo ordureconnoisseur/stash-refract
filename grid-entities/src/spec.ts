@@ -765,6 +765,11 @@ export interface Described {
       images, which is exactly when Stash renders no `GalleryPreviewScrubber`
       either. */
   scrub: { preview: string; count: number } | null
+  /** The card is drawn with no title row: no line, no margin under it, as
+      the DOM card is with `.card-section-title` hidden. describe() never
+      sets it; the grid does, from the "Image card" title switch, so a flip
+      of the switch re-lays the page without describing it again. */
+  hideTitle?: boolean
 }
 
 /* The props are Apollo cache objects and are FROZEN, so nothing below writes

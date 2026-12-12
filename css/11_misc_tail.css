@@ -2636,6 +2636,14 @@ body.stash-liquid-glass .refract-cc-group {
     gap: var(--gap-md);
     min-width: 0;
 }
+/* The strip's left column: the tab's own card, and under it the image
+   card, which has no tab and one setting. */
+body.stash-liquid-glass .refract-cc-strip-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-lg);
+    min-width: 0;
+}
 body.stash-liquid-glass .refract-cc-group-both {
     border-left: 1px solid var(--glass-border);
     padding-left: 12px;

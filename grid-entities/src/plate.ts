@@ -265,12 +265,16 @@ export function walk(
 
   y += SECTION_PAD_TOP()
 
-  ctx.font = font(TITLE_SIZE(), 600)
-  track(ctx, TITLE_TRACK)
-  const titleLines = wrap(ctx, d.name, textW, TITLE_LINES)
-  v.title?.(y, titleLines)
-  y += Math.max(1, titleLines.length) * TITLE_LINE()
-  y += TITLE_MARGIN()
+  /* A hidden title takes its row and its margin with it, which is what
+     `display: none` on the DOM card's `.card-section-title` does. */
+  if (!d.hideTitle) {
+    ctx.font = font(TITLE_SIZE(), 600)
+    track(ctx, TITLE_TRACK)
+    const titleLines = wrap(ctx, d.name, textW, TITLE_LINES)
+    v.title?.(y, titleLines)
+    y += Math.max(1, titleLines.length) * TITLE_LINE()
+    y += TITLE_MARGIN()
+  }
 
   for (const row of d.detail) {
     ctx.font = font(row.size, 400)
