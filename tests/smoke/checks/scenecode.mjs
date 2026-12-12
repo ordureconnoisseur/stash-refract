@@ -147,6 +147,42 @@ export const sceneCodeShown = {
     },
 };
 
+// The home page's scene rows draw the code too (pages-front shares the
+// scene grid's placement, grid-scenes/src/scenecode.ts). The library gives
+// its newest scene a code, so the Recently Released row starts with it.
+// The row's click targets carry the card's words, built from the same
+// scene and settings the card is drawn from.
+export const sceneCodeHome = {
+    id: "scenecode/home-rows",
+    title: "the home page's scene rows show the Scene code in each of its places, and nothing while it is off",
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        const d = await ctx.stash.gql(`{ findScenes(scene_filter: { code: { value: "NLF-0110", modifier: EQUALS } }) { scenes { id title code } } }`);
+        const sc = d.findScenes.scenes[0];
+        if (!sc) throw fail("the library has no scene with the code NLF-0110 (is the library recipe 8 or later?)");
+        const words = `(() => { const re = new RegExp("/scenes/" + ${JSON.stringify(sc.id)} + "(?:[?#]|$)");
+          return Array.from(document.querySelectorAll("a.refract-front-hit")).filter((a) => re.test(a.getAttribute("href") || "")).map((a) => a.textContent); })()`;
+        const out = [];
+        await ctx.goto("/");
+        try {
+            for (const place of ["off", ...PLACES]) {
+                await ctx.settings(place === "off" ? RESET : { ...RESET, "refract.scHideCode": "0", "refract.scCodeSide": place });
+                await ctx.goto("/");
+                await ctx.homeLoaded();
+                const want = place === "off" ? sc.title : place === "before" ? `${sc.code} ${sc.title}` : place === "pill" ? `${sc.title}, ${sc.code}` : sc.code;
+                await ctx.waitFor(`${words}.length > 0`, 15000, `a home row card for scene ${sc.id}, the newest`);
+                const got = await poll(ctx, () => ctx.ev(words), (w) => w.length > 0 && w.every((x) => x === want));
+                const bad = got.filter((x) => x !== want);
+                if (bad.length) throw fail(`${place}: ${bad.length} of the ${got.length} home row cards for scene ${sc.id} read "${bad[0]}", not "${want}"`);
+                out.push(`${place}: "${want}" x${got.length}`);
+            }
+        } finally {
+            await ctx.settings(RESET);
+        }
+        return out.join("; ");
+    },
+};
+
 // The customiser draws its targets again as it measures (the code's own
 // target is placed 80, 200 and 420 ms after its band opens), so an element
 // is found afresh at every reading: `find` is a script that returns it.
@@ -231,4 +267,4 @@ export const sceneCodeCustomiser = {
     },
 };
 
-export default [sceneCodeShown, sceneCodeCustomiser];
+export default [sceneCodeShown, sceneCodeHome, sceneCodeCustomiser];

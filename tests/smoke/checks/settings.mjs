@@ -134,4 +134,68 @@ export const liteQuiet = {
     },
 };
 
-export default [settingsAccent, settingsAscension, liteQuiet];
+// "Reset card customiser" puts every card element, and the place of each
+// one that has a place, back to how Refract ships, on the server and on
+// the page after its reload, and leaves the settings that reach past the
+// cards alone. The two items that ship differently are the ones a reset
+// can get wrong: the Scene code ships OFF and the image card's title ships
+// SHOWN, so a reset that cleared one by writing "shown" or "hidden" for
+// everything would turn the code on or the titles off.
+const RESET_SET = {
+    "refract.scHideCode": "0", "refract.scCodeSide": "pill", "refract.imHideTitle": "1",
+    "refract.scHideRating": "1", "refract.scStudioSide": "left", "refract.minimalCards": "classic",
+};
+const RESET_CLEARS = ["refract.scHideCode", "refract.scCodeSide", "refract.imHideTitle", "refract.scHideRating", "refract.scStudioSide"];
+const RESET_KEEPS = { "refract.minimalCards": "classic" };
+const BODY = `Array.from(document.body.classList).filter((c) => /^refract-(sc|im)-/.test(c) || c === "refract-minimal-cards").sort()`;
+
+export const customiserReset = {
+    id: "settings/card-customiser-reset",
+    title: "Reset card customiser puts the scene code back off and the image card title back on, and leaves the card style alone",
+    vp: ["desktop"],
+    async run(ctx) {
+        const undo = Object.fromEntries(Object.keys(RESET_SET).map((k) => [k, null]));
+        await ctx.goto("/settings?tab=interface");
+        await ctx.settings(RESET_SET);
+        try {
+            await ctx.goto("/settings?tab=interface");
+            const btn = `Array.from(document.querySelectorAll("button")).find((b) => b.textContent.trim() === "Reset card customiser")`;
+            await ctx.waitFor(`(() => { ${JS.visible}; return __laid(${btn}); })()`, 20000, "the Reset card customiser button");
+            const before = await ctx.ev(BODY);
+            for (const c of ["refract-sc-code-pill", "refract-im-hide-title", "refract-sc-hide-rating"]) {
+                if (!before.includes(c)) throw fail(`before the reset the body lacks ${c} (has ${before.join(", ") || "none"}), so the stored settings did not apply`);
+            }
+            if (before.includes("refract-sc-hide-code")) throw fail("before the reset the Scene code is still off; the stored \"0\" did not apply");
+
+            // The reset asks first: answer yes, as a user would.
+            await ctx.ev(`(window.confirm = () => true, window.__refractBeforeReset = 1, true)`);
+            // Measured after the scroll has settled: the preview card above
+            // it is still loading its picture, and the page moves with it.
+            await ctx.ev(`(${btn}).scrollIntoView({ block: "center" }), true`);
+            await ctx.settle();
+            const c = await ctx.ev(`(() => { const r = (${btn}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+            const hit = await ctx.ev(`(() => { const e = document.elementFromPoint(${c.x}, ${c.y}); return !!e && e.closest("button") === (${btn}); })()`);
+            if (!hit) throw fail("the Reset card customiser button is covered where the check would click it");
+            await ctx.page.click(c.x, c.y);
+            await ctx.waitFor(`!window.__refractBeforeReset && document.body && document.body.classList.contains("stash-liquid-glass")`, 15000, "the page to reload after the reset");
+
+            const server = await ctx.stash.refract();
+            const left = RESET_CLEARS.filter((k) => k in server);
+            if (left.length) throw fail(`after the reset the server still holds ${left.map((k) => `${k}=${JSON.stringify(server[k])}`).join(", ")}`);
+            for (const [k, v] of Object.entries(RESET_KEEPS)) {
+                if (server[k] !== v) throw fail(`the reset changed ${k}: the server holds ${JSON.stringify(server[k] ?? null)}, not ${JSON.stringify(v)} (only card elements and their places are reset)`);
+            }
+            const stored = await ctx.ev(`${JSON.stringify(RESET_CLEARS)}.filter((k) => localStorage.getItem(k) !== null)`);
+            if (stored.length) throw fail(`after the reset this browser still stores ${stored.join(", ")}`);
+
+            const after = await ctx.waitFor(`(() => { const c = ${BODY}; return c.includes("refract-sc-hide-code") ? c : false; })()`, 8000, "the Scene code to be off again (body.refract-sc-hide-code)");
+            const wrong = ["refract-sc-code-pill", "refract-sc-code-instead", "refract-im-hide-title", "refract-sc-hide-rating"].filter((x) => after.includes(x));
+            if (wrong.length) throw fail(`after the reset the body still has ${wrong.join(", ")}`);
+            return `the server and this browser dropped ${RESET_CLEARS.length} card keys and kept minimalCards="classic"; the body went from ${before.join(" ")} to ${after.join(" ")}`;
+        } finally {
+            await ctx.settings(undo);
+        }
+    },
+};
+
+export default [settingsAccent, settingsAscension, customiserReset, liteQuiet];

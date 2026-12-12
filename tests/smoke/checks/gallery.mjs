@@ -155,9 +155,9 @@ async function press(ctx, expr, what) {
     else await ctx.page.click(p.x, p.y);
 }
 
-async function canvasCardH(ctx, what) {
-    await ctx.goto(`/galleries/${ctx.ids.galleryLong}`);
-    await ctx.waitFor(`${CARD_H} !== null`, 15000, `the gallery's picture list ${what}`);
+async function canvasCardH(ctx, what, where = `/galleries/${ctx.ids.galleryLong}`) {
+    await ctx.goto(where);
+    await ctx.waitFor(`${CARD_H} !== null`, 15000, `the picture list on ${where} ${what}`);
     await ctx.settle();
     return ctx.ev(CARD_H);
 }
@@ -212,4 +212,28 @@ export const imageTitle = {
     },
 };
 
-export default [galleryScroll, imageTitle];
+// The same switch on the Images list, the other page drawn by the image
+// canvas: the setting is read by the list, not by the gallery page.
+export const imageTitleList = {
+    id: "gallery/image-title-images-list",
+    title: "the Image card title switch takes the title row off the Images list's cards too",
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        const reset = { [KEY]: null, "refract.webglEntityGrids": null };
+        await ctx.goto("/");
+        await ctx.settings(reset);
+        try {
+            const shown = await canvasCardH(ctx, "with titles", "/images");
+            await ctx.settings({ [KEY]: "1" });
+            const hidden = await canvasCardH(ctx, "without titles", "/images");
+            const lost = shown - hidden;
+            if (!(lost >= 12 && lost <= 60)) throw fail(`an Images list card is ${shown} px tall with its title and ${hidden} px without it; it should lose one title row (12 to 60 px), not ${lost.toFixed(1)}`);
+            if (!(await ctx.ev(`document.body.classList.contains(${JSON.stringify(CLS)})`))) throw fail(`the stored setting did not put ${CLS} on the body`);
+            return `Images list card ${shown} px with its title, ${hidden} px without (${lost.toFixed(1)} px)`;
+        } finally {
+            await ctx.settings(reset);
+        }
+    },
+};
+
+export default [galleryScroll, imageTitle, imageTitleList];

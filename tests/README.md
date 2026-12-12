@@ -168,6 +168,7 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `writes/cold-boot` | a first visit from a new browser, with nothing saved on the server, saves Refract's settings exactly once (`COLD_BOOT_WRITES` in `checks/outcomes.mjs`) |
 | `gallery/picture-list-scrolls` | on the long gallery's page the picture list is drawn all the way down wherever it scrolls (on a desktop it scrolls inside its own panel, not the window): scrolled half way and to the end, the canvas covers all of the list in view, every row in view has its click targets, and no card in view is the flat page background in a screenshot (forum report 239) |
 | `gallery/image-title-switch` | the card customiser's "Image card" title switch, pressed to Hidden in the settings panel, sets its class and reaches the server; on the long gallery's canvas list each image card is then shorter by one title row (12 to 60 px), a live flip back restores the height without a reload, and with Refract's lists off every `.image-card .card-section-title` on Stash's own cards is hidden (forum report 239) |
+| `gallery/image-title-images-list` | with the Image card title Hidden, a card on the Images list (the other page the image canvas draws) is one title row shorter |
 | `topbar/present` | Refract's top bar replaces Stash's on desktop |
 | `topbar/first-run-order` | its first order is Stash's library order, then the plugin buttons |
 | `topbar/tab-first` | the first Tab lands in the bar |
@@ -210,7 +211,9 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `scrape/create-read-keeps-typing` | the New performer page: a result of a slow scraper picked, then Fill in by hand pressed while it reads and a name and details typed; when the record comes back it is dropped, and the draft keeps what was typed (desktop) |
 | `settings/accent` | the Refract section renders, Blue sets `--accent` to #3b82f6 and Orange puts back #f97316 |
 | `settings/ascension-switch` | the Ascension history switch shows when performers hold its data, even with Ascension not installed |
+| `settings/card-customiser-reset` | Reset card customiser (answered yes) drops every card element and place key from the server and this browser, so the Scene code is off and in its default place again and image card titles show; the card style is kept (desktop) |
 | `scenecode/places` | the Scene code is off by default; in each of its three places the canvas scene grid's card reads it and a Classic card shows it where that place puts it (the pill under its 110px cap and clear of the performer circles), and a scene with no code shows nothing extra |
+| `scenecode/home-rows` | the home page's scene rows read the newest scene's code in each of its three places, and only its title while the item is off |
 | `scenecode/customiser` | the customiser's Scene code chip switches it on and the preview card shows a code, its menu moves it beside the counts, and both settings reach the server and a second browser |
 | `lite/canvas-pages-rest` | in lite mode the lite stylesheet applies (the navbar turns opaque rgb(35, 35, 35)) and the canvas pages (home, performers, studios) stop drawing once the page is still |
 | `plugins/rude-neighbour` | with a badly behaved plugin turned on (below), Refract still draws its home, scene list, scene, performer list, performer and group pages and its top bar, and nothing throws |
