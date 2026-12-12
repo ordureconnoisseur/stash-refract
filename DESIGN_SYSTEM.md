@@ -638,7 +638,7 @@ switch.
 | `refract-minimal-cards` | Scene card style: Refract (the default; Classic is its absence) |
 | `refract-perf-layout-card` | Performer card style: Refract, the playing card (the default) |
 | `refract-rating-system-stars` | Stash is set to STARS, not DECIMAL |
-| `refract-sc-*`, `refract-pc-*` | per-element card visibility, from `CARD_ELEMS` |
+| `refract-sc-*`, `refract-pc-*`, `refract-im-*` | per-element card visibility, from `CARD_ELEMS` |
 | `refract-text-lg`, `refract-text-xl` | Text size Larger or Largest (3.5) |
 | `refract-hide-fav-hearts` | Favourite hearts: Hidden (6.1) |
 | `refract-hide-ascension-history` | Ascension's match history hidden on the performer page (6.20) |
@@ -754,6 +754,17 @@ particles, the favourite halo, Stash's heart buttons and those over the
 canvas grids, the playing-card back's heart, and the hearts the canvases
 draw). The favourite itself is untouched and stays settable on the
 entity's own page.
+
+**Image card title** (forum #239, his call 2026-12-12): Settings >
+Interface > Card customiser, the "Image card" group under the tab's own
+card, Shown (default) or Hidden. Most images have no title, so what it
+hides is the file name Stash prints in its place. It is a `CARD_ELEMS` row
+(`refract.imHideTitle`, group `image`, class `refract-im-hide-title`), so
+it syncs and resets with every other card setting; the image card has no
+tab on the stage, so the strip carries its one control (the placement is
+proposed). Hidden, the title row and its margin go on Stash's cards and on
+the canvas lists alike, and both cards come out the same height (269.2 to
+249.6px on a desktop, measured).
 
 **Every counter in a card's footer row is the same chip** (forum #216,
 2026-11-29): 24px tall, 11.19px icons and 11.2px/600 numbers in
