@@ -82,10 +82,11 @@ export const cardPicTiles = {
         if (!/^Front: Performer image, cropped/.test(t.labels[0] || "")) throw fail(`the Front tile does not show the stored crop ("${t.labels[0]}")`);
         if (!/^Back: Your pick/.test(t.labels[1] || "")) throw fail(`the Back tile does not show the stored pick ("${t.labels[1]}")`);
         // The tile must hold still, in view and uncovered, before it is
-        // pressed (the same place over three reads): the card above it can
-        // still grow as its picture loads and push it under the foot, and a
-        // press aimed at where it was a moment ago misses. Scrolled back to
-        // the middle whenever it is not clear.
+        // pressed (the same place over three reads): a press aimed at where
+        // it was a moment ago misses. The card above it used to grow by
+        // about 300px after its first frame and push the tile under the
+        // foot (edit/card-holds-still); the wait stays as a guard. Scrolled
+        // back to the middle whenever it is not clear.
         const front = `document.querySelector('.refract-cp-tile[data-side="front"]')`;
         await ctx.ev(`(${front}.scrollIntoView({ block: "center", behavior: "instant" }), window.__cpAt = null, window.__cpStill = 0, true)`);
         await ctx.waitFor(`(() => { ${JS.visible}; const e = ${front}; const r = e.getBoundingClientRect();

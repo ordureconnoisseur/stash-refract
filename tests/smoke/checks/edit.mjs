@@ -389,6 +389,86 @@ export const layout = {
     },
 };
 
+// The card holds still as an owned page draws it: full height from its
+// first frame, so nothing under it moves. Every card in a list skips
+// rendering while off screen (03_cards.css, content-visibility: auto) and
+// is laid out at a 200px-high placeholder until its first render; the
+// Edit page's card kept that placeholder for one frame and then grew by
+// about 300px on a phone, taking the picture strip and the tiles with it.
+// (The card's picture cannot move it: its box has a fixed shape before it
+// loads, measured with the picture held back.)
+//
+// A recorder reads the card's height, and on the Edit page the tiles'
+// place (once they are drawn: a frame where they have no size yet is not
+// a move), at every frame from the first one that has the card, and stops
+// itself 30 frames after the page is complete.
+function recordCard(below) {
+    return `(() => { window.__hold = { rows: [], done: false, quiet: 0 };
+      const tick = () => { const h = window.__hold; if (h.done) return;
+        const c = document.querySelector(".refract-oc-host .roc-card");
+        if (c) { const b = ${below ? `document.querySelector(${JSON.stringify(below)})` : "null"};
+          const br = b ? b.getBoundingClientRect() : null;
+          const row = [Math.round(c.getBoundingClientRect().height), br && br.height > 0 ? Math.round(br.top + scrollY) : null];
+          h.rows.push(row);
+          const img = c.querySelector("img");
+          if (img && img.complete && (!${JSON.stringify(below)} || row[1] != null)) h.quiet++;
+          if (h.quiet >= 30) h.done = true; }
+        requestAnimationFrame(tick); };
+      requestAnimationFrame(tick); return true; })()`;
+}
+
+function judgeHold(rows, what, problems) {
+    if (!rows.length) { problems.push(`${what}: the recorder saw no card`); return null; }
+    const last = rows[rows.length - 1];
+    const heights = [...new Set(rows.map((r) => r[0]))];
+    if (heights.length > 1) problems.push(`${what}: the card was ${heights.join(" then ")} px high`);
+    const tops = [...new Set(rows.map((r) => r[1]).filter((t) => t != null))];
+    if (tops.length > 1) problems.push(`${what}: the tiles moved from ${tops.join(" to ")} px`);
+    return last[0];
+}
+
+export const cardHolds = {
+    id: "edit/card-holds-still",
+    title: "the card on the Edit and New performer pages is its full height from its first frame, so nothing under it moves",
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        const problems = [];
+        const notes = [];
+        try {
+            if (ctx.vp === "phone") await ctx.page.viewport(393, 852, { mobile: true });
+            await openProfile(ctx, ctx.ids.performerCardPics);
+            await ctx.ev(recordCard(".refract-oe .roe-cp"));
+            await ctx.ev(`(document.querySelector(".refract-pr-edit").click(), true)`);
+            await ctx.waitFor(`window.__hold.done`, 10000, "the Edit page's card and tiles drawn, and 30 frames more");
+            let rows = await ctx.ev(`window.__hold.rows`);
+            const h = judgeHold(rows, "Edit", problems);
+            notes.push(`Edit ${h} px over ${rows.length} frames`);
+            await ctx.ev(HELP);
+            await ctx.ev(`(__oe.q(".roe-cancel").click(), true)`);
+            await ctx.waitFor(PROFILE, 8000, "Cancel to go back to the profile");
+
+            await ctx.goto("/performers/new");
+            await ctx.waitFor(`!!document.getElementById("roc-q")`, 15000, "the New performer page's search field");
+            await ctx.ev(recordCard(null));
+            await ctx.ev(`(() => { const q = document.getElementById("roc-q"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(q, "Zz Smoke hold"); q.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+            await ctx.frames(2);
+            await ctx.ev(`(() => { const b = Array.from(document.querySelectorAll(".roc-stage button")).find((x) => /^Fill in by hand$/.test(x.textContent.trim())); if (!b) throw new Error("no Fill in by hand"); b.click(); return true; })()`);
+            await ctx.waitFor(`window.__hold.done`, 10000, "the New page's card drawn, and 30 frames more");
+            rows = await ctx.ev(`window.__hold.rows`);
+            const n = judgeHold(rows, "New", problems);
+            notes.push(`New ${n} px over ${rows.length} frames`);
+            // The name taken out again, so the draft is empty and leaving
+            // the page does not ask.
+            await ctx.ev(`(() => { const i = document.getElementById("roc-f-name-in"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ""); i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+            await ctx.frames(3);
+        } finally {
+            if (ctx.vp === "phone") { await ctx.page.viewport(VIEWPORTS.phone.w, VIEWPORTS.phone.h, { mobile: true }); await ctx.frames(3); }
+        }
+        if (problems.length) throw fail(problems.join("; "));
+        return `the card holds its height from the first frame (${notes.join(", ")})${ctx.vp === "phone" ? " at 393 px" : ""}`;
+    },
+};
+
 export const dateInputPatch = {
     id: "edit/borrowed-dateinput-patched",
     title: "a plugin's patch to Stash's DateInput shows on Refract's Edit page (each date field carries the fake plugin's marker)",
@@ -1264,4 +1344,4 @@ export const defaultFaceLight = {
     },
 };
 
-export default [opens, opensFresh, defaultFaceLight, stashFormLink, layout, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, listsKeepOutside, customMultiline, lateSave, multilineMarks, namesForReaders, unsendableKey, fillKeepsTyping];
+export default [opens, opensFresh, defaultFaceLight, stashFormLink, layout, cardHolds, dateInputPatch, cancelSendsNothing, saveEveryField, onlyChanged, customSurvive, listsKeepOutside, customMultiline, lateSave, multilineMarks, namesForReaders, unsendableKey, fillKeepsTyping];

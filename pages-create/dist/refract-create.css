@@ -582,8 +582,16 @@ body.stash-liquid-glass .refract-oc-host .roc-field .roc-field-input:focus {
     position: relative;
     flex: none;
 }
+/* Drawn at its real size from the first frame. Every card in a list skips
+   rendering while off screen (03_cards.css, content-visibility: auto) and
+   is laid out at a 200px-high placeholder until its first render; here
+   that placeholder held for one frame and then the card grew to its full
+   height, about 300px on a phone, pushing everything under it down. These
+   cards are few and always meant to be seen, so they render at once. */
 .refract-oc-host .roc-card .performer-card {
     margin: 0 !important;
+    content-visibility: visible;
+    contain-intrinsic-size: none;
 }
 .refract-oc-host .roc-card-fallback {
     display: flex;
