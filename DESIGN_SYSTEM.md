@@ -766,6 +766,19 @@ proposed). Hidden, the title row and its margin go on Stash's cards and on
 the canvas lists alike, and both cards come out the same height (269.2 to
 249.6px on a desktop, measured).
 
+**Scene code** (forum #237, built 2026-12-10, shipped on his word
+2026-12-12): a scene card item in the customiser, off by default because
+most libraries have no codes. It is a `CARD_ELEMS` row
+(`refract.scHideCode`, `defaultHidden`) with a place of its own
+(`refract.scCodeSide`): before the title (the default, a proposed pick),
+a step dimmer, with the title shortening and the code not; as a pill at
+the left end of the counts, drawn like the duration pill, which shortens
+before it reaches the performer circles and is not drawn at all when it
+cannot show a letter and the ellipsis; or in the title's place. A scene
+with no code draws nothing extra. The Classic DOM card, the canvas scene
+grid and the home rows place it the same way; the canvas arithmetic lives
+in `grid-scenes/src/scenecode.ts`, shared by both canvases.
+
 **Every counter in a card's footer row is the same chip** (forum #216,
 2026-11-29): 24px tall, 11.19px icons and 11.2px/600 numbers in
 `--accent-bright`, on groups, studios, tags, galleries, images and markers

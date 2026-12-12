@@ -167,6 +167,7 @@ Below 5.0 a card has no tier. Silver to Legendary add a slow sheen, Diamond adds
 **Settings > Interface > Refract > Card customiser** puts everything that changes how cards look around a live preview card.
 
 - Click any part of the preview to change it. On a scene card, the rating, tier ribbon, studio logo, duration and performers can each be shown or hidden, and the top corners can swap sides. A row of looks gives you ready-made layouts.
+- **Scene code** (off to start with) shows a scene's code, such as a release number, before the title, beside the counts or in place of the title. Scenes without a code show nothing extra.
 - On a performer card, choose which stat pills sit on the front and on the back (rating, age, height, career, O count, scenes and more; the back can also show images, galleries, groups and tags), and a look for the back: Dossier, Gallery or Mirror.
 - **Performer card style** and **Scene card style**: Refract or Classic.
 - **Rating flourish**: Extravagant or Minimal.
