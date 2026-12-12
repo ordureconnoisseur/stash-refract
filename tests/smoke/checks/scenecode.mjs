@@ -114,7 +114,10 @@ export const sceneCodeShown = {
 
                 await ctx.settings({ "refract.minimalCards": "classic" });
                 await ctx.goto("/scenes?sortby=path&sortdir=asc");
-                const cs = await poll(ctx, () => cardState(ctx, ids), (v) => !!(v[0] && (place === "pill" ? v[0].chip : v[0].inTitle)));
+                // A pill too narrow to show anything is hidden by a
+                // ResizeObserver, which Firefox runs at its next frame, not
+                // when a reading forces the layout: wait for it to settle.
+                const cs = await poll(ctx, () => cardState(ctx, ids), (v) => !!(v[0] && (place === "pill" ? v[0].chip && !(v[1] && v[1].sliver) : v[0].inTitle)));
                 const [c, l, n] = cs;
                 if (!c) { bad.push(`${place}: no Classic card for scene ${s.code.id}`); continue; }
                 if (place === "before") {
@@ -144,13 +147,21 @@ export const sceneCodeShown = {
     },
 };
 
-// A real click at the middle of the first element `sel` matches.
-async function press(ctx, sel, what) {
-    await ctx.waitFor(`(() => { ${JS.visible}; const e = document.querySelector(${JSON.stringify(sel)}); if (!__laid(e)) return false; e.scrollIntoView({ block: "center" }); return true; })()`, 8000, what);
+// The customiser draws its targets again as it measures (the code's own
+// target is placed 80, 200 and 420 ms after its band opens), so an element
+// is found afresh at every reading: `find` is a script that returns it.
+const q = (sel) => `document.querySelector(${JSON.stringify(sel)})`;
+const middleOf = (find) => `(() => { ${JS.visible}; const e = (${find}); if (!__laid(e)) return null;
+  const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
+
+// A real click at the middle of the element `find` returns.
+async function press(ctx, find, what) {
+    await ctx.waitFor(`(() => { ${JS.visible}; const e = (${find}); if (!__laid(e)) return false; e.scrollIntoView({ block: "center" }); return true; })()`, 8000, what);
     await ctx.frames(2);
-    const c = await ctx.ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    let c = await ctx.waitFor(middleOf(find), 5000, what);
     await ctx.page.mouse("move", c.x, c.y);
     await ctx.frames(2);
+    c = await ctx.waitFor(middleOf(find), 5000, what);
     await ctx.page.click(c.x, c.y);
     await ctx.frames(2);
 }
@@ -169,25 +180,22 @@ export const sceneCodeCustomiser = {
         await ctx.waitFor(`(() => { ${JS.visible}; return __laid(document.querySelector("#plugin-refract-card-preview .scene-card")); })()`, 20000, "the customiser's scene card");
         try {
             if ((await ctx.ev(`document.getElementById("plugin-refract-cc-kind-scene")?.getAttribute("aria-selected") || null`)) !== "true") {
-                await press(ctx, "#plugin-refract-cc-kind-scene", "the Scene card tab");
+                await press(ctx, q("#plugin-refract-cc-kind-scene"), "the Scene card tab");
             }
             // The bottom-left band holds the title line, and the code with it.
-            await press(ctx, ".refract-cc-hit-bl", "the scene card's bottom-left band");
-            await ctx.waitFor(`(() => { ${JS.visible}; return __laid(document.querySelector(${JSON.stringify(CHIP)})); })()`, 5000, "a Scene code chip in the bottom-left band");
-            const was = await ctx.ev(`document.querySelector(${JSON.stringify(CHIP)}).getAttribute("aria-checked")`);
+            await press(ctx, q(".refract-cc-hit-bl"), "the scene card's bottom-left band");
+            const was = await ctx.waitFor(`(() => { ${JS.visible}; const e = ${q(CHIP)}; return __laid(e) && e.getAttribute("aria-checked"); })()`, 5000, "a Scene code chip in the bottom-left band");
             if (was !== "false") throw fail(`the Scene code chip starts aria-checked="${was}", so the item is not off by default`);
-            await press(ctx, CHIP, "the Scene code chip");
+            await press(ctx, q(CHIP), "the Scene code chip");
             await ctx.waitFor(`!document.body.classList.contains("refract-sc-hide-code") && localStorage.getItem("refract.scHideCode") === "0"`, 3000, "the chip to switch the code on (body class and storage)");
-            const checked = await ctx.ev(`document.querySelector(${JSON.stringify(CHIP)})?.getAttribute("aria-checked")`);
+            const checked = await poll(ctx, () => ctx.ev(`${q(CHIP)}?.getAttribute("aria-checked") || null`), (v) => v === "true", 3000);
             if (checked !== "true") throw fail(`after a click the chip says aria-checked="${checked}"`);
             const preview = await ctx.waitFor(`(() => { ${JS.visible}; const e = document.querySelector("#plugin-refract-card-preview .scene-card h5 > .refract-sc-code"); return __laid(e) && e.textContent.trim(); })()`, 5000, "the code on the preview card's title line");
 
             // The code's own menu: Beside the counts.
-            await press(ctx, ELEM, "the code on the preview card, as a customiser target");
+            await press(ctx, q(ELEM), "the code on the preview card, as a customiser target");
             const pill = `Array.from(document.querySelectorAll("button.refract-cc-chip[role=radio]")).find((b) => b.textContent.trim() === "Beside the counts")`;
-            await ctx.waitFor(`!!(${pill})`, 3000, `a "Beside the counts" choice in the code's menu`);
-            const c = await ctx.ev(`(() => { const r = (${pill}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-            await ctx.page.click(c.x, c.y);
+            await press(ctx, pill, `a "Beside the counts" choice in the code's menu`);
             await ctx.waitFor(`document.body.classList.contains("refract-sc-code-pill") && localStorage.getItem("refract.scCodeSide") === "pill"`, 3000, "the code to move beside the counts (body class and storage)");
             await ctx.waitFor(`(() => { ${JS.visible}; return __laid(document.querySelector("#plugin-refract-card-preview .scene-card .refract-sc-code-chip")); })()`, 5000, "the code's pill on the preview card");
 
