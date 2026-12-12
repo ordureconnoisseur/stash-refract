@@ -26,15 +26,30 @@ import { themeSignature, readTheme } from './theme'
    keyboard all depend on it and because owning the page scroll to gain one
    frame of sync would be GRID_REBUILD_PLAN.md's rejected approach 2 with the
    roles reversed. The canvas is one viewport-sized surface positioned inside
-   the root by a transform written once per frame from `window.scrollY`, read
-   INSIDE the requestAnimationFrame callback, which the browser runs after
-   that frame's scroll offset is settled. Canvas and page land together.
+   the root by a transform written once per frame from the scroll position
+   (see below), read INSIDE the requestAnimationFrame callback, which the
+   browser runs after that frame's scroll offset is settled. Canvas and page
+   land together.
 
    The anchor (where the root sits in the document) is CACHED rather than
    measured per frame: a `getBoundingClientRect` every frame is a forced
    layout every frame, which is the exact cost this rebuild exists to remove.
    It is refreshed on resize, on the ResizeObserver, and when scrolling stops,
-   which covers every way page chrome above the grid can change height. */
+   which covers every way page chrome above the grid can change height.
+
+   NOT ONLY THE WINDOW SCROLLS. On a desktop the gallery page is a fixed
+   frame: the image list scrolls inside `.gallery-container`, and the window
+   does not move at all. Read from `window.scrollY` alone, the canvas stayed
+   where the list started and went up with it: measured at 1600 x 1000 on a
+   page of 40 pictures in ten rows, with the list scrolled 1014 px inside
+   the panel and the window at 0, the panel showed the list from 104 px
+   down the screen to 994 but the canvas ended at 188, and only the first
+   six rows ever had click targets. At the end of the list the canvas was
+   wholly above the screen (forum report 239). So the scroll position is the
+   window's PLUS that of every element between the root and the page that
+   can scroll (`scrollers`, found again with the anchor), and the anchor is
+   taken in the same terms. Both stay cheap reads: a scroll offset, never a
+   rect. */
 
 const BUFFER = 500
 /* The canvas is grown past the root on all four sides so a card's drop shadow
@@ -77,6 +92,20 @@ export interface GridCallbacks {
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v
+}
+
+/* Every element between `el` and the page that clips its content and so can
+   hold a scroll offset: `auto` and `scroll` panels, and `hidden` ones too,
+   because `scrollIntoView` scrolls those as well. A panel whose content fits
+   is harmless: its offset stays 0. */
+function scrollParents(el: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = []
+  const top = document.scrollingElement
+  for (let e = el.parentElement; e && e !== top && e !== document.body; e = e.parentElement) {
+    const oy = getComputedStyle(e).overflowY
+    if (oy === 'auto' || oy === 'scroll' || oy === 'hidden' || oy === 'overlay') out.push(e)
+  }
+  return out
 }
 
 /* One counter for the whole bundle. A virtualised grid unmounts a card and
@@ -139,6 +168,9 @@ export class GridController {
      so the conversion needs both and neither may cost a layout read per
      frame. */
   private anchorLeft = 0
+  /** The panels between the root and the page that can scroll, innermost
+      first; empty where only the window scrolls. */
+  private scrollers: HTMLElement[] = []
   private viewH = 0
   private canvasTop = -1
   private ready = false
@@ -190,7 +222,9 @@ export class GridController {
     this.canvasWrap.style.width = (this.layout?.boxW ?? 0) + CANVAS_BLEED * 2 + 'px'
     this.canvasWrap.style.left = -CANVAS_BLEED + 'px'
     this.canvasWrap.style.top = -CANVAS_BLEED + 'px'
-    window.addEventListener('scroll', this.onScroll, { passive: true })
+    /* Capture, so a panel's own scroll (which does not bubble) is heard
+       too, not only the window's. */
+    window.addEventListener('scroll', this.onScroll, { passive: true, capture: true })
     window.addEventListener('resize', this.onResize)
     this.canvasTop = -1
     this.frame()
@@ -293,9 +327,24 @@ export class GridController {
   }
 
   private refreshAnchor(): void {
+    this.scrollers = scrollParents(this.root)
     const r = this.root.getBoundingClientRect()
-    this.anchorTop = r.top + window.scrollY
-    this.anchorLeft = r.left + window.scrollX
+    this.anchorTop = r.top + this.scrollTop()
+    this.anchorLeft = r.left + this.scrollLeft()
+  }
+
+  /* How far the page is scrolled at the grid, in the anchor's terms: the
+     window plus every panel around the root. */
+  private scrollTop(): number {
+    let y = window.scrollY
+    for (const s of this.scrollers) y += s.scrollTop
+    return y
+  }
+
+  private scrollLeft(): number {
+    let x = window.scrollX
+    for (const s of this.scrollers) x += s.scrollLeft
+    return x
   }
 
   relayout(): void {
@@ -421,7 +470,7 @@ export class GridController {
     const maxTop = Math.max(0, layout.totalH - this.viewH)
     const want = Math.min(
       maxTop + CANVAS_BLEED,
-      Math.max(-CANVAS_BLEED, window.scrollY - this.anchorTop),
+      Math.max(-CANVAS_BLEED, this.scrollTop() - this.anchorTop),
     )
     if (want !== this.canvasTop) {
       this.canvasTop = want
@@ -932,8 +981,8 @@ export class GridController {
        outward and the far edge in, so at one corner the drawn card sticks
        out on two sides and sits INSIDE on the other two. A pad derived from
        the width alone would be generous on the wrong two sides. */
-    const ox = this.anchorLeft - window.scrollX
-    const oy = this.anchorTop - window.scrollY
+    const ox = this.anchorLeft - this.scrollLeft()
+    const oy = this.anchorTop - this.scrollTop()
     const cell = cellRect(layout, lc.index)
     const cardL = cell.x
     const cardT = cell.y
@@ -1232,7 +1281,7 @@ export class GridController {
     this.preview.destroy()
     this.scrub.destroy()
     window.clearTimeout(this.scrollIdle)
-    window.removeEventListener('scroll', this.onScroll)
+    window.removeEventListener('scroll', this.onScroll, { capture: true })
     window.removeEventListener('resize', this.onResize)
     this.clearCards()
     this.renderer.destroy()
