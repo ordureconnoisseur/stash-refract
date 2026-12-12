@@ -192,11 +192,20 @@ async function pictureSha(ctx, imagePath) {
 // (made long by a fill) had been scrolled.
 const LEFT = `!document.querySelector(".refract-oe") && document.body.classList.contains("refract-owned-performer")`;
 
+// The Edit button is given a moment: on a phone the dock slides back in
+// and Stash's "saved" notice comes up as the profile returns, and either
+// can sit over the button for a few frames under a loaded machine. What
+// this guards is the page left scrolled deep, which does not settle.
 async function backOnProfile(ctx, what, deep) {
     await ctx.waitFor(LEFT, 15000, `${what} to go back to the profile`);
     await ctx.frames(3);
-    if (!(await ctx.ev(PROFILE))) {
-        throw fail(`after ${what} the profile shows scrolled to ${await ctx.ev(`Math.round(scrollY)`)} px with its head and Edit button off screen (the Edit sheet was at ${deep} px)`);
+    const ok = await ctx.waitFor(PROFILE, 2000, "the profile's Edit button in view").catch(() => false);
+    if (!ok) {
+        const why = await ctx.ev(`(() => { const b = document.querySelector(".refract-pr-edit"); if (!b) return "there is no Edit button";
+          const r = b.getBoundingClientRect(); if (r.bottom <= 0 || r.top >= innerHeight) return "its Edit button is off screen at " + Math.round(r.top) + " px";
+          const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return "its Edit button is covered by " + (e ? e.tagName.toLowerCase() + "." + String(e.className).split(" ").slice(0, 2).join(".") : "nothing it can hit"); })()`);
+        throw fail(`after ${what} the profile shows scrolled to ${await ctx.ev(`Math.round(scrollY)`)} px and ${why} (the Edit sheet was at ${deep} px)`);
     }
 }
 
