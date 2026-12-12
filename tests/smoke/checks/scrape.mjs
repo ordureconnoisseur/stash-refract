@@ -205,7 +205,11 @@ async function backOnProfile(ctx, what, deep) {
           const r = b.getBoundingClientRect(); if (r.bottom <= 0 || r.top >= innerHeight) return "its Edit button is off screen at " + Math.round(r.top) + " px";
           const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
           return "its Edit button is covered by " + (e ? e.tagName.toLowerCase() + "." + String(e.className).split(" ").slice(0, 2).join(".") : "nothing it can hit"); })()`);
-        throw fail(`after ${what} the profile shows scrolled to ${await ctx.ev(`Math.round(scrollY)`)} px and ${why} (the Edit sheet was at ${deep} px)`);
+        const diag = await ctx.ev(`(() => { const v = window.visualViewport; const b = document.querySelector(".refract-pr-edit"); const r = b && b.getBoundingClientRect();
+          const a = document.activeElement; const h = getComputedStyle(document.documentElement), bd = getComputedStyle(document.body);
+          return JSON.stringify({ vv: v && [v.offsetTop, v.pageTop, v.height, v.scale], inner: [innerWidth, innerHeight], de: document.documentElement.scrollTop, body: document.body.scrollTop,
+            btn: r && [Math.round(r.top), Math.round(r.height)], active: a && (a.tagName + "." + String(a.className).slice(0, 40)), pe: [h.pointerEvents, bd.pointerEvents], tf: [h.transform, bd.transform], ov: [h.overflowY, bd.overflowY, bd.position, bd.top] }); })()`);
+        throw fail(`after ${what} the profile shows scrolled to ${await ctx.ev(`Math.round(scrollY)`)} px and ${why} (the Edit sheet was at ${deep} px) DIAG ${diag}`);
     }
 }
 
