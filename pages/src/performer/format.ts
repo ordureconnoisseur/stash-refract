@@ -7,16 +7,12 @@
    pretending to be information.
 */
 
+import { yearsOld } from "../../../grid/src/age";
+
+/* Stash's rule, shared with the canvas cards so the profile and the
+   Performers page can never disagree about a performer's age. */
 export function ageFrom(birthdate?: string | null, deathDate?: string | null): number | null {
-    if (!birthdate) return null;
-    const b = String(birthdate).split("-");
-    if (b.length < 3) return null;
-    const end = deathDate ? new Date(deathDate) : new Date();
-    if (isNaN(end.getTime())) return null;
-    let age = end.getFullYear() - parseInt(b[0], 10);
-    const m = end.getMonth() + 1 - parseInt(b[1], 10);
-    if (m < 0 || (m === 0 && end.getDate() < parseInt(b[2], 10))) age -= 1;
-    return age > 0 && age < 130 ? age : null;
+    return yearsOld(birthdate, deathDate);
 }
 
 /*

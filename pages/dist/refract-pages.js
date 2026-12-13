@@ -856,16 +856,25 @@
     }, [ref]);
     return ref;
   }
+  const DATE = /^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/;
+  function parts(s) {
+    if (!s) return null;
+    const m = DATE.exec(String(s).trim());
+    if (!m) return null;
+    const mo = m[2] ? Number(m[2]) : 1;
+    const d = m[3] ? Number(m[3]) : 1;
+    return [Number(m[1]), mo >= 1 && mo <= 12 ? mo : 1, d >= 1 && d <= 31 ? d : 1];
+  }
+  function yearsOld(birthdate, deathDate, now = /* @__PURE__ */ new Date()) {
+    const b = parts(birthdate);
+    if (!b) return null;
+    const e = parts(deathDate) ?? [now.getFullYear(), now.getMonth() + 1, now.getDate()];
+    let a = e[0] - b[0];
+    if (e[1] < b[1] || e[1] === b[1] && e[2] < b[2]) a--;
+    return a > 0 && a < 130 ? a : null;
+  }
   function ageFrom(birthdate, deathDate) {
-    if (!birthdate) return null;
-    const b = String(birthdate).split("-");
-    if (b.length < 3) return null;
-    const end = deathDate ? new Date(deathDate) : /* @__PURE__ */ new Date();
-    if (isNaN(end.getTime())) return null;
-    let age = end.getFullYear() - parseInt(b[0], 10);
-    const m = end.getMonth() + 1 - parseInt(b[1], 10);
-    if (m < 0 || m === 0 && end.getDate() < parseInt(b[2], 10)) age -= 1;
-    return age > 0 && age < 130 ? age : null;
+    return yearsOld(birthdate, deathDate);
   }
   function weightImperial(kg) {
     if (!kg) return null;
@@ -1711,8 +1720,8 @@
       });
     }
     if (career) {
-      const parts = career.split(" to ");
-      cells.push({ label: "Active", value: parts[0], tail: parts[1] ? "to " + parts[1] : void 0 });
+      const parts2 = career.split(" to ");
+      cells.push({ label: "Active", value: parts2[0], tail: parts2[1] ? "to " + parts2[1] : void 0 });
     }
     if (!cells.length) return null;
     return /* @__PURE__ */ R.createElement("div", { className: "refract-pr-standing" }, cells.map((c) => /* @__PURE__ */ R.createElement("div", { className: "refract-pr-standing-cell", key: c.label }, /* @__PURE__ */ R.createElement("span", { className: "refract-pr-standing-label" }, c.label), /* @__PURE__ */ R.createElement("span", { className: "refract-pr-standing-value" }, c.value, c.tail ? /* @__PURE__ */ R.createElement("span", { className: "refract-pr-standing-tail" }, " ", c.tail) : null))));

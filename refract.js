@@ -5147,18 +5147,41 @@
              : name === "WEIGHT" ? WEIGHT_SVG
              : "";
     }
-    /* Whole years from a YYYY-MM-DD birthdate, or null. The front reads its
-       age straight off Stash's own card markup; the back has only the record,
-       so it does the arithmetic once here rather than in the painter. */
-    function refractAgeFrom(bd) {
-        if (!bd) { return null; }
-        var m = String(bd).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    /* A performer's age in whole years, stopped at the death date when she
+       has one: Stash's own rule (TextUtils.age(birthdate, death_date) in its
+       PerformerCard). The front of a DOM card reads its age straight off
+       Stash's markup and gets this for free; the flip, the profile card and
+       the canvas do the arithmetic, and all of them once kept a dead
+       performer ageing. Dates are read as plain numbers, a missing month as
+       January and a missing day as the 1st (Stash stores partial dates),
+       never through new Date("Y-M-D"), which is midnight UTC and turns an
+       age a day early west of Greenwich.
+
+       ES5 twin of yearsOld in grid/src/age.ts. Change both together. */
+    function refractDateParts(s) {
+        if (!s) { return null; }
+        var m = String(s).replace(/^\s+/, "").match(/^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?/);
         if (!m) { return null; }
-        var now = new Date();
-        var y = now.getFullYear() - Number(m[1]);
-        var mo = (now.getMonth() + 1) - Number(m[2]);
-        if (mo < 0 || (mo === 0 && now.getDate() < Number(m[3]))) { y -= 1; }
-        return (y > 0 && y < 130) ? String(y) : null;
+        var mo = m[2] ? Number(m[2]) : 1;
+        var d = m[3] ? Number(m[3]) : 1;
+        return [Number(m[1]), (mo >= 1 && mo <= 12) ? mo : 1, (d >= 1 && d <= 31) ? d : 1];
+    }
+    function refractYearsOld(birthdate, deathDate) {
+        var b = refractDateParts(birthdate);
+        if (!b) { return null; }
+        var e = refractDateParts(deathDate);
+        if (!e) {
+            var now = new Date();
+            e = [now.getFullYear(), now.getMonth() + 1, now.getDate()];
+        }
+        var a = e[0] - b[0];
+        if (e[1] < b[1] || (e[1] === b[1] && e[2] < b[2])) { a -= 1; }
+        return (a > 0 && a < 130) ? a : null;
+    }
+    /* The same, as the text the flip's pills and foot take, or null. */
+    function refractAgeFrom(p) {
+        var a = p ? refractYearsOld(p.birthdate, p.death_date) : null;
+        return a == null ? null : String(a);
     }
     function backStatDef(key) {
         for (var i = 0; i < BACK_STATS.length; i++) {
@@ -10855,7 +10878,7 @@
     var REFRACT_FLIP_CF = { narrow: false };
     function refractFlipQueryText(full) {
         return 'query RefractFlip($id: ID!) {' +
-            '  findPerformer(id: $id) { id rating100 favorite o_counter scene_count measurements height_cm weight career_length birthdate' +
+            '  findPerformer(id: $id) { id rating100 favorite o_counter scene_count measurements height_cm weight career_length birthdate death_date' +
             (full ? ' custom_fields' : '') + ' tags { id name } }' +
             '  findScenes(scene_filter: { performers: { value: [$id], modifier: INCLUDES } }, filter: { per_page: 9, sort: "rating", direction: DESC }) { count scenes { id title rating100 paths { screenshot } } }' +
             '  findImages(image_filter: { performers: { value: [$id], modifier: INCLUDES } }, filter: { per_page: 9, sort: "rating", direction: DESC }) { count images { id paths { thumbnail } } }' +
@@ -11696,7 +11719,7 @@
            fills only when that is the mode in force. */
         set(".refract-mb-p-rating", (mode === "pill" && rating10 != null)
             ? refractFlipRating(rating10) : null);
-        set(".refract-mb-p-age", refractAgeFrom(p.birthdate));
+        set(".refract-mb-p-age", refractAgeFrom(p));
         set(".refract-mb-p-height", p.height_cm ? (p.height_cm + " cm") : null);
         set(".refract-mb-p-career", refractCareerLabel(p.career_length));
         set(".refract-mb-p-measure", p.measurements || null);
@@ -12835,7 +12858,7 @@
         case "height": return p.height_cm ? (p.height_cm + "cm") : "";
         case "weight": return p.weight ? (p.weight + "kg") : "";
         case "career": return refractCareerYears(p.career_length) || "";
-        case "age": return refractAgeFrom(p.birthdate) || "";
+        case "age": return refractAgeFrom(p) || "";
         case "rating": return p.rating100 != null ? refractFlipRating(p.rating100 / 10) : "";
         default: return "";
         }
@@ -13563,7 +13586,7 @@
        for a whole screen of cards; this card is one performer, so they
        ride along with the rest of its record. */
     var REFRACT_PH_CARD_FIELDS =
-        "rating100 o_counter scene_count birthdate gender country" +
+        "rating100 o_counter scene_count birthdate death_date gender country" +
         " height_cm career_length measurements weight" +
         " image_count gallery_count tags { id }";
     /* Performer.group_count is the 0.27 rename of movie_count, and a query
@@ -13604,17 +13627,6 @@
         if (t >= 11 && t <= 13) { return n + "th"; }
         var l = n % 10;
         return n + (l === 1 ? "st" : l === 2 ? "nd" : l === 3 ? "rd" : "th");
-    }
-
-    function refractPhAge(birthdate) {
-        if (!birthdate) { return null; }
-        var b = String(birthdate).split("-");
-        if (b.length < 3) { return null; }
-        var now = new Date();
-        var age = now.getFullYear() - parseInt(b[0], 10);
-        var m = (now.getMonth() + 1) - parseInt(b[1], 10);
-        if (m < 0 || (m === 0 && now.getDate() < parseInt(b[2], 10))) { age -= 1; }
-        return (age > 0 && age < 130) ? age : null;
     }
 
     function refractPhPill(cls, icon, label, value) {
@@ -13757,7 +13769,7 @@
             strip.className = "stash-perf-stats";
             chin.appendChild(strip);
         }
-        var age = refractPhAge(d.birthdate);
+        var age = refractYearsOld(d.birthdate, d.death_date);
         var ratingTxt = null;
         if (d.rating100 != null && d.rating100 > 0) {
             ratingTxt = refractStarsMode() ? (Math.round(d.rating100 / 2) / 10).toFixed(1)

@@ -1,4 +1,5 @@
 import { Texture } from 'pixi.js'
+import { yearsOld } from './age'
 import { flagImage } from './flags'
 import { PILL_CATALOGUE, type CardConfig, type PillKey } from './settings'
 import { rgba, type RGB, type Tier } from './tiers'
@@ -174,6 +175,9 @@ export interface PlateSubject {
   gender?: string | null
   country?: string | null
   birthdate?: string | null
+  /* Stops the age: a dead performer's card reads her age at death, as
+     Stash's own card does. On the `performers` prop (PerformerData). */
+  death_date?: string | null
   rating100?: number | null
   scene_count?: number | null
   o_counter?: number | null
@@ -200,17 +204,6 @@ export interface PlateHit {
   y: number
   w: number
   h: number
-}
-
-function age(birthdate: string | null | undefined): number | null {
-  if (!birthdate) return null
-  const b = new Date(birthdate)
-  if (isNaN(b.getTime())) return null
-  const now = new Date()
-  let a = now.getFullYear() - b.getFullYear()
-  const m = now.getMonth() - b.getMonth()
-  if (m < 0 || (m === 0 && now.getDate() < b.getDate())) a--
-  return a >= 0 && a < 130 ? a : null
 }
 
 let regionNames: Intl.DisplayNames | null | undefined
@@ -383,7 +376,7 @@ function valueFor(k: PillKey, p: PlateSubject, cfg: CardConfig): string | null {
     case 'rating':
       return ratingDisplay(p.rating100, cfg)
     case 'age': {
-      const a = age(p.birthdate)
+      const a = yearsOld(p.birthdate, p.death_date)
       return a != null ? String(a) : null
     }
     case 'o':

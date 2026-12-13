@@ -60,6 +60,7 @@ import {
   type Pill,
 } from './plate'
 import { gql } from './pluginApi'
+import { yearsOld } from './age'
 import { sizedPicture } from './svgSize'
 import type { CardConfig } from './settings'
 import { rgba, type RGB, type Tier } from './tiers'
@@ -406,7 +407,7 @@ let withCustomFields = true
 function flipQuery(full: boolean): string {
   return (
     'query RefractGridFlip($id: ID!) {' +
-    '  findPerformer(id: $id) { id rating100 favorite o_counter scene_count measurements height_cm weight career_length birthdate' +
+    '  findPerformer(id: $id) { id rating100 favorite o_counter scene_count measurements height_cm weight career_length birthdate death_date' +
     (full ? ' custom_fields' : '') +
     ' tags { id name } }' +
     '  findScenes(scene_filter: { performers: { value: [$id], modifier: INCLUDES } }, filter: { per_page: 9, sort: "rating", direction: DESC }) { count scenes { id title rating100 paths { screenshot } } }' +
@@ -426,6 +427,7 @@ export interface BackPerformer {
   weight?: number | null
   career_length?: string | null
   birthdate?: string | null
+  death_date?: string | null
   custom_fields?: Record<string, unknown> | null
   tags?: { id: string; name: string }[] | null
 }
@@ -638,15 +640,10 @@ function careerYears(cl: string | null | undefined): string {
   return s.length <= 12 ? s : ''
 }
 
-function ageFrom(bd: string | null | undefined): string {
-  if (!bd) return ''
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(bd))
-  if (!m) return ''
-  const now = new Date()
-  let y = now.getFullYear() - Number(m[1])
-  const mo = now.getMonth() + 1 - Number(m[2])
-  if (mo < 0 || (mo === 0 && now.getDate() < Number(m[3]))) y -= 1
-  return y > 0 && y < 130 ? String(y) : ''
+/* The shared rule, as the text a pill or a foot cell takes: '' for none. */
+function ageFrom(p: BackPerformer): string {
+  const a = yearsOld(p.birthdate, p.death_date)
+  return a != null ? String(a) : ''
 }
 
 function footValue(p: BackPerformer | null, key: FootKey): string {
@@ -665,7 +662,7 @@ function footValue(p: BackPerformer | null, key: FootKey): string {
     case 'career':
       return careerYears(p.career_length)
     case 'age':
-      return ageFrom(p.birthdate)
+      return ageFrom(p)
     case 'rating':
       return p.rating100 != null ? String(Math.round((p.rating100 / 10) * 10) / 10) : ''
     default:
@@ -1191,7 +1188,7 @@ function galleryValue(
          it is the one in force. */
       return ratingDisp === 'pill' ? ratingDisplay(p.rating100, cfg) : null
     case 'age':
-      return ageFrom(p.birthdate) || null
+      return ageFrom(p) || null
     case 'height':
       return p.height_cm ? p.height_cm + ' cm' : null
     case 'career':
