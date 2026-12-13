@@ -31,6 +31,7 @@ import {
 import { canvasSafe, cropSource, frontPicture, pictureSig, type CardPicture } from './cardPictures'
 import { OnDemand } from './onDemand'
 import type { CardConfig } from './settings'
+import { paintSashBody, sashLabelFill } from './sash'
 import { sizedPicture } from './svgSize'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
@@ -2659,64 +2660,9 @@ function bakeOverlay(
   ctx.translate(centreX, cy)
   ctx.rotate(Math.PI / 4)
 
-  /* THE SASH IS THE TIER'S WHOLE PALETTE, not its first colour.
-
-     Section 4 calls Legendary a "dual-colour neon tube" and Perfect a
-     rainbow, `tiers.ts` has carried `color2`, `color3` and `rainbow` since
-     it was written, and this bake used none of them: a Legendary ribbon came
-     out a flat 244,114,182 against the DOM's pink-blue-purple sash, and a
-     Perfect one came out plain white with grey letters against a rainbow.
-     The stops below are 16_playing_card.css's own, per tier. */
-  const grad = ctx.createLinearGradient(-barW / 2, 0, barW / 2, 0)
-  if (tier.rainbow) {
-    /* Perfect: pink, gold, blue, violet, pink, at the CSS's own positions. */
-    grad.addColorStop(0, 'rgba(255,107,157,0)')
-    grad.addColorStop(0.12, 'rgba(255,107,157,0.8)')
-    grad.addColorStop(0.3, rgba(tier.rainbow[0], 0.9))
-    grad.addColorStop(0.5, rgba(tier.rainbow[1], 0.9))
-    grad.addColorStop(0.7, rgba(tier.rainbow[2], 0.9))
-    grad.addColorStop(0.88, 'rgba(255,107,157,0.8)')
-    grad.addColorStop(1, 'rgba(255,107,157,0)')
-  } else if (tier.color2 && tier.color3) {
-    grad.addColorStop(0, rgba(tier.color, 0))
-    grad.addColorStop(0.12, rgba(tier.color, 0.75))
-    grad.addColorStop(0.35, rgba(tier.color2, 0.85))
-    grad.addColorStop(0.5, rgba(tier.color3, 0.9))
-    grad.addColorStop(0.65, rgba(tier.color2, 0.85))
-    grad.addColorStop(0.88, rgba(tier.color, 0.75))
-    grad.addColorStop(1, rgba(tier.color, 0))
-  } else {
-    grad.addColorStop(0, rgba(tier.color, 0))
-    grad.addColorStop(0.14, rgba(tier.color, 0.75))
-    grad.addColorStop(0.5, rgba(tier.color, 0.95))
-    grad.addColorStop(0.86, rgba(tier.color, 0.75))
-    grad.addColorStop(1, rgba(tier.color, 0))
-  }
-  /* The glow list is per tier too: Perfect's is white then gold then blue,
-     Legendary's is pink then blue then purple. Two passes carry it here; the
-     third is beyond what a 12px shadow shows at this size. */
-  ctx.shadowColor = tier.rainbow
-    ? 'rgba(255,255,255,0.7)'
-    : rgba(tier.color, 0.85)
-  ctx.shadowBlur = tier.rainbow || tier.color2 ? 14 : 12
-  ctx.fillStyle = grad
-  ctx.fillRect(-barW / 2, -barH / 2, barW, barH)
-  if (tier.color2 && !tier.rainbow) {
-    ctx.shadowColor = rgba(tier.color2, 0.55)
-    ctx.shadowBlur = 30
-    ctx.fillRect(-barW / 2, -barH / 2, barW, barH)
-  } else if (tier.rainbow) {
-    ctx.shadowColor = rgba(tier.rainbow[0], 0.5)
-    ctx.shadowBlur = 32
-    ctx.fillRect(-barW / 2, -barH / 2, barW, barH)
-  }
-  ctx.shadowBlur = 0
-
-  /* the two 1px rules top and bottom; Perfect's are white, the rest take
-     tier-bright, which is what the CSS's border-color overrides say */
-  ctx.fillStyle = tier.rainbow ? 'rgba(255,255,255,0.9)' : rgba(tier.bright, 0.85)
-  ctx.fillRect(-barW / 2 + barW * 0.14, -barH / 2, barW * 0.72, 1)
-  ctx.fillRect(-barW / 2 + barW * 0.14, barH / 2 - 1, barW * 0.72, 1)
+  /* The tier's whole palette, from the one painter the scene grid and the
+     home rows share (sash.ts). */
+  paintSashBody(ctx, tier, barW, barH)
 
   if (!drawLabel) {
     ctx.restore()
@@ -2731,25 +2677,10 @@ function bakeOverlay(
   }
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  const tg = ctx.createLinearGradient(-barW / 4, -barH / 2, barW / 4, barH / 2)
-  if (tier.rainbow) {
-    /* The DOM's Perfect letters carry the whole rainbow and cycle it. The
-       cycling half is a separate tinted sprite (see bakeRibbonLabel); this
-       is the static face, which is also the reduced-motion face. */
-    tg.addColorStop(0, 'rgba(255,107,157,1)')
-    tg.addColorStop(0.25, rgba(tier.rainbow[0], 1))
-    tg.addColorStop(0.5, 'rgba(134,239,172,1)')
-    tg.addColorStop(0.75, rgba(tier.rainbow[1], 1))
-    tg.addColorStop(1, rgba(tier.rainbow[2], 1))
-  } else if (tier.color2 && tier.color3) {
-    tg.addColorStop(0, rgba(tier.bright, 1))
-    tg.addColorStop(0.5, rgba(tier.color2, 1))
-    tg.addColorStop(1, rgba(tier.color3, 1))
-  } else {
-    tg.addColorStop(0, rgba(tier.bright, 1))
-    tg.addColorStop(0.5, 'rgba(255,255,255,0.95)')
-    tg.addColorStop(1, rgba(tier.bright, 1))
-  }
+  /* The DOM's Perfect letters carry the whole rainbow and cycle it. The
+     cycling half is a separate tinted sprite (see bakeRibbonLabel); this is
+     the static face, which is also the reduced-motion face. */
+  const tg = sashLabelFill(ctx, tier, barW, barH, true)
   ctx.shadowColor = 'rgba(0,0,0,0.9)'
   ctx.shadowBlur = 2
   ctx.shadowOffsetY = 1

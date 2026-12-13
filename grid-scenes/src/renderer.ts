@@ -41,6 +41,7 @@ import type { CardConfig } from './settings'
    correction to the theme's geometry lands in every canvas grid at once. */
 import { sizedPicture } from '../../grid/src/svgSize'
 import { createCardTilt, type CardTilt } from '../../grid/src/tilt'
+import { paintSashBody, sashLabelFill } from '../../grid/src/sash'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 
 /* One WebGL canvas for every expensive visual.
@@ -2024,17 +2025,10 @@ function bakeRibbon(tier: Tier, w: number, h: number, cfg: CardConfig): Texture 
   ctx.translate(centreX, cy)
   ctx.rotate((left ? -1 : 1) * (Math.PI / 4))
 
-  const grad = ctx.createLinearGradient(-barW / 2, 0, barW / 2, 0)
-  grad.addColorStop(0, rgba(tier.color, 0))
-  grad.addColorStop(0.14, rgba(tier.color, 0.75))
-  grad.addColorStop(0.5, rgba(tier.color, 0.95))
-  grad.addColorStop(0.86, rgba(tier.color, 0.75))
-  grad.addColorStop(1, rgba(tier.color, 0))
-  ctx.shadowColor = rgba(tier.color, 0.85)
-  ctx.shadowBlur = 12
-  ctx.fillStyle = grad
-  ctx.fillRect(-barW / 2, -barH / 2, barW, barH)
-  ctx.shadowBlur = 0
+  /* The tier's whole palette, from the painter the performer grid and the
+     home rows share: this bake once drew every sash in its first colour
+     alone, so Perfect came out white here and a rainbow everywhere else. */
+  paintSashBody(ctx, tier, barW, barH)
 
   ctx.font = '900 ' + labelSize + 'px "Albert Sans", system-ui, sans-serif'
   try {
@@ -2044,10 +2038,9 @@ function bakeRibbon(tier: Tier, w: number, h: number, cfg: CardConfig): Texture 
   }
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  const tg = ctx.createLinearGradient(-barW / 4, -barH / 2, barW / 4, barH / 2)
-  tg.addColorStop(0, rgba(tier.bright, 1))
-  tg.addColorStop(0.5, 'rgba(255,255,255,0.95)')
-  tg.addColorStop(1, rgba(tier.bright, 1))
+  /* A scene card's Perfect letters are the shared bright-white face: the
+     CSS's rainbow letters belong to the performer card alone. */
+  const tg = sashLabelFill(ctx, tier, barW, barH, false)
   ctx.shadowColor = 'rgba(0,0,0,0.95)'
   ctx.shadowBlur = 2
   ctx.shadowOffsetY = 1

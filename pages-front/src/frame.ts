@@ -1,4 +1,5 @@
 import { Texture } from 'pixi.js'
+import { paintSashBody, sashLabelFill } from '../../grid/src/sash'
 import { rgba, type RGB, type Tier } from '../../grid/src/tiers'
 
 /* The card's fixed furniture: the base fill, the rim, the drop shadow and the
@@ -231,6 +232,7 @@ export function bakeTierOverlay(
   h: number,
   accentBright: RGB = [255, 255, 255],
   hover = false,
+  rainbowLetters = false,
 ): Texture {
   const [cv, ctx] = makeCanvas(w, h)
 
@@ -247,21 +249,10 @@ export function bakeTierOverlay(
   ctx.translate(centreX, cy)
   ctx.rotate(Math.PI / 4)
 
-  const grad = ctx.createLinearGradient(-barW / 2, 0, barW / 2, 0)
-  grad.addColorStop(0, rgba(tier.color, 0))
-  grad.addColorStop(0.14, rgba(tier.color, 0.75))
-  grad.addColorStop(0.5, rgba(tier.color, 0.95))
-  grad.addColorStop(0.86, rgba(tier.color, 0.75))
-  grad.addColorStop(1, rgba(tier.color, 0))
-  ctx.shadowColor = rgba(tier.color, 0.85)
-  ctx.shadowBlur = 12
-  ctx.fillStyle = grad
-  ctx.fillRect(-barW / 2, -barH / 2, barW, barH)
-  ctx.shadowBlur = 0
-
-  ctx.fillStyle = rgba(tier.bright, 0.85)
-  ctx.fillRect(-barW / 2 + barW * 0.14, -barH / 2, barW * 0.72, 1)
-  ctx.fillRect(-barW / 2 + barW * 0.14, barH / 2 - 1, barW * 0.72, 1)
+  /* The tier's whole palette, from the painter both grids share: this bake
+     once drew every sash in its first colour alone, so a Perfect card came
+     out a white bar here and a rainbow on the grid. */
+  paintSashBody(ctx, tier, barW, barH)
 
   ctx.font = '900 ' + labelSize + 'px "Albert Sans", system-ui, sans-serif'
   try {
@@ -271,10 +262,8 @@ export function bakeTierOverlay(
   }
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  const tg = ctx.createLinearGradient(-barW / 4, -barH / 2, barW / 4, barH / 2)
-  tg.addColorStop(0, rgba(tier.bright, 1))
-  tg.addColorStop(0.5, 'rgba(255,255,255,0.95)')
-  tg.addColorStop(1, rgba(tier.bright, 1))
+  /* Rainbow Perfect letters on a performer card only, as the CSS has it. */
+  const tg = sashLabelFill(ctx, tier, barW, barH, rainbowLetters)
   ctx.shadowColor = 'rgba(0,0,0,0.9)'
   ctx.shadowBlur = 2
   ctx.shadowOffsetY = 1

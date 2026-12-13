@@ -359,7 +359,7 @@ export class RowRenderer {
           t.name,
           hideRibbon
             ? bakeTierFrame(t, w, h, this.accentBright)
-            : bakeTierOverlay(t, w, h, this.accentBright),
+            : bakeTierOverlay(t, w, h, this.accentBright, false, this.kind === 'performer'),
         )
       }
     }
@@ -503,7 +503,7 @@ export class RowRenderer {
       const hideRibbon = this.kind === 'scene' ? this.cfg.hideSceneTier : this.cfg.hideTier
       tex = hideRibbon
         ? bakeTierFrame(tier, this.cardW, this.cardH, this.accentBright, true)
-        : bakeTierOverlay(tier, this.cardW, this.cardH, this.accentBright, true)
+        : bakeTierOverlay(tier, this.cardW, this.cardH, this.accentBright, true, this.kind === 'performer')
     } else {
       tex = bakeHoverFrame(this.cardW, this.cardH, this.accent)
     }
