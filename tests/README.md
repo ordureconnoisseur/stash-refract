@@ -216,6 +216,7 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `scenecode/home-rows` | the home page's scene rows read the newest scene's code in each of its three places, and only its title while the item is off |
 | `scenecode/customiser` | the customiser's Scene code chip switches it on and the preview card shows a code, its menu moves it beside the counts, and both settings reach the server and a second browser |
 | `performer/age-at-death` | a performer given a death date reads her age at death, not the age she would be today, on the Performers page's canvas card, on her profile's Age tile (labelled "Age at death") and on the profile card's age pill; the death date is taken away again after |
+| `customiser/stat-pills` | in the card customiser the performer card's stat pills on the front, the gallery back and the dossier's collector footer each take a press themselves (nothing lies over them), open their menu, and Move right swaps the first two in the stored list (a category tag makes the dossier available for the length of the check) |
 | `lite/canvas-pages-rest` | in lite mode the lite stylesheet applies (the navbar turns opaque rgb(35, 35, 35)) and the canvas pages (home, performers, studios) stop drawing once the page is still |
 | `plugins/rude-neighbour` | with a badly behaved plugin turned on (below), Refract still draws its home, scene list, scene, performer list, performer and group pages and its top bar, and nothing throws |
 | `writes/summary` | lists the writes the guard let through |

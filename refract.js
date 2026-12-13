@@ -2661,8 +2661,16 @@
                     }
                 },
                     hits,
-                    pillHits,
+                    /* The pills AFTER the elements, and a step above them in
+                       the CSS. The back's strip and the dossier's footer are
+                       elements too, and their hits cover every pill in them:
+                       drawn second at the same z-index, the strip's plain hit
+                       took every click meant for a pill, so a back pill could
+                       not be picked, moved or removed (forum #243). The pill
+                       is the more particular target and wins; the strip's own
+                       hit still lights it in the gaps between pills. */
                     elemHits,
+                    pillHits,
                     introRings,
                     (chips.length || pillsLive.length) ? R.createElement("div", {
                         className: "refract-cc-ring refract-cc-ring-" + zone

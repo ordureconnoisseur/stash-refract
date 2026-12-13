@@ -2325,9 +2325,12 @@ body.stash-liquid-glass .refract-cc-menu-grp {
    the pills already look like the objects they are, and outlining four of them
    at once would be noise -- so it appears on hover, and the OPEN one holds a
    solid accent ring while its menu is up. */
+/* One step above the element hits (z-index 5): the back's stat strip and the
+   dossier's footer are elements whose hits cover every pill inside them, and
+   the pill is the target a click there means. */
 body.stash-liquid-glass .refract-cc-pill-hit {
     position: absolute;
-    z-index: 5;
+    z-index: 6;
     appearance: none;
     padding: 0;
     border: 1.5px solid transparent;
