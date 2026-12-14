@@ -13,6 +13,7 @@ import {
   type CardHostSpec,
 } from './card-hosts'
 import { RowRenderer, takeRow, type PerformerCardHandle, type SceneCardHandle } from './renderer'
+import { ScenePrefetch, warmScenePageWhenIdle } from '../../grid/src/prefetch'
 import { onCardPictures } from '../../grid/src/cardPictures'
 import { avatarRects, countRects, sceneCardHeight } from './scene-plate'
 import { FAV_BUTTON_RIGHT, FAV_BUTTON_SIZE, FAV_BUTTON_TOP } from '../../grid/src/plate'
@@ -243,6 +244,8 @@ export class RowController {
   private next!: HTMLButtonElement
   private fill!: HTMLElement
   private renderer = new RowRenderer()
+  /* a hovered or pressed scene card's scene into Stash's cache (prefetch.ts) */
+  private prefetch = new ScenePrefetch()
   private cb: RowCallbacks
 
   private items: Subject[] = []
@@ -373,6 +376,7 @@ export class RowController {
       if (!this.stopped) this.renderer.destroy()
       return false
     }
+    if (this.kind === 'scene') warmScenePageWhenIdle()
     /* THE HIT LAYER HAS TO PAINT ABOVE THE CANVAS, and until this lane it did
        not matter which way round they were: every rect in the layer was
        transparent, so a canvas painted over it looked exactly the same. The
@@ -921,7 +925,11 @@ export class RowController {
       host.body.addEventListener('pointerleave', () => {
         sc.setHover(false)
         preview.leave(sc)
+        this.prefetch.leave()
         hit.style.cursor = ''
+      })
+      hit.addEventListener('pointerdown', (e) => {
+        if (e.button === 0) this.prefetch.press(item.id)
       })
       hit.addEventListener('pointerenter', (e) => {
         /* THE PREVIEW STARTS HERE AND NOWHERE ELSE. Stash mounts a <video>
@@ -931,6 +939,7 @@ export class RowController {
            after the same 200ms `transition-delay: 0.2s` the theme's own card
            waits. */
         preview.enter(sc, item, this.cardW, this.cardH, this.renderer.accent)
+        this.prefetch.enter(item.id)
         /* AND THE POINTER'S POSITION, because entering IS a position.
            Measured: a pointer that jumps straight from the gutter onto the
            bottom 20px of a card set `pointerenter` and no usable
@@ -1595,6 +1604,7 @@ export class RowController {
 
   stop(): void {
     this.stopped = true
+    this.prefetch.leave()
     this.offCardPictures?.()
     this.offCardPictures = null
     if (this.raf) window.cancelAnimationFrame(this.raf)

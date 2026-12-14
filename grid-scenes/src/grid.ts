@@ -1,6 +1,7 @@
 import { addO } from './pluginApi'
 import { computeLayout, type GridLayout } from './layout'
 import { CardHandle, takeRenderer, type CardSubject } from './renderer'
+import { ScenePrefetch, warmScenePageWhenIdle } from '../../grid/src/prefetch'
 import {
   AVATAR,
   CHECK_SIZE,
@@ -101,6 +102,8 @@ export class GridController {
   /* The last grid's renderer when it is still fit to use (renderer.ts,
      `parked`), else a new one. */
   private renderer = takeRenderer()
+  /* a hovered or pressed card's scene into Stash's cache (prefetch.ts) */
+  private prefetch = new ScenePrefetch()
   private preview: PreviewLayer
   private cb: GridCallbacks
 
@@ -171,6 +174,7 @@ export class GridController {
     this.renderer.setBleed(CANVAS_BLEED, CANVAS_BLEED_Y)
     window.addEventListener('scroll', this.onScroll, { passive: true })
     window.addEventListener('resize', this.onResize)
+    warmScenePageWhenIdle()
     this.frame()
   }
 
@@ -503,9 +507,11 @@ export class GridController {
       this.popHold.release(host)
       sync()
       this.preview.enter(i, s, handle, x, y, layout.cardW, layout.cardH)
+      this.prefetch.enter(s.id)
     })
     host.addEventListener('pointerleave', (e) => {
       pointerIn = false
+      this.prefetch.leave()
       /* Onto the list this card opened is still on this card. See
          `PopoverHold` for why `relatedTarget` is read here rather than
          waiting for the portal's own enter. */
@@ -568,6 +574,7 @@ export class GridController {
        agree to the millisecond. */
     hit.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return
+      this.prefetch.press(s.id)
       this.preview.move(handle, e.offsetX, e.offsetY, hit.getBoundingClientRect().width)
     })
     hit.addEventListener('click', (e) => {
@@ -966,6 +973,7 @@ export class GridController {
     window.removeEventListener('scroll', this.onScroll)
     window.removeEventListener('resize', this.onResize)
     this.popHold.release(null)
+    this.prefetch.leave()
     this.preview.destroy()
     this.clearCards()
     this.renderer.park()
