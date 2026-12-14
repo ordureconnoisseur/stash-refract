@@ -508,10 +508,22 @@ export const dockLinks = {
             if ((await ctx.ev("location.pathname.replace(/\\/+$/, '') || '/'")) === want) {
                 await ctx.goto(want === "/" ? "/scenes" : "/");
             }
+            // The dock shrinks to a capsule when the page scrolls down, and a
+            // tap on the capsule only expands it (by design). Tap the dock as
+            // a reader sees it: at the top of the page, expanded.
+            await ctx.ev("(window.scrollTo(0, 0), true)");
+            await ctx.waitFor(`!document.querySelector(".refract-mobile-dock.refract-dock-contracted")`, 3000, "the dock to expand").catch(() => {});
             await ctx.waitFor(`(() => { ${JS.visible}; return Array.from(document.querySelectorAll(".refract-mobile-dock a.refract-dock-item[href]")).some((e) => __vis(e) && (new URL(e.getAttribute("href"), location.href).pathname.replace(/\\/+$/, "") || "/") === ${JSON.stringify(want)}); })()`, 8000, `the dock's ${want} link`);
+            await ctx.frames(2);
             const c = await ctx.ev(`(() => { const e = Array.from(document.querySelectorAll(".refract-mobile-dock a.refract-dock-item[href]")).find((e) => (new URL(e.getAttribute("href"), location.href).pathname.replace(/\\/+$/, "") || "/") === ${JSON.stringify(want)});
-              const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-            await landsOn(ctx, c, want === "/" ? "" : want, `the dock's ${want} link`);
+              const r = e.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const at = document.elementFromPoint(x, y);
+              return { x, y, state: { contracted: !!document.querySelector(".refract-mobile-dock.refract-dock-contracted"), scrollY: Math.round(window.scrollY), at: at ? (at.closest(".refract-dock-item") === e ? "the link" : at.tagName.toLowerCase() + "." + String(at.className).split(" ").slice(0, 2).join(".")) : "nothing" } }; })()`);
+            try {
+                await landsOn(ctx, c, want === "/" ? "" : want, `the dock's ${want} link`);
+            } catch (e) {
+                // Say what the tap met, so the next miss explains itself.
+                throw fail(`${e.message} (at the tap: dock ${c.state.contracted ? "contracted" : "expanded"}, scrolled ${c.state.scrollY} px, the point was on ${c.state.at})`);
+            }
             went.push(want);
         }
         return `${went.length} dock links, each landed on its page: ${went.join(" ")}`;
