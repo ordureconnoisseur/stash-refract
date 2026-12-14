@@ -209,7 +209,15 @@ async function backOnProfile(ctx, what, deep) {
           const a = document.activeElement; const h = getComputedStyle(document.documentElement), bd = getComputedStyle(document.body);
           return JSON.stringify({ vv: v && [v.offsetTop, v.pageTop, v.height, v.scale], inner: [innerWidth, innerHeight], de: document.documentElement.scrollTop, body: document.body.scrollTop,
             btn: r && [Math.round(r.top), Math.round(r.height)], active: a && (a.tagName + "." + String(a.className).slice(0, 40)), pe: [h.pointerEvents, bd.pointerEvents], tf: [h.transform, bd.transform], ov: [h.overflowY, bd.overflowY, bd.position, bd.top] }); })()`);
-        throw fail(`after ${what} the profile shows scrolled to ${await ctx.ev(`Math.round(scrollY)`)} px and ${why} (the Edit sheet was at ${deep} px) DIAG ${diag}`);
+        // Firefox has twice left its visual viewport hundreds of px below a
+        // layout scroll of 0 here. Whether that view catches up on its own
+        // or stays put is what says if a person would see it.
+        const scrollY = await ctx.ev(`Math.round(scrollY)`);
+        await ctx.waitFor(PROFILE, 3000, "the profile's Edit button in view").catch(() => false);
+        const later = await ctx.ev(`(() => { const v = window.visualViewport; const b = document.querySelector(".refract-pr-edit"); const r = b && b.getBoundingClientRect();
+          return JSON.stringify({ vv: v && [Math.round(v.offsetTop), Math.round(v.pageTop)], scrollY: Math.round(scrollY), btn: r && Math.round(r.top),
+            client: [document.documentElement.clientWidth, document.documentElement.clientHeight], scroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight] }); })()`);
+        throw fail(`after ${what} the profile shows scrolled to ${scrollY} px and ${why} (the Edit sheet was at ${deep} px) DIAG ${diag} 3s LATER ${later}`);
     }
 }
 
