@@ -12,7 +12,7 @@ import {
   SceneCardHost,
   type CardHostSpec,
 } from './card-hosts'
-import { RowRenderer, type PerformerCardHandle, type SceneCardHandle } from './renderer'
+import { RowRenderer, takeRow, type PerformerCardHandle, type SceneCardHandle } from './renderer'
 import { onCardPictures } from '../../grid/src/cardPictures'
 import { avatarRects, countRects, sceneCardHeight } from './scene-plate'
 import { FAV_BUTTON_RIGHT, FAV_BUTTON_SIZE, FAV_BUTTON_TOP } from '../../grid/src/plate'
@@ -347,16 +347,25 @@ export class RowController {
        falls back on `false`. */
     let ok = false
     try {
-      ok = await this.renderer.init(
-        this.list,
-        this.kind,
-        this.cardW,
-        this.cardH,
-        this.naturalH,
-        this.viewW,
-        this.stripHeight(),
-        this.cfg,
-      )
+      /* A kept renderer of this kind from the last visit (renderer.ts,
+         `kept`), else a new one. */
+      const keptR = takeRow(this.kind)
+      if (keptR) {
+        this.renderer = keptR
+        keptR.adopt(this.list, this.cardW, this.cardH, this.naturalH, this.viewW, this.stripHeight(), this.cfg)
+        ok = true
+      } else {
+        ok = await this.renderer.init(
+          this.list,
+          this.kind,
+          this.cardW,
+          this.cardH,
+          this.naturalH,
+          this.viewW,
+          this.stripHeight(),
+          this.cfg,
+        )
+      }
     } catch {
       ok = false
     }
@@ -1595,7 +1604,7 @@ export class RowController {
     this.list.removeEventListener('pointerdown', this.onPointerDown)
     this.root.removeEventListener('keydown', this.onKeyDown)
     this.clearCards()
-    this.renderer.destroy()
+    this.renderer.park()
     try {
       /* Remove OUR entry, not everyone's: three rows unmounting used to clear
          the whole array three times, and a row that remounted after a gate

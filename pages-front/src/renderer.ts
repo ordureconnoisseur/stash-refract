@@ -5,6 +5,7 @@ import {
   bakeTwinkleHearts,
   heartBox,
   readRem as readPlateRem,
+  rem as plateRem,
   HEART_RIGHT,
   HEART_SIZE,
   HEART_TOP,
@@ -35,6 +36,7 @@ import {
   bakeScenePlate,
   PLATE_SCALE,
   readRem as readSceneRem,
+  rem as sceneRem,
   studioRect,
 } from './scene-plate'
 import {
@@ -43,6 +45,7 @@ import {
   fetchBack,
   libraryHasCategories,
   loadCategoryOrder,
+  backSignature,
   readBackConfig,
   TAB_BOX_H,
   TAB_BOX_W,
@@ -51,7 +54,7 @@ import {
   type BackData,
   type BackHit,
 } from '../../grid/src/back'
-import type { FrontConfig, RowKind } from './settings'
+import { configSignature, type FrontConfig, type RowKind } from './settings'
 import type { PerformerSubject, SceneSubject } from './subject'
 import { BakeBudget } from '../../grid/src/budget'
 
@@ -191,6 +194,56 @@ interface Entry {
 
 type ImgSink = (img: HTMLImageElement | null) => void
 
+/* ROWS KEPT BETWEEN VISITS. Leaving the home page used to destroy every
+   row's renderer, eight WebGL contexts with their pictures, and coming back
+   built them all again; the teardown alone cost the next page about 190 ms
+   on 1.28.1 (2026-12-14). A row that goes now parks its renderer here, and
+   a row of the same kind on the next visit takes it: same context, same
+   pictures, rebaked first only if the card size or the look moved. A kept
+   renderer still holds its context, so it stays in `liveContexts`, and a row
+   that needs a new context when the cap is full gives up a kept one first
+   (`init`). The browser drops its oldest context when there are too many,
+   which would be a kept one, and a kept renderer that lost its context is
+   destroyed rather than handed back. */
+const kept: RowRenderer[] = []
+
+/** What a row's textures were baked for besides kind and size. */
+function rowLook(cfg: FrontConfig): string {
+  readPlateRem()
+  readSceneRem()
+  return [
+    configSignature(cfg),
+    backSignature(readBackConfig()),
+    readAccent().join(','),
+    readAccentBright().join(','),
+    plateRem(1),
+    sceneRem(1),
+  ].join('|')
+}
+
+/** A kept row renderer of this kind that can still be used, or null. */
+export function takeRow(kind: RowKind): RowRenderer | null {
+  for (let i = 0; i < kept.length; ) {
+    const r = kept[i]
+    if (r.kind !== kind) {
+      i++
+      continue
+    }
+    kept.splice(i, 1)
+    if (r.usable()) return r
+    r.destroy()
+  }
+  return null
+}
+
+/** Give up the oldest kept renderer, freeing its context. */
+function releaseKeptRow(): boolean {
+  const r = kept.shift()
+  if (!r) return false
+  r.destroy()
+  return true
+}
+
 export class RowRenderer {
   app = new Application()
   world = new Container()
@@ -266,6 +319,8 @@ export class RowRenderer {
   private budget = new BakeBudget()
 
   private destroyed = false
+  private initialized = false
+  private look = ''
   /* Only a context we actually took is a context we give back. */
   private tookContext = false
   /* And only a row that HELD one frees one when it goes; the budget's
@@ -299,7 +354,9 @@ export class RowRenderer {
        reads this at all (the budget is assigned in component.ts), so this is
        a backstop rather than the mechanism, but a backstop that counts late
        is not one. */
-    if (!contextsAvailable()) return false
+    while (!contextsAvailable()) {
+      if (!releaseKeptRow()) return false
+    }
     liveContexts++
     this.tookContext = true
     this.everTook = true
@@ -341,7 +398,59 @@ export class RowRenderer {
     }
     this.onDemand.setLite(cfg.lite)
     this.bakeStatics()
+    this.look = rowLook(cfg)
+    this.initialized = true
     return true
+  }
+
+  private contextLost(): boolean {
+    try {
+      const gl = (this.app.renderer as unknown as { gl?: WebGLRenderingContext }).gl
+      return !gl || gl.isContextLost()
+    } catch {
+      return true
+    }
+  }
+
+  usable(): boolean {
+    return !this.destroyed && this.initialized && !this.contextLost()
+  }
+
+  /* The row is going: keep this renderer for the next row of its kind
+     (`kept` above). Its pictures stay; its queues do not. */
+  park(): void {
+    if (this.destroyed) return
+    if (!this.usable()) {
+      this.destroy()
+      return
+    }
+    try {
+      this.app.ticker?.stop()
+    } catch {
+      /* no ticker, nothing to stop */
+    }
+    this.app.canvas.remove()
+    this.waiters.clear()
+    this.fetchQ = []
+    this.bakeQ = []
+    kept.push(this)
+    while (kept.length > MAX_CONTEXTS) kept.shift()?.destroy()
+  }
+
+  /* A kept renderer starting a new row of its kind: back into the page,
+     sized, and rebaked first if the card size or the look moved. */
+  adopt(parent: HTMLElement, cardW: number, cardH: number, naturalH: number, viewW: number, viewH: number, cfg: FrontConfig): void {
+    this.thumbsDrawn = 0
+    parent.appendChild(this.app.canvas)
+    this.app.renderer.resize(Math.max(1, Math.round(viewW)), Math.max(1, Math.round(viewH)))
+    const look = rowLook(cfg)
+    if (cardW !== this.cardW || cardH !== this.cardH || naturalH !== this.cardNaturalH || look !== this.look) {
+      this.rebake(cfg, cardW, cardH, naturalH)
+    } else {
+      this.cfg = cfg
+      this.onDemand.setLite(cfg.lite)
+    }
+    this.onDemand.markDirty()
   }
 
   private bakeStatics(): void {
@@ -378,6 +487,8 @@ export class RowRenderer {
      The caller rebuilds its cards straight after. */
   rebake(cfg: FrontConfig, cardW: number, cardH: number, naturalH: number): void {
     if (this.destroyed) return
+    /* first, so the text size it reads is the one everything bakes at */
+    this.look = rowLook(cfg)
     this.cfg = cfg
     this.cardW = cardW
     this.cardH = cardH
@@ -789,6 +900,8 @@ export class RowRenderer {
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true
+    const at = kept.indexOf(this)
+    if (at >= 0) kept.splice(at, 1)
     for (const m of [this.covers, this.avatars, this.logos, this.plates]) {
       for (const e of m.values()) e.tex.destroy(true)
       m.clear()
