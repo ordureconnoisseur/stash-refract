@@ -112,8 +112,25 @@ async function sizedText(url: string): Promise<string | null> {
   return new XMLSerializer().serializeToString(doc)
 }
 
+/* DECODED BEFORE IT IS HANDED ON. `onload` only says the bytes are here.
+   Firefox decodes a picture on the main thread the first time it is drawn,
+   5.8 ms a card measured, and `decode()` does that on the decoder's own
+   thread first, leaving 0.8 ms for the draw (2026-12-14). Chrome measured
+   the same either way. A picture that will not decode is handed on as it
+   is, which is what the draw got before. */
+function decoded(img: HTMLImageElement, use: (img: HTMLImageElement) => void): void {
+  if (typeof img.decode !== 'function') {
+    use(img)
+    return
+  }
+  img.decode().then(
+    () => use(img),
+    () => use(img),
+  )
+}
+
 /* Hands `use` the picture to draw for `img`, which has loaded from `url`:
-   `img` itself, at once, unless it is an SVG with only a viewBox, in which
+   `img` itself, decoded, unless it is an SVG with only a viewBox, in which
    case a sized copy of it a moment later. `use` is called exactly once
    either way, and any failure hands it `img` as before. */
 export function sizedPicture(
@@ -122,13 +139,13 @@ export function sizedPicture(
   use: (img: HTMLImageElement) => void,
 ): void {
   if ((img.naturalWidth !== 300 && img.naturalHeight !== 150) || plain.has(url)) {
-    use(img)
+    decoded(img, use)
     return
   }
   const asLoaded = (): void => {
     /* asked once: a fetch that failed is not tried again on every load */
     plain.add(url)
-    use(img)
+    decoded(img, use)
   }
   sizedText(url).then((text) => {
     if (text === null) return asLoaded()

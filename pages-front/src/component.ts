@@ -1,5 +1,5 @@
 import type { FC, ReactElement, ReactNode } from 'react'
-import { component, gql, log, pluginApi, react } from './pluginApi'
+import { component, gql, log, pluginApi, pushAfterPaint, react } from './pluginApi'
 import { RowController } from './row'
 import { MAX_CONTEXTS } from './renderer'
 import { setRatingPrecision } from '../../grid/src/settings'
@@ -628,6 +628,14 @@ export async function loadContinueDefault(): Promise<void> {
 export function makeOwnedFront(): (owned: boolean) => void {
   const R = react()
   return (owned) => {
+    /* SET IN THE RENDER PASS AS WELL AS THE EFFECT. The rows render in the
+       same pass as this hook, before any effect runs, and a row that finds
+       `page.mounted` false hands its cards back to Stash. On a return to
+       `/` that meant every row first built Stash's own carousel of DOM
+       cards, then threw it away for the canvas one commit later: 1.7 to
+       3.4 s for the page against 0.6 to 0.8 s with the flag set here
+       (2026-12-14). The effect below still owns the teardown. */
+    if (owned) page.mounted = true
     R.useEffect(() => {
       if (!owned) return undefined
       page.mounted = true
@@ -864,11 +872,12 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
       page.canvasRows++
       let gone = false
       const ctrl = new RowController(root, kind, {
-        navigate: (href) => {
-          const h = historyRef.current
-          if (h && typeof h.push === 'function') h.push(href)
-          else window.location.assign(href)
-        },
+        navigate: (href) =>
+          pushAfterPaint(() => {
+            const h = historyRef.current
+            if (h && typeof h.push === 'function') h.push(href)
+            else window.location.assign(href)
+          }),
       })
       ctrlRef.current = ctrl
       /* A row whose renderer never started used to stay on the page as an

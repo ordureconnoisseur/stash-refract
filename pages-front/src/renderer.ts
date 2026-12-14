@@ -53,6 +53,7 @@ import {
 } from '../../grid/src/back'
 import type { FrontConfig, RowKind } from './settings'
 import type { PerformerSubject, SceneSubject } from './subject'
+import { BakeBudget } from '../../grid/src/budget'
 
 /* One WebGL canvas per carousel row.
 
@@ -87,6 +88,8 @@ export const MAX_CONTEXTS = 8
    state is that going to full. */
 const STUDIO_ALPHA = 0.75
 
+/* The least a frame bakes; it carries on while it has time
+   (grid/src/budget.ts). */
 const FETCH_MAX = 8
 const BAKES_PER_FRAME = 3
 const TAU = Math.PI * 2
@@ -260,6 +263,7 @@ export class RowRenderer {
   private fetchQ: string[] = []
   private inflight = 0
   private bakeQ: (() => void)[] = []
+  private budget = new BakeBudget()
 
   private destroyed = false
   /* Only a context we actually took is a context we give back. */
@@ -577,8 +581,9 @@ export class RowRenderer {
   pump(): void {
     if (this.destroyed) return
     this.pumpFetches()
+    const deadline = this.budget.start()
     let n = 0
-    while (this.bakeQ.length && n < BAKES_PER_FRAME) {
+    while (this.bakeQ.length && (n < BAKES_PER_FRAME || performance.now() < deadline)) {
       const job = this.bakeQ.shift()!
       n++
       job()

@@ -35,6 +35,7 @@ import { paintSashBody, sashLabelFill } from './sash'
 import { sizedPicture } from './svgSize'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
+import { BakeBudget } from './budget'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -125,7 +126,8 @@ const R2 = 2
 /* Pipeline budgets, the anti-jank knobs. Fetches in flight are capped and
    the expensive per-card work is spread across frames rather than bursting
    when a fast scroll's backlog of image loads resolves at once. Work for
-   cards that already scrolled away is skipped entirely. */
+   cards that already scrolled away is skipped entirely. The bake counts are
+   the least a frame does; it carries on while it has time (budget.ts). */
 const FETCH_MAX = 8
 const THUMB_BAKES_PER_FRAME = 2
 const PLATE_BAKES_PER_FRAME = 3
@@ -252,6 +254,7 @@ export class GridRenderer {
   private fetchQ: string[] = []
   private inflight = 0
   private bakeQ: { src: string; img: HTMLImageElement }[] = []
+  private budget = new BakeBudget()
   private plateQ: CardHandle[] = []
 
   cfg!: CardConfig
@@ -572,8 +575,9 @@ export class GridRenderer {
       img.src = url
     }
 
+    const deadline = this.budget.start()
     let n = 0
-    while (this.bakeQ.length && n < THUMB_BAKES_PER_FRAME) {
+    while (this.bakeQ.length && (n < THUMB_BAKES_PER_FRAME || performance.now() < deadline)) {
       const { src, img } = this.bakeQ.shift()!
       const set = this.wantThumb.get(src)
       this.wantThumb.delete(src)
@@ -590,7 +594,7 @@ export class GridRenderer {
     }
 
     let m = 0
-    while (this.plateQ.length && m < PLATE_BAKES_PER_FRAME) {
+    while (this.plateQ.length && (m < PLATE_BAKES_PER_FRAME || performance.now() < deadline)) {
       const handle = this.plateQ.shift()!
       if (handle.isDead()) continue
       m++

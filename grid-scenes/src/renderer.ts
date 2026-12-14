@@ -43,6 +43,8 @@ import { sizedPicture } from '../../grid/src/svgSize'
 import { createCardTilt, type CardTilt } from '../../grid/src/tilt'
 import { paintSashBody, sashLabelFill } from '../../grid/src/sash'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
+import { BakeBudget } from '../../grid/src/budget'
+import { capAtRest } from '../../grid/src/restCap'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -66,10 +68,14 @@ const TAU = Math.PI * 2
 /* Pipeline budgets, the anti-jank knobs. Fetches in flight are capped and the
    expensive per-card work is spread across frames rather than bursting when a
    fast scroll's backlog of image loads resolves at once. Work for cards that
-   already scrolled away is skipped entirely. */
+   already scrolled away is skipped entirely. The bake counts are the least a
+   frame does; it carries on while it has time (grid/src/budget.ts). */
 const FETCH_MAX = 8
 const IMAGE_BAKES_PER_FRAME = 2
 const PLATE_BAKES_PER_FRAME = 3
+
+/* A cover's brightness before anyone has asked for it (ImageEntry.lum). */
+const LUM_UNMEASURED = -2
 
 const RING_PHASES = 12
 
@@ -123,7 +129,13 @@ interface ImageEntry {
      do not measure one. Only covers do, and only because the hover preview
      has to know how bright the picture it is about to replace was: an empty
      opening frame is refused against a floor derived from this. See
-     `meanLuminance` below and the floor in `preview.ts`. */
+     `meanLuminance` and the floor in `preview.ts`.
+     MEASURED WHEN FIRST ASKED, NOT AT THE BAKE (LUM_UNMEASURED until then).
+     The measure reads the baked canvas back from the GPU, and at the bake
+     that was one read-back for every cover drawn, while the only reader is
+     the hover preview, on one card at a time. A dialog that re-baked the
+     grid spent 453 ms of main thread with the read-back and 215 without it
+     (2026-12-14). */
   lum: number
   /* A studio logo's own box inside the largest one (plate.ts studioSpan),
      which is where its link goes. Absent for the other kinds. */
@@ -178,6 +190,7 @@ export class GridRenderer {
   private fetchQ: string[] = []
   private inflight = 0
   private bakeQ: { src: string; img: HTMLImageElement }[] = []
+  private budget = new BakeBudget()
   private plateQ: CardHandle[] = []
 
   /* The 3D tilt under the pointer and the glare that sweeps with it, the
@@ -347,8 +360,9 @@ export class GridRenderer {
       if (this.cfg.lite) {
         this.app.ticker.stop()
         this.markDirty()
-      } else if (!this.app.ticker.started) {
-        this.app.ticker.start()
+      } else {
+        capAtRest(this.app.ticker)
+        if (!this.app.ticker.started) this.app.ticker.start()
       }
     } catch {
       /* an application that never finished init has no ticker */
@@ -368,7 +382,7 @@ export class GridRenderer {
       hit.refs++
       this.images.delete(key)
       this.images.set(key, hit) /* LRU touch */
-      handle.receiveImage(key, hit.tex, hit.lum, hit.span)
+      handle.receiveImage(key, hit.tex, hit.span)
       return
     }
     let w = this.want.get(key)
@@ -382,6 +396,19 @@ export class GridRenderer {
 
   cancelImage(key: string, handle: CardHandle): void {
     this.want.get(key)?.handles.delete(handle)
+  }
+
+  /* The cover's brightness for the hover preview, measured the first time
+     it is asked for and kept on the entry for every card sharing it. -1 when
+     the cover is gone or cannot be read. */
+  coverLum(key: string): number {
+    const e = this.images.get(key)
+    if (!e) return -1
+    if (e.lum === LUM_UNMEASURED) {
+      const res = e.tex.source?.resource as CanvasImageSource | undefined
+      e.lum = res ? meanLuminance(res) : -1
+    }
+    return e.lum
   }
 
   releaseImage(key: string): void {
@@ -454,8 +481,9 @@ export class GridRenderer {
       img.src = url
     }
 
+    const deadline = this.budget.start()
     let n = 0
-    while (this.bakeQ.length && n < IMAGE_BAKES_PER_FRAME) {
+    while (this.bakeQ.length && (n < IMAGE_BAKES_PER_FRAME || performance.now() < deadline)) {
       const { src, img } = this.bakeQ.shift()!
       const w = this.want.get(src)
       this.want.delete(src)
@@ -465,7 +493,8 @@ export class GridRenderer {
       let span: StudioSpan | undefined
       let tex: Texture
       if (w.kind === 'cover') {
-        ;[tex, lum] = this.bakeCover(img, w.portrait)
+        tex = this.bakeCover(img, w.portrait)
+        lum = LUM_UNMEASURED
       } else if (w.kind === 'avatar') {
         tex = bakeAvatar(img, this.accent)
       } else {
@@ -474,12 +503,12 @@ export class GridRenderer {
         span = studioSpan(img.naturalWidth, img.naturalHeight, this.studioBoxW(), this.studioBoxH(), side)
       }
       this.images.set(src, { tex, refs: w.handles.size, lum, span })
-      for (const h of w.handles) h.receiveImage(src, tex, lum, span)
+      for (const h of w.handles) h.receiveImage(src, tex, span)
       this.evict(this.images)
     }
 
     let m = 0
-    while (this.plateQ.length && m < PLATE_BAKES_PER_FRAME) {
+    while (this.plateQ.length && (m < PLATE_BAKES_PER_FRAME || performance.now() < deadline)) {
       const handle = this.plateQ.shift()!
       if (handle.isDead()) continue
       m++
@@ -592,7 +621,7 @@ export class GridRenderer {
   /* Cover-fit (contain for a portrait scene, which is what the theme does),
      rounded, into ONE inner-box-sized render texture; the caller frees the
      full-resolution source right after. */
-  private bakeCover(img: HTMLImageElement, portrait: boolean): [Texture, number] {
+  private bakeCover(img: HTMLImageElement, portrait: boolean): Texture {
     const w = this.cardW - 2
     const h = this.cardH - 2
     const res = Math.min(window.devicePixelRatio || 1, 2)
@@ -609,7 +638,7 @@ export class GridRenderer {
     const s = portrait ? Math.min(w / iw, h / ih) : Math.max(w / iw, h / ih)
     ctx.drawImage(img, (w - iw * s) / 2, (h - ih * s) / 2, iw * s, ih * s)
     this.coversDrawn++
-    return [Texture.from(cv), meanLuminance(cv)]
+    return Texture.from(cv)
   }
 
   /* ── static bakes ─────────────────────────────────────────────────── */
@@ -1109,7 +1138,10 @@ export class CardHandle {
   /* How bright this card's cover is, 0 to 255, or -1 while no cover has
      landed. The hover preview reads it to decide whether the frame it holds
      is a picture or an empty lead-in. */
-  coverLum = -1
+  get coverLum(): number {
+    return this.coverKey ? this.r.coverLum(this.coverKey) : -1
+  }
+  private coverKey: string | null = null
 
   /* The plate is a function of the scene AND of everything that changes how
      it is drawn, so the key carries both or a settings change would serve a
@@ -1166,7 +1198,7 @@ export class CardHandle {
      picture multiplies the two: the avatars and the studio logo were sized
      before their textures landed and drew at nothing, or at hundreds of
      pixels. Every sprite here is sized AFTER its texture arrives. */
-  receiveImage(key: string, tex: Texture, lum = -1, span?: StudioSpan): void {
+  receiveImage(key: string, tex: Texture, span?: StudioSpan): void {
     if (this.dead) {
       this.r.releaseImage(key)
       return
@@ -1177,7 +1209,7 @@ export class CardHandle {
       this.cover.texture = tex
       this.cover.setSize(this.w - 2, this.h - 2)
       this.cover.visible = true
-      this.coverLum = lum
+      this.coverKey = key
       return
     }
     if (key.startsWith('studio|')) {

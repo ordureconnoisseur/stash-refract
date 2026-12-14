@@ -1,4 +1,5 @@
 import type { Application, RenderGroup } from 'pixi.js'
+import { capAtRest } from './restCap'
 
 /* LITE DRAWS ON DEMAND, ON EVERY CANVAS.
 
@@ -56,8 +57,9 @@ export class OnDemand {
         ticker.stop()
         this.dirty = 2
       }
-    } else if (!ticker.started) {
-      ticker.start()
+    } else {
+      capAtRest(ticker)
+      if (!ticker.started) ticker.start()
     }
   }
 

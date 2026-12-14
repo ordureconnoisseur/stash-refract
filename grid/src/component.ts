@@ -1,5 +1,5 @@
 import type { FC, ReactElement } from 'react'
-import { pluginApi, react, setFavorite, type ExtraCriteria, type MutateFn } from './pluginApi'
+import { pluginApi, pushAfterPaint, react, setFavorite, type ExtraCriteria, type MutateFn } from './pluginApi'
 import { GridController } from './grid'
 import { CardChipHosts, type ChipHostView } from './hosts'
 import type { CardSubject } from './renderer'
@@ -71,11 +71,12 @@ export const PerformerGrid: FC<GridProps> = (props) => {
     const root = rootRef.current
     if (!root) return
     const ctrl = new GridController(root, {
-      navigate: (path) => {
-        const h = historyRef.current
-        if (h && typeof h.push === 'function') h.push(path)
-        else window.location.assign(path)
-      },
+      navigate: (path) =>
+        pushAfterPaint(() => {
+          const h = historyRef.current
+          if (h && typeof h.push === 'function') h.push(path)
+          else window.location.assign(path)
+        }),
       select: (id, selected, shiftKey) => {
         propsRef.current.onSelectChange?.(id, selected, shiftKey)
       },

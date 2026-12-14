@@ -1,5 +1,5 @@
 import type { FC, ReactElement } from 'react'
-import { continuePlaylistReady, pluginApi, react } from './pluginApi'
+import { continuePlaylistReady, pluginApi, pushAfterPaint, react } from './pluginApi'
 import { GridController } from './grid'
 import type { CardSubject } from './renderer'
 
@@ -61,9 +61,11 @@ export const SceneGrid: FC<GridProps> = (props) => {
     const ctrl = new GridController(root, {
       navigate: (id, start) => {
         const link = linkFor(propsRef.current, id, -1, start)
-        const h = historyRef.current
-        if (h && typeof h.push === 'function') h.push(link)
-        else window.location.assign(link)
+        pushAfterPaint(() => {
+          const h = historyRef.current
+          if (h && typeof h.push === 'function') h.push(link)
+          else window.location.assign(link)
+        })
       },
       href: (id, index) => linkFor(propsRef.current, id, index),
       go: (path) => {

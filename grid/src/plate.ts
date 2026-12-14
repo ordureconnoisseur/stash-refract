@@ -756,6 +756,45 @@ export function css135(
   return ctx.createLinearGradient(cx - d, cy - d, cx + d, cy + d)
 }
 
+/* TWO SCRATCH SURFACES PER BAND SIZE, REUSED. The chain used to make a new
+   2x canvas for every pass, so one shadowed label cost five canvases and a
+   card about 47, each a new surface the browser then had to collect. A
+   reused pair measured 0.97 ms a label against 1.74 (2026-12-14, RTX 4090
+   through ANGLE). Each surface is cleared and put back in the state it was
+   made in before it is drawn on again. Nothing drawn inside a chain starts
+   another chain, so one pair per size is never in use twice at once. */
+type Scratch = [HTMLCanvasElement, CanvasRenderingContext2D]
+const SCRATCH_SIZES = 24
+const scratch = new Map<string, [Scratch, Scratch]>()
+
+function scratchPair(w: number, h: number): [Scratch, Scratch] {
+  const key = Math.max(1, Math.round(w * R2)) + 'x' + Math.max(1, Math.round(h * R2))
+  let pair = scratch.get(key)
+  if (pair) {
+    scratch.delete(key)
+  } else {
+    pair = [makeCanvas(w, h), makeCanvas(w, h)]
+    /* the state as made, for `fresh` to return to */
+    pair[0][1].save()
+    pair[1][1].save()
+    if (scratch.size >= SCRATCH_SIZES) {
+      const oldest = scratch.keys().next().value
+      if (oldest !== undefined) scratch.delete(oldest)
+    }
+  }
+  scratch.set(key, pair)
+  return pair
+}
+
+function fresh([cv, c]: Scratch): void {
+  c.restore()
+  c.save()
+  c.save()
+  c.setTransform(1, 0, 0, 1, 0, 0)
+  c.clearRect(0, 0, cv.width, cv.height)
+  c.restore()
+}
+
 export function dropShadowChain(
   ctx: CanvasRenderingContext2D,
   bx: number,
@@ -765,21 +804,22 @@ export function dropShadowChain(
   passes: [string, number, number][],
   draw: (c: CanvasRenderingContext2D) => void,
 ): void {
-  let [cv, c] = makeCanvas(w, h)
+  let [src, dst] = scratchPair(w, h)
+  fresh(src)
   /* The scratch surface is a band of the card, so the caller draws in the
      card's own coordinates and this puts the band's origin under them. */
-  c.translate(-bx, -by)
-  draw(c)
+  src[1].translate(-bx, -by)
+  draw(src[1])
   for (const [color, blur, oy] of passes) {
-    const [ncv, nc] = makeCanvas(w, h)
+    fresh(dst)
+    const nc = dst[1]
     nc.shadowColor = color
     nc.shadowBlur = blur
     nc.shadowOffsetY = oy
-    nc.drawImage(cv, 0, 0, w, h)
-    cv = ncv
-    c = nc
+    nc.drawImage(src[0], 0, 0, w, h)
+    ;[src, dst] = [dst, src]
   }
-  ctx.drawImage(cv, bx, by, w, h)
+  ctx.drawImage(src[0], bx, by, w, h)
 }
 
 /* THE GENDER GLYPH, ONE MAPPING FOR EVERY CANVAS SURFACE.

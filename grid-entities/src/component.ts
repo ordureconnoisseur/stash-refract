@@ -1,6 +1,7 @@
 import type { FC, ReactElement } from 'react'
 import {
   pluginApi,
+  pushAfterPaint,
   react,
   setStudioFavorite,
   setTagFavorite,
@@ -125,7 +126,7 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
       kind,
       root,
       {
-        navigate: (id) => push(ROUTE[kind] + id),
+        navigate: (id) => pushAfterPaint(() => push(ROUTE[kind] + id)),
         route: push,
         select: (id, selected, shiftKey) => {
           propsRef.current.onSelectChange?.(id, selected, shiftKey)

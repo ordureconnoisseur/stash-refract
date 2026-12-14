@@ -7025,12 +7025,14 @@
         var path = (window.location.pathname || "/").split("?")[0].split("#")[0];
         var clean = path.replace(/^\/+|\/+$/g, "") || "home";
         var cls = "stash-route-" + clean.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+        /* Only what changes is written: removing and re-adding the same
+           class restyled the whole document twice on every pass. */
         var routeClasses = [];
         body.classList.forEach(function (c) {
-            if (c.indexOf("stash-route-") === 0) { routeClasses.push(c); }
+            if (c.indexOf("stash-route-") === 0 && c !== cls) { routeClasses.push(c); }
         });
         routeClasses.forEach(function (c) { body.classList.remove(c); });
-        body.classList.add(cls);
+        if (!body.classList.contains(cls)) { body.classList.add(cls); }
     }
 
     /* ── Navbar brand: textless home orb ─────────────────────────── */
