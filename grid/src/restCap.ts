@@ -1,6 +1,6 @@
 import type { Ticker } from 'pixi.js'
 
-/* AT REST, NO FASTER THAN 60 FRAMES A SECOND. Shared by every canvas;
+/* AT REST, ABOUT 60 FRAMES A SECOND AT MOST. Shared by every canvas;
    each bundle compiles its own copy.
 
    Outside lite a canvas's ticker draws the whole stage on every display
@@ -11,9 +11,15 @@ import type { Ticker } from 'pixi.js'
    second, the ticker is held to 60, and the first input of any kind lets it
    run at the screen's own rate again. A 60 Hz screen sees no change at all.
 
+   THE CAP IS 64, NOT 60. Pixi skips a frame that comes sooner than
+   1000 / maxFPS ms after the last, and a 60 Hz screen's frames come a hair
+   either side of 16.67 ms, so a cap of exactly 60 dropped every other one
+   there and halved the glows. At 64 (15.6 ms) every 60 Hz frame is drawn,
+   120 and 240 Hz rest at 60, 144 Hz at 48 and 165 Hz at 55.
+
    Each ticker checks for itself at its next frame, so nothing keeps a list
    of tickers that a destroyed canvas would have to leave. */
-const REST_FPS = 60
+const REST_FPS = 64
 const QUIET_MS = 1000
 
 let lastActive = 0
