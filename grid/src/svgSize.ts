@@ -112,40 +112,32 @@ async function sizedText(url: string): Promise<string | null> {
   return new XMLSerializer().serializeToString(doc)
 }
 
-/* DECODED BEFORE IT IS HANDED ON. `onload` only says the bytes are here.
-   Firefox decodes a picture on the main thread the first time it is drawn,
-   5.8 ms a card measured, and `decode()` does that on the decoder's own
-   thread first, leaving 0.8 ms for the draw (2026-12-14). Chrome measured
-   the same either way. A picture that will not decode is handed on as it
-   is, which is what the draw got before. */
-function decoded(img: HTMLImageElement, use: (img: HTMLImageElement) => void): void {
-  if (typeof img.decode !== 'function') {
-    use(img)
-    return
-  }
-  img.decode().then(
-    () => use(img),
-    () => use(img),
-  )
-}
-
 /* Hands `use` the picture to draw for `img`, which has loaded from `url`:
-   `img` itself, decoded, unless it is an SVG with only a viewBox, in which
+   `img` itself, at once, unless it is an SVG with only a viewBox, in which
    case a sized copy of it a moment later. `use` is called exactly once
-   either way, and any failure hands it `img` as before. */
+   either way, and any failure hands it `img` as before.
+
+   NOT DECODED FIRST. 1.28.1 called `img.decode()` here so Firefox would
+   decode off the main thread (5.8 ms a card to 0.8). A decoded picture
+   stays attached to its element until the element is garbage collected,
+   and with so little script memory in use that can take minutes: browsing
+   a picture-heavy library in lite mode for 2.5 minutes, the page process
+   went from 330 MB to 1,000 MB with it and to 540 MB without it
+   (2026-12-14, after a forum report of 2.6 GB). Chrome measured no gain
+   from it at all. */
 export function sizedPicture(
   img: HTMLImageElement,
   url: string,
   use: (img: HTMLImageElement) => void,
 ): void {
   if ((img.naturalWidth !== 300 && img.naturalHeight !== 150) || plain.has(url)) {
-    decoded(img, use)
+    use(img)
     return
   }
   const asLoaded = (): void => {
     /* asked once: a fetch that failed is not tried again on every load */
     plain.add(url)
-    decoded(img, use)
+    use(img)
   }
   sizedText(url).then((text) => {
     if (text === null) return asLoaded()
