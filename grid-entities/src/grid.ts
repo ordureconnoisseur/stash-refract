@@ -19,6 +19,7 @@ import { ScrubLayer } from './scrub'
 import type { ChipHostView } from './chips'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { themeSignature, readTheme } from './theme'
+import { ScrollRead } from '../../grid/src/scrollRead'
 
 /* The imperative half. React owns one div; everything inside it is this.
 
@@ -49,7 +50,9 @@ import { themeSignature, readTheme } from './theme'
    window's PLUS that of every element between the root and the page that
    can scroll (`scrollers`, found again with the anchor), and the anchor is
    taken in the same terms. Both stay cheap reads: a scroll offset, never a
-   rect. */
+   rect, and the offset only in a frame a scroll event came before
+   (grid/src/scrollRead.ts), because even that read forces style and layout
+   when anything on the page is dirty. */
 
 const BUFFER = 500
 /* The canvas is grown past the root on all four sides so a card's drop shadow
@@ -168,9 +171,10 @@ export class GridController {
      so the conversion needs both and neither may cost a layout read per
      frame. */
   private anchorLeft = 0
-  /** The panels between the root and the page that can scroll, innermost
-      first; empty where only the window scrolls. */
-  private scrollers: HTMLElement[] = []
+  /** The page's scroll offset at the grid: the window's plus that of the
+      panels between the root and the page that can scroll (`scrollers`,
+      innermost first, empty where only the window scrolls). */
+  private scroll = new ScrollRead()
   private viewH = 0
   private canvasTop = -1
   private ready = false
@@ -235,6 +239,9 @@ export class GridController {
        too, not only the window's. */
     window.addEventListener('scroll', this.onScroll, { passive: true, capture: true })
     window.addEventListener('resize', this.onResize)
+    /* The page may have scrolled during the init above, with no one
+       listening. */
+    this.scroll.invalidate()
     this.canvasTop = -1
     this.frame()
   }
@@ -338,24 +345,13 @@ export class GridController {
   }
 
   private refreshAnchor(): void {
-    this.scrollers = scrollParents(this.root)
+    this.scroll.scrollers = scrollParents(this.root)
     const r = this.root.getBoundingClientRect()
-    this.anchorTop = r.top + this.scrollTop()
-    this.anchorLeft = r.left + this.scrollLeft()
-  }
-
-  /* How far the page is scrolled at the grid, in the anchor's terms: the
-     window plus every panel around the root. */
-  private scrollTop(): number {
-    let y = window.scrollY
-    for (const s of this.scrollers) y += s.scrollTop
-    return y
-  }
-
-  private scrollLeft(): number {
-    let x = window.scrollX
-    for (const s of this.scrollers) x += s.scrollLeft
-    return x
+    /* layout is clean after the rect, so this read is free, and it is the
+       one that sees a clamp the grid's own new height caused */
+    this.scroll.read()
+    this.anchorTop = r.top + this.scroll.top
+    this.anchorLeft = r.left + this.scroll.left
   }
 
   relayout(): void {
@@ -464,6 +460,7 @@ export class GridController {
   /* ── the frame loop ───────────────────────────────────────────────── */
 
   private onScroll = (): void => {
+    this.scroll.invalidate()
     window.clearTimeout(this.scrollIdle)
     this.scrollIdle = window.setTimeout(() => this.refreshAnchor(), 160)
   }
@@ -481,7 +478,7 @@ export class GridController {
     const maxTop = Math.max(0, layout.totalH - this.viewH)
     const want = Math.min(
       maxTop + CANVAS_BLEED,
-      Math.max(-CANVAS_BLEED, this.scrollTop() - this.anchorTop),
+      Math.max(-CANVAS_BLEED, this.scroll.top - this.anchorTop),
     )
     if (want !== this.canvasTop) {
       this.canvasTop = want
@@ -992,8 +989,8 @@ export class GridController {
        outward and the far edge in, so at one corner the drawn card sticks
        out on two sides and sits INSIDE on the other two. A pad derived from
        the width alone would be generous on the wrong two sides. */
-    const ox = this.anchorLeft - this.scrollLeft()
-    const oy = this.anchorTop - this.scrollTop()
+    const ox = this.anchorLeft - this.scroll.left
+    const oy = this.anchorTop - this.scroll.top
     const cell = cellRect(layout, lc.index)
     const cardL = cell.x
     const cardT = cell.y

@@ -35,6 +35,7 @@ import {
 import { TAB_BAND, type BackHit } from './back'
 import { onCardPictures } from './cardPictures'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
+import { ScrollRead } from './scrollRead'
 
 /* The imperative half. React owns one div; everything inside it is this.
 
@@ -45,7 +46,9 @@ import { configSignature, readCardConfig, type CardConfig } from './settings'
    root by a transform we write once per frame from `window.scrollY`, read
    inside the requestAnimationFrame callback, which the browser runs AFTER
    the scroll offset for that frame is settled. So the canvas and the page
-   land in the same frame; there is no chase.
+   land in the same frame; there is no chase. The offset is read only in a
+   frame a scroll event came before (scrollRead.ts): the read itself forces
+   style and layout.
 
    The anchor (where the root sits in the document) is CACHED rather than
    measured per frame: a getBoundingClientRect every frame is a forced layout
@@ -406,6 +409,7 @@ export class GridController {
   private hovered: LiveCard | null = null
   private anchorTop = 0
   private anchorLeft = 0
+  private scroll = new ScrollRead()
   private viewH = 0
   private canvasTop = -1
   private ready = false
@@ -462,6 +466,9 @@ export class GridController {
     this.renderer.setBleed(CANVAS_BLEED)
     window.addEventListener('scroll', this.onScroll, { passive: true })
     window.addEventListener('resize', this.onResize)
+    /* The page may have scrolled during the init above, with no one
+       listening. */
+    this.scroll.invalidate()
     this.offCardPictures = onCardPictures(this.onCardPictures)
     this.frame()
   }
@@ -541,12 +548,15 @@ export class GridController {
 
   private refreshAnchor(): void {
     const r = this.root.getBoundingClientRect()
-    this.anchorTop = r.top + window.scrollY
+    /* layout is clean after the rect, so this read is free, and it is the
+       one that sees a clamp the grid's own new height caused */
+    this.scroll.read()
+    this.anchorTop = r.top + this.scroll.top
     /* The left edge too, for the tilt's grace region: the tilt reports the
        drawn card in CLIENT coordinates and the hit layer's are the root's, so
        one cached origin turns one into the other without a layout read per
        frame. */
-    this.anchorLeft = r.left + window.scrollX
+    this.anchorLeft = r.left + this.scroll.left
   }
 
   relayout(): void {
@@ -663,6 +673,7 @@ export class GridController {
     /* The anchor only moves when something ABOVE the grid changes height,
        which never happens mid-scroll, so refreshing it when the scroll
        settles is sufficient and costs one layout read per gesture. */
+    this.scroll.invalidate()
     window.clearTimeout(this.scrollIdle)
     this.scrollIdle = window.setTimeout(() => this.refreshAnchor(), 160)
   }
@@ -694,7 +705,7 @@ export class GridController {
     const maxTop = Math.max(0, layout.totalH - this.viewH)
     const want = Math.min(
       maxTop + CANVAS_BLEED_Y,
-      Math.max(-CANVAS_BLEED_Y, window.scrollY - this.anchorTop),
+      Math.max(-CANVAS_BLEED_Y, this.scroll.top - this.anchorTop),
     )
     if (want !== this.canvasTop) {
       this.canvasTop = want
@@ -1455,8 +1466,8 @@ export class GridController {
        cached: `refreshAnchor` records it in page coordinates and the scroll
        offset turns that back into a client one, so this costs no layout read
        per frame. */
-    const ox = this.anchorLeft - window.scrollX
-    const oy = this.anchorTop - window.scrollY
+    const ox = this.anchorLeft - this.scroll.left
+    const oy = this.anchorTop - this.scroll.top
     const cardL = lc.cx - layout.cardW / 2
     const cardT = lc.cy - layout.cardH / 2
     const cardR = cardL + layout.cardW
