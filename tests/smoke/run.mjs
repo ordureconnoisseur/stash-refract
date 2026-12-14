@@ -142,30 +142,9 @@ async function runBrowser(kind, opt, lib, outDir) {
         await ctx.gather();
         console.log(`[${kind.padEnd(8)}] Refract ${build} on Stash ${stash.base}, ${browser.version || ""}; browser up in ${secs(launchMs)}, first page in ${secs(loadMs)}, waits x${ctx.slow.toFixed(2)}; ready in ${secs(Date.now() - t0)}`);
         const want = (c) => !opt.only || opt.only.some((s) => c.id.includes(s));
-        let ranOne = false;
         for (const vp of ["desktop", "phone"]) {
             const list = CHECKS.filter((c) => c.vp.includes(vp) && want(c));
             if (!list.length) continue;
-            // Each viewport after the first gets a fresh browser on the same
-            // profile. One Firefox kept for a whole run stopped answering
-            // about 120 checks in (2026-12-14, on 1.27.2 and 1.28.0 alike,
-            // always late in the phone pass), while the same checks passed
-            // when run on their own.
-            if (ranOne) {
-                await page.close().catch(() => {});
-                await browser.close().catch(() => {});
-                page = null;
-                browser = await launch(kind, dir);
-                page = await browser.newPage();
-                ctx.browser = browser;
-                ctx.page = page;
-                await page.viewport(VIEWPORTS.desktop.w, VIEWPORTS.desktop.h, { mobile: false });
-                await ctx.goto("/");
-                await ctx.homeLoaded();
-                await ctx.storeReady();
-                await ctx.gather();
-            }
-            ranOne = true;
             const v = VIEWPORTS[vp];
             await page.viewport(v.w, v.h, { mobile: v.mobile });
             ctx.vp = vp;
