@@ -48,7 +48,7 @@ import {
 import type { RatingOptions } from './spec'
 import type { CardConfig } from './settings'
 import { ratingOptions } from './pluginApi'
-import { readRem, readTheme, themeSignature, type Theme } from './theme'
+import { readRem, readTheme, rem, themeSignature, type Theme } from './theme'
 import { BakeBudget } from '../../grid/src/budget'
 
 /* One WebGL canvas for every card on the page.
@@ -111,6 +111,24 @@ function tiltBorder(kind: Kind): number {
   return frameFor(kind).border
 }
 
+/* ONE RENDERER, KEPT BETWEEN VISITS, as the performer grid does (see
+   `parked` in grid/src/renderer.ts for the why and the numbers). Its cards
+   are drawn for one kind (studio, tag, group, gallery, image), so a kept
+   renderer is handed back only to a grid of the same kind: going back to
+   the studios list from a studio is the case this is for. One is kept, not
+   one per kind, because each is a WebGL context and browsers keep only a
+   few before they start dropping the oldest. */
+let parked: GridRenderer | null = null
+
+/** The kept renderer if it is this kind and can still be used, else a new one. */
+export function takeRenderer(kind: Kind): GridRenderer {
+  const r = parked
+  parked = null
+  if (r && r.kind === kind && r.usable()) return r
+  r?.destroy()
+  return new GridRenderer(kind)
+}
+
 export class GridRenderer {
   app = new Application()
   world = new Container()
@@ -159,6 +177,10 @@ export class GridRenderer {
 
   private cacheMax = 150
   private destroyed = false
+  initialized = false
+  /* the root font size the textures were baked at (Larger text) */
+  private remAt = 0
+  private tiltFor = ''
 
   /* The card's 3D tilt under the pointer and the glare that sweeps with it.
      One for the whole grid, because one card is hovered at a time, and it
@@ -212,6 +234,69 @@ export class GridRenderer {
       return
     }
     this.onDemand.setLite(cfg.lite)
+    this.remAt = rem(1)
+    this.initialized = true
+  }
+
+  private contextLost(): boolean {
+    try {
+      const gl = (this.app.renderer as unknown as { gl?: WebGLRenderingContext }).gl
+      return !gl || gl.isContextLost()
+    } catch {
+      return true
+    }
+  }
+
+  usable(): boolean {
+    return !this.destroyed && this.initialized && !this.contextLost()
+  }
+
+  /* The grid is going: keep this renderer for the next one of its kind. Its
+     pictures and statics stay; what belonged to this grid's cards does not. */
+  park(): void {
+    if (this.destroyed) return
+    if (!this.usable()) {
+      this.destroy()
+      return
+    }
+    if (parked && parked !== this) parked.destroy()
+    try {
+      this.app.ticker?.stop()
+    } catch {
+      /* no ticker, nothing to stop */
+    }
+    this.app.canvas.remove()
+    this.fading.clear()
+    this.wantThumb.clear()
+    this.fetchQ = []
+    this.bakeQ = []
+    this.plateQ = []
+    parked = this
+  }
+
+  /* A kept renderer starting a new grid: back into the page, sized, and its
+     textures dropped first if the theme or the text size changed while it
+     waited (the card sizes are per card here, and rebuilt by the grid). */
+  adopt(canvasParent: HTMLElement, viewW: number, viewH: number, cfg: CardConfig): void {
+    this.thumbsDrawn = 0
+    canvasParent.appendChild(this.app.canvas)
+    this.app.renderer.resize(Math.max(1, viewW), Math.max(1, viewH))
+    readRem()
+    const themeMoved = this.refreshTheme(cfg)
+    if (!themeMoved && rem(1) !== this.remAt) {
+      this.tilt?.destroy()
+      this.tilt = null
+      this.tiltBox = ''
+      this.dropAll()
+    }
+    this.remAt = rem(1)
+    /* the tilt reads lite and reduced motion when it is made */
+    if ((cfg.lite ? 'l' : '-') + (cfg.reducedMotion ? 'm' : '-') !== this.tiltFor) {
+      this.tilt?.destroy()
+      this.tilt = null
+      this.tiltBox = ''
+    }
+    this.onDemand.markDirty()
   }
 
   /* The palette can change under us: the accent picker is a body-class flip
@@ -323,6 +408,7 @@ export class GridRenderer {
       this.tilt.resize(box.cardW, box.cardH)
       return
     }
+    this.tiltFor = (this.cfg.lite ? 'l' : '-') + (this.cfg.reducedMotion ? 'm' : '-')
     this.tilt = createCardTilt({
       renderer: this.app.renderer,
       canvas: this.app.canvas as HTMLCanvasElement,
@@ -702,6 +788,7 @@ export class GridRenderer {
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true
+    if (parked === this) parked = null
     this.tilt?.destroy()
     this.tilt = null
     this.fading.clear()

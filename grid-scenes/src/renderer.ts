@@ -31,10 +31,11 @@ import {
   oPillMetrics,
   plateGeometry,
   readRem,
+  rem,
   O_PILL_PAD,
   type PlateSubject,
 } from './plate'
-import type { CardConfig } from './settings'
+import { configSignature, type CardConfig } from './settings'
 /* READ-ONLY, from the performer grid's bundle. The tilt and the glare are
    one shared module by ruling: `grid/src/tilt.ts` knows nothing about what
    a card holds, so the scene grid imports it rather than copying it, and a
@@ -150,6 +151,21 @@ interface ImageWant {
   handles: Set<CardHandle>
 }
 
+/* ONE RENDERER, KEPT BETWEEN VISITS, as the performer grid does (see
+   `parked` in grid/src/renderer.ts for the why and the numbers). Taken when
+   the grid is made rather than when it starts, because the hover preview is
+   handed the renderer in the grid's constructor. */
+let parked: GridRenderer | null = null
+
+/** The kept renderer if it can still be used, else a new one. */
+export function takeRenderer(): GridRenderer {
+  const r = parked
+  parked = null
+  if (r && r.usable()) return r
+  r?.destroy()
+  return new GridRenderer()
+}
+
 export class GridRenderer {
   app = new Application()
   world = new Container()
@@ -206,6 +222,11 @@ export class GridRenderer {
   cardW = 0
   cardH = 0
   private destroyed = false
+  initialized = false
+  /* What the baked textures were baked for besides their size: the card
+     settings, the theme colours and the root font size (Larger text). */
+  private look = ''
+  private tiltFor = ''
   /* Lite mode renders on demand instead of every frame (section 5: lite is
      the theme on a machine that cannot composite, and a permanently running
      render loop is the one thing such a machine cannot afford). The counter
@@ -259,17 +280,9 @@ export class GridRenderer {
       return
     }
     this.bakeAll()
-    this.tilt = createCardTilt({
-      renderer: this.app.renderer,
-      canvas: this.app.canvas as HTMLCanvasElement,
-      world: this.world,
-      cardW,
-      cardH,
-      pad: GLOW_PAD,
-      radius: RADIUS,
-      lite: cfg.lite,
-      reducedMotion: cfg.reducedMotion,
-    })
+    this.makeTilt(cardW, cardH, cfg)
+    this.look = this.lookOf(cfg)
+    this.initialized = true
     /* The drawn card's four corners and its glare, so a run can put them
        beside the theme's own `matrix3d` and `.stash-tilt-glare` at the same
        pointer position. Nothing in the grid reads it, and the theme's shipped
@@ -284,6 +297,88 @@ export class GridRenderer {
     } catch {
       /* a page that will not take a global is not a reason to fail */
     }
+  }
+
+  private lookOf(cfg: CardConfig): string {
+    readRem()
+    let muted = ''
+    try {
+      muted = getComputedStyle(document.body).getPropertyValue('--text-muted').trim()
+    } catch {
+      /* none */
+    }
+    return [configSignature(cfg), readAccent().join(','), readAccentBright().join(','), muted, rem(1)].join('|')
+  }
+
+  /* The tilt reads lite and reduced motion when it is made, so a renderer
+     handed back across a change to either gets a new one. */
+  private makeTilt(cardW: number, cardH: number, cfg: CardConfig): void {
+    this.tilt?.destroy()
+    this.tilt = createCardTilt({
+      renderer: this.app.renderer,
+      canvas: this.app.canvas as HTMLCanvasElement,
+      world: this.world,
+      cardW,
+      cardH,
+      pad: GLOW_PAD,
+      radius: RADIUS,
+      lite: cfg.lite,
+      reducedMotion: cfg.reducedMotion,
+    })
+    this.tiltFor = (cfg.lite ? 'l' : '-') + (cfg.reducedMotion ? 'm' : '-')
+  }
+
+  private contextLost(): boolean {
+    try {
+      const gl = (this.app.renderer as unknown as { gl?: WebGLRenderingContext }).gl
+      return !gl || gl.isContextLost()
+    } catch {
+      return true
+    }
+  }
+
+  usable(): boolean {
+    return !this.destroyed && this.initialized && !this.contextLost()
+  }
+
+  /* The grid is going: keep this renderer for the next one. Its pictures and
+     statics stay; what belonged to this grid's cards does not. */
+  park(): void {
+    if (this.destroyed) return
+    if (!this.usable()) {
+      this.destroy()
+      return
+    }
+    if (parked && parked !== this) parked.destroy()
+    try {
+      this.app.ticker?.stop()
+    } catch {
+      /* no ticker, nothing to stop */
+    }
+    this.app.canvas.remove()
+    this.want.clear()
+    this.fetchQ = []
+    this.bakeQ = []
+    this.plateQ = []
+    parked = this
+  }
+
+  /* A kept renderer starting a new grid: back into the page, sized, and
+     rebaked first if the card size or the look changed while it waited. */
+  adopt(canvasParent: HTMLElement, cardW: number, cardH: number, viewW: number, viewH: number, cfg: CardConfig): void {
+    this.coversDrawn = 0
+    canvasParent.appendChild(this.app.canvas)
+    this.app.renderer.resize(Math.max(1, viewW), Math.max(1, viewH))
+    const look = this.lookOf(cfg)
+    if (cardW !== this.cardW || cardH !== this.cardH || look !== this.look) {
+      this.setCardSize(cardW, cardH, cfg)
+      this.look = look
+    } else {
+      this.cfg = cfg
+      this.applyTickerMode()
+    }
+    if ((cfg.lite ? 'l' : '-') + (cfg.reducedMotion ? 'm' : '-') !== this.tiltFor) this.makeTilt(cardW, cardH, cfg)
+    this.markDirty()
   }
 
   private readTokens(): void {
@@ -755,6 +850,7 @@ export class GridRenderer {
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true
+    if (parked === this) parked = null
     this.tilt?.destroy()
     this.tilt = null
     this.dropCaches()

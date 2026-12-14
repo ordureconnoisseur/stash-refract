@@ -1,4 +1,4 @@
-import { CardHandle, GridRenderer, type CardBox } from './renderer'
+import { CardHandle, takeRenderer, type GridRenderer, type CardBox } from './renderer'
 import { cellRect, computeLayout, rowAt, type GridLayout } from './layout'
 import { chipHits, heartPlacement, measureCard } from './plate'
 import {
@@ -183,7 +183,9 @@ export class GridController {
     this.root = root
     this.cb = cb
     this.ctx = ctx
-    this.renderer = new GridRenderer(kind)
+    /* The last grid's renderer when it is this kind and still fit to use
+       (renderer.ts, `parked`), else a new one. */
+    this.renderer = takeRenderer(kind)
     this.preview = new PreviewLayer(this.renderer)
     this.scrub = new ScrubLayer(this.renderer)
     this.cfg = readCardConfig()
@@ -213,12 +215,10 @@ export class GridController {
     this.viewH = window.innerHeight
     this.recompute()
 
-    await this.renderer.init(
-      this.canvasWrap,
-      (this.layout?.boxW ?? this.root.clientWidth) + CANVAS_BLEED * 2,
-      this.viewH + CANVAS_BLEED * 2,
-      this.cfg,
-    )
+    const viewW = (this.layout?.boxW ?? this.root.clientWidth) + CANVAS_BLEED * 2
+    const viewH = this.viewH + CANVAS_BLEED * 2
+    if (this.renderer.initialized) this.renderer.adopt(this.canvasWrap, viewW, viewH, this.cfg)
+    else await this.renderer.init(this.canvasWrap, viewW, viewH, this.cfg)
     if (this.stopped) {
       this.renderer.destroy()
       return
@@ -1295,7 +1295,7 @@ export class GridController {
     window.removeEventListener('scroll', this.onScroll, { capture: true })
     window.removeEventListener('resize', this.onResize)
     this.clearCards()
-    this.renderer.destroy()
+    this.renderer.park()
     this.canvasWrap.remove()
     this.hits.remove()
   }

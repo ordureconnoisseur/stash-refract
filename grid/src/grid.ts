@@ -11,6 +11,7 @@ import { cellRect, computeLayout, type GridLayout } from './layout'
 import {
   CardHandle,
   GridRenderer,
+  takeParked,
   CHECK_BOX,
   CHECK_LEFT,
   CHECK_SIZE,
@@ -439,14 +440,16 @@ export class GridController {
     this.root.style.height = this.layout.totalH + 'px'
     this.refreshAnchor()
 
-    await this.renderer.init(
-      this.canvasWrap,
-      this.layout.cardW,
-      this.layout.cardH,
-      this.layout.boxW + CANVAS_BLEED * 2,
-      this.viewH,
-      this.cfg,
-    )
+    /* The last grid's renderer when there is one fit to use (renderer.ts,
+       `parked`), else a new one. */
+    const kept = takeParked()
+    const viewW = this.layout.boxW + CANVAS_BLEED * 2
+    if (kept && kept.adopt(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, this.viewH, this.cfg)) {
+      this.renderer = kept
+    } else {
+      kept?.destroy()
+      await this.renderer.init(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, this.viewH, this.cfg)
+    }
     if (this.stopped) {
       this.renderer.destroy()
       return
@@ -1757,7 +1760,7 @@ export class GridController {
     this.offCardPictures?.()
     this.offCardPictures = null
     this.clearCards()
-    this.renderer.destroy()
+    this.renderer.park()
     this.canvasWrap.remove()
     this.hosts.destroy()
     this.hits.remove()

@@ -1,6 +1,6 @@
 import { addO } from './pluginApi'
 import { computeLayout, type GridLayout } from './layout'
-import { CardHandle, GridRenderer, type CardSubject } from './renderer'
+import { CardHandle, takeRenderer, type CardSubject } from './renderer'
 import {
   AVATAR,
   CHECK_SIZE,
@@ -98,7 +98,9 @@ export class GridController {
   private root: HTMLElement
   private canvasWrap: HTMLElement
   private hits: HTMLElement
-  private renderer = new GridRenderer()
+  /* The last grid's renderer when it is still fit to use (renderer.ts,
+     `parked`), else a new one. */
+  private renderer = takeRenderer()
   private preview: PreviewLayer
   private cb: GridCallbacks
 
@@ -153,14 +155,10 @@ export class GridController {
     this.root.style.height = this.layout.totalH + 'px'
     this.refreshAnchor()
 
-    await this.renderer.init(
-      this.canvasWrap,
-      this.layout.cardW,
-      this.layout.cardH,
-      this.layout.boxW + CANVAS_BLEED * 2,
-      this.viewH + CANVAS_BLEED_Y * 2,
-      this.cfg,
-    )
+    const viewW = this.layout.boxW + CANVAS_BLEED * 2
+    const viewH = this.viewH + CANVAS_BLEED_Y * 2
+    if (this.renderer.initialized) this.renderer.adopt(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, viewH, this.cfg)
+    else await this.renderer.init(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, viewH, this.cfg)
     if (this.stopped) {
       this.renderer.destroy()
       return
@@ -970,7 +968,7 @@ export class GridController {
     this.popHold.release(null)
     this.preview.destroy()
     this.clearCards()
-    this.renderer.destroy()
+    this.renderer.park()
     this.canvasWrap.remove()
     this.hits.remove()
   }

@@ -6,6 +6,7 @@ import {
   bakeTwinkleHearts,
   heartBox,
   readRem,
+  rem,
   HEART_RIGHT,
   HEART_SIZE,
   HEART_TOP,
@@ -30,7 +31,7 @@ import {
 } from './back'
 import { canvasSafe, cropSource, frontPicture, pictureSig, type CardPicture } from './cardPictures'
 import { OnDemand } from './onDemand'
-import type { CardConfig } from './settings'
+import { configSignature, type CardConfig } from './settings'
 import { paintSashBody, sashLabelFill } from './sash'
 import { sizedPicture } from './svgSize'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
@@ -196,6 +197,29 @@ export interface CardSubject extends PlateSubject {
   custom_fields?: Record<string, unknown> | null
 }
 
+/* ONE RENDERER, KEPT BETWEEN VISITS.
+
+   Making a renderer is the dearest thing a visit to the list does: a WebGL
+   context, Pixi's shaders compiled into it, every static texture baked, and
+   every card picture fetched, decoded and uploaded again. Measured on
+   1.27.2 with a real GPU: going back to the performers list took 991 ms to
+   draw, and 38 ms with the last renderer kept and handed back (2026-12-14,
+   refract-notes/speed-2026-12). So a grid that goes away parks its renderer
+   here instead of destroying it, with its pictures still on the GPU, and the
+   next grid takes it.
+
+   Only one is kept: a second grid that parks replaces it. A parked renderer
+   whose context the browser has since dropped (browsers keep a limited
+   number and drop the oldest) is destroyed instead of being handed back,
+   and one whose card size or look has changed rebakes before it draws. */
+let parked: GridRenderer | null = null
+
+export function takeParked(): GridRenderer | null {
+  const r = parked
+  parked = null
+  return r
+}
+
 export class GridRenderer {
   app = new Application()
   world = new Container()
@@ -263,6 +287,16 @@ export class GridRenderer {
   private cardW = 0
   private cardH = 0
   private destroyed = false
+  private initialized = false
+  /* What the baked textures were baked for besides their size: the card
+     settings, the accent and the root font size (Larger text). */
+  private look = ''
+  private tiltFor = ''
+
+  private lookOf(cfg: CardConfig): string {
+    readRem()
+    return [configSignature(cfg), readAccent().join(','), readAccentBright().join(','), rem(1)].join('|')
+  }
 
   async init(
     canvasParent: HTMLElement,
@@ -314,18 +348,10 @@ export class GridRenderer {
       return
     }
     this.bakeAll()
-    this.tilt = createCardTilt({
-      renderer: this.app.renderer,
-      canvas: this.app.canvas as HTMLCanvasElement,
-      world: this.world,
-      cardW,
-      cardH,
-      pad: GLOW_PAD,
-      radius: RADIUS,
-      lite: cfg.lite,
-      reducedMotion: cfg.reducedMotion,
-    })
+    this.makeTilt(cardW, cardH, cfg)
     this.onDemand.setLite(cfg.lite)
+    this.look = this.lookOf(cfg)
+    this.initialized = true
     /* The drawn card's four corners and its glare, so a run can compare them
        against the theme's own `matrix3d` and `.stash-tilt-glare` at the same
        pointer position. Nothing in the grid reads it. */
@@ -338,6 +364,88 @@ export class GridRenderer {
     } catch {
       /* a page that will not take a global is not a reason to fail */
     }
+  }
+
+  /* The tilt reads lite and reduced motion when it is made, so a renderer
+     handed back across a change to either gets a new one. */
+  private makeTilt(cardW: number, cardH: number, cfg: CardConfig): void {
+    this.tilt?.destroy()
+    this.tilt = createCardTilt({
+      renderer: this.app.renderer,
+      canvas: this.app.canvas as HTMLCanvasElement,
+      world: this.world,
+      cardW,
+      cardH,
+      pad: GLOW_PAD,
+      radius: RADIUS,
+      lite: cfg.lite,
+      reducedMotion: cfg.reducedMotion,
+    })
+    this.tiltFor = (cfg.lite ? 'l' : '-') + (cfg.reducedMotion ? 'm' : '-')
+  }
+
+  private contextLost(): boolean {
+    try {
+      const gl = (this.app.renderer as unknown as { gl?: WebGLRenderingContext }).gl
+      return !gl || gl.isContextLost()
+    } catch {
+      return true
+    }
+  }
+
+  /* The grid is going: keep this renderer for the next one (see `parked`).
+     Its pictures and statics stay; what belonged to this grid's cards does
+     not. Anything not fit to keep is destroyed here instead. */
+  park(): void {
+    if (this.destroyed) return
+    if (!this.initialized || this.contextLost()) {
+      this.destroy()
+      return
+    }
+    if (parked && parked !== this) parked.destroy()
+    this.removeListeners()
+    this.onFlagReady = () => {}
+    try {
+      this.app.ticker?.stop()
+    } catch {
+      /* no ticker, nothing to stop */
+    }
+    this.app.canvas.remove()
+    this.wantThumb.clear()
+    this.fetchQ = []
+    this.bakeQ = []
+    this.plateQ = []
+    parked = this
+  }
+
+  /* A parked renderer taken by a new grid. False when it cannot be used, and
+     the caller makes a new one. */
+  adopt(
+    canvasParent: HTMLElement,
+    cardW: number,
+    cardH: number,
+    viewW: number,
+    viewH: number,
+    cfg: CardConfig,
+  ): boolean {
+    if (this.destroyed || !this.initialized || this.contextLost()) return false
+    /* the probes' counters are per visit */
+    this.thumbsDrawn = 0
+    this.backsBuilt = 0
+    canvasParent.appendChild(this.app.canvas)
+    window.addEventListener('pointermove', this.onPointerMove, { passive: true })
+    this.app.renderer.resize(Math.max(1, viewW), Math.max(1, viewH))
+    const look = this.lookOf(cfg)
+    if (cardW !== this.cardW || cardH !== this.cardH || look !== this.look) {
+      this.setCardSize(cardW, cardH, cfg)
+      this.look = look
+    } else {
+      this.cfg = cfg
+      this.onDemand.setLite(cfg.lite)
+    }
+    if ((cfg.lite ? 'l' : '-') + (cfg.reducedMotion ? 'm' : '-') !== this.tiltFor) this.makeTilt(cardW, cardH, cfg)
+    this.onDemand.markDirty()
+    return true
   }
 
   /* How many tier glow textures exist. Zero in lite mode, zero with the
@@ -1032,6 +1140,7 @@ export class GridRenderer {
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true
+    if (parked === this) parked = null
     this.removeListeners()
     this.tilt?.destroy()
     this.tilt = null
