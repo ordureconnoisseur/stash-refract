@@ -11,6 +11,7 @@ import path from "node:path";
 import { start, stop, freePort, sleep } from "./proc.mjs";
 import { PRELOAD } from "./guard.mjs";
 import { assertScratch } from "./stash.mjs";
+import { WS } from "./ws.mjs";
 
 export const CHROMIUM = process.env.REFRACT_TEST_CHROMIUM || "/usr/bin/chromium";
 export const FIREFOX = process.env.REFRACT_TEST_FIREFOX || path.join(os.homedir(), "Apps/firefox-developer-edition/firefox");
@@ -257,7 +258,7 @@ export class Chromium {
     async browserSession() {
         if (this.bs) return this.bs;
         const v = await (await fetch(`http://127.0.0.1:${this.port}/json/version`)).json();
-        const ws = new WebSocket(v.webSocketDebuggerUrl);
+        const ws = new WS(v.webSocketDebuggerUrl);
         await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("could not reach the browser")); });
         let id = 0;
         const pend = new Map();
@@ -295,7 +296,7 @@ export class Chromium {
         } else {
             target = await (await fetch(`http://127.0.0.1:${this.port}/json/new?about:blank`, { method: "PUT" })).json();
         }
-        const ws = new WebSocket(target.webSocketDebuggerUrl);
+        const ws = new WS(target.webSocketDebuggerUrl);
         await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("could not reach the page")); });
         const page = new CdpPage(this.port, target, ws);
         page.onClose = onClose;
@@ -538,7 +539,7 @@ export class Firefox {
         const t0 = Date.now();
         for (;;) {
             try {
-                const ws = new WebSocket(`ws://127.0.0.1:${b.port}/session`);
+                const ws = new WS(`ws://127.0.0.1:${b.port}/session`);
                 await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("no")); });
                 b.session = new BidiSession(ws);
                 break;
