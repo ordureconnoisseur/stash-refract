@@ -667,7 +667,7 @@ body.stash-liquid-glass [data-pager-row="float"].pagination {
    main scrollable container so the last row of cards can scroll past
    the pager island instead of sitting hidden behind it. The pager
    sits at bottom: 1.5rem with ~50px content + gap → ~6rem total. */
-body.stash-liquid-glass:has([data-pager-row="float"]) .main.container-fluid {
+body.stash-liquid-glass.refract-pager-float .main.container-fluid {
     padding-bottom: 6rem !important;
 }
 

@@ -540,7 +540,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
        the last row under the glass. */
     body.stash-liquid-glass .main.container-fluid,
     body.stash-liquid-glass main.container-fluid,
-    body.stash-liquid-glass:has([data-pager-row="float"]) .main.container-fluid {
+    body.stash-liquid-glass.refract-pager-float .main.container-fluid {
         padding-bottom: calc(var(--refract-dock-footprint) + var(--gap-md)) !important;
     }
     /* The scene, image and gallery routes reserve it too. They did not: the

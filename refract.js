@@ -15230,7 +15230,16 @@
     }
 
     function watchForReinjection() {
+        /* THE LIGHTBOX'S RULES KEY ON A BODY CLASS, refract-lightbox-open,
+           rather than on body:has(.Lightbox): twenty-four page-wide :has()
+           rules the browser re-checked on any change anywhere in the page.
+           Set first, before any batch is filtered out, from a live list. */
+        var lightboxes = document.getElementsByClassName("Lightbox");
         var observer = new MutationObserver(function (records) {
+            var lb = lightboxes.length > 0;
+            if (document.body.classList.contains("refract-lightbox-open") !== lb) {
+                document.body.classList.toggle("refract-lightbox-open", lb);
+            }
             records = refractDropPlayerRecords(records);
             if (!records.length) { return; }
             if (refractOwnsBatch(records)) { return; }
@@ -17315,13 +17324,20 @@
     function initFloatingPager() {
         /* Match any element with class "pagination" regardless of tag */
         var pagers = Array.from(document.querySelectorAll(".pagination"));
-        if (!pagers.length) { return; }
 
-        /* Reset previous markers */
-        document.querySelectorAll("[data-pager-role],[data-pager-row]").forEach(function (el) {
-            el.removeAttribute("data-pager-role");
-            el.removeAttribute("data-pager-row");
-        });
+        /* WORK OUT THE MARKERS, THEN WRITE ONLY WHAT DIFFERS. This runs on
+           every DOM mutation batch, and it used to take every marker off and
+           put it straight back each time, so the browser re-checked every
+           rule keyed on them on every pass, the page-wide padding rule among
+           them. The padding rules key on a body class now (refract-pager-float)
+           rather than on body:has([data-pager-row="float"]), which the
+           browser had to re-check on any change anywhere in the page. */
+        var want = new Map();
+        function mark(el, name, v) {
+            var m = want.get(el);
+            if (!m) { m = {}; want.set(el, m); }
+            m[name] = v;
+        }
 
         function rowOf(pager) {
             /* Walk up until we find a block-level wrapper that isn't just a nav/ul */
@@ -17346,21 +17362,34 @@
 
         /* Scene Duplicate Checker has its own dedicated pager treatment
            (data-refract-pager rows tagged by enhanceDuplicateChecker +
-           styling in 08_misc_mid.css) - skip it here so the two systems
+           styling in 08_misc_mid.css) - no markers here, so the two systems
            don't fight over the same elements. */
-        if (document.querySelector("#scene-duplicate-checker")) {
-            return;
+        var floats = false;
+        if (pagers.length && !document.querySelector("#scene-duplicate-checker")) {
+            /* Hide every pager except the last (Stash shows one at top, one at bottom) */
+            pagers.slice(0, -1).forEach(function (p) {
+                mark(p, "data-pager-role", "hide");
+                mark(rowOf(p), "data-pager-row", "hide");
+            });
+            var last = pagers[pagers.length - 1];
+            mark(last, "data-pager-role", "float");
+            mark(rowOf(last), "data-pager-row", "float");
+            floats = true;
         }
 
-        /* Hide every pager except the last (Stash shows one at top, one at bottom) */
-        pagers.slice(0, -1).forEach(function (p) {
-            p.setAttribute("data-pager-role", "hide");
-            rowOf(p).setAttribute("data-pager-row", "hide");
+        document.querySelectorAll("[data-pager-role],[data-pager-row]").forEach(function (el) {
+            var m = want.get(el) || {};
+            if (!m["data-pager-role"] && el.hasAttribute("data-pager-role")) { el.removeAttribute("data-pager-role"); }
+            if (!m["data-pager-row"] && el.hasAttribute("data-pager-row")) { el.removeAttribute("data-pager-row"); }
         });
-
-        var last = pagers[pagers.length - 1];
-        last.setAttribute("data-pager-role", "float");
-        rowOf(last).setAttribute("data-pager-row", "float");
+        want.forEach(function (m, el) {
+            for (var k in m) {
+                if (el.getAttribute(k) !== m[k]) { el.setAttribute(k, m[k]); }
+            }
+        });
+        if (document.body.classList.contains("refract-pager-float") !== floats) {
+            document.body.classList.toggle("refract-pager-float", floats);
+        }
     }
 
     /* ── Page-jump popover: dismiss on scroll ──────────────────────────
