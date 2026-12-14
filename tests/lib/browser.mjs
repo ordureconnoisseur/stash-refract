@@ -317,8 +317,19 @@ class BidiSession {
         this.pend = new Map();
         this.lost = 0;
         this.listeners = new Set();
+        this.lastSent = null;
+        this.biggest = 0;
+        this.total = 0;
+        this.recent = [];
+        this.top = [];
         ws.onmessage = (m) => {
+            if (m.data.length > this.biggest) this.biggest = m.data.length;
+            this.total += m.data.length;
             const msg = JSON.parse(m.data);
+            const what = `${msg.method || (this.pend.get(msg.id) || {}).method || msg.type} ${m.data.length} at ${new Date().toISOString().slice(11, 19)}`;
+            this.recent.push(what);
+            if (this.recent.length > 4) this.recent.shift();
+            if (m.data.length > 500000) { this.top.push(what); this.top.sort((a, b) => +b.split(" ")[1] - +a.split(" ")[1]); this.top.length = Math.min(this.top.length, 3); }
             if (msg.id && this.pend.has(msg.id)) {
                 const { res, rej, method } = this.pend.get(msg.id);
                 this.pend.delete(msg.id);
@@ -326,15 +337,23 @@ class BidiSession {
                 else res(msg.result);
             } else if (msg.type === "event") for (const l of this.listeners) l(msg);
         };
-        ws.onclose = () => {
-            for (const { rej } of this.pend.values()) rej(new Error("browser connection closed"));
+        ws.onclose = (ev) => {
+            this.closed = `code ${ev.code}${ev.reason ? ` "${ev.reason}"` : ""}, after ${this.lastSent || "nothing sent"}, largest message ${this.biggest} chars`;
+            // Said out loud unless it was asked for (Firefox.close ends the session first).
+            if (!/^session\.end /.test(this.lastSent || "")) console.error(`[firefox] the browser connection closed: ${this.closed}; ${this.total} chars in all; last: ${this.recent.join(" | ")}; largest: ${this.top.join(" | ")}`);
+            for (const { rej } of this.pend.values()) rej(new Error("browser connection closed: " + this.closed));
             this.pend.clear();
         };
+        ws.onerror = (ev) => console.error(`[firefox] browser connection error: ${(ev && (ev.message || (ev.error && ev.error.message))) || ev}`);
     }
 
     send(method, params = {}) {
         return new Promise((res, rej) => {
+            // A message sent on a closed socket is dropped without a word, so
+            // the caller would wait out the full answer timeout for nothing.
+            if (this.closed) return rej(new Error(`${method}: browser connection closed: ${this.closed}`));
             const i = ++this.id;
+            this.lastSent = `${method} at ${new Date().toISOString().slice(11, 19)}`;
             awaitAnswer(this, this.pend, i, method, res, rej);
             this.ws.send(JSON.stringify({ id: i, method, params }));
         });
