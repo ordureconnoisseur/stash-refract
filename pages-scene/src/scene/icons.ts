@@ -36,4 +36,3 @@ export const faEye = icon("faEye");
 export const faThumbsUp = icon("faThumbsUp");
 export const faBox = icon("faBox");
 export const faEllipsisV = icon("faEllipsisV");
-export const faChevronDown = icon("faChevronDown");

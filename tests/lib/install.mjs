@@ -1,7 +1,10 @@
 // What a Stash loads for Refract: refract.js, refract.yml, css/, fonts/,
-// img/ and every bundle refract.yml lists. Taken from a working tree (what
-// is on disk now) or from a commit (git archive), the same set putbuild.sh
-// deploys. Copied only into a throwaway Stash's plugins folder.
+// img/ and every file in the dist folder of each bundle refract.yml lists
+// (the whole folder, because a bundle may fetch a file of its own from the
+// plugin's assets that refract.yml does not list: the tagger's body). Taken
+// from a working tree (what is on disk now) or from a commit (git archive),
+// the same set the publish workflow ships. Copied only into a throwaway
+// Stash's plugins folder.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +21,11 @@ function distsOf(yml) {
         .map((l) => l.replace(/^\s+- /, "").trim());
 }
 
+// The dist folders of the bundles refract.yml lists.
+function distDirsOf(yml) {
+    return [...new Set(distsOf(yml).map((f) => path.posix.dirname(f)))];
+}
+
 function copyFile(src, dst) {
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
@@ -27,15 +35,18 @@ function copyFile(src, dst) {
 async function fromTree(tree, dst) {
     const listed = (await run("git", ["-C", tree, "ls-files", "refract.js", "refract.yml", "css", "fonts", "img"])).split("\n").filter(Boolean);
     if (!listed.includes("refract.js") || !listed.includes("refract.yml")) throw new Error(`git ls-files in ${tree} did not list refract.js and refract.yml`);
-    const dists = distsOf(fs.readFileSync(path.join(tree, "refract.yml"), "utf8"));
-    for (const f of [...listed, ...dists]) {
+    const yml = fs.readFileSync(path.join(tree, "refract.yml"), "utf8");
+    const dists = distsOf(yml);
+    const dirs = distDirsOf(yml);
+    const extra = dirs.flatMap((d) => (fs.existsSync(path.join(tree, d)) ? fs.readdirSync(path.join(tree, d)).map((f) => d + "/" + f) : []));
+    for (const f of [...new Set([...listed, ...dists, ...extra])]) {
         const src = path.join(tree, f);
         if (!fs.existsSync(src)) throw new Error(`missing ${f} in ${tree} (is the bundle built?)`);
         copyFile(src, path.join(dst, f));
     }
     let sha = (await run("git", ["-C", tree, "rev-parse", "--short=7", "HEAD"])).trim();
     if (!sha) throw new Error(`git rev-parse HEAD in ${tree} gave nothing`);
-    const dirty = (await run("git", ["-C", tree, "status", "--porcelain", "--", "refract.js", "refract.yml", "css", "fonts", "img", ...dists])).trim();
+    const dirty = (await run("git", ["-C", tree, "status", "--porcelain", "--", "refract.js", "refract.yml", "css", "fonts", "img", ...dists, ...dirs])).trim();
     if (dirty) sha += "+dirty";
     return sha;
 }
@@ -46,7 +57,9 @@ async function fromRev(tree, rev, dst) {
     const yml = await run("git", ["-C", tree, "show", `${full}:refract.yml`]);
     const listed = (await run("git", ["-C", tree, "ls-tree", "-r", "--name-only", full, "--", "refract.js", "refract.yml", "css", "fonts", "img"])).split("\n").filter(Boolean);
     if (!listed.includes("refract.js") || !listed.includes("refract.yml")) throw new Error(`${rev} has no refract.js or refract.yml`);
-    const files = [...listed, ...distsOf(yml)];
+    const dirs = distDirsOf(yml);
+    const inDirs = dirs.length ? (await run("git", ["-C", tree, "ls-tree", "-r", "--name-only", full, "--", ...dirs])).split("\n").filter(Boolean) : [];
+    const files = [...new Set([...listed, ...distsOf(yml), ...inDirs])];
     const tar = path.join(dst, "..", "build.tar");
     await run("git", ["-C", tree, "archive", "--format=tar", "-o", tar, full, "--", ...files]);
     fs.mkdirSync(dst, { recursive: true });

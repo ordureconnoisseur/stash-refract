@@ -1,11 +1,21 @@
 import { defineConfig } from "vite";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /*
-   One IIFE bundle plus one stylesheet, both committed to the repo: the
-   plugin ships as files from a CDN and nothing builds on the user's
-   machine. This is the tagger bundle, built the way pages/ is
-   (one IIFE, one stylesheet).
+   Two IIFEs, committed to the repo: the plugin ships as files from a CDN
+   and nothing builds on the user's machine.
+
+   This config builds the stub, dist/refract-tagger.js, which refract.yml
+   lists: the switch check, the four doors and the loader, small enough to
+   ride in the script every page load runs. vite.body.config.ts builds the
+   body, dist/refract-tagger-body.js and .css (the desks and their
+   stylesheet), which refract.yml does not list; the stub fetches them from
+   the plugin's assets the first time a door draws in Tagger mode
+   (src/load-body.ts). `npm run build` builds the body first, because the
+   stub carries a hash of it (below), and the body's build empties dist/,
+   so this one must not.
 
    react and react-dom are NOT bundled. They resolve to shims that read
    window.PluginApi.React / .ReactDOM, so the page runs on the same React
@@ -13,6 +23,20 @@ import { fileURLToPath } from "node:url";
    and every hook would throw.
 */
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+/* The body's two files, hashed into the URL the stub asks for, so a
+   browser that cached an older body fetches the one built with this stub. */
+function bodyHash(): string {
+    const h = createHash("sha256");
+    for (const f of ["./dist/refract-tagger-body.js", "./dist/refract-tagger-body.css"]) {
+        try {
+            h.update(readFileSync(here(f)));
+        } catch {
+            throw new Error("pages-tagger: " + f + " is missing; build the body first (npm run build does)");
+        }
+    }
+    return h.digest("hex").slice(0, 12);
+}
 
 export default defineConfig({
     resolve: {
@@ -24,6 +48,9 @@ export default defineConfig({
     esbuild: {
         jsxFactory: "React.createElement",
         jsxFragment: "React.Fragment",
+    },
+    define: {
+        __REFRACT_TAGGER_BODY__: JSON.stringify(bodyHash()),
     },
     build: {
         /* ES2022, not es2018. At a lower target esbuild lowers class fields
@@ -42,9 +69,14 @@ export default defineConfig({
            fields for years. */
         target: "es2022",
         outDir: "dist",
-        emptyOutDir: true,
+        emptyOutDir: false,
         cssCodeSplit: false,
-        minify: false,
+        /* Minified, JS and CSS alike (cssMinify follows this). Nothing reads
+           the dist by eye at runtime, and Stash serves every listed file to
+           every page load, so the whitespace and comments were weight that
+           every user downloaded and parsed. The source in src/ is the
+           readable copy. */
+        minify: "esbuild",
         sourcemap: false,
         lib: {
             entry: here("./src/index.tsx"),

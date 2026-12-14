@@ -789,12 +789,3 @@ body.stash-liquid-glass {
     padding-left: 0;
     padding-right: 0;
 }
-
-/* ── The development mount ─────────────────────────────────────────
-   Not the shipping path. See src/tag/DevMount.tsx: on a Stash with no
-   TagPage override point the page is portalled beside Stash's own, and
-   Stash's is hidden so there is one page on screen. The attribute is set
-   only by that host and only while it is mounted. */
-[data-refract-tag-dev-hidden] {
-    display: none !important;
-}

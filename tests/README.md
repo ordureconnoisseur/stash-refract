@@ -218,6 +218,16 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `performer/age-at-death` | a performer given a death date reads her age at death, not the age she would be today, on the Performers page's canvas card, on her profile's Age tile (labelled "Age at death") and on the profile card's age pill; the death date is taken away again after |
 | `customiser/stat-pills` | in the card customiser the performer card's stat pills on the front, the gallery back and the dossier's collector footer each take a press themselves (nothing lies over them), open their menu, and Move right swaps the first two in the stored list (a category tag makes the dossier available for the length of the check) |
 | `lite/canvas-pages-rest` | in lite mode the lite stylesheet applies (the navbar turns opaque rgb(35, 35, 35)) and the canvas pages (home, performers, studios) stop drawing once the page is still |
+| `boot/survives-a-throw` | with initHistory made to throw at boot, the throw is on `window.__refractErrors` as "boot initHistory" and boot() still reaches the rating-system fetch, which stores `refract.ratingSystemType` (1.26.0: boot() stops at the throw and the key never comes back) |
+| `perf/playback-quiet` | while a scene plays for 2.5 s, Refract makes at most 5 DOM writes outside the player and Stash's scrubber and at most 5 element size reads (1.26.0: about 60 to 170 writes, mostly body class rewrites). Stash's own "Track activity" is off for the check, since the guard would refuse the play it records |
+| `perf/nav-flat` | after a warm-up round of five list pages (scenes, galleries, images, studios, performers), two more rounds add at most 2 document listeners and 2 MutationObservers made by Refract (1.26.0: 10 more document click listeners, one per list page visited) |
+| `perf/one-webgl-probe` | one page load makes one throwaway WebGL context to find out whether WebGL works, counted as the canvases Refract asks for a WebGL context with no options (1.26.0: 4, one per canvas bundle) |
+| `perf/one-config-read` | a load of /performers and then opening Refract's settings section ask Stash for `{ configuration { ui } }` once in all, counted at the page's XHR and fetch (1.26.0: 4 at load and a 5th on opening settings) |
+| `weight/pixi-once` | the script Stash serves at `/plugin/refract/javascript` holds Pixi exactly once (counted by `__PIXI_APP_INIT__`, a name only Pixi's source says), and `window.RefractPixi` has every name the four canvas bundles read (1.26.0: 4 copies, one per canvas bundle) |
+| `draw/<grid>-grid` | each canvas grid (home rows, performers, scenes, studios, tags, groups, galleries, images) puts pixels on screen: the canvas's own rectangle in a screenshot is not one flat colour (desktop). The page checks see the element and the whole screen; this looks at the canvas |
+| `weight/tagger-off` | with the tagger switch off, the script and stylesheet Stash serves hold only the tagger's stub (none of the desks), and the Tagger view of performers, scenes, studios and tags is Stash's own with nothing of the body fetched or put in the page (desktop) |
+| `weight/tagger-on` | the switch turned on in Settings, then the four lists opened in Tagger view inside the app: each draws Refract's desk with its stylesheet, and the body's script and stylesheet were each fetched once from `/plugin/refract/assets/pages-tagger/dist/`, with the build's `?v=` hash (desktop) |
+| `weight/tagger-setting` | the Refract tagger switch shows in Settings with its label and help, off by default and on once `refract.ownTagger` is stored as `1` (desktop) |
 | `plugins/rude-neighbour` | with a badly behaved plugin turned on (below), Refract still draws its home, scene list, scene, performer list, performer and group pages and its top bar, and nothing throws |
 | `writes/summary` | lists the writes the guard let through |
 
@@ -238,7 +248,8 @@ if its own test passed, when any of these happened while it ran:
   write each one to `window.__refractErrors` (where it threw, the message,
   the first line of the stack; 50 at most, nothing on the console). The
   suite reads that list. `SWALLOWED_OK` in `smoke/harness.mjs` is the
-  allowlist; it is empty, and every entry added must say why in a comment;
+  allowlist, and every entry must say why in a comment. Its one entry is
+  the throw `boot/survives-a-throw` causes on purpose;
 - more than 2 "ResizeObserver loop" reports on one page (`RO_LOOPS_PER_PAGE`).
   One or two can happen while a page lays itself out; more means
   something resizes in a loop.
@@ -390,6 +401,8 @@ After every check the runner also fails it on the problems listed under
 | `unit/browser-answer.test.mjs` | the browser driver's answer limit: a command with no answer fails and is counted (so the runner opens a new tab), an answer or an error in time is passed on and never counted |
 | `unit/create-data.test.mjs` | the scrape reads' words: a stash-box's failure as Stash passes it on (JSON) put in words, other errors left alone, and a link sent only when a scraper's URL pattern claims it |
 | `unit/png.test.mjs` | the flat-screen reading behind `ctx.notBlank`: one colour, a page with something on it, a black layer beside a scrollbar |
+| `unit/pixi.test.mjs` | the shared Pixi: refract.yml lists `pixi/dist/refract-pixi.js` before the four canvas bundles, Pixi's marker is in the listed scripts once (in that file), the four dists read `window.RefractPixi`, and every package and lock pins the same pixi.js |
+| `unit/tagger-body.test.mjs` | the tagger's stub and body: refract.yml lists only the stub's script (no tagger stylesheet, no body file), both body files are in `pages-tagger/dist`, the stub carries the hash of the body it was built with, and the desks are in the body, not the stub |
 | `unit/css.test.mjs` | every file `refract.yml` lists exists; every stylesheet has rules and its braces pair up, comments and strings left out (an emptied or cut-short file; Stash serves the stylesheets as one response, so a lost file is not a failed request) |
 
 `unit/lib/ts-hooks.mjs` lets Node import the `.ts` sources directly (it

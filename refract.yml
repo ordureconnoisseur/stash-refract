@@ -8,6 +8,7 @@ ui:
   javascript:
     - refract.js
     - pages/dist/refract-pages.js
+    - pixi/dist/refract-pixi.js
     - grid/dist/refract-grid.js
     - pages-scene/dist/refract-scene.js
     - pages-tag/dist/refract-tag.js
@@ -48,7 +49,6 @@ ui:
     - grid-scenes/dist/refract-scenegrid.css
     - pages-studio/dist/refract-studio.css
     - pages-create/dist/refract-create.css
-    - pages-tagger/dist/refract-tagger.css
     - pages-cardpics/dist/refract-cardpics.css
 settings:
   accent:

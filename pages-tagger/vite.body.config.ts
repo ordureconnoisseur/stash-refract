@@ -1,0 +1,60 @@
+import { defineConfig } from "vite";
+import { fileURLToPath } from "node:url";
+
+/*
+   The tagger's body: src/body.tsx and everything the desks need, with
+   their stylesheet. Not in refract.yml; the stub (vite.config.ts) fetches
+   it from the plugin's assets when a list is first drawn in Tagger mode.
+   It sets window.RefractTaggerBody, which the stub reads once the script
+   has loaded. Same build rules as the stub: react and react-dom are the
+   shims onto PluginApi, es2022, minified. Built first, and empties dist/.
+*/
+const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+export default defineConfig({
+    resolve: {
+        alias: {
+            react: here("./src/shim/react.ts"),
+            "react-dom": here("./src/shim/react-dom.ts"),
+        },
+    },
+    esbuild: {
+        jsxFactory: "React.createElement",
+        jsxFragment: "React.Fragment",
+    },
+    build: {
+        /* ES2022, not es2018. At a lower target esbuild lowers class fields
+           and emits the helpers it needs OUTSIDE the IIFE, as plain `var`s at
+           true global scope (__publicField and the two it is built from).
+           Stash loads every plugin's javascript into ONE document, so those
+           names are shared with every other bundle that ships the same
+           helpers under its own minified names, and a later-loading bundle's
+           copy landing on an earlier one's makes the earlier bundle call
+           Object.defineProperty with an undefined descriptor on its first
+           class field. grid-entities measured exactly that: every grid drew
+           nothing, from one TypeError, on a build whose only sin was that the
+           minifier picked different two-letter names. At es2022 class fields
+           are native, esbuild emits no helpers, and the file leaks nothing.
+           Every browser Stash's own UI already requires has had native class
+           fields for years. */
+        target: "es2022",
+        outDir: "dist",
+        emptyOutDir: true,
+        cssCodeSplit: false,
+        /* Minified, JS and CSS alike (cssMinify follows this), like the
+           stub: the source in src/ is the readable copy. */
+        minify: "esbuild",
+        sourcemap: false,
+        lib: {
+            entry: here("./src/body.tsx"),
+            name: "RefractTaggerBody",
+            formats: ["iife"],
+            fileName: () => "refract-tagger-body.js",
+        },
+        rollupOptions: {
+            output: {
+                assetFileNames: "refract-tagger-body.[ext]",
+            },
+        },
+    },
+});

@@ -58,6 +58,10 @@ pages-front/node_modules/
 # same reason: the plugin has no build step on any user's machine.
 grid-scenes/node_modules/
 
+# The one shared copy of pixi.js the canvas bundles read off the window. Its
+# dist IS committed, for the same reason grid/dist is.
+pixi/node_modules/
+
 # Owned studio page bundle: dependencies only. pages-studio/dist IS
 # committed, for the same reason pages/dist is.
 pages-studio/node_modules/

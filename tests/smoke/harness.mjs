@@ -64,6 +64,9 @@ export function roLoopsTooMany(paths, logs) {
 // check may let pass. Each one says exactly what it is and why it is fine;
 // anything else on that list fails the check.
 export const SWALLOWED_OK = [
+    // boot/survives-a-throw makes initHistory throw on purpose, to see that
+    // boot() writes it down and carries on.
+    { where: /^boot initHistory$/, message: /^refract-test: / },
 ];
 
 export function realSwallowed(list) {

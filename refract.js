@@ -117,11 +117,12 @@
     function refractInit(fn) {
         try { fn(); } catch (e) {
             try {
-                /* Name the initialiser from its own source: the wrapper is an
-                   anonymous expression, so fn.name is empty and a bare message
-                   would not say which feature went. */
+                /* Name the initialiser: boot() passes the function itself,
+                   which carries its name; a wrapper is an anonymous
+                   expression, so its name is read off its source instead,
+                   or a bare message would not say which feature went. */
                 var m = /\{\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/.exec(String(fn));
-                var nm = m ? m[1] : "init";
+                var nm = fn.name || (m ? m[1] : "init");
                 refractNoteError("boot " + nm, e);
                 if (window.console && console.warn) {
                     console.warn("[refract] " + nm + " failed at boot: " + ((e && e.message) || e));
@@ -1544,11 +1545,9 @@
                    "tenth" }), and configureUISetting replaces the whole
                    object. So read it back first and change only the type,
                    otherwise the user's precision is silently clobbered. */
-                gql("query { configuration { ui } }")
-                    .then(function (res) {
-                        var ui = (res && res.data && res.data.configuration
-                            && res.data.configuration.ui) || {};
-                        var cur = ui.ratingSystemOptions || {};
+                refractUiConfig(true)
+                    .then(function (ui) {
+                        var cur = (ui && ui.ratingSystemOptions) || {};
                         var opts = {};
                         Object.keys(cur).forEach(function (k) { opts[k] = cur[k]; });
                         opts.type = (v === "stars") ? "stars" : "decimal";
@@ -1565,45 +1564,8 @@
                             { v: opts }
                         );
                     })
-                    .then(function () { refractFetchRatingSystem(); })
+                    .then(function () { refractFetchRatingSystem(true); })
                     .catch(function () { /* no perms / offline - Stash keeps what it had */ });
-            }
-
-            /* Custom CSS Source state: { loaded, url } where url is
-               the value Stash currently has set (empty if not set). */
-            var cssSrc = R.useState({ loaded: false, url: "" });
-            var cssSrcState = cssSrc[0];
-            var setCssSrcState = cssSrc[1];
-            R.useEffect(function () {
-                getUiConfig().then(function (ui) {
-                    var key = findCssUrlKey(ui);
-                    setCssSrcState({ loaded: true, url: ui[key] || "" });
-                }).catch(function () {
-                    setCssSrcState({ loaded: true, url: "" });
-                });
-            }, []);
-            var pluginCssUrl = getPluginCssUrl();
-            var cssIsOurs = cssSrcState.url === pluginCssUrl;
-            var cssIsEmpty = !cssSrcState.url;
-            function clickApplyCss() {
-                if (!cssSrcState.loaded) { return; }
-                if (cssIsOurs) {
-                    /* Remove. */
-                    setCustomCssUrl("").then(function () {
-                        setCssSrcState({ loaded: true, url: "" });
-                    });
-                    return;
-                }
-                if (!cssIsEmpty) {
-                    var ok = window.confirm(
-                        "Custom CSS Source is currently set to:\n\n" +
-                        cssSrcState.url + "\n\nReplace it with the Refract theme URL?"
-                    );
-                    if (!ok) { return; }
-                }
-                setCustomCssUrl(pluginCssUrl).then(function () {
-                    setCssSrcState({ loaded: true, url: pluginCssUrl });
-                });
             }
 
             function pickPerfCardStyle(style) {
@@ -3743,42 +3705,6 @@
                         })
                     )
                 ),
-                /* Custom CSS Source setting - disabled for this release.
-                   Flip the flag to re-enable. Supporting code (cssSrc
-                   state, getUiConfig/setCustomCssUrl helpers) stays in
-                   place so the underlying flow is intact. */
-                (function () {
-                    var SHOW_CUSTOM_CSS_SOURCE = false;
-                    if (!SHOW_CUSTOM_CSS_SOURCE) { return null; }
-                    return R.createElement("div", { className: "setting", id: "plugin-refract-css-source" },
-                        R.createElement("div", null,
-                            R.createElement("h3", null, "Theme on login + early load"),
-                            R.createElement("div", { className: "sub-heading" },
-                                "Writes the plugin's CSS endpoint URL into Stash's Custom CSS Source so the theme loads BEFORE plugins - on the login page and the first-paint flash of every cold load. Toggle off to remove. ",
-                                cssSrcState.loaded && cssSrcState.url
-                                    ? R.createElement("div", { style: { marginTop: "0.4rem", opacity: 0.7, fontSize: "0.75rem", wordBreak: "break-all" } },
-                                        "Current: ", cssSrcState.url)
-                                    : null
-                            )
-                        ),
-                        R.createElement("div", { className: "refract-setting-control" },
-                            R.createElement("button", {
-                                type: "button",
-                                className: "refract-segmented-btn" + (cssIsOurs ? " is-active" : ""),
-                                onClick: clickApplyCss,
-                                disabled: !cssSrcState.loaded
-                            },
-                                !cssSrcState.loaded
-                                    ? "Loading…"
-                                    : cssIsOurs
-                                        ? "Remove"
-                                        : cssIsEmpty
-                                            ? "Apply"
-                                            : "Replace…"
-                            )
-                        )
-                    );
-                })(),
                 refractSupportNote(R)
             );
         };
@@ -5002,8 +4928,11 @@
        key any more -- Mirror is this same face with the tray off. */
     var BACK_SRC_KEY = "refract.cbSrc";
     /* Explicit card-back labels are built but held back from public release:
-       the toggle is hidden and isCardBackExplicit() is forced off while this is
-       false. Flip to true to ship the feature (no other change needed). */
+       isCardBackExplicit() is forced off while this is false. Flipping it to
+       true is NOT enough to ship them: the toggle that wrote
+       refract.cardBackExplicit left the customiser in 87a9439, so nothing sets
+       the key any more and the labels would still never show. Shipping needs
+       that toggle back as well (and grid/src/back.ts EXPLICIT_ENABLED). */
     var REFRACT_CARDBACK_EXPLICIT_ENABLED = false;
     var CARD_BACK_EXPLICIT_KEY = "refract.cardBackExplicit";
 
@@ -6252,42 +6181,6 @@
 
     var GRAPHQL_URL = "/graphql";
 
-    /* Custom CSS Source (Stash interface config) - lets the theme load
-       on login / pre-plugin screens. We expose an "Apply / Remove"
-       button in the plugin settings panel that writes the plugin's
-       CSS endpoint URL into Stash's `cSSURL` (a.k.a. Custom CSS Source
-       field) via the configureUI mutation. */
-    function getPluginCssUrl() {
-        return window.location.origin + "/plugin/refract/css";
-    }
-    function getUiConfig() {
-        return gql("query { configuration { ui } }").then(function (res) {
-            return (res && res.data && res.data.configuration && res.data.configuration.ui) || {};
-        });
-    }
-    function findCssUrlKey(ui) {
-        /* Stash has used different keys across versions; check the most
-           common ones, fall back to cSSURL (current canonical). */
-        var candidates = ["cSSURL", "cssURL", "cSSSource", "cssSource"];
-        for (var i = 0; i < candidates.length; i++) {
-            if (ui && Object.prototype.hasOwnProperty.call(ui, candidates[i])) {
-                return candidates[i];
-            }
-        }
-        return "cSSURL";
-    }
-    function setCustomCssUrl(url) {
-        return getUiConfig().then(function (ui) {
-            var key = findCssUrlKey(ui);
-            var patch = {};
-            patch[key] = url;
-            return gqlWithVars(
-                "mutation ConfigureUI($input: Map!) { configureUI(input: $input) }",
-                { input: patch }
-            );
-        });
-    }
-
     /* Lite mode - strips backdrop-blur (the heaviest GPU cost on
        Windows Chromium / D3D11), hover glow halos, and the 3D card
        tilt-glare. Animations, base shadows, transitions, and the
@@ -6813,6 +6706,31 @@
         return gqlXhr(JSON.stringify({ query: query, variables: variables }));
     }
 
+    /* Stash's UI config (`configuration { ui }`), asked for ONCE per page.
+       The settings pull, the rating-system class and two canvas bundles
+       all read it at load, and each used to send the query itself, so
+       every page load sent it four times (audit 2026-12, 4.7). It is
+       asked for here, while refract.js loads, and the promise of the `ui`
+       map (null when the answer has none) is left on
+       window.__refractUiConfig, where the bundles read it too
+       (grid/src/uiConfig.ts). A failed request is dropped, so the next
+       reader asks again. `fresh` asks again whatever is held, for a reader
+       that has to see a change just written; a write of our own drops
+       what is held (scheduleServerSync). */
+    function refractUiConfig(fresh) {
+        var held = window.__refractUiConfig;
+        if (held && !fresh) { return held; }
+        var p = gql("query { configuration { ui } }").then(function (res) {
+            return (res && res.data && res.data.configuration && res.data.configuration.ui) || null;
+        });
+        window.__refractUiConfig = p;
+        p.catch(function () {
+            if (window.__refractUiConfig === p) { window.__refractUiConfig = null; }
+        });
+        return p;
+    }
+    refractInit(function () { refractUiConfig(); });
+
     /* ── Asking for a field the server may not have ─────────────────────
        Refract runs on Stash 0.26 upwards and several fields it reads
        arrived later: Scene.groups and Performer.group_count in 0.27,
@@ -6868,7 +6786,11 @@
             gqlWithVars(
                 'mutation($v: Any){ configureUISetting(key: "refract", value: $v) }',
                 { v: snapshotRefractSettings() }
-            ).catch(function () { /* offline / no perms - localStorage still holds it */ });
+            ).then(function () {
+                /* The config read at load no longer says what the server
+                   holds; the next reader asks again. */
+                window.__refractUiConfig = null;
+            }).catch(function () { /* offline / no perms - localStorage still holds it */ });
         }, 400);
     }
 
@@ -6932,8 +6854,7 @@
         REFRACT_SYNC_KEYS.forEach(function (k) {
             try { atBoot[k] = localStorage.getItem(k); } catch (e) { atBoot[k] = null; }
         });
-        gql("query { configuration { ui } }").then(function (res) {
-            var ui = res && res.data && res.data.configuration && res.data.configuration.ui;
+        refractUiConfig().then(function (ui) {
             var server = ui && ui.refract;
             if (server && typeof server === "object" && Object.keys(server).length) {
                 var changed = false;
@@ -6995,7 +6916,9 @@
         document.body.classList.toggle("refract-rating-system-stars",
             typeof type === "string" && type.toLowerCase() === "stars");
     }
-    function refractFetchRatingSystem() {
+    /* `fresh` after a change to the rating system: the config read at load
+       would still say the old one. */
+    function refractFetchRatingSystem(fresh) {
         try {
             var cached = localStorage.getItem(RATING_SYSTEM_STORAGE_KEY);
             if (cached) { applyRatingSystemClass(cached); }
@@ -7016,10 +6939,8 @@
            "Decimal" and the card banners kept the 0-10 scale. Stash
            always writes an explicit type once the setting is changed,
            so absent can only mean the default. */
-        gql("query { configuration { ui } }")
-            .then(function (res) {
-                var ui = res && res.data && res.data.configuration
-                    && res.data.configuration.ui;
+        refractUiConfig(fresh === true)
+            .then(function (ui) {
                 /* No usable config blob in a *successful* response - don't
                    clobber the cached value. (An errored/auth-failed
                    response now rejects in gqlXhr and lands in .catch below,
@@ -7093,7 +7014,6 @@
                 }
             }
             if (raw === num) { return; }
-            el.setAttribute("data-stash-rating", num);
             el.setAttribute("aria-label", "Rating " + num);
             el.textContent = num;
         });
@@ -7111,18 +7031,6 @@
         });
         routeClasses.forEach(function (c) { body.classList.remove(c); });
         body.classList.add(cls);
-    }
-
-    /* ── DOM cleanup of v1 leftovers ─────────────────────────────── */
-
-    function cleanupLegacyArtifacts() {
-        document.querySelectorAll(".stash-nav-label, .stash-nav-fallback-icon").forEach(function (n) {
-            n.parentNode && n.parentNode.removeChild(n);
-        });
-        document.querySelectorAll("#stash-theme-categories-nav").forEach(function (n) {
-            var wrap = n.closest(".nav-link") || n.parentNode;
-            if (wrap && wrap.parentNode) { wrap.parentNode.removeChild(wrap); }
-        });
     }
 
     /* ── Navbar brand: textless home orb ─────────────────────────── */
@@ -7453,7 +7361,10 @@
             document.body.appendChild(scrim);
         }
         if (!document.body.__refractToolbarDropdownObserver) {
-            var observer = new MutationObserver(function () {
+            var observer = new MutationObserver(function (records) {
+                /* Not the player's progress bar and tooltip (see
+                   refractDropPlayerRecords). */
+                if (!refractDropPlayerRecords(records).length) { return; }
                 /* The second selector is the list operations menu.
                    Stash gives ListOperationButtons
                    `menuPortalTarget={document.body}`, so that one menu
@@ -7719,7 +7630,6 @@
         /* The More sheet lines up with the dock past phone width and is
            not inside it, so the count goes on body too. */
         document.body.style.setProperty("--refract-dock-count", String(items.length + 1));
-        dock.setAttribute("data-routes", String(items.length));
 
         var html = '<span class="refract-dock-pill" aria-hidden="true"></span>';
         for (var i = 0; i < items.length; i++) {
@@ -10946,17 +10856,6 @@
        localStorage. */
     var BACK_OVERRIDE_FIELD = "refract_back";
 
-    function refractBackOverride(cf) {
-        try {
-            var raw = cf && cf[BACK_OVERRIDE_FIELD];
-            if (!raw) { return null; }
-            var o = (typeof raw === "string") ? JSON.parse(raw) : raw;
-            if (!o || !o.path) { return null; }
-            o.path = refractRelPath(o.path);
-            return o;
-        } catch (e) { return null; }
-    }
-
     /* Stash builds `paths.*` as absolute URLs from the REQUEST host, so an
        override saved while on localhost stores "http://localhost:9999/..." and
        then breaks for the same library reached over a domain or a tailnet.
@@ -11305,7 +11204,12 @@
     function refractCardPicturesClear() {
         var b = document.body;
         if (!b) { return; }
-        b.classList.remove("refract-cp-stash-tiles");
+        /* toggle(name, false), not remove: this runs on every consolidated
+           pass on every page, and remove() rewrites the body's class
+           attribute even when the class is not there, which restyles the
+           whole document (about 60 times per 10 s of playback, audit
+           2026-12, 4.1). removeProperty writes nothing when unset. */
+        b.classList.toggle("refract-cp-stash-tiles", false);
         b.style.removeProperty("--refract-cp-band");
         b.style.removeProperty("--refract-cp-push");
     }
@@ -11505,11 +11409,6 @@
         });
         return refractHasCatsCache;
     }
-    /* What the card will actually build, as opposed to what is stored. */
-    function effectiveBackStyle() {
-        return (backStylePref() === "dossier" && refractLibraryHasCategories()) ? "dossier" : "gallery";
-    }
-
     function refractBuildGalleryBack(card, pid) {
         var back = document.createElement("div");
         back.className = "refract-card-back refract-mirror-back";
@@ -14349,6 +14248,56 @@
     var SP_STRIP_WRAPS = "refract-sp-strip-wraps";
     var SP_STRIP_TIGHT = "refract-sp-strip-tight";
     var SP_STRIP_COMPACT = "refract-sp-strip-compact";
+    /* The body classes are written, and the strip measured, only when the
+       answer can have changed. This runs on every consolidated pass (about
+       5 a second while a video plays), and it used to take all three
+       classes off and put them back each time and measure the strip up to
+       three times: 172 body class writes per 10 s of playback, each one
+       restyling the whole document, plus a forced layout per pass (audit
+       2026-12, 4.1). Now each strip keeps a note of what it was measured
+       with (the step, the window width, its classes, its text, whether
+       fonts were still loading) that costs no layout to read, and a
+       ResizeObserver clears the note when the strip's own width changes
+       (the details panel resized or collapsed). Only then is it measured
+       again. toggle(name, false) writes nothing when the class is already
+       off, where remove() always rewrites the attribute. */
+    var spStripRo = null;
+    var spStripLast = null;
+    function sceneStripState(cl) {
+        return cl.contains(SP_STRIP_WRAPS) ? "wraps"
+            : cl.contains(SP_STRIP_COMPACT) ? "compact"
+            : cl.contains(SP_STRIP_TIGHT) ? "tight" : "";
+    }
+    function sceneStripSig(strip, cl) {
+        return sceneStripState(cl) + "|" + window.innerWidth + "|" + strip.className
+            + "|" + strip.textContent + "|" + (document.fonts ? document.fonts.status : "");
+    }
+    function sceneStripWatch(strip) {
+        if (strip.__refractFitRo || typeof ResizeObserver === "undefined") { return; }
+        strip.__refractFitRo = true;
+        if (!spStripRo) {
+            /* Width only: the ladder changes the strip's height (a second
+               row) but never its width. Measured on the next frame, not in
+               the callback, so a height change from the ladder cannot loop
+               the observer. */
+            spStripRo = new ResizeObserver(function (entries) {
+                var again = false;
+                for (var i = 0; i < entries.length; i++) {
+                    var s = entries[i].target;
+                    if (!s.isConnected) { spStripRo.unobserve(s); continue; }
+                    var w = Math.round(entries[i].contentRect.width);
+                    if (s.__refractFitW !== undefined && s.__refractFitW !== w) { s.__refractFitSig = null; again = true; }
+                    s.__refractFitW = w;
+                }
+                if (again) { window.requestAnimationFrame(function () { safeRun(sceneStripFit); }); }
+            });
+        }
+        /* One strip at a time: the last one is let go of here, since a
+           removed element may never get a notification to do it. */
+        if (spStripLast && spStripLast !== strip) { spStripRo.unobserve(spStripLast); }
+        spStripLast = strip;
+        spStripRo.observe(strip);
+    }
     function sceneStripFit() {
         var cl = document.body.classList;
         var strip = document.querySelector(".refract-sp-strip");
@@ -14357,18 +14306,33 @@
            steps and the closed row's controls wrapped under the chip.
            The state measured closed is kept until it closes. */
         if (strip && strip.classList.contains("st-rating-open")) { return; }
-        cl.remove(SP_STRIP_WRAPS);
-        cl.remove(SP_STRIP_TIGHT);
-        cl.remove(SP_STRIP_COMPACT);
-        if (!strip) { return; }
-        if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
-        cl.add(SP_STRIP_TIGHT);
-        if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
-        cl.add(SP_STRIP_COMPACT);
-        if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
-        cl.remove(SP_STRIP_TIGHT);
-        cl.remove(SP_STRIP_COMPACT);
-        cl.add(SP_STRIP_WRAPS);
+        if (strip && strip.__refractFitSig && strip.__refractFitSig === sceneStripSig(strip, cl)) { return; }
+        if (!strip) {
+            cl.toggle(SP_STRIP_WRAPS, false);
+            cl.toggle(SP_STRIP_TIGHT, false);
+            cl.toggle(SP_STRIP_COMPACT, false);
+            return;
+        }
+        sceneStripWatch(strip);
+        /* A strip that fits with no step on is left as it is, unwritten. */
+        if (sceneStripState(cl) || strip.scrollWidth > strip.clientWidth + 1) {
+            cl.toggle(SP_STRIP_WRAPS, false);
+            cl.toggle(SP_STRIP_TIGHT, false);
+            cl.toggle(SP_STRIP_COMPACT, false);
+            if (strip.scrollWidth > strip.clientWidth + 1) {
+                cl.add(SP_STRIP_TIGHT);
+                if (strip.scrollWidth > strip.clientWidth + 1) {
+                    cl.add(SP_STRIP_COMPACT);
+                    if (strip.scrollWidth > strip.clientWidth + 1) {
+                        cl.remove(SP_STRIP_TIGHT);
+                        cl.remove(SP_STRIP_COMPACT);
+                        cl.add(SP_STRIP_WRAPS);
+                    }
+                }
+            }
+        }
+        /* Taken on the step it ended on, which is what the next pass reads. */
+        strip.__refractFitSig = sceneStripSig(strip, cl);
     }
     var spStripQueued = false;
     window.addEventListener("resize", function () {
@@ -15155,11 +15119,14 @@
            Hidden, not removed: their menu items are what the panel
            forwards clicks to, and a display:none <li> still runs its
            handler. */
+        /* toggle(name, true), not add: add rewrites the attribute every
+           pass even when the class is there, and this runs on every pass
+           while a video plays (61 writes per 10 s, audit 2026-12, 4.1). */
         var vrBtn = refractVrMenuButton();
-        if (vrBtn) { vrBtn.classList.add("refract-vr-folded"); }
+        if (vrBtn) { vrBtn.classList.toggle("refract-vr-folded", true); }
         if (panel.querySelector('[data-kind="rate"]')) {
             var rateBtn = document.querySelector(".vjs-control-bar .vjs-playback-rate");
-            if (rateBtn) { rateBtn.classList.add("refract-rate-folded"); }
+            if (rateBtn) { rateBtn.classList.toggle("refract-rate-folded", true); }
         }
         mark('[data-kind="format"]', cur && !cur.direct ? cur.format : null);
         mark('[data-kind="res"]', cur && !cur.direct ? cur.res : null);
@@ -15169,13 +15136,13 @@
         var heldFmt = (cur && !cur.direct) ? cur.format : formats[0];
         Array.prototype.forEach.call(panel.querySelectorAll('[data-kind="format"]'), function (b) {
             var ok = !!(find(b.getAttribute("data-v"), heldRes) || find(b.getAttribute("data-v"), resolutions[0]));
-            b.disabled = !ok;
+            if (b.disabled !== !ok) { b.disabled = !ok; }
         });
         Array.prototype.forEach.call(panel.querySelectorAll('[data-kind="res"]'), function (b) {
             var ok = !!(find(heldFmt, b.getAttribute("data-v")) || find(formats[0], b.getAttribute("data-v")));
-            b.disabled = !ok;
+            if (b.disabled !== !ok) { b.disabled = !ok; }
         });
-        list.classList.add("refract-src-hidden");
+        list.classList.toggle("refract-src-hidden", true);
     }
 
     /* Does this batch of mutations consist of nothing but nodes Refract
@@ -15234,8 +15201,36 @@
         return true;
     }
 
+    /* The player's own churn is no reason to re-inject anything. While a
+       video plays, Video.js rewrites its progress bar's attributes about
+       48 times a second and rebuilds the time tooltip about 18 times a
+       second. Each of those woke the body-wide observers, and the one
+       below is synchronous: over 10 s of playback that was 224 batches of
+       38 injectors (1.9 s), none of which has anything to do inside the
+       player (audit 2026-12, 4.1). Records whose target is inside a
+       .video-js are dropped first, and a batch with nothing left does no
+       work. The player arriving or leaving is still seen, because that
+       record's target is the player's parent. */
+    function refractInPlayer(n) {
+        var el = n && (n.nodeType === 1 ? n : n.parentElement);
+        return !!(el && el.closest && el.closest(".video-js"));
+    }
+    function refractDropPlayerRecords(records) {
+        var out = null;
+        for (var i = 0; i < records.length; i++) {
+            if (refractInPlayer(records[i].target)) {
+                if (!out) { out = Array.prototype.slice.call(records, 0, i); }
+            } else if (out) {
+                out.push(records[i]);
+            }
+        }
+        return out || records;
+    }
+
     function watchForReinjection() {
         var observer = new MutationObserver(function (records) {
+            records = refractDropPlayerRecords(records);
+            if (!records.length) { return; }
             if (refractOwnsBatch(records)) { return; }
             /* Disconnect while mutating so our DOM updates do not synchronously re-trigger this observer
                (can freeze the tab / block Stash from finishing load). */
@@ -16048,12 +16043,6 @@
         '-.407-.084-.814-.125-1.22-.032-.27-.06-.544-.093-.813-3.295-25.79-15.823-46.16-34.345-64.437' +
         '-29.635-29.24-75.698-51.638-122.75-74.125-47.052-22.487-95.112-45.1-128.875-77.656-31.683' +
         '-30.553-49.926-71.185-40.313-124.814-.72-.01-1.444-.006-2.156 0z"/></svg>';
-
-    function stripYearsOld() {
-        document.querySelectorAll(".performer-card .performer-card__age").forEach(function (el) {
-            el.textContent = el.textContent.replace(/\s*years?\s+old/gi, "").trim();
-        });
-    }
 
     /* Apply the Bronze→Perfect card-frame tier class (drives the playing-
        card name-banner glow + tiers-mode card frame) directly from a
@@ -17634,7 +17623,41 @@
 
     /* ── View-mode dropdown: replaces the btn-group in the filter bar ── */
 
+    /* Every view-mode dropdown on the page, with its observers and its
+       close(). Each one used to add its own document click listener and
+       never remove it or its observer: the listener's closure kept the
+       whole list page it was built on alive after navigation (6,160
+       detached nodes and one more listener and observer per list-page
+       visit, audit 2026-12, 4.2). Now one document listener, added once,
+       closes whichever is open, and the observers of a dropdown whose
+       group has left the page are disconnected on the next pass. */
+    var refractViewGroups = [];
+    var refractViewClickBound = false;
+    function refractViewGroupGone(g) {
+        return !g.wrap.isConnected || !g.group.isConnected;
+    }
+    function refractViewDrop(g) {
+        g.mo.disconnect();
+        if (g.mvObs) { g.mvObs.disconnect(); }
+    }
+    function refractViewSweep() {
+        if (!refractViewGroups.length) { return; }
+        refractViewGroups = refractViewGroups.filter(function (g) {
+            if (!refractViewGroupGone(g)) { return true; }
+            refractViewDrop(g);
+            return false;
+        });
+    }
+    function refractViewBindClick() {
+        if (refractViewClickBound) { return; }
+        refractViewClickBound = true;
+        document.addEventListener("click", function () {
+            for (var i = 0; i < refractViewGroups.length; i++) { refractViewGroups[i].closeIfOpen(); }
+        });
+    }
+
     function initViewModeDropdown() {
+        refractViewSweep();
         if (!isViewMinimiserEnabled()) { return; }
         document.querySelectorAll("[data-stash-filter]").forEach(function (container) {
             if (container.querySelector(".stash-view-wrap")) { return; }
@@ -17678,12 +17701,13 @@
             /* Rescue the multiview picking button from the hidden group so it
                stays visible as a standalone button after the dropdown. */
             var mvBtn = group.querySelector(".mv-picking-toggle-btn");
+            var mvObs = null;
             if (mvBtn && !container.querySelector(".stash-mv-rescued")) {
                 var rescued = mvBtn.cloneNode(true);
                 rescued.classList.add("stash-mv-rescued");
                 rescued.addEventListener("click", function () { mvBtn.click(); });
                 /* Keep rescued button in sync when multiview toggles active state */
-                var mvObs = new MutationObserver(function () {
+                mvObs = new MutationObserver(function () {
                     rescued.className = mvBtn.className + " stash-mv-rescued";
                 });
                 mvObs.observe(mvBtn, { attributes: true, attributeFilter: ["class"] });
@@ -17790,11 +17814,15 @@
 
             trigger.addEventListener("click", toggle);
             activeInd.addEventListener("click", toggle);
-            document.addEventListener("click", function () { if (isOpen) { close(); } });
 
             /* Stay in sync when React changes the active button class or replaces elements */
             var mo = new MutationObserver(syncActive);
             mo.observe(group, { attributes: true, subtree: true, attributeFilter: ["class", "aria-pressed"], childList: true });
+            refractViewGroups.push({
+                wrap: wrap, group: group, mo: mo, mvObs: mvObs,
+                closeIfOpen: function () { if (isOpen) { close(); } }
+            });
+            refractViewBindClick();
 
             syncActive();
             /* DOM order: [active-indicator][panel][chevron]
@@ -17810,6 +17838,8 @@
        btn-group of view buttons. Used when the user toggles the
        minimiser feature off in plugin settings. */
     function teardownViewModeDropdown() {
+        refractViewGroups.forEach(refractViewDrop);
+        refractViewGroups = [];
         document.querySelectorAll(".stash-view-wrap").forEach(function (w) { w.remove(); });
         document.querySelectorAll(".stash-mv-rescued").forEach(function (b) { b.remove(); });
         document.querySelectorAll(".btn-group[data-stash-view-hidden]").forEach(function (g) {
@@ -17872,14 +17902,63 @@
         revealActiveTab();
     }
 
+    /* The "already done" checks come before any size is read. This runs on
+       every reinjection batch, and reading scrollWidth first forced a full
+       style and layout pass each time: 1.6 s of every 10 s of playback, and
+       about 26 ms of every page load (audit 2026-12, 4.1). A strip that
+       fits is marked "fit:" plus the tab and what the strip holds, so it
+       is not measured again until one of those changes or the strip
+       changes width, which the ResizeObserver below watches without
+       forcing a layout. */
+    var refractTabStripRo = null;
+    var refractTabStripsSeen = [];
+    function refractWatchTabStrip(strip) {
+        if (!window.ResizeObserver) { return; }
+        if (!refractTabStripRo) {
+            refractTabStripRo = new ResizeObserver(function (entries) {
+                for (var i = 0; i < entries.length; i++) {
+                    var s = entries[i].target;
+                    if (!s.isConnected) { refractTabStripRo.unobserve(s); continue; }
+                    var w = Math.round(entries[i].contentRect.width);
+                    if (s.__refractTabW === w) { continue; }
+                    s.__refractTabW = w;
+                    var mark = s.getAttribute("data-refract-tab-shown");
+                    if (mark && mark.indexOf("fit:") === 0) {
+                        s.removeAttribute("data-refract-tab-shown");
+                    }
+                }
+            });
+        }
+        if (strip.__refractTabRo) { return; }
+        /* Let go of strips that have left the page: a removed element may
+           never get another notification to unobserve itself with. */
+        refractTabStripsSeen = refractTabStripsSeen.filter(function (s) {
+            if (s.isConnected) { return true; }
+            refractTabStripRo.unobserve(s);
+            return false;
+        });
+        strip.__refractTabRo = true;
+        refractTabStripsSeen.push(strip);
+        refractTabStripRo.observe(strip);
+    }
+
     function revealActiveTab() {
         document.querySelectorAll(REFRACT_TAB_STRIPS).forEach(function (strip) {
-            /* Nothing is hidden, so there is nothing to reveal. */
-            if (strip.scrollWidth <= strip.clientWidth + 1) { return; }
             var active = strip.querySelector(".nav-link.active");
             if (!active) { return; }
             var key = active.id || active.textContent || "active";
-            if (strip.getAttribute("data-refract-tab-shown") === key) { return; }
+            /* A tab added, or a count arriving in a label, can make the
+               strip overflow without changing its width, so the fit mark
+               also carries what the strip holds. */
+            var fitKey = "fit:" + key + ":" + strip.childElementCount + ":" + strip.textContent.length;
+            var mark = strip.getAttribute("data-refract-tab-shown");
+            if (mark === key || mark === fitKey) { return; }
+            refractWatchTabStrip(strip);
+            /* Nothing is hidden, so there is nothing to reveal. */
+            if (strip.scrollWidth <= strip.clientWidth + 1) {
+                strip.setAttribute("data-refract-tab-shown", fitKey);
+                return;
+            }
             strip.setAttribute("data-refract-tab-shown", key);
             var sr = strip.getBoundingClientRect();
             var ar = active.getBoundingClientRect();
@@ -18182,85 +18261,42 @@
                 document.body.classList.add("stash-liquid-glass");
             }
         } catch (e) { /* ignore */ }
-        setRouteClass();
-        cleanupLegacyArtifacts();
-        initHistory();
-        refractBindBurgerGlobalHandlers();
-        refractMvwBind();
+        /* Every call below runs through refractInit (here) or safeRun (on a
+           route change), so one that throws is noted on
+           window.__refractErrors and costs only its own feature. Until
+           1.26.1 these were bare calls: one throw ended boot() there,
+           skipping the rating-system fetch, the task poll,
+           watchForReinjection and syncRoute, and nothing recorded it
+           (audit 2026-12, 2.2). */
+        [setRouteClass, initHistory, refractBindBurgerGlobalHandlers, refractMvwBind].forEach(function (fn) { refractInit(fn); });
         document.addEventListener("keydown", onKey);
+
+        /* The navbar and chrome, at boot and again on every route change. */
+        var chrome = [refineBrandHomeOrb, injectNewButtonIcon, normalizeLibraryAddButton,
+            relocateAddSourceButton, injectMobileBurger, injectListNewButton, injectBurgerScrim,
+            injectToolbarDropdownScrim, injectMobileDrawer, injectMobileDock, injectMobileColsToggle,
+            refractApplyNavIcons, refractAppendPluginDrawerTiles, normalizeSettingsSidebarNavItems,
+            injectSupportStashLink, markActiveUtilityButtons];
+        /* The page itself on a route change, each a microtask later so the
+           new route has rendered. */
+        var onRoute = [stripRatingBannerToNumber, syncRoute, initSceneCards, initPerformerCards,
+            initSlickCarousels, initFilterBar, initFilterButtonBadge, initViewModeDropdown,
+            initTabScrollChevrons, initFloatingPager, disableTableOverflowable, markFilledStars,
+            initImageCardLightbox, initRefractTagEditor, enhanceDuplicateChecker];
 
         if (typeof PluginApi !== "undefined" && PluginApi && PluginApi.Event && PluginApi.Event.addEventListener) {
             PluginApi.Event.addEventListener("stash:location", function () {
-                refineBrandHomeOrb();
-                injectNewButtonIcon();
-                normalizeLibraryAddButton();
-                relocateAddSourceButton();
-                injectMobileBurger();
-                injectListNewButton();
-                injectBurgerScrim();
-                injectToolbarDropdownScrim();
-                injectMobileDrawer();
-                injectMobileDock();
-                injectMobileColsToggle();
-                refractApplyNavIcons();
-                refractAppendPluginDrawerTiles();
-                normalizeSettingsSidebarNavItems();
-                injectSupportStashLink();
-                markActiveUtilityButtons();
-                nextTick(stripRatingBannerToNumber);
-                nextTick(syncRoute);
-                nextTick(initSceneCards);
-                nextTick(initPerformerCards);
-                nextTick(initSlickCarousels);
-                nextTick(initFilterBar);
-                nextTick(initFilterButtonBadge);
-                nextTick(initViewModeDropdown);
-                nextTick(initTabScrollChevrons);
-                nextTick(initFloatingPager);
-                nextTick(disableTableOverflowable);
-                nextTick(markFilledStars);
-                nextTick(initImageCardLightbox);
-                nextTick(unstickyGalleryToolbar);
-                nextTick(initRefractTagEditor);
-                nextTick(enhanceDuplicateChecker);
+                chrome.forEach(function (fn) { safeRun(fn); });
+                onRoute.forEach(function (fn) { nextTick(function () { safeRun(fn); }); });
             });
         }
 
-        refineBrandHomeOrb();
-        injectNewButtonIcon();
-        normalizeLibraryAddButton();
-        relocateAddSourceButton();
-        injectMobileBurger();
-        injectListNewButton();
-        injectBurgerScrim();
-        injectToolbarDropdownScrim();
-        injectMobileDrawer();
-        injectMobileDock();
-        injectMobileColsToggle();
-        refractApplyNavIcons();
-        refractAppendPluginDrawerTiles();
-        normalizeSettingsSidebarNavItems();
-                injectSupportStashLink();
-        markActiveUtilityButtons();
-        stripRatingBannerToNumber();
-        initCardTilts();
-        initImageCardLightbox();
-        unstickyGalleryToolbar();
-        initSceneCards();
-        initPerformerCards();
-        initSlickCarousels();
-        initFilterBar();
-        initFilterButtonBadge();
-        initViewModeDropdown();
-        initTabScrollChevrons();
-        initFloatingPager();
-        disableTableOverflowable();
-        initRefractTagEditor();
-        enhanceDuplicateChecker();
-        refractFetchRatingSystem();
-        refractActiveTaskPoll();
-        watchForReinjection();
-        syncRoute();
+        chrome.forEach(function (fn) { refractInit(fn); });
+        [stripRatingBannerToNumber, initCardTilts, initImageCardLightbox, initSceneCards,
+            initPerformerCards, initSlickCarousels, initFilterBar, initFilterButtonBadge,
+            initViewModeDropdown, initTabScrollChevrons, initFloatingPager, disableTableOverflowable,
+            initRefractTagEditor, enhanceDuplicateChecker, refractFetchRatingSystem,
+            refractActiveTaskPoll, watchForReinjection, syncRoute].forEach(function (fn) { refractInit(fn); });
     }
 
     /* The scene tagger's result layout and the tagger headers are CSS
@@ -20476,7 +20512,6 @@
                     crits.push({ label: m[1], value: m[2], node: clone });
                     return;
                 }
-                clone.classList.add("st-tag-chip");
                 clone.__stId = stTagIdFromNode(clone);
                 clone.__stName = name;
                 chips.push(clone);
@@ -20666,7 +20701,6 @@
 
             var over = cards.length - ST_PERF_STACK;
             cards.forEach(function (c, i) {
-                c.classList.toggle("st-perf-stacked", i < ST_PERF_STACK);
                 c.classList.toggle("st-perf-beyond", i >= ST_PERF_STACK);
                 /* :first-child is no good here: in the 5+ carousel the row's
                    first child is a hidden .refract-clone, so the first VISIBLE
@@ -20683,7 +20717,6 @@
 
     function stSyncPerfOpen(wrap, row, toggle) {
         var open = !!wrap.__stPerfOpen;
-        row.classList.toggle("st-perf-open", open);
         wrap.classList.toggle("st-perf-is-open", open);
         if (toggle) {
             toggle.setAttribute("aria-expanded", open ? "true" : "false");
@@ -21267,9 +21300,10 @@
        `.disabled` class to indicate "no rating" - it sometimes stays on
        the element even after a value is set. Re-runs via the body-wide
        mutation watcher so React re-renders are caught.
-       Also tags `.rating-banner` (the small badge on performer cards)
-       with --refract-rating and a tier class so the rating-style modes
-       (intensity / tiers) can react via CSS. */
+       Also gives `.rating-banner` (the small badge on performer cards)
+       --refract-rating, and its card the tier class, so the rating-style
+       modes (intensity / tiers) can react via CSS. */
+    var REFRACT_CARD_TIERS = ["bronze", "silver", "gold", "diamond", "legendary", "perfect"];
     function tagFilledRatings() {
         document.querySelectorAll(".rating-number").forEach(function (el) {
             var span = el.querySelector(":scope > span");
@@ -21343,65 +21377,62 @@
                     }
                 }
             }
-            /* Diagnostic logging - temporary. Enable by running
-               `window._refractTierDebug = true` in DevTools, then
-               reload. Logs one line per scene-card rating banner so
-               we can see what classes + text it has + how the parser
-               interpreted it. Remove once tier classification is
-               confirmed correct. */
-            if (window._refractTierDebug) {
-                var dbgCard = el.closest(".scene-card");
-                if (dbgCard) {
-                    console.log("[refract tier]",
-                        "class:", el.className,
-                        "text:", JSON.stringify((el.textContent || "").trim()),
-                        "rating100:", rating100,
-                        "v:", rating100 == null ? null : rating100 / 10,
-                        "starsBodyClass:", document.body.classList.contains("refract-rating-system-stars")
-                    );
-                }
-            }
             var v = rating100 == null ? 0 : rating100 / 10; /* 0–10 normalized */
+            var rated = !!rating100 && v > 0;
 
-            ["refract-tier-low", "refract-tier-mid", "refract-tier-high"]
-                .forEach(function (c) { el.classList.remove(c); });
-            /* Also clear any prior card-tier class on the enclosing card so
-               a re-rendered banner with a new value (or no value) doesn't
-               leave the old tier glow lingering. */
+            /* Only what differs is written. This runs on every
+               consolidated pass, and it used to strip every tier class
+               and put the right one back on every banner each time:
+               classList.remove and add rewrite the attribute even when
+               nothing changes, so a playing video cost 172 writes per
+               10 s, each a restyle (audit 2026-12, 4.1). The end state
+               is the same as before: the rating on a rated banner,
+               nothing on an unrated one, and on the card only the tier
+               its rating earns (none outside tiers mode or below 5), so
+               a re-rendered banner with a new value (or no value) does
+               not leave the old tier glow lingering. (The banner's own
+               refract-tier-low/mid/high classes went in 1.26.1: nothing
+               has read them since 82da268.) */
+            refractStyleVar(el, "--refract-rating", rated ? String(v) : null);
             var card = el.closest(".performer-card, .scene-card");
-            var cardTiers = ["bronze", "silver", "gold", "diamond", "legendary", "perfect"];
-            if (card) {
-                cardTiers.forEach(function (t) {
-                    card.classList.remove("refract-card-tier-" + t);
-                });
-                card.style.removeProperty("--refract-rating");
-            }
-            if (!rating100 || v <= 0) {
-                el.style.removeProperty("--refract-rating");
-                return;
-            }
-            el.style.setProperty("--refract-rating", String(v));
-            if (v <= 3.4) { el.classList.add("refract-tier-low"); }
-            else if (v <= 6.7) { el.classList.add("refract-tier-mid"); }
-            else { el.classList.add("refract-tier-high"); }
+            if (!card) { return; }
             /* Card-frame tier (Bronze→Perfect). Applied in the "tiers"
                rating style (full card-frame treatment) AND in the
                "playing-card" style (drives the name-banner glow at the
                top of each performer card). The "intensity" (mono) mode
                is left untouched: just the existing banner glow that
                scales with --refract-rating. */
+            var tier = null;
             var inTiersMode = document.body.classList.contains("refract-flourish-tiers");
-            if (card && inTiersMode && v >= 5) {
-                var tier;
+            if (rated && inTiersMode && v >= 5) {
                 if (v >= 10)      { tier = "perfect"; }
                 else if (v >= 9.5) { tier = "legendary"; }
                 else if (v >= 8.5) { tier = "diamond"; }
                 else if (v >= 7.5) { tier = "gold"; }
                 else if (v >= 6.5) { tier = "silver"; }
                 else               { tier = "bronze"; }
-                card.classList.add("refract-card-tier-" + tier);
             }
+            refractClassOnly(card, "refract-card-tier-", REFRACT_CARD_TIERS, tier);
+            refractStyleVar(card, "--refract-rating", null);
         });
+    }
+
+    /* Give `el` the class prefix+keep and none of prefix+the other names,
+       writing nothing that is already so. toggle(name, force) leaves the
+       attribute alone when the class is already in the asked state. */
+    function refractClassOnly(el, prefix, names, keep) {
+        for (var i = 0; i < names.length; i++) {
+            el.classList.toggle(prefix + names[i], names[i] === keep);
+        }
+    }
+    /* Set (or with null, remove) a custom property, only if it differs. */
+    function refractStyleVar(el, name, value) {
+        var cur = el.style.getPropertyValue(name);
+        if (value === null) {
+            if (cur !== "") { el.style.removeProperty(name); }
+        } else if (cur !== value) {
+            el.style.setProperty(name, value);
+        }
     }
 
     function initRatingInputSelectAll() {
@@ -21487,37 +21518,6 @@
             setTimeout(function () {
                 try { t.value = ""; t.focus(); t.select(); } catch (e2) {}
             }, 10);
-        });
-    }
-
-    /* Clear leftover inline style overrides from older versions of the
-       theme - back when image-list toolbars were force-pinned to
-       position:static and sidebars were mistakenly tagged data-stash-filter.
-       Image lists now use the same sticky pill design as everywhere else. */
-    function unstickyGalleryToolbar() {
-        document.querySelectorAll(".image-list .filtered-list-toolbar").forEach(function (el) {
-            ["position", "top", "bottom", "margin-left", "margin-right", "width", "max-width"].forEach(function (p) {
-                el.style.removeProperty(p);
-            });
-        });
-        document.querySelectorAll(".sidebar[data-stash-filter]").forEach(function (el) {
-            el.removeAttribute("data-stash-filter");
-            ["position", "top", "bottom", "margin-left", "margin-right", "width", "max-width"].forEach(function (p) {
-                el.style.removeProperty(p);
-            });
-        });
-        /* Strip data-stash-filter off form columns - older builds (or any
-           run where a third-party plugin's "Search…" input snuck into the
-           scene edit form) would tag the column as a filter toolbar and
-           inherit the wrong styling. Forms aren't toolbars. */
-        document.querySelectorAll("form [data-stash-filter], form[data-stash-filter]").forEach(function (el) {
-            el.removeAttribute("data-stash-filter");
-        });
-        /* Same problem with CustomTagsManager - its sidebar holds a search
-           input + many buttons, which made older builds tag the whole
-           layout as a filter toolbar. The plugin owns its own styling. */
-        document.querySelectorAll("#tag-manager-host [data-stash-filter], .tag-manager [data-stash-filter]").forEach(function (el) {
-            el.removeAttribute("data-stash-filter");
         });
     }
 
@@ -21837,7 +21837,6 @@
         syncTagListFade();
         stripSceneFileExtensions();
         initVideoIdleHide();
-        unstickyGalleryToolbar();
         initOperationMenuOverlay();
         injectPerformerCarouselChevrons();
     }
@@ -22730,11 +22729,6 @@
     function setupTaskJobChevrons() {
         var card = document.querySelector("#tasks-panel .tasks-panel-queue .job-table.card");
         if (!card) { return; }
-        /* Clean up any stale top-of-card toggle from the earlier
-           collapse experiment, in case its CSS leaks. */
-        var staleToggle = card.querySelector(":scope > .refract-task-queue-toggle");
-        if (staleToggle) { staleToggle.remove(); }
-
         var jobs = card.querySelectorAll(":scope > ul > li.job");
         jobs.forEach(function (job) {
             var hasSubtasks = !!job.querySelector(".job-subtask");

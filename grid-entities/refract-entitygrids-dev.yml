@@ -3,6 +3,7 @@ description: Lane build of the WebGL studio, tag, group, gallery and image card 
 version: 0.1.0
 ui:
   javascript:
+    - refract-pixi.js
     - refract-entitygrids.js
   css:
     - refract-entitygrids.css

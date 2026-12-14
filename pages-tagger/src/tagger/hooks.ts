@@ -272,10 +272,6 @@ export function pickEndpoint(boxes: StashBox[], config: TaggerConfig): { index: 
     return { index, box: index >= 0 ? boxes[index] : null };
 }
 
-export function boxName(box: StashBox, index: number): string {
-    return box.name || `Stash-Box #${index + 1}`;
-}
-
 /* The stash-box site's base, for links to a record (utils/stashbox.ts
    getStashboxBase). */
 export function boxBase(endpoint: string): string | undefined {

@@ -19,7 +19,8 @@
    meter for the rating. It is what a reader gets who chose it, and what a
    library with no category ratings at all gets whatever it chose, because an
    empty dossier is a worse default than a picture. `effectiveBackStyle`
-   is that choice, and it is refract.js's own rule.
+   below is that choice. It is the rule refract.js applies to the DOM card
+   in refractBuildPerformerBack, and the two must agree.
 
    EVERY NUMBER IS MEASURED OFF THE LIVE BACK, not read out of the
    stylesheet, at 1440 and at 390, on a rich performer (Abella Danger: a
@@ -122,8 +123,9 @@ const TRAY_ROWS_KEY = 'refract.cbTrayRows'
 const RATING_DISP_KEY = 'refract.cbRating'
 /* refract.js holds the explicit label set back from release outright:
    `REFRACT_CARDBACK_EXPLICIT_ENABLED` is false and `isCardBackExplicit()`
-   returns false whatever the key says. So the second label set exists here
-   for the day that flag flips, and the reader below is gated the same way,
+   returns false whatever the key says (and since 87a9439 no control writes
+   the key either). So the second label set exists here for the day the
+   feature ships, and the reader below is gated the same way,
    because a canvas card wearing labels the DOM card cannot is not parity. */
 const EXPLICIT_ENABLED = false
 const EXPLICIT_KEY = 'refract.cardBackExplicit'

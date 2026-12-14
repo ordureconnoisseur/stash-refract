@@ -7,6 +7,7 @@
    than imported: that folder belongs to another lane and is read-only to
    this one. */
 import type * as ReactNS from 'react'
+import { sharedUiConfig } from '../../grid/src/uiConfig'
 
 export type React = typeof ReactNS
 
@@ -172,14 +173,17 @@ export async function loadRatingOptions(): Promise<void> {
 
 /* Stash's rating system, which decides what the banner says: five stars at
    some precision, or a decimal out of ten. One read, at registration, of the
-   same UI config refract.js already fetches for its own body class. */
+   same UI config refract.js already fetched for its own body class: the
+   one request is shared (grid/src/uiConfig.ts). */
 export async function readRatingOptions(): Promise<{ type: string; starPrecision: string }> {
   const fallback = { type: 'stars', starPrecision: 'full' }
   try {
-    const data = await gql<{ configuration?: { ui?: Record<string, unknown> } }>(
-      '{ configuration { ui } }',
-    )
-    const ui = data.configuration?.ui
+    const ui = await sharedUiConfig(async () => {
+      const data = await gql<{ configuration?: { ui?: Record<string, unknown> } }>(
+        '{ configuration { ui } }',
+      )
+      return data.configuration?.ui ?? null
+    })
     const o = (ui && (ui.ratingSystemOptions as Record<string, unknown> | undefined)) || null
     if (!o) return fallback
     return {

@@ -22,6 +22,14 @@ import { configSignature, readFrontConfig, type FrontConfig, type RowKind } from
 import { isScene, sceneTitle, type PerformerSubject, type Subject } from './subject'
 import { cardLabel } from '../../grid-scenes/src/scenecode'
 
+/* The hover preview's read-out for the measuring harness
+   (window.__refractFront.preview). It is made out here, closing over this
+   module only: made inside a row's publishDiagnostics it shared that
+   method's scope with the getters there, which hold the row, so the first
+   row ever drawn and its whole front page stayed alive for the rest of the
+   session (4,081 detached nodes, audit 2026-12, 4.2). */
+const previewState = (): unknown => preview.state()
+
 /* One carousel row: the layout, the virtualisation, the hit layer and the
    scroll behaviour. React owns one div; everything inside it is this.
 
@@ -1527,7 +1535,7 @@ export class RowController {
        so they hang off the page's read-out rather than a row's. A canvas has
        nothing to inspect: without this, "did the frame under the pointer come
        from THIS card's preview" is unanswerable from a probe. */
-    if (!w.__refractFront.preview) w.__refractFront.preview = () => preview.state()
+    if (!w.__refractFront.preview) w.__refractFront.preview = previewState
     const rows = w.__refractFront.rows as unknown[]
     const self = this
     this.diagnostics = {
