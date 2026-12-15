@@ -13035,7 +13035,11 @@
 
     function setOverlayVisible(v) {
         var el = ensureOverlay();
-        if (v) { el.removeAttribute("hidden"); } else { el.setAttribute("hidden", ""); }
+        /* Every route change asks, and the answer is nearly always "still
+           hidden": writing `hidden` again restyles the overlay for nothing. */
+        if (el.hasAttribute("hidden") !== !v) {
+            if (v) { el.removeAttribute("hidden"); } else { el.setAttribute("hidden", ""); }
+        }
     }
 
     function topBar(title, opts) {
