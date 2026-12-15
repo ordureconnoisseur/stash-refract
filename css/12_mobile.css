@@ -2936,15 +2936,19 @@ body.stash-liquid-glass .refract-list-new {
    of its images, but the pager stayed fixed at the window's bottom and
    sat over the Edit form at 901-1199 (WC5). At 900 and below every
    pager is already in flow; the gallery page takes the same here, so
-   it follows the image grid. */
+   it follows the image grid. The pager lives inside the gallery's right
+   column, so the rules ask for that ancestor rather than
+   `body:has(.main.container-fluid > .row > .gallery-container)`: same
+   elements, same specificity (0,6,1), but a :has() on <body> made Chrome
+   re-check the whole page on every DOM change in a list at this width. */
 @media (min-width: 900.02px) and (max-width: 1199.98px) {
-    body.stash-liquid-glass:has(.main.container-fluid > .row > .gallery-container) .pagination-footer-container {
+    body.stash-liquid-glass .main.container-fluid > .row > .gallery-container .pagination-footer-container {
         position: static !important;
         bottom: auto !important;
         padding: 0 !important;
         margin: 0 !important;
     }
-    body.stash-liquid-glass:has(.main.container-fluid > .row > .gallery-container) [data-pager-row="float"] {
+    body.stash-liquid-glass .main.container-fluid > .row > .gallery-container [data-pager-row="float"] {
         position: static !important;
         left: auto !important;
         bottom: auto !important;
