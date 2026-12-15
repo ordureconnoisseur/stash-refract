@@ -677,6 +677,17 @@
   white-space: nowrap;
   border: 0;
 }
+/* Its width is the zones' gap, for the resize observer (bar.ts); it draws
+   nothing and takes no room. */
+.gap-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--tb-gap);
+  height: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 
 /* ── Lite mode (15_lite.css sections 1, 4, 6, 7) ─────────────────── */
 :host(.lite) *,

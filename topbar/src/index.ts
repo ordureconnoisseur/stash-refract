@@ -146,9 +146,56 @@ const headObs = new MutationObserver((recs) => {
   }
 })
 
+/* The pass runs after the frame's layout and before its paint. harvest's
+   computed display and the bar's measurements then read a page the browser
+   has already laid out, where from the frame callback they laid it out
+   early (about 16 style and 12 layout a desktop walk in Chromium) and the
+   frame styled again whatever other frame callbacks wrote after. The frame
+   callback only asks for it: a ResizeObserver given a target afresh
+   delivers once, after that layout, and the callback lets the target go
+   before the pass. It never observes from inside its own callback (a pass
+   that schedules another waits for the next frame, as it always did), so
+   there is no observer loop to report. A mutation between the frame
+   callback and the layout joins the pass already waiting.
+
+   The observer is made after the bar, in mount(). Observers deliver in the
+   order they were made, so in a round where the bar's own observer has a
+   size to report too it reads first, on the layout as it is, and the pass
+   writes after it. Made before the bar, the pass wrote first and the bar's
+   reads laid the page out again (about 12 a desktop walk). Until the bar is
+   mounted the pass runs in the frame callback, as it did. */
+let afterLayout = false
+let settle: ResizeObserver | null = null
+
+function makeSettle(): void {
+  if (settle) settle.disconnect()
+  afterLayout = false
+  if (typeof ResizeObserver !== 'function') {
+    settle = null
+    return
+  }
+  const ro = new ResizeObserver(() => {
+    ro.disconnect()
+    afterLayout = false
+    const t = document.timeline ? document.timeline.currentTime : null
+    pass(typeof t === 'number' ? t : performance.now())
+  })
+  settle = ro
+}
+
 function schedule(): void {
-  if (raf) return
-  raf = requestAnimationFrame(pass)
+  if (raf || afterLayout) return
+  raf = requestAnimationFrame(frame)
+}
+
+function frame(ts: number): void {
+  raf = 0
+  if (!settle) {
+    pass(ts)
+    return
+  }
+  afterLayout = true
+  settle.observe(document.documentElement)
 }
 
 function pass(ts: number): void {
@@ -167,7 +214,7 @@ function pass(ts: number): void {
   lastFrame = ts
   try {
     if (!nav.classList.contains(DECOY)) nav.classList.add(DECOY)
-    bar.update(harvest(nav, (bridge as Bridge).items, (bridge as Bridge).icons))
+    bar.update(harvest(nav, (bridge as Bridge).items, (bridge as Bridge).icons, bar.seeding))
   } catch (e) {
     error(e)
   }
@@ -194,13 +241,14 @@ function mount(n: Element): void {
   if (!bar) {
     bar = new Bar(bridge as Bridge, { error, stats })
     stats.mounts++
+    makeSettle()
   }
   /* First in the page, so Tab reaches the bar before the page, as it reached
      Stash's bar. Body is not React's, so nothing moves it back. */
   if (!bar.host.isConnected) document.body.prepend(bar.host)
   attach(n)
   try {
-    bar.update(harvest(n, (bridge as Bridge).items, (bridge as Bridge).icons))
+    bar.update(harvest(n, (bridge as Bridge).items, (bridge as Bridge).icons, bar.seeding))
   } catch (e) {
     /* A bar that cannot draw itself once is not shown at all. */
     if (first) {
@@ -215,6 +263,9 @@ function mount(n: Element): void {
 function unmount(): void {
   if (raf) cancelAnimationFrame(raf)
   raf = 0
+  if (settle) settle.disconnect()
+  settle = null
+  afterLayout = false
   navObs.disconnect()
   parentObs.disconnect()
   if (bar) {

@@ -27,7 +27,10 @@
     (function topBarPending() {
         try {
             if (localStorage.getItem("refract.ownTopBar") === "0") { return; }
-            if (window.innerWidth <= 900 || !document.documentElement) { return; }
+            /* The same question the bar asks (topbar index.ts). window.innerWidth
+               would lay the page out first on a phone, where the viewport
+               scale waits on a layout; a media query does not. */
+            if (!document.documentElement || window.matchMedia("(max-width: 900px)").matches) { return; }
             document.documentElement.classList.add("refract-tb-pending");
             setTimeout(function () {
                 document.documentElement.classList.remove("refract-tb-pending");
@@ -163,14 +166,14 @@
 
     function applyAccentClass(accent) {
         if (!document.body) { return; }
-        /* Only strip the 7 accent classes - not refract-lite, an
-           orthogonal axis that the accent picker must not clobber. */
+        /* Only the 7 accent classes - not refract-lite, an orthogonal
+           axis that the accent picker must not clobber. Each is written
+           only where it changes: a class removed that was not there is
+           still a write of the class attribute, which every observer of
+           the body's class wakes for. */
         REFRACT_PRESETS.forEach(function (p) {
-            document.body.classList.remove("refract-" + p);
+            refractSetClass(document.body, "refract-" + p, p === accent);
         });
-        if (REFRACT_PRESETS.indexOf(accent) !== -1) {
-            document.body.classList.add("refract-" + accent);
-        }
         broadcastAccentToPlugins();
     }
 
@@ -183,6 +186,26 @@
        their own :root, and inject our overlay <link> alongside. */
     function broadcastAccentToPlugins() {
         var attempts = 0;
+        /* Read once the browser has laid the page out: a ResizeObserver's
+           first delivery comes after the frame's style and layout and
+           before its paint, so the computed style below is already
+           there. From a requestAnimationFrame, which runs before them,
+           the read made the browser compute the whole page's style
+           early (once at boot and once after the settings pull), and the
+           frame then styled again what had changed since. */
+        var root = document.documentElement;
+        var ro = typeof ResizeObserver === "function"
+            ? new ResizeObserver(function () { ro.disconnect(); attempt(); })
+            : null;
+        function later() {
+            if (ro) {
+                ro.observe(root);
+            } else if (typeof requestAnimationFrame === "function") {
+                requestAnimationFrame(attempt);
+            } else {
+                setTimeout(attempt, 0);
+            }
+        }
         function attempt() {
             try {
                 var cs = getComputedStyle(document.body);
@@ -196,7 +219,10 @@
                    accent with no recovery. */
                 if (!a && attempts < 10) {
                     attempts++;
-                    requestAnimationFrame(attempt);
+                    /* Observing again from inside the observer's own
+                       delivery would count as a resize loop, which the
+                       browser reports as an error: ask in the next frame. */
+                    if (ro) { requestAnimationFrame(later); } else { later(); }
                     return;
                 }
                 if (a) { localStorage.setItem("mv.theme.accent", a); }
@@ -226,11 +252,7 @@
                 }
             } catch (e) { /* ignore */ }
         }
-        if (typeof requestAnimationFrame === "function") {
-            requestAnimationFrame(attempt);
-        } else {
-            setTimeout(attempt, 0);
-        }
+        later();
     }
 
     function applyAccentPreset() { applyAccentClass(getStoredAccent()); }
@@ -6168,7 +6190,7 @@
         }
         /* A re-rendered toolbar loses its stuck class between scroll
            events; re-derive it every pass. */
-        if (refractDockIsMobile()) { refractSetToolbarStuck((window.scrollY || 0) >= REFRACT_DOCK_NEAR_TOP); }
+        if (refractDockIsMobile()) { refractSetToolbarStuck(refractDockScrollY() >= REFRACT_DOCK_NEAR_TOP); }
         if (document.body.classList.contains("refract-list-sheet-open")) { refractRenderListSheet(); }
         return true;
     }
@@ -7794,6 +7816,28 @@
         }
         return !!(refractDockMq && refractDockMq.matches);
     }
+    /* The last scrollY read, dropped by every scroll event. The mutation
+       pass re-derives the toolbar's stuck class each time it runs, and a
+       fresh scrollY read there forced a whole style and layout right
+       after React's commit, about 47 times in a phone run. Any change of
+       the scroll position fires a scroll event (a swipe, a script's
+       scrollTo, the clamp when the page got shorter), so a value read
+       since the last event is still the position. A scroll whose event
+       has not fired yet is read again by the dock's tick in the frame
+       the event fires, before paint. */
+    var refractDockY = null;
+    var refractDockYBound = false;
+    function refractDockReadY() {
+        if (!refractDockYBound) {
+            refractDockYBound = true;
+            window.addEventListener("scroll", function () { refractDockY = null; }, { passive: true });
+        }
+        refractDockY = window.scrollY || 0;
+        return refractDockY;
+    }
+    function refractDockScrollY() {
+        return refractDockY === null ? refractDockReadY() : refractDockY;
+    }
     /* The list toolbar takes the chrome material while stuck (past 80px);
        the class lives on the toolbar element, never on body. */
     function refractSetToolbarStuck(on) {
@@ -7817,16 +7861,19 @@
             && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (reduceMotion) {
             window.addEventListener("scroll", function () {
-                if (refractDockIsMobile()) { refractSetToolbarStuck((window.scrollY || 0) >= REFRACT_DOCK_NEAR_TOP); }
+                if (!refractDockIsMobile()) { return; }
+                refractSetToolbarStuck(refractDockReadY() >= REFRACT_DOCK_NEAR_TOP);
             }, { passive: true });
             return;
         }
-        var anchorY = window.scrollY || 0;
+        /* Read through the cache first, so the listener that drops it is
+           bound ahead of the one below and runs before it on every event. */
+        var anchorY = refractDockReadY();
         var pending = false;
         function tick() {
             pending = false;
             if (!refractDockIsMobile()) { return; }
-            var y = window.scrollY || 0;
+            var y = refractDockScrollY();
             refractSetToolbarStuck(y >= REFRACT_DOCK_NEAR_TOP);
             if (document.body.classList.contains("refract-burger-open")
                     || document.fullscreenElement
@@ -7849,7 +7896,13 @@
                 refractSetDockContracted(false);
             }
         }
+        /* The position is read when the event fires, at the start of the
+           frame, before any frame callback has written to the page. Read
+           in the tick, it came after the grids' frame callbacks and forced
+           a style and layout of their writes (about 7 a phone run, the
+           costliest at about 100 ms). */
         window.addEventListener("scroll", function () {
+            if (refractDockIsMobile()) { refractDockReadY(); }
             if (pending) { return; }
             pending = true;
             window.requestAnimationFrame(tick);
@@ -9738,7 +9791,6 @@
         var path = refractPathFromLocation();
         var best = null, bestLen = -1;
         for (var i = 0; i < tiles.length; i++) {
-            tiles[i].classList.remove("is-active");
             var cands = [tiles[i].getAttribute("data-href") || ""];
             var aliasAttr = tiles[i].getAttribute("data-aliases");
             if (aliasAttr) { cands = cands.concat(aliasAttr.split(/\s+/)); }
@@ -9751,7 +9803,11 @@
                 }
             }
         }
-        if (best) { best.classList.add("is-active"); }
+        /* Read before write, like the dock: classList.remove on a tile
+           without the class still rewrites its class attribute. */
+        for (var k = 0; k < tiles.length; k++) {
+            refractSetClass(tiles[k], "is-active", tiles[k] === best);
+        }
     }
 
     function refractBindBurgerGlobalHandlers() {
@@ -12998,7 +13054,11 @@
 
     function setOverlayVisible(v) {
         var el = ensureOverlay();
-        if (v) { el.removeAttribute("hidden"); } else { el.setAttribute("hidden", ""); }
+        /* Every route change asks, and the answer is nearly always "still
+           hidden": writing `hidden` again restyles the overlay for nothing. */
+        if (el.hasAttribute("hidden") !== !v) {
+            if (v) { el.removeAttribute("hidden"); } else { el.setAttribute("hidden", ""); }
+        }
     }
 
     function topBar(title, opts) {
@@ -15472,6 +15532,48 @@
         if (a && a.tagName === "A") { refractRouterLinkClick(e, a); }
     }
 
+    /* The chin heights (--refract-chin-h), published by one observer for
+       every card. Its first word on a chin comes after the layout of the
+       frame the chin was added in, before paint, so its reads cost
+       nothing, and it reads every chin it was told about before writing
+       any card. Each card used to have a frame callback and an observer
+       of its own, each reading its chin and writing its card at once, so
+       every read after another card's write forced a whole style and
+       layout again. A chin that has left the page is let go of here: a
+       removed element may never get a notification to do it with. */
+    var refractChinRo = null;
+    var refractChinSeen = [];
+    function refractChinPublish(section, card) {
+        if (typeof ResizeObserver === "undefined") {
+            requestAnimationFrame(function () {
+                var h = section.offsetHeight;
+                if (h > 0) { card.style.setProperty("--refract-chin-h", h + "px"); }
+            });
+            return;
+        }
+        section._rfxChinCard = card;
+        if (section._rfxChinRO) { return; }
+        if (!refractChinRo) {
+            refractChinRo = new ResizeObserver(function (entries) {
+                var hs = [], i;
+                for (i = 0; i < entries.length; i++) { hs.push(entries[i].target.offsetHeight); }
+                for (i = 0; i < entries.length; i++) {
+                    var c = entries[i].target._rfxChinCard;
+                    if (hs[i] > 0 && c) { c.style.setProperty("--refract-chin-h", hs[i] + "px"); }
+                }
+            });
+        }
+        refractChinSeen = refractChinSeen.filter(function (sct) {
+            if (sct.isConnected) { return true; }
+            refractChinRo.unobserve(sct);
+            sct._rfxChinRO = false;
+            return false;
+        });
+        section._rfxChinRO = true;
+        refractChinSeen.push(section);
+        refractChinRo.observe(section);
+    }
+
     function injectPerformerCircles(card, performers, tagCount, sceneId, oCount, tagInfo) {
         if (card.querySelector(".stash-performer-circles")) { return; }
         var section = card.querySelector(".card-section");
@@ -15623,15 +15725,7 @@
            on the title, not above it), so the CSS needs the chin's height to
            subtract. It is one line in the Refract layout and taller in
            Classic, and it can change on resize, hence the observer. */
-        var chinPublish = function () {
-            var h = section.offsetHeight;
-            if (h > 0) { card.style.setProperty("--refract-chin-h", h + "px"); }
-        };
-        requestAnimationFrame(chinPublish);
-        if (typeof ResizeObserver !== "undefined" && !section._rfxChinRO) {
-            section._rfxChinRO = new ResizeObserver(chinPublish);
-            section._rfxChinRO.observe(section);
-        }
+        refractChinPublish(section, card);
 
         /* Tag portrait thumbnails so the minimal-mode cover-fill CSS can
            opt them out - for vertical scenes the cover behaviour would
@@ -15649,14 +15743,13 @@
             return t && t.name && /^favou?rite/i.test(t.name);
         });
         var existingHearts = card.querySelector(":scope > .refract-heart-particles");
+        refractSetClass(card, "refract-favourite", isFavourite);
         if (isFavourite) {
-            card.classList.add("refract-favourite");
             if (!existingHearts) {
                 card.appendChild(refractBuildHearts());
             }
-        } else {
-            card.classList.remove("refract-favourite");
-            if (existingHearts) { existingHearts.remove(); }
+        } else if (existingHearts) {
+            existingHearts.remove();
         }
     }
 
@@ -16084,19 +16177,21 @@
 
     function applyCardTier(card, v) {
         if (!card) { return; }
-        ["bronze", "silver", "gold", "diamond", "legendary", "perfect"].forEach(function (t) {
-            card.classList.remove("refract-card-tier-" + t);
-        });
         var heavyMode = document.body.classList.contains("refract-flourish-tiers");
+        var tier = "";
         if (heavyMode && v >= 5) {
-            var tier = v >= 10  ? "perfect"
-                     : v >= 9.5 ? "legendary"
-                     : v >= 8.5 ? "diamond"
-                     : v >= 7.5 ? "gold"
-                     : v >= 6.5 ? "silver"
-                     :            "bronze";
-            card.classList.add("refract-card-tier-" + tier);
+            tier = v >= 10  ? "perfect"
+                 : v >= 9.5 ? "legendary"
+                 : v >= 8.5 ? "diamond"
+                 : v >= 7.5 ? "gold"
+                 : v >= 6.5 ? "silver"
+                 :            "bronze";
         }
+        /* Each tier class written only where it changes (a remove of a
+           class that is not there still writes the class attribute). */
+        ["bronze", "silver", "gold", "diamond", "legendary", "perfect"].forEach(function (t) {
+            refractSetClass(card, "refract-card-tier-" + t, t === tier);
+        });
     }
 
     /* Query-sourced front stats, batched. Every card that needs one queues
@@ -16600,64 +16695,78 @@
                assigned later in the if(titleEl) block - by the time
                refit() actually runs (rAF / ResizeObserver callback),
                that assignment has happened or `bannerInner` is
-               undefined and we skip the name pass. */
-            var refitPending = false;
+               undefined and we skip the name pass.
+
+               The fit runs in the card's ResizeObserver callback, after
+               the browser has laid the page out and before it paints:
+               the same frame the rAF it replaces painted in, but its
+               first reads find the layout done instead of doing it, and
+               the observer's first delivery no longer queues a second
+               fit of every card one frame later. A change that needs a
+               new fit without a new size (the batched stat fill, the
+               face arriving) observes the card afresh, which delivers it
+               at the next layout. Afresh means unobserve, then observe:
+               observe() of a card the observer already has does nothing
+               in Chromium or Firefox (both return early when the box is
+               the same), and for a while that left the stat fill and the
+               face flush fitting nothing. A card with no size is fitted
+               when it gets one. */
+            var fitRo = null;
             /* Exposed so the batched stat fill can re-fit once values land. */
             card._rfxRefit = function () { refit(); };
             function refit() {
-                if (refitPending) { return; }
-                refitPending = true;
-                requestAnimationFrame(function () {
-                    refitPending = false;
-                    if (!document.body.classList.contains("refract-perf-layout-card")) { return; }
-                    /* Stat strip - high scene counts (3 digits) push chips
-                       off the right edge, so shrink to fit.
+                if (fitRo) { fitRo.unobserve(card); fitRo.observe(card); return; }
+                requestAnimationFrame(fitNow);
+            }
+            function fitNow() {
+                if (!document.body.classList.contains("refract-perf-layout-card")) { return; }
+                /* Stat strip - high scene counts (3 digits) push chips
+                   off the right edge, so shrink to fit.
 
-                       DISCRETE steps, matching refractFitBackStats and the
-                       rule it states: a system has a few sizes, it does not
-                       compute one per instance. The continuous ratio this
-                       replaces fitted every card exactly and so emitted a
-                       different real number for each one -- measured across
-                       one screen of 40 identical 250.16px cards: 22 distinct
-                       pill font sizes (12.10 to 13.51px), 20 label sizes and
-                       22 pill heights, with six chip rows in a single grid
-                       row landing on five different baselines.
+                   DISCRETE steps, matching refractFitBackStats and the
+                   rule it states: a system has a few sizes, it does not
+                   compute one per instance. The continuous ratio this
+                   replaces fitted every card exactly and so emitted a
+                   different real number for each one -- measured across
+                   one screen of 40 identical 250.16px cards: 22 distinct
+                   pill font sizes (12.10 to 13.51px), 20 label sizes and
+                   22 pill heights, with six chip rows in a single grid
+                   row landing on five different baselines.
 
-                       The ladder was tried before and reverted because an
-                       overshoot "got spread into a big random gap between the
-                       chips". That was a misdiagnosis: an evenly shared
-                       surplus is not random. `.stash-perf-age` was carrying
-                       `margin-right: auto` leaked in from the non-playing-card
-                       layout, which in a space-between row collects ALL the
-                       slack at one position. 16_playing_card.css now resets
-                       those margins, so a step's surplus distributes evenly
-                       and the ladder is usable again. */
-                    /* The create preview's chosen strip has its own fit
-                       (refractFitDraftStrip). */
-                    if (row.classList.contains("refract-pc-stats-chosen")) {
-                        refractFitDraftStrip(row);
-                    } else {
-                        row.style.setProperty("--pc-badge-scale", 1);
-                        var pcAvail = row.clientWidth;
-                        if (pcAvail > 0 && row.scrollWidth > pcAvail + 1) {
-                            var PC_STEPS = [1, 0.85, 0.7, 0.55, 0.45];
-                            for (var pi = 0; pi < PC_STEPS.length; pi++) {
-                                row.style.setProperty("--pc-badge-scale", PC_STEPS[pi]);
-                                if (row.scrollWidth <= pcAvail + 1) { break; }
-                            }
+                   The ladder was tried before and reverted because an
+                   overshoot "got spread into a big random gap between the
+                   chips". That was a misdiagnosis: an evenly shared
+                   surplus is not random. `.stash-perf-age` was carrying
+                   `margin-right: auto` leaked in from the non-playing-card
+                   layout, which in a space-between row collects ALL the
+                   slack at one position. 16_playing_card.css now resets
+                   those margins, so a step's surplus distributes evenly
+                   and the ladder is usable again. */
+                /* The create preview's chosen strip has its own fit
+                   (refractFitDraftStrip). */
+                if (row.classList.contains("refract-pc-stats-chosen")) {
+                    refractFitDraftStrip(row);
+                } else {
+                    row.style.setProperty("--pc-badge-scale", 1);
+                    var pcAvail = row.clientWidth;
+                    if (pcAvail > 0 && row.scrollWidth > pcAvail + 1) {
+                        var PC_STEPS = [1, 0.85, 0.7, 0.55, 0.45];
+                        for (var pi = 0; pi < PC_STEPS.length; pi++) {
+                            row.style.setProperty("--pc-badge-scale", PC_STEPS[pi]);
+                            if (row.scrollWidth <= pcAvail + 1) { break; }
                         }
                     }
-                    /* Name banner - Concert One is moderately wide;
-                       step font-size down through the ladder until the
-                       text fits the left 3/4 of the banner. */
-                    if (bannerInner) {
-                        var sizes = [1.25, 1.1, 0.95, 0.85, 0.75, 0.7];
-                        for (var j = 0; j < sizes.length; j++) {
-                            bannerInner.style.fontSize = sizes[j] + "rem";
-                            if (bannerInner.scrollWidth <= bannerInner.clientWidth + 1) { break; }
-                        }
+                }
+                /* Name banner - Concert One is moderately wide;
+                   step font-size down through the ladder until the
+                   text fits the left 3/4 of the banner. */
+                if (bannerInner) {
+                    var sizes = [1.25, 1.1, 0.95, 0.85, 0.75, 0.7];
+                    for (var j = 0; j < sizes.length; j++) {
+                        bannerInner.style.fontSize = sizes[j] + "rem";
+                        if (bannerInner.scrollWidth <= bannerInner.clientWidth + 1) { break; }
                     }
-                });
+                }
             }
 
             /* Playing-card mode name banner - Pokemon-style header:
@@ -16812,11 +16921,13 @@
                cut off after a zoom because the one-shot rAF that ran on
                first inject didn't re-measure. ResizeObserver is rAF-
                coalesced internally so multiple card resizes per frame
-               collapse to one refit. */
-            refit();
+               collapse to one refit. The observer's first delivery is
+               the initial fit. */
             if (window.ResizeObserver) {
-                var ro = new ResizeObserver(refit);
-                ro.observe(card);
+                fitRo = new ResizeObserver(function () { fitNow(); });
+                fitRo.observe(card);
+            } else {
+                refit();
             }
 
             if (hr) { hr.style.display = "none"; }
@@ -17973,32 +18084,61 @@
         refractTabStripRo.observe(strip);
     }
 
+    /* A strip whose marks say it needs a look is measured after the next
+       layout, in a ResizeObserver callback, where the reads cost nothing.
+       Measuring in the pass forced a style and layout right after React's
+       commit, about 24 times a run (the counts arriving in the labels
+       change the fit key a few times on every detail page). Observing a
+       strip afresh always brings one callback once it has a size, in the
+       same frame, before paint, so the row still opens on its tab with no
+       frame drawn in between. The observer is made with the script, ahead
+       of any card's, so no other callback has written before it reads. */
+    var refractTabRevealRo = window.ResizeObserver ? new ResizeObserver(function (entries) {
+        for (var i = 0; i < entries.length; i++) {
+            var s = entries[i].target;
+            refractTabRevealRo.unobserve(s);
+            s.__refractTabReveal = false;
+            if (s.isConnected) { refractRevealStrip(s, true); }
+        }
+    }) : null;
+
+    function refractRevealStrip(strip, now) {
+        var active = strip.querySelector(".nav-link.active");
+        if (!active) { return; }
+        var key = active.id || active.textContent || "active";
+        /* A tab added, or a count arriving in a label, can make the
+           strip overflow without changing its width, so the fit mark
+           also carries what the strip holds. */
+        var fitKey = "fit:" + key + ":" + strip.childElementCount + ":" + strip.textContent.length;
+        var mark = strip.getAttribute("data-refract-tab-shown");
+        if (mark === key || mark === fitKey) { return; }
+        refractWatchTabStrip(strip);
+        if (!now && refractTabRevealRo) {
+            if (!strip.__refractTabReveal) {
+                strip.__refractTabReveal = true;
+                refractTabRevealRo.observe(strip);
+            }
+            return;
+        }
+        /* Nothing is hidden, so there is nothing to reveal. */
+        if (strip.scrollWidth <= strip.clientWidth + 1) {
+            strip.setAttribute("data-refract-tab-shown", fitKey);
+            return;
+        }
+        strip.setAttribute("data-refract-tab-shown", key);
+        var sr = strip.getBoundingClientRect();
+        var ar = active.getBoundingClientRect();
+        if (ar.left >= sr.left - 1 && ar.right <= sr.right + 1) { return; }
+        if (ar.left < sr.left) {
+            strip.scrollLeft += (ar.left - sr.left) - 12;
+        } else {
+            strip.scrollLeft += (ar.right - sr.right) + 12;
+        }
+    }
+
     function revealActiveTab() {
         document.querySelectorAll(REFRACT_TAB_STRIPS).forEach(function (strip) {
-            var active = strip.querySelector(".nav-link.active");
-            if (!active) { return; }
-            var key = active.id || active.textContent || "active";
-            /* A tab added, or a count arriving in a label, can make the
-               strip overflow without changing its width, so the fit mark
-               also carries what the strip holds. */
-            var fitKey = "fit:" + key + ":" + strip.childElementCount + ":" + strip.textContent.length;
-            var mark = strip.getAttribute("data-refract-tab-shown");
-            if (mark === key || mark === fitKey) { return; }
-            refractWatchTabStrip(strip);
-            /* Nothing is hidden, so there is nothing to reveal. */
-            if (strip.scrollWidth <= strip.clientWidth + 1) {
-                strip.setAttribute("data-refract-tab-shown", fitKey);
-                return;
-            }
-            strip.setAttribute("data-refract-tab-shown", key);
-            var sr = strip.getBoundingClientRect();
-            var ar = active.getBoundingClientRect();
-            if (ar.left >= sr.left - 1 && ar.right <= sr.right + 1) { return; }
-            if (ar.left < sr.left) {
-                strip.scrollLeft += (ar.left - sr.left) - 12;
-            } else {
-                strip.scrollLeft += (ar.right - sr.right) + 12;
-            }
+            refractRevealStrip(strip, false);
         });
     }
 
@@ -22088,7 +22228,7 @@
             if (sizeTxt) { parts.push(sizeTxt); }
             var text = parts.join(" · ");
 
-            idx.classList.add("refract-scene-stats");
+            refractSetClass(idx, "refract-scene-stats", true);
             var overlay = idx.querySelector(":scope > .refract-stats-overlay");
             /* Signature skips redundant writes but always re-creates the
                overlay if React reconciled it away on a re-render. */
@@ -22907,7 +23047,11 @@
 
             var saved = loadSaved();
             var sheet = getOrderSheet();
-            if (!saved.length) { sheet.textContent = ""; return; }
+            /* This runs on every pass over the document, and the rules are
+               almost always the ones already there. Writing the same text
+               again is not free in Firefox: it takes the sheet out and puts
+               a new one in, which restyles the whole page. */
+            if (!saved.length) { if (sheet.textContent) { sheet.textContent = ""; } return; }
 
             var navSel = "body.stash-liquid-glass nav.top-nav .navbar-nav";
             var css = "";
@@ -22926,7 +23070,7 @@
                 }
                 css += sel + " { order: " + (i + 1) + " !important; }\n";
             });
-            sheet.textContent = css;
+            if (sheet.textContent !== css) { sheet.textContent = css; }
         }
 
         function getVisualOrder() {

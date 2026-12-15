@@ -29,7 +29,8 @@ export interface Item {
   accent: boolean
   /* Multiview's state classes. */
   cls: string
-  /* Where the real item sat (first-run order). */
+  /* Where the real item sat (first-run order). NaN when the pass did not
+     ask for it (see harvest). */
   x: number
   dom: number
   sig: string
@@ -265,7 +266,15 @@ export function libKeyFor(path: string, defs: NavDef[]): string | null {
 /* Icons and labels Stash gave the library links, kept for when its bar is gone. */
 const ownMemo = new Map<string, { icon: Icon; label: string }>()
 
-export function harvest(nav: Element | null, defs: NavDef[], icons: Record<string, string>): Harvest {
+function xOf(r: Element): number {
+  const rect = r.getBoundingClientRect()
+  return rect.width > 0 ? rect.left : Number.POSITIVE_INFINITY
+}
+
+/* `wantX`: only the first run's seed orders by where Stash's bar put each
+   item. Reading that on every pass forced a layout each time; a double still
+   reads both of its positions, so it keeps the one Stash lays out. */
+export function harvest(nav: Element | null, defs: NavDef[], icons: Record<string, string>, wantX = true): Harvest {
   const items: Item[] = []
   const lib = new Set<string>()
   const byKey = new Map<string, Item>()
@@ -348,7 +357,6 @@ export function harvest(nav: Element | null, defs: NavDef[], icons: Record<strin
         const d = defs.find((d) => 'k:' + d.href === key)
         ownMemo.set(key, { icon, label: label || (d ? d.label : '') })
       }
-      const rect = r.getBoundingClientRect()
       const active =
         kind === 'own'
           ? false
@@ -373,7 +381,7 @@ export function harvest(nav: Element | null, defs: NavDef[], icons: Record<strin
         disabled: (t as HTMLButtonElement).disabled === true || t.getAttribute('aria-disabled') === 'true',
         accent: key === 'new',
         cls: kind === 'mvw' ? ['has-items', 'is-flash', 'is-open'].filter((c) => r.classList.contains(c)).join(' ') : '',
-        x: rect.width > 0 ? rect.left : Number.POSITIVE_INFINITY,
+        x: wantX ? xOf(r) : Number.NaN,
         dom,
         sig: '',
       }
@@ -384,6 +392,10 @@ export function harvest(nav: Element | null, defs: NavDef[], icons: Record<strin
       const prev = byKey.get(key)
       if (prev) {
         /* Doubles collapse to one; keep the one Stash actually lays out. */
+        if (!wantX) {
+          if (Number.isNaN(prev.x) && prev.root) prev.x = xOf(prev.root)
+          it.x = xOf(r)
+        }
         if (prev.x === Number.POSITIVE_INFINITY && it.x !== Number.POSITIVE_INFINITY) {
           items[items.indexOf(prev)] = it
           byKey.set(key, it)
