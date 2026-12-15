@@ -57,6 +57,12 @@ interface Metrics {
   right: number
 }
 
+type Sizes = Omit<Metrics, 'right'>
+
+function sameSizes(a: Sizes, b: Sizes): boolean {
+  return a.inner === b.inner && a.orb === b.orb && a.line === b.line && a.chev === b.chev && a.gap === b.gap && a.item === b.item
+}
+
 function plain(e: MouseEvent): boolean {
   return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey
 }
@@ -98,7 +104,16 @@ export class Bar {
   private seedTimer = 0
   private h: Harvest | null = null
   private ro: ResizeObserver
-  private roRaf = 0
+  /* The bar's own sizes, the right zone's width for the keys it held, and
+     the line's offset for the keys shown in front, as last read. Reading
+     them on every pass forced a style and layout after each repaint of the
+     copies (about 50 a run); none of them can change unless a size the
+     observer watches changes or a class or stylesheet the tokens hang on
+     does (restyle). */
+  private sizes: Sizes | null = null
+  private gapProbe: HTMLElement
+  private rightW: { keys: string; w: number } | null = null
+  private lineAt: { keys: string; v: number } | null = null
   private realignUntil = 0
   private realignRaf = 0
   private offs: (() => void)[] = []
@@ -168,6 +183,8 @@ export class Bar {
     this.menu.setAttribute('role', 'menu')
     this.menu.hidden = true
     this.live = mk('div', 'sr', this.sr)
+    this.gapProbe = mk('span', 'gap-probe', this.sr)
+    this.gapProbe.setAttribute('aria-hidden', 'true')
     this.live.setAttribute('aria-live', 'polite')
 
     this.lift = new Lift({
@@ -187,16 +204,27 @@ export class Bar {
     this.on(this.sr, 'dragstart', (e) => e.preventDefault())
     this.on(document, 'pointerdown', (e) => this.onDocDown(e as PointerEvent), true)
     this.on(document, 'contextmenu', (e) => this.onDocContext(e as MouseEvent), true)
+    /* Every input to the sizes the bar fits by has an observed box: the
+       host takes the window and the page's scrollbar, the orb takes
+       --nav-btn-size and the root font size (it is in rem, like the bar's
+       padding and its own margin), the probe takes --tb-gap. The line and
+       the chevron are fixed pixels. The callback runs after layout, so its
+       reads cost nothing; the bar is laid out again here, before paint, only
+       when a size has changed. Nothing the layout writes changes the size
+       of an observed box, so it cannot start a resize loop. */
     this.ro = new ResizeObserver(() => {
-      if (this.roRaf) return
-      this.roRaf = requestAnimationFrame(() => {
-        this.roRaf = 0
-        this.guard(() => {
-          if (!this.drag.busy) this.layout()
-        })
+      this.guard(() => {
+        const was = this.sizes
+        const now = this.measureBar()
+        if (was && sameSizes(was, now)) return
+        this.restyle()
+        this.sizes = now
+        if (!this.drag.busy) this.layout()
       })
     })
     this.ro.observe(this.host)
+    this.ro.observe(this.orb)
+    this.ro.observe(this.gapProbe)
 
     this.syncBody()
     this.store.load()
@@ -249,6 +277,7 @@ export class Bar {
 
   /* The setting changed underneath (the server copy landed, another tab). */
   reload(): void {
+    this.restyle()
     if (this.drag.busy || this.drag.kb) return
     if (this.store.load()) {
       if (this.store.known) this.seeding = false
@@ -546,7 +575,7 @@ export class Bar {
 
   /* ── Layout ─────────────────────────────────────────────────────── */
 
-  private measure(): Metrics {
+  private measureBar(): Sizes {
     const bcs = getComputedStyle(this.bar)
     const ocs = getComputedStyle(this.orb)
     const lcs = getComputedStyle(this.line)
@@ -558,8 +587,28 @@ export class Bar {
       chev: this.chev.offsetWidth,
       gap,
       item: this.orb.offsetWidth,
-      right: this.right.offsetWidth,
     }
+  }
+
+  /* The key a width read is kept under: the keys in the zone, in order. A
+     plugin shown with its own button is as wide as that button is now, so a
+     zone holding one is read every time ("" is never kept). */
+  private zoneKey(keys: string[]): string {
+    return keys.some((k) => this.lift.pins.has(k)) ? '' : 'z:' + keys.join('\n')
+  }
+
+  private measure(rk: string[]): Metrics {
+    if (!this.sizes) this.sizes = this.measureBar()
+    const keys = this.zoneKey(rk)
+    if (!keys || !this.rightW || this.rightW.keys !== keys) this.rightW = { keys, w: this.right.offsetWidth }
+    return { ...this.sizes, right: this.rightW.w }
+  }
+
+  /* Read every size again at the next layout. */
+  restyle(): void {
+    this.sizes = null
+    this.rightW = null
+    this.lineAt = null
   }
 
   private slot(key: string, item: number): number {
@@ -596,7 +645,7 @@ export class Bar {
     const el = (k: string) => this.els.get(k) as HTMLElement
 
     this.reconcile(this.right, rk.map(el))
-    const m = this.measure()
+    const m = this.measure(rk)
     const avail = m.inner - m.orb - m.line - m.chev - MIN_GAP - m.right
 
     let used = 0
@@ -619,7 +668,9 @@ export class Bar {
     })
     this.mode = !tucked.length || used + hw + 4 <= avail ? 'inline' : 'drop'
     this.hidden.style.setProperty('--hw', Math.ceil(hw) + 'px')
-    this.hidden.style.setProperty('--dl', Math.max(0, this.line.offsetLeft - 8) + 'px')
+    const keys = this.zoneKey(shown)
+    if (!keys || !this.lineAt || this.lineAt.keys !== keys) this.lineAt = { keys, v: this.line.offsetLeft }
+    this.hidden.style.setProperty('--dl', Math.max(0, this.lineAt.v - 8) + 'px')
     this.applyOpen(tucked.length)
     this.lift.realign()
     this.kickRealign()
@@ -1011,7 +1062,6 @@ export class Bar {
     this.offs = []
     clearTimeout(this.seedTimer)
     if (this.realignRaf) cancelAnimationFrame(this.realignRaf)
-    if (this.roRaf) cancelAnimationFrame(this.roRaf)
     this.host.remove()
   }
 }
