@@ -3,6 +3,7 @@ import { RADIUS } from './frame'
 import { CARD_BORDER, chinHeight, rem } from './scene-plate'
 import type { RGB } from '../../grid/src/tiers'
 import type { SceneSubject } from './subject'
+import { keepCanvas } from '../../grid/src/liteMemory'
 
 /* The scene card's hover preview and its scrubber, drawn on the row's canvas.
 
@@ -804,7 +805,7 @@ export class PreviewLayer {
   private upload(bw: number, bh: number): void {
     if (!this.canvas) return
     if (!this.texture) {
-      this.texture = Texture.from(this.canvas)
+      this.texture = keepCanvas(Texture.from(this.canvas))
     } else {
       this.texture.source.update()
     }

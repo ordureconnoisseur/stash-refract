@@ -1,6 +1,7 @@
 import { Container, Sprite, Texture } from 'pixi.js'
 import { meanLuminance } from './plate'
 import type { CardHandle, GridRenderer } from './renderer'
+import { keepCanvas } from '../../grid/src/liteMemory'
 
 /* The animated image preview.
 
@@ -330,7 +331,7 @@ export class PreviewLayer {
     ctx.restore()
 
     if (!this.texture) {
-      this.texture = Texture.from(this.canvas)
+      this.texture = keepCanvas(Texture.from(this.canvas))
     } else {
       this.texture.source.update()
     }

@@ -50,7 +50,7 @@ import type { CardConfig } from './settings'
 import { ratingOptions } from './pluginApi'
 import { readRem, readTheme, rem, themeSignature, type Theme } from './theme'
 import { BakeBudget } from '../../grid/src/budget'
-import { liteCacheMax } from '../../grid/src/liteMemory'
+import { CanvasRelease, liteCacheMax } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas for every card on the page.
 
@@ -182,6 +182,11 @@ export class GridRenderer {
   /* the root font size the textures were baked at (Larger text) */
   private remAt = 0
   private tiltFor = ''
+  /* Lite lets each baked canvas go once the GPU has it (liteMemory.ts); after
+     a lost context comes back the textures are empty and everything is baked
+     again (takeRestored). */
+  private canvasRelease: CanvasRelease | null = null
+  private restoredPending = false
 
   /* The card's 3D tilt under the pointer and the glare that sweeps with it.
      One for the whole grid, because one card is hovered at a time, and it
@@ -228,6 +233,13 @@ export class GridRenderer {
       this.app.destroy(true, { children: true, texture: true })
       return
     }
+    this.canvasRelease = new CanvasRelease(
+      this.app,
+      () => !!this.cfg?.lite,
+      () => {
+        this.restoredPending = true
+      },
+    )
     this.app.canvas.className = 'refract-eg-canvas'
     canvasParent.appendChild(this.app.canvas)
     this.app.stage.addChild(this.world)
@@ -251,12 +263,30 @@ export class GridRenderer {
   }
 
   /** The picture caches' budget and fill, for the measuring harness. */
-  memory(): { cacheMax: number; pictures: number; plates: number } {
-    return { cacheMax: this.cacheMax, pictures: this.thumbs.size, plates: this.plates.size }
+  memory(): { cacheMax: number; pictures: number; plates: number; released: number } {
+    return {
+      cacheMax: this.cacheMax,
+      pictures: this.thumbs.size,
+      plates: this.plates.size,
+      released: this.canvasRelease?.released ?? 0,
+    }
   }
 
   usable(): boolean {
-    return !this.destroyed && this.initialized && !this.contextLost()
+    return !this.destroyed && this.initialized && !this.contextLost() && !this.restoredPending
+  }
+
+  /* True once after the GPU gave back a lost context with lite's canvases
+     already let go: every texture is empty, so they all go here and the grid
+     relays out, which bakes them again. */
+  takeRestored(): boolean {
+    if (!this.restoredPending || this.destroyed) return false
+    this.restoredPending = false
+    this.tilt?.destroy()
+    this.tilt = null
+    this.tiltBox = ''
+    this.dropAll()
+    return true
   }
 
   /* The grid is going: keep this renderer for the next one of its kind. Its

@@ -57,7 +57,7 @@ import {
 import { configSignature, type FrontConfig, type RowKind } from './settings'
 import type { PerformerSubject, SceneSubject } from './subject'
 import { BakeBudget } from '../../grid/src/budget'
-import { liteRowCacheMax } from '../../grid/src/liteMemory'
+import { CanvasRelease, liteRowCacheMax } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas per carousel row.
 
@@ -322,6 +322,12 @@ export class RowRenderer {
   private destroyed = false
   private initialized = false
   private look = ''
+  /* Lite lets each baked canvas go once the GPU has it (liteMemory.ts). A
+     row on the page falls back to Stash's carousel when its context goes
+     (component.ts); a kept one whose context came back with its canvases
+     gone has nothing left to draw and is not used again (usable). */
+  private canvasRelease: CanvasRelease | null = null
+  private restoredPending = false
   /* Only a context we actually took is a context we give back. */
   private tookContext = false
   /* And only a row that HELD one frees one when it goes; the budget's
@@ -393,6 +399,13 @@ export class RowRenderer {
       this.app.destroy(true, { children: true, texture: true })
       return false
     }
+    this.canvasRelease = new CanvasRelease(
+      this.app,
+      () => this.cfg.lite,
+      () => {
+        this.restoredPending = true
+      },
+    )
     this.app.canvas.className = 'refract-front-canvas'
     parent.appendChild(this.app.canvas)
     this.app.stage.addChild(this.world)
@@ -423,12 +436,17 @@ export class RowRenderer {
   }
 
   /** The picture caches' budget and fill, for the measuring harness. */
-  memory(): { cacheMax: number; pictures: number; plates: number } {
-    return { cacheMax: this.cacheMax, pictures: this.covers.size + this.avatars.size + this.logos.size, plates: this.plates.size }
+  memory(): { cacheMax: number; pictures: number; plates: number; released: number } {
+    return {
+      cacheMax: this.cacheMax,
+      pictures: this.covers.size + this.avatars.size + this.logos.size,
+      plates: this.plates.size,
+      released: this.canvasRelease?.released ?? 0,
+    }
   }
 
   usable(): boolean {
-    return !this.destroyed && this.initialized && !this.contextLost()
+    return !this.destroyed && this.initialized && !this.contextLost() && !this.restoredPending
   }
 
   /* The row is going: keep this renderer for the next row of its kind

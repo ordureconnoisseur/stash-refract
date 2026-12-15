@@ -371,6 +371,7 @@ export class GridController {
   private frame = (): void => {
     if (this.stopped) return
     this.raf = window.requestAnimationFrame(this.frame)
+    if (this.renderer.takeRestored()) this.relayout()
     const layout = this.layout
     if (!layout) return
 
@@ -928,6 +929,13 @@ export class GridController {
       get glowing() { return self.renderer.glowCount() },
       get memory() { return self.renderer.memory() },
       get coversDrawn() { return self.renderer.coversDrawn },
+      /* The brightness the hover preview judges its first frame against, for
+         the first mounted card: in lite it is read back from the GPU, the
+         canvas having been let go (liteMemory.ts). -1 when unknown. */
+      get firstCoverLum() {
+        const first = Math.min(...self.live.keys())
+        return self.live.get(first)?.handle.coverLum ?? -1
+      },
       /* Which card the pointer is on, and whether its O pill has the pointer
          within it. Both are unreadable from outside a canvas, and the round-4
          review had to infer the first from pixels; a probe can now ask. */

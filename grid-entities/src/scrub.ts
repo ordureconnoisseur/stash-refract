@@ -8,6 +8,7 @@ import {
   easeInOutSym,
 } from './spec'
 import type { CardHandle, GridRenderer } from './renderer'
+import { keepCanvas } from '../../grid/src/liteMemory'
 
 /* THE GALLERY CARD'S COVER SCRUBBER, drawn on the card's own canvas.
 
@@ -218,7 +219,7 @@ export class ScrubLayer {
     }
     ctx.restore()
 
-    if (!this.texture) this.texture = Texture.from(this.canvas)
+    if (!this.texture) this.texture = keepCanvas(Texture.from(this.canvas))
     else this.texture.source.update()
     this.r.markDirty()
     this.attach(live)

@@ -754,6 +754,7 @@ export class GridController {
   private frame = (): void => {
     if (this.stopped) return
     this.raf = window.requestAnimationFrame(this.frame)
+    if (this.renderer.takeRestored()) this.relayout()
     const layout = this.layout
     if (!layout) return
 

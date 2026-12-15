@@ -41,10 +41,11 @@ import weight from "./checks/weight.mjs";
 import imgsearch from "./checks/imgsearch.mjs";
 import premake from "./checks/premake.mjs";
 import prepared from "./checks/prepared.mjs";
+import lite from "./checks/lite.mjs";
 
 // Run order. Within a viewport the checks run top to bottom in one tab;
 // each goes to its own start page first, so any subset runs the same.
-const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...gallery, ...topbar, ...performer, ...edit, ...scrape, ...settings, ...scenecode, ...age, ...pills, ...imgsearch, ...premake, ...prepared, ...boot, ...perf, ...weight, ...rude];
+const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...gallery, ...topbar, ...performer, ...edit, ...scrape, ...settings, ...scenecode, ...age, ...pills, ...imgsearch, ...premake, ...prepared, ...lite, ...boot, ...perf, ...weight, ...rude];
 const CHECK_TIMEOUT = 120000;
 
 // How long the first home page took to show its rows, per browser, on an

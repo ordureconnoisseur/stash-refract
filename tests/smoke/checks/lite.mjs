@@ -1,0 +1,159 @@
+// Lite mode keeps a baked card picture in one place, the GPU, and keeps
+// about a screenful of them (grid/src/liteMemory.ts). Each canvas page reads
+// out its caches' budget and fill and how many 2D canvases it let go after
+// their upload (`memory` in each grid's diagnostics). Outside lite nothing is
+// let go and the caches keep up to 150 a kind.
+import { fail } from "../harness.mjs";
+import { decodePng } from "../../lib/png.mjs";
+
+// Each canvas page: where it is, its diagnostics, and when its pictures are in.
+const PAGES = [
+    ["/performers", "performers", "window.__refractGrid", "g.liveCards > 0 && g.thumbsDrawn >= g.liveCards"],
+    ["/scenes", "scenes", "window.__refractSceneGrid", "g.liveCards > 0 && g.coversDrawn >= g.liveCards"],
+    ["/studios", "studios", "(window.__refractEntityGrid || {}).studio", "g.liveCards > 0 && g.thumbsDrawn > 0"],
+    ["/", "home", "((window.__refractFront || {}).rows || [])[0]", "g.liveCards > 0 && g.thumbsDrawn > 0"],
+];
+
+const read = (diag) => `(() => { const g = ${diag}; return g ? { memory: g.memory, live: g.liveCards } : null; })()`;
+
+export const liteLetGo = {
+    id: "lite/canvases-let-go",
+    title: "with lite mode on, the canvas pages let each baked canvas go and keep a screenful of pictures",
+    vp: ["desktop"],
+    async run(ctx) {
+        await ctx.goto("/");
+        await ctx.homeLoaded();
+        await ctx.settings({ "refract.liteMode": "1" });
+        const out = [];
+        const bad = [];
+        try {
+            for (const [p, name, diag, ready] of PAGES) {
+                await ctx.goto(p);
+                await ctx.waitFor(`document.body.classList.contains("refract-lite")`, 5000, "body.refract-lite");
+                await ctx.waitFor(`(() => { const g = ${diag}; return !!g && (${ready}); })()`, 20000, `the ${name} canvas with its pictures in`);
+                await ctx.settle(300, 2000);
+                const g = await ctx.ev(read(diag));
+                const m = g.memory;
+                if (!(m.released > 0)) bad.push(`${name}: no baked canvas was let go (released ${m.released})`);
+                if (!(m.cacheMax < 150)) bad.push(`${name}: the picture cache keeps ${m.cacheMax}, not lite's screenful`);
+                if (m.pictures > m.cacheMax + g.live) bad.push(`${name}: ${m.pictures} pictures kept over a budget of ${m.cacheMax} with ${g.live} cards mounted`);
+                out.push(`${name} let go ${m.released}, keeps ${m.pictures} of at most ${m.cacheMax}`);
+            }
+        } finally {
+            await ctx.settings({ "refract.liteMode": null });
+        }
+        if (bad.length) throw fail(bad.join("; "));
+        // And outside lite nothing is let go.
+        await ctx.goto("/performers");
+        await ctx.waitFor(`(() => { const g = window.__refractGrid; return !!g && !document.body.classList.contains("refract-lite") && g.liveCards > 0 && g.thumbsDrawn >= g.liveCards; })()`, 20000, "the performers canvas outside lite");
+        const n = await ctx.ev(read("window.__refractGrid"));
+        if (n.memory.released !== 0) throw fail(`outside lite the performers grid let ${n.memory.released} canvases go`);
+        return `${out.join("; ")}; outside lite: none let go, ${n.memory.cacheMax} kept`;
+    },
+};
+
+// The scene grid's hover preview needs its cover's brightness. With the
+// canvas let go it is read back from the GPU instead, and must agree with
+// the canvas's own measure outside lite (the floor it sets is a fraction of
+// it, preview.ts `emptyFloor`).
+export const liteCoverLum = {
+    id: "lite/scene-cover-brightness",
+    title: "with lite mode on, a scene cover's brightness reads the same from the GPU as from its canvas",
+    vp: ["desktop"],
+    async run(ctx) {
+        const want = `(() => { const g = window.__refractSceneGrid; return !!g && g.liveCards > 0 && g.coversDrawn >= g.liveCards; })()`;
+        await ctx.goto("/scenes?sortby=title");
+        await ctx.waitFor(want, 20000, "the scenes canvas with its covers in");
+        const full = await ctx.ev("window.__refractSceneGrid.firstCoverLum");
+        await ctx.settings({ "refract.liteMode": "1" });
+        let lite;
+        try {
+            await ctx.goto("/scenes?sortby=title");
+            await ctx.waitFor(`document.body.classList.contains("refract-lite")`, 5000, "body.refract-lite");
+            await ctx.waitFor(want, 20000, "the scenes canvas with its covers in, in lite");
+            const m = await ctx.ev("window.__refractSceneGrid.memory");
+            if (!(m.released > 0)) throw fail(`lite let no scene canvas go (released ${m.released}), so the GPU read is not what this measured`);
+            lite = await ctx.ev("window.__refractSceneGrid.firstCoverLum");
+        } finally {
+            await ctx.settings({ "refract.liteMode": null });
+        }
+        if (!(full >= 0)) throw fail(`outside lite the first cover's brightness is ${full}`);
+        if (!(lite >= 0)) throw fail(`in lite the first cover's brightness is ${lite} (unreadable from the GPU)`);
+        if (Math.abs(lite - full) > 8) throw fail(`the first cover's brightness is ${lite.toFixed(1)} in lite but ${full.toFixed(1)} outside it`);
+        return `first cover ${full.toFixed(1)} from its canvas, ${lite.toFixed(1)} from the GPU in lite`;
+    },
+};
+
+// How much a box of the screenshot varies (gallery.mjs, spreadIn): a drawn
+// card varies a lot, an empty one is the page's flat background.
+function spreadIn(png, scale, [x, y, w, h]) {
+    const x0 = Math.max(0, Math.floor((x + w * 0.1) * scale)), x1 = Math.min(png.w, Math.floor((x + w * 0.9) * scale));
+    const y0 = Math.max(0, Math.floor((y + h * 0.1) * scale)), y1 = Math.min(png.h, Math.floor((y + h * 0.9) * scale));
+    const sum = [0, 0, 0], sq = [0, 0, 0];
+    let n = 0;
+    for (let yy = y0; yy < y1; yy += 2) {
+        for (let xx = x0; xx < x1; xx += 2) {
+            const i = (yy * png.w + xx) * png.ch;
+            for (let k = 0; k < 3; k++) {
+                sum[k] += png.data[i + k];
+                sq[k] += png.data[i + k] * png.data[i + k];
+            }
+            n++;
+        }
+    }
+    if (!n) return 0;
+    return Math.max(...sq.map((s, k) => Math.sqrt(Math.max(0, s / n - (sum[k] / n) ** 2))));
+}
+
+const HITS = `Array.from(document.querySelectorAll("a.refract-grid-hit")).map((a) => { const r = a.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }).filter((h) => h[1] >= 0 && h[1] + h[3] <= innerHeight && h[2] > 20)`;
+
+// A canvas whose pictures were let go cannot be uploaded again, so when the
+// GPU loses the context and gives it back the grid bakes everything anew
+// (renderer.ts, takeRestored). WEBGL_lose_context does to one canvas what a
+// GPU reset does to all of them.
+export const liteRestore = {
+    id: "lite/context-restored",
+    title: "with lite mode on, the performers grid draws its cards again after the GPU loses and restores its context",
+    vp: ["desktop"],
+    async run(ctx) {
+        await ctx.goto("/");
+        await ctx.homeLoaded();
+        await ctx.settings({ "refract.liteMode": "1" });
+        try {
+            await ctx.goto("/performers");
+            await ctx.waitFor(`document.body.classList.contains("refract-lite")`, 5000, "body.refract-lite");
+            await ctx.waitFor(`(() => { const g = window.__refractGrid; return !!g && g.liveCards > 0 && g.thumbsDrawn >= g.liveCards && g.memory.released > 0; })()`, 20000, "the performers canvas with its pictures in and their canvases let go");
+            await ctx.settle(300, 2000);
+            const before = await ctx.ev(`({ drawn: window.__refractGrid.thumbsDrawn, released: window.__refractGrid.memory.released })`);
+            const lost = await ctx.ev(`(() => {
+                const cv = document.querySelector(".refract-grid-canvas");
+                const gl = cv && (cv.getContext("webgl2") || cv.getContext("webgl"));
+                const ext = gl && gl.getExtension("WEBGL_lose_context");
+                if (!ext) return false;
+                window.__liteLose = ext;
+                ext.loseContext();
+                return true;
+            })()`);
+            if (!lost) return "skipped: this browser offers no WEBGL_lose_context";
+            await ctx.waitFor(`(() => { const cv = document.querySelector(".refract-grid-canvas"); const gl = cv && (cv.getContext("webgl2") || cv.getContext("webgl")); return !!gl && gl.isContextLost(); })()`, 5000, "the context lost");
+            await ctx.sleep(300);
+            await ctx.ev(`(window.__liteLose.restoreContext(), true)`);
+            await ctx.waitFor(`(() => { const g = window.__refractGrid; return g.thumbsDrawn > ${before.drawn} && g.memory.released > ${before.released} && g.thumbsDrawn - ${before.drawn} >= g.liveCards; })()`, 20000, "the cards' pictures baked again after the context came back");
+            await ctx.settle(300, 2000);
+            await ctx.frames(3);
+            const iw = await ctx.ev("innerWidth");
+            const hits = await ctx.ev(HITS);
+            if (!hits.length) throw fail("no performer card wholly in view to look at");
+            const png = decodePng(await ctx.page.png());
+            const scale = png.w / iw;
+            const blank = hits.filter((h) => spreadIn(png, scale, h) < 12);
+            if (blank.length) throw fail(`${blank.length} of the ${hits.length} cards in view are not drawn after the context came back`);
+            const after = await ctx.ev(`({ drawn: window.__refractGrid.thumbsDrawn, released: window.__refractGrid.memory.released })`);
+            return `context lost and restored: ${after.drawn - before.drawn} pictures baked again, ${after.released - before.released} canvases let go again, all ${hits.length} cards in view drawn`;
+        } finally {
+            await ctx.settings({ "refract.liteMode": null });
+        }
+    },
+};
+
+export default [liteLetGo, liteCoverLum, liteRestore];

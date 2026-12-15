@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Rectangle, Sprite, Texture } from 'pixi.js'
+import { Application, Container, Graphics, Rectangle, Sprite, Texture, type Renderer } from 'pixi.js'
 import {
   AVATAR,
   AVATAR_PAD,
@@ -46,7 +46,7 @@ import { paintSashBody, sashLabelFill } from '../../grid/src/sash'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from '../../grid/src/budget'
 import { driveTicker, holdTicker } from '../../grid/src/restCap'
-import { liteCacheMax } from '../../grid/src/liteMemory'
+import { CanvasRelease, canvasReleased, liteCacheMax, textureLuminance } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -296,6 +296,11 @@ export class GridRenderer {
      settings, the theme colours and the root font size (Larger text). */
   private look = ''
   private tiltFor = ''
+  /* Lite lets each baked canvas go once the GPU has it (liteMemory.ts); after
+     a lost context comes back the textures are empty and everything is baked
+     again (takeRestored). */
+  private canvasRelease: CanvasRelease | null = null
+  private restoredPending = false
   /* Lite mode renders on demand instead of every frame (section 5: lite is
      the theme on a machine that cannot composite, and a permanently running
      render loop is the one thing such a machine cannot afford). The counter
@@ -339,6 +344,13 @@ export class GridRenderer {
       this.app.destroy(true, { children: true, texture: true })
       return
     }
+    this.canvasRelease = new CanvasRelease(
+      this.app,
+      () => this.cfg.lite,
+      () => {
+        this.restoredPending = true
+      },
+    )
     this.app.canvas.className = 'refract-scenegrid-canvas'
     canvasParent.appendChild(this.app.canvas)
     this.app.stage.addChild(this.world)
@@ -409,7 +421,7 @@ export class GridRenderer {
   }
 
   usable(): boolean {
-    return !this.destroyed && this.initialized && !this.contextLost()
+    return !this.destroyed && this.initialized && !this.contextLost() && !this.restoredPending
   }
 
   /** made at idle by premakeRenderer rather than by a grid */
@@ -486,14 +498,29 @@ export class GridRenderer {
     }
   }
 
+  /** The picture caches' budget and fill, for the measuring harness. */
+  memory(): { cacheMax: number; pictures: number; plates: number; released: number } {
+    return {
+      cacheMax: this.cacheMax,
+      pictures: this.images.size,
+      plates: this.plates.size,
+      released: this.canvasRelease?.released ?? 0,
+    }
+  }
+
+  /* True once after the GPU gave back a lost context with lite's canvases
+     already let go: every texture is empty and the grid relays out, which
+     bakes the lot again. */
+  takeRestored(): boolean {
+    if (!this.restoredPending || this.destroyed) return false
+    this.restoredPending = false
+    this.makeTilt(this.cardW, this.cardH, this.cfg)
+    return true
+  }
+
   /* How many tier halo textures exist. Zero in lite mode, zero with the
      flourish set to Minimal, six otherwise: the one number that says which of
      those three the grid is actually in. */
-  /** The picture caches' budget and fill, for the measuring harness. */
-  memory(): { cacheMax: number; pictures: number; plates: number } {
-    return { cacheMax: this.cacheMax, pictures: this.images.size, plates: this.plates.size }
-  }
-
   glowCount(): number {
     return this.glowTex.size
   }
@@ -613,7 +640,8 @@ export class GridRenderer {
     if (!e) return -1
     if (e.lum === LUM_UNMEASURED) {
       const res = e.tex.source?.resource as CanvasImageSource | undefined
-      e.lum = res ? meanLuminance(res) : -1
+      if (canvasReleased(e.tex)) e.lum = textureLuminance(this.app.renderer as Renderer, e.tex)
+      else e.lum = res ? meanLuminance(res) : -1
     }
     return e.lum
   }
