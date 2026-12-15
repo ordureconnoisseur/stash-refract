@@ -426,8 +426,10 @@ body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) .refract-cc-strip
    body/.main - iOS Safari exposes the html background in the strip
    under the expanded URL bar and on rubber-band overscroll, painting a
    white band above/below the dark theme on phones. Match the theme's
-   top-edge colour. */
-html:has(body.stash-liquid-glass) {
+   top-edge colour. `>`: body is always html's child, and a child-only
+   :has() is rechecked only when html's own children change, not on every
+   change anywhere in the page. */
+html:has(> body.stash-liquid-glass) {
     background-color: var(--bg-1, #111) !important;
 }
 
