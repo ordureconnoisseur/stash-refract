@@ -378,6 +378,12 @@ function subLabel(key: string, p: CardSubject): string {
 export class GridController {
   private root: HTMLElement
   private canvasWrap: HTMLElement
+  /* The canvas's offset from the root with the wrap's scroll translate taken
+     out (null until measured), and the translate last written (refreshAnchor,
+     applyGrace). */
+  private canvasDx: number | null = null
+  private canvasDy = 0
+  private drawnTop = 0
   private hits: HTMLElement
   private hosts: CardHostLayer
   private renderer = new GridRenderer()
@@ -580,6 +586,21 @@ export class GridController {
        one cached origin turns one into the other without a layout read per
        frame. */
     this.anchorLeft = r.left + this.scroll.left
+    /* And the canvas's own offset from the root, for the same reason: the
+       tilt's readout wants the canvas's client position, and measuring it in
+       the frame, after the floating card's transform was written, forced a
+       style recalc on every hovered frame. The offset is the wrap's bleed and
+       nothing that moves; the wrap's scroll translate is taken out, so the
+       frame adds back whatever it last wrote. Free here: layout is clean
+       after the root's rect and nothing has been written since. */
+    const cv = this.canvasWrap.querySelector('canvas')
+    if (cv) {
+      const c = cv.getBoundingClientRect()
+      this.canvasDx = c.left - r.left
+      this.canvasDy = c.top - r.top - this.drawnTop
+    } else {
+      this.canvasDx = null
+    }
   }
 
   relayout(): void {
@@ -733,6 +754,7 @@ export class GridController {
     if (want !== this.canvasTop) {
       this.canvasTop = want
       this.canvasWrap.style.transform = 'translate3d(0px,' + want + 'px,0px)'
+      this.drawnTop = want
       this.renderer.setScroll(want)
       this.virtualize()
     }
@@ -1471,7 +1493,14 @@ export class GridController {
       if (this.grace.size) for (const g of Array.from(this.grace)) this.clearGrace(g)
       return
     }
-    const r = tilt.readout()
+    const ox = this.anchorLeft - this.scroll.left
+    const oy = this.anchorTop - this.scroll.top
+    /* The canvas's client position from the same cached origin the rect is
+       turned back with below, so the two cancel exactly and no layout is
+       read (refreshAnchor). */
+    const r = tilt.readout(
+      this.canvasDx === null ? undefined : { x: ox + this.canvasDx, y: oy + this.drawnTop + this.canvasDy },
+    )
     if (!r) {
       this.clearGrace(lc)
       return
@@ -1489,8 +1518,6 @@ export class GridController {
        cached: `refreshAnchor` records it in page coordinates and the scroll
        offset turns that back into a client one, so this costs no layout read
        per frame. */
-    const ox = this.anchorLeft - this.scroll.left
-    const oy = this.anchorTop - this.scroll.top
     const cardL = lc.cx - layout.cardW / 2
     const cardT = lc.cy - layout.cardH / 2
     const cardR = cardL + layout.cardW

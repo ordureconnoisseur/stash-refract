@@ -264,8 +264,11 @@ export interface CardTilt {
   frame(now: number): void
   resize(cardW: number, cardH: number): void
   destroy(): void
-  /** the drawn card's four corners and the glare, for the measuring harness */
-  readout(): TiltReadout | null
+  /** the drawn card's four corners and the glare, for the measuring harness
+      and the grid's grace region. `canvasAt` is the canvas's top-left in
+      client coordinates when the caller already knows it; without it the
+      canvas is measured, which costs a layout read. */
+  readout(canvasAt?: { x: number; y: number }): TiltReadout | null
   /** how many frames the tilt has drawn, how long it spent drawing them, and
       how many children the glare layer holds: 2 with a glare and 0 without,
       so a leaked sprite or clip is one number rather than a screenshot */
@@ -582,14 +585,20 @@ class Tilt implements CardTilt {
      `getBoundingClientRect`, so the pointer is normalised against it and not
      against the resting box: the tilt follows its own output, which is why a
      card under a moving pointer settles rather than oscillates. */
-  private cardCorners(now: number): number[] {
+  private cardCorners(now: number, canvasAt?: { x: number; y: number }): number[] {
     const a = this.ra.at(now)
     const b = this.rb.at(now)
     const s = this.rs.at(now)
     const p = this.project(this.o.cardW / 2, this.o.cardH / 2, a, b, s)
-    const r = this.o.canvas.getBoundingClientRect()
-    const ox = r.left + this.o.world.x + this.baseX
-    const oy = r.top + this.o.world.y + this.baseY
+    /* The rect is a layout read, and from the grid's frame it is a FORCED
+       one: the frame has just written the floating card's transform, so
+       every hovered frame paid a style recalc for it (61 a second of hover,
+       measured 2026-12-15). The grid knows where its canvas is from its own
+       cached origin and passes it in; the pointer handler still measures,
+       because it runs before the frame writes anything. */
+    const r = canvasAt ?? this.o.canvas.getBoundingClientRect()
+    const ox = (canvasAt ? canvasAt.x : (r as DOMRect).left) + this.o.world.x + this.baseX
+    const oy = (canvasAt ? canvasAt.y : (r as DOMRect).top) + this.o.world.y + this.baseY
     const out: number[] = []
     for (let i = 0; i < 8; i += 2) {
       out.push(ox + p[i] * this.baseScale, oy + p[i + 1] * this.baseScale)
@@ -684,10 +693,10 @@ class Tilt implements CardTilt {
     }
   }
 
-  readout(): TiltReadout | null {
+  readout(canvasAt?: { x: number; y: number }): TiltReadout | null {
     if (!this.card) return null
     const now = performance.now()
-    const c = this.cardCorners(now)
+    const c = this.cardCorners(now, canvasAt)
     const xs = [c[0], c[2], c[4], c[6]]
     const ys = [c[1], c[3], c[5], c[7]]
     const minX = Math.min(xs[0], xs[1], xs[2], xs[3])
