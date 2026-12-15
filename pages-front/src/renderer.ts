@@ -57,7 +57,7 @@ import {
 import { configSignature, type FrontConfig, type RowKind } from './settings'
 import type { PerformerSubject, SceneSubject } from './subject'
 import { BakeBudget } from '../../grid/src/budget'
-import { CanvasRelease, liteRowCacheMax, pictureRes } from '../../grid/src/liteMemory'
+import { bakeContext, CanvasRelease, liteRowCacheMax, pictureRes } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas per carousel row.
 
@@ -868,7 +868,7 @@ export class RowRenderer {
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))
-    const ctx = cv.getContext('2d')!
+    const ctx = bakeContext(cv)!
     ctx.scale(res, res)
     ctx.beginPath()
     ctx.roundRect(0, 0, w, h, RADIUS)

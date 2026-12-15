@@ -38,7 +38,7 @@ import { prepareFit, type Prepared } from './prepare'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from './budget'
-import { CanvasRelease, liteCacheMax, pictureRes } from './liteMemory'
+import { bakeContext, CanvasRelease, liteCacheMax, pictureRes } from './liteMemory'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -974,7 +974,7 @@ export class GridRenderer {
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))
-    const ctx = cv.getContext('2d')!
+    const ctx = bakeContext(cv)!
     ctx.scale(res, res)
     ctx.beginPath()
     ctx.roundRect(0, 0, w, h, RADIUS)
@@ -992,7 +992,7 @@ export class GridRenderer {
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))
-    const ctx = cv.getContext('2d')!
+    const ctx = bakeContext(cv)!
     ctx.scale(res, res)
     ctx.beginPath()
     ctx.roundRect(0, 0, w, h, RADIUS)

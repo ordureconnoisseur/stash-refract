@@ -129,3 +129,30 @@ export function liteRowCacheMax(viewW: number, cardW: number): number {
 export function pictureRes(lite: boolean, normal = Math.min(window.devicePixelRatio || 1, 2)): number {
   return lite ? 1 : normal
 }
+
+/* LITE BAKES ON THE CPU.
+
+   A bake canvas on the GPU (Chrome's default for a 2D canvas) sends every
+   picture drawn into it through Chrome's GPU picture cache: the picture is
+   decoded, uploaded to the GPU process and kept there after the bake, in
+   case it is drawn again. Measured on 600 seed pictures in lite: 150 MB of
+   that cache at 1x and 246 MB at 2x in the GPU process, for pictures that
+   are never drawn again (the texture is the copy that is drawn). A canvas
+   asked for with `willReadFrequently` is drawn on the CPU instead, where
+   the decode goes through Chrome's small fixed-size picture cache, and
+   the finished canvas is handed to WebGL as plain memory and then let go
+   (CanvasRelease). Lite only: outside lite nothing changes. */
+function liteOn(): boolean {
+  try {
+    return document.body.classList.contains('refract-lite')
+  } catch {
+    return false
+  }
+}
+
+const CPU: CanvasRenderingContext2DSettings = { willReadFrequently: true }
+
+/** The 2D context for a canvas that is baked once into a texture. */
+export function bakeContext(c: HTMLCanvasElement): CanvasRenderingContext2D | null {
+  return c.getContext('2d', liteOn() ? CPU : undefined)
+}
