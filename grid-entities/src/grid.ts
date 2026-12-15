@@ -255,11 +255,11 @@ export class GridController {
     window.addEventListener('scroll', this.onScroll, { passive: true, capture: true })
     window.addEventListener('resize', this.onResize)
     /* The page may have scrolled during the init above, with no one
-       listening. A renderer taken over is no wait, and since the anchor's
-       fresh read nothing has been written that moves anything in the page's
-       flow (the canvas and its wrapper are absolutely placed), so that
-       offset still holds and the first frame reads none. */
-    if (!adopted) this.scroll.invalidate()
+       listening, but the recompute after it read the offset afresh, and since
+       that read nothing has been written that moves anything in the page's
+       flow (the canvas and its wrapper are absolutely placed), so that offset
+       still holds and the first frame reads none. Reading it again there made
+       the browser work out the wrapper writes above on the spot. */
     this.canvasTop = -1
     this.frame()
     /* A renderer taken over still holds the last page's textures. Those no
