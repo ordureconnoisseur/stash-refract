@@ -1311,6 +1311,16 @@ body.stash-liquid-glass .sidebar-pane:not(.hide-sidebar) .sidebar-pane-content .
     box-shadow: var(--shadow-2xl) !important;
 }
 
+/* The sheet's own height, written on the sheet by refract.js
+   (refractWatchSheetSize) for the bottom margin below. It does not
+   inherit: the sheet is its only reader, and an inherited copy restyled
+   everything under whatever element carried it. */
+@property --refract-sheet-h {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
 /* ── The sheet on an entity page's list ───────────────────────────────
    A performer's, studio's, tag's or group's Scenes (and every other
    list) tab draws the same sidebar, and Stash styles it differently

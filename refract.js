@@ -23794,7 +23794,16 @@
        height", so the height is written onto the pane as
        `--refract-sheet-h` by a ResizeObserver (sections opening and
        closing change it). The observer writes only a custom property the
-       sheet's own size does not depend on, so it cannot loop. */
+       sheet's own size does not depend on, so it cannot loop.
+
+       It is written on the SHEET, its only reader, and registered as a
+       property that does not inherit (04_filters.css). Written on the pane
+       it was inherited by everything in the pane, the whole list included,
+       so each write restyled the page and the next observer in the same
+       delivery (the details clamp on group, tag and studio pages) paid
+       180 to 452 elements of style for it, 3.4 to 7.5 ms a visit
+       (measured 2026-12-15). The height comes from the entry, so the
+       observer reads no layout either. */
     var refractSheetSizer = null;
     function refractWatchSheetSize(pane) {
         var sheet = refractSheetOf(pane);
@@ -23802,12 +23811,12 @@
         if (!refractSheetSizer) {
             refractSheetSizer = new ResizeObserver(function (entries) {
                 for (var i = 0; i < entries.length; i++) {
-                    var sh = entries[i].target;
-                    var p = sh.parentElement;
-                    if (!p) { continue; }
-                    var h = sh.offsetHeight + "px";
-                    if (p.style.getPropertyValue("--refract-sheet-h") !== h) {
-                        p.style.setProperty("--refract-sheet-h", h);
+                    var en = entries[i];
+                    var sh = en.target;
+                    var box = en.borderBoxSize && en.borderBoxSize[0];
+                    var h = (box ? Math.round(box.blockSize) : sh.offsetHeight) + "px";
+                    if (sh.style.getPropertyValue("--refract-sheet-h") !== h) {
+                        sh.style.setProperty("--refract-sheet-h", h);
                     }
                 }
             });
