@@ -57,6 +57,7 @@ import {
 import { configSignature, type FrontConfig, type RowKind } from './settings'
 import type { PerformerSubject, SceneSubject } from './subject'
 import { BakeBudget } from '../../grid/src/budget'
+import { liteRowCacheMax } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas per carousel row.
 
@@ -421,6 +422,11 @@ export class RowRenderer {
     }
   }
 
+  /** The picture caches' budget and fill, for the measuring harness. */
+  memory(): { cacheMax: number; pictures: number; plates: number } {
+    return { cacheMax: this.cacheMax, pictures: this.covers.size + this.avatars.size + this.logos.size, plates: this.plates.size }
+  }
+
   usable(): boolean {
     return !this.destroyed && this.initialized && !this.contextLost()
   }
@@ -460,6 +466,7 @@ export class RowRenderer {
     } else {
       this.cfg = cfg
       this.onDemand.setLite(cfg.lite)
+      if (cfg.lite) this.setBudget()
     }
     this.onDemand.markDirty()
   }
@@ -487,8 +494,20 @@ export class RowRenderer {
         )
       }
     }
-    const f = w / 300
-    this.cacheMax = Math.max(40, Math.min(150, Math.round(120 / (f * f))))
+    this.setBudget()
+  }
+
+  /* Texture memory scales with the square of the card, so the cache shrinks
+     as the cards grow. Lite keeps the page of cards in view and one either
+     side (grid/src/liteMemory.ts), and lets the rest go now rather than at
+     the next bake. */
+  private setBudget(): void {
+    const f = this.cardW / 300
+    const max = Math.max(40, Math.min(150, Math.round(120 / (f * f))))
+    this.cacheMax = this.cfg.lite ? Math.min(max, liteRowCacheMax(this.app.screen.width, this.cardW)) : max
+    this.evict(this.covers)
+    this.evict(this.avatars)
+    this.evict(this.plates)
   }
 
   /* A new look, or a new card size, means every baked texture is wrong. Drop
@@ -538,6 +557,7 @@ export class RowRenderer {
   resizeView(w: number, h: number): void {
     if (this.destroyed) return
     this.app.renderer.resize(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)))
+    if (this.cfg.lite) this.setBudget()
     this.onDemand.markDirty()
   }
 

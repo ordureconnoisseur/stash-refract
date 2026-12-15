@@ -38,6 +38,7 @@ import { prepareFit, type Prepared } from './prepare'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from './budget'
+import { liteCacheMax } from './liteMemory'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -519,6 +520,7 @@ export class GridRenderer {
     } else {
       this.cfg = cfg
       this.onDemand.setLite(cfg.lite)
+      if (cfg.lite) this.setBudget()
     }
     if ((cfg.lite ? 'l' : '-') + (cfg.reducedMotion ? 'm' : '-') !== this.tiltFor) this.makeTilt(cardW, cardH, cfg)
     this.onDemand.markDirty()
@@ -528,6 +530,11 @@ export class GridRenderer {
   /* How many tier glow textures exist. Zero in lite mode, zero with the
      flourish set to Minimal, six otherwise: the one number that says which
      of those three the grid is actually in. */
+  /** The picture caches' budget and fill, for the measuring harness. */
+  memory(): { cacheMax: number; pictures: number; plates: number } {
+    return { cacheMax: this.cacheMax, pictures: this.thumbs.size, plates: this.plates.size }
+  }
+
   glowCount(): number {
     return this.glowTex.size
   }
@@ -545,6 +552,7 @@ export class GridRenderer {
   resizeView(w: number, h: number): void {
     if (this.destroyed) return
     this.app.renderer.resize(Math.max(1, w), Math.max(1, h))
+    if (this.cfg.lite) this.setBudget()
     this.onDemand.markDirty()
   }
 
@@ -1039,10 +1047,20 @@ export class GridRenderer {
         }
       }
     }
-    /* Texture memory scales with the square of the card, so the cache
-       shrinks as the cards grow. */
-    const f = w / 273
-    this.cacheMax = Math.max(48, Math.min(150, Math.round(150 / (f * f))))
+    this.setBudget()
+  }
+
+  /* Texture memory scales with the square of the card, so the cache shrinks
+     as the cards grow. Lite keeps what is mounted and two rows more
+     (liteMemory.ts), and lets the rest go now rather than at the next bake. */
+  private setBudget(): void {
+    const f = this.cardW / 273
+    const max = Math.max(48, Math.min(150, Math.round(150 / (f * f))))
+    this.cacheMax = this.cfg.lite
+      ? Math.min(max, liteCacheMax(this.app.screen.width, this.app.screen.height, this.cardW, this.cardH))
+      : max
+    this.evict(this.thumbs, (e) => e.rt.destroy(true))
+    this.evict(this.plates, (e) => e.tex.destroy(true))
   }
 
   private removeListeners(): void {

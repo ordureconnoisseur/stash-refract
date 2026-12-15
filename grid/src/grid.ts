@@ -1746,6 +1746,7 @@ export class GridController {
       get backSignature() { return self.renderer.backSignature() },
       get canvasTop() { return self.canvasTop },
       get glowing() { return self.renderer.glowCount() },
+      get memory() { return self.renderer.memory() },
       /* How many card backs have been built. The back is pre-warmed on
          hover, and a pointer resting over a scrolling grid is claimed by one
          card per row that passes under it, so "did that scroll build eight

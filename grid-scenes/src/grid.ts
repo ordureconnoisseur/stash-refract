@@ -926,6 +926,7 @@ export class GridController {
       get signature() { return self.cfgSig },
       get canvasTop() { return self.canvasTop },
       get glowing() { return self.renderer.glowCount() },
+      get memory() { return self.renderer.memory() },
       get coversDrawn() { return self.renderer.coversDrawn },
       /* Which card the pointer is on, and whether its O pill has the pointer
          within it. Both are unreadable from outside a canvas, and the round-4

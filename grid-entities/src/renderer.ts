@@ -50,6 +50,7 @@ import type { CardConfig } from './settings'
 import { ratingOptions } from './pluginApi'
 import { readRem, readTheme, rem, themeSignature, type Theme } from './theme'
 import { BakeBudget } from '../../grid/src/budget'
+import { liteCacheMax } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas for every card on the page.
 
@@ -249,6 +250,11 @@ export class GridRenderer {
     }
   }
 
+  /** The picture caches' budget and fill, for the measuring harness. */
+  memory(): { cacheMax: number; pictures: number; plates: number } {
+    return { cacheMax: this.cacheMax, pictures: this.thumbs.size, plates: this.plates.size }
+  }
+
   usable(): boolean {
     return !this.destroyed && this.initialized && !this.contextLost()
   }
@@ -332,6 +338,7 @@ export class GridRenderer {
   resizeView(w: number, h: number): void {
     if (this.destroyed) return
     this.app.renderer.resize(Math.max(1, w), Math.max(1, h))
+    if (this.cfg?.lite) this.setCacheBudget(this.budgetW, this.budgetH)
     this.onDemand.markDirty()
   }
 
@@ -726,11 +733,22 @@ export class GridRenderer {
   }
 
   /** Texture memory scales with the square of the card, so the cache shrinks
-      as the cards grow. */
-  setCacheBudget(cardW: number): void {
+      as the cards grow. Lite keeps what is mounted and two rows more
+      (grid/src/liteMemory.ts), and lets the rest go now rather than at the
+      next bake. */
+  setCacheBudget(cardW: number, cardH = this.budgetH): void {
+    this.budgetW = cardW
+    this.budgetH = cardH
     const f = cardW / 273
-    this.cacheMax = Math.max(48, Math.min(150, Math.round(150 / (f * f))))
+    const max = Math.max(48, Math.min(150, Math.round(150 / (f * f))))
+    this.cacheMax = this.cfg?.lite
+      ? Math.min(max, liteCacheMax(this.app.screen.width, this.app.screen.height, cardW, cardH))
+      : max
+    this.evict(this.thumbs)
+    this.evict(this.plates)
   }
+  private budgetW = 273
+  private budgetH = 410
 
   glassTextures(): number {
     return this.frames.size + this.selects.size + this.hovers.size

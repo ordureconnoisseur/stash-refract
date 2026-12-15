@@ -264,7 +264,7 @@ export class GridController {
       const next = this.measure(this.box)
       if (next.totalH === this.layout.totalH) {
         this.layout = next
-        this.renderer.setCacheBudget(next.cardW)
+        this.renderer.setCacheBudget(next.cardW, next.rowHeights[0] ?? next.headerH)
       } else this.recompute(next)
     } else this.recompute()
     this.publishDiagnostics()
@@ -398,7 +398,7 @@ export class GridController {
   private recompute(next: GridLayout = this.measure()): void {
     this.layout = next
     this.root.style.height = this.layout.totalH + 'px'
-    this.renderer.setCacheBudget(this.layout.cardW)
+    this.renderer.setCacheBudget(this.layout.cardW, this.layout.rowHeights[0] ?? this.layout.headerH)
     this.refreshAnchor()
   }
 
@@ -1245,6 +1245,9 @@ export class GridController {
     bag[this.kind] = {
       get kind() {
         return self.kind
+      },
+      get memory() {
+        return self.renderer.memory()
       },
       get cardW() {
         return self.layout?.cardW ?? null

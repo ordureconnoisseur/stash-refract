@@ -46,6 +46,7 @@ import { paintSashBody, sashLabelFill } from '../../grid/src/sash'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from '../../grid/src/budget'
 import { driveTicker, holdTicker } from '../../grid/src/restCap'
+import { liteCacheMax } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -468,6 +469,7 @@ export class GridRenderer {
     } else {
       this.cfg = cfg
       this.applyTickerMode()
+      if (cfg.lite) this.setBudget()
     }
     if ((cfg.lite ? 'l' : '-') + (cfg.reducedMotion ? 'm' : '-') !== this.tiltFor) this.makeTilt(cardW, cardH, cfg)
     this.markDirty()
@@ -487,6 +489,11 @@ export class GridRenderer {
   /* How many tier halo textures exist. Zero in lite mode, zero with the
      flourish set to Minimal, six otherwise: the one number that says which of
      those three the grid is actually in. */
+  /** The picture caches' budget and fill, for the measuring harness. */
+  memory(): { cacheMax: number; pictures: number; plates: number } {
+    return { cacheMax: this.cacheMax, pictures: this.images.size, plates: this.plates.size }
+  }
+
   glowCount(): number {
     return this.glowTex.size
   }
@@ -497,6 +504,21 @@ export class GridRenderer {
   resizeView(w: number, h: number): void {
     if (this.destroyed) return
     this.app.renderer.resize(Math.max(1, w), Math.max(1, h))
+    if (this.cfg.lite) this.setBudget()
+  }
+
+  /* Texture memory scales with the square of the card, so the cache shrinks
+     as the cards grow. Lite keeps what is mounted and two rows more
+     (grid/src/liteMemory.ts), and lets the rest go now rather than at the
+     next bake. */
+  private setBudget(): void {
+    const f = this.cardW / 273
+    const max = Math.max(48, Math.min(150, Math.round(150 / (f * f))))
+    this.cacheMax = this.cfg.lite
+      ? Math.min(max, liteCacheMax(this.app.screen.width, this.app.screen.height, this.cardW, this.cardH))
+      : max
+    this.evict(this.images)
+    this.evict(this.plates)
   }
 
   setCardSize(cardW: number, cardH: number, cfg: CardConfig, readTokens = true): void {
@@ -869,10 +891,7 @@ export class GridRenderer {
         if (t.sheenSec && !this.cfg.lite) this.sheenSrc.set(t.name, bakeSheen(t, w - 2, h - 2))
       }
     }
-    /* Texture memory scales with the square of the card, so the cache shrinks
-       as the cards grow. */
-    const f = w / 273
-    this.cacheMax = Math.max(48, Math.min(150, Math.round(150 / (f * f))))
+    this.setBudget()
     this.applyTickerMode()
     this.markDirty()
   }

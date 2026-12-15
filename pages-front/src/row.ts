@@ -1575,6 +1575,9 @@ export class RowController {
       get kind() {
         return self.kind
       },
+      get memory() {
+        return self.renderer.memory()
+      },
       get items() {
         return self.items.length
       },
