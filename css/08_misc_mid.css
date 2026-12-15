@@ -1996,8 +1996,13 @@ body.stash-liquid-glass .movie-card .movie-card__details {
 }
 
 /* Hide empty meta + dangling separators */
-body.stash-liquid-glass .studio-card .studio-card__details:not(:has(:not(:empty))),
-body.stash-liquid-glass .group-card .group-card__details:not(:has(:not(:empty))),
+/* `> :not(:empty)` on studio and group cards: an element with a non-empty
+   descendant also has a non-empty child (the child above that descendant
+   holds an element), so Chrome need only look one level down, not through
+   the whole box. Movie, gallery and image card details keep the old form
+   until there is a page with those native cards to check the change on. */
+body.stash-liquid-glass .studio-card .studio-card__details:not(:has(> :not(:empty))),
+body.stash-liquid-glass .group-card .group-card__details:not(:has(> :not(:empty))),
 body.stash-liquid-glass .movie-card .movie-card__details:not(:has(:not(:empty))) {
     display: none !important;
 }
@@ -3322,8 +3327,9 @@ body.stash-liquid-glass .scene-card .extra-scene-info {
 body.stash-liquid-glass .scene-card .scene-card__date:empty {
     display: none !important;
 }
+/* `> :not(:empty)`: see the note at the studio and group card details. */
 body.stash-liquid-glass .scene-card .scene-card__details:empty,
-body.stash-liquid-glass .scene-card .scene-card__details:not(:has(:not(:empty))) {
+body.stash-liquid-glass .scene-card .scene-card__details:not(:has(> :not(:empty))) {
     display: none !important;
 }
 /* Hide native card popovers - performers shown as circles, tags shown in our badge */
