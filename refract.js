@@ -18004,32 +18004,61 @@
         refractTabStripRo.observe(strip);
     }
 
+    /* A strip whose marks say it needs a look is measured after the next
+       layout, in a ResizeObserver callback, where the reads cost nothing.
+       Measuring in the pass forced a style and layout right after React's
+       commit, about 24 times a run (the counts arriving in the labels
+       change the fit key a few times on every detail page). Observing a
+       strip afresh always brings one callback once it has a size, in the
+       same frame, before paint, so the row still opens on its tab with no
+       frame drawn in between. The observer is made with the script, ahead
+       of any card's, so no other callback has written before it reads. */
+    var refractTabRevealRo = window.ResizeObserver ? new ResizeObserver(function (entries) {
+        for (var i = 0; i < entries.length; i++) {
+            var s = entries[i].target;
+            refractTabRevealRo.unobserve(s);
+            s.__refractTabReveal = false;
+            if (s.isConnected) { refractRevealStrip(s, true); }
+        }
+    }) : null;
+
+    function refractRevealStrip(strip, now) {
+        var active = strip.querySelector(".nav-link.active");
+        if (!active) { return; }
+        var key = active.id || active.textContent || "active";
+        /* A tab added, or a count arriving in a label, can make the
+           strip overflow without changing its width, so the fit mark
+           also carries what the strip holds. */
+        var fitKey = "fit:" + key + ":" + strip.childElementCount + ":" + strip.textContent.length;
+        var mark = strip.getAttribute("data-refract-tab-shown");
+        if (mark === key || mark === fitKey) { return; }
+        refractWatchTabStrip(strip);
+        if (!now && refractTabRevealRo) {
+            if (!strip.__refractTabReveal) {
+                strip.__refractTabReveal = true;
+                refractTabRevealRo.observe(strip);
+            }
+            return;
+        }
+        /* Nothing is hidden, so there is nothing to reveal. */
+        if (strip.scrollWidth <= strip.clientWidth + 1) {
+            strip.setAttribute("data-refract-tab-shown", fitKey);
+            return;
+        }
+        strip.setAttribute("data-refract-tab-shown", key);
+        var sr = strip.getBoundingClientRect();
+        var ar = active.getBoundingClientRect();
+        if (ar.left >= sr.left - 1 && ar.right <= sr.right + 1) { return; }
+        if (ar.left < sr.left) {
+            strip.scrollLeft += (ar.left - sr.left) - 12;
+        } else {
+            strip.scrollLeft += (ar.right - sr.right) + 12;
+        }
+    }
+
     function revealActiveTab() {
         document.querySelectorAll(REFRACT_TAB_STRIPS).forEach(function (strip) {
-            var active = strip.querySelector(".nav-link.active");
-            if (!active) { return; }
-            var key = active.id || active.textContent || "active";
-            /* A tab added, or a count arriving in a label, can make the
-               strip overflow without changing its width, so the fit mark
-               also carries what the strip holds. */
-            var fitKey = "fit:" + key + ":" + strip.childElementCount + ":" + strip.textContent.length;
-            var mark = strip.getAttribute("data-refract-tab-shown");
-            if (mark === key || mark === fitKey) { return; }
-            refractWatchTabStrip(strip);
-            /* Nothing is hidden, so there is nothing to reveal. */
-            if (strip.scrollWidth <= strip.clientWidth + 1) {
-                strip.setAttribute("data-refract-tab-shown", fitKey);
-                return;
-            }
-            strip.setAttribute("data-refract-tab-shown", key);
-            var sr = strip.getBoundingClientRect();
-            var ar = active.getBoundingClientRect();
-            if (ar.left >= sr.left - 1 && ar.right <= sr.right + 1) { return; }
-            if (ar.left < sr.left) {
-                strip.scrollLeft += (ar.left - sr.left) - 12;
-            } else {
-                strip.scrollLeft += (ar.right - sr.right) + 12;
-            }
+            refractRevealStrip(strip, false);
         });
     }
 
