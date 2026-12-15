@@ -2633,8 +2633,10 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar {
     --ic-grid: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><rect x='2.5' y='2.5' width='10' height='12' rx='2.25'/><rect x='14.5' y='2.5' width='7' height='7' rx='2'/><rect x='14.5' y='11.5' width='7' height='10' rx='2'/><rect x='2.5' y='16.5' width='10' height='5' rx='2'/></svg>");
     --ic-sliders: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7.5h6M14 7.5h6M4 16.5h10M18 16.5h2'/><circle cx='12' cy='7.5' r='2.2'/><circle cx='16' cy='16.5' r='2.2'/></svg>");
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.count-icon, .adv-favourite-btn, .organized-button, .dropdown-toggle, .mv-scene-page-btn) > svg,
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.count-icon, .adv-favourite-btn, .organized-button, .dropdown-toggle, .mv-scene-page-btn) > span > svg {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar :is(.count-icon, .adv-favourite-btn, .organized-button, .dropdown-toggle, .mv-scene-page-btn) > svg,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar :is(.count-icon, .adv-favourite-btn, .organized-button, .dropdown-toggle, .mv-scene-page-btn) > svg,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar :is(.count-icon, .adv-favourite-btn, .organized-button, .dropdown-toggle, .mv-scene-page-btn) > span > svg,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar :is(.count-icon, .adv-favourite-btn, .organized-button, .dropdown-toggle, .mv-scene-page-btn) > span > svg {
     display: none !important;
 }
 body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) .count-icon::before,
@@ -2668,7 +2670,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 /* --st-star-svg is defined in 01_tokens.css now: the advanced-rating
    trigger and Stash's own rating stars draw the same shape as the
    performer rating badge, so a scene page shows one star, not three. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .image-subheader) > span {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-subheader > span,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-subheader > span {
     /* The flex was on the CHILDREN, not the container: the unclassed
        wrapper span holding frame-rate + resolution stayed display:block
        with gap:normal, so those two pills sat at 0px while the date sat

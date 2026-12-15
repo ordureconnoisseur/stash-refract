@@ -1162,8 +1162,11 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
    The :where() adds no specificity. It stops Chrome trying the second
    :has() on every div in the page (and marking #root, the sidebar and the
    list container as :has() subjects); only children of .content and
-   .card-body get that far. */
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) :is(.content, .card-body) > div:has(> .collapse-header) + div:where(:is(.content, .card-body) > *):has(> .collapse-header) {
+   .card-body get that far. .content and .card-body are written out (one
+   line each, same weight as the old :is()) so Chrome can drop the rule
+   early on pages with neither. */
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .content > div:has(> .collapse-header) + div:where(:is(.content, .card-body) > *):has(> .collapse-header),
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .card-body > div:has(> .collapse-header) + div:where(:is(.content, .card-body) > *):has(> .collapse-header) {
     margin-top: 0.55rem;
 }
 
