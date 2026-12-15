@@ -153,7 +153,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .btn-group .btn.btn-primar
    pill aesthetic used elsewhere in the panel.
    ─────────────────────────────────────────────────────────────────── */
 
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(#scene-edit-details, #image-edit-details) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) #scene-edit-details,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) #image-edit-details {
     padding: 0 !important;
 }
 
@@ -1995,8 +1996,13 @@ body.stash-liquid-glass .movie-card .movie-card__details {
 }
 
 /* Hide empty meta + dangling separators */
-body.stash-liquid-glass .studio-card .studio-card__details:not(:has(:not(:empty))),
-body.stash-liquid-glass .group-card .group-card__details:not(:has(:not(:empty))),
+/* `> :not(:empty)` on studio and group cards: an element with a non-empty
+   descendant also has a non-empty child (the child above that descendant
+   holds an element), so Chrome need only look one level down, not through
+   the whole box. Movie, gallery and image card details keep the old form
+   until there is a page with those native cards to check the change on. */
+body.stash-liquid-glass .studio-card .studio-card__details:not(:has(> :not(:empty))),
+body.stash-liquid-glass .group-card .group-card__details:not(:has(> :not(:empty))),
 body.stash-liquid-glass .movie-card .movie-card__details:not(:has(:not(:empty))) {
     display: none !important;
 }
@@ -2164,7 +2170,8 @@ body.stash-liquid-glass .scene-card .card-popovers > .count-button.increment-onl
 /* The row's ink on every card, the plated image counter included: its
    number was --text (white) beside orange counts, which is the colour
    half of the same report. */
-body.stash-liquid-glass .card .card-popovers > .count-button.increment-only :is(.count-icon, .count-value) {
+body.stash-liquid-glass .card .card-popovers > .count-button.increment-only .count-icon,
+body.stash-liquid-glass .card .card-popovers > .count-button.increment-only .count-value {
     color: var(--accent-bright) !important;
 }
 
@@ -2822,7 +2829,8 @@ body.stash-liquid-glass .rating-stars svg {
 body.stash-liquid-glass .rating-stars button {
     position: relative !important;
 }
-body.stash-liquid-glass .rating-stars button :is(.filled-star, .unfilled-star) {
+body.stash-liquid-glass .rating-stars button .filled-star,
+body.stash-liquid-glass .rating-stars button .unfilled-star {
     visibility: hidden !important;
 }
 body.stash-liquid-glass .rating-stars button::before,
@@ -3319,8 +3327,9 @@ body.stash-liquid-glass .scene-card .extra-scene-info {
 body.stash-liquid-glass .scene-card .scene-card__date:empty {
     display: none !important;
 }
+/* `> :not(:empty)`: see the note at the studio and group card details. */
 body.stash-liquid-glass .scene-card .scene-card__details:empty,
-body.stash-liquid-glass .scene-card .scene-card__details:not(:has(:not(:empty))) {
+body.stash-liquid-glass .scene-card .scene-card__details:not(:has(> :not(:empty))) {
     display: none !important;
 }
 /* Hide native card popovers - performers shown as circles, tags shown in our badge */
@@ -3867,8 +3876,13 @@ body.stash-liquid-glass.refract-performer-card-hover .hover-popover-content .tag
 /* Let the performer popup escape the card's overflow:hidden when the
    pill is hovered, same carve-out used for .stash-tag-count + the
    performer-name tooltips on avatars. */
-body.stash-liquid-glass.refract-minimal-cards .scene-card:has(.stash-performer-pill:hover),
-body.stash-liquid-glass.refract-minimal-cards .grid-card:has(.stash-performer-pill:hover) {
+/* `:where(:hover)` before every card `:has(... :hover)` in this file: a
+   hovered part puts its card in the hover chain too, so the test removes
+   nothing and :where() adds no weight, and a card that is not hovered
+   never runs the :has(), which would otherwise keep Chrome watching the
+   whole card for changes deep inside it. */
+body.stash-liquid-glass.refract-minimal-cards .scene-card:where(:hover):has(.stash-performer-pill:hover),
+body.stash-liquid-glass.refract-minimal-cards .grid-card:where(:hover):has(.stash-performer-pill:hover) {
     overflow: visible !important;
 }
 body.stash-liquid-glass .stash-performer-avatars {
@@ -3900,8 +3914,9 @@ body.stash-liquid-glass .stash-performer-link:hover {
    can clip it. data-performer-name on the link is read by the JS on
    hover. The card's overflow:visible carve-out below is still useful
    so the avatar's own 1.18× hover scale isn't clipped. */
-body.stash-liquid-glass .scene-card:has(.stash-performer-link:hover),
-body.stash-liquid-glass .grid-card:has(.stash-performer-link:hover) {
+/* `:where(:hover)` first: see the note at the pill carve-out above. */
+body.stash-liquid-glass .scene-card:where(:hover):has(.stash-performer-link:hover),
+body.stash-liquid-glass .grid-card:where(:hover):has(.stash-performer-link:hover) {
     overflow: visible !important;
 }
 body.stash-liquid-glass .stash-performer-avatar {
@@ -4163,14 +4178,15 @@ body.stash-liquid-glass .refract-tag-popup-portal--show {
    on the popup, `:hover` on the pill may transiently fail (e.g.
    crossing the 6px margin gap), and without this fallback the card
    re-clips and the popup vanishes mid-hover. */
-body.stash-liquid-glass .scene-card:has(.stash-tag-count:hover),
-body.stash-liquid-glass .scene-card:has(.stash-tag-popup:hover),
-body.stash-liquid-glass .scene-card:has(.stash-performer-pill:hover),
-body.stash-liquid-glass .scene-card:has(.stash-performer-popup:hover),
-body.stash-liquid-glass .grid-card:has(.stash-tag-count:hover),
-body.stash-liquid-glass .grid-card:has(.stash-tag-popup:hover),
-body.stash-liquid-glass .grid-card:has(.stash-performer-pill:hover),
-body.stash-liquid-glass .grid-card:has(.stash-performer-popup:hover) {
+/* `:where(:hover)` first: see the note at the pill carve-out above. */
+body.stash-liquid-glass .scene-card:where(:hover):has(.stash-tag-count:hover),
+body.stash-liquid-glass .scene-card:where(:hover):has(.stash-tag-popup:hover),
+body.stash-liquid-glass .scene-card:where(:hover):has(.stash-performer-pill:hover),
+body.stash-liquid-glass .scene-card:where(:hover):has(.stash-performer-popup:hover),
+body.stash-liquid-glass .grid-card:where(:hover):has(.stash-tag-count:hover),
+body.stash-liquid-glass .grid-card:where(:hover):has(.stash-tag-popup:hover),
+body.stash-liquid-glass .grid-card:where(:hover):has(.stash-performer-pill:hover),
+body.stash-liquid-glass .grid-card:where(:hover):has(.stash-performer-popup:hover) {
     overflow: visible !important;
     z-index: 100 !important;
 }
@@ -4230,7 +4246,8 @@ body.stash-liquid-glass.refract-minimal-cards .scene-card .card-section,
 body.stash-liquid-glass.refract-minimal-cards .scene-card .card-section-title {
     transition: opacity var(--dur-move) ease;
 }
-body.stash-liquid-glass.refract-minimal-cards .scene-card:has(.hover-scrubber:hover) .card-section {
+/* `:where(:hover)` first: see the note at the pill carve-out above. */
+body.stash-liquid-glass.refract-minimal-cards .scene-card:where(:hover):has(.hover-scrubber:hover) .card-section {
     opacity: 0;
 }
 
@@ -4967,8 +4984,17 @@ body.stash-liquid-glass .main.container-fluid .mt-5 > .stats:first-of-type {
     }
     /* The Ascension block's inline `margin: 2rem auto` would shrink it
        to its content as a grid item; below 1200 its 1200px cap never
-       applied, so zero side margins keep the width it had. */
-    body.stash-liquid-glass .main.container-fluid .mt-5:has(> .stats) > :not(.stats) {
+       applied, so zero side margins keep the width it had.
+       Written as "a sibling of a .stats row" (after it, or before it via
+       :has(~)) rather than `.mt-5:has(> .stats) > :not(.stats)`: same
+       elements, same weight (0,6,1), but a :has() left of a subject with
+       no class made Chrome's one shared :has invalidation set "whole
+       subtree" below 1200, so at 900-1199, where body is a :has() anchor
+       (12_mobile.css, gallery pager), Chrome restyled all of <body> again
+       and again. The :where() adds no weight; it stops the sibling walks
+       on anything that is not a child of .mt-5. Same fix as the collapsed
+       scene panel in 07_scene_details.css. */
+    body.stash-liquid-glass .main.container-fluid .mt-5 > :where(.mt-5 > *):not(.stats):is(.stats ~ *, :has(~ .stats)) {
         grid-column: 1 / -1;
         margin-left: 0 !important;
         margin-right: 0 !important;
@@ -9051,13 +9077,12 @@ body.stash-liquid-glass.refract-pc-hide-score.refract-pc-hide-score #performer-p
        apparently applying. Third time tonight that a deviation lost to a
        rule it was written to override, which is the argument for reading
        specificity as arithmetic rather than as intent. */
-    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form :is(
-        .form-control,
-        .text-input,
-        .react-select__control,
-        .input-group-append > .btn,
-        .input-group-prepend > .btn
-    ):not(textarea):not(.details-edit *) {
+    /* One line per kind of field, weighted as the desktop rule's are. */
+    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form .form-control:is(*, .pad):not(textarea):not(.details-edit *),
+    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form .text-input:is(*, .pad):not(textarea):not(.details-edit *),
+    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form .react-select__control:is(*, .pad):not(textarea):not(.details-edit *),
+    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form :is(.input-group-append > .btn):not(textarea):not(.details-edit *),
+    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form :is(.input-group-prepend > .btn):not(textarea):not(.details-edit *) {
         min-height: 44px !important;
         height: 44px !important;
     }
@@ -9794,13 +9819,14 @@ body.stash-liquid-glass #performer-page .refract-pe .details-edit .btn.btn-dange
    to it. Textareas are excluded by name -- Tattoos, Piercings and
    Details are meant to be tall -- and so is anything inside the action
    bar, which is a toolbar rather than a field. */
-body.stash-liquid-glass #performer-page .refract-pe form :is(
-    .form-control,
-    .text-input,
-    .react-select__control,
-    .input-group-append > .btn,
-    .input-group-prepend > .btn
-):not(textarea):not(.details-edit *) {
+/* One line per kind of field: as one :is() list Chrome tried the rule on
+   every element of every page. `:is(*, .pad)` keeps the weight the list
+   gave each line, (0,2,0), the weight of its `.x > .btn` entries. */
+body.stash-liquid-glass #performer-page .refract-pe form .form-control:is(*, .pad):not(textarea):not(.details-edit *),
+body.stash-liquid-glass #performer-page .refract-pe form .text-input:is(*, .pad):not(textarea):not(.details-edit *),
+body.stash-liquid-glass #performer-page .refract-pe form .react-select__control:is(*, .pad):not(textarea):not(.details-edit *),
+body.stash-liquid-glass #performer-page .refract-pe form :is(.input-group-append > .btn):not(textarea):not(.details-edit *),
+body.stash-liquid-glass #performer-page .refract-pe form :is(.input-group-prepend > .btn):not(textarea):not(.details-edit *) {
     min-height: 2.4rem !important;
     height: 2.4rem !important;
 }

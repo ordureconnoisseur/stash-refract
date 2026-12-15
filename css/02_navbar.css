@@ -361,8 +361,7 @@ body.stash-liquid-glass nav.top-nav .navbar-nav .nav-item > .nav-link {
    loses to this rule’s higher specificity on .btn.
    On real <button>s, also exclude .nav-utility (those entries are theme-hidden) without
    breaking anchors like <a class="nav-utility btn"> for Settings.
-   CSS nesting collapses base + ::before + :hover + :hover::before + :active
-   into one selector list (Safari 17.2+, Chrome 120+). */
+   The ::before, :hover, :hover::before and :active rules follow this one. */
 body.stash-liquid-glass.refract-show-help nav.top-nav .navbar-buttons > button.nav-utility[title="Help"],
 /* stashNotifications bell: a button.nav-utility (normally theme-hidden,
    hence excluded from the button.btn line below) that we keep and want
@@ -400,45 +399,71 @@ body.stash-liquid-glass nav.top-nav .navbar-toggler {
         color var(--dur-enter) ease,
         box-shadow var(--dur-enter) ease,
         backdrop-filter var(--dur-enter) ease;
+}
 
-    &::before {
-        content: "" !important;
-        position: absolute !important;
-        inset: 0 !important;
-        border-radius: inherit !important;
-        pointer-events: none !important;
-        background: linear-gradient(
-            to bottom,
-            rgba(255, 255, 255, 0.10) 0%,
-            rgba(255, 255, 255, 0.02) 35%,
-            rgba(255, 255, 255, 0) 100%
-        ) !important;
-        opacity: 0 !important;
-        transition: opacity var(--dur-enter) ease !important;
-    }
-
-    &:hover {
-        background: rgba(255, 255, 255, 0.06) !important;
-        border-color: rgba(255, 255, 255, 0.18) !important;
-        color: #fff !important;
-        transform: translateY(-1px) scale(1.06) !important;
-        box-shadow:
-            0 6px 18px rgba(0, 0, 0, 0.35),
-            0 0 22px rgba(var(--accent-rgb), 0.18),
-            inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
-        -webkit-backdrop-filter: var(--glass-blur-md-sat) !important;
-        backdrop-filter: var(--glass-blur-md-sat) !important;
-    }
-    &:hover::before {
-        opacity: 1 !important;
-    }
-    &:active {
-        transform: translateY(0) scale(0.96) !important;
-        transition:
-            transform 0.08s ease,
-            background 0.08s ease,
-            box-shadow 0.08s ease !important;
-    }
+/* The four state rules of the list above, written out item by item.
+   Nested under a six-item list, each `&` rule is `:is(list)`, which Chrome
+   tries on every element of the page (no class to file it under) at every
+   style pass. Written out, each item is filed under its own last class.
+   `&` gave every item the weight of the heaviest one, (0,6,3); each
+   `:is(*, .pad...)` matches every element and only adds that missing weight
+   back, so every line keeps (0,6,3) and the cascade is unchanged. */
+body.stash-liquid-glass.refract-show-help nav.top-nav .navbar-buttons > button.nav-utility[title="Help"]::before,
+body.stash-liquid-glass nav.top-nav button.btn.notification-btn:is(*, .pad.pad)::before,
+body.stash-liquid-glass nav.top-nav .stash-interactive-tools-utility-item button.btn:is(*, .pad.pad)::before,
+body.stash-liquid-glass nav.top-nav a.btn:where(:not(.brand-link):not(.navbar-brand button):not(.logout-button):not([href*="/logout"]):not([title="Help"]):not([aria-label="Help"]):not([href="/help"]):not([href*="/manual"]):not([href*="opencollective"]):not(.sidebar-toggle-button)):is(*, .pad.pad.pad)::before,
+body.stash-liquid-glass nav.top-nav button.btn:where(:not(.brand-link):not(.navbar-brand button):not(.nav-utility):not(.logout-button):not([href*="/logout"]):not([title="Help"]):not([aria-label="Help"]):not([href="/help"]):not([href*="/manual"]):not([href*="opencollective"]):not(.sidebar-toggle-button)):is(*, .pad.pad.pad)::before,
+body.stash-liquid-glass nav.top-nav .navbar-toggler:is(*, x-pad.pad.pad.pad)::before {
+    content: "" !important;
+    position: absolute !important;
+    inset: 0 !important;
+    border-radius: inherit !important;
+    pointer-events: none !important;
+    background: linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.10) 0%,
+        rgba(255, 255, 255, 0.02) 35%,
+        rgba(255, 255, 255, 0) 100%
+    ) !important;
+    opacity: 0 !important;
+    transition: opacity var(--dur-enter) ease !important;
+}
+body.stash-liquid-glass.refract-show-help nav.top-nav .navbar-buttons > button.nav-utility[title="Help"]:hover,
+body.stash-liquid-glass nav.top-nav button.btn.notification-btn:is(*, .pad.pad):hover,
+body.stash-liquid-glass nav.top-nav .stash-interactive-tools-utility-item button.btn:is(*, .pad.pad):hover,
+body.stash-liquid-glass nav.top-nav a.btn:where(:not(.brand-link):not(.navbar-brand button):not(.logout-button):not([href*="/logout"]):not([title="Help"]):not([aria-label="Help"]):not([href="/help"]):not([href*="/manual"]):not([href*="opencollective"]):not(.sidebar-toggle-button)):is(*, .pad.pad.pad):hover,
+body.stash-liquid-glass nav.top-nav button.btn:where(:not(.brand-link):not(.navbar-brand button):not(.nav-utility):not(.logout-button):not([href*="/logout"]):not([title="Help"]):not([aria-label="Help"]):not([href="/help"]):not([href*="/manual"]):not([href*="opencollective"]):not(.sidebar-toggle-button)):is(*, .pad.pad.pad):hover,
+body.stash-liquid-glass nav.top-nav .navbar-toggler:is(*, x-pad.pad.pad.pad):hover {
+    background: rgba(255, 255, 255, 0.06) !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    color: #fff !important;
+    transform: translateY(-1px) scale(1.06) !important;
+    box-shadow:
+        0 6px 18px rgba(0, 0, 0, 0.35),
+        0 0 22px rgba(var(--accent-rgb), 0.18),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+    -webkit-backdrop-filter: var(--glass-blur-md-sat) !important;
+    backdrop-filter: var(--glass-blur-md-sat) !important;
+}
+body.stash-liquid-glass.refract-show-help nav.top-nav .navbar-buttons > button.nav-utility[title="Help"]:hover::before,
+body.stash-liquid-glass nav.top-nav button.btn.notification-btn:is(*, .pad.pad):hover::before,
+body.stash-liquid-glass nav.top-nav .stash-interactive-tools-utility-item button.btn:is(*, .pad.pad):hover::before,
+body.stash-liquid-glass nav.top-nav a.btn:where(:not(.brand-link):not(.navbar-brand button):not(.logout-button):not([href*="/logout"]):not([title="Help"]):not([aria-label="Help"]):not([href="/help"]):not([href*="/manual"]):not([href*="opencollective"]):not(.sidebar-toggle-button)):is(*, .pad.pad.pad):hover::before,
+body.stash-liquid-glass nav.top-nav button.btn:where(:not(.brand-link):not(.navbar-brand button):not(.nav-utility):not(.logout-button):not([href*="/logout"]):not([title="Help"]):not([aria-label="Help"]):not([href="/help"]):not([href*="/manual"]):not([href*="opencollective"]):not(.sidebar-toggle-button)):is(*, .pad.pad.pad):hover::before,
+body.stash-liquid-glass nav.top-nav .navbar-toggler:is(*, x-pad.pad.pad.pad):hover::before {
+    opacity: 1 !important;
+}
+body.stash-liquid-glass.refract-show-help nav.top-nav .navbar-buttons > button.nav-utility[title="Help"]:active,
+body.stash-liquid-glass nav.top-nav button.btn.notification-btn:is(*, .pad.pad):active,
+body.stash-liquid-glass nav.top-nav .stash-interactive-tools-utility-item button.btn:is(*, .pad.pad):active,
+body.stash-liquid-glass nav.top-nav a.btn:where(:not(.brand-link):not(.navbar-brand button):not(.logout-button):not([href*="/logout"]):not([title="Help"]):not([aria-label="Help"]):not([href="/help"]):not([href*="/manual"]):not([href*="opencollective"]):not(.sidebar-toggle-button)):is(*, .pad.pad.pad):active,
+body.stash-liquid-glass nav.top-nav button.btn:where(:not(.brand-link):not(.navbar-brand button):not(.nav-utility):not(.logout-button):not([href*="/logout"]):not([title="Help"]):not([aria-label="Help"]):not([href="/help"]):not([href*="/manual"]):not([href*="opencollective"]):not(.sidebar-toggle-button)):is(*, .pad.pad.pad):active,
+body.stash-liquid-glass nav.top-nav .navbar-toggler:is(*, x-pad.pad.pad.pad):active {
+    transform: translateY(0) scale(0.96) !important;
+    transition:
+        transform 0.08s ease,
+        background 0.08s ease,
+        box-shadow 0.08s ease !important;
 }
 
 /* Bell resting state: its siblings render BARE at rest (their .minimal
@@ -470,12 +495,15 @@ body.stash-liquid-glass nav.top-nav .navbar-nav a.nav-link > button:where(:not(.
     box-shadow: none !important;
     line-height: 1 !important;
     transition: background var(--dur-move) ease, border-color var(--dur-move) ease, color var(--dur-move) ease;
-
-    &:hover {
-        background: var(--glass-bg) !important;
-        border-color: var(--glass-border) !important;
-        color: #fff !important;
-    }
+}
+/* Written out rather than nested as `&:hover`: Chrome cannot use the
+   ancestor names behind a `&`, so the nested form walked up from every
+   button on the page at every style pass. Same selector plus :hover, so
+   the same elements at the same weight, right after its parent. */
+body.stash-liquid-glass nav.top-nav .navbar-nav a.nav-link > button:where(:not(.brand-link):not(.navbar-brand button)):hover {
+    background: var(--glass-bg) !important;
+    border-color: var(--glass-border) !important;
+    color: #fff !important;
 }
 
 /* Hamburger toggle is dead UI - the navbar is icon-only and small enough
@@ -518,10 +546,12 @@ body.stash-liquid-glass nav.top-nav .navbar-toggler svg {
    Utilities may be `<a class="nav-utility btn">` (no inner button) - include `.btn` on the anchor.
    `:is()` takes the highest specificity of its arguments (all class-level here, so 0,1,0
    per token), preserving cascade behavior of the original 12 selectors. */
-body.stash-liquid-glass nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > :is(button, .btn),
+body.stash-liquid-glass nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > :where(button):is(*, .pad),
+body.stash-liquid-glass nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > .btn,
 body.stash-liquid-glass nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active).btn,
 body.stash-liquid-glass nav.top-nav .navbar-nav a.btn.stash-nav-active,
-body.stash-liquid-glass nav.top-nav .navbar-buttons a[href$="/new"] > :is(button, .btn) {
+body.stash-liquid-glass nav.top-nav .navbar-buttons a[href$="/new"] > :where(button):is(*, .pad),
+body.stash-liquid-glass nav.top-nav .navbar-buttons a[href$="/new"] > .btn {
     color: var(--accent) !important;
     background: var(--accent-tint) !important;
     border-color: var(--accent-glow) !important;
@@ -873,7 +903,10 @@ body.stash-liquid-glass nav.top-nav.refract-tb-decoy {
     mask: none !important;
     clip-path: none !important;
 }
-body.stash-liquid-glass nav.top-nav.refract-tb-decoy :is(.navbar-collapse, .navbar-nav, .navbar-buttons, .navbar-brand) {
+body.stash-liquid-glass nav.top-nav.refract-tb-decoy .navbar-collapse,
+body.stash-liquid-glass nav.top-nav.refract-tb-decoy .navbar-nav,
+body.stash-liquid-glass nav.top-nav.refract-tb-decoy .navbar-buttons,
+body.stash-liquid-glass nav.top-nav.refract-tb-decoy .navbar-brand {
     transform: none !important;
     filter: none !important;
     -webkit-backdrop-filter: none !important;

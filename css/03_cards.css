@@ -87,8 +87,10 @@ body.stash-liquid-glass .slick-slider .grid-card {
    where stacking contexts inside an `overflow: hidden` parent that
    itself sits inside a transformed ancestor (slick-track's
    `translate3d(...)`) can spill past the parent's clip. clip-path
-   enforces the clip at the compositor level. */
-body.stash-liquid-glass.refract-perf-layout-card .slick-slider :is(.scene-card, .performer-card)[class*="refract-card-tier-"] {
+   enforces the clip at the compositor level. Scene and performer cards
+   sit on separate lines (not one :is()) so Chrome only tries it on cards. */
+body.stash-liquid-glass.refract-perf-layout-card .slick-slider .scene-card[class*="refract-card-tier-"],
+body.stash-liquid-glass.refract-perf-layout-card .slick-slider .performer-card[class*="refract-card-tier-"] {
     clip-path: inset(0 round var(--radius));
     /* Tier-coloured border instead of the outer glow halo (which the
        clip-path would clip away anyway). 1.5px is enough to read as a
@@ -568,11 +570,15 @@ body.stash-liquid-glass #performer-page .image-container .rating-banner {
    refract.js) replacing `:has(.card-check:hover)` - Chrome re-evaluated
    the :has() subjects across the whole grid on every scroll-hover
    (playing-card home-page jank; see OPEN ISSUE in CLAUDE.md). The
-   `:checked` variant stays as :has() - it only invalidates on click. */
+   `:checked` variant stays as :has() - it only invalidates on click.
+   Its argument is `> * > .card-check`: Stash's GridCard always puts the
+   checkbox in `.card-controls`, a direct child of the card, so Chrome
+   looks two levels down instead of through the whole card. `*` keeps
+   the specificity of the old `:has(.card-check:checked)`. */
 body.stash-liquid-glass .scene-card.refract-check-hover > .rating-banner,
-body.stash-liquid-glass .scene-card:has(.card-check:checked) > .rating-banner,
+body.stash-liquid-glass .scene-card:has(> * > .card-check:checked) > .rating-banner,
 body.stash-liquid-glass .performer-card.refract-check-hover .rating-banner,
-body.stash-liquid-glass .performer-card:has(.card-check:checked) .rating-banner {
+body.stash-liquid-glass .performer-card:has(> * > .card-check:checked) .rating-banner {
     opacity: 0;
     transition: opacity var(--dur-fast) ease;
 }
@@ -847,9 +853,13 @@ body.stash-liquid-glass.refract-flourish-tiers .refract-card-tier-perfect   { z-
    a stacking context) could paint - and intercept clicks - over the floating
    pager. Isolating the row keeps all card stacking scoped inside it so the
    pager (z-index 400, outside the row) always stays on top and clickable. */
-body.stash-liquid-glass .row:has(> .grid-card),
-body.stash-liquid-glass .row:has(> .scene-card),
-body.stash-liquid-glass .row:has(> .performer-card) {
+/* The grid roots are skipped before the :has() runs: their only
+   children are the canvas wrap and the hit and host layers, never a card
+   (grid, grid-scenes, grid-entities), so they never matched. Running the
+   :has() there re-checked the row each time the grid added a hit or chip. */
+body.stash-liquid-glass .row:where(:not(.refract-grid-root, .refract-scenegrid-root, .refract-eg-root)):has(> .grid-card),
+body.stash-liquid-glass .row:where(:not(.refract-grid-root, .refract-scenegrid-root, .refract-eg-root)):has(> .scene-card),
+body.stash-liquid-glass .row:where(:not(.refract-grid-root, .refract-scenegrid-root, .refract-eg-root)):has(> .performer-card) {
     isolation: isolate;
 }
 
@@ -1975,7 +1985,17 @@ body.stash-liquid-glass .card .card-popovers {
    icon (17.5 wide for the FontAwesome ones), beside counters at 24,
    11.2 and 11.2. Every one of those lines grew to 29 and its card grew
    with it. */
-body.stash-liquid-glass .card .card-popovers > :is(.count-button, .gallery-count, .group-count, .image-count, .marker-count, .organized, .performer-count, .related-group-popover-button, .scene-count, .studio-count, .tag-count) {
+body.stash-liquid-glass .card .card-popovers > .count-button,
+body.stash-liquid-glass .card .card-popovers > .gallery-count,
+body.stash-liquid-glass .card .card-popovers > .group-count,
+body.stash-liquid-glass .card .card-popovers > .image-count,
+body.stash-liquid-glass .card .card-popovers > .marker-count,
+body.stash-liquid-glass .card .card-popovers > .organized,
+body.stash-liquid-glass .card .card-popovers > .performer-count,
+body.stash-liquid-glass .card .card-popovers > .related-group-popover-button,
+body.stash-liquid-glass .card .card-popovers > .scene-count,
+body.stash-liquid-glass .card .card-popovers > .studio-count,
+body.stash-liquid-glass .card .card-popovers > .tag-count {
     display: inline-flex;
     align-items: center;
     height: 24px;
@@ -2055,7 +2075,8 @@ body.stash-liquid-glass .card .card-popovers > div > .btn.tag-count svg {
    (0,5,2) and outranks the same selector without it. The arrows keep
    no margin (the `> .btn svg` rule above reaches them): the button's gap
    spaces the parts, as it does the icon and number of every other chip. */
-body.stash-liquid-glass .card .card-popovers > .related-group-popover-button > .btn :is(.containing-group-count, .related-group-count) {
+body.stash-liquid-glass .card .card-popovers > .related-group-popover-button > .btn .containing-group-count,
+body.stash-liquid-glass .card .card-popovers > .related-group-popover-button > .btn .related-group-count {
     display: inline-flex;
     align-items: center;
     height: 24px;
@@ -2213,10 +2234,13 @@ body.stash-liquid-glass .tag-card:hover .favorite-button.favorite::before {
    gradient without needing another pseudo-element (the card's ::before
    and ::after are already used by the tier system on legendary/perfect). */
 /* `:where()` so the Favourite hearts switch (below) can turn the halo off
-   without adding any specificity to the rule it gates. */
-body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .performer-card:has(.favorite-button.favorite),
+   without adding any specificity to the rule it gates. On performer and
+   studio cards Stash puts the heart in `.thumbnail-section`, a direct
+   child of the card, so `> * >` lets Chrome look two levels down instead
+   of through the whole card, at the same specificity. */
+body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .performer-card:has(> * > .favorite-button.favorite),
 body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .scene-card:has(.favorite-button.favorite),
-body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .studio-card:has(.favorite-button.favorite) {
+body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .studio-card:has(> * > .favorite-button.favorite) {
     background:
         radial-gradient(
             circle at 92% 8%,
@@ -2248,7 +2272,9 @@ body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .studio-card:has(.
 body.stash-liquid-glass.refract-hide-fav-hearts .refract-heart-particles,
 body.stash-liquid-glass.refract-hide-fav-hearts .refract-cb-fav,
 body.stash-liquid-glass.refract-hide-fav-hearts :is(.performer-card, .studio-card, .tag-card, .scene-card) .favorite-button,
-body.stash-liquid-glass.refract-hide-fav-hearts :is(.refract-grid-fav, .refract-eg-fav, .refract-front-fav) {
+body.stash-liquid-glass.refract-hide-fav-hearts .refract-grid-fav,
+body.stash-liquid-glass.refract-hide-fav-hearts .refract-eg-fav,
+body.stash-liquid-glass.refract-hide-fav-hearts .refract-front-fav {
     display: none !important;
 }
 

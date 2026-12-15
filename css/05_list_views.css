@@ -398,7 +398,8 @@ body.stash-liquid-glass .table-list td.tags-data {
    performers 1106 in 1034 at 1060 and fits from 1150. 1440 is
    unchanged. */
 @media (max-width: 1399.98px) {
-    body.stash-liquid-glass .table-list :is(td.title-data, td.name-data) {
+    body.stash-liquid-glass .table-list td.title-data,
+    body.stash-liquid-glass .table-list td.name-data {
         width: 100%;
         max-width: 1px;
         min-width: 10rem;
@@ -539,7 +540,7 @@ body.stash-liquid-glass #settings-menu-container .nav.nav-pills.flex-column .nav
         width: var(--refract-settings-menu) !important;
         max-width: var(--refract-settings-menu) !important;
     }
-    body.stash-liquid-glass .row:has(> #settings-menu-container) > .col-xl.col-md {
+    body.stash-liquid-glass .row > .col-xl.col-md:is(#settings-menu-container, #settings-menu-container ~ *, :has(~ #settings-menu-container)) {
         margin-left: calc(var(--refract-settings-menu) - 6px) !important;
         min-width: 0;
     }
@@ -787,7 +788,10 @@ body.stash-liquid-glass .nav.nav-pills.flex-column hr {
    from class-level (0,2,0) to ID-level (0,1,1,0) - but every rule in
    this section already had `#settings-container` as one alias, so the
    highest-specificity match in the original cascade was the same. */
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .btn.btn-secondary,
+body.stash-liquid-glass #settings-container .btn.btn-secondary,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .btn.btn-secondary,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .btn.btn-secondary,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .btn.btn-secondary,
 body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] button.mr-2.btn.btn-secondary {
     background: var(--glass-bg) !important;
     background-image: none !important;
@@ -836,7 +840,11 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
 }
 
 /* Settings content: primary/action buttons and generic controls. */
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"], #stash-table) .btn.btn-primary {
+body.stash-liquid-glass #settings-container .btn.btn-primary,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .btn.btn-primary,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .btn.btn-primary,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .btn.btn-primary,
+body.stash-liquid-glass #stash-table .btn.btn-primary {
     background: var(--accent-tint) !important;
     background-image: none !important;
     border: 1px solid var(--accent-glow) !important;
@@ -854,7 +862,8 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
 /* Beat late-loading Bootstrap .btn-primary (blue) on settings content + dialogs - do not use
    #configuration-tabs alone: it wraps the sidebar too and was forcing primary chrome on
    Troubleshooting (overlap/stacking with Advanced). Scope to #settings-container only. */
-body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) :is(.btn.btn-primary, button.btn-primary),
+body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) .btn.btn-primary,
+body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) :where(button.btn-primary):is(*, .pad.pad),
 body.stash-liquid-glass #settings-container button.mr-3.btn.btn-primary {
     background: var(--accent-tint) !important;
     background-color: var(--accent-tint) !important;
@@ -864,7 +873,8 @@ body.stash-liquid-glass #settings-container button.mr-3.btn.btn-primary {
     border-radius: var(--radius-sm) !important;
     box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.24) !important;
 }
-body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) :is(.btn.btn-primary, button.btn-primary):hover,
+body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) .btn.btn-primary:hover,
+body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) :where(button.btn-primary):is(*, .pad.pad):hover,
 body.stash-liquid-glass #settings-container button.mr-3.btn.btn-primary:hover {
     background: rgba(var(--accent-rgb), 0.2) !important;
     background-color: rgba(var(--accent-rgb), 0.2) !important;
@@ -874,8 +884,12 @@ body.stash-liquid-glass #settings-container button.mr-3.btn.btn-primary:hover {
     box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.32) !important;
 }
 
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .card,
-body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] :is(.filter-container, .operation-container) {
+body.stash-liquid-glass #settings-container .card,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .card,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .card,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .card,
+body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] .filter-container,
+body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] .operation-container {
     background: var(--glass-bg) !important;
     border: 1px solid var(--glass-border) !important;
     border-radius: var(--radius-sm) !important;
@@ -883,7 +897,18 @@ body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] :is(.filter-containe
     backdrop-filter: var(--glass-blur-sm);
 }
 
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) :is(.form-control, .form-select, .custom-select) {
+body.stash-liquid-glass #settings-container .form-control,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .form-control,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .form-control,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .form-control,
+body.stash-liquid-glass #settings-container .form-select,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .form-select,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .form-select,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .form-select,
+body.stash-liquid-glass #settings-container .custom-select,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .custom-select,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .custom-select,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .custom-select {
     /* `background-color` (not the shorthand) so we don't clobber the
        background-image used for native + plugin select chevrons. */
     background-color: var(--fill-3) !important;
@@ -891,7 +916,9 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
     color: var(--text) !important;
     border-radius: var(--radius-sm) !important;
 }
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) :is(.form-control, .form-select, .custom-select):focus {
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .form-control:focus,
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .form-select:focus,
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .custom-select:focus {
     border-color: var(--accent-glow) !important;
     box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12) !important;
 }
@@ -1049,7 +1076,10 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
     flex-shrink: 0;
 }
 
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) button.collapse-button.btn.btn-primary {
+body.stash-liquid-glass #settings-container button.collapse-button.btn.btn-primary,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) button.collapse-button.btn.btn-primary,
+body.stash-liquid-glass :where(.settings):is(*, #pad) button.collapse-button.btn.btn-primary,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) button.collapse-button.btn.btn-primary {
     width: 100%;
     display: flex !important;
     align-items: center;
@@ -1128,8 +1158,15 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
 /* Spacing between sections. Each section sits in its own unnamed wrapper div,
    so .collapse-header is always :first-child of its parent - can't space on it.
    Space the wrapper divs themselves: any section-wrapper that follows another
-   section-wrapper gets a top margin. */
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) :is(.content, .card-body) > div:has(> .collapse-header) + div:has(> .collapse-header) {
+   section-wrapper gets a top margin.
+   The :where() adds no specificity. It stops Chrome trying the second
+   :has() on every div in the page (and marking #root, the sidebar and the
+   list container as :has() subjects); only children of .content and
+   .card-body get that far. .content and .card-body are written out (one
+   line each, same weight as the old :is()) so Chrome can drop the rule
+   early on pages with neither. */
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .content > div:has(> .collapse-header) + div:where(:is(.content, .card-body) > *):has(> .collapse-header),
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .card-body > div:has(> .collapse-header) + div:where(:is(.content, .card-body) > *):has(> .collapse-header) {
     margin-top: 0.55rem;
 }
 
@@ -1455,7 +1492,7 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
     transition: background var(--dur-move) ease;
     border-radius: var(--radius-sm);
 }
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting-section .setting-group:has(.st-toggle-injected):hover {
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting-section .setting-group:hover:has(.st-toggle-injected) {
     background: var(--fill-1) !important;
 }
 body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting-section .setting-group[data-st-collapsible-injected="1"]:not(.st-plugin-collapsed):hover {
@@ -3552,7 +3589,8 @@ body.stash-liquid-glass .modal-dialog:has(.SceneScrapeModal) {
     max-width: 940px !important;
 }
 
-body.stash-liquid-glass :is(.PerformerScrapeModal-list, .SceneScrapeModal-list) {
+body.stash-liquid-glass .PerformerScrapeModal-list,
+body.stash-liquid-glass .SceneScrapeModal-list {
     display: grid;
     /* auto-fill rather than a fixed count, so the sheet reflows on a
        narrow window instead of overflowing it. */
@@ -3603,8 +3641,9 @@ body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) .search-it
 /* Scrapers that return only a name (Freeones, Pornhub) give Stash a
    bare link button, not a card, and it sat in one 152px cell in Stash's
    blue (R4). A name has nothing to put in a well, so it is a row the
-   sheet's width, in the cards' fill, rim and hover. */
-body.stash-liquid-glass :is(.PerformerScrapeModal-list, .SceneScrapeModal-list) > li:has(> .btn-link) {
+   sheet's width, in the cards' fill, rim and hover. The :where() adds no
+   specificity; it keeps the :has() off every other li in the page. */
+body.stash-liquid-glass :is(.PerformerScrapeModal-list, .SceneScrapeModal-list) > li:where(:is(.PerformerScrapeModal-list, .SceneScrapeModal-list) > *):has(> .btn-link) {
     grid-column: 1 / -1;
 }
 body.stash-liquid-glass :is(.PerformerScrapeModal-list, .SceneScrapeModal-list) > li > .btn-link {
@@ -4198,7 +4237,8 @@ body.stash-liquid-glass .modal-body .SceneScrapeModal .input-group > .input-grou
    list container, a sibling), so it is lifted over the field instead.
    The string stays Stash's, localised and plural-aware, which is why
    the chip is sized for a sentence rather than for "10 FOUND". */
-body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) {
+body.stash-liquid-glass .PerformerScrapeModal,
+body.stash-liquid-glass .SceneScrapeModal {
     position: relative;
 }
 body.stash-liquid-glass :is(.PerformerScrapeModal-list-container, .SceneScrapeModal-list-container) > .mt-1 {

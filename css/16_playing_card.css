@@ -126,9 +126,11 @@ body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-p
    covers the .card-check select circle. The banner has pointer-events:
    none so the checkbox is still clickable underneath, but it's hard
    to see what you're aiming at. When the user hovers near the
-   checkbox, fade the banner so the circle is fully visible. */
+   checkbox, fade the banner so the circle is fully visible. The
+   checkbox always sits in `.card-controls`, a direct child of the card,
+   so `> * >` keeps Chrome's look two levels deep. */
 body.stash-liquid-glass.refract-perf-layout-card .performer-card.refract-check-hover .refract-pc-name-banner,
-body.stash-liquid-glass.refract-perf-layout-card .performer-card:has(.card-check:checked) .refract-pc-name-banner {
+body.stash-liquid-glass.refract-perf-layout-card .performer-card:has(> * > .card-check:checked) .refract-pc-name-banner {
     opacity: 0;
     transition: opacity var(--dur-fast) ease;
 }
@@ -299,7 +301,8 @@ body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-p
    bottom strip as a chip. Descendant selector (no `>`) so the rule
    catches the banner whether Stash renders it as a direct child of
    .performer-card or nested inside an image wrapper. */
-body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-ph-card) .rating-banner {
+body.stash-liquid-glass.refract-perf-layout-card .performer-card .rating-banner,
+body.stash-liquid-glass.refract-perf-layout-card .refract-ph-card .rating-banner {
     display: none !important;
 }
 /* Chin name title - moved to the top banner. The native title also
@@ -363,7 +366,8 @@ body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-p
 
    Flex column: the country name (when present) stacks ABOVE the
    stat strip as a quiet caption. The chin auto-grows to fit both. */
-body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-ph-card) .card-section {
+body.stash-liquid-glass.refract-perf-layout-card .performer-card .card-section,
+body.stash-liquid-glass.refract-perf-layout-card .refract-ph-card .card-section {
     position: absolute !important;
     left: 0 !important;
     right: 0 !important;
@@ -395,7 +399,8 @@ body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-p
    accent metallic gradient (instead of a flat single-color gradient).
    Tier classes below override these to the tier color pair so the
    whole strip glows in the rating's hue. */
-body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-ph-card) {
+body.stash-liquid-glass.refract-perf-layout-card .performer-card,
+body.stash-liquid-glass.refract-perf-layout-card .refract-ph-card {
     --badge-color: var(--accent-rgb);
     --badge-color-bright: 255, 255, 255;
 }
@@ -952,7 +957,9 @@ body.stash-liquid-glass .search-item .scene-card {
     overflow: hidden !important;
     border-radius: var(--radius) !important;
 }
-body.stash-liquid-glass .search-item .scene-card :is(.video-section, .scene-card-preview, .preview-image) {
+body.stash-liquid-glass .search-item .scene-card .video-section,
+body.stash-liquid-glass .search-item .scene-card .scene-card-preview,
+body.stash-liquid-glass .search-item .scene-card .preview-image {
     border-radius: var(--radius) !important;
     overflow: hidden !important;
 }

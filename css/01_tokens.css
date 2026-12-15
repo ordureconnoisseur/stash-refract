@@ -4,6 +4,22 @@
    Targets Stash + Bootstrap 5.
    ─────────────────────────────────────────────────────────────────── */
 
+/* Selector speed. Chrome files each rule under the class, id or tag of
+   its last compound and tries it only on elements that have one. A last
+   compound that is a several-argument :is(A, B) gives it nothing to file
+   under, so the rule is tried on every element in every restyle. Such
+   lists are written out, one selector per line, instead: the same
+   elements at the same specificity. Write new rules that way too.
+   When the arguments weigh differently, a lighter one is written
+   :where(A):is(*, .pad): :where(A) matches A and weighs nothing, and
+   :is(*, .pad) matches anything and weighs one class (x-pad for a tag,
+   #pad for an id), so every line weighs what the :is() did.
+   Chrome also drops a rule at once when a class or id it needs above
+   the element is not among the element's ancestors, but it cannot take
+   names from inside a several-argument :is(). Where such an :is() was
+   the only name above the last part (body classes aside) of a rule that
+   runs often, it is written out as well. */
+
 /* Albert Sans Variable - self-hosted from /fonts/. Single variable
    file covers weights 100–900 (and italic counterpart). Stash exposes
    plugin static files under `/plugin/refract/assets/<path>` (the
@@ -338,7 +354,32 @@ body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) {
     --fs-2xl:  calc(2rem * var(--text-scale));
     font-size: calc(1rem * var(--text-scale));
 }
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip, .refract-type-std) {
+:where(body.stash-liquid-glass.refract-text-lg) :where(.performer-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.performer-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.scene-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.scene-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.studio-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.studio-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.tag-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.tag-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.group-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.group-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.gallery-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.gallery-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.image-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.image-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-ph-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-ph-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-grid-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-grid-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-scenegrid-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-scenegrid-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-eg-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-eg-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-front-strip),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-front-strip),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-type-std),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-type-std) {
     --text-scale: 1;
     --fs-xs:   0.72rem;
     --fs-sm:   0.8rem;
@@ -352,10 +393,34 @@ body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) {
 /* Only the outermost card box divides, or a card host inside a canvas wrap
    would divide twice. Zero specificity: any rule that sizes a card box
    itself still wins, and reads the standard rungs put back above. */
-:where(body.stash-liquid-glass.refract-text-lg) :where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip, .refract-type-std):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *) {
+:where(body.stash-liquid-glass.refract-text-lg) :where(.performer-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.scene-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.studio-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.tag-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.group-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.gallery-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.image-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-ph-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-grid-canvas-wrap):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-scenegrid-canvas-wrap):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-eg-canvas-wrap):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-front-strip):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-type-std):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *) {
     font-size: calc(1em / 1.125);
 }
-:where(body.stash-liquid-glass.refract-text-xl) :where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip, .refract-type-std):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *) {
+:where(body.stash-liquid-glass.refract-text-xl) :where(.performer-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.scene-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.studio-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.tag-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.group-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.gallery-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.image-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-ph-card):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-grid-canvas-wrap):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-scenegrid-canvas-wrap):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-eg-canvas-wrap):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-front-strip):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-type-std):not(:where(.performer-card, .scene-card, .studio-card, .tag-card, .group-card, .gallery-card, .image-card, .refract-ph-card, .refract-grid-canvas-wrap, .refract-scenegrid-canvas-wrap, .refract-eg-canvas-wrap, .refract-front-strip) *) {
     font-size: calc(1em / 1.25);
 }
 /* Stash's own sizes that no Refract rule replaces, measured on every page:
@@ -365,7 +430,8 @@ body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) {
    later in the cascade, so they win only where Stash's rule did and every
    Refract rule that sizes a button still wins over them. .btn-sm and
    .btn-lg come after .btn so each keeps its own step. */
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) .btn {
+:where(body.stash-liquid-glass.refract-text-lg) .btn,
+:where(body.stash-liquid-glass.refract-text-xl) .btn {
     font-size: calc(1rem * var(--text-scale));
 }
 :where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) .btn-sm {
@@ -426,8 +492,10 @@ body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) .refract-cc-strip
    body/.main - iOS Safari exposes the html background in the strip
    under the expanded URL bar and on rubber-band overscroll, painting a
    white band above/below the dark theme on phones. Match the theme's
-   top-edge colour. */
-html:has(body.stash-liquid-glass) {
+   top-edge colour. `>`: body is always html's child, and a child-only
+   :has() is rechecked only when html's own children change, not on every
+   change anywhere in the page. */
+html:has(> body.stash-liquid-glass) {
     background-color: var(--bg-1, #111) !important;
 }
 

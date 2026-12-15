@@ -53,7 +53,21 @@ body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
    Bootstrap's both paint on plain :focus, so the state is stated here
    rather than left to the browser. */
 body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
-:is(a[href], button, input, select, textarea, .btn, .nav-link, .page-link):focus:not(:focus-visible) {
+a[href]:focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(button):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(input):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(select):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(textarea):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.btn):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.nav-link):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.page-link):is(*, x-pad.pad):focus:not(:focus-visible) {
     outline: none !important;
 }
 
@@ -62,7 +76,15 @@ body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
    Scoped to the button families that carry no refract shadow of their
    own, so .btn-primary's accent glow below is untouched. */
 body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
-:is(.btn-secondary, .btn-light, .btn-dark, .btn-link, .btn.minimal):focus {
+:where(.btn-secondary):is(*, .pad.pad):focus,
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.btn-light):is(*, .pad.pad):focus,
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.btn-dark):is(*, .pad.pad):focus,
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.btn-link):is(*, .pad.pad):focus,
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+.btn.minimal:focus {
     box-shadow: none !important;
 }
 
@@ -116,7 +138,9 @@ body.stash-liquid-glass
 body.stash-liquid-glass .refract-list-sheet .refract-seg button,
 body.stash-liquid-glass
 :is(.performer-tabs, .studio-tabs, .tag-tabs, .group-tabs, .movie-tabs) .nav-tabs .nav-link,
-body.stash-liquid-glass :is(.refract-segmented-btn, .refract-cc-seg-btn, .refract-cc-kind-btn) {
+body.stash-liquid-glass .refract-segmented-btn,
+body.stash-liquid-glass .refract-cc-seg-btn,
+body.stash-liquid-glass .refract-cc-kind-btn {
     border-radius: 9px !important;
     font-size: var(--fs-sm) !important;
     font-weight: 600 !important;
@@ -151,7 +175,9 @@ body.stash-liquid-glass
    is the point - computed style said the anatomy had applied, and it
    had. Every button-based joiner takes this; anchors are unaffected. */
 body.stash-liquid-glass .refract-list-sheet .refract-seg button,
-body.stash-liquid-glass :is(.refract-segmented-btn, .refract-cc-seg-btn, .refract-cc-kind-btn) {
+body.stash-liquid-glass .refract-segmented-btn,
+body.stash-liquid-glass .refract-cc-seg-btn,
+body.stash-liquid-glass .refract-cc-kind-btn {
     background: none !important;
     border: 1px solid transparent !important;
     -webkit-appearance: none !important;

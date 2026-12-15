@@ -51,123 +51,135 @@
    joining. :where() contributes zero, so the ID branches keep their
    reach and lose their weight (7.9).
 
-   HOW TO JOIN. Add your selector to the :is() list on the matching rule
-   below; do not restate the recipe in your own file. That is the whole
-   point of it being here rather than five times over. A chip that needs
-   to differ states WHY at its own selector, after this rule, and takes
-   the ledger row with it.
+   HOW TO JOIN. Add your selector as a line of the list on the matching
+   rule below; do not restate the recipe in your own file. That is the
+   whole point of it being here rather than five times over. A chip that
+   needs to differ states WHY at its own selector, after this rule, and
+   takes the ledger row with it.
+
+   Each line weighs (0,2,1), the weight the lists had when they were one
+   shared :is(): a bare class is written as it is, a longer selector
+   goes in an :is() of its own, and one whose last compound has no class
+   goes in a :where() followed by `:is(*, .pad)`, which matches every
+   element and weighs exactly one class. Keep the parts above the chip
+   outside that :where(), each in a :where() of its own (as the
+   stash-id and ascension lines do): Chrome skips a rule at once when a
+   class or id it needs above the element is missing, but it only reads
+   those names from the parts above the last one, not from inside it.
+   One line per chip rather than one :is() of many branches because
+   Chrome files a rule under its last class: a many-branch :is() has
+   none, so it was tried against every element of every page at every
+   style pass.
 
    Every lane's chips are listed by name so the list itself is the
    inventory: if a chip is not here it is either not a chip or it is
    drift. */
-body.stash-liquid-glass :is(
-    .refract-chip,
+body.stash-liquid-glass .refract-chip,
 
-    /* performer lane -- read-out */
-    :where(#performer-page) .refract-ph-alias__n,
-    :where(#performer-page .refract-ph .detail-group .detail-item.stash_ids) a,
-    :where(#performer-page .refract-ph-tags) .tag-item,
+/* performer lane -- read-out */
+body.stash-liquid-glass :is(:where(#performer-page) .refract-ph-alias__n),
+body.stash-liquid-glass :where(#performer-page .refract-ph .detail-group .detail-item.stash_ids) :where(a):is(*, .pad),
+body.stash-liquid-glass :is(:where(#performer-page .refract-ph-tags) .tag-item),
 
-    /* ascension lane -- read-out. The match chip is addressed
-       structurally on purpose: it names no Ascension class, so the
-       selector survives that plugin renaming its own markup, which it
-       has already done once (#190). Joining costs it the state-coloured
-       rim it used to wear; win and loss stay in the ink, measured 7.6:1,
-       which is where a read-out's meaning belongs anyway. */
-    :where(#performer-page .custom-fields .detail-item.custom-field-performer_record .detail-item-value > * > *) > *,
+/* ascension lane -- read-out. The match chip is addressed
+   structurally on purpose: it names no Ascension class, so the
+   selector survives that plugin renaming its own markup, which it
+   has already done once (#190). Joining costs it the state-coloured
+   rim it used to wear; win and loss stay in the ink, measured 7.6:1,
+   which is where a read-out's meaning belongs anyway. */
+body.stash-liquid-glass :where(#performer-page .custom-fields .detail-item.custom-field-performer_record .detail-item-value) > * > * > :is(*, .pad),
 
-    /* ascension lane -- read-out silhouette, control material below: the
-       advanced-rating pill. Joining removes its resting box-shadow glow,
-       and that is a visible change worth attributing rather than
-       discovering. 6.5 is explicit and the recipe has no shadow: a
-       control chip is told apart by its accent tint and rim, not by a
-       halo, and a halo at rest is the same mistake the alias chip was
-       making with its hover rim. */
-    .adv-rating-btn,
+/* ascension lane -- read-out silhouette, control material below: the
+   advanced-rating pill. Joining removes its resting box-shadow glow,
+   and that is a visible change worth attributing rather than
+   discovering. 6.5 is explicit and the recipe has no shadow: a
+   control chip is told apart by its accent tint and rim, not by a
+   halo, and a halo at rest is the same mistake the alias chip was
+   making with its hover rim. */
+body.stash-liquid-glass .adv-rating-btn,
 
-    /* scene lane -- read-out: the duplicate checker's spec pills
-       (duration, filesize, resolution, bitrate, codec) and the tab count
-       badges. The badges are counters rather than controls under 6.5,
-       which is why they take the read-out material even though they sit
-       inside things you click. */
-    .refract-dup-spec,
-    :where(.nav-tabs .nav-link) .badge,
+/* scene lane -- read-out: the duplicate checker's spec pills
+   (duration, filesize, resolution, bitrate, codec) and the tab count
+   badges. The badges are counters rather than controls under 6.5,
+   which is why they take the read-out material even though they sit
+   inside things you click. */
+body.stash-liquid-glass .refract-dup-spec,
+body.stash-liquid-glass :is(:where(.nav-tabs .nav-link) .badge),
 
-    /* scene lane -- read-out silhouette, control material below: the
-       favourite and count buttons, and the tier chip. */
-    .adv-favourite-btn,
-    .count-button,
-    .st-tier-chip,
+/* scene lane -- read-out silhouette, control material below: the
+   favourite and count buttons, and the tier chip. */
+body.stash-liquid-glass .adv-favourite-btn,
+body.stash-liquid-glass .count-button,
+body.stash-liquid-glass .st-tier-chip,
 
-    /* owned group page -- read-out silhouette, control material below:
-       the sleeve flip, which turns the cover over. It is the only
-       control on that page that changes what you see and it wore the
-       read-out plate's own fill at a muted ink (G5). */
-    .refract-gr-sleeve-flip,
+/* owned group page -- read-out silhouette, control material below:
+   the sleeve flip, which turns the cover over. It is the only
+   control on that page that changes what you see and it wore the
+   read-out plate's own fill at a muted ink (G5). */
+body.stash-liquid-glass .refract-gr-sleeve-flip,
 
-    /* owned group page -- read-out: the band's tag chips, Stash's own
-       TagLink badge, the sibling of the tag page's entry below. They
-       were T8 one page over and were left out of that pass on purpose;
-       measured against the tag band in the same build they came out at a
-       0.08 fill, 2.464px by 7.84px of padding, a 15.68px line-height,
-       26.58 tall and `cursor: auto`, with the anchor covering 55 to 61
-       per cent of the pill and a real-pointer hover changing nothing. So
-       two fifths of every chip looked like a link and did nothing, and a
-       link that navigates to a filtered group list gave no feedback. The
-       exclusions in 04_filters and 08_misc_mid now name this band as
-       well as the tag one; the anchor pays the padding in
-       pages-group/src/styles/cascade.css, the way the tag page's does.
-       The compound has no space in it: the id and the class are on one
-       element. */
-    :where(#group-page.refract-gr) .tag-item,
+/* owned group page -- read-out: the band's tag chips, Stash's own
+   TagLink badge, the sibling of the tag page's entry below. They
+   were T8 one page over and were left out of that pass on purpose;
+   measured against the tag band in the same build they came out at a
+   0.08 fill, 2.464px by 7.84px of padding, a 15.68px line-height,
+   26.58 tall and `cursor: auto`, with the anchor covering 55 to 61
+   per cent of the pill and a real-pointer hover changing nothing. So
+   two fifths of every chip looked like a link and did nothing, and a
+   link that navigates to a filtered group list gave no feedback. The
+   exclusions in 04_filters and 08_misc_mid now name this band as
+   well as the tag one; the anchor pays the padding in
+   pages-group/src/styles/cascade.css, the way the tag page's does.
+   The compound has no space in it: the id and the class are on one
+   element. */
+body.stash-liquid-glass :is(:where(#group-page.refract-gr) .tag-item),
 
-    /* owned tag page -- read-out: the sub-tag run and the lineage run,
-       both of them Stash's own TagLink badge. They were the review's T8:
-       aliases in this same band took `.refract-chip` and these took a
-       restatement in the bundle's own sheet that never applied, because
-       08's blanket badge fill and 04's detail-pill block both carry
-       !important. Two chip vocabularies, 40px apart, in one band. The
-       exclusions in both of those files are what let this branch reach
-       them; see the note beside each. The compound has no space in it:
-       the id and the class are on one element, and the descendant form
-       matches nothing. */
-    :where(#tag-page.refract-tr) .tag-item,
+/* owned tag page -- read-out: the sub-tag run and the lineage run,
+   both of them Stash's own TagLink badge. They were the review's T8:
+   aliases in this same band took `.refract-chip` and these took a
+   restatement in the bundle's own sheet that never applied, because
+   08's blanket badge fill and 04's detail-pill block both carry
+   !important. Two chip vocabularies, 40px apart, in one band. The
+   exclusions in both of those files are what let this branch reach
+   them; see the note beside each. The compound has no space in it:
+   the id and the class are on one element, and the descendant form
+   matches nothing. */
+body.stash-liquid-glass :is(:where(#tag-page.refract-tr) .tag-item),
 
-    /* owned studio page -- read-out: the band's tag row, Stash's own
-       TagLink badge again, in the same position the tag page's was.
-       Measured on a develop fixture (no studio in the author's library
-       carries a tag): 26.6px on rgba(255,255,255,0.08) with 2.464px
-       7.84px of padding, against the alias chips 293px above it at 24px
-       on rgba(255,255,255,0.05) with 0 10px. Two attempts at one object
-       in one band, which is 6.7. `.refract-sr-band` rather than the page id,
-       because this band mounts under `#studio-page` through a portal on
-       v0.31.1 and IS `#studio-page` on a Stash that has the page patch
-       point; the band's own class is the one thing true of both doors,
-       and it is narrower than the page root: on a Stash that HAS the
-       page patch point the tab panels are inside `.refract-sr` too, so
-       scoping to the root would have reached every chip in every list
-       below. Measured on the fixture, zero `.tag-item` sit between the
-       two, but a selector should be the size of its claim. */
-    :where(.refract-sr-band) .tag-item,
+/* owned studio page -- read-out: the band's tag row, Stash's own
+   TagLink badge again, in the same position the tag page's was.
+   Measured on a develop fixture (no studio in the author's library
+   carries a tag): 26.6px on rgba(255,255,255,0.08) with 2.464px
+   7.84px of padding, against the alias chips 293px above it at 24px
+   on rgba(255,255,255,0.05) with 0 10px. Two attempts at one object
+   in one band, which is 6.7. `.refract-sr-band` rather than the page id,
+   because this band mounts under `#studio-page` through a portal on
+   v0.31.1 and IS `#studio-page` on a Stash that has the page patch
+   point; the band's own class is the one thing true of both doors,
+   and it is narrower than the page root: on a Stash that HAS the
+   page patch point the tab panels are inside `.refract-sr` too, so
+   scoping to the root would have reached every chip in every list
+   below. Measured on the fixture, zero `.tag-item` sit between the
+   two, but a selector should be the size of its claim. */
+body.stash-liquid-glass :is(:where(.refract-sr-band) .tag-item),
 
-    /* owned performer page -- read-out: the band's tag row, Stash's own
-       TagLink badge, the fourth of the same object and the last owned
-       band that was not here. Measured on performer 46 at 570 before
-       joining: 26.6 tall on 04_filters' 0.22em by 0.7em padding and a
-       1.4 line-height, carrying Stash's own `margin: 5px`, against the
-       alias chips 860px above it at 24 tall on `--fill-3` with 0 10px.
-       Two vocabularies in one band again, and the margin is what put
-       15.6px of column gap and 10px of row pitch into a list that
-       declares `gap: var(--gap-sm)`. The chip's anchor covered 57.6 per
-       cent of the pill with `cursor: pointer` while the pill itself
-       reported `auto`, which is the group band's defect to the decimal;
-       the anchor pays the recipe's padding in the bundle's own
-       `cascade.css`, the way the group and tag pages do. The list class
-       rather than the page id: the owned band is the only thing under
-       `#performer-page` that may take this, and the tab panels below it
-       are full of other people's `.tag-item`. */
-    :where(.refract-pr-tag-list) .tag-item
-) {
+/* owned performer page -- read-out: the band's tag row, Stash's own
+   TagLink badge, the fourth of the same object and the last owned
+   band that was not here. Measured on performer 46 at 570 before
+   joining: 26.6 tall on 04_filters' 0.22em by 0.7em padding and a
+   1.4 line-height, carrying Stash's own `margin: 5px`, against the
+   alias chips 860px above it at 24 tall on `--fill-3` with 0 10px.
+   Two vocabularies in one band again, and the margin is what put
+   15.6px of column gap and 10px of row pitch into a list that
+   declares `gap: var(--gap-sm)`. The chip's anchor covered 57.6 per
+   cent of the pill with `cursor: pointer` while the pill itself
+   reported `auto`, which is the group band's defect to the decimal;
+   the anchor pays the recipe's padding in the bundle's own
+   `cascade.css`, the way the group and tag pages do. The list class
+   rather than the page id: the owned band is the only thing under
+   `#performer-page` that may take this, and the tab panels below it
+   are full of other people's `.tag-item`. */
+body.stash-liquid-glass :is(:where(.refract-pr-tag-list) .tag-item) {
     display: inline-flex;
     align-items: center;
     height: 24px;
@@ -200,37 +212,33 @@ body.stash-liquid-glass :is(
 /* The bright rim is what hover is FOR. It was the alias chip's resting
    state, which left hover with nothing to say and made one chip louder
    than every other chip on the page. */
-body.stash-liquid-glass :is(
-    .refract-chip,
-    :where(#performer-page) .refract-ph-alias__n,
-    :where(#performer-page .refract-ph-tags) .tag-item,
-    :where(#tag-page.refract-tr) .tag-item,
-    :where(.refract-sr-band) .tag-item,
-    :where(#group-page.refract-gr) .tag-item,
-    :where(.refract-pr-tag-list) .tag-item
-):hover {
+body.stash-liquid-glass .refract-chip:hover,
+body.stash-liquid-glass :is(:where(#performer-page) .refract-ph-alias__n):hover,
+body.stash-liquid-glass :is(:where(#performer-page .refract-ph-tags) .tag-item):hover,
+body.stash-liquid-glass :is(:where(#tag-page.refract-tr) .tag-item):hover,
+body.stash-liquid-glass :is(:where(.refract-sr-band) .tag-item):hover,
+body.stash-liquid-glass :is(:where(#group-page.refract-gr) .tag-item):hover,
+body.stash-liquid-glass :is(:where(.refract-pr-tag-list) .tag-item):hover {
     border-color: var(--glass-border-bright);
     background: var(--fill-4);
 }
 /* A chip that mutates something wears the accent, so pressable and
    not-pressable are told apart by material rather than by memory. */
-body.stash-liquid-glass :is(
-    .refract-chip-control,
+body.stash-liquid-glass .refract-chip-control,
 
-    /* ascension lane: the advanced-rating pill opens the rating drawer,
-       so it takes the control material over the read-out box above. */
-    .adv-rating-btn,
+/* ascension lane: the advanced-rating pill opens the rating drawer,
+   so it takes the control material over the read-out box above. */
+body.stash-liquid-glass .adv-rating-btn,
 
-    /* scene lane: all three mutate something -- favourite, o-count, and
-       the tier chip, which is the rating drawer's trigger. */
-    .adv-favourite-btn,
-    .count-button,
-    .st-tier-chip,
+/* scene lane: all three mutate something -- favourite, o-count, and
+   the tier chip, which is the rating drawer's trigger. */
+body.stash-liquid-glass .adv-favourite-btn,
+body.stash-liquid-glass .count-button,
+body.stash-liquid-glass .st-tier-chip,
 
-    /* owned group page: the sleeve flip turns the cover over, which is
-       the one thing on that page that changes what is on screen. */
-    .refract-gr-sleeve-flip
-) {
+/* owned group page: the sleeve flip turns the cover over, which is
+   the one thing on that page that changes what is on screen. */
+body.stash-liquid-glass .refract-gr-sleeve-flip {
     box-shadow: none;
     border-color: rgba(var(--accent-rgb), 0.28);
     background: rgba(var(--accent-rgb), 0.12);

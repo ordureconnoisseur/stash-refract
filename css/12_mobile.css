@@ -886,13 +886,19 @@ body.stash-liquid-glass .refract-mobile-drawer {
 @media (max-width: 768px) {
     /* Scene-page container - zero out the global mobile padding-top
        (5rem from earlier in this file) so the row owns navbar clearance.
-       Without this, container 80 + row top stack and create a huge gap. */
-    body.stash-liquid-glass .main.container-fluid:has(:is(.scene-tabs, .image-tabs)) {
+       Without this, container 80 + row top stack and create a huge gap.
+       `> :where(.row) >` is where Stash puts the panel (Scene.tsx,
+       Image.tsx; the desktop rule in 01_tokens.css reads it the same way):
+       with a bare descendant :has() Chrome searched everything inside the
+       container each time it restyled the container. The :where() keeps
+       the old weight. */
+    body.stash-liquid-glass .main.container-fluid:has(> :where(.row) > :is(.scene-tabs, .image-tabs)) {
         padding-top: 0 !important;
     }
     /* Outer row: unlock viewport-height clamp, stack player above details.
        Top padding = navbar bottom (~56px) + tight visual gap. */
-    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) {
+    /* Row guard before the :has(): see 07_scene_details.css, scene grid. */
+    body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> :is(.scene-tabs, .image-tabs)) {
         height: auto !important;
         max-height: none !important;
         min-height: 0 !important;
@@ -922,7 +928,8 @@ body.stash-liquid-glass .refract-mobile-drawer {
 
     /* Re-show the details panel below the player. Beats the
        1199.98 `display: none` because 12_mobile.css loads later. */
-    body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
+    body.stash-liquid-glass .scene-tabs,
+    body.stash-liquid-glass .image-tabs {
         display: block !important;
         height: auto !important;
         max-height: none !important;
@@ -1499,7 +1506,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
    768 restore list at all and is unreachable at EVERY width under 1200.
    ─────────────────────────────────────────────────────────────────── */
 @media (min-width: 768.02px) and (max-width: 1199.98px) {
-    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) {
+    body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> :is(.scene-tabs, .image-tabs)) {
         height: auto !important;
         max-height: none !important;
         min-height: 0 !important;
@@ -1520,7 +1527,8 @@ body.stash-liquid-glass .refract-mobile-drawer {
         max-height: none !important;
         height: auto !important;
     }
-    body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
+    body.stash-liquid-glass .scene-tabs,
+    body.stash-liquid-glass .image-tabs {
         display: block !important;
         height: auto !important;
         max-height: none !important;
@@ -1549,26 +1557,28 @@ body.stash-liquid-glass .refract-mobile-drawer {
    still's title at 764. Portrait phones never reach the cap (a 393 scene
    is 221 tall), and >=1200 is side by side and untouched. */
 @media (max-width: 1199.98px) {
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs) {
+    body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> .scene-tabs) {
         --refract-stack-media: max(50svh, calc(70svh - 136px));
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs):not(:has(.scrubber-wrapper)) {
+    body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> .scene-tabs):not(:has(.scrubber-wrapper)) {
         --refract-stack-media: 70svh;
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs) .scene-player-container .VideoPlayer {
+    body.stash-liquid-glass .main.container-fluid > .row > .scene-player-container:is(.scene-tabs, .scene-tabs ~ *, :has(~ .scene-tabs)) .VideoPlayer,
+    body.stash-liquid-glass .main.container-fluid > .row > :where(.main.container-fluid > .row > *):is(.scene-tabs, .scene-tabs ~ *, :has(~ .scene-tabs)) .scene-player-container .VideoPlayer {
         width: min(100%, calc(var(--refract-stack-media) * 16 / 9)) !important;
         margin-inline: auto !important;
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs) .video-wrapper {
+    body.stash-liquid-glass .main.container-fluid > .row > .video-wrapper:is(.scene-tabs, .scene-tabs ~ *, :has(~ .scene-tabs)),
+    body.stash-liquid-glass .main.container-fluid > .row > :where(.main.container-fluid > .row > *):is(.scene-tabs, .scene-tabs ~ *, :has(~ .scene-tabs)) .video-wrapper {
         width: 100% !important;
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image-container {
+    body.stash-liquid-glass .main.container-fluid > .row > .image-container:is(.image-tabs, .image-tabs ~ *, :has(~ .image-tabs)) {
         height: auto !important;
         width: auto !important;
         max-width: 100% !important;
         justify-self: center !important;
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image-container > img.image-image {
+    body.stash-liquid-glass .main.container-fluid > .row > .image-container:is(.image-tabs, .image-tabs ~ *, :has(~ .image-tabs)) > img.image-image {
         max-height: 70svh !important;
     }
 }
@@ -1576,7 +1586,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
 /* Galleries: the whole range below 1200px, since there is no phone
    fallback for .gallery-tabs anywhere. */
 @media (max-width: 1199.98px) {
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) {
+    body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> .gallery-container) {
         height: auto !important;
         max-height: none !important;
         min-height: 0 !important;
@@ -1599,7 +1609,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
         overflow: visible !important;
         order: 1 !important;
     }
-    body.stash-liquid-glass:has(.main.container-fluid > .row > .gallery-container) .main.container-fluid {
+    body.stash-liquid-glass .main.container-fluid.main.container-fluid:has(> .row > .gallery-container) {
         padding-bottom: 6rem !important;
     }
 }
@@ -1799,7 +1809,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
    07_scene_details.css's and is proposed there, not overridden here.
    ─────────────────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
-    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) {
+    body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> :is(.scene-tabs, .image-tabs)) {
         padding: 0 0 12px !important;
         gap: 0 !important;
     }
@@ -1821,7 +1831,8 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass .scene-player-container .video-js {
         width: 100% !important;
     }
-    body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
+    body.stash-liquid-glass .scene-tabs,
+    body.stash-liquid-glass .image-tabs {
         background: transparent !important;
         border: none !important;
         box-shadow: none !important;
@@ -2816,7 +2827,10 @@ body.stash-liquid-glass .refract-list-new {
        Find row's controls size to their content at a 44px height.
        Up to 900, not 600: col-2 is still 70 to 91px wide at 601 to 880
        and broke "Whitespa/ce/characte/rs" the same way. */
-    body.stash-liquid-glass #parser-container .form-group.row > :is(.col-1, .col-2, .col-8, .col-10) {
+    body.stash-liquid-glass #parser-container .form-group.row > .col-1,
+    body.stash-liquid-glass #parser-container .form-group.row > .col-2,
+    body.stash-liquid-glass #parser-container .form-group.row > .col-8,
+    body.stash-liquid-glass #parser-container .form-group.row > .col-10 {
         flex: 0 0 100% !important;
         max-width: 100% !important;
     }
@@ -2899,7 +2913,8 @@ body.stash-liquid-glass .refract-list-new {
     }
 }
 @media (min-width: 992px) and (max-width: 1199.98px) {
-    body.stash-liquid-glass .row.new-view form :is(.col-lg-7, .col-lg-5) {
+    body.stash-liquid-glass .row.new-view form .col-lg-7,
+    body.stash-liquid-glass .row.new-view form .col-lg-5 {
         flex: 0 0 100%;
         max-width: 100%;
     }
@@ -2924,15 +2939,19 @@ body.stash-liquid-glass .refract-list-new {
    of its images, but the pager stayed fixed at the window's bottom and
    sat over the Edit form at 901-1199 (WC5). At 900 and below every
    pager is already in flow; the gallery page takes the same here, so
-   it follows the image grid. */
+   it follows the image grid. The pager lives inside the gallery's right
+   column, so the rules ask for that ancestor rather than
+   `body:has(.main.container-fluid > .row > .gallery-container)`: same
+   elements, same specificity (0,6,1), but a :has() on <body> made Chrome
+   re-check the whole page on every DOM change in a list at this width. */
 @media (min-width: 900.02px) and (max-width: 1199.98px) {
-    body.stash-liquid-glass:has(.main.container-fluid > .row > .gallery-container) .pagination-footer-container {
+    body.stash-liquid-glass .main.container-fluid > .row > .gallery-container .pagination-footer-container {
         position: static !important;
         bottom: auto !important;
         padding: 0 !important;
         margin: 0 !important;
     }
-    body.stash-liquid-glass:has(.main.container-fluid > .row > .gallery-container) [data-pager-row="float"] {
+    body.stash-liquid-glass .main.container-fluid > .row > .gallery-container [data-pager-row="float"] {
         position: static !important;
         left: auto !important;
         bottom: auto !important;

@@ -471,7 +471,9 @@ body.stash-liquid-glass .refract-mvwall-primary:hover {
 /* Every multiview glyph is the one 24-grid family (refract.js
    MVW_ICONS), sized here: 14px beside --fs-base words, a 1.17px line,
    the navbar icons' own weight. */
-body.stash-liquid-glass :is(.refract-mvwall-primary, .refract-mvwall-ghost, .refract-mvwall-clear) svg {
+body.stash-liquid-glass .refract-mvwall-primary svg,
+body.stash-liquid-glass .refract-mvwall-ghost svg,
+body.stash-liquid-glass .refract-mvwall-clear svg {
     flex: 0 0 14px;
     width: 14px;
     height: 14px;
@@ -4586,7 +4588,11 @@ body.stash-liquid-glass .performer-card .card-section.refract-chin-with-rank h5.
    Reached from Refract's own performer page through Edit, which hands the
    page to Stash's header for the length of the form.
    ═══════════════════════════════════════════════════════════════════ */
-body.stash-liquid-glass .detail-header-image.refract-pp-host:has(.cropper-container) > :is(.refract-pp, .refract-ph-chin, .refract-pc-name-banner, .refract-pc-tier-label, .refract-pe-crop) {
+body.stash-liquid-glass .detail-header-image.refract-pp-host:has(.cropper-container) > .refract-pp,
+body.stash-liquid-glass .detail-header-image.refract-pp-host:has(.cropper-container) > .refract-ph-chin,
+body.stash-liquid-glass .detail-header-image.refract-pp-host:has(.cropper-container) > .refract-pc-name-banner,
+body.stash-liquid-glass .detail-header-image.refract-pp-host:has(.cropper-container) > .refract-pc-tier-label,
+body.stash-liquid-glass .detail-header-image.refract-pp-host:has(.cropper-container) > .refract-pe-crop {
     display: none !important;
 }
 body.stash-liquid-glass .detail-header-image.refract-pp-host > :not(.btn-link, .refract-pp, .refract-ph-chin, .refract-pc-name-banner, .refract-pc-tier-label) {

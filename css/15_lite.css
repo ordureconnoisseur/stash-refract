@@ -52,7 +52,8 @@ body.stash-liquid-glass.refract-lite .stash-tilt-glare-inner {
 /* ── 3. Glass panels: solid dark backgrounds where backdrop-filter
        was the visible. Modals, popovers, dropdowns, lightbox chrome,
        scene/gallery/image tab containers. */
-body.stash-liquid-glass.refract-lite :is(.scene-tabs, .image-tabs),
+body.stash-liquid-glass.refract-lite .scene-tabs,
+body.stash-liquid-glass.refract-lite .image-tabs,
 body.stash-liquid-glass.refract-lite .gallery-tabs,
 body.stash-liquid-glass.refract-lite .Lightbox-footer,
 body.stash-liquid-glass.refract-lite .Lightbox-navbutton.btn.btn-link,
@@ -144,10 +145,12 @@ body.stash-liquid-glass.refract-lite nav.top-nav button.gs-trigger::before {
        on body) is needed to win the cascade. Keep the accent COLOUR
        on text/border so the active state is still visible - just
        kill the glow + filter. */
-body.stash-liquid-glass.refract-lite nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > :is(button, .btn),
+body.stash-liquid-glass.refract-lite nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > :where(button):is(*, .pad),
+body.stash-liquid-glass.refract-lite nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > .btn,
 body.stash-liquid-glass.refract-lite nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active).btn,
 body.stash-liquid-glass.refract-lite nav.top-nav .navbar-nav a.btn.stash-nav-active,
-body.stash-liquid-glass.refract-lite nav.top-nav .navbar-buttons a[href$="/new"] > :is(button, .btn) {
+body.stash-liquid-glass.refract-lite nav.top-nav .navbar-buttons a[href$="/new"] > :where(button):is(*, .pad),
+body.stash-liquid-glass.refract-lite nav.top-nav .navbar-buttons a[href$="/new"] > .btn {
     box-shadow: none !important;
 }
 body.stash-liquid-glass.refract-lite nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) svg,
@@ -314,13 +317,19 @@ body.stash-liquid-glass.refract-lite.refract-perf-layout-card .performer-card .s
    sit still, and replace the animated 7-layer glow with a cheap 3-layer
    static ring so scroll raster stays light while the tier COLOUR
    identity is kept. The rotating ::after ring freezes into a static
-   coloured frame (legendary/perfect keep their multi-hue border). */
-body.stash-liquid-glass.refract-lite.refract-flourish-tiers :is(.performer-card, .scene-card)[class*="refract-card-tier-"],
-body.stash-liquid-glass.refract-lite.refract-flourish-tiers :is(.performer-card, .scene-card)[class*="refract-card-tier-"]::before,
-body.stash-liquid-glass.refract-lite.refract-flourish-tiers :is(.performer-card, .scene-card)[class*="refract-card-tier-"]::after {
+   coloured frame (legendary/perfect keep their multi-hue border).
+   Performer and scene cards are written on separate lines (not one
+   :is()) so Chrome only tries these on cards. */
+body.stash-liquid-glass.refract-lite.refract-flourish-tiers .performer-card[class*="refract-card-tier-"],
+body.stash-liquid-glass.refract-lite.refract-flourish-tiers .scene-card[class*="refract-card-tier-"],
+body.stash-liquid-glass.refract-lite.refract-flourish-tiers .performer-card[class*="refract-card-tier-"]::before,
+body.stash-liquid-glass.refract-lite.refract-flourish-tiers .scene-card[class*="refract-card-tier-"]::before,
+body.stash-liquid-glass.refract-lite.refract-flourish-tiers .performer-card[class*="refract-card-tier-"]::after,
+body.stash-liquid-glass.refract-lite.refract-flourish-tiers .scene-card[class*="refract-card-tier-"]::after {
     animation: none !important;
 }
-body.stash-liquid-glass.refract-lite.refract-flourish-tiers :is(.performer-card, .scene-card)[class*="refract-card-tier-"] {
+body.stash-liquid-glass.refract-lite.refract-flourish-tiers .performer-card[class*="refract-card-tier-"],
+body.stash-liquid-glass.refract-lite.refract-flourish-tiers .scene-card[class*="refract-card-tier-"] {
     translate: none !important;
     scale: none !important;
     rotate: none !important;
@@ -336,7 +345,8 @@ body.stash-liquid-glass.refract-lite.refract-flourish-tiers :is(.performer-card,
 }
 /* The sheen sweep (::before) rests off-canvas at opacity 0 when frozen,
    so it just adds a dead compositing layer - drop it entirely. */
-body.stash-liquid-glass.refract-lite.refract-flourish-tiers :is(.performer-card, .scene-card)[class*="refract-card-tier-"]::before {
+body.stash-liquid-glass.refract-lite.refract-flourish-tiers .performer-card[class*="refract-card-tier-"]::before,
+body.stash-liquid-glass.refract-lite.refract-flourish-tiers .scene-card[class*="refract-card-tier-"]::before {
     display: none !important;
 }
 /* Card-back foil/holo shimmer (only ever on the single flipped card, but

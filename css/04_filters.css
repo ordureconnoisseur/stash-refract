@@ -1616,7 +1616,7 @@ body.stash-liquid-glass .filtered-list-toolbar .btn.btn-secondary:has(> svg:only
     height: 2.2rem;
     border-radius: var(--radius-sm) !important;
 }
-body.stash-liquid-glass .filtered-list-toolbar .btn.btn-secondary:has(> svg:only-child):hover {
+body.stash-liquid-glass .filtered-list-toolbar .btn.btn-secondary:hover:has(> svg:only-child) {
     background: rgba(255, 255, 255, 0.06) !important;
     color: #fff !important;
     border: none !important;
@@ -2464,14 +2464,19 @@ body.stash-liquid-glass table.table.table-striped.table-bordered:has(thead th.se
     box-shadow: var(--shadow-sm);
 }
 /* Star rating styling lives in the global block in 08_misc_mid.css. */
-body.stash-liquid-glass table.table.table-striped.table-bordered:has(thead th.select-col) thead th.select-col div[class*="control"] {
+/* No :has(thead th.select-col) on the table: the thead th.select-col
+   this rule climbs through already sits in it. A :has() there put
+   [class] in Chrome's shared :has invalidation set, so every :has()
+   recheck restyled every element with a class. The parts written twice
+   (thead, th, .select-col) keep the weight the :has() gave, (0,7,7). */
+body.stash-liquid-glass table.table.table-striped.table-bordered thead:is(thead) th:is(th).select-col.select-col div[class*="control"] {
     background: rgba(255, 255, 255, 0.06) !important;
     border-color: var(--glass-border) !important;
     border-radius: var(--radius-sm) !important;
     min-height: 32px !important;
     box-shadow: none !important;
 }
-body.stash-liquid-glass table.table.table-striped.table-bordered:has(thead th.select-col) thead th.select-col div[class*="control"]:hover {
+body.stash-liquid-glass table.table.table-striped.table-bordered thead:is(thead) th:is(th).select-col.select-col div[class*="control"]:hover {
     border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
