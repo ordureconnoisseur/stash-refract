@@ -15503,6 +15503,48 @@
         if (a && a.tagName === "A") { refractRouterLinkClick(e, a); }
     }
 
+    /* The chin heights (--refract-chin-h), published by one observer for
+       every card. Its first word on a chin comes after the layout of the
+       frame the chin was added in, before paint, so its reads cost
+       nothing, and it reads every chin it was told about before writing
+       any card. Each card used to have a frame callback and an observer
+       of its own, each reading its chin and writing its card at once, so
+       every read after another card's write forced a whole style and
+       layout again. A chin that has left the page is let go of here: a
+       removed element may never get a notification to do it with. */
+    var refractChinRo = null;
+    var refractChinSeen = [];
+    function refractChinPublish(section, card) {
+        if (typeof ResizeObserver === "undefined") {
+            requestAnimationFrame(function () {
+                var h = section.offsetHeight;
+                if (h > 0) { card.style.setProperty("--refract-chin-h", h + "px"); }
+            });
+            return;
+        }
+        section._rfxChinCard = card;
+        if (section._rfxChinRO) { return; }
+        if (!refractChinRo) {
+            refractChinRo = new ResizeObserver(function (entries) {
+                var hs = [], i;
+                for (i = 0; i < entries.length; i++) { hs.push(entries[i].target.offsetHeight); }
+                for (i = 0; i < entries.length; i++) {
+                    var c = entries[i].target._rfxChinCard;
+                    if (hs[i] > 0 && c) { c.style.setProperty("--refract-chin-h", hs[i] + "px"); }
+                }
+            });
+        }
+        refractChinSeen = refractChinSeen.filter(function (sct) {
+            if (sct.isConnected) { return true; }
+            refractChinRo.unobserve(sct);
+            sct._rfxChinRO = false;
+            return false;
+        });
+        section._rfxChinRO = true;
+        refractChinSeen.push(section);
+        refractChinRo.observe(section);
+    }
+
     function injectPerformerCircles(card, performers, tagCount, sceneId, oCount, tagInfo) {
         if (card.querySelector(".stash-performer-circles")) { return; }
         var section = card.querySelector(".card-section");
@@ -15654,15 +15696,7 @@
            on the title, not above it), so the CSS needs the chin's height to
            subtract. It is one line in the Refract layout and taller in
            Classic, and it can change on resize, hence the observer. */
-        var chinPublish = function () {
-            var h = section.offsetHeight;
-            if (h > 0) { card.style.setProperty("--refract-chin-h", h + "px"); }
-        };
-        requestAnimationFrame(chinPublish);
-        if (typeof ResizeObserver !== "undefined" && !section._rfxChinRO) {
-            section._rfxChinRO = new ResizeObserver(chinPublish);
-            section._rfxChinRO.observe(section);
-        }
+        refractChinPublish(section, card);
 
         /* Tag portrait thumbnails so the minimal-mode cover-fill CSS can
            opt them out - for vertical scenes the cover behaviour would
