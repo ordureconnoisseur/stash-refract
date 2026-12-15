@@ -39,7 +39,7 @@ export interface Prepared {
 
 const CAN = typeof createImageBitmap === 'function' && typeof fetch === 'function'
 
-const QUALITY: ResizeQuality = (() => {
+const QUALITY: ResizeQuality = /* @__PURE__ */ (() => {
   try {
     return /\bFirefox\//.test(navigator.userAgent) ? 'low' : 'medium'
   } catch {
