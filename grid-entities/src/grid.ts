@@ -1,5 +1,5 @@
 import { CardHandle, takeRenderer, type GridRenderer, type CardBox } from './renderer'
-import { cellRect, computeLayout, rowAt, type GridLayout } from './layout'
+import { cellRect, computeLayout, readBox, rowAt, type GridLayout, type RootBox } from './layout'
 import { chipHits, heartPlacement, measureCard } from './plate'
 import {
   HOVER_SCALE,
@@ -244,8 +244,29 @@ export class GridController {
     }
     this.ready = true
     /* Faces load during init, and the measurer's line breaks depend on them,
-       so the layout computed before init is provisional. Redo it now. */
-    this.recompute()
+       so the layout computed before init is provisional. Redo it now.
+
+       A renderer taken over waited for nothing: its faces are in, and since
+       the width read after the first recompute the only writes are the
+       canvas going into its absolutely placed wrapper and being sized, which
+       move neither the root's box nor its place. So when that width is the
+       one the first measure saw, its box is used again and only the text
+       size and theme the adopt just re-read can change the cards; when the
+       grid comes out the same height, the anchor holds too. Asked afresh,
+       the box made the browser work out the canvas insert on the spot.
+
+       The width test is not a formality: the first measure is taken before
+       the grid's own height is written, and that height can bring the
+       page's scrollbar, which narrows the row. The fresh measure is what
+       catches it, and the resize watch cannot, since it starts from the
+       width read after that write. */
+    if (adopted && this.box && this.layout && this.box.clientWidth === this.widthAtStart) {
+      const next = this.measure(this.box)
+      if (next.totalH === this.layout.totalH) {
+        this.layout = next
+        this.renderer.setCacheBudget(next.cardW)
+      } else this.recompute(next)
+    } else this.recompute()
     this.publishDiagnostics()
     this.canvasWrap.style.width = (this.layout?.boxW ?? 0) + CANVAS_BLEED * 2 + 'px'
     this.canvasWrap.style.left = -CANVAS_BLEED + 'px'
@@ -356,9 +377,14 @@ export class GridController {
 
   /* ── layout ───────────────────────────────────────────────────────── */
 
-  private measure(): GridLayout {
+  /* The root's box as the last measure read it (layout.ts, RootBox). */
+  private box: RootBox | null = null
+
+  private measure(box: RootBox = readBox(this.root)): GridLayout {
+    this.box = box
     return computeLayout({
       root: this.root,
+      box,
       kind: this.kind,
       count: this.described.length,
       zoomIndex: this.zoomIndex,
