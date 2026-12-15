@@ -16704,14 +16704,18 @@
                the observer's first delivery no longer queues a second
                fit of every card one frame later. A change that needs a
                new fit without a new size (the batched stat fill, the
-               face arriving) observes the card again, which delivers it
-               at the next layout. A card with no size is fitted when it
-               gets one. */
+               face arriving) observes the card afresh, which delivers it
+               at the next layout. Afresh means unobserve, then observe:
+               observe() of a card the observer already has does nothing
+               in Chromium or Firefox (both return early when the box is
+               the same), and for a while that left the stat fill and the
+               face flush fitting nothing. A card with no size is fitted
+               when it gets one. */
             var fitRo = null;
             /* Exposed so the batched stat fill can re-fit once values land. */
             card._rfxRefit = function () { refit(); };
             function refit() {
-                if (fitRo) { fitRo.observe(card); return; }
+                if (fitRo) { fitRo.unobserve(card); fitRo.observe(card); return; }
                 requestAnimationFrame(fitNow);
             }
             function fitNow() {
