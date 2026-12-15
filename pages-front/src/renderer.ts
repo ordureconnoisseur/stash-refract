@@ -343,8 +343,15 @@ export class RowRenderer {
     this.cardH = cardH
     this.cardNaturalH = naturalH
     this.cfg = cfg
-    readPlateRem()
-    readSceneRem()
+    /* The look is read HERE, with the other reads, and not after the two
+       awaits below. It reads computed style (the root font size, the accent),
+       and by the time `loadFaces` resolved the row had appended its canvas and
+       written its height, so the same read restyled the page: measured on a
+       cold load of the home page, a forced style recalc of 800 to 950
+       elements per row, 20 to 30ms each. It is also the look the bake below
+       is made from (the accent and the rem are these reads), so `adopt`
+       compares a kept renderer against what it actually drew. */
+    const look = rowLook(cfg)
     this.accent = readAccent()
     this.accentBright = readAccentBright()
     /* THE COUNTER IS TAKEN BEFORE THE AWAIT, NOT AFTER IT. It used to be
@@ -398,7 +405,7 @@ export class RowRenderer {
     }
     this.onDemand.setLite(cfg.lite)
     this.bakeStatics()
-    this.look = rowLook(cfg)
+    this.look = look
     this.initialized = true
     return true
   }
@@ -441,9 +448,11 @@ export class RowRenderer {
      sized, and rebaked first if the card size or the look moved. */
   adopt(parent: HTMLElement, cardW: number, cardH: number, naturalH: number, viewW: number, viewH: number, cfg: FrontConfig): void {
     this.thumbsDrawn = 0
+    /* Read before the canvas goes in: `rowLook` reads computed style, and
+       after the append that read restyled the row (row.ts, `start`). */
+    const look = rowLook(cfg)
     parent.appendChild(this.app.canvas)
     this.app.renderer.resize(Math.max(1, Math.round(viewW)), Math.max(1, Math.round(viewH)))
-    const look = rowLook(cfg)
     if (cardW !== this.cardW || cardH !== this.cardH || naturalH !== this.cardNaturalH || look !== this.look) {
       this.rebake(cfg, cardW, cardH, naturalH)
     } else {

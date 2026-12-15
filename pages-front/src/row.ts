@@ -344,11 +344,19 @@ export class RowController {
   async start(items: Subject[]): Promise<boolean> {
     this.items = items
     this.measure()
-    this.root.style.setProperty('--refract-front-h', this.stripHeight() + 'px')
+    /* EVERY READ BEFORE THE FIRST WRITE. `measure` lays the page out once;
+       the renderer then reads the root font size and the accent from
+       computed style (`rowLook`, and the top of `init`), and with the strip
+       height already written those reads restyled the row a second time:
+       measured, a forced style recalc of 216 elements per row on every visit
+       to the home page, and 20 to 30ms on a cold load. Started first and
+       written after, the renderer's reads land on the layout `measure` just
+       paid for. `init`'s reads all happen before its first await, so the
+       call is started here and awaited below. */
+    let pending: Promise<boolean> | boolean
     /* A rejected `app.init` is a row with no canvas, and a row with no canvas
        has to say so rather than sit on the page as an empty strip; the caller
        falls back on `false`. */
-    let ok = false
     try {
       /* A kept renderer of this kind from the last visit (renderer.ts,
          `kept`), else a new one. */
@@ -356,9 +364,9 @@ export class RowController {
       if (keptR) {
         this.renderer = keptR
         keptR.adopt(this.list, this.cardW, this.cardH, this.naturalH, this.viewW, this.stripHeight(), this.cfg)
-        ok = true
+        pending = true
       } else {
-        ok = await this.renderer.init(
+        pending = this.renderer.init(
           this.list,
           this.kind,
           this.cardW,
@@ -369,6 +377,13 @@ export class RowController {
           this.cfg,
         )
       }
+    } catch {
+      pending = false
+    }
+    this.root.style.setProperty('--refract-front-h', this.stripHeight() + 'px')
+    let ok = false
+    try {
+      ok = await pending
     } catch {
       ok = false
     }
