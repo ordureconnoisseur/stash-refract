@@ -449,9 +449,12 @@ body.stash-liquid-glass .detail-header:has(.group-head) .detail-container > .row
     margin: 0 !important;
 }
 
-body.stash-liquid-glass .detail-header:has(.studio-head) .studio-head,
-body.stash-liquid-glass .detail-header:has(.tag-head) .tag-head,
-body.stash-liquid-glass .detail-header:has(.group-head) .group-head {
+/* The doubled class stands for the old `.detail-header:has(.studio-head)`
+   (tag, group): the element is that descendant, so the :has() never
+   ruled anything out; same weight. */
+body.stash-liquid-glass .detail-header .studio-head.studio-head,
+body.stash-liquid-glass .detail-header .tag-head.tag-head,
+body.stash-liquid-glass .detail-header .group-head.group-head {
     display: block !important;
     width: auto !important;
     max-width: none !important;
@@ -956,9 +959,12 @@ body.stash-liquid-glass.refract-lite .detail-header.refract-eh-banded {
         float: none !important;
         margin: 0 auto var(--gap-md) !important;
     }
-    body.stash-liquid-glass .detail-header:has(.studio-head) .studio-head,
-    body.stash-liquid-glass .detail-header:has(.tag-head) .tag-head,
-    body.stash-liquid-glass .detail-header:has(.group-head) .group-head {
+    /* The doubled class stands for the old `.detail-header:has(.studio-head)`
+       (tag, group): the element is that descendant, so the :has() never
+       ruled anything out; same weight. */
+    body.stash-liquid-glass .detail-header .studio-head.studio-head,
+    body.stash-liquid-glass .detail-header .tag-head.tag-head,
+    body.stash-liquid-glass .detail-header .group-head.group-head {
         text-align: center;
     }
     body.stash-liquid-glass .detail-header:has(.studio-head) .detail-group,

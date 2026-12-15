@@ -361,7 +361,10 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) >
     grid-column: 1 !important;
     grid-row: 1 !important;
 }
-body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-container {
+/* The doubled class stands for the old `.row:has(> .gallery-container)`:
+   the element itself is that child, so the :has() never ruled anything
+   out; same weight. */
+body.stash-liquid-glass .main.container-fluid > .row > .gallery-container.gallery-container {
     grid-column: 2 !important;
     grid-row: 1 !important;
 }
@@ -614,7 +617,10 @@ body.stash-liquid-glass .gallery-tabs {
         grid-column: 1 !important;
         grid-row: 2 !important;
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-container {
+    /* The doubled class stands for the old `.row:has(> .gallery-container)`:
+       the element itself is that child, so the :has() never ruled anything
+       out; same weight. */
+    body.stash-liquid-glass .main.container-fluid > .row > .gallery-container.gallery-container {
         grid-column: 1 !important;
         grid-row: 1 !important;
     }
