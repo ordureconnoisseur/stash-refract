@@ -6168,7 +6168,7 @@
         }
         /* A re-rendered toolbar loses its stuck class between scroll
            events; re-derive it every pass. */
-        if (refractDockIsMobile()) { refractSetToolbarStuck((window.scrollY || 0) >= REFRACT_DOCK_NEAR_TOP); }
+        if (refractDockIsMobile()) { refractSetToolbarStuck(refractDockScrollY() >= REFRACT_DOCK_NEAR_TOP); }
         if (document.body.classList.contains("refract-list-sheet-open")) { refractRenderListSheet(); }
         return true;
     }
@@ -7794,6 +7794,28 @@
         }
         return !!(refractDockMq && refractDockMq.matches);
     }
+    /* The last scrollY read, dropped by every scroll event. The mutation
+       pass re-derives the toolbar's stuck class each time it runs, and a
+       fresh scrollY read there forced a whole style and layout right
+       after React's commit, about 47 times in a phone run. Any change of
+       the scroll position fires a scroll event (a swipe, a script's
+       scrollTo, the clamp when the page got shorter), so a value read
+       since the last event is still the position. A scroll whose event
+       has not fired yet is read again by the dock's tick in the frame
+       the event fires, before paint. */
+    var refractDockY = null;
+    var refractDockYBound = false;
+    function refractDockReadY() {
+        if (!refractDockYBound) {
+            refractDockYBound = true;
+            window.addEventListener("scroll", function () { refractDockY = null; }, { passive: true });
+        }
+        refractDockY = window.scrollY || 0;
+        return refractDockY;
+    }
+    function refractDockScrollY() {
+        return refractDockY === null ? refractDockReadY() : refractDockY;
+    }
     /* The list toolbar takes the chrome material while stuck (past 80px);
        the class lives on the toolbar element, never on body. */
     function refractSetToolbarStuck(on) {
@@ -7817,7 +7839,8 @@
             && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         if (reduceMotion) {
             window.addEventListener("scroll", function () {
-                if (refractDockIsMobile()) { refractSetToolbarStuck((window.scrollY || 0) >= REFRACT_DOCK_NEAR_TOP); }
+                if (!refractDockIsMobile()) { return; }
+                refractSetToolbarStuck(refractDockReadY() >= REFRACT_DOCK_NEAR_TOP);
             }, { passive: true });
             return;
         }
@@ -7826,7 +7849,7 @@
         function tick() {
             pending = false;
             if (!refractDockIsMobile()) { return; }
-            var y = window.scrollY || 0;
+            var y = refractDockReadY();
             refractSetToolbarStuck(y >= REFRACT_DOCK_NEAR_TOP);
             if (document.body.classList.contains("refract-burger-open")
                     || document.fullscreenElement
