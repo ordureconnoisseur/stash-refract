@@ -755,7 +755,8 @@ body.stash-liquid-glass .image-header {
 }
 body.stash-liquid-glass .scene-header .TruncatedText,
 body.stash-liquid-glass .image-header .TruncatedText,
-body.stash-liquid-glass :is(.scene-header, .image-header) > div {
+body.stash-liquid-glass .scene-header > div,
+body.stash-liquid-glass .image-header > div {
     color: inherit !important;
     font-family: inherit !important;
     font-size: inherit !important;
@@ -833,7 +834,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
    two gaps of 12.19px and 10.19px, neither equal to the declared 4.2px
    nor to each other. And an empty 0x0 <span> led group two, spending a
    whole 4.19px slot on nothing. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar-group, .image-toolbar-group) > * {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar-group > *,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar-group > * {
     margin-left: 0 !important;
     margin-right: 0 !important;
 }
@@ -843,8 +845,10 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar-group, 
    button built that way was being hidden outright and never came back,
    because nothing ever filled it. The classless wrapper span this rule
    exists for is still caught; a control never is. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) > :empty:not(button):not(a),
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar-group, .image-toolbar-group) > :empty:not(button):not(a) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar > :empty:not(button):not(a),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar > :empty:not(button):not(a),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar-group > :empty:not(button):not(a),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar-group > :empty:not(button):not(a) {
     display: none !important;
 }
 /* Star rating styling lives in the global block in 08_misc_mid.css.
@@ -2819,8 +2823,10 @@ body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) span:emp
    the rating stars. This catch-all puts unrecognised controls after the
    known ones instead. Deliberately not `!important`, so all the specific
    rules below continue to win. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :where(button):is(*, x-pad.pad),
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :where(a):is(*, x-pad.pad),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar :where(button):is(*, x-pad.pad),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar :where(button):is(*, x-pad.pad),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar :where(a):is(*, x-pad.pad),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar :where(a):is(*, x-pad.pad),
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) div.dropdown,
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) div.btn-group {
     order: 10;
