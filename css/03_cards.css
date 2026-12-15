@@ -87,8 +87,10 @@ body.stash-liquid-glass .slick-slider .grid-card {
    where stacking contexts inside an `overflow: hidden` parent that
    itself sits inside a transformed ancestor (slick-track's
    `translate3d(...)`) can spill past the parent's clip. clip-path
-   enforces the clip at the compositor level. */
-body.stash-liquid-glass.refract-perf-layout-card .slick-slider :is(.scene-card, .performer-card)[class*="refract-card-tier-"] {
+   enforces the clip at the compositor level. Scene and performer cards
+   sit on separate lines (not one :is()) so Chrome only tries it on cards. */
+body.stash-liquid-glass.refract-perf-layout-card .slick-slider .scene-card[class*="refract-card-tier-"],
+body.stash-liquid-glass.refract-perf-layout-card .slick-slider .performer-card[class*="refract-card-tier-"] {
     clip-path: inset(0 round var(--radius));
     /* Tier-coloured border instead of the outer glow halo (which the
        clip-path would clip away anyway). 1.5px is enough to read as a

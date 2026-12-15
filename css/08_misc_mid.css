@@ -9063,13 +9063,12 @@ body.stash-liquid-glass.refract-pc-hide-score.refract-pc-hide-score #performer-p
        apparently applying. Third time tonight that a deviation lost to a
        rule it was written to override, which is the argument for reading
        specificity as arithmetic rather than as intent. */
-    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form :is(
-        .form-control,
-        .text-input,
-        .react-select__control,
-        .input-group-append > .btn,
-        .input-group-prepend > .btn
-    ):not(textarea):not(.details-edit *) {
+    /* One line per kind of field, weighted as the desktop rule's are. */
+    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form .form-control:is(*, .pad):not(textarea):not(.details-edit *),
+    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form .text-input:is(*, .pad):not(textarea):not(.details-edit *),
+    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form .react-select__control:is(*, .pad):not(textarea):not(.details-edit *),
+    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form :is(.input-group-append > .btn):not(textarea):not(.details-edit *),
+    body.stash-liquid-glass #performer-page .refract-pe.refract-pe form :is(.input-group-prepend > .btn):not(textarea):not(.details-edit *) {
         min-height: 44px !important;
         height: 44px !important;
     }
@@ -9806,13 +9805,14 @@ body.stash-liquid-glass #performer-page .refract-pe .details-edit .btn.btn-dange
    to it. Textareas are excluded by name -- Tattoos, Piercings and
    Details are meant to be tall -- and so is anything inside the action
    bar, which is a toolbar rather than a field. */
-body.stash-liquid-glass #performer-page .refract-pe form :is(
-    .form-control,
-    .text-input,
-    .react-select__control,
-    .input-group-append > .btn,
-    .input-group-prepend > .btn
-):not(textarea):not(.details-edit *) {
+/* One line per kind of field: as one :is() list Chrome tried the rule on
+   every element of every page. `:is(*, .pad)` keeps the weight the list
+   gave each line, (0,2,0), the weight of its `.x > .btn` entries. */
+body.stash-liquid-glass #performer-page .refract-pe form .form-control:is(*, .pad):not(textarea):not(.details-edit *),
+body.stash-liquid-glass #performer-page .refract-pe form .text-input:is(*, .pad):not(textarea):not(.details-edit *),
+body.stash-liquid-glass #performer-page .refract-pe form .react-select__control:is(*, .pad):not(textarea):not(.details-edit *),
+body.stash-liquid-glass #performer-page .refract-pe form :is(.input-group-append > .btn):not(textarea):not(.details-edit *),
+body.stash-liquid-glass #performer-page .refract-pe form :is(.input-group-prepend > .btn):not(textarea):not(.details-edit *) {
     min-height: 2.4rem !important;
     height: 2.4rem !important;
 }
