@@ -156,4 +156,46 @@ export const liteRestore = {
     },
 };
 
-export default [liteLetGo, liteCoverLum, liteRestore];
+// Lite's DOM cards are still at rest: no animation runs once nothing moves.
+// The classic card layout's favourite hearts beat for as long as the page
+// was open until lite held them (css/15_lite.css); outside lite they beat,
+// which is what shows this can see one.
+const DOM_CARDS = { "refract.webglPerformerGrid": "0", "refract.webglEntityGrids": "0", "refract.perfCardStyle": "classic" };
+const RUNNING = `document.getAnimations().filter((a) => a.playState === "running").map((a) => (a.animationName || a.constructor.name) + " on " + ((a.effect && a.effect.target && (a.effect.target.className || a.effect.target.tagName)) || "?").toString().slice(0, 60))`;
+
+export const liteDomStill = {
+    id: "lite/dom-cards-still",
+    title: "with lite mode on, Stash's own card lists run no animation at rest, favourite hearts included",
+    vp: ["desktop"],
+    async run(ctx) {
+        await ctx.goto("/");
+        await ctx.homeLoaded();
+        await ctx.settings(DOM_CARDS);
+        const out = [];
+        try {
+            await ctx.goto("/performers");
+            await ctx.waitFor(`document.querySelector(".performer-card .favorite-button.favorite")`, 15000, "a favourite performer's card");
+            await ctx.page.mouse("move", 1595, 995);
+            await ctx.settle(400, 3000);
+            const full = (await ctx.ev(RUNNING)).filter((n) => n.startsWith("refractHeartbeat"));
+            if (!full.length) throw fail("outside lite no favourite heart beats on the classic cards, so this check cannot see one");
+            out.push(`outside lite ${full.length} hearts beat`);
+            await ctx.settings({ "refract.liteMode": "1" });
+            for (const p of ["/performers", "/studios"]) {
+                await ctx.goto(p);
+                await ctx.waitFor(`document.body.classList.contains("refract-lite") && document.querySelector(".performer-card, .studio-card")`, 15000, `lite and the cards on ${p}`);
+                await ctx.page.mouse("move", 1595, 995);
+                await ctx.settle(400, 3000);
+                await ctx.sleep(1500);
+                const run = await ctx.ev(RUNNING);
+                if (run.length) throw fail(`${p}: ${run.length} animations still run in lite at rest: ${run.slice(0, 4).join(", ")}`);
+                out.push(`${p} still`);
+            }
+        } finally {
+            await ctx.settings({ ...Object.fromEntries(Object.keys(DOM_CARDS).map((k) => [k, null])), "refract.liteMode": null });
+        }
+        return out.join("; ");
+    },
+};
+
+export default [liteLetGo, liteCoverLum, liteRestore, liteDomStill];

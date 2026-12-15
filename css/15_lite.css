@@ -349,6 +349,19 @@ body.stash-liquid-glass.refract-lite.refract-flourish-tiers .performer-card[clas
 body.stash-liquid-glass.refract-lite.refract-flourish-tiers .scene-card[class*="refract-card-tier-"]::before {
     display: none !important;
 }
+/* ── Favourite hearts: no heartbeat ──────────────────────────────────
+   A favourited card's heart beats for as long as the page is open
+   (03_cards.css, refractHeartbeat). The playing-card layout already hides
+   it at rest; on classic cards it kept running in lite, a style recalc
+   every frame (60 a second on a list with two favourites). Lite holds it
+   at its resting size, as reduced motion does. The sparkles around it
+   play only while the card is hovered and stay. */
+body.stash-liquid-glass.refract-lite .performer-card .favorite-button.favorite,
+body.stash-liquid-glass.refract-lite .scene-card .favorite-button.favorite,
+body.stash-liquid-glass.refract-lite .studio-card .favorite-button.favorite,
+body.stash-liquid-glass.refract-lite .tag-card .favorite-button.favorite {
+    animation: none !important;
+}
 /* Card-back foil/holo shimmer (only ever on the single flipped card, but
    no reason to animate it in lite either). */
 body.stash-liquid-glass.refract-lite.refract-perf-layout-card .refract-cb,
