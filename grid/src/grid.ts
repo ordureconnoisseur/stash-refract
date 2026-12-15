@@ -36,6 +36,7 @@ import { TAB_BAND, type BackHit } from './back'
 import { onCardPictures } from './cardPictures'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { ScrollRead } from './scrollRead'
+import { ChipPublish } from './chipPublish'
 
 /* The imperative half. React owns one div; everything inside it is this.
 
@@ -665,28 +666,28 @@ export class GridController {
      have to agree on which elements exist. They agree by this one list, and
      it is published only when it CHANGES: a card mounting, a card unmounting
      and a plate landing are the three events that can change it, and each of
-     them coalesces into one publish on the next frame. A scroll that
-     re-rendered the React tree per frame would be the document-wide churn
-     this rebuild exists to remove. */
-  private chipsDirty = 0
+     them coalesces into one publish at the end of the task it happened in.
+     A scroll that re-rendered the React tree per frame would be the
+     document-wide churn this rebuild exists to remove. */
   private lastChipSig = ''
+  private chipPublish = new ChipPublish(() => {
+    if (this.stopped) return
+    const out: ChipHostView[] = []
+    for (const lc of this.live.values()) for (const c of lc.chips) out.push(c)
+    /* The serial, not the key alone. Scrolling a virtualised grid unmounts
+       a card and mounts it again with the SAME performer and slot, so a
+       key-only signature reads as unchanged while every element behind it
+       has been replaced, and React would keep portalling into elements that
+       are no longer in the document. */
+    const sig = out.map((c) => c.key + '#' + (c.el.dataset.rfxChip ?? '')).join(',')
+    if (sig === this.lastChipSig) return
+    this.lastChipSig = sig
+    this.cb.chipsChanged(out)
+  })
 
+  /* React renders the portals before the browser draws (chipPublish.ts). */
   private publishChips(): void {
-    window.clearTimeout(this.chipsDirty)
-    this.chipsDirty = window.setTimeout(() => {
-      if (this.stopped) return
-      const out: ChipHostView[] = []
-      for (const lc of this.live.values()) for (const c of lc.chips) out.push(c)
-      /* The serial, not the key alone. Scrolling a virtualised grid unmounts
-         a card and mounts it again with the SAME performer and slot, so a
-         key-only signature reads as unchanged while every element behind it
-         has been replaced, and React would keep portalling into elements that
-         are no longer in the document. */
-      const sig = out.map((c) => c.key + '#' + (c.el.dataset.rfxChip ?? '')).join(',')
-      if (sig === this.lastChipSig) return
-      this.lastChipSig = sig
-      this.cb.chipsChanged(out)
-    }, 0)
+    this.chipPublish.request()
   }
 
   /* ── the frame loop ───────────────────────────────────────────────── */
@@ -1782,7 +1783,6 @@ export class GridController {
     if (this.raf) window.cancelAnimationFrame(this.raf)
     window.clearTimeout(this.scrollIdle)
     window.clearTimeout(this.flagTimer)
-    window.clearTimeout(this.chipsDirty)
     /* React holds portals into the chip elements, so it is told the list is
        empty before those elements go: an unmount that pulled the container
        out from under a live portal leaves React writing into a detached

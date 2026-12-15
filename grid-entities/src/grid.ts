@@ -20,6 +20,7 @@ import type { ChipHostView } from './chips'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { themeSignature, readTheme } from './theme'
 import { ScrollRead } from '../../grid/src/scrollRead'
+import { ChipPublish } from '../../grid/src/chipPublish'
 
 /* The imperative half. React owns one div; everything inside it is this.
 
@@ -469,23 +470,24 @@ export class GridController {
      agree on which elements exist. They agree by this one list, and it is
      published only when it CHANGES: a card mounting and a card unmounting
      are the two events that can change it, and each coalesces into one
-     publish on the next turn of the event loop. A scroll that re-rendered
-     the React tree per frame would be the document-wide churn this rebuild
-     exists to remove. */
-  private chipsDirty = 0
+     publish at the end of the task it happened in. A scroll that
+     re-rendered the React tree per frame would be the document-wide churn
+     this rebuild exists to remove. */
   private lastChipSig = ''
+  private chipPublish = new ChipPublish(() => {
+    if (this.stopped) return
+    const out: ChipHostView[] = []
+    for (const lc of this.live.values()) for (const v of lc.views) out.push(v)
+    const sig = out.map((v) => v.key).join(',')
+    if (sig === this.lastChipSig) return
+    this.lastChipSig = sig
+    this.cb.chipsChanged(out)
+  })
 
+  /* React renders the portals before the browser draws
+     (grid/src/chipPublish.ts). */
   private publishChips(): void {
-    window.clearTimeout(this.chipsDirty)
-    this.chipsDirty = window.setTimeout(() => {
-      if (this.stopped) return
-      const out: ChipHostView[] = []
-      for (const lc of this.live.values()) for (const v of lc.views) out.push(v)
-      const sig = out.map((v) => v.key).join(',')
-      if (sig === this.lastChipSig) return
-      this.lastChipSig = sig
-      this.cb.chipsChanged(out)
-    }, 0)
+    this.chipPublish.request()
   }
 
   /* ── the frame loop ───────────────────────────────────────────────── */
@@ -1303,7 +1305,6 @@ export class GridController {
     /* React is told the list is empty BEFORE anything is removed, and
        SYNCHRONOUSLY: the debounced publish would never run, and a portal
        left pointing at a detached stage writes into nothing. */
-    window.clearTimeout(this.chipsDirty)
     this.lastChipSig = ''
     this.cb.chipsChanged([])
     this.stopped = true
