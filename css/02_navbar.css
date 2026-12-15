@@ -495,12 +495,15 @@ body.stash-liquid-glass nav.top-nav .navbar-nav a.nav-link > button:where(:not(.
     box-shadow: none !important;
     line-height: 1 !important;
     transition: background var(--dur-move) ease, border-color var(--dur-move) ease, color var(--dur-move) ease;
-
-    &:hover {
-        background: var(--glass-bg) !important;
-        border-color: var(--glass-border) !important;
-        color: #fff !important;
-    }
+}
+/* Written out rather than nested as `&:hover`: Chrome cannot use the
+   ancestor names behind a `&`, so the nested form walked up from every
+   button on the page at every style pass. Same selector plus :hover, so
+   the same elements at the same weight, right after its parent. */
+body.stash-liquid-glass nav.top-nav .navbar-nav a.nav-link > button:where(:not(.brand-link):not(.navbar-brand button)):hover {
+    background: var(--glass-bg) !important;
+    border-color: var(--glass-border) !important;
+    color: #fff !important;
 }
 
 /* Hamburger toggle is dead UI - the navbar is icon-only and small enough
