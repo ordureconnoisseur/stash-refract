@@ -1753,6 +1753,7 @@ export class GridController {
          be judged on, and a canvas cannot be asked it any other way. */
       get backsBuilt() { return self.renderer.backsBuilt },
       get thumbsDrawn() { return self.renderer.thumbsDrawn },
+      get preparedBaked() { return self.renderer.preparedBaked },
       /* One number per hit-layer element kind. Without these, "is there a
          way to select a card with a mouse" and "did the country caption get
          its link back" are unanswerable from a probe, which is how both went

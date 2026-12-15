@@ -504,6 +504,7 @@ export class GridRenderer {
     if (this.destroyed || !this.initialized || this.contextLost()) return false
     /* the probes' counters are per visit */
     this.thumbsDrawn = 0
+    this.preparedBaked = 0
     this.backsBuilt = 0
     /* The look is read before the canvas goes in and is sized: those two are
        writes, and a style read after them makes the browser work the page's
@@ -535,6 +536,11 @@ export class GridRenderer {
      "the grid has pictures in it" are different moments and the second is
      the one a reader would call first paint. */
   thumbsDrawn = 0
+
+  /* How many of those pictures came resized off the main thread
+     (prepare.ts) rather than through an <img>: a check that the faster path
+     is the one actually taken. */
+  preparedBaked = 0
 
   resizeView(w: number, h: number): void {
     if (this.destroyed) return
@@ -928,6 +934,7 @@ export class GridRenderer {
     ctx.clip()
     ctx.drawImage(prep.bmp, prep.sx, prep.sy, prep.sw, prep.sh, 0, 0, w, h)
     prep.bmp.close()
+    this.preparedBaked++
     return Texture.from(cv)
   }
 
