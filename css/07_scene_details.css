@@ -98,8 +98,16 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed
     grid-column: 2 !important;
 }
 /* Anything else in the row (another plugin's element) goes under the
-   player when the panel is collapsed, not into the chevron's 2rem gutter. */
-body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed) > :not(.scene-tabs, .scene-divider, .scene-player-container) {
+   player when the panel is collapsed, not into the chevron's 2rem gutter.
+   Written as "a sibling of the collapsed panel" (after it, or before it via
+   :has(~)) rather than `.row:has(> .scene-tabs.collapsed) > :not(...)`:
+   same elements, same specificity (0,7,1), but a :has() left of a subject
+   with no class made Chrome's one shared :has invalidation set "whole
+   subtree", so every :has change anywhere restyled all of <body>
+   (a quarter of all restyles, measured 2026-12-14). The :where() adds no
+   specificity; it only stops the sibling walks on anything that is not a
+   child of the scene row. */
+body.stash-liquid-glass .main.container-fluid > .row > :where(.main.container-fluid > .row > *):not(.scene-tabs, .scene-divider, .scene-player-container):is(.scene-tabs.collapsed ~ *, :has(~ .scene-tabs.collapsed)) {
     grid-column: 2 !important;
 }
 /* Wide screens only (Stash's own `d-xl-block`; narrow uses the
