@@ -695,6 +695,22 @@ export class GridController {
     lc.host.remove()
   }
 
+  /* The cache keys of the cards on screen now: what a kept renderer holds on
+     to in lite (renderer.ts, keepOnly). */
+  private inViewKeys(): Set<string> {
+    const keep = new Set<string>()
+    const layout = this.layout
+    if (!layout) return keep
+    const top = this.canvasTop
+    const bottom = top + this.viewH
+    for (const [i, lc] of this.live) {
+      const cell = cellRect(layout, i)
+      if (cell.y + layout.cardH <= top || cell.y >= bottom) continue
+      for (const k of lc.handle.cacheKeys()) keep.add(k)
+    }
+    return keep
+  }
+
   private clearCards(): void {
     for (const lc of this.live.values()) this.unmount(lc)
     this.live.clear()
@@ -1851,8 +1867,9 @@ export class GridController {
     window.removeEventListener('resize', this.onResize)
     this.offCardPictures?.()
     this.offCardPictures = null
+    const keep = this.cfg.lite ? this.inViewKeys() : null
     this.clearCards()
-    this.renderer.park()
+    this.renderer.park(keep)
     this.canvasWrap.remove()
     this.hosts.destroy()
     this.hits.remove()

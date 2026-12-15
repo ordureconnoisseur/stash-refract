@@ -206,7 +206,7 @@ const IN_APP = (r) => `(() => { history.pushState(null, "", ${JSON.stringify(r)}
 // sizes it again.
 export const liteParked = {
     id: "lite/kept-renderer-small",
-    title: "with lite mode on, a kept grid renderer holds a one-pixel drawing buffer and draws full size again on return",
+    title: "with lite mode on, a kept grid renderer holds a one-pixel drawing buffer and only the cards in view, and draws full size again on return",
     vp: ["desktop"],
     async run(ctx) {
         await ctx.goto("/");
@@ -218,6 +218,9 @@ export const liteParked = {
             await ctx.waitFor(ready, 20000, "the performers canvas in lite");
             const shown = await ctx.ev("window.__refractGrid.memory.buffer");
             if (!(shown[0] > 100 && shown[1] > 100)) throw fail(`the performers grid draws into a ${shown.join("x")} buffer`);
+            const before = await ctx.ev("(() => { const g = window.__refractGrid; return { live: g.liveCards, pictures: g.memory.pictures, plates: g.memory.plates }; })()");
+            // Cards on screen, wholly or in part: what the kept renderer holds on to.
+            const inView = await ctx.ev(`Array.from(document.querySelectorAll("a.refract-grid-hit")).filter((a) => { const r = a.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 20; }).length`);
             // The grid takes its diagnostics with it when it goes; the old
             // object still reads the renderer it parked.
             await ctx.ev("(window.__liteOldGrid = window.__refractGrid, true)");
@@ -226,6 +229,9 @@ export const liteParked = {
             await ctx.waitFor(`!document.querySelector(".refract-grid-canvas") && document.querySelector(".refract-scenegrid-canvas")`, 10000, "the scenes page, the performers grid gone");
             const kept = await ctx.ev("window.__liteOldGrid.memory.buffer");
             if (!(kept[0] === 1 && kept[1] === 1)) throw fail(`the kept performers renderer holds a ${kept.join("x")} drawing buffer, not 1x1`);
+            const held = await ctx.ev("(() => { const m = window.__liteOldGrid.memory; return { pictures: m.pictures, plates: m.plates }; })()");
+            if (held.pictures > inView || held.plates > inView) throw fail(`the kept renderer holds ${held.pictures} pictures and ${held.plates} plates with ${inView} cards in view`);
+            if (!(held.plates > 0)) throw fail("the kept renderer let go of the cards in view as well");
             await ctx.ev(IN_APP("/performers"));
             await ctx.waitFor(ready, 20000, "the performers canvas again");
             const back = await ctx.ev("window.__refractGrid.memory.buffer");
@@ -236,7 +242,7 @@ export const liteParked = {
             const png = decodePng(await ctx.page.png());
             const blank = hits.filter((h) => spreadIn(png, png.w / iw, h) < 12);
             if (blank.length) throw fail(`${blank.length} of the ${hits.length} cards in view are not drawn on return`);
-            return `drawn at ${shown.join("x")}, kept at ${kept.join("x")}, back at ${back.join("x")} with all ${hits.length} cards in view drawn`;
+            return `drawn at ${shown.join("x")} with ${before.live} cards mounted (${before.pictures} pictures, ${before.plates} plates), kept at ${kept.join("x")} holding ${held.pictures} pictures and ${held.plates} plates for ${inView} cards in view, back at ${back.join("x")} with all ${hits.length} cards in view drawn`;
         } finally {
             await ctx.settings({ "refract.liteMode": null });
         }

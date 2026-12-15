@@ -481,7 +481,7 @@ export class GridRenderer {
   /* The grid is going: keep this renderer for the next one (see `parked`).
      Its pictures and statics stay; what belonged to this grid's cards does
      not. Anything not fit to keep is destroyed here instead. */
-  park(): void {
+  park(keep: Set<string> | null = null): void {
     if (this.destroyed) return
     if (!this.initialized || this.contextLost() || this.restoredPending) {
       this.destroy()
@@ -500,6 +500,7 @@ export class GridRenderer {
        the view at the screen's pixels (about 110 MB at 2x for a grid): in
        lite it shrinks to one pixel while kept, and adopt sizes it again. */
     if (this.cfg.lite) this.app.renderer.resize(1, 1)
+    if (keep && this.cfg.lite) this.keepOnly(keep)
     this.wantThumb.clear()
     this.fetchQ = []
     for (const b of this.bakeQ) b.prep?.bmp.close()
@@ -888,6 +889,27 @@ export class GridRenderer {
       this.plates.set(key, { tex, hits, refs: 1 })
       handle.receivePlate(tex, hits)
       this.evict(this.plates, (e) => e.tex.destroy(true))
+    }
+  }
+
+  /* A KEPT RENDERER HOLDS ONLY WHAT WAS IN VIEW, IN LITE. Its caches held
+     every card mounted (the view and a 500 px band above and below it) and
+     two rows more: measured on lite-big at the end of a browse, the kept
+     performer grid was 103 textures, 93 MB of the 147 MB of textures on the
+     page, on a list nobody was looking at (refract-notes/lite-2026-12). The
+     next visit draws the cards it shows first from what is kept, so those
+     stay, and the band is baked again as it comes into reach. `keep` holds
+     the picture and plate keys of the cards that were in view. */
+  private keepOnly(keep: Set<string>): void {
+    for (const [k, e] of this.thumbs) {
+      if (e.refs > 0 || keep.has(k)) continue
+      e.rt.destroy(true)
+      this.thumbs.delete(k)
+    }
+    for (const [k, e] of this.plates) {
+      if (e.refs > 0 || keep.has(k)) continue
+      e.tex.destroy(true)
+      this.plates.delete(k)
     }
   }
 
@@ -1740,6 +1762,11 @@ export class CardHandle {
      serve a stale texture out of the cache. */
   plateKey(): string {
     return this.p.id + '|' + (this.tier ? this.tier.name : '-')
+  }
+
+  /** The picture and plate this card holds in the caches (`park`'s `keep`). */
+  cacheKeys(): string[] {
+    return this.thumbKey ? [this.thumbKey, this.plateKey()] : [this.plateKey()]
   }
 
   isDead(): boolean {
