@@ -593,14 +593,23 @@ export class GridController {
        nothing that moves; the wrap's scroll translate is taken out, so the
        frame adds back whatever it last wrote. Free here: layout is clean
        after the root's rect and nothing has been written since. */
+    this.measureCanvasOffset(r)
+  }
+
+  /* The canvas's offset from the root (see refreshAnchor). Null while there
+     is no canvas: the first anchor read comes before the renderer has put
+     one in, so the first hovered frame measures it here instead, once, and
+     every later frame reads nothing. */
+  private measureCanvasOffset(rootRect?: DOMRect): void {
     const cv = this.canvasWrap.querySelector('canvas')
-    if (cv) {
-      const c = cv.getBoundingClientRect()
-      this.canvasDx = c.left - r.left
-      this.canvasDy = c.top - r.top - this.drawnTop
-    } else {
+    if (!cv) {
       this.canvasDx = null
+      return
     }
+    const r = rootRect ?? this.root.getBoundingClientRect()
+    const c = cv.getBoundingClientRect()
+    this.canvasDx = c.left - r.left
+    this.canvasDy = c.top - r.top - this.drawnTop
   }
 
   relayout(): void {
@@ -1493,6 +1502,7 @@ export class GridController {
       if (this.grace.size) for (const g of Array.from(this.grace)) this.clearGrace(g)
       return
     }
+    if (this.canvasDx === null) this.measureCanvasOffset()
     const ox = this.anchorLeft - this.scroll.left
     const oy = this.anchorTop - this.scroll.top
     /* The canvas's client position from the same cached origin the rect is
