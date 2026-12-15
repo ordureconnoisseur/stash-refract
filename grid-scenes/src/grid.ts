@@ -137,6 +137,14 @@ export class GridController {
   private stopped = false
   private raf = 0
   private scrollIdle = 0
+  /* The root's width as start() leaves it, for the component's resize
+     watch to start from. Read straight after start's anchor, while layout
+     is still clean, so it costs nothing; nothing start() writes after that
+     can change it, because all of it goes inside the root, and the root's
+     `contain: layout` keeps it out of the page's overflow, so it brings no
+     scrollbar (checked in Chromium and Firefox). The watch used to measure
+     the root again after start(), over all of start's writes. */
+  widthAtStart = 0
 
   constructor(root: HTMLElement, cb: GridCallbacks) {
     this.root = root
@@ -161,6 +169,7 @@ export class GridController {
     this.layout = computeLayout(this.root, scenes.length, zoomIndex)
     this.root.style.height = this.layout.totalH + 'px'
     this.refreshAnchor()
+    this.widthAtStart = this.root.clientWidth
 
     const viewW = this.layout.boxW + CANVAS_BLEED * 2
     const viewH = this.viewH + CANVAS_BLEED_Y * 2
