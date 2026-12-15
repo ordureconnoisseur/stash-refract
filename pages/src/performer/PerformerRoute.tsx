@@ -645,6 +645,7 @@ const PerformerView: React.FC<
                         performer={performer}
                         onEdit={onEdit}
                         onHandOver={onHandOver}
+                        owned={owned}
                     />
                 }
             >

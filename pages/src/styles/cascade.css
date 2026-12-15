@@ -121,7 +121,9 @@
     border: 0 !important;
 }
 
-#performer-page .refract-pr-action-ext:empty {
+/* Empty means nothing but the empty header box below: no plugin has
+   put anything in the line, beside the box or inside it. */
+#performer-page .refract-pr-action-ext:not(:has(> :not(.refract-pr-ext-head))):not(:has(> .refract-pr-ext-head > *)) {
     display: none !important;
 }
 
@@ -129,6 +131,33 @@
    the line's gap rather than a private one. */
 #performer-page .refract-pr-action-ext > * {
     display: contents;
+}
+
+/* The `.detail-header` box for plugins that look for Stash's header
+   (ActionBar). It draws nothing of its own: whatever the theme, Stash
+   or another theme gives a `.detail-header` (ground, padding, a band
+   picture on its pseudo-elements) has no box to land on, and what a
+   plugin puts in it joins the line like any other wrapper. */
+#performer-page .refract-pr-action-ext > .refract-pr-ext-head,
+#performer-page .refract-pr-ext-head > * {
+    display: contents !important;
+}
+
+#performer-page .refract-pr-ext-head::before,
+#performer-page .refract-pr-ext-head::after {
+    content: none !important;
+    display: none !important;
+}
+
+/* The row's button shape (pages.css, `.refract-pr-action-row .btn`) held
+   here with !important, because a plugin's own sheet can outrank it:
+   Performer Image Search sizes its button with `height: auto` and
+   `padding: .375rem .75rem`, both !important, so on a desktop it stood
+   taller than Auto tag beside it. The phone rule below overrides this
+   one for the 44px targets. */
+#performer-page .refract-pr-action-ext .btn {
+    height: 2rem !important;
+    padding: 0 0.7rem !important;
 }
 
 /* On a phone the plugins' buttons share the line's width the way Edit
@@ -151,6 +180,14 @@
         justify-content: center !important;
         gap: 1px !important;
         line-height: 1.25 !important;
+    }
+
+    /* An icon and its label are one line, not a label and its detail:
+       Performer Image Search draws a magnifier before "Search Images",
+       and stacked it put the icon on a line of its own above the word. */
+    #performer-page .refract-pr-action-ext .btn:has(> svg) {
+        flex-direction: row !important;
+        gap: 6px !important;
     }
 
     #performer-page .refract-pr-action-ext .btn > span {

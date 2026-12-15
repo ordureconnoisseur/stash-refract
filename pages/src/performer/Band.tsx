@@ -148,9 +148,18 @@ export const Band: React.FC<{
                     the class, and the name in a hidden h2. It holds no
                     Refract content, React renders nothing into it past
                     the h2, and it shows nothing until something else
-                    puts a node in it (pages.css). Route map item 10. */}
+                    puts a node in it (pages.css). Route map item 10.
+                    The name sits in a span with Stash's own
+                    `performer-name` class because that is where plugins
+                    read it: Performer Image Search takes the first
+                    `.performer-name`, then the first span of
+                    `.performer-head h2`, then the tab title, which on
+                    this page would have searched for "Unknown
+                    Performer". */}
                 <div className="performer-head refract-pr-plugin-head">
-                    <h2 hidden>{performer.name}</h2>
+                    <h2 hidden>
+                        <span className="performer-name">{performer.name}</span>
+                    </h2>
                 </div>
 
                 {standing}

@@ -40,6 +40,22 @@ import type { PerformerData } from "./types";
    own under the row (cascade.css), so another plugin's buttons never
    push this page's own three on to a second row, and they still take
    the row's button recipe and ground. Empty, it occupies nothing.
+
+   Some plugins look for Stash's header instead of its row. Performer
+   Image Search (carrotwaxr) puts its Search Images button in the first
+   `.detail-header:not(.sticky)` it finds: in the name row if that
+   header has a visible `.performer-head > h2`, otherwise at the end of
+   the header's last visible block, otherwise in the header itself.
+   This page draws no `.detail-header`, so the button never showed
+   (forum #247). The host therefore holds one empty `.detail-header` of
+   its own, with no name row and no blocks, so such a plugin lands in
+   the host and its button joins the same line as everyone else's.
+   The box draws nothing (cascade.css), and it is only there while this
+   page is the one on screen: on standby the tree is out of the
+   document anyway, and Refract's own code and Stash's form read the
+   first `.detail-header` they find, which must then be Stash's. It
+   holds no `.details-edit`, because the hand-over to Merge looks for
+   that row inside a `.detail-header` and must find Stash's.
 */
 /*
    Auto tag rewrites metadata from file paths, cannot be undone, and can
@@ -94,7 +110,9 @@ export const ActionBar: React.FC<{
     performer: PerformerData;
     onEdit: () => void;
     onHandOver: (why: MoreIntent) => void;
-}> = ({ performer, onEdit, onHandOver }) => {
+    /* This page is the one on screen (see the header box above). */
+    owned?: boolean;
+}> = ({ performer, onEdit, onHandOver, owned = true }) => {
     const [confirming, setConfirming] = useState(false);
     const [confirmingAutoTag, setConfirmingAutoTag] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -203,7 +221,9 @@ export const ActionBar: React.FC<{
                 and this host is where they land. It is empty until one
                 of them fills it, and takes a line of its own once one
                 does. */}
-            <span className="refract-pr-action-ext details-edit" />
+            <span className="refract-pr-action-ext details-edit">
+                {owned ? <span className="detail-header refract-pr-ext-head" /> : null}
+            </span>
             {AlertModal ? (
                 <AlertModal
                     show={confirming}
