@@ -471,7 +471,9 @@ body.stash-liquid-glass .refract-mvwall-primary:hover {
 /* Every multiview glyph is the one 24-grid family (refract.js
    MVW_ICONS), sized here: 14px beside --fs-base words, a 1.17px line,
    the navbar icons' own weight. */
-body.stash-liquid-glass :is(.refract-mvwall-primary, .refract-mvwall-ghost, .refract-mvwall-clear) svg {
+body.stash-liquid-glass .refract-mvwall-primary svg,
+body.stash-liquid-glass .refract-mvwall-ghost svg,
+body.stash-liquid-glass .refract-mvwall-clear svg {
     flex: 0 0 14px;
     width: 14px;
     height: 14px;

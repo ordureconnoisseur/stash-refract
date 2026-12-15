@@ -9,7 +9,16 @@
    compound that is a several-argument :is(A, B) gives it nothing to file
    under, so the rule is tried on every element in every restyle. Such
    lists are written out, one selector per line, instead: the same
-   elements at the same specificity. Write new rules that way too. */
+   elements at the same specificity. Write new rules that way too.
+   When the arguments weigh differently, a lighter one is written
+   :where(A):is(*, .pad): :where(A) matches A and weighs nothing, and
+   :is(*, .pad) matches anything and weighs one class (x-pad for a tag,
+   #pad for an id), so every line weighs what the :is() did.
+   Chrome also drops a rule at once when a class or id it needs above
+   the element is not among the element's ancestors, but it cannot take
+   names from inside a several-argument :is(). Where such an :is() was
+   the only name above the last part (body classes aside) of a rule that
+   runs often, it is written out as well. */
 
 /* Albert Sans Variable - self-hosted from /fonts/. Single variable
    file covers weights 100–900 (and italic counterpart). Stash exposes
@@ -345,19 +354,32 @@ body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) {
     --fs-2xl:  calc(2rem * var(--text-scale));
     font-size: calc(1rem * var(--text-scale));
 }
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.performer-card),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.scene-card),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.studio-card),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.tag-card),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.group-card),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.gallery-card),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.image-card),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.refract-ph-card),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.refract-grid-canvas-wrap),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.refract-scenegrid-canvas-wrap),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.refract-eg-canvas-wrap),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.refract-front-strip),
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) :where(.refract-type-std) {
+:where(body.stash-liquid-glass.refract-text-lg) :where(.performer-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.performer-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.scene-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.scene-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.studio-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.studio-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.tag-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.tag-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.group-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.group-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.gallery-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.gallery-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.image-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.image-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-ph-card),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-ph-card),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-grid-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-grid-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-scenegrid-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-scenegrid-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-eg-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-eg-canvas-wrap),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-front-strip),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-front-strip),
+:where(body.stash-liquid-glass.refract-text-lg) :where(.refract-type-std),
+:where(body.stash-liquid-glass.refract-text-xl) :where(.refract-type-std) {
     --text-scale: 1;
     --fs-xs:   0.72rem;
     --fs-sm:   0.8rem;
@@ -408,7 +430,8 @@ body.stash-liquid-glass:is(.refract-text-lg, .refract-text-xl) {
    later in the cascade, so they win only where Stash's rule did and every
    Refract rule that sizes a button still wins over them. .btn-sm and
    .btn-lg come after .btn so each keeps its own step. */
-:where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) .btn {
+:where(body.stash-liquid-glass.refract-text-lg) .btn,
+:where(body.stash-liquid-glass.refract-text-xl) .btn {
     font-size: calc(1rem * var(--text-scale));
 }
 :where(body.stash-liquid-glass.refract-text-lg, body.stash-liquid-glass.refract-text-xl) .btn-sm {

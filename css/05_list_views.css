@@ -788,7 +788,10 @@ body.stash-liquid-glass .nav.nav-pills.flex-column hr {
    from class-level (0,2,0) to ID-level (0,1,1,0) - but every rule in
    this section already had `#settings-container` as one alias, so the
    highest-specificity match in the original cascade was the same. */
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .btn.btn-secondary,
+body.stash-liquid-glass #settings-container .btn.btn-secondary,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .btn.btn-secondary,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .btn.btn-secondary,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .btn.btn-secondary,
 body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] button.mr-2.btn.btn-secondary {
     background: var(--glass-bg) !important;
     background-image: none !important;
@@ -837,7 +840,11 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
 }
 
 /* Settings content: primary/action buttons and generic controls. */
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"], #stash-table) .btn.btn-primary {
+body.stash-liquid-glass #settings-container .btn.btn-primary,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .btn.btn-primary,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .btn.btn-primary,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .btn.btn-primary,
+body.stash-liquid-glass #stash-table .btn.btn-primary {
     background: var(--accent-tint) !important;
     background-image: none !important;
     border: 1px solid var(--accent-glow) !important;
@@ -877,7 +884,10 @@ body.stash-liquid-glass #settings-container button.mr-3.btn.btn-primary:hover {
     box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.32) !important;
 }
 
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .card,
+body.stash-liquid-glass #settings-container .card,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .card,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .card,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .card,
 body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] .filter-container,
 body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] .operation-container {
     background: var(--glass-bg) !important;
@@ -887,9 +897,18 @@ body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] .operation-container
     backdrop-filter: var(--glass-blur-sm);
 }
 
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .form-control,
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .form-select,
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .custom-select {
+body.stash-liquid-glass #settings-container .form-control,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .form-control,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .form-control,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .form-control,
+body.stash-liquid-glass #settings-container .form-select,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .form-select,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .form-select,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .form-select,
+body.stash-liquid-glass #settings-container .custom-select,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) .custom-select,
+body.stash-liquid-glass :where(.settings):is(*, #pad) .custom-select,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) .custom-select {
     /* `background-color` (not the shorthand) so we don't clobber the
        background-image used for native + plugin select chevrons. */
     background-color: var(--fill-3) !important;
@@ -1057,7 +1076,10 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
     flex-shrink: 0;
 }
 
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) button.collapse-button.btn.btn-primary {
+body.stash-liquid-glass #settings-container button.collapse-button.btn.btn-primary,
+body.stash-liquid-glass :where(.settings-container):is(*, #pad) button.collapse-button.btn.btn-primary,
+body.stash-liquid-glass :where(.settings):is(*, #pad) button.collapse-button.btn.btn-primary,
+body.stash-liquid-glass :where([id^="configuration-tabs-tabpane-"]):is(*, #pad) button.collapse-button.btn.btn-primary {
     width: 100%;
     display: flex !important;
     align-items: center;

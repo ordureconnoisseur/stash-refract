@@ -651,7 +651,8 @@ body.stash-liquid-glass :is(.scene-header-container, .image-header-container) > 
 /* Hide the studio LOGO IMAGE only. The studio NAME is injected as a
    <span class="st-studio-name"> child of the <a> by refract.js (the
    name lives only in the image's alt attribute on this Stash version). */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-header-container, .image-header-container) img,
+body.stash-liquid-glass .scene-tabs :is(.scene-header-container, .image-header-container) img,
+body.stash-liquid-glass .image-tabs :is(.scene-header-container, .image-header-container) img,
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-header-container, .image-header-container) .studio-logo img,
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-studio-overlay img,
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-studio img,
@@ -752,7 +753,8 @@ body.stash-liquid-glass .image-header {
     overflow-wrap: anywhere !important;
     word-break: break-word !important;
 }
-body.stash-liquid-glass :is(.scene-header, .image-header) .TruncatedText,
+body.stash-liquid-glass .scene-header .TruncatedText,
+body.stash-liquid-glass .image-header .TruncatedText,
 body.stash-liquid-glass :is(.scene-header, .image-header) > div {
     color: inherit !important;
     font-family: inherit !important;
@@ -860,7 +862,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
     display: inline-flex !important;
     align-items: center !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.count-button, .o-counter) button {
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) :is(.count-button, .o-counter) button,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) :is(.count-button, .o-counter) button {
     height: 26px !important;
     padding: 0 0.5rem !important;
     background: transparent !important;
@@ -872,11 +875,13 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
     align-items: center !important;
     gap: var(--gap-2xs) !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.count-button, .o-counter) button:hover {
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) :is(.count-button, .o-counter) button:hover,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) :is(.count-button, .o-counter) button:hover {
     color: #fff !important;
     background: var(--fill-4) !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.count-button, .o-counter) svg {
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) :is(.count-button, .o-counter) svg,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) :is(.count-button, .o-counter) svg {
     width: 11px !important;
     height: 11px !important;
 }
@@ -910,9 +915,12 @@ body.stash-liquid-glass :is(.count-button, .o-counter).refract-o-decremented .co
    so the multiview button matches the rest. Plugin-specific styling
    (active state, glow) lives in 13_plugins.css. Same applies to the
    :hover and svg rules below. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .organized-button,
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .dropdown-toggle,
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .mv-scene-page-btn,
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) .organized-button,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) .organized-button,
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) .dropdown-toggle,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) .dropdown-toggle,
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) .mv-scene-page-btn,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) .mv-scene-page-btn,
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) > span > span > button {
     width: 26px !important;
     height: 26px !important;
@@ -2295,7 +2303,8 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image
 
    The counter pill clips (overflow: hidden), so neither half can wear a
    ring of its own; the pill wears it for them. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .count-button:has(:focus-visible) {
+body.stash-liquid-glass .scene-tabs .count-button:has(:focus-visible),
+body.stash-liquid-glass .image-tabs .count-button:has(:focus-visible) {
     outline: 2px solid var(--accent-bright) !important;
     outline-offset: 2px !important;
 }
@@ -2618,11 +2627,16 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.count-icon, .adv-favourite-btn, .organized-button, .dropdown-toggle, .mv-scene-page-btn) > span > svg {
     display: none !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .count-icon::before,
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .adv-favourite-btn::before,
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .organized-button::before,
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .dropdown-toggle::before,
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .mv-scene-page-btn::before {
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) .count-icon::before,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) .count-icon::before,
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) .adv-favourite-btn::before,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) .adv-favourite-btn::before,
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) .organized-button::before,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) .organized-button::before,
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) .dropdown-toggle::before,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) .dropdown-toggle::before,
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) .mv-scene-page-btn::before,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) .mv-scene-page-btn::before {
     content: "";
     display: block;
     width: 14px;
@@ -2636,7 +2650,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .count-button:has([title="O Count"]) .count-icon    { --ic: var(--ic-drop); }
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .adv-favourite-btn                                  { --ic: var(--ic-heart); }
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .organized-button                                   { --ic: var(--ic-box); }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .dropdown-toggle                                    { --ic: var(--ic-kebab); }
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) .dropdown-toggle,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) .dropdown-toggle                                    { --ic: var(--ic-kebab); }
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .mv-scene-page-btn                                  { --ic: var(--ic-grid); }
 
 
@@ -2793,7 +2808,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar-group,
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) > span > span {
     display: contents !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) span:empty {
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) span:empty,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) span:empty {
     display: none !important;
 }
 
@@ -3065,7 +3081,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .organized-button {
     order: 7 !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.organized-button, .adv-favourite-btn) svg {
+body.stash-liquid-glass .scene-tabs :is(.scene-toolbar, .image-toolbar) :is(.organized-button, .adv-favourite-btn) svg,
+body.stash-liquid-glass .image-tabs :is(.scene-toolbar, .image-toolbar) :is(.organized-button, .adv-favourite-btn) svg {
     width: 13px !important;
     height: 13px !important;
 }
