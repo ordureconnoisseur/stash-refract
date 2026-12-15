@@ -27,7 +27,10 @@
     (function topBarPending() {
         try {
             if (localStorage.getItem("refract.ownTopBar") === "0") { return; }
-            if (window.innerWidth <= 900 || !document.documentElement) { return; }
+            /* The same question the bar asks (topbar index.ts). window.innerWidth
+               would lay the page out first on a phone, where the viewport
+               scale waits on a layout; a media query does not. */
+            if (!document.documentElement || window.matchMedia("(max-width: 900px)").matches) { return; }
             document.documentElement.classList.add("refract-tb-pending");
             setTimeout(function () {
                 document.documentElement.classList.remove("refract-tb-pending");
