@@ -15,6 +15,23 @@
    bigger only by loaders, text and filters nobody here uses. A bundle that
    imports a name missing from this list fails its own build (see
    `external.ts`), so the list cannot silently fall behind. */
+import { EventSystem } from 'pixi.js'
+
+/* NO CANVAS HERE TAKES ITS INPUT FROM PIXI, so Pixi's pointer handling is
+   switched off for every one of them, here, before the first is made.
+
+   Every canvas the four bundles draw is `pointer-events: none` under a layer
+   of DOM targets, and none of them sets an `eventMode` or listens to a Pixi
+   event. But each Application still gets Pixi's EventSystem, which listens
+   for `pointermove` on the whole document and, on every move anywhere on the
+   page, measured its canvas (`getBoundingClientRect`, a forced layout
+   whenever a hover had just changed a style) and hit-tested its whole stage,
+   once per canvas: a home page with eight rows did that eight times a move.
+   With the four features off its handlers return at their first line. The
+   listeners themselves, and the `touch-action` Pixi writes on its canvas,
+   are left exactly as they were. */
+EventSystem.defaultEventFeatures = { move: false, globalMove: false, click: false, wheel: false }
+
 export {
   Application,
   Container,

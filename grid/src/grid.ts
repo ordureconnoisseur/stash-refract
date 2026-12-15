@@ -35,6 +35,8 @@ import {
 import { TAB_BAND, type BackHit } from './back'
 import { onCardPictures } from './cardPictures'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
+import { ScrollRead } from './scrollRead'
+import { ChipPublish } from './chipPublish'
 
 /* The imperative half. React owns one div; everything inside it is this.
 
@@ -45,7 +47,9 @@ import { configSignature, readCardConfig, type CardConfig } from './settings'
    root by a transform we write once per frame from `window.scrollY`, read
    inside the requestAnimationFrame callback, which the browser runs AFTER
    the scroll offset for that frame is settled. So the canvas and the page
-   land in the same frame; there is no chase.
+   land in the same frame; there is no chase. The offset is read only in a
+   frame a scroll event came before (scrollRead.ts): the read itself forces
+   style and layout.
 
    The anchor (where the root sits in the document) is CACHED rather than
    measured per frame: a getBoundingClientRect every frame is a forced layout
@@ -406,12 +410,21 @@ export class GridController {
   private hovered: LiveCard | null = null
   private anchorTop = 0
   private anchorLeft = 0
+  private scroll = new ScrollRead()
   private viewH = 0
   private canvasTop = -1
   private ready = false
   private stopped = false
   private raf = 0
   private scrollIdle = 0
+  /* The root's width as start() leaves it, for the component's resize
+     watch to start from. Read straight after start's anchor, while layout
+     is still clean, so it costs nothing; nothing start() writes after that
+     can change it, because all of it goes inside the root, and the root's
+     `contain: layout` keeps it out of the page's overflow, so it brings no
+     scrollbar (checked in Chromium and Firefox). The watch used to measure
+     the root again after start(), over all of start's writes. */
+  widthAtStart = 0
 
   constructor(root: HTMLElement, cb: GridCallbacks) {
     this.root = root
@@ -439,12 +452,14 @@ export class GridController {
     this.layout = computeLayout(this.root, performers.length, zoomIndex)
     this.root.style.height = this.layout.totalH + 'px'
     this.refreshAnchor()
+    this.widthAtStart = this.root.clientWidth
 
     /* The last grid's renderer when there is one fit to use (renderer.ts,
        `parked`), else a new one. */
     const kept = takeParked()
     const viewW = this.layout.boxW + CANVAS_BLEED * 2
-    if (kept && kept.adopt(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, this.viewH, this.cfg)) {
+    const adopted = !!kept && kept.adopt(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, this.viewH, this.cfg)
+    if (kept && adopted) {
       this.renderer = kept
     } else {
       kept?.destroy()
@@ -462,8 +477,18 @@ export class GridController {
     this.renderer.setBleed(CANVAS_BLEED)
     window.addEventListener('scroll', this.onScroll, { passive: true })
     window.addEventListener('resize', this.onResize)
+    /* The page may have scrolled during the init above, with no one
+       listening. A renderer taken over is no wait, and since the anchor's
+       fresh read nothing has been written that moves anything in the page's
+       flow (the canvas and its wrapper are absolutely placed), so that
+       offset still holds and the first frame reads none. */
+    if (!adopted) this.scroll.invalidate()
     this.offCardPictures = onCardPictures(this.onCardPictures)
     this.frame()
+    /* A renderer taken over still holds the last page's textures. Those no
+       card here has just taken go back now: this used to happen in the
+       mount-time setPerformers, which no longer rebuilds (see there). */
+    this.renderer.releaseUnreferenced()
   }
 
   /* A card picture saved in the sheet: that performer's cards on screen
@@ -478,6 +503,11 @@ export class GridController {
   /* ── React-driven updates ─────────────────────────────────────────── */
 
   setPerformers(performers: CardSubject[]): void {
+    /* React runs the component's performers effect on mount as well, with
+       the very list start() was given. A rebuild then repeats start's work
+       and undoes its first frame: it unmounted every card just mounted,
+       measured the page a second time and had every texture baked again. */
+    if (performers === this.performers) return
     this.performers = performers
     for (const p of performers) {
       if (this.favOverride.get(p.id) === !!p.favorite) this.favOverride.delete(p.id)
@@ -541,12 +571,15 @@ export class GridController {
 
   private refreshAnchor(): void {
     const r = this.root.getBoundingClientRect()
-    this.anchorTop = r.top + window.scrollY
+    /* layout is clean after the rect, so this read is free, and it is the
+       one that sees a clamp the grid's own new height caused */
+    this.scroll.read()
+    this.anchorTop = r.top + this.scroll.top
     /* The left edge too, for the tilt's grace region: the tilt reports the
        drawn card in CLIENT coordinates and the hit layer's are the root's, so
        one cached origin turns one into the other without a layout read per
        frame. */
-    this.anchorLeft = r.left + window.scrollX
+    this.anchorLeft = r.left + this.scroll.left
   }
 
   relayout(): void {
@@ -633,28 +666,28 @@ export class GridController {
      have to agree on which elements exist. They agree by this one list, and
      it is published only when it CHANGES: a card mounting, a card unmounting
      and a plate landing are the three events that can change it, and each of
-     them coalesces into one publish on the next frame. A scroll that
-     re-rendered the React tree per frame would be the document-wide churn
-     this rebuild exists to remove. */
-  private chipsDirty = 0
+     them coalesces into one publish at the end of the task it happened in.
+     A scroll that re-rendered the React tree per frame would be the
+     document-wide churn this rebuild exists to remove. */
   private lastChipSig = ''
+  private chipPublish = new ChipPublish(() => {
+    if (this.stopped) return
+    const out: ChipHostView[] = []
+    for (const lc of this.live.values()) for (const c of lc.chips) out.push(c)
+    /* The serial, not the key alone. Scrolling a virtualised grid unmounts
+       a card and mounts it again with the SAME performer and slot, so a
+       key-only signature reads as unchanged while every element behind it
+       has been replaced, and React would keep portalling into elements that
+       are no longer in the document. */
+    const sig = out.map((c) => c.key + '#' + (c.el.dataset.rfxChip ?? '')).join(',')
+    if (sig === this.lastChipSig) return
+    this.lastChipSig = sig
+    this.cb.chipsChanged(out)
+  })
 
+  /* React renders the portals before the browser draws (chipPublish.ts). */
   private publishChips(): void {
-    window.clearTimeout(this.chipsDirty)
-    this.chipsDirty = window.setTimeout(() => {
-      if (this.stopped) return
-      const out: ChipHostView[] = []
-      for (const lc of this.live.values()) for (const c of lc.chips) out.push(c)
-      /* The serial, not the key alone. Scrolling a virtualised grid unmounts
-         a card and mounts it again with the SAME performer and slot, so a
-         key-only signature reads as unchanged while every element behind it
-         has been replaced, and React would keep portalling into elements that
-         are no longer in the document. */
-      const sig = out.map((c) => c.key + '#' + (c.el.dataset.rfxChip ?? '')).join(',')
-      if (sig === this.lastChipSig) return
-      this.lastChipSig = sig
-      this.cb.chipsChanged(out)
-    }, 0)
+    this.chipPublish.request()
   }
 
   /* ── the frame loop ───────────────────────────────────────────────── */
@@ -663,6 +696,7 @@ export class GridController {
     /* The anchor only moves when something ABOVE the grid changes height,
        which never happens mid-scroll, so refreshing it when the scroll
        settles is sufficient and costs one layout read per gesture. */
+    this.scroll.invalidate()
     window.clearTimeout(this.scrollIdle)
     this.scrollIdle = window.setTimeout(() => this.refreshAnchor(), 160)
   }
@@ -694,7 +728,7 @@ export class GridController {
     const maxTop = Math.max(0, layout.totalH - this.viewH)
     const want = Math.min(
       maxTop + CANVAS_BLEED_Y,
-      Math.max(-CANVAS_BLEED_Y, window.scrollY - this.anchorTop),
+      Math.max(-CANVAS_BLEED_Y, this.scroll.top - this.anchorTop),
     )
     if (want !== this.canvasTop) {
       this.canvasTop = want
@@ -1455,8 +1489,8 @@ export class GridController {
        cached: `refreshAnchor` records it in page coordinates and the scroll
        offset turns that back into a client one, so this costs no layout read
        per frame. */
-    const ox = this.anchorLeft - window.scrollX
-    const oy = this.anchorTop - window.scrollY
+    const ox = this.anchorLeft - this.scroll.left
+    const oy = this.anchorTop - this.scroll.top
     const cardL = lc.cx - layout.cardW / 2
     const cardT = lc.cy - layout.cardH / 2
     const cardR = cardL + layout.cardW
@@ -1749,7 +1783,6 @@ export class GridController {
     if (this.raf) window.cancelAnimationFrame(this.raf)
     window.clearTimeout(this.scrollIdle)
     window.clearTimeout(this.flagTimer)
-    window.clearTimeout(this.chipsDirty)
     /* React holds portals into the chip elements, so it is told the list is
        empty before those elements go: an unmount that pulled the container
        out from under a live portal leaves React writing into a detached

@@ -432,10 +432,13 @@ export class GridRenderer {
     /* the probes' counters are per visit */
     this.thumbsDrawn = 0
     this.backsBuilt = 0
+    /* The look is read before the canvas goes in and is sized: those two are
+       writes, and a style read after them makes the browser work the page's
+       style out on the spot. Nothing the look reads depends on them. */
+    const look = this.lookOf(cfg)
     canvasParent.appendChild(this.app.canvas)
     window.addEventListener('pointermove', this.onPointerMove, { passive: true })
     this.app.renderer.resize(Math.max(1, viewW), Math.max(1, viewH))
-    const look = this.lookOf(cfg)
     if (cardW !== this.cardW || cardH !== this.cardH || look !== this.look) {
       this.setCardSize(cardW, cardH, cfg)
       this.look = look

@@ -102,7 +102,10 @@ export const SceneGrid: FC<GridProps> = (props) => {
        that closes when the cards resize with it. */
     let ro: ResizeObserver | null = null
     if (typeof ResizeObserver !== 'undefined') {
-      let lastW = root.clientWidth
+      /* start() has just measured it (grid.ts, widthAtStart); measuring
+         again here would work the page's layout out a second time over
+         start's own writes. */
+      let lastW = ctrl.widthAtStart
       ro = new ResizeObserver(() => {
         const w = root.clientWidth
         if (Math.abs(w - lastW) < 1) return

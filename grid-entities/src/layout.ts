@@ -93,7 +93,7 @@ function numeric(v: string): number {
    rule itself: on a phone (<= 600) two tracks, or one with the one card per
    row setting; at 601 to 768 auto-filled 170px tracks, a phone setting no
    longer applies. */
-function gridCols(cs: CSSStyleDeclaration, contentW: number): number {
+function gridCols(cs: Pick<RootBox, 'gridTemplateColumns' | 'columnGap'>, contentW: number): number {
   const tracks = cs.gridTemplateColumns.trim()
   if (tracks && tracks !== 'none') {
     const parts = tracks.split(/\s+/).filter((p) => /^[\d.]+px$/.test(p))
@@ -110,8 +110,43 @@ function gridCols(cs: CSSStyleDeclaration, contentW: number): number {
   }
 }
 
+/* THE ROOT'S BOX, AS ONE READ. Everything the layout takes from the live
+   element, read together, so a caller that knows nothing can have moved it
+   can hand the last read back instead of asking the browser again (grid.ts,
+   start: a renderer taken over). The strings are the computed values as
+   they were read; the track list is read whatever the display, which costs
+   nothing more, since the width read beside it needs the same layout. */
+export interface RootBox {
+  display: string
+  paddingLeft: string
+  paddingRight: string
+  paddingTop: string
+  paddingBottom: string
+  columnGap: string
+  rowGap: string
+  gridTemplateColumns: string
+  clientWidth: number
+}
+
+export function readBox(root: HTMLElement): RootBox {
+  const cs = getComputedStyle(root)
+  return {
+    display: cs.display,
+    paddingLeft: cs.paddingLeft,
+    paddingRight: cs.paddingRight,
+    paddingTop: cs.paddingTop,
+    paddingBottom: cs.paddingBottom,
+    columnGap: cs.columnGap,
+    rowGap: cs.rowGap,
+    gridTemplateColumns: cs.gridTemplateColumns,
+    clientWidth: root.clientWidth,
+  }
+}
+
 export interface LayoutInput {
   root: HTMLElement
+  /** the root's box from an earlier read that still holds; read afresh when absent */
+  box?: RootBox
   kind: Kind
   count: number
   zoomIndex: number
@@ -125,12 +160,12 @@ export interface LayoutInput {
 
 export function computeLayout(input: LayoutInput): GridLayout {
   const { root, kind, count, zoomIndex, zoomWidths, heightOf, prevSizeW } = input
-  const cs = getComputedStyle(root)
+  const cs = input.box ?? readBox(root)
   const padL = numeric(cs.paddingLeft)
   const padR = numeric(cs.paddingRight)
   const padT = numeric(cs.paddingTop)
   const padB = numeric(cs.paddingBottom)
-  const boxW = root.clientWidth
+  const boxW = cs.clientWidth
   const contentW = Math.max(1, boxW - padL - padR)
   const sizeW = sizingWidth(prevSizeW, contentW)
   const isGrid = cs.display.indexOf('grid') >= 0

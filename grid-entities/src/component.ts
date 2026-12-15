@@ -163,8 +163,29 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
     /* The palette lives in body classes the accent picker flips live, and a
        class change fires no React render. One poll,
        four times a second, comparing a short signature; it relayouts only
-       when something it actually draws has changed. */
-    const look = window.setInterval(() => ctrl.refreshConfig(), 250)
+       when something it actually draws has changed.
+
+       THE READ WAITS FOR A FRAME TO HAVE BEEN DRAWN. The signature is read
+       off the body's computed style, and a computed-style read in a timer
+       that lands after some script has touched the page makes the browser
+       work out the page's style there and then, ahead of the frame that
+       would have done it anyway. A timeout posted from a frame callback runs
+       after that frame's style and layout are done, so the read finds them
+       clean. One tick waits at most a frame longer than it did; a tick that
+       finds one still waiting adds nothing, and a hidden tab, which draws no
+       frames, reads nothing until it is shown. */
+    let lookFrame = 0
+    let lookTimer = 0
+    const look = window.setInterval(() => {
+      if (lookFrame || lookTimer) return
+      lookFrame = window.requestAnimationFrame(() => {
+        lookFrame = 0
+        lookTimer = window.setTimeout(() => {
+          lookTimer = 0
+          ctrl.refreshConfig()
+        }, 0)
+      })
+    }, 250)
 
     /* The container is Stash's own `.row`, so its width follows the sidebar,
        the window and the zoom slider alike. It also follows the page's
@@ -173,7 +194,10 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
        closes when the cards resize with it. */
     let ro: ResizeObserver | null = null
     if (typeof ResizeObserver !== 'undefined') {
-      let lastW = root.clientWidth
+      /* start() has just measured it (grid.ts, widthAtStart); measuring
+         again here would work the page's layout out a second time over
+         start's own writes. */
+      let lastW = ctrl.widthAtStart
       ro = new ResizeObserver(() => {
         const w = root.clientWidth
         if (Math.abs(w - lastW) < 1) return
@@ -185,6 +209,8 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
 
     return () => {
       window.clearInterval(look)
+      window.cancelAnimationFrame(lookFrame)
+      window.clearTimeout(lookTimer)
       ro?.disconnect()
       ctrl.stop()
       liveRef.current = false

@@ -1,5 +1,5 @@
 import { CardHandle, takeRenderer, type GridRenderer, type CardBox } from './renderer'
-import { cellRect, computeLayout, rowAt, type GridLayout } from './layout'
+import { cellRect, computeLayout, readBox, rowAt, type GridLayout, type RootBox } from './layout'
 import { chipHits, heartPlacement, measureCard } from './plate'
 import {
   HOVER_SCALE,
@@ -19,6 +19,8 @@ import { ScrubLayer } from './scrub'
 import type { ChipHostView } from './chips'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { themeSignature, readTheme } from './theme'
+import { ScrollRead } from '../../grid/src/scrollRead'
+import { ChipPublish } from '../../grid/src/chipPublish'
 
 /* The imperative half. React owns one div; everything inside it is this.
 
@@ -49,7 +51,9 @@ import { themeSignature, readTheme } from './theme'
    window's PLUS that of every element between the root and the page that
    can scroll (`scrollers`, found again with the anchor), and the anchor is
    taken in the same terms. Both stay cheap reads: a scroll offset, never a
-   rect. */
+   rect, and the offset only in a frame a scroll event came before
+   (grid/src/scrollRead.ts), because even that read forces style and layout
+   when anything on the page is dirty. */
 
 const BUFFER = 500
 /* The canvas is grown past the root on all four sides so a card's drop shadow
@@ -168,15 +172,24 @@ export class GridController {
      so the conversion needs both and neither may cost a layout read per
      frame. */
   private anchorLeft = 0
-  /** The panels between the root and the page that can scroll, innermost
-      first; empty where only the window scrolls. */
-  private scrollers: HTMLElement[] = []
+  /** The page's scroll offset at the grid: the window's plus that of the
+      panels between the root and the page that can scroll (`scrollers`,
+      innermost first, empty where only the window scrolls). */
+  private scroll = new ScrollRead()
   private viewH = 0
   private canvasTop = -1
   private ready = false
   private stopped = false
   private raf = 0
   private scrollIdle = 0
+  /* The root's width as start() leaves it, for the component's resize
+     watch to start from. Read straight after start's anchor, while layout
+     is still clean, so it costs nothing; nothing start() writes after that
+     can change it, because all of it goes inside the root, and the root's
+     `contain: layout` keeps it out of the page's overflow, so it brings no
+     scrollbar (checked in Chromium and Firefox). The watch used to measure
+     the root again after start(), over all of start's writes. */
+  widthAtStart = 0
 
   constructor(kind: Kind, root: HTMLElement, cb: GridCallbacks, ctx: DescribeCtx) {
     this.kind = kind
@@ -188,8 +201,6 @@ export class GridController {
     this.renderer = takeRenderer(kind)
     this.preview = new PreviewLayer(this.renderer)
     this.scrub = new ScrubLayer(this.renderer)
-    this.cfg = readCardConfig()
-    this.sig = configSignature(this.cfg, themeSignature(readTheme()))
 
     this.canvasWrap = document.createElement('div')
     this.canvasWrap.className = 'refract-eg-canvas-wrap'
@@ -197,6 +208,11 @@ export class GridController {
     this.hits.className = 'refract-eg-hits'
     root.appendChild(this.canvasWrap)
     root.appendChild(this.hits)
+    /* Read after the two layers go in, not before: the theme read works the
+       page's style out, and start's first measure follows straight on, so
+       with the writes ahead of both that one style pass serves the two. */
+    this.cfg = readCardConfig()
+    this.sig = configSignature(this.cfg, themeSignature(readTheme()))
   }
 
   /* The one card setting that changes what a card SAYS rather than how it
@@ -208,16 +224,19 @@ export class GridController {
   }
 
   async start(items: Subject[], selected: Set<string>, zoomIndex: number): Promise<void> {
+    this.items = items
     this.described = items.map((o) => describe(this.kind, o, this.ctx))
     this.markTitles()
     this.selected = selected
     this.zoomIndex = zoomIndex
     this.viewH = window.innerHeight
     this.recompute()
+    this.widthAtStart = this.root.clientWidth
 
     const viewW = (this.layout?.boxW ?? this.root.clientWidth) + CANVAS_BLEED * 2
     const viewH = this.viewH + CANVAS_BLEED * 2
-    if (this.renderer.initialized) this.renderer.adopt(this.canvasWrap, viewW, viewH, this.cfg)
+    const adopted = this.renderer.initialized
+    if (adopted) this.renderer.adopt(this.canvasWrap, viewW, viewH, this.cfg)
     else await this.renderer.init(this.canvasWrap, viewW, viewH, this.cfg)
     if (this.stopped) {
       this.renderer.destroy()
@@ -225,8 +244,29 @@ export class GridController {
     }
     this.ready = true
     /* Faces load during init, and the measurer's line breaks depend on them,
-       so the layout computed before init is provisional. Redo it now. */
-    this.recompute()
+       so the layout computed before init is provisional. Redo it now.
+
+       A renderer taken over waited for nothing: its faces are in, and since
+       the width read after the first recompute the only writes are the
+       canvas going into its absolutely placed wrapper and being sized, which
+       move neither the root's box nor its place. So when that width is the
+       one the first measure saw, its box is used again and only the text
+       size and theme the adopt just re-read can change the cards; when the
+       grid comes out the same height, the anchor holds too. Asked afresh,
+       the box made the browser work out the canvas insert on the spot.
+
+       The width test is not a formality: the first measure is taken before
+       the grid's own height is written, and that height can bring the
+       page's scrollbar, which narrows the row. The fresh measure is what
+       catches it, and the resize watch cannot, since it starts from the
+       width read after that write. */
+    if (adopted && this.box && this.layout && this.box.clientWidth === this.widthAtStart) {
+      const next = this.measure(this.box)
+      if (next.totalH === this.layout.totalH) {
+        this.layout = next
+        this.renderer.setCacheBudget(next.cardW)
+      } else this.recompute(next)
+    } else this.recompute()
     this.publishDiagnostics()
     this.canvasWrap.style.width = (this.layout?.boxW ?? 0) + CANVAS_BLEED * 2 + 'px'
     this.canvasWrap.style.left = -CANVAS_BLEED + 'px'
@@ -235,8 +275,18 @@ export class GridController {
        too, not only the window's. */
     window.addEventListener('scroll', this.onScroll, { passive: true, capture: true })
     window.addEventListener('resize', this.onResize)
+    /* The page may have scrolled during the init above, with no one
+       listening, but the recompute after it read the offset afresh, and since
+       that read nothing has been written that moves anything in the page's
+       flow (the canvas and its wrapper are absolutely placed), so that offset
+       still holds and the first frame reads none. Reading it again there made
+       the browser work out the wrapper writes above on the spot. */
     this.canvasTop = -1
     this.frame()
+    /* A renderer taken over still holds the last page's textures. Those no
+       card here has just taken go back now: this used to happen in the
+       mount-time setItems, which no longer rebuilds (see there). */
+    this.renderer.releaseUnreferenced()
   }
 
   /* ── React-driven updates ─────────────────────────────────────────── */
@@ -249,11 +299,21 @@ export class GridController {
     if (ctx === this.ctx) return
     this.ctx = ctx
     if (!this.items.length) return
-    this.setItems(this.items)
+    this.redescribe()
   }
 
   setItems(items: Subject[]): void {
+    /* React runs the component's items effect on mount as well, with the
+       very list start() was given. A rebuild then repeats start's work and
+       undoes its first frame: it unmounted every card just mounted,
+       measured the page a second time and had every texture baked again. */
+    if (items === this.items) return
     this.items = items
+    this.redescribe()
+  }
+
+  private redescribe(): void {
+    const items = this.items
     this.described = items.map((o) => describe(this.kind, o, this.ctx))
     this.markTitles()
     for (const d of this.described) {
@@ -317,9 +377,14 @@ export class GridController {
 
   /* ── layout ───────────────────────────────────────────────────────── */
 
-  private measure(): GridLayout {
+  /* The root's box as the last measure read it (layout.ts, RootBox). */
+  private box: RootBox | null = null
+
+  private measure(box: RootBox = readBox(this.root)): GridLayout {
+    this.box = box
     return computeLayout({
       root: this.root,
+      box,
       kind: this.kind,
       count: this.described.length,
       zoomIndex: this.zoomIndex,
@@ -338,24 +403,13 @@ export class GridController {
   }
 
   private refreshAnchor(): void {
-    this.scrollers = scrollParents(this.root)
+    this.scroll.scrollers = scrollParents(this.root)
     const r = this.root.getBoundingClientRect()
-    this.anchorTop = r.top + this.scrollTop()
-    this.anchorLeft = r.left + this.scrollLeft()
-  }
-
-  /* How far the page is scrolled at the grid, in the anchor's terms: the
-     window plus every panel around the root. */
-  private scrollTop(): number {
-    let y = window.scrollY
-    for (const s of this.scrollers) y += s.scrollTop
-    return y
-  }
-
-  private scrollLeft(): number {
-    let x = window.scrollX
-    for (const s of this.scrollers) x += s.scrollLeft
-    return x
+    /* layout is clean after the rect, so this read is free, and it is the
+       one that sees a clamp the grid's own new height caused */
+    this.scroll.read()
+    this.anchorTop = r.top + this.scroll.top
+    this.anchorLeft = r.left + this.scroll.left
   }
 
   relayout(): void {
@@ -442,28 +496,30 @@ export class GridController {
      agree on which elements exist. They agree by this one list, and it is
      published only when it CHANGES: a card mounting and a card unmounting
      are the two events that can change it, and each coalesces into one
-     publish on the next turn of the event loop. A scroll that re-rendered
-     the React tree per frame would be the document-wide churn this rebuild
-     exists to remove. */
-  private chipsDirty = 0
+     publish at the end of the task it happened in. A scroll that
+     re-rendered the React tree per frame would be the document-wide churn
+     this rebuild exists to remove. */
   private lastChipSig = ''
+  private chipPublish = new ChipPublish(() => {
+    if (this.stopped) return
+    const out: ChipHostView[] = []
+    for (const lc of this.live.values()) for (const v of lc.views) out.push(v)
+    const sig = out.map((v) => v.key).join(',')
+    if (sig === this.lastChipSig) return
+    this.lastChipSig = sig
+    this.cb.chipsChanged(out)
+  })
 
+  /* React renders the portals before the browser draws
+     (grid/src/chipPublish.ts). */
   private publishChips(): void {
-    window.clearTimeout(this.chipsDirty)
-    this.chipsDirty = window.setTimeout(() => {
-      if (this.stopped) return
-      const out: ChipHostView[] = []
-      for (const lc of this.live.values()) for (const v of lc.views) out.push(v)
-      const sig = out.map((v) => v.key).join(',')
-      if (sig === this.lastChipSig) return
-      this.lastChipSig = sig
-      this.cb.chipsChanged(out)
-    }, 0)
+    this.chipPublish.request()
   }
 
   /* ── the frame loop ───────────────────────────────────────────────── */
 
   private onScroll = (): void => {
+    this.scroll.invalidate()
     window.clearTimeout(this.scrollIdle)
     this.scrollIdle = window.setTimeout(() => this.refreshAnchor(), 160)
   }
@@ -481,7 +537,7 @@ export class GridController {
     const maxTop = Math.max(0, layout.totalH - this.viewH)
     const want = Math.min(
       maxTop + CANVAS_BLEED,
-      Math.max(-CANVAS_BLEED, this.scrollTop() - this.anchorTop),
+      Math.max(-CANVAS_BLEED, this.scroll.top - this.anchorTop),
     )
     if (want !== this.canvasTop) {
       this.canvasTop = want
@@ -992,8 +1048,8 @@ export class GridController {
        outward and the far edge in, so at one corner the drawn card sticks
        out on two sides and sits INSIDE on the other two. A pad derived from
        the width alone would be generous on the wrong two sides. */
-    const ox = this.anchorLeft - this.scrollLeft()
-    const oy = this.anchorTop - this.scrollTop()
+    const ox = this.anchorLeft - this.scroll.left
+    const oy = this.anchorTop - this.scroll.top
     const cell = cellRect(layout, lc.index)
     const cardL = cell.x
     const cardT = cell.y
@@ -1275,7 +1331,6 @@ export class GridController {
     /* React is told the list is empty BEFORE anything is removed, and
        SYNCHRONOUSLY: the debounced publish would never run, and a portal
        left pointing at a detached stage writes into nothing. */
-    window.clearTimeout(this.chipsDirty)
     this.lastChipSig = ''
     this.cb.chipsChanged([])
     this.stopped = true

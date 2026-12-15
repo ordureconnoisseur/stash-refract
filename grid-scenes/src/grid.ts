@@ -2,6 +2,7 @@ import { addO } from './pluginApi'
 import { computeLayout, type GridLayout } from './layout'
 import { CardHandle, takeRenderer, type CardSubject } from './renderer'
 import { ScenePrefetch, warmScenePageWhenIdle } from '../../grid/src/prefetch'
+import { ScrollRead } from '../../grid/src/scrollRead'
 import {
   AVATAR,
   CHECK_SIZE,
@@ -35,7 +36,9 @@ import { PreviewLayer } from './preview'
    the root by a transform written once per frame from `window.scrollY`, read
    inside the requestAnimationFrame callback, which the browser runs AFTER the
    scroll offset for that frame is settled. So the canvas and the page land in
-   the same frame; there is no chase.
+   the same frame; there is no chase. The offset is read only in a frame a
+   scroll event came before (grid/src/scrollRead.ts): the read itself forces
+   style and layout.
 
    The anchor (where the root sits in the document) is CACHED rather than
    measured per frame: a getBoundingClientRect every frame is a forced layout
@@ -127,12 +130,21 @@ export class GridController {
      badge on the page opens. */
   private popHold = new PopoverHold()
   private anchorTop = 0
+  private scroll = new ScrollRead()
   private viewH = 0
   private canvasTop = -1
   private ready = false
   private stopped = false
   private raf = 0
   private scrollIdle = 0
+  /* The root's width as start() leaves it, for the component's resize
+     watch to start from. Read straight after start's anchor, while layout
+     is still clean, so it costs nothing; nothing start() writes after that
+     can change it, because all of it goes inside the root, and the root's
+     `contain: layout` keeps it out of the page's overflow, so it brings no
+     scrollbar (checked in Chromium and Firefox). The watch used to measure
+     the root again after start(), over all of start's writes. */
+  widthAtStart = 0
 
   constructor(root: HTMLElement, cb: GridCallbacks) {
     this.root = root
@@ -157,10 +169,12 @@ export class GridController {
     this.layout = computeLayout(this.root, scenes.length, zoomIndex)
     this.root.style.height = this.layout.totalH + 'px'
     this.refreshAnchor()
+    this.widthAtStart = this.root.clientWidth
 
     const viewW = this.layout.boxW + CANVAS_BLEED * 2
     const viewH = this.viewH + CANVAS_BLEED_Y * 2
-    if (this.renderer.initialized) this.renderer.adopt(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, viewH, this.cfg)
+    const adopted = this.renderer.initialized
+    if (adopted) this.renderer.adopt(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, viewH, this.cfg)
     else await this.renderer.init(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, viewH, this.cfg)
     if (this.stopped) {
       this.renderer.destroy()
@@ -174,13 +188,28 @@ export class GridController {
     this.renderer.setBleed(CANVAS_BLEED, CANVAS_BLEED_Y)
     window.addEventListener('scroll', this.onScroll, { passive: true })
     window.addEventListener('resize', this.onResize)
+    /* The page may have scrolled during the init above, with no one
+       listening. A renderer taken over is no wait, and since the anchor's
+       fresh read nothing has been written that moves anything in the page's
+       flow (the canvas and its wrapper are absolutely placed), so that
+       offset still holds and the first frame reads none. */
+    if (!adopted) this.scroll.invalidate()
     warmScenePageWhenIdle()
     this.frame()
+    /* A renderer taken over still holds the last page's textures. Those no
+       card here has just taken go back now: this used to happen in the
+       mount-time setScenes, which no longer rebuilds (see there). */
+    this.renderer.releaseUnreferenced()
   }
 
   /* ── React-driven updates ─────────────────────────────────────────── */
 
   setScenes(scenes: CardSubject[]): void {
+    /* React runs the component's scenes effect on mount as well, with the
+       very list start() was given. A rebuild then repeats start's work and
+       undoes its first frame: it unmounted every card just mounted,
+       measured the page a second time and had every texture baked again. */
+    if (scenes === this.scenes) return
     this.scenes = scenes
     for (const s of scenes) {
       if (this.oOverride.get(s.id) === (s.o_counter ?? 0)) this.oOverride.delete(s.id)
@@ -251,7 +280,10 @@ export class GridController {
 
   private refreshAnchor(): void {
     const r = this.root.getBoundingClientRect()
-    this.anchorTop = r.top + window.scrollY
+    /* layout is clean after the rect, so this read is free, and it is the
+       one that sees a clamp the grid's own new height caused */
+    this.scroll.read()
+    this.anchorTop = r.top + this.scroll.top
   }
 
   relayout(): void {
@@ -326,6 +358,7 @@ export class GridController {
     /* The anchor only moves when something ABOVE the grid changes height,
        which never happens mid-scroll, so refreshing it when the scroll
        settles is sufficient and costs one layout read per gesture. */
+    this.scroll.invalidate()
     window.clearTimeout(this.scrollIdle)
     this.scrollIdle = window.setTimeout(() => this.refreshAnchor(), 160)
   }
@@ -344,7 +377,7 @@ export class GridController {
        the plain scroll offset clamped to the grid rather than one bleed past
        it. */
     const maxTop = Math.max(0, layout.totalH - this.viewH)
-    const want = Math.min(maxTop, Math.max(0, window.scrollY - this.anchorTop))
+    const want = Math.min(maxTop, Math.max(0, this.scroll.top - this.anchorTop))
     if (want !== this.canvasTop) {
       this.canvasTop = want
       this.canvasWrap.style.transform = 'translate3d(0px,' + want + 'px,0px)'
