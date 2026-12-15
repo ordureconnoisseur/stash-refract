@@ -4,7 +4,7 @@ A dark, frosted-glass theme for [Stash](https://github.com/stashapp/stash). Refr
 
 ![The scene list cycling through Refract's eight accent colours](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-accents.gif)
 
-**Version 1.29.0** · Stash 0.27 or later (some pages need a newer Stash, see [Compatibility](#compatibility)) · Dark only · [Install](#install)
+**Version 1.29.1** · Stash 0.27 or later (some pages need a newer Stash, see [Compatibility](#compatibility)) · Dark only · [Install](#install)
 
 Screenshots come from a real library with every picture blurred; the group page is from a test library.
 
@@ -210,6 +210,7 @@ None of these are needed, but if you use them Refract makes room for them.
 - **Stash TV**: the scene page and scene list keep their place and your edits while it is installed.
 - **Stash Curator**: the rows it adds still show on the home page.
 - **Performers Toolkit**: its line under the name and its at-a-glance row show on Refract's performer page.
+- **Performer Image Search**: its Search Images button sits on the line under Edit and Auto tag on Refract's performer page.
 - **Stash Performer Image Cropper** and the tag image cropper: the crop button comes back every time you open Stash's form. For a performer that is **Use Stash's form instead** on Refract's edit page, or set **Edit opens** to Stash's form.
 - **Ascension**: its rank badge is restyled to sit on the card, and the performer page's ranking uses its rank. **Ascension match history** (on by default) shows its Match History and Past Matchups on the performer page; turn it off in Refract's settings and the page gets that room back. Ascension keeps recording matches either way.
 - **Performer Tags Overhaul**: its grouped tag panel shows on Refract's performer page in place of Refract's own tag row.
