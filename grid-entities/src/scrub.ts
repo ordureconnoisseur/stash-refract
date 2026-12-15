@@ -261,6 +261,11 @@ export class ScrubLayer {
   /* Called once per frame by the controller while a scrub is live. Draws the
      band at its current rise and the marker at its current width, and does
      nothing at all when neither has moved. */
+  /** A card being scrubbed: the frame loop stays awake (grid/src/liteSleep.ts). */
+  get active(): boolean {
+    return this.live !== null
+  }
+
   tick(now: number): boolean {
     const live = this.live
     if (!live) return false

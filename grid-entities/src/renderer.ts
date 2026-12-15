@@ -391,9 +391,16 @@ export class GridRenderer {
   }
 
   /* The controller's last call each frame. In lite it draws the stage if
-     anything on it changed; outside lite the ticker has drawn already. */
-  present(): void {
-    if (!this.destroyed) this.onDemand.draw()
+     anything on it changed; outside lite the ticker has drawn already. True
+     when it drew. */
+  present(): boolean {
+    return !this.destroyed && this.onDemand.draw()
+  }
+
+  /** Pictures on their way or bakes waiting: the frame loop stays awake
+      (liteSleep.ts). */
+  pending(): boolean {
+    return !this.destroyed && (this.inflight > 0 || this.fetchQ.length > 0 || this.bakeQ.length > 0 || this.plateQ.length > 0)
   }
 
   /* The canvas wrapper starts CANVAS_BLEED to the LEFT of the root so a

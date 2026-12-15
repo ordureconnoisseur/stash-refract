@@ -1001,6 +1001,12 @@ export class PreviewLayer {
      `requestVideoFrameCallback` present the video branch only covers the case
      where the callback has not fired yet; without it, it is the whole
      mechanism. The scrubber has no callback of its own and runs here. */
+  /** A card hovered for its preview: the frame loop stays awake while one is
+      loading, playing or easing (grid/src/liteSleep.ts). */
+  get active(): boolean {
+    return this.pending !== null
+  }
+
   tick(): void {
     if (!this.pending) return
     if (this.scrubIndex !== null) this.drawScrub()

@@ -835,6 +835,12 @@ export class PreviewLayer {
   /* Called once per frame by every drawn row. Cheap and self-guarding: a page
      with nothing hovered returns on the first line, so the cost at rest is
      one comparison per row per frame. */
+  /** A card hovered for its preview: every row's frame loop stays awake while
+      one is loading, playing or easing (grid/src/liteSleep.ts). */
+  get active(): boolean {
+    return this.pending !== null
+  }
+
   tick(): void {
     if (!this.pending) return
     /* ONCE PER FRAME, NOT ONCE PER ROW. Every drawn row calls this from its

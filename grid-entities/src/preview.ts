@@ -359,6 +359,12 @@ export class PreviewLayer {
   /* Called once per frame by the controller. With
      `requestVideoFrameCallback` present this only covers the case where the
      callback has not fired yet; without it, it is the whole mechanism. */
+  /** A card hovered for its preview: the frame loop stays awake while one is
+      loading or playing (grid/src/liteSleep.ts). */
+  get active(): boolean {
+    return this.pending !== null
+  }
+
   tick(): void {
     if (!this.playing || !this.pending) return
     if (this.rvfc && this.drew) return

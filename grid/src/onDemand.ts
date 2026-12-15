@@ -1,5 +1,6 @@
 import type { Application, RenderGroup } from 'pixi.js'
 import { driveTicker, holdTicker } from './restCap'
+import { holdSystemTicker } from './liteSleep'
 
 /* LITE DRAWS ON DEMAND, ON EVERY CANVAS.
 
@@ -53,6 +54,7 @@ export class OnDemand {
     const ticker = this.app.ticker
     if (!ticker) return
     holdTicker(ticker)
+    holdSystemTicker(this.app, lite)
     if (lite && !this.lite) this.dirty = 2
     this.lite = lite
   }
@@ -73,23 +75,25 @@ export class OnDemand {
   /* Once per controller frame, after everything that frame writes, so the
      picture drawn is this frame's. Outside lite the ticker draws (its
      listeners include the application's render); a frame marked dirty, such
-     as one where the canvas moved, is drawn even at the rest cap. */
-  draw(): void {
+     as one where the canvas moved, is drawn even at the rest cap. True when
+     it drew (always, outside lite): the frame loop's "did anything" (liteSleep.ts). */
+  draw(): boolean {
     if (!this.lite) {
       const ticker = this.app.ticker
-      if (!ticker) return
+      if (!ticker) return true
       const moved = this.dirty > 0
       this.dirty = 0
       driveTicker(ticker, moved)
-      return
+      return true
     }
     const root = this.app.stage.renderGroup
-    if (this.dirty === 0 && root && !changed(root)) return
+    if (this.dirty === 0 && root && !changed(root)) return false
     if (this.dirty > 0) this.dirty--
     try {
       this.app.render()
     } catch {
       /* a context lost mid-session draws again on the next change */
     }
+    return true
   }
 }

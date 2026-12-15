@@ -38,6 +38,7 @@ import { onCardPictures } from './cardPictures'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { ScrollRead } from './scrollRead'
 import { ChipPublish } from './chipPublish'
+import { FrameLoop } from './liteSleep'
 
 /* The imperative half. React owns one div; everything inside it is this.
 
@@ -422,7 +423,8 @@ export class GridController {
   private canvasTop = -1
   private ready = false
   private stopped = false
-  private raf = 0
+  /* Asks for every display frame, except in lite at rest (liteSleep.ts). */
+  private loop = new FrameLoop(() => this.frame(), () => this.cfg.lite)
   private scrollIdle = 0
   /* The root's width as start() leaves it, for the component's resize
      watch to start from. Read straight after start's anchor, while layout
@@ -493,6 +495,7 @@ export class GridController {
     if (!adopted) this.scroll.invalidate()
     this.offCardPictures = onCardPictures(this.onCardPictures)
     this.frame()
+    this.loop.start()
     /* A renderer taken over still holds the last page's textures. Those no
        card here has just taken go back now: this used to happen in the
        mount-time setPerformers, which no longer rebuilds (see there). */
@@ -503,6 +506,7 @@ export class GridController {
      draw it now, without a reload. */
   private offCardPictures: (() => void) | null = null
   private onCardPictures = (id: string): void => {
+    this.loop.wake()
     for (const lc of this.live.values()) {
       if (this.performers[lc.index]?.id === id) lc.handle.refreshPicture()
     }
@@ -529,6 +533,7 @@ export class GridController {
 
   setSelected(selected: Set<string>): void {
     this.selected = selected
+    this.loop.wake()
     for (const lc of this.live.values()) {
       const p = this.performers[lc.index]
       if (!p) continue
@@ -578,6 +583,7 @@ export class GridController {
   /* ── layout ───────────────────────────────────────────────────────── */
 
   private refreshAnchor(): void {
+    this.loop.wake()
     const r = this.root.getBoundingClientRect()
     /* layout is clean after the rect, so this read is free, and it is the
        one that sees a clamp the grid's own new height caused */
@@ -616,6 +622,7 @@ export class GridController {
 
   relayout(): void {
     if (!this.ready || !this.layout) return
+    this.loop.wake()
     /* The root font size moves with the browser's own zoom, and the badge's
        row is a token in rem, so the resolved value is thrown away whenever
        the grid re-measures itself. */
@@ -642,6 +649,7 @@ export class GridController {
      full relayout. */
   reflow(): void {
     if (!this.ready || !this.layout) return
+    this.loop.wake()
     const next = computeLayout(this.root, this.performers.length, this.zoomIndex, this.layout.sizeW)
     if (next.cardW !== this.layout.cardW || next.cardH !== this.layout.cardH) {
       this.relayout()
@@ -658,6 +666,7 @@ export class GridController {
 
   private rebuild(): void {
     if (!this.ready || !this.layout) return
+    this.loop.wake()
     this.layout = computeLayout(this.root, this.performers.length, this.zoomIndex, this.layout.sizeW)
     this.root.style.height = this.layout.totalH + 'px'
     this.clearCards()
@@ -748,22 +757,25 @@ export class GridController {
       this.renderer.dropPlateCache()
       this.clearCards()
       this.canvasTop = -1
+      this.loop.wake()
     }, 120)
   }
 
-  private frame = (): void => {
-    if (this.stopped) return
-    this.raf = window.requestAnimationFrame(this.frame)
+  /* One frame's work; true when it moved, drew or has work waiting, which is
+     what keeps the loop running in lite (liteSleep.ts). */
+  private frame = (): boolean => {
+    if (this.stopped) return false
     if (this.renderer.takeRestored()) this.relayout()
     const layout = this.layout
-    if (!layout) return
+    if (!layout) return true
 
     const maxTop = Math.max(0, layout.totalH - this.viewH)
     const want = Math.min(
       maxTop + CANVAS_BLEED_Y,
       Math.max(-CANVAS_BLEED_Y, this.scroll.top - this.anchorTop),
     )
-    if (want !== this.canvasTop) {
+    const moved = want !== this.canvasTop
+    if (moved) {
       this.canvasTop = want
       this.canvasWrap.style.transform = 'translate3d(0px,' + want + 'px,0px)'
       this.drawnTop = want
@@ -779,7 +791,8 @@ export class GridController {
     /* One element, and only while a card is actually being drawn tilted. */
     this.applyGrace()
     this.renderer.pump()
-    this.renderer.present()
+    const drew = this.renderer.present()
+    return moved || drew || this.renderer.pending()
   }
 
   private virtualize(): void {
@@ -1748,6 +1761,8 @@ export class GridController {
       get canvasTop() { return self.canvasTop },
       get glowing() { return self.renderer.glowCount() },
       get memory() { return self.renderer.memory() },
+      /* The frame loop: asleep at rest in lite (liteSleep.ts). */
+      get loop() { return { asleep: self.loop.asleep, frames: self.loop.frames, sleeps: self.loop.sleeps } },
       /* How many card backs have been built. The back is pre-warmed on
          hover, and a pointer resting over a scrolling grid is claimed by one
          card per row that passes under it, so "did that scroll build eight
@@ -1824,7 +1839,7 @@ export class GridController {
     } catch {
       /* ignore */
     }
-    if (this.raf) window.cancelAnimationFrame(this.raf)
+    this.loop.stop()
     window.clearTimeout(this.scrollIdle)
     window.clearTimeout(this.flagTimer)
     /* React holds portals into the chip elements, so it is told the list is

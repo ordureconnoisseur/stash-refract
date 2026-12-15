@@ -21,6 +21,7 @@ import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { themeSignature, readTheme } from './theme'
 import { ScrollRead } from '../../grid/src/scrollRead'
 import { ChipPublish } from '../../grid/src/chipPublish'
+import { FrameLoop } from '../../grid/src/liteSleep'
 
 /* The imperative half. React owns one div; everything inside it is this.
 
@@ -180,7 +181,8 @@ export class GridController {
   private canvasTop = -1
   private ready = false
   private stopped = false
-  private raf = 0
+  /* Asks for every display frame, except in lite at rest (grid/src/liteSleep.ts). */
+  private loop = new FrameLoop(() => this.frame(), () => !!this.cfg?.lite)
   private scrollIdle = 0
   /* The root's width as start() leaves it, for the component's resize
      watch to start from. Read straight after start's anchor, while layout
@@ -283,6 +285,7 @@ export class GridController {
        the browser work out the wrapper writes above on the spot. */
     this.canvasTop = -1
     this.frame()
+    this.loop.start()
     /* A renderer taken over still holds the last page's textures. Those no
        card here has just taken go back now: this used to happen in the
        mount-time setItems, which no longer rebuilds (see there). */
@@ -327,6 +330,7 @@ export class GridController {
 
   setSelected(selected: Set<string>): void {
     this.selected = selected
+    this.loop.wake()
     /* An image card has a lightbox control only while no selection is
        running, which is Stash's own gate rather than a choice here. Both
        halves follow it: the drawn glyph through the renderer, the target
@@ -403,6 +407,7 @@ export class GridController {
   }
 
   private refreshAnchor(): void {
+    this.loop.wake()
     this.scroll.scrollers = scrollParents(this.root)
     const r = this.root.getBoundingClientRect()
     /* layout is clean after the rect, so this read is free, and it is the
@@ -414,6 +419,7 @@ export class GridController {
 
   relayout(): void {
     if (!this.ready) return
+    this.loop.wake()
     this.clearCards()
     this.recompute()
     this.canvasWrap.style.width = (this.layout?.boxW ?? 0) + CANVAS_BLEED * 2 + 'px'
@@ -436,6 +442,7 @@ export class GridController {
      new size is a full relayout. */
   reflow(): void {
     if (!this.ready || !this.layout) return
+    this.loop.wake()
     const next = this.measure()
     if (next.cardW !== this.layout.cardW || next.headerH !== this.layout.headerH) {
       this.relayout()
@@ -450,6 +457,7 @@ export class GridController {
 
   private rebuild(): void {
     if (!this.ready) return
+    this.loop.wake()
     this.clearCards()
     this.recompute()
     this.canvasTop = -1
@@ -528,19 +536,21 @@ export class GridController {
     this.relayout()
   }
 
-  private frame = (): void => {
-    if (this.stopped) return
-    this.raf = window.requestAnimationFrame(this.frame)
+  /* One frame's work; true when it moved, drew or has work waiting, which is
+     what keeps the loop running in lite (grid/src/liteSleep.ts). */
+  private frame = (): boolean => {
+    if (this.stopped) return false
     if (this.renderer.takeRestored()) this.relayout()
     const layout = this.layout
-    if (!layout) return
+    if (!layout) return true
 
     const maxTop = Math.max(0, layout.totalH - this.viewH)
     const want = Math.min(
       maxTop + CANVAS_BLEED,
       Math.max(-CANVAS_BLEED, this.scroll.top - this.anchorTop),
     )
-    if (want !== this.canvasTop) {
+    const moved = want !== this.canvasTop
+    if (moved) {
       this.canvasTop = want
       this.canvasWrap.style.transform = 'translate3d(0px,' + want + 'px,0px)'
       this.renderer.setScroll(want, CANVAS_BLEED)
@@ -550,7 +560,8 @@ export class GridController {
     this.preview.tick()
     this.scrub.tick(performance.now())
     this.applyGrace()
-    this.renderer.present()
+    const drew = this.renderer.present()
+    return moved || drew || this.preview.active || this.scrub.active || this.renderer.pending()
   }
 
   private virtualize(): void {
@@ -1250,6 +1261,10 @@ export class GridController {
       get memory() {
         return self.renderer.memory()
       },
+      /* The frame loop: asleep at rest in lite (grid/src/liteSleep.ts). */
+      get loop() {
+        return { asleep: self.loop.asleep, frames: self.loop.frames, sleeps: self.loop.sleeps }
+      },
       get cardW() {
         return self.layout?.cardW ?? null
       },
@@ -1347,7 +1362,7 @@ export class GridController {
     } catch {
       /* ignore */
     }
-    if (this.raf) window.cancelAnimationFrame(this.raf)
+    this.loop.stop()
     this.preview.destroy()
     this.scrub.destroy()
     window.clearTimeout(this.scrollIdle)

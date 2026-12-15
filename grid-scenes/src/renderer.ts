@@ -46,6 +46,7 @@ import { paintSashBody, sashLabelFill } from '../../grid/src/sash'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from '../../grid/src/budget'
 import { driveTicker, holdTicker } from '../../grid/src/restCap'
+import { holdSystemTicker } from '../../grid/src/liteSleep'
 import { bakeContext, CanvasRelease, canvasReleased, liteCacheMax, pictureRes, textureLuminance } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas for every expensive visual.
@@ -596,6 +597,15 @@ export class GridRenderer {
     this.dirty = 2
   }
 
+  /** A draw owed, pictures on their way or bakes waiting: the frame loop
+      stays awake (grid/src/liteSleep.ts). */
+  pending(): boolean {
+    return (
+      !this.destroyed &&
+      (this.dirty > 0 || this.inflight > 0 || this.fetchQ.length > 0 || this.bakeQ.length > 0 || this.plateQ.length > 0)
+    )
+  }
+
   /* Outside lite the stage is drawn every frame, which is what the tier
      animations need: `pump` drives the application ticker as its last step,
      after the controller has moved the canvas for this frame (never on the
@@ -609,6 +619,7 @@ export class GridRenderer {
     if (this.destroyed) return
     try {
       holdTicker(this.app.ticker)
+      holdSystemTicker(this.app, this.cfg.lite)
       if (this.cfg.lite) this.markDirty()
     } catch {
       /* an application that never finished init has no ticker */

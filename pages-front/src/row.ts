@@ -15,6 +15,7 @@ import {
 import { RowRenderer, takeRow, type PerformerCardHandle, type SceneCardHandle } from './renderer'
 import { ScenePrefetch, warmScenePageWhenIdle } from '../../grid/src/prefetch'
 import { onCardPictures } from '../../grid/src/cardPictures'
+import { FrameLoop } from '../../grid/src/liteSleep'
 import { avatarRects, countRects, sceneCardHeight } from './scene-plate'
 import { FAV_BUTTON_RIGHT, FAV_BUTTON_SIZE, FAV_BUTTON_TOP } from '../../grid/src/plate'
 import { setFavorite } from './pluginApi'
@@ -282,7 +283,8 @@ export class RowController {
      back turned. Beside `favOverride` and for the same reason: a row that
      quietly undid what the reader did is a row they stop trusting. */
   private flipped = new Set<string>()
-  private raf = 0
+  /* Asks for every display frame, except in lite at rest (grid/src/liteSleep.ts). */
+  private loop = new FrameLoop(() => this.frame(), () => this.cfg.lite)
   private stopped = false
   private visible = true
   private io: IntersectionObserver | null = null
@@ -417,6 +419,7 @@ export class RowController {
     if (this.kind !== 'scene') this.offCardPictures = onCardPictures(this.onCardPictures)
     this.publishDiagnostics()
     this.frame()
+    this.loop.start()
     return true
   }
 
@@ -424,6 +427,7 @@ export class RowController {
      draw it now, without a reload. */
   private offCardPictures: (() => void) | null = null
   private onCardPictures = (id: string): void => {
+    this.loop.wake()
     for (const lc of this.live.values()) {
       const h = lc.handle as PerformerCardHandle
       if (typeof h.performer === 'function' && h.performer().id === id) h.refreshPicture()
@@ -523,6 +527,7 @@ export class RowController {
      width, re-places the cards and rebakes nothing. */
   relayout(): void {
     if (!this.ready) return
+    this.loop.wake()
     /* The caption's row is resolved from a token and the root size moves with
        the browser's zoom, so the cached answer is thrown away whenever the
        layout is asked again. */
@@ -546,6 +551,7 @@ export class RowController {
 
   setItems(items: Subject[]): void {
     this.items = items
+    this.loop.wake()
     for (const s of items) {
       if (!isScene(s)) {
         const p = s as PerformerSubject
@@ -570,6 +576,7 @@ export class RowController {
     }
     this.cfg = next
     this.cfgSig = sig
+    this.loop.wake()
     this.clearCards()
     this.renderer.rebake(this.cfg, this.cardW, this.cardH, this.naturalH)
     this.lastDrawnOffset = Number.NaN
@@ -586,6 +593,7 @@ export class RowController {
     this.io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) this.visible = e.isIntersecting
+        if (this.visible) this.loop.wake()
       },
       { rootMargin: '200px 0px' },
     )
@@ -637,6 +645,7 @@ export class RowController {
   }
 
   private animateTo(want: number): void {
+    this.loop.wake()
     if (this.cfg.reducedMotion) {
       this.offset = want
       this.target = want
@@ -757,12 +766,14 @@ export class RowController {
 
   /* ── the frame loop ───────────────────────────────────────────────── */
 
-  private frame = (): void => {
-    if (this.stopped) return
-    this.raf = window.requestAnimationFrame(this.frame)
+  /* One frame's work; true when it moved, drew or has work waiting, which is
+     what keeps the loop running in lite (grid/src/liteSleep.ts). */
+  private frame = (): boolean => {
+    if (this.stopped) return false
     /* A row the browser is not painting (content-visibility, or simply
-       offscreen) does no work at all. */
-    if (!this.visible || !this.ready) return
+       offscreen) does no work at all. In lite its loop sleeps until the row
+       comes into view. */
+    if (!this.visible || !this.ready) return false
 
     if (this.animating) {
       const t = Math.min(1, (performance.now() - this.animStart) / SLIDE_MS)
@@ -776,7 +787,8 @@ export class RowController {
       }
     }
 
-    if (this.offset !== this.lastDrawnOffset) {
+    const moved = this.offset !== this.lastDrawnOffset
+    if (moved) {
       this.lastDrawnOffset = this.offset
       this.renderer.setScrollX(this.offset)
       this.virtualise()
@@ -789,7 +801,8 @@ export class RowController {
        line, so a page at rest pays one comparison per drawn row per frame. */
     preview.tick()
     this.renderer.pump()
-    this.renderer.present()
+    const drew = this.renderer.present()
+    return moved || drew || this.animating || preview.active || this.renderer.pending()
   }
 
   private virtualise(): void {
@@ -1578,6 +1591,10 @@ export class RowController {
       get memory() {
         return self.renderer.memory()
       },
+      /* The frame loop: asleep at rest in lite (grid/src/liteSleep.ts). */
+      get loop() {
+        return { asleep: self.loop.asleep, frames: self.loop.frames, sleeps: self.loop.sleeps }
+      },
       get items() {
         return self.items.length
       },
@@ -1625,7 +1642,7 @@ export class RowController {
     this.prefetch.leave()
     this.offCardPictures?.()
     this.offCardPictures = null
-    if (this.raf) window.cancelAnimationFrame(this.raf)
+    this.loop.stop()
     window.clearTimeout(this.wheelTimer)
     this.io?.disconnect()
     this.list.removeEventListener('wheel', this.onWheel)

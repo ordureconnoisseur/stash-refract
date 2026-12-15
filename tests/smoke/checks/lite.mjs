@@ -243,4 +243,68 @@ export const liteParked = {
     },
 };
 
-export default [liteLetGo, liteCoverLum, liteRestore, liteDomStill, liteParked];
+// In lite a canvas page at rest asks for no frames (grid/src/liteSleep.ts):
+// each grid's and home row's frame loop sleeps once it has drawn everything,
+// a scroll wakes it, the cards that scroll brings in are drawn, and it sleeps
+// again. Outside lite the loop asks for every frame, as before.
+export const liteAsleep = {
+    id: "lite/loops-sleep-at-rest",
+    title: "with lite mode on, every canvas page's frame loop sleeps at rest and wakes to draw a scroll",
+    vp: ["desktop"],
+    async run(ctx) {
+        await ctx.goto("/");
+        await ctx.homeLoaded();
+        await ctx.settings({ "refract.liteMode": "1" });
+        const out = [];
+        const bad = [];
+        const loop = (diag) => `(() => { const g = ${diag}; return g && g.loop ? g.loop : null; })()`;
+        try {
+            for (const [p, name, diag, ready] of PAGES) {
+                await ctx.goto(p);
+                await ctx.waitFor(`document.body.classList.contains("refract-lite")`, 5000, "body.refract-lite");
+                const drawn = `(() => { const g = ${diag}; return !!g && (${ready}); })()`;
+                await ctx.waitFor(drawn, 20000, `the ${name} canvas with its pictures in`);
+                await ctx.waitFor(`(${loop(diag)} || {}).asleep === true`, 5000, `the ${name} loop asleep at rest`);
+                const a = await ctx.ev(loop(diag));
+                await ctx.sleep(1000);
+                const b = await ctx.ev(loop(diag));
+                if (!b.asleep || b.frames !== a.frames) {
+                    bad.push(`${name}: asked for ${b.frames - a.frames} frames in a second at rest`);
+                    continue;
+                }
+                await ctx.ev("(scrollBy(0, 400), true)");
+                await ctx.waitFor(`(${loop(diag)} || {}).frames > ${b.frames}`, 2000, `the ${name} loop woken by a scroll`);
+                await ctx.waitFor(drawn, 20000, `the ${name} cards the scroll brought in drawn`);
+                await ctx.waitFor(`(${loop(diag)} || {}).asleep === true`, 5000, `the ${name} loop asleep again`);
+                const c = await ctx.ev(loop(diag));
+                out.push(`${name} asleep (${c.sleeps} sleeps, ${c.frames} frames)`);
+                await ctx.ev("(scrollTo(0, 0), true)");
+            }
+            if (!bad.length) {
+                // The scroll above brought new performer cards in; they are drawn.
+                await ctx.goto("/performers");
+                await ctx.waitFor(`(() => { const g = window.__refractGrid; return !!g && g.liveCards > 0 && g.thumbsDrawn >= g.liveCards && g.loop.asleep; })()`, 20000, "the performers loop asleep");
+                await ctx.ev("(scrollBy(0, 700), true)");
+                await ctx.waitFor(`(() => { const g = window.__refractGrid; return g.thumbsDrawn >= g.liveCards && g.loop.asleep; })()`, 20000, "the performers loop asleep after the scroll");
+                const iw = await ctx.ev("innerWidth");
+                const hits = await ctx.ev(HITS);
+                if (!hits.length) throw fail("no performer card wholly in view to look at");
+                const png = decodePng(await ctx.page.png());
+                const blank = hits.filter((h) => spreadIn(png, png.w / iw, h) < 12);
+                if (blank.length) bad.push(`performers: ${blank.length} of the ${hits.length} cards in view after a scroll are not drawn`);
+                else out.push(`all ${hits.length} performer cards in view drawn after a scroll`);
+            }
+        } finally {
+            await ctx.settings({ "refract.liteMode": null });
+        }
+        if (bad.length) throw fail(bad.join("; "));
+        await ctx.goto("/performers");
+        await ctx.waitFor(`(() => { const g = window.__refractGrid; return !!g && !document.body.classList.contains("refract-lite") && g.liveCards > 0 && g.thumbsDrawn >= g.liveCards; })()`, 20000, "the performers canvas outside lite");
+        await ctx.sleep(1500);
+        const n = await ctx.ev(loop("window.__refractGrid"));
+        if (n.asleep || n.sleeps) throw fail(`outside lite the performers loop slept (${n.sleeps} times)`);
+        return `${out.join("; ")}; outside lite: never asleep`;
+    },
+};
+
+export default [liteLetGo, liteCoverLum, liteRestore, liteDomStill, liteParked, liteAsleep];

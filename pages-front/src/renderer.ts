@@ -598,9 +598,16 @@ export class RowRenderer {
   }
 
   /* The row's last call each frame. In lite it draws the stage if anything
-     on it changed; outside lite the ticker has drawn already. */
-  present(): void {
-    if (!this.destroyed) this.onDemand.draw()
+     on it changed; outside lite the ticker has drawn already. True when it
+     drew. */
+  present(): boolean {
+    return !this.destroyed && this.onDemand.draw()
+  }
+
+  /** Pictures on their way or bakes waiting: the frame loop stays awake
+      (liteSleep.ts). */
+  pending(): boolean {
+    return !this.destroyed && (this.inflight > 0 || this.fetchQ.length > 0 || this.bakeQ.length > 0)
   }
 
   /** Whether this renderer ever held a WebGL context. */
