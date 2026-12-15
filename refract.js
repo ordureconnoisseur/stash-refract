@@ -16675,64 +16675,74 @@
                assigned later in the if(titleEl) block - by the time
                refit() actually runs (rAF / ResizeObserver callback),
                that assignment has happened or `bannerInner` is
-               undefined and we skip the name pass. */
-            var refitPending = false;
+               undefined and we skip the name pass.
+
+               The fit runs in the card's ResizeObserver callback, after
+               the browser has laid the page out and before it paints:
+               the same frame the rAF it replaces painted in, but its
+               first reads find the layout done instead of doing it, and
+               the observer's first delivery no longer queues a second
+               fit of every card one frame later. A change that needs a
+               new fit without a new size (the batched stat fill, the
+               face arriving) observes the card again, which delivers it
+               at the next layout. A card with no size is fitted when it
+               gets one. */
+            var fitRo = null;
             /* Exposed so the batched stat fill can re-fit once values land. */
             card._rfxRefit = function () { refit(); };
             function refit() {
-                if (refitPending) { return; }
-                refitPending = true;
-                requestAnimationFrame(function () {
-                    refitPending = false;
-                    if (!document.body.classList.contains("refract-perf-layout-card")) { return; }
-                    /* Stat strip - high scene counts (3 digits) push chips
-                       off the right edge, so shrink to fit.
+                if (fitRo) { fitRo.observe(card); return; }
+                requestAnimationFrame(fitNow);
+            }
+            function fitNow() {
+                if (!document.body.classList.contains("refract-perf-layout-card")) { return; }
+                /* Stat strip - high scene counts (3 digits) push chips
+                   off the right edge, so shrink to fit.
 
-                       DISCRETE steps, matching refractFitBackStats and the
-                       rule it states: a system has a few sizes, it does not
-                       compute one per instance. The continuous ratio this
-                       replaces fitted every card exactly and so emitted a
-                       different real number for each one -- measured across
-                       one screen of 40 identical 250.16px cards: 22 distinct
-                       pill font sizes (12.10 to 13.51px), 20 label sizes and
-                       22 pill heights, with six chip rows in a single grid
-                       row landing on five different baselines.
+                   DISCRETE steps, matching refractFitBackStats and the
+                   rule it states: a system has a few sizes, it does not
+                   compute one per instance. The continuous ratio this
+                   replaces fitted every card exactly and so emitted a
+                   different real number for each one -- measured across
+                   one screen of 40 identical 250.16px cards: 22 distinct
+                   pill font sizes (12.10 to 13.51px), 20 label sizes and
+                   22 pill heights, with six chip rows in a single grid
+                   row landing on five different baselines.
 
-                       The ladder was tried before and reverted because an
-                       overshoot "got spread into a big random gap between the
-                       chips". That was a misdiagnosis: an evenly shared
-                       surplus is not random. `.stash-perf-age` was carrying
-                       `margin-right: auto` leaked in from the non-playing-card
-                       layout, which in a space-between row collects ALL the
-                       slack at one position. 16_playing_card.css now resets
-                       those margins, so a step's surplus distributes evenly
-                       and the ladder is usable again. */
-                    /* The create preview's chosen strip has its own fit
-                       (refractFitDraftStrip). */
-                    if (row.classList.contains("refract-pc-stats-chosen")) {
-                        refractFitDraftStrip(row);
-                    } else {
-                        row.style.setProperty("--pc-badge-scale", 1);
-                        var pcAvail = row.clientWidth;
-                        if (pcAvail > 0 && row.scrollWidth > pcAvail + 1) {
-                            var PC_STEPS = [1, 0.85, 0.7, 0.55, 0.45];
-                            for (var pi = 0; pi < PC_STEPS.length; pi++) {
-                                row.style.setProperty("--pc-badge-scale", PC_STEPS[pi]);
-                                if (row.scrollWidth <= pcAvail + 1) { break; }
-                            }
+                   The ladder was tried before and reverted because an
+                   overshoot "got spread into a big random gap between the
+                   chips". That was a misdiagnosis: an evenly shared
+                   surplus is not random. `.stash-perf-age` was carrying
+                   `margin-right: auto` leaked in from the non-playing-card
+                   layout, which in a space-between row collects ALL the
+                   slack at one position. 16_playing_card.css now resets
+                   those margins, so a step's surplus distributes evenly
+                   and the ladder is usable again. */
+                /* The create preview's chosen strip has its own fit
+                   (refractFitDraftStrip). */
+                if (row.classList.contains("refract-pc-stats-chosen")) {
+                    refractFitDraftStrip(row);
+                } else {
+                    row.style.setProperty("--pc-badge-scale", 1);
+                    var pcAvail = row.clientWidth;
+                    if (pcAvail > 0 && row.scrollWidth > pcAvail + 1) {
+                        var PC_STEPS = [1, 0.85, 0.7, 0.55, 0.45];
+                        for (var pi = 0; pi < PC_STEPS.length; pi++) {
+                            row.style.setProperty("--pc-badge-scale", PC_STEPS[pi]);
+                            if (row.scrollWidth <= pcAvail + 1) { break; }
                         }
                     }
-                    /* Name banner - Concert One is moderately wide;
-                       step font-size down through the ladder until the
-                       text fits the left 3/4 of the banner. */
-                    if (bannerInner) {
-                        var sizes = [1.25, 1.1, 0.95, 0.85, 0.75, 0.7];
-                        for (var j = 0; j < sizes.length; j++) {
-                            bannerInner.style.fontSize = sizes[j] + "rem";
-                            if (bannerInner.scrollWidth <= bannerInner.clientWidth + 1) { break; }
-                        }
+                }
+                /* Name banner - Concert One is moderately wide;
+                   step font-size down through the ladder until the
+                   text fits the left 3/4 of the banner. */
+                if (bannerInner) {
+                    var sizes = [1.25, 1.1, 0.95, 0.85, 0.75, 0.7];
+                    for (var j = 0; j < sizes.length; j++) {
+                        bannerInner.style.fontSize = sizes[j] + "rem";
+                        if (bannerInner.scrollWidth <= bannerInner.clientWidth + 1) { break; }
                     }
-                });
+                }
             }
 
             /* Playing-card mode name banner - Pokemon-style header:
@@ -16887,11 +16897,13 @@
                cut off after a zoom because the one-shot rAF that ran on
                first inject didn't re-measure. ResizeObserver is rAF-
                coalesced internally so multiple card resizes per frame
-               collapse to one refit. */
-            refit();
+               collapse to one refit. The observer's first delivery is
+               the initial fit. */
             if (window.ResizeObserver) {
-                var ro = new ResizeObserver(refit);
-                ro.observe(card);
+                fitRo = new ResizeObserver(function () { fitNow(); });
+                fitRo.observe(card);
+            } else {
+                refit();
             }
 
             if (hr) { hr.style.display = "none"; }
