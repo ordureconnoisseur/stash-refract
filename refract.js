@@ -166,14 +166,14 @@
 
     function applyAccentClass(accent) {
         if (!document.body) { return; }
-        /* Only strip the 7 accent classes - not refract-lite, an
-           orthogonal axis that the accent picker must not clobber. */
+        /* Only the 7 accent classes - not refract-lite, an orthogonal
+           axis that the accent picker must not clobber. Each is written
+           only where it changes: a class removed that was not there is
+           still a write of the class attribute, which every observer of
+           the body's class wakes for. */
         REFRACT_PRESETS.forEach(function (p) {
-            document.body.classList.remove("refract-" + p);
+            refractSetClass(document.body, "refract-" + p, p === accent);
         });
-        if (REFRACT_PRESETS.indexOf(accent) !== -1) {
-            document.body.classList.add("refract-" + accent);
-        }
         broadcastAccentToPlugins();
     }
 
@@ -15743,14 +15743,13 @@
             return t && t.name && /^favou?rite/i.test(t.name);
         });
         var existingHearts = card.querySelector(":scope > .refract-heart-particles");
+        refractSetClass(card, "refract-favourite", isFavourite);
         if (isFavourite) {
-            card.classList.add("refract-favourite");
             if (!existingHearts) {
                 card.appendChild(refractBuildHearts());
             }
-        } else {
-            card.classList.remove("refract-favourite");
-            if (existingHearts) { existingHearts.remove(); }
+        } else if (existingHearts) {
+            existingHearts.remove();
         }
     }
 
@@ -16178,19 +16177,21 @@
 
     function applyCardTier(card, v) {
         if (!card) { return; }
-        ["bronze", "silver", "gold", "diamond", "legendary", "perfect"].forEach(function (t) {
-            card.classList.remove("refract-card-tier-" + t);
-        });
         var heavyMode = document.body.classList.contains("refract-flourish-tiers");
+        var tier = "";
         if (heavyMode && v >= 5) {
-            var tier = v >= 10  ? "perfect"
-                     : v >= 9.5 ? "legendary"
-                     : v >= 8.5 ? "diamond"
-                     : v >= 7.5 ? "gold"
-                     : v >= 6.5 ? "silver"
-                     :            "bronze";
-            card.classList.add("refract-card-tier-" + tier);
+            tier = v >= 10  ? "perfect"
+                 : v >= 9.5 ? "legendary"
+                 : v >= 8.5 ? "diamond"
+                 : v >= 7.5 ? "gold"
+                 : v >= 6.5 ? "silver"
+                 :            "bronze";
         }
+        /* Each tier class written only where it changes (a remove of a
+           class that is not there still writes the class attribute). */
+        ["bronze", "silver", "gold", "diamond", "legendary", "perfect"].forEach(function (t) {
+            refractSetClass(card, "refract-card-tier-" + t, t === tier);
+        });
     }
 
     /* Query-sourced front stats, batched. Every card that needs one queues
@@ -22223,7 +22224,7 @@
             if (sizeTxt) { parts.push(sizeTxt); }
             var text = parts.join(" · ");
 
-            idx.classList.add("refract-scene-stats");
+            refractSetClass(idx, "refract-scene-stats", true);
             var overlay = idx.querySelector(":scope > .refract-stats-overlay");
             /* Signature skips redundant writes but always re-creates the
                overlay if React reconciled it away on a re-render. */
