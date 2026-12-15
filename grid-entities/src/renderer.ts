@@ -357,7 +357,7 @@ export class GridRenderer {
   setScroll(y: number, bleed: number): void {
     this.world.x = bleed
     this.world.y = -y + bleed
-    this.onDemand.markDirty()
+    this.onDemand.markMoved()
   }
 
   createCard(

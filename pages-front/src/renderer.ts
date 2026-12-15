@@ -560,7 +560,7 @@ export class RowRenderer {
 
   setScrollX(x: number): void {
     this.world.x = -x
-    this.onDemand.markDirty()
+    this.onDemand.markMoved()
   }
 
   /* The canvas covers the strip's whole box, padding included, because an

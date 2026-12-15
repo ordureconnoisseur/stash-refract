@@ -512,7 +512,7 @@ export class GridRenderer {
   setScroll(y: number): void {
     this.world.y = -y
     this.canvasMovedAt = performance.now()
-    this.onDemand.markDirty()
+    this.onDemand.markMoved()
   }
 
   /* TWO CLOCKS, AND THE ANSWER IS WHICH IS LATER.

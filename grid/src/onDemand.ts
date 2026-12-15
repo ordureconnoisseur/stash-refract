@@ -63,6 +63,13 @@ export class OnDemand {
     this.dirty = 2
   }
 
+  /* The canvas moved this frame. Outside lite that lifts the rest cap for
+     the frame; in lite the move is already in Pixi's queue, so it costs no
+     extra draw. */
+  markMoved(): void {
+    if (!this.lite) this.dirty = 1
+  }
+
   /* Once per controller frame, after everything that frame writes, so the
      picture drawn is this frame's. Outside lite the ticker draws (its
      listeners include the application's render); a frame marked dirty, such
