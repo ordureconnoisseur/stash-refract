@@ -3,7 +3,7 @@ import type { FC, ReactElement } from 'react'
 import { continuePlaylistDefault, react, whenReady } from './pluginApi'
 import { gridEnabled, knownGaps, readCardConfig, unsupportedReason } from './settings'
 import { SceneGrid } from './component'
-import type { CardSubject } from './renderer'
+import { premakeRenderer, type CardSubject } from './renderer'
 import { webglAvailable } from '../../grid/src/webgl'
 
 /* Registration and the fallback gate.
@@ -52,6 +52,16 @@ function gateReason(props: InsteadProps): string | null {
   return unsupportedReason(readCardConfig())
 }
 
+/* After the first page's own work: a pause, then the browser's next idle
+   period (or a timer where there is no idle callback). */
+function whenIdle(fn: () => void): void {
+  window.setTimeout(() => {
+    const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }
+    if (w.requestIdleCallback) w.requestIdleCallback(fn, { timeout: 4000 })
+    else window.setTimeout(fn, 500)
+  }, 1500)
+}
+
 function log(msg: string): void {
   try {
     if (window.console && console.info) console.info('[refract-scenegrid] ' + msg)
@@ -72,6 +82,16 @@ export function register(): void {
       log('no WebGL context available; the native grid is unchanged')
       return
     }
+
+    /* The first visit's renderer, made once the first page has settled
+       (renderer.ts, premakeRenderer). Read the settings then, not now: they
+       may still be loading. */
+    whenIdle(() => {
+      if (!gridEnabled()) return
+      const cfg = readCardConfig()
+      if (unsupportedReason(cfg)) return
+      premakeRenderer(cfg)
+    })
 
     const R = react()
 

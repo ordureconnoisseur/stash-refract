@@ -11,6 +11,7 @@ import { cellRect, computeLayout, type GridLayout } from './layout'
 import {
   CardHandle,
   GridRenderer,
+  rememberCardSize,
   takeParked,
   CHECK_BOX,
   CHECK_LEFT,
@@ -456,6 +457,7 @@ export class GridController {
     this.zoomIndex = zoomIndex
     this.viewH = window.innerHeight
     this.layout = computeLayout(this.root, performers.length, zoomIndex)
+    rememberCardSize(this.layout.cardW, this.layout.cardH)
     this.root.style.height = this.layout.totalH + 'px'
     this.refreshAnchor()
     this.widthAtStart = this.root.clientWidth

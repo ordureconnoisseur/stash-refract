@@ -1,6 +1,6 @@
 import { addO } from './pluginApi'
 import { computeLayout, type GridLayout } from './layout'
-import { CardHandle, takeRenderer, type CardSubject } from './renderer'
+import { CardHandle, rememberCardSize, takeRenderer, type CardSubject } from './renderer'
 import { ScenePrefetch, warmScenePageWhenIdle } from '../../grid/src/prefetch'
 import { ScrollRead } from '../../grid/src/scrollRead'
 import {
@@ -167,6 +167,7 @@ export class GridController {
     this.zoomIndex = zoomIndex
     this.viewH = window.innerHeight
     this.layout = computeLayout(this.root, scenes.length, zoomIndex)
+    rememberCardSize(this.layout.cardW, this.layout.cardH)
     this.root.style.height = this.layout.totalH + 'px'
     this.refreshAnchor()
     this.widthAtStart = this.root.clientWidth

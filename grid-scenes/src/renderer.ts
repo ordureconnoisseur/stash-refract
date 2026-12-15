@@ -159,11 +159,71 @@ let parked: GridRenderer | null = null
 
 /** The kept renderer if it can still be used, else a new one. */
 export function takeRenderer(): GridRenderer {
+  everTaken = true
   const r = parked
   parked = null
   if (r && r.usable()) return r
   r?.destroy()
   return new GridRenderer()
+}
+
+/* MADE AHEAD OF THE FIRST VISIT.
+
+   Keeping the renderer between visits made going back to a list quick, but
+   the FIRST visit of a session still made one: a WebGL context, Pixi's
+   systems, the fonts, every static texture baked and the batch shader
+   compiled, all while the page waited. Measured on 1.29.1 against Stash
+   with Refract off (refract-notes/speed-2026-12/v1291): the first /scenes
+   drew at 440-640 ms against stock's 100-160, and a repeat visit, which
+   takes the kept renderer, at 50-100.
+
+   So once the first page has settled, the renderer is made at idle and
+   parked, exactly as a grid leaving would park it, and the first grid takes
+   it like any kept one. Only while no grid has taken a renderer yet: after
+   that, parking already keeps one. A grid that starts while this one is
+   still being made makes its own, and this one is then dropped. The card
+   size is the one the last visit laid out (kept in localStorage), so the
+   statics usually need no rebake; a different size or look rebakes them on
+   adopt, as for any kept renderer. */
+let everTaken = false
+const CARD_KEY = 'refract.sgCard'
+
+/** The card size a grid just laid out, for the next session's renderer. */
+export function rememberCardSize(w: number, h: number): void {
+  try {
+    const v = Math.round(w) + 'x' + Math.round(h)
+    if (localStorage.getItem(CARD_KEY) !== v) localStorage.setItem(CARD_KEY, v)
+  } catch {
+    /* no storage: the default size below is used */
+  }
+}
+
+function rememberedCardSize(): [number, number] {
+  try {
+    const m = /^(\d+)x(\d+)$/.exec(localStorage.getItem(CARD_KEY) || '')
+    if (m) return [+m[1], +m[2]]
+  } catch {
+    /* fall through */
+  }
+  /* Stash's middle zoom step on a desktop. */
+  return [320, 293]
+}
+
+export function premakeRenderer(cfg: CardConfig): void {
+  if (everTaken || parked) return
+  const [w, h] = rememberedCardSize()
+  const r = new GridRenderer()
+  r.init(document.createElement('div'), w, h, 1, 1, cfg).then(
+    () => {
+      if (everTaken || parked || !r.usable()) {
+        r.destroy()
+        return
+      }
+      r.warm()
+      r.park()
+    },
+    () => r.destroy(),
+  )
 }
 
 export class GridRenderer {
@@ -341,6 +401,19 @@ export class GridRenderer {
 
   usable(): boolean {
     return !this.destroyed && this.initialized && !this.contextLost()
+  }
+
+  /* One draw of one sprite, so the batch shader is compiled and linked now
+     rather than on the first visit's first frame. */
+  warm(): void {
+    try {
+      const s = new Sprite(Texture.WHITE)
+      this.world.addChild(s)
+      this.app.renderer.render(this.app.stage)
+      s.destroy()
+    } catch {
+      /* a renderer that cannot draw is dropped by usable() later */
+    }
   }
 
   /* The grid is going: keep this renderer for the next one. Its pictures and

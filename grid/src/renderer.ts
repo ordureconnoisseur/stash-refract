@@ -215,9 +215,54 @@ export interface CardSubject extends PlateSubject {
 let parked: GridRenderer | null = null
 
 export function takeParked(): GridRenderer | null {
+  everTaken = true
   const r = parked
   parked = null
   return r
+}
+
+/* MADE AHEAD OF THE FIRST VISIT, as the scene grid does (grid-scenes
+   renderer.ts, premakeRenderer, for the why and the numbers): once the first
+   page has settled the renderer is made at idle and parked, and the first
+   performers list takes it like any kept one. Only until a grid has taken a
+   renderer; the card size is the last visit's, kept in localStorage. */
+let everTaken = false
+const CARD_KEY = 'refract.pgCard'
+
+export function rememberCardSize(w: number, h: number): void {
+  try {
+    const v = Math.round(w) + 'x' + Math.round(h)
+    if (localStorage.getItem(CARD_KEY) !== v) localStorage.setItem(CARD_KEY, v)
+  } catch {
+    /* no storage: the default size below is used */
+  }
+}
+
+function rememberedCardSize(): [number, number] {
+  try {
+    const m = /^(\d+)x(\d+)$/.exec(localStorage.getItem(CARD_KEY) || '')
+    if (m) return [+m[1], +m[2]]
+  } catch {
+    /* fall through */
+  }
+  return [240, 360]
+}
+
+export function premakeRenderer(cfg: CardConfig): void {
+  if (everTaken || parked) return
+  const [w, h] = rememberedCardSize()
+  const r = new GridRenderer()
+  r.init(document.createElement('div'), w, h, 1, 1, cfg).then(
+    () => {
+      if (everTaken || parked) {
+        r.destroy()
+        return
+      }
+      r.warm()
+      r.park()
+    },
+    () => r.destroy(),
+  )
 }
 
 export class GridRenderer {
@@ -392,6 +437,19 @@ export class GridRenderer {
       return !gl || gl.isContextLost()
     } catch {
       return true
+    }
+  }
+
+  /* One draw of one sprite, so the batch shader is compiled and linked now
+     rather than on the first visit's first frame. */
+  warm(): void {
+    try {
+      const s = new Sprite(Texture.WHITE)
+      this.world.addChild(s)
+      this.app.renderer.render(this.app.stage)
+      s.destroy()
+    } catch {
+      /* park() drops a renderer whose context is gone */
     }
   }
 

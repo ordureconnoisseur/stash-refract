@@ -9,7 +9,7 @@ import {
   unsupportedReason,
 } from './settings'
 import { PerformerGrid } from './component'
-import type { CardSubject } from './renderer'
+import { premakeRenderer, type CardSubject } from './renderer'
 import { webglAvailable } from './webgl'
 
 /* Registration and the fallback gate.
@@ -56,6 +56,16 @@ function log(msg: string): void {
   }
 }
 
+/* After the first page's own work: a pause, then the browser's next idle
+   period (or a timer where there is no idle callback). */
+function whenIdle(fn: () => void): void {
+  window.setTimeout(() => {
+    const w = window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }
+    if (w.requestIdleCallback) w.requestIdleCallback(fn, { timeout: 4000 })
+    else window.setTimeout(fn, 500)
+  }, 1500)
+}
+
 export function register(): void {
   void whenReady().then((api) => {
     if (!api) {
@@ -68,6 +78,15 @@ export function register(): void {
       log('no WebGL context available; the native grid is unchanged')
       return
     }
+
+    /* The first visit's renderer, made once the first page has settled
+       (renderer.ts, premakeRenderer). */
+    whenIdle(() => {
+      if (!gridEnabled()) return
+      const cfg = readCardConfig()
+      if (unsupportedReason(cfg)) return
+      premakeRenderer(cfg)
+    })
 
     /* Asked for here rather than at the first bake, so the answer is
        usually in hand before a card is drawn. It is not awaited: the config
