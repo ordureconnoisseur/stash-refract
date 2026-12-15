@@ -41,7 +41,6 @@ import { configSignature, type CardConfig } from './settings'
    a card holds, so the scene grid imports it rather than copying it, and a
    correction to the theme's geometry lands in every canvas grid at once. */
 import { sizedPicture } from '../../grid/src/svgSize'
-import { prepareFit, type Prepared } from '../../grid/src/prepare'
 import { createCardTilt, type CardTilt } from '../../grid/src/tilt'
 import { paintSashBody, sashLabelFill } from '../../grid/src/sash'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
@@ -274,7 +273,7 @@ export class GridRenderer {
   private want = new Map<string, ImageWant>()
   private fetchQ: string[] = []
   private inflight = 0
-  private bakeQ: { src: string; img?: HTMLImageElement; prep?: Prepared }[] = []
+  private bakeQ: { src: string; img: HTMLImageElement }[] = []
   private budget = new BakeBudget()
   private plateQ: CardHandle[] = []
 
@@ -445,7 +444,6 @@ export class GridRenderer {
     this.app.canvas.remove()
     this.want.clear()
     this.fetchQ = []
-    for (const b of this.bakeQ) b.prep?.bmp.close()
     this.bakeQ = []
     this.plateQ = []
     parked = this
@@ -647,86 +645,47 @@ export class GridRenderer {
         continue
       }
       this.inflight++
+      /* A plain Image, not Pixi's loader. Stash's image URLs carry no
+         extension, so `Assets.load` needs `loadParser: 'loadTextures'` named
+         by hand; loading the image ourselves sidesteps that, decodes off the
+         main thread, and lets the whole cover-fit happen on a 2D canvas where
+         the rounding is a clip rather than a tessellated Pixi mask. */
+      const img = new Image()
+      img.decoding = 'async'
       const done = (pic: HTMLImageElement | null): void => {
         this.inflight--
         if (pic) this.bakeQ.push({ src: key, img: pic })
         else this.want.delete(key)
       }
       const url = key.slice(key.indexOf('|') + 1).replace(/\|p$/, '')
-      /* A plain Image, not Pixi's loader. Stash's image URLs carry no
-         extension, so `Assets.load` needs `loadParser: 'loadTextures'` named
-         by hand; loading the image ourselves sidesteps that, decodes off the
-         main thread, and lets the whole cover-fit happen on a 2D canvas where
-         the rounding is a clip rather than a tessellated Pixi mask. An SVG
-         with only a viewBox (the play icon of a scene without a file, a
-         default silhouette) is handed on as a sized copy, or Firefox draws
-         it squeezed: svgSize.ts. */
-      const viaImg = (): void => {
-        const img = new Image()
-        img.decoding = 'async'
-        img.onload = () => sizedPicture(img, url, done)
-        img.onerror = () => done(null)
-        img.src = url
-      }
-      if (w.kind !== 'cover' || w.portrait) {
-        viaImg()
-        continue
-      }
-      /* A landscape cover is resized to the card on the browser's image
-         threads (grid/src/prepare.ts); the region is what bakeCover's
-         centred cover-fit shows. A portrait scene is contained, not
-         covered, and keeps the <img>. */
-      const res = Math.min(window.devicePixelRatio || 1, 2)
-      const bw = Math.max(1, Math.round((this.cardW - 2) * res))
-      const bh = Math.max(1, Math.round((this.cardH - 2) * res))
-      void prepareFit(url, bw, bh, (iw, ih) => {
-        const sc = Math.max(bw / iw, bh / ih)
-        const rw = bw / sc
-        const rh = bh / sc
-        return [(iw - rw) / 2, (ih - rh) / 2, rw, rh]
-      }).then(
-        (prep) => {
-          if (!prep) {
-            viaImg()
-            return
-          }
-          this.inflight--
-          if (this.destroyed) {
-            prep.bmp.close()
-            return
-          }
-          this.bakeQ.push({ src: key, prep })
-        },
-        () => viaImg(),
-      )
+      /* An SVG with only a viewBox (the play icon of a scene without a
+         file, a default silhouette) is handed on as a sized copy, or
+         Firefox draws it squeezed: svgSize.ts. */
+      img.onload = () => sizedPicture(img, url, done)
+      img.onerror = () => done(null)
+      img.src = url
     }
 
     const deadline = this.budget.start()
     let n = 0
     while (this.bakeQ.length && (n < IMAGE_BAKES_PER_FRAME || performance.now() < deadline)) {
-      const { src, img, prep } = this.bakeQ.shift()!
+      const { src, img } = this.bakeQ.shift()!
       const w = this.want.get(src)
       this.want.delete(src)
-      if (!w || w.handles.size === 0) {
-        prep?.bmp.close()
-        continue
-      }
+      if (!w || w.handles.size === 0) continue
       n++
       let lum = -1
       let span: StudioSpan | undefined
       let tex: Texture
-      if (prep) {
-        tex = this.bakeCoverPrepared(prep)
-        lum = LUM_UNMEASURED
-      } else if (w.kind === 'cover') {
-        tex = this.bakeCover(img!, w.portrait)
+      if (w.kind === 'cover') {
+        tex = this.bakeCover(img, w.portrait)
         lum = LUM_UNMEASURED
       } else if (w.kind === 'avatar') {
-        tex = bakeAvatar(img!, this.accent)
+        tex = bakeAvatar(img, this.accent)
       } else {
         const side = this.cfg.studioSide
-        tex = bakeStudio(img!, this.studioBoxW(), this.studioBoxH(), side)
-        span = studioSpan(img!.naturalWidth, img!.naturalHeight, this.studioBoxW(), this.studioBoxH(), side)
+        tex = bakeStudio(img, this.studioBoxW(), this.studioBoxH(), side)
+        span = studioSpan(img.naturalWidth, img.naturalHeight, this.studioBoxW(), this.studioBoxH(), side)
       }
       this.images.set(src, { tex, refs: w.handles.size, lum, span })
       for (const h of w.handles) h.receiveImage(src, tex, span)
@@ -858,27 +817,6 @@ export class GridRenderer {
   /* Cover-fit (contain for a portrait scene, which is what the theme does),
      rounded, into ONE inner-box-sized render texture; the caller frees the
      full-resolution source right after. */
-  /* bakeCover's texture from a cover already resized to the card
-     (grid/src/prepare.ts): one 1:1 copy into the same rounded box, then the
-     bitmap is let go. */
-  private bakeCoverPrepared(prep: Prepared): Texture {
-    const w = this.cardW - 2
-    const h = this.cardH - 2
-    const res = Math.min(window.devicePixelRatio || 1, 2)
-    const cv = document.createElement('canvas')
-    cv.width = Math.max(1, Math.round(w * res))
-    cv.height = Math.max(1, Math.round(h * res))
-    const ctx = cv.getContext('2d')!
-    ctx.scale(res, res)
-    ctx.beginPath()
-    ctx.roundRect(0, 0, w, h, RADIUS)
-    ctx.clip()
-    ctx.drawImage(prep.bmp, prep.sx, prep.sy, prep.sw, prep.sh, 0, 0, w, h)
-    prep.bmp.close()
-    this.coversDrawn++
-    return Texture.from(cv)
-  }
-
   private bakeCover(img: HTMLImageElement, portrait: boolean): Texture {
     const w = this.cardW - 2
     const h = this.cardH - 2
@@ -976,7 +914,6 @@ export class GridRenderer {
     this.plates.clear()
     this.want.clear()
     this.fetchQ = []
-    for (const b of this.bakeQ) b.prep?.bmp.close()
     this.bakeQ = []
     this.plateQ = []
   }
