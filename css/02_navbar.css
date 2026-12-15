@@ -543,10 +543,12 @@ body.stash-liquid-glass nav.top-nav .navbar-toggler svg {
    Utilities may be `<a class="nav-utility btn">` (no inner button) - include `.btn` on the anchor.
    `:is()` takes the highest specificity of its arguments (all class-level here, so 0,1,0
    per token), preserving cascade behavior of the original 12 selectors. */
-body.stash-liquid-glass nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > :is(button, .btn),
+body.stash-liquid-glass nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > :where(button):is(*, .pad),
+body.stash-liquid-glass nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > .btn,
 body.stash-liquid-glass nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active).btn,
 body.stash-liquid-glass nav.top-nav .navbar-nav a.btn.stash-nav-active,
-body.stash-liquid-glass nav.top-nav .navbar-buttons a[href$="/new"] > :is(button, .btn) {
+body.stash-liquid-glass nav.top-nav .navbar-buttons a[href$="/new"] > :where(button):is(*, .pad),
+body.stash-liquid-glass nav.top-nav .navbar-buttons a[href$="/new"] > .btn {
     color: var(--accent) !important;
     background: var(--accent-tint) !important;
     border-color: var(--accent-glow) !important;

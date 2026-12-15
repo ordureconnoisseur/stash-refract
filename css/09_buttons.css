@@ -53,7 +53,21 @@ body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
    Bootstrap's both paint on plain :focus, so the state is stated here
    rather than left to the browser. */
 body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
-:is(a[href], button, input, select, textarea, .btn, .nav-link, .page-link):focus:not(:focus-visible) {
+a[href]:focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(button):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(input):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(select):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(textarea):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.btn):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.nav-link):is(*, x-pad.pad):focus:not(:focus-visible),
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.page-link):is(*, x-pad.pad):focus:not(:focus-visible) {
     outline: none !important;
 }
 
@@ -62,7 +76,15 @@ body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
    Scoped to the button families that carry no refract shadow of their
    own, so .btn-primary's accent glow below is untouched. */
 body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
-:is(.btn-secondary, .btn-light, .btn-dark, .btn-link, .btn.minimal):focus {
+:where(.btn-secondary):is(*, .pad.pad):focus,
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.btn-light):is(*, .pad.pad):focus,
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.btn-dark):is(*, .pad.pad):focus,
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+:where(.btn-link):is(*, .pad.pad):focus,
+body.stash-liquid-glass.stash-liquid-glass.stash-liquid-glass
+.btn.minimal:focus {
     box-shadow: none !important;
 }
 

@@ -2803,7 +2803,10 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
    the rating stars. This catch-all puts unrecognised controls after the
    known ones instead. Deliberately not `!important`, so all the specific
    rules below continue to win. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(button, a, div.dropdown, div.btn-group) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :where(button):is(*, x-pad.pad),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :where(a):is(*, x-pad.pad),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) div.dropdown,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) div.btn-group {
     order: 10;
 }
 
@@ -2979,18 +2982,23 @@ body.stash-liquid-glass.refract-sp-strip-wraps .scene-tabs .scene-toolbar.refrac
    outrank that should have won. Removing `.adv-rating-btn` does not lower
    the list's specificity - `#operation-menu` still sets it - so the other
    three are untouched. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(#operation-menu, .mv-scene-page-btn, .dropdown-toggle) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) #operation-menu,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :where(.mv-scene-page-btn):is(*, #pad),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :where(.dropdown-toggle):is(*, #pad) {
     background: none !important;
     background-color: transparent !important;
     border: 1px solid transparent !important;
     box-shadow: none !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(#operation-menu, .mv-scene-page-btn, .dropdown-toggle):hover {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) #operation-menu:hover,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :where(.mv-scene-page-btn):is(*, #pad):hover,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :where(.dropdown-toggle):is(*, #pad):hover {
     background: var(--fill-3) !important;
     border-color: transparent !important;
     color: var(--accent-light) !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(#operation-menu, .mv-scene-page-btn) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) #operation-menu,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :where(.mv-scene-page-btn):is(*, #pad) {
     width: 22px !important;
     min-width: 22px !important;
     height: 22px !important;

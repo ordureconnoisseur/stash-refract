@@ -145,10 +145,12 @@ body.stash-liquid-glass.refract-lite nav.top-nav button.gs-trigger::before {
        on body) is needed to win the cascade. Keep the accent COLOUR
        on text/border so the active state is still visible - just
        kill the glow + filter. */
-body.stash-liquid-glass.refract-lite nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > :is(button, .btn),
+body.stash-liquid-glass.refract-lite nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > :where(button):is(*, .pad),
+body.stash-liquid-glass.refract-lite nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) > .btn,
 body.stash-liquid-glass.refract-lite nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active).btn,
 body.stash-liquid-glass.refract-lite nav.top-nav .navbar-nav a.btn.stash-nav-active,
-body.stash-liquid-glass.refract-lite nav.top-nav .navbar-buttons a[href$="/new"] > :is(button, .btn) {
+body.stash-liquid-glass.refract-lite nav.top-nav .navbar-buttons a[href$="/new"] > :where(button):is(*, .pad),
+body.stash-liquid-glass.refract-lite nav.top-nav .navbar-buttons a[href$="/new"] > .btn {
     box-shadow: none !important;
 }
 body.stash-liquid-glass.refract-lite nav.top-nav :is(a.nav-link, a.nav-utility):is(.stash-nav-active, .active) svg,

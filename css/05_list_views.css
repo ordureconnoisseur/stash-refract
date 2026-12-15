@@ -855,7 +855,8 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
 /* Beat late-loading Bootstrap .btn-primary (blue) on settings content + dialogs - do not use
    #configuration-tabs alone: it wraps the sidebar too and was forcing primary chrome on
    Troubleshooting (overlap/stacking with Advanced). Scope to #settings-container only. */
-body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) :is(.btn.btn-primary, button.btn-primary),
+body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) .btn.btn-primary,
+body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) :where(button.btn-primary):is(*, .pad.pad),
 body.stash-liquid-glass #settings-container button.mr-3.btn.btn-primary {
     background: var(--accent-tint) !important;
     background-color: var(--accent-tint) !important;
@@ -865,7 +866,8 @@ body.stash-liquid-glass #settings-container button.mr-3.btn.btn-primary {
     border-radius: var(--radius-sm) !important;
     box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.24) !important;
 }
-body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) :is(.btn.btn-primary, button.btn-primary):hover,
+body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) .btn.btn-primary:hover,
+body.stash-liquid-glass :is(#configuration-tabs #settings-container, #settings-container .form-group, .modal-body .form-group, .modal-body, #setting-dialog) :where(button.btn-primary):is(*, .pad.pad):hover,
 body.stash-liquid-glass #settings-container button.mr-3.btn.btn-primary:hover {
     background: rgba(var(--accent-rgb), 0.2) !important;
     background-color: rgba(var(--accent-rgb), 0.2) !important;
