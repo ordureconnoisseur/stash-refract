@@ -9,7 +9,8 @@
    disturbed); background-clip:padding-box paints the glass inside the
    transparent border. NO overflow:hidden - would clip the lifted
    performer-row at the bottom of the tab-pane. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
+body.stash-liquid-glass .scene-tabs,
+body.stash-liquid-glass .image-tabs {
     background: var(--glass-bg-strong) !important;
     border: 1px solid var(--glass-border) !important;
     border-radius: var(--radius) !important;
@@ -60,11 +61,13 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .ima
    panel's host is `display: contents` with no children and takes none.
    The collapsed rule further down keeps the player in column 2 with
    higher specificity, and the under-1200px restack re-pins below. */
-body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-tabs, .image-tabs) {
+body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .scene-tabs,
+body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .image-tabs {
     grid-column: 1 !important;
     grid-row: 1 !important;
 }
-body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-player-container, .image-container) {
+body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .scene-player-container,
+body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .image-container {
     grid-column: 2 !important;
     grid-row: 1 !important;
 }
@@ -191,17 +194,20 @@ body.stash-liquid-glass .scene-divider .btn svg {
     body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) {
         grid-template-columns: minmax(0, 1fr) !important;
     }
-    body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
+    body.stash-liquid-glass .scene-tabs,
+    body.stash-liquid-glass .image-tabs {
         display: none !important;
     }
     /* One column: the player on top, the details (restacked under it
        by 12_mobile.css) on the row below, pinned for the same reason as
        the two-column pins above. Same order Stash's own order-last gives. */
-    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-tabs, .image-tabs) {
+    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .scene-tabs,
+    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .image-tabs {
         grid-column: 1 !important;
         grid-row: 2 !important;
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > :is(.scene-player-container, .image-container) {
+    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .scene-player-container,
+    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .image-container {
         grid-column: 1 !important;
     }
 }
@@ -211,7 +217,8 @@ body.stash-liquid-glass .scene-divider .btn svg {
    auto` (intrinsic content height), which OVERRIDES `max-height: 100%`
    and forces the item taller than the grid track. Setting it to 0
    makes the item honour the track height and clip via overflow. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
+body.stash-liquid-glass .scene-tabs,
+body.stash-liquid-glass .image-tabs {
     height: 100% !important;
     max-height: 100% !important;
     min-height: 0 !important;
@@ -229,13 +236,16 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
        doesn't reflow / get clipped when the scrollbar appears or hides. */
     scrollbar-gutter: stable !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs)::-webkit-scrollbar {
+body.stash-liquid-glass .scene-tabs::-webkit-scrollbar,
+body.stash-liquid-glass .image-tabs::-webkit-scrollbar {
     width: 6px !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs)::-webkit-scrollbar-track {
+body.stash-liquid-glass .scene-tabs::-webkit-scrollbar-track,
+body.stash-liquid-glass .image-tabs::-webkit-scrollbar-track {
     background: transparent !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs)::-webkit-scrollbar-thumb {
+body.stash-liquid-glass .scene-tabs::-webkit-scrollbar-thumb,
+body.stash-liquid-glass .image-tabs::-webkit-scrollbar-thumb {
     background: var(--glass-border) !important;
     border-radius: 3px !important;
 }
@@ -449,7 +459,8 @@ body.stash-liquid-glass .stash-perf-next:hover {
    refract.js) that replaces Bootstrap's native dropdown. The overlay
    fills the details panel with a dimmed scrim and a centered glass card
    containing the operation items as buttons. Bypasses Popper entirely. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs),
+body.stash-liquid-glass .scene-tabs,
+body.stash-liquid-glass .image-tabs,
 body.stash-liquid-glass .gallery-tabs {
     position: relative !important;
 }
@@ -610,7 +621,8 @@ body.stash-liquid-glass .gallery-tabs {
 }
 
 /* ── Title row - studio label stacked above the scene title ──────── */
-body.stash-liquid-glass :is(.scene-header-container, .image-header-container) {
+body.stash-liquid-glass .scene-header-container,
+body.stash-liquid-glass .image-header-container {
     display: flex !important;
     flex-direction: column !important;
     align-items: flex-start !important;
@@ -631,7 +643,8 @@ body.stash-liquid-glass :is(.scene-header-container, .image-header-container) {
 body.stash-liquid-glass :is(.scene-header-container, .image-header-container) > h1.studio-logo {
     order: 0 !important;
 }
-body.stash-liquid-glass :is(.scene-header-container, .image-header-container) > :is(.scene-header, .image-header) {
+body.stash-liquid-glass :is(.scene-header-container, .image-header-container) > .scene-header,
+body.stash-liquid-glass :is(.scene-header-container, .image-header-container) > .image-header {
     order: 1 !important;
 }
 
@@ -715,7 +728,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-studio-name {
 }
 body.stash-liquid-glass h3:is(.scene-header, .image-header),
 body.stash-liquid-glass h2:is(.scene-header, .image-header),
-body.stash-liquid-glass :is(.scene-header, .image-header) {
+body.stash-liquid-glass .scene-header,
+body.stash-liquid-glass .image-header {
     flex: 1 1 auto !important;
     min-width: 0 !important;
     background: transparent !important;
@@ -756,7 +770,8 @@ body.stash-liquid-glass :is(.scene-header, .image-header) .text-muted {
 }
 
 /* Subheader row (date | fps | resolution) sits below the title */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .image-subheader) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-subheader,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-subheader {
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: center !important;
@@ -786,10 +801,12 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .ima
    including its own flex-wrap: nowrap, which the live block overrode
    back to wrap. Its comment argued for a single row that the rule below
    it was undoing. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar)::-webkit-scrollbar {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar::-webkit-scrollbar,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar::-webkit-scrollbar {
     display: none !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar-group, .image-toolbar-group) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar-group,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar-group {
     display: flex !important;
     align-items: center !important;
     gap: var(--gap-xs) !important;
@@ -804,7 +821,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar-group, 
 }
 
 /* Groups shrink rather than force a wrap. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) > :is(.scene-toolbar-group, .image-toolbar-group) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) > .scene-toolbar-group,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) > .image-toolbar-group {
     min-width: 0 !important;
 }
 /* The group's `gap` is the only spacing. It was being added to the
@@ -830,7 +848,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar-group, 
 /* Star rating styling lives in the global block in 08_misc_mid.css.
    Scene-tabs only needs to size the button frame to align with adjacent
    pill controls; the icon styling is inherited. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.count-button, .o-counter) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .count-button,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .o-counter {
     height: 26px !important;
     border-radius: var(--radius-pill) !important;
     overflow: hidden !important;
@@ -2280,7 +2299,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .count-button:has(:focus-v
     outline: 2px solid var(--accent-bright) !important;
     outline-offset: 2px !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .count-button :is(a, button):focus-visible {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .count-button a:focus-visible,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .count-button button:focus-visible {
     outline: none !important;
 }
 /* Five 17px stars with 3px between them: a 2px ring at a 2px offset
@@ -2303,7 +2323,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .rating-stars button.minim
    needs to be full width anyway: see the disclosure width fix below. */
 
 /* ── Marquee ──────────────────────────────────────────────────────── */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-header, .image-header) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-header,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-header {
     font-size: var(--fs-xl) !important;
     line-height: 1.22 !important;
     letter-spacing: -0.015em !important;
@@ -2319,7 +2340,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-header, .image-
    So they stop being objects and become a subtitle: one muted run under
    the title, separated by the divider Stash already renders between the
    frame rate and the resolution. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .image-subheader) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-subheader,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-subheader {
     display: flex !important;
     align-items: baseline !important;
     gap: 0 !important;
@@ -2580,7 +2602,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
    masked into a fixed 14x14 square. Fixed, not em-sized: a mask box of
    the same size for every icon is what makes them share an optical
    centre, which is the thing the row never had. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar {
     --ic-eye: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'><path d='M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z'/><circle cx='12' cy='12' r='2.6'/></svg>");
     --ic-drop: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2.9c0 0 5.7 5.9 5.7 9.7a5.7 5.7 0 0 1-11.4 0C6.3 8.8 12 2.9 12 2.9Z'/></svg>");
     --ic-heart: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'><path d='M12 20.2 4.6 12.8a4.6 4.6 0 0 1 6.5-6.5l.9.9.9-.9a4.6 4.6 0 0 1 6.5 6.5Z'/></svg>");
@@ -2595,7 +2618,11 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.count-icon, .adv-favourite-btn, .organized-button, .dropdown-toggle, .mv-scene-page-btn) > span > svg {
     display: none !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.count-icon, .adv-favourite-btn, .organized-button, .dropdown-toggle, .mv-scene-page-btn)::before {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .count-icon::before,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .adv-favourite-btn::before,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .organized-button::before,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .dropdown-toggle::before,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .mv-scene-page-btn::before {
     content: "";
     display: block;
     width: 14px;
@@ -2631,7 +2658,9 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .ima
     align-items: center !important;
     gap: 0 !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .image-subheader) :is(.date, .frame-rate, .resolution) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .image-subheader) .date,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .image-subheader) .frame-rate,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .image-subheader) .resolution {
     padding: 0 !important;
     border-radius: 0 !important;
     background: none !important;
@@ -2656,7 +2685,9 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .ima
    eyebrow should be. Scenes without a date are common, so this showed
    up constantly. Drawing a pill is conditional on having something to
    put in it. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .image-subheader) :is(.date, .frame-rate, .resolution):empty {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .image-subheader) .date:empty,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .image-subheader) .frame-rate:empty,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .image-subheader) .resolution:empty {
     display: none !important;
 }
 /* Stash's own " | " between frame rate and resolution, which the pill
@@ -2676,7 +2707,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-subheader, .ima
 /* ── State: one anchor row, one chip row ──────────────────────────── */
 /* The ::after is a zero-height 100%-basis flex item: a line break, so
    both rows live in one flex container with no injected nodes. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar {
     display: flex !important;
     flex-wrap: nowrap !important;
     align-items: center !important;
@@ -2750,12 +2782,14 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .nav-tabs {
    things that act on the scene.
 
    The line break that used to force two rows is gone with them. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar)::after {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar::after,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar::after {
     content: none !important;
 }
 /* Groups AND their span wrappers dissolve, so the real controls are the
    flex items and `order` can address them directly. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar-group, .image-toolbar-group),
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .scene-toolbar-group,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .image-toolbar-group,
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) > span > span {
     display: contents !important;
 }
@@ -2889,7 +2923,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
    overflow, which made them the only items in the row that could shrink
    below their content: beside a long tier chip the play and O pills were
    squeezed until their numbers went (scene 202, 2026-10-18). */
-body.stash-liquid-glass .scene-tabs .scene-toolbar.refract-sp-strip :is(.count-button, .o-counter) {
+body.stash-liquid-glass .scene-tabs .scene-toolbar.refract-sp-strip .count-button,
+body.stash-liquid-glass .scene-tabs .scene-toolbar.refract-sp-strip .o-counter {
     flex-shrink: 0 !important;
 }
 /* A strip a few pixels short first loses 3px of padding on each side of
@@ -2917,7 +2952,8 @@ body.stash-liquid-glass.refract-sp-strip-wraps .scene-tabs .scene-toolbar.refrac
     flex: 0 0 100% !important;
     height: 0 !important;
 }
-body.stash-liquid-glass.refract-sp-strip-wraps .scene-tabs .scene-toolbar.refract-sp-strip :is(.count-button, .o-counter) {
+body.stash-liquid-glass.refract-sp-strip-wraps .scene-tabs .scene-toolbar.refract-sp-strip .count-button,
+body.stash-liquid-glass.refract-sp-strip-wraps .scene-tabs .scene-toolbar.refract-sp-strip .o-counter {
     order: 12 !important;
 }
 /* Inside the strip the container is the strip. A glass circle around
@@ -2993,7 +3029,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
 
    Off is a dim outline glyph, on is the accent, which is how the rest of
    the theme signals state. The words survive in the title attribute. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.organized-button, .adv-favourite-btn) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .organized-button,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .adv-favourite-btn {
     width: 22px !important;
     min-width: 22px !important;
     height: 22px !important;
@@ -3008,7 +3045,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
     color: rgba(var(--fg-rgb), 0.42) !important;
     box-shadow: none !important;
 }
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.organized-button, .adv-favourite-btn):hover {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .organized-button:hover,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .adv-favourite-btn:hover {
     color: var(--accent-light) !important;
     background: var(--fill-3) !important;
 }
@@ -3024,7 +3062,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image
     height: 13px !important;
 }
 /* No labels: the glyph is the button (6.5). */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) :is(.organized-button, .adv-favourite-btn)::after {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .organized-button::after,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(.scene-toolbar, .image-toolbar) .adv-favourite-btn::after {
     content: none !important;
 }
 /* On is the accent glyph itself, not a filled chip: at 22px a tinted

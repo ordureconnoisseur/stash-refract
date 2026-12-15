@@ -1053,7 +1053,8 @@ body.stash-liquid-glass .refract-eh-menu-item:focus-visible {
 
 /* The rating chip on Stash's group page. Box and material are the chip
    recipe's (10_pills_badges); the tier colours are the scene chip's. */
-body.stash-liquid-glass .detail-header .group-head[data-refract-rating="closed"] > :is(.rating-stars, .rating-number) {
+body.stash-liquid-glass .detail-header .group-head[data-refract-rating="closed"] > .rating-stars,
+body.stash-liquid-glass .detail-header .group-head[data-refract-rating="closed"] > .rating-number {
     display: none !important;
 }
 

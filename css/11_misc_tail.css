@@ -4098,7 +4098,8 @@ body.stash-liquid-glass .refract-setting-editor-actions {
     justify-content: flex-end;
     gap: var(--gap-sm);
 }
-body.stash-liquid-glass :is(.refract-setting-cancel, .refract-setting-save) {
+body.stash-liquid-glass .refract-setting-cancel,
+body.stash-liquid-glass .refract-setting-save {
     height: 2.25rem;
     padding: 0 1rem;
     border-radius: var(--radius-sm);
@@ -4131,7 +4132,8 @@ body.stash-liquid-glass .refract-setting-save:disabled {
     opacity: 0.5;
     cursor: default;
 }
-body.stash-liquid-glass :is(.refract-setting-cancel, .refract-setting-save):focus-visible {
+body.stash-liquid-glass .refract-setting-cancel:focus-visible,
+body.stash-liquid-glass .refract-setting-save:focus-visible {
     outline: none;
     box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.18);
 }

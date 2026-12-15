@@ -52,7 +52,8 @@ body.stash-liquid-glass.refract-lite .stash-tilt-glare-inner {
 /* ── 3. Glass panels: solid dark backgrounds where backdrop-filter
        was the visible. Modals, popovers, dropdowns, lightbox chrome,
        scene/gallery/image tab containers. */
-body.stash-liquid-glass.refract-lite :is(.scene-tabs, .image-tabs),
+body.stash-liquid-glass.refract-lite .scene-tabs,
+body.stash-liquid-glass.refract-lite .image-tabs,
 body.stash-liquid-glass.refract-lite .gallery-tabs,
 body.stash-liquid-glass.refract-lite .Lightbox-footer,
 body.stash-liquid-glass.refract-lite .Lightbox-navbutton.btn.btn-link,

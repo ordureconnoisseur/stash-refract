@@ -398,7 +398,8 @@ body.stash-liquid-glass .table-list td.tags-data {
    performers 1106 in 1034 at 1060 and fits from 1150. 1440 is
    unchanged. */
 @media (max-width: 1399.98px) {
-    body.stash-liquid-glass .table-list :is(td.title-data, td.name-data) {
+    body.stash-liquid-glass .table-list td.title-data,
+    body.stash-liquid-glass .table-list td.name-data {
         width: 100%;
         max-width: 1px;
         min-width: 10rem;
@@ -875,7 +876,8 @@ body.stash-liquid-glass #settings-container button.mr-3.btn.btn-primary:hover {
 }
 
 body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .card,
-body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] :is(.filter-container, .operation-container) {
+body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] .filter-container,
+body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] .operation-container {
     background: var(--glass-bg) !important;
     border: 1px solid var(--glass-border) !important;
     border-radius: var(--radius-sm) !important;
@@ -883,7 +885,9 @@ body.stash-liquid-glass [id^="configuration-tabs-tabpane-"] :is(.filter-containe
     backdrop-filter: var(--glass-blur-sm);
 }
 
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) :is(.form-control, .form-select, .custom-select) {
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .form-control,
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .form-select,
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .custom-select {
     /* `background-color` (not the shorthand) so we don't clobber the
        background-image used for native + plugin select chevrons. */
     background-color: var(--fill-3) !important;
@@ -891,7 +895,9 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
     color: var(--text) !important;
     border-radius: var(--radius-sm) !important;
 }
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) :is(.form-control, .form-select, .custom-select):focus {
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .form-control:focus,
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .form-select:focus,
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .custom-select:focus {
     border-color: var(--accent-glow) !important;
     box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12) !important;
 }
@@ -3556,7 +3562,8 @@ body.stash-liquid-glass .modal-dialog:has(.SceneScrapeModal) {
     max-width: 940px !important;
 }
 
-body.stash-liquid-glass :is(.PerformerScrapeModal-list, .SceneScrapeModal-list) {
+body.stash-liquid-glass .PerformerScrapeModal-list,
+body.stash-liquid-glass .SceneScrapeModal-list {
     display: grid;
     /* auto-fill rather than a fixed count, so the sheet reflows on a
        narrow window instead of overflowing it. */
@@ -4203,7 +4210,8 @@ body.stash-liquid-glass .modal-body .SceneScrapeModal .input-group > .input-grou
    list container, a sibling), so it is lifted over the field instead.
    The string stays Stash's, localised and plural-aware, which is why
    the chip is sized for a sentence rather than for "10 FOUND". */
-body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) {
+body.stash-liquid-glass .PerformerScrapeModal,
+body.stash-liquid-glass .SceneScrapeModal {
     position: relative;
 }
 body.stash-liquid-glass :is(.PerformerScrapeModal-list-container, .SceneScrapeModal-list-container) > .mt-1 {

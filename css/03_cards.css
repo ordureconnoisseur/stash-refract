@@ -1975,7 +1975,17 @@ body.stash-liquid-glass .card .card-popovers {
    icon (17.5 wide for the FontAwesome ones), beside counters at 24,
    11.2 and 11.2. Every one of those lines grew to 29 and its card grew
    with it. */
-body.stash-liquid-glass .card .card-popovers > :is(.count-button, .gallery-count, .group-count, .image-count, .marker-count, .organized, .performer-count, .related-group-popover-button, .scene-count, .studio-count, .tag-count) {
+body.stash-liquid-glass .card .card-popovers > .count-button,
+body.stash-liquid-glass .card .card-popovers > .gallery-count,
+body.stash-liquid-glass .card .card-popovers > .group-count,
+body.stash-liquid-glass .card .card-popovers > .image-count,
+body.stash-liquid-glass .card .card-popovers > .marker-count,
+body.stash-liquid-glass .card .card-popovers > .organized,
+body.stash-liquid-glass .card .card-popovers > .performer-count,
+body.stash-liquid-glass .card .card-popovers > .related-group-popover-button,
+body.stash-liquid-glass .card .card-popovers > .scene-count,
+body.stash-liquid-glass .card .card-popovers > .studio-count,
+body.stash-liquid-glass .card .card-popovers > .tag-count {
     display: inline-flex;
     align-items: center;
     height: 24px;
@@ -2055,7 +2065,8 @@ body.stash-liquid-glass .card .card-popovers > div > .btn.tag-count svg {
    (0,5,2) and outranks the same selector without it. The arrows keep
    no margin (the `> .btn svg` rule above reaches them): the button's gap
    spaces the parts, as it does the icon and number of every other chip. */
-body.stash-liquid-glass .card .card-popovers > .related-group-popover-button > .btn :is(.containing-group-count, .related-group-count) {
+body.stash-liquid-glass .card .card-popovers > .related-group-popover-button > .btn .containing-group-count,
+body.stash-liquid-glass .card .card-popovers > .related-group-popover-button > .btn .related-group-count {
     display: inline-flex;
     align-items: center;
     height: 24px;
@@ -2248,7 +2259,9 @@ body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .studio-card:has(.
 body.stash-liquid-glass.refract-hide-fav-hearts .refract-heart-particles,
 body.stash-liquid-glass.refract-hide-fav-hearts .refract-cb-fav,
 body.stash-liquid-glass.refract-hide-fav-hearts :is(.performer-card, .studio-card, .tag-card, .scene-card) .favorite-button,
-body.stash-liquid-glass.refract-hide-fav-hearts :is(.refract-grid-fav, .refract-eg-fav, .refract-front-fav) {
+body.stash-liquid-glass.refract-hide-fav-hearts .refract-grid-fav,
+body.stash-liquid-glass.refract-hide-fav-hearts .refract-eg-fav,
+body.stash-liquid-glass.refract-hide-fav-hearts .refract-front-fav {
     display: none !important;
 }
 

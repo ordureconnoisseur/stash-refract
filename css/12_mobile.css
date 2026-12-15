@@ -922,7 +922,8 @@ body.stash-liquid-glass .refract-mobile-drawer {
 
     /* Re-show the details panel below the player. Beats the
        1199.98 `display: none` because 12_mobile.css loads later. */
-    body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
+    body.stash-liquid-glass .scene-tabs,
+    body.stash-liquid-glass .image-tabs {
         display: block !important;
         height: auto !important;
         max-height: none !important;
@@ -1520,7 +1521,8 @@ body.stash-liquid-glass .refract-mobile-drawer {
         max-height: none !important;
         height: auto !important;
     }
-    body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
+    body.stash-liquid-glass .scene-tabs,
+    body.stash-liquid-glass .image-tabs {
         display: block !important;
         height: auto !important;
         max-height: none !important;
@@ -1821,7 +1823,8 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass .scene-player-container .video-js {
         width: 100% !important;
     }
-    body.stash-liquid-glass :is(.scene-tabs, .image-tabs) {
+    body.stash-liquid-glass .scene-tabs,
+    body.stash-liquid-glass .image-tabs {
         background: transparent !important;
         border: none !important;
         box-shadow: none !important;
@@ -2816,7 +2819,10 @@ body.stash-liquid-glass .refract-list-new {
        Find row's controls size to their content at a 44px height.
        Up to 900, not 600: col-2 is still 70 to 91px wide at 601 to 880
        and broke "Whitespa/ce/characte/rs" the same way. */
-    body.stash-liquid-glass #parser-container .form-group.row > :is(.col-1, .col-2, .col-8, .col-10) {
+    body.stash-liquid-glass #parser-container .form-group.row > .col-1,
+    body.stash-liquid-glass #parser-container .form-group.row > .col-2,
+    body.stash-liquid-glass #parser-container .form-group.row > .col-8,
+    body.stash-liquid-glass #parser-container .form-group.row > .col-10 {
         flex: 0 0 100% !important;
         max-width: 100% !important;
     }
@@ -2899,7 +2905,8 @@ body.stash-liquid-glass .refract-list-new {
     }
 }
 @media (min-width: 992px) and (max-width: 1199.98px) {
-    body.stash-liquid-glass .row.new-view form :is(.col-lg-7, .col-lg-5) {
+    body.stash-liquid-glass .row.new-view form .col-lg-7,
+    body.stash-liquid-glass .row.new-view form .col-lg-5 {
         flex: 0 0 100%;
         max-width: 100%;
     }

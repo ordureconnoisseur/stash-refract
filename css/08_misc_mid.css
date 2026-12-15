@@ -153,7 +153,8 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .btn-group .btn.btn-primar
    pill aesthetic used elsewhere in the panel.
    ─────────────────────────────────────────────────────────────────── */
 
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs) :is(#scene-edit-details, #image-edit-details) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) #scene-edit-details,
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs) #image-edit-details {
     padding: 0 !important;
 }
 
@@ -2164,7 +2165,8 @@ body.stash-liquid-glass .scene-card .card-popovers > .count-button.increment-onl
 /* The row's ink on every card, the plated image counter included: its
    number was --text (white) beside orange counts, which is the colour
    half of the same report. */
-body.stash-liquid-glass .card .card-popovers > .count-button.increment-only :is(.count-icon, .count-value) {
+body.stash-liquid-glass .card .card-popovers > .count-button.increment-only .count-icon,
+body.stash-liquid-glass .card .card-popovers > .count-button.increment-only .count-value {
     color: var(--accent-bright) !important;
 }
 
@@ -2822,7 +2824,8 @@ body.stash-liquid-glass .rating-stars svg {
 body.stash-liquid-glass .rating-stars button {
     position: relative !important;
 }
-body.stash-liquid-glass .rating-stars button :is(.filled-star, .unfilled-star) {
+body.stash-liquid-glass .rating-stars button .filled-star,
+body.stash-liquid-glass .rating-stars button .unfilled-star {
     visibility: hidden !important;
 }
 body.stash-liquid-glass .rating-stars button::before,
