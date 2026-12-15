@@ -4970,8 +4970,17 @@ body.stash-liquid-glass .main.container-fluid .mt-5 > .stats:first-of-type {
     }
     /* The Ascension block's inline `margin: 2rem auto` would shrink it
        to its content as a grid item; below 1200 its 1200px cap never
-       applied, so zero side margins keep the width it had. */
-    body.stash-liquid-glass .main.container-fluid .mt-5:has(> .stats) > :not(.stats) {
+       applied, so zero side margins keep the width it had.
+       Written as "a sibling of a .stats row" (after it, or before it via
+       :has(~)) rather than `.mt-5:has(> .stats) > :not(.stats)`: same
+       elements, same weight (0,6,1), but a :has() left of a subject with
+       no class made Chrome's one shared :has invalidation set "whole
+       subtree" below 1200, so at 900-1199, where body is a :has() anchor
+       (12_mobile.css, gallery pager), Chrome restyled all of <body> again
+       and again. The :where() adds no weight; it stops the sibling walks
+       on anything that is not a child of .mt-5. Same fix as the collapsed
+       scene panel in 07_scene_details.css. */
+    body.stash-liquid-glass .main.container-fluid .mt-5 > :where(.mt-5 > *):not(.stats):is(.stats ~ *, :has(~ .stats)) {
         grid-column: 1 / -1;
         margin-left: 0 !important;
         margin-right: 0 !important;
