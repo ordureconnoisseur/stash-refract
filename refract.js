@@ -186,6 +186,26 @@
        their own :root, and inject our overlay <link> alongside. */
     function broadcastAccentToPlugins() {
         var attempts = 0;
+        /* Read once the browser has laid the page out: a ResizeObserver's
+           first delivery comes after the frame's style and layout and
+           before its paint, so the computed style below is already
+           there. From a requestAnimationFrame, which runs before them,
+           the read made the browser compute the whole page's style
+           early (once at boot and once after the settings pull), and the
+           frame then styled again what had changed since. */
+        var root = document.documentElement;
+        var ro = typeof ResizeObserver === "function"
+            ? new ResizeObserver(function () { ro.disconnect(); attempt(); })
+            : null;
+        function later() {
+            if (ro) {
+                ro.observe(root);
+            } else if (typeof requestAnimationFrame === "function") {
+                requestAnimationFrame(attempt);
+            } else {
+                setTimeout(attempt, 0);
+            }
+        }
         function attempt() {
             try {
                 var cs = getComputedStyle(document.body);
@@ -199,7 +219,10 @@
                    accent with no recovery. */
                 if (!a && attempts < 10) {
                     attempts++;
-                    requestAnimationFrame(attempt);
+                    /* Observing again from inside the observer's own
+                       delivery would count as a resize loop, which the
+                       browser reports as an error: ask in the next frame. */
+                    if (ro) { requestAnimationFrame(later); } else { later(); }
                     return;
                 }
                 if (a) { localStorage.setItem("mv.theme.accent", a); }
@@ -229,11 +252,7 @@
                 }
             } catch (e) { /* ignore */ }
         }
-        if (typeof requestAnimationFrame === "function") {
-            requestAnimationFrame(attempt);
-        } else {
-            setTimeout(attempt, 0);
-        }
+        later();
     }
 
     function applyAccentPreset() { applyAccentClass(getStoredAccent()); }
