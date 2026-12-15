@@ -126,9 +126,11 @@ body.stash-liquid-glass.refract-perf-layout-card :is(.performer-card, .refract-p
    covers the .card-check select circle. The banner has pointer-events:
    none so the checkbox is still clickable underneath, but it's hard
    to see what you're aiming at. When the user hovers near the
-   checkbox, fade the banner so the circle is fully visible. */
+   checkbox, fade the banner so the circle is fully visible. The
+   checkbox always sits in `.card-controls`, a direct child of the card,
+   so `> * >` keeps Chrome's look two levels deep. */
 body.stash-liquid-glass.refract-perf-layout-card .performer-card.refract-check-hover .refract-pc-name-banner,
-body.stash-liquid-glass.refract-perf-layout-card .performer-card:has(.card-check:checked) .refract-pc-name-banner {
+body.stash-liquid-glass.refract-perf-layout-card .performer-card:has(> * > .card-check:checked) .refract-pc-name-banner {
     opacity: 0;
     transition: opacity var(--dur-fast) ease;
 }

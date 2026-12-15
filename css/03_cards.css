@@ -570,11 +570,15 @@ body.stash-liquid-glass #performer-page .image-container .rating-banner {
    refract.js) replacing `:has(.card-check:hover)` - Chrome re-evaluated
    the :has() subjects across the whole grid on every scroll-hover
    (playing-card home-page jank; see OPEN ISSUE in CLAUDE.md). The
-   `:checked` variant stays as :has() - it only invalidates on click. */
+   `:checked` variant stays as :has() - it only invalidates on click.
+   Its argument is `> * > .card-check`: Stash's GridCard always puts the
+   checkbox in `.card-controls`, a direct child of the card, so Chrome
+   looks two levels down instead of through the whole card. `*` keeps
+   the specificity of the old `:has(.card-check:checked)`. */
 body.stash-liquid-glass .scene-card.refract-check-hover > .rating-banner,
-body.stash-liquid-glass .scene-card:has(.card-check:checked) > .rating-banner,
+body.stash-liquid-glass .scene-card:has(> * > .card-check:checked) > .rating-banner,
 body.stash-liquid-glass .performer-card.refract-check-hover .rating-banner,
-body.stash-liquid-glass .performer-card:has(.card-check:checked) .rating-banner {
+body.stash-liquid-glass .performer-card:has(> * > .card-check:checked) .rating-banner {
     opacity: 0;
     transition: opacity var(--dur-fast) ease;
 }
@@ -2226,10 +2230,13 @@ body.stash-liquid-glass .tag-card:hover .favorite-button.favorite::before {
    gradient without needing another pseudo-element (the card's ::before
    and ::after are already used by the tier system on legendary/perfect). */
 /* `:where()` so the Favourite hearts switch (below) can turn the halo off
-   without adding any specificity to the rule it gates. */
-body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .performer-card:has(.favorite-button.favorite),
+   without adding any specificity to the rule it gates. On performer and
+   studio cards Stash puts the heart in `.thumbnail-section`, a direct
+   child of the card, so `> * >` lets Chrome look two levels down instead
+   of through the whole card, at the same specificity. */
+body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .performer-card:has(> * > .favorite-button.favorite),
 body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .scene-card:has(.favorite-button.favorite),
-body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .studio-card:has(.favorite-button.favorite) {
+body.stash-liquid-glass:where(:not(.refract-hide-fav-hearts)) .studio-card:has(> * > .favorite-button.favorite) {
     background:
         radial-gradient(
             circle at 92% 8%,
