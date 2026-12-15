@@ -1616,7 +1616,7 @@ body.stash-liquid-glass .filtered-list-toolbar .btn.btn-secondary:has(> svg:only
     height: 2.2rem;
     border-radius: var(--radius-sm) !important;
 }
-body.stash-liquid-glass .filtered-list-toolbar .btn.btn-secondary:has(> svg:only-child):hover {
+body.stash-liquid-glass .filtered-list-toolbar .btn.btn-secondary:hover:has(> svg:only-child) {
     background: rgba(255, 255, 255, 0.06) !important;
     color: #fff !important;
     border: none !important;

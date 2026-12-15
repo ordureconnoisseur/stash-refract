@@ -1492,7 +1492,7 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
     transition: background var(--dur-move) ease;
     border-radius: var(--radius-sm);
 }
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting-section .setting-group:has(.st-toggle-injected):hover {
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting-section .setting-group:hover:has(.st-toggle-injected) {
     background: var(--fill-1) !important;
 }
 body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) .setting-section .setting-group[data-st-collapsible-injected="1"]:not(.st-plugin-collapsed):hover {

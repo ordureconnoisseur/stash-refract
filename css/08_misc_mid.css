@@ -3870,8 +3870,13 @@ body.stash-liquid-glass.refract-performer-card-hover .hover-popover-content .tag
 /* Let the performer popup escape the card's overflow:hidden when the
    pill is hovered, same carve-out used for .stash-tag-count + the
    performer-name tooltips on avatars. */
-body.stash-liquid-glass.refract-minimal-cards .scene-card:has(.stash-performer-pill:hover),
-body.stash-liquid-glass.refract-minimal-cards .grid-card:has(.stash-performer-pill:hover) {
+/* `:where(:hover)` before every card `:has(... :hover)` in this file: a
+   hovered part puts its card in the hover chain too, so the test removes
+   nothing and :where() adds no weight, and a card that is not hovered
+   never runs the :has(), which would otherwise keep Chrome watching the
+   whole card for changes deep inside it. */
+body.stash-liquid-glass.refract-minimal-cards .scene-card:where(:hover):has(.stash-performer-pill:hover),
+body.stash-liquid-glass.refract-minimal-cards .grid-card:where(:hover):has(.stash-performer-pill:hover) {
     overflow: visible !important;
 }
 body.stash-liquid-glass .stash-performer-avatars {
@@ -3903,8 +3908,9 @@ body.stash-liquid-glass .stash-performer-link:hover {
    can clip it. data-performer-name on the link is read by the JS on
    hover. The card's overflow:visible carve-out below is still useful
    so the avatar's own 1.18× hover scale isn't clipped. */
-body.stash-liquid-glass .scene-card:has(.stash-performer-link:hover),
-body.stash-liquid-glass .grid-card:has(.stash-performer-link:hover) {
+/* `:where(:hover)` first: see the note at the pill carve-out above. */
+body.stash-liquid-glass .scene-card:where(:hover):has(.stash-performer-link:hover),
+body.stash-liquid-glass .grid-card:where(:hover):has(.stash-performer-link:hover) {
     overflow: visible !important;
 }
 body.stash-liquid-glass .stash-performer-avatar {
@@ -4166,14 +4172,15 @@ body.stash-liquid-glass .refract-tag-popup-portal--show {
    on the popup, `:hover` on the pill may transiently fail (e.g.
    crossing the 6px margin gap), and without this fallback the card
    re-clips and the popup vanishes mid-hover. */
-body.stash-liquid-glass .scene-card:has(.stash-tag-count:hover),
-body.stash-liquid-glass .scene-card:has(.stash-tag-popup:hover),
-body.stash-liquid-glass .scene-card:has(.stash-performer-pill:hover),
-body.stash-liquid-glass .scene-card:has(.stash-performer-popup:hover),
-body.stash-liquid-glass .grid-card:has(.stash-tag-count:hover),
-body.stash-liquid-glass .grid-card:has(.stash-tag-popup:hover),
-body.stash-liquid-glass .grid-card:has(.stash-performer-pill:hover),
-body.stash-liquid-glass .grid-card:has(.stash-performer-popup:hover) {
+/* `:where(:hover)` first: see the note at the pill carve-out above. */
+body.stash-liquid-glass .scene-card:where(:hover):has(.stash-tag-count:hover),
+body.stash-liquid-glass .scene-card:where(:hover):has(.stash-tag-popup:hover),
+body.stash-liquid-glass .scene-card:where(:hover):has(.stash-performer-pill:hover),
+body.stash-liquid-glass .scene-card:where(:hover):has(.stash-performer-popup:hover),
+body.stash-liquid-glass .grid-card:where(:hover):has(.stash-tag-count:hover),
+body.stash-liquid-glass .grid-card:where(:hover):has(.stash-tag-popup:hover),
+body.stash-liquid-glass .grid-card:where(:hover):has(.stash-performer-pill:hover),
+body.stash-liquid-glass .grid-card:where(:hover):has(.stash-performer-popup:hover) {
     overflow: visible !important;
     z-index: 100 !important;
 }
@@ -4233,7 +4240,8 @@ body.stash-liquid-glass.refract-minimal-cards .scene-card .card-section,
 body.stash-liquid-glass.refract-minimal-cards .scene-card .card-section-title {
     transition: opacity var(--dur-move) ease;
 }
-body.stash-liquid-glass.refract-minimal-cards .scene-card:has(.hover-scrubber:hover) .card-section {
+/* `:where(:hover)` first: see the note at the pill carve-out above. */
+body.stash-liquid-glass.refract-minimal-cards .scene-card:where(:hover):has(.hover-scrubber:hover) .card-section {
     opacity: 0;
 }
 
