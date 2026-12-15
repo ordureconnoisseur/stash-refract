@@ -34,6 +34,7 @@ import { OnDemand } from './onDemand'
 import { configSignature, type CardConfig } from './settings'
 import { paintSashBody, sashLabelFill } from './sash'
 import { sizedPicture } from './svgSize'
+import { prepareFit, type Prepared } from './prepare'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from './budget'
@@ -330,7 +331,7 @@ export class GridRenderer {
   private thumbSpecs = new Map<string, ThumbSpec>()
   private fetchQ: string[] = []
   private inflight = 0
-  private bakeQ: { src: string; img: HTMLImageElement }[] = []
+  private bakeQ: { src: string; img?: HTMLImageElement; prep?: Prepared }[] = []
   private budget = new BakeBudget()
   private plateQ: CardHandle[] = []
 
@@ -484,6 +485,7 @@ export class GridRenderer {
     this.app.canvas.remove()
     this.wantThumb.clear()
     this.fetchQ = []
+    for (const b of this.bakeQ) b.prep?.bmp.close()
     this.bakeQ = []
     this.plateQ = []
     parked = this
@@ -732,8 +734,6 @@ export class GridRenderer {
         continue
       }
       this.inflight++
-      const img = new Image()
-      img.decoding = 'async'
       const done = (pic: HTMLImageElement | null): void => {
         this.inflight--
         if (pic) this.bakeQ.push({ src, img: pic })
@@ -752,25 +752,60 @@ export class GridRenderer {
          on as a sized copy, or Firefox draws it squeezed and a crop reads
          it at the wrong size: svgSize.ts. */
       const url = spec.url
-      img.onload = () => sizedPicture(img, url, done)
-      img.onerror = () => done(null)
-      canvasSafe(img, url)
-      img.src = url
+      const viaImg = (): void => {
+        const img = new Image()
+        img.decoding = 'async'
+        img.onload = () => sizedPicture(img, url, done)
+        img.onerror = () => done(null)
+        canvasSafe(img, url)
+        img.src = url
+      }
+      /* Resized to the card on the browser's image threads (prepare.ts),
+         with the <img> as the way back for anything it declines. The
+         region is what bakeThumb's cover-fit shows: the stored card crop
+         when it still fits the file, else the top-anchored centre. */
+      const res = Math.min(window.devicePixelRatio || 1, 2)
+      const bw = Math.max(1, Math.round(this.cardW * res))
+      const bh = Math.max(1, Math.round(this.cardH * res))
+      const pic = spec.pic
+      const aspect = this.cardW / this.cardH
+      void prepareFit(url, bw, bh, (iw, ih) => {
+        const crop = cropSource(pic, iw, ih, aspect)
+        if (crop) return crop
+        const s = Math.max(bw / iw, bh / ih)
+        const rw = bw / s
+        return [(iw - rw) / 2, 0, rw, bh / s]
+      }).then(
+        (prep) => {
+          if (!prep) {
+            viaImg()
+            return
+          }
+          this.inflight--
+          if (this.destroyed) {
+            prep.bmp.close()
+            return
+          }
+          this.bakeQ.push({ src, prep })
+        },
+        () => viaImg(),
+      )
     }
 
     const deadline = this.budget.start()
     let n = 0
     while (this.bakeQ.length && (n < THUMB_BAKES_PER_FRAME || performance.now() < deadline)) {
-      const { src, img } = this.bakeQ.shift()!
+      const { src, img, prep } = this.bakeQ.shift()!
       const set = this.wantThumb.get(src)
       this.wantThumb.delete(src)
       if (!set || set.size === 0) {
         /* nobody wants it any more: drop the decode and move on */
+        prep?.bmp.close()
         continue
       }
       n++
       const spec = this.thumbSpecs.get(src)
-      const rt = this.bakeThumb(img, spec?.pic ?? null, isDefaultImage(spec ? spec.url : src))
+      const rt = prep ? this.bakePrepared(prep) : this.bakeThumb(img!, spec?.pic ?? null, isDefaultImage(spec ? spec.url : src))
       this.thumbs.set(src, { rt, refs: set.size })
       for (const h of set) h.receiveThumb(rt)
       this.evict(this.thumbs, (e) => e.rt.destroy(true))
@@ -875,6 +910,27 @@ export class GridRenderer {
      than a slab under one. The placeholder tint below is the other lane's
      and stays: it darkens nothing, it recolours a white silhouette that has
      no picture to protect. */
+  /* The same card-sized, rounded texture as bakeThumb, from a picture
+     already resized to the card (prepare.ts): one 1:1 copy, then the bitmap
+     is let go. A prepared picture is never the default silhouette, so the
+     tint below does not apply. */
+  private bakePrepared(prep: Prepared): Texture {
+    const w = this.cardW
+    const h = this.cardH
+    const res = Math.min(window.devicePixelRatio || 1, 2)
+    const cv = document.createElement('canvas')
+    cv.width = Math.max(1, Math.round(w * res))
+    cv.height = Math.max(1, Math.round(h * res))
+    const ctx = cv.getContext('2d')!
+    ctx.scale(res, res)
+    ctx.beginPath()
+    ctx.roundRect(0, 0, w, h, RADIUS)
+    ctx.clip()
+    ctx.drawImage(prep.bmp, prep.sx, prep.sy, prep.sw, prep.sh, 0, 0, w, h)
+    prep.bmp.close()
+    return Texture.from(cv)
+  }
+
   private bakeThumb(img: HTMLImageElement, pic: CardPicture | null, silhouette: boolean): Texture {
     const w = this.cardW
     const h = this.cardH
@@ -1168,6 +1224,7 @@ export class GridRenderer {
     this.wantThumb.clear()
     this.thumbSpecs.clear()
     this.fetchQ = []
+    for (const b of this.bakeQ) b.prep?.bmp.close()
     this.bakeQ = []
     this.plateQ = []
   }
