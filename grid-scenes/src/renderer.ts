@@ -219,8 +219,16 @@ export function premakeRenderer(cfg: CardConfig): void {
         r.destroy()
         return
       }
+      r.premade = true
       r.warm()
       r.park()
+      /* for the measuring harness and the tests: it is ready to be taken */
+      try {
+        const w = window as unknown as { __refractPremade?: Record<string, boolean> }
+        ;(w.__refractPremade ??= {}).scenes = true
+      } catch {
+        /* a page that will not take a global is not a reason to fail */
+      }
     },
     () => r.destroy(),
   )
@@ -402,6 +410,9 @@ export class GridRenderer {
   usable(): boolean {
     return !this.destroyed && this.initialized && !this.contextLost()
   }
+
+  /** made at idle by premakeRenderer rather than by a grid */
+  premade = false
 
   /* One draw of one sprite, so the batch shader is compiled and linked now
      rather than on the first visit's first frame. */

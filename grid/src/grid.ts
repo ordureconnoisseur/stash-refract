@@ -1727,6 +1727,8 @@ export class GridController {
     const w = window as unknown as { __refractGrid?: unknown }
     const self = this
     w.__refractGrid = {
+      /* the renderer was made at idle before this visit (renderer.ts, premakeRenderer) */
+      get premade() { return self.renderer.premade },
       get cardW() { return self.layout?.cardW ?? null },
       get cardH() { return self.layout?.cardH ?? null },
       get cols() { return self.layout?.cols ?? null },
