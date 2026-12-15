@@ -1128,8 +1128,12 @@ body.stash-liquid-glass :is(#settings-container, .settings-container, .settings,
 /* Spacing between sections. Each section sits in its own unnamed wrapper div,
    so .collapse-header is always :first-child of its parent - can't space on it.
    Space the wrapper divs themselves: any section-wrapper that follows another
-   section-wrapper gets a top margin. */
-body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) :is(.content, .card-body) > div:has(> .collapse-header) + div:has(> .collapse-header) {
+   section-wrapper gets a top margin.
+   The :where() adds no specificity. It stops Chrome trying the second
+   :has() on every div in the page (and marking #root, the sidebar and the
+   list container as :has() subjects); only children of .content and
+   .card-body get that far. */
+body.stash-liquid-glass :is(#settings-container, .settings-container, .settings, [id^="configuration-tabs-tabpane-"]) :is(.content, .card-body) > div:has(> .collapse-header) + div:where(:is(.content, .card-body) > *):has(> .collapse-header) {
     margin-top: 0.55rem;
 }
 
@@ -3603,8 +3607,9 @@ body.stash-liquid-glass :is(.PerformerScrapeModal, .SceneScrapeModal) .search-it
 /* Scrapers that return only a name (Freeones, Pornhub) give Stash a
    bare link button, not a card, and it sat in one 152px cell in Stash's
    blue (R4). A name has nothing to put in a well, so it is a row the
-   sheet's width, in the cards' fill, rim and hover. */
-body.stash-liquid-glass :is(.PerformerScrapeModal-list, .SceneScrapeModal-list) > li:has(> .btn-link) {
+   sheet's width, in the cards' fill, rim and hover. The :where() adds no
+   specificity; it keeps the :has() off every other li in the page. */
+body.stash-liquid-glass :is(.PerformerScrapeModal-list, .SceneScrapeModal-list) > li:where(:is(.PerformerScrapeModal-list, .SceneScrapeModal-list) > *):has(> .btn-link) {
     grid-column: 1 / -1;
 }
 body.stash-liquid-glass :is(.PerformerScrapeModal-list, .SceneScrapeModal-list) > li > .btn-link {
