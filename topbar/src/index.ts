@@ -167,7 +167,7 @@ function pass(ts: number): void {
   lastFrame = ts
   try {
     if (!nav.classList.contains(DECOY)) nav.classList.add(DECOY)
-    bar.update(harvest(nav, (bridge as Bridge).items, (bridge as Bridge).icons))
+    bar.update(harvest(nav, (bridge as Bridge).items, (bridge as Bridge).icons, bar.seeding))
   } catch (e) {
     error(e)
   }
@@ -200,7 +200,7 @@ function mount(n: Element): void {
   if (!bar.host.isConnected) document.body.prepend(bar.host)
   attach(n)
   try {
-    bar.update(harvest(n, (bridge as Bridge).items, (bridge as Bridge).icons))
+    bar.update(harvest(n, (bridge as Bridge).items, (bridge as Bridge).icons, bar.seeding))
   } catch (e) {
     /* A bar that cannot draw itself once is not shown at all. */
     if (first) {
