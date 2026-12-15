@@ -3,7 +3,7 @@
 // out its caches' budget and fill and how many 2D canvases it let go after
 // their upload (`memory` in each grid's diagnostics). Outside lite nothing is
 // let go and the caches keep up to 150 a kind.
-import { fail } from "../harness.mjs";
+import { fail, VIEWPORTS } from "../harness.mjs";
 import { decodePng } from "../../lib/png.mjs";
 
 // Each canvas page: where it is, its diagnostics, and when its pictures are in.
@@ -37,7 +37,7 @@ export const liteLetGo = {
                 if (!(m.released > 0)) bad.push(`${name}: no baked canvas was let go (released ${m.released})`);
                 if (!(m.cacheMax < 150)) bad.push(`${name}: the picture cache keeps ${m.cacheMax}, not lite's screenful`);
                 if (m.pictures > m.cacheMax + g.live) bad.push(`${name}: ${m.pictures} pictures kept over a budget of ${m.cacheMax} with ${g.live} cards mounted`);
-                out.push(`${name} let go ${m.released}, keeps ${m.pictures} of at most ${m.cacheMax}`);
+                out.push(`${name} let go ${m.released}, keeps ${m.pictures} (budget ${m.cacheMax} plus ${g.live} cards mounted)`);
             }
         } finally {
             await ctx.settings({ "refract.liteMode": null });
@@ -198,6 +198,13 @@ export const liteDomStill = {
     },
 };
 
+// The test library is small: at the full desktop size every card fits on
+// one screen and the scene list cannot scroll. The checks that need cards
+// out of view, or room to scroll, use a smaller window for their run.
+const SMALL = [900, 560];
+const smaller = (ctx) => ctx.page.viewport(SMALL[0], SMALL[1], { mobile: false });
+const fullSize = (ctx) => ctx.page.viewport(VIEWPORTS.desktop.w, VIEWPORTS.desktop.h, { mobile: false });
+
 const IN_APP = (r) => `(() => { history.pushState(null, "", ${JSON.stringify(r)}); dispatchEvent(new PopStateEvent("popstate")); return true; })()`;
 
 // A grid's renderer is kept for the next visit (renderer.ts, park), and its
@@ -212,6 +219,7 @@ export const liteParked = {
         await ctx.goto("/");
         await ctx.homeLoaded();
         await ctx.settings({ "refract.liteMode": "1" });
+        await smaller(ctx);
         try {
             const ready = `(() => { const g = window.__refractGrid; return !!g && document.body.classList.contains("refract-lite") && g.liveCards > 0 && g.thumbsDrawn >= g.liveCards; })()`;
             await ctx.goto("/performers");
@@ -255,8 +263,9 @@ export const liteParked = {
             const png = decodePng(await ctx.page.png());
             const blank = hits.filter((h) => spreadIn(png, png.w / iw, h) < 12);
             if (blank.length) throw fail(`${blank.length} of the ${hits.length} cards in view are not drawn on return`);
-            return `drawn at ${shown.join("x")} with ${before.live} cards mounted (${before.pictures} pictures, ${before.plates} plates), kept at ${kept.join("x")} holding ${held.pictures} pictures and ${held.plates} plates for ${inView} cards in view (scenes kept ${sceneHeld.plates} plates for ${sceneInView}), back at ${back.join("x")} with all ${hits.length} cards in view drawn`;
+            return `at ${SMALL.join("x")}: drawn at ${shown.join("x")} with ${before.live} cards mounted (${before.pictures} pictures, ${before.plates} plates), kept at ${kept.join("x")} holding ${held.pictures} pictures and ${held.plates} plates for ${inView} cards in view (scenes kept ${sceneHeld.plates} plates for ${sceneInView} in view), back at ${back.join("x")} with all ${hits.length} cards in view drawn`;
         } finally {
+            await fullSize(ctx);
             await ctx.settings({ "refract.liteMode": null });
         }
     },
@@ -277,6 +286,7 @@ export const liteAsleep = {
         const out = [];
         const bad = [];
         const loop = (diag) => `(() => { const g = ${diag}; return g && g.loop ? g.loop : null; })()`;
+        await smaller(ctx);
         try {
             for (const [p, name, diag, ready] of PAGES) {
                 await ctx.goto(p);
@@ -291,7 +301,12 @@ export const liteAsleep = {
                     bad.push(`${name}: asked for ${b.frames - a.frames} frames in a second at rest`);
                     continue;
                 }
+                const y0 = await ctx.ev("scrollY");
                 await ctx.ev("(scrollBy(0, 400), true)");
+                if ((await ctx.ev("scrollY")) === y0) {
+                    bad.push(`${name}: the page has no room to scroll`);
+                    continue;
+                }
                 await ctx.waitFor(`(${loop(diag)} || {}).frames > ${b.frames}`, 2000, `the ${name} loop woken by a scroll`);
                 await ctx.waitFor(drawn, 20000, `the ${name} cards the scroll brought in drawn`);
                 await ctx.waitFor(`(${loop(diag)} || {}).asleep === true`, 5000, `the ${name} loop asleep again`);
@@ -303,17 +318,27 @@ export const liteAsleep = {
                 // The scroll above brought new performer cards in; they are drawn.
                 await ctx.goto("/performers");
                 await ctx.waitFor(`(() => { const g = window.__refractGrid; return !!g && g.liveCards > 0 && g.thumbsDrawn >= g.liveCards && g.loop.asleep; })()`, 20000, "the performers loop asleep");
-                await ctx.ev("(scrollBy(0, 700), true)");
+                const f0 = (await ctx.ev(loop("window.__refractGrid"))).frames;
+                // Scroll a card that was below the window to just under the navbar, so it is wholly in view.
+                const moved = await ctx.ev(`(() => { const a = Array.from(document.querySelectorAll("a.refract-grid-hit")).find((a) => a.getBoundingClientRect().top >= innerHeight); if (!a) return null; const d = a.getBoundingClientRect().top - 90; scrollBy(0, d); return Math.round(d); })()`);
+                if (moved === null) throw fail("no performer card below the window to scroll to");
+                // The scroll event comes on the next frame: until then the loop is still asleep with the old cards drawn.
+                await ctx.waitFor(`window.__refractGrid.loop.frames > ${f0}`, 2000, "the performers loop woken by the scroll");
                 await ctx.waitFor(`(() => { const g = window.__refractGrid; return g.thumbsDrawn >= g.liveCards && g.loop.asleep; })()`, 20000, "the performers loop asleep after the scroll");
                 const iw = await ctx.ev("innerWidth");
                 const hits = await ctx.ev(HITS);
                 if (!hits.length) throw fail("no performer card wholly in view to look at");
                 const png = decodePng(await ctx.page.png());
                 const blank = hits.filter((h) => spreadIn(png, png.w / iw, h) < 12);
-                if (blank.length) bad.push(`performers: ${blank.length} of the ${hits.length} cards in view after a scroll are not drawn`);
+                if (blank.length) {
+                    const f = await ctx.shot("lite-scrolled-blank");
+                    const st = await ctx.ev(`(() => { const g = window.__refractGrid; const c = document.querySelector(".refract-grid-canvas"); const r = c ? c.getBoundingClientRect() : null; return { y: scrollY, loop: g.loop, live: g.liveCards, drawn: g.thumbsDrawn, canvas: r ? [Math.round(r.top), Math.round(r.height)] : null, hits: ${HITS}.map((h) => h.map(Math.round)) }; })()`);
+                    bad.push(`performers: ${blank.length} of the ${hits.length} cards in view after a scroll are not drawn (scrolled ${moved}; ${JSON.stringify(st)}; ${f})`);
+                }
                 else out.push(`all ${hits.length} performer cards in view drawn after a scroll`);
             }
         } finally {
+            await fullSize(ctx);
             await ctx.settings({ "refract.liteMode": null });
         }
         if (bad.length) throw fail(bad.join("; "));
