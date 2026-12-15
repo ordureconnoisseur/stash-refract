@@ -8840,7 +8840,24 @@
         tray.style.right = right + "px";
         tray.style.maxHeight = "calc(100vh - " + (top + 12) + "px)";
     }
+    /* multiView 3.17 has one Multiview panel of its own
+       (window.multiView.openPanel, API version 2) that does everything this
+       tray did and more: a list sent in order or shuffled, how many tiles,
+       Replace. When it is there the item and the dock open that panel,
+       hung from themselves, and the tray stays shut, so there is one set
+       of Multiview controls. An older multiView still gets the tray. */
+    function refractMvwPluginPanel() {
+        var mv = window.multiView;
+        return mv && typeof mv.openPanel === "function" ? mv : null;
+    }
     function refractMvwOpen(opener) {
+        var mvp = refractMvwPluginPanel();
+        if (mvp) {
+            refractCloseBurger();
+            refractCloseListSheet();
+            mvp.openPanel(opener || refractMvwOpenerNow());
+            return;
+        }
         if (!refractMvwTrayAllowed(refractMvwQueue())) { return; }
         refractCloseBurger();
         refractCloseListSheet();
@@ -8885,6 +8902,9 @@
             : document.getElementById("refract-mvwall-item");
     }
     function refractMvwToggle(opener) {
+        /* multiView's panel opens and shuts itself from the same button. */
+        var mvp = refractMvwPluginPanel();
+        if (mvp) { mvp.openPanel(opener || refractMvwOpenerNow()); return; }
         if (mvwState.open) { refractMvwClose(true); } else { refractMvwOpen(opener); }
     }
     function refractMvwExpanded(on) {
