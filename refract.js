@@ -23007,7 +23007,11 @@
 
             var saved = loadSaved();
             var sheet = getOrderSheet();
-            if (!saved.length) { sheet.textContent = ""; return; }
+            /* This runs on every pass over the document, and the rules are
+               almost always the ones already there. Writing the same text
+               again is not free in Firefox: it takes the sheet out and puts
+               a new one in, which restyles the whole page. */
+            if (!saved.length) { if (sheet.textContent) { sheet.textContent = ""; } return; }
 
             var navSel = "body.stash-liquid-glass nav.top-nav .navbar-nav";
             var css = "";
@@ -23026,7 +23030,7 @@
                 }
                 css += sel + " { order: " + (i + 1) + " !important; }\n";
             });
-            sheet.textContent = css;
+            if (sheet.textContent !== css) { sheet.textContent = css; }
         }
 
         function getVisualOrder() {
