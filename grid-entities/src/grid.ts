@@ -215,6 +215,7 @@ export class GridController {
   }
 
   async start(items: Subject[], selected: Set<string>, zoomIndex: number): Promise<void> {
+    this.items = items
     this.described = items.map((o) => describe(this.kind, o, this.ctx))
     this.markTitles()
     this.selected = selected
@@ -251,6 +252,10 @@ export class GridController {
     if (!adopted) this.scroll.invalidate()
     this.canvasTop = -1
     this.frame()
+    /* A renderer taken over still holds the last page's textures. Those no
+       card here has just taken go back now: this used to happen in the
+       mount-time setItems, which no longer rebuilds (see there). */
+    this.renderer.releaseUnreferenced()
   }
 
   /* ── React-driven updates ─────────────────────────────────────────── */
@@ -263,11 +268,21 @@ export class GridController {
     if (ctx === this.ctx) return
     this.ctx = ctx
     if (!this.items.length) return
-    this.setItems(this.items)
+    this.redescribe()
   }
 
   setItems(items: Subject[]): void {
+    /* React runs the component's items effect on mount as well, with the
+       very list start() was given. A rebuild then repeats start's work and
+       undoes its first frame: it unmounted every card just mounted,
+       measured the page a second time and had every texture baked again. */
+    if (items === this.items) return
     this.items = items
+    this.redescribe()
+  }
+
+  private redescribe(): void {
+    const items = this.items
     this.described = items.map((o) => describe(this.kind, o, this.ctx))
     this.markTitles()
     for (const d of this.described) {

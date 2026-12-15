@@ -475,6 +475,10 @@ export class GridController {
     if (!adopted) this.scroll.invalidate()
     this.offCardPictures = onCardPictures(this.onCardPictures)
     this.frame()
+    /* A renderer taken over still holds the last page's textures. Those no
+       card here has just taken go back now: this used to happen in the
+       mount-time setPerformers, which no longer rebuilds (see there). */
+    this.renderer.releaseUnreferenced()
   }
 
   /* A card picture saved in the sheet: that performer's cards on screen
@@ -489,6 +493,11 @@ export class GridController {
   /* ── React-driven updates ─────────────────────────────────────────── */
 
   setPerformers(performers: CardSubject[]): void {
+    /* React runs the component's performers effect on mount as well, with
+       the very list start() was given. A rebuild then repeats start's work
+       and undoes its first frame: it unmounted every card just mounted,
+       measured the page a second time and had every texture baked again. */
+    if (performers === this.performers) return
     this.performers = performers
     for (const p of performers) {
       if (this.favOverride.get(p.id) === !!p.favorite) this.favOverride.delete(p.id)

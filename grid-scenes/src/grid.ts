@@ -187,11 +187,20 @@ export class GridController {
     if (!adopted) this.scroll.invalidate()
     warmScenePageWhenIdle()
     this.frame()
+    /* A renderer taken over still holds the last page's textures. Those no
+       card here has just taken go back now: this used to happen in the
+       mount-time setScenes, which no longer rebuilds (see there). */
+    this.renderer.releaseUnreferenced()
   }
 
   /* ── React-driven updates ─────────────────────────────────────────── */
 
   setScenes(scenes: CardSubject[]): void {
+    /* React runs the component's scenes effect on mount as well, with the
+       very list start() was given. A rebuild then repeats start's work and
+       undoes its first frame: it unmounted every card just mounted,
+       measured the page a second time and had every texture baked again. */
+    if (scenes === this.scenes) return
     this.scenes = scenes
     for (const s of scenes) {
       if (this.oOverride.get(s.id) === (s.o_counter ?? 0)) this.oOverride.delete(s.id)
