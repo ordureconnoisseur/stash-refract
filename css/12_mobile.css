@@ -1562,20 +1562,22 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs):not(:has(.scrubber-wrapper)) {
         --refract-stack-media: 70svh;
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs) .scene-player-container .VideoPlayer {
+    body.stash-liquid-glass .main.container-fluid > .row > .scene-player-container:is(.scene-tabs, .scene-tabs ~ *, :has(~ .scene-tabs)) .VideoPlayer,
+    body.stash-liquid-glass .main.container-fluid > .row > :where(.main.container-fluid > .row > *):is(.scene-tabs, .scene-tabs ~ *, :has(~ .scene-tabs)) .scene-player-container .VideoPlayer {
         width: min(100%, calc(var(--refract-stack-media) * 16 / 9)) !important;
         margin-inline: auto !important;
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs) .video-wrapper {
+    body.stash-liquid-glass .main.container-fluid > .row > .video-wrapper:is(.scene-tabs, .scene-tabs ~ *, :has(~ .scene-tabs)),
+    body.stash-liquid-glass .main.container-fluid > .row > :where(.main.container-fluid > .row > *):is(.scene-tabs, .scene-tabs ~ *, :has(~ .scene-tabs)) .video-wrapper {
         width: 100% !important;
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image-container {
+    body.stash-liquid-glass .main.container-fluid > .row > .image-container:is(.image-tabs, .image-tabs ~ *, :has(~ .image-tabs)) {
         height: auto !important;
         width: auto !important;
         max-width: 100% !important;
         justify-self: center !important;
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image-container > img.image-image {
+    body.stash-liquid-glass .main.container-fluid > .row > .image-container:is(.image-tabs, .image-tabs ~ *, :has(~ .image-tabs)) > img.image-image {
         max-height: 70svh !important;
     }
 }

@@ -540,7 +540,7 @@ body.stash-liquid-glass #settings-menu-container .nav.nav-pills.flex-column .nav
         width: var(--refract-settings-menu) !important;
         max-width: var(--refract-settings-menu) !important;
     }
-    body.stash-liquid-glass .row:has(> #settings-menu-container) > .col-xl.col-md {
+    body.stash-liquid-glass .row > .col-xl.col-md:is(#settings-menu-container, #settings-menu-container ~ *, :has(~ #settings-menu-container)) {
         margin-left: calc(var(--refract-settings-menu) - 6px) !important;
         min-width: 0;
     }

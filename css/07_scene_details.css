@@ -60,14 +60,28 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .ima
    divider is absolutely positioned (below) and takes no cell; the owned
    panel's host is `display: contents` with no children and takes none.
    The collapsed rule further down keeps the player in column 2 with
-   higher specificity, and the under-1200px restack re-pins below. */
-body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .scene-tabs,
-body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .image-tabs {
+   higher specificity, and the under-1200px restack re-pins below.
+   These row rules (here, the gallery and image rows below, and the
+   under-1200px ones in 12_mobile.css) ask the row's child, not the row:
+   `.row > C:is(X, X ~ *, :has(~ X))` is a child C of a row that has a
+   child X (C is X, comes after it, or has it after it), the same as
+   `.row:has(> X) > C` with the same weight. A :has() on the row made
+   Chrome restyle every span, div and button in the row whenever a child
+   came or went; on the child it only checks that child's siblings. The
+   tabs panel itself needs no check, so its class is doubled for weight.
+   Where the subject sits deeper (the divider below, the player rules in
+   12_mobile.css), the row child is checked with
+   `:where(.main.container-fluid > .row > *)` before the :has(): without
+   that guard Chrome tries the :has() on every ancestor on its way up
+   (html, #root, .main) and keeps them as :has() anchors for the rest of
+   the visit, which costs more than the row ever did. */
+body.stash-liquid-glass .main.container-fluid > .row > .scene-tabs.scene-tabs,
+body.stash-liquid-glass .main.container-fluid > .row > .image-tabs.image-tabs {
     grid-column: 1 !important;
     grid-row: 1 !important;
 }
-body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .scene-player-container,
-body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .image-container {
+body.stash-liquid-glass .main.container-fluid > .row > .scene-player-container:is(.scene-tabs, .image-tabs, .scene-tabs ~ *, .image-tabs ~ *, :has(~ .scene-tabs, ~ .image-tabs)),
+body.stash-liquid-glass .main.container-fluid > .row > .image-container:is(.scene-tabs, .image-tabs, .scene-tabs ~ *, .image-tabs ~ *, :has(~ .scene-tabs, ~ .image-tabs)) {
     grid-column: 2 !important;
     grid-row: 1 !important;
 }
@@ -97,7 +111,7 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed
     column-gap: 0 !important;
     padding-left: 0 !important;
 }
-body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed) > .scene-player-container {
+body.stash-liquid-glass .main.container-fluid > .row > .scene-player-container:is(.scene-tabs.collapsed, .scene-tabs.collapsed ~ *, :has(~ .scene-tabs.collapsed)) {
     grid-column: 2 !important;
 }
 /* Anything else in the row (another plugin's element) goes under the
@@ -139,7 +153,8 @@ body.stash-liquid-glass .main.container-fluid > .row > :where(.main.container-fl
     }
     /* Collapsed: centre the strip in the thin left gutter (no left
        padding now, so the gutter starts at x=0). */
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed) .scene-divider {
+    body.stash-liquid-glass .main.container-fluid > .row > .scene-divider:is(.scene-tabs.collapsed, .scene-tabs.collapsed ~ *, :has(~ .scene-tabs.collapsed)),
+    body.stash-liquid-glass .main.container-fluid > .row > :where(.main.container-fluid > .row > *):is(.scene-tabs.collapsed, .scene-tabs.collapsed ~ *, :has(~ .scene-tabs.collapsed)) .scene-divider {
         left: 1rem !important;
     }
 }
@@ -201,13 +216,13 @@ body.stash-liquid-glass .scene-divider .btn svg {
     /* One column: the player on top, the details (restacked under it
        by 12_mobile.css) on the row below, pinned for the same reason as
        the two-column pins above. Same order Stash's own order-last gives. */
-    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .scene-tabs,
-    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .image-tabs {
+    body.stash-liquid-glass .main.container-fluid > .row > .scene-tabs.scene-tabs,
+    body.stash-liquid-glass .main.container-fluid > .row > .image-tabs.image-tabs {
         grid-column: 1 !important;
         grid-row: 2 !important;
     }
-    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .scene-player-container,
-    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) > .image-container {
+    body.stash-liquid-glass .main.container-fluid > .row > .scene-player-container:is(.scene-tabs, .image-tabs, .scene-tabs ~ *, .image-tabs ~ *, :has(~ .scene-tabs, ~ .image-tabs)),
+    body.stash-liquid-glass .main.container-fluid > .row > .image-container:is(.scene-tabs, .image-tabs, .scene-tabs ~ *, .image-tabs ~ *, :has(~ .scene-tabs, ~ .image-tabs)) {
         grid-column: 1 !important;
     }
 }
@@ -357,7 +372,7 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) {
 }
 /* Pinned like the scene row above (#4): an extra child cannot push the
    image grid into the details column. Under 1200px it re-pins below. */
-body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-tabs {
+body.stash-liquid-glass .main.container-fluid > .row > .gallery-tabs:is(.gallery-container, .gallery-container ~ *, :has(~ .gallery-container)) {
     grid-column: 1 !important;
     grid-row: 1 !important;
 }
@@ -568,7 +583,7 @@ body.stash-liquid-glass .gallery-container {
 
 /* Re-asserted after the shared rule above, which sets `height: 100%` for
    both panels. */
-body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-tabs {
+body.stash-liquid-glass .main.container-fluid > .row > .gallery-tabs:is(.gallery-container, .gallery-container ~ *, :has(~ .gallery-container)) {
     height: auto !important;
     align-self: start !important;
 }
@@ -613,7 +628,7 @@ body.stash-liquid-glass .gallery-tabs {
     }
     /* One column: the image grid on top, the details below, the order
        12_mobile.css gives them with `order`. */
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) > .gallery-tabs {
+    body.stash-liquid-glass .main.container-fluid > .row > .gallery-tabs:is(.gallery-container, .gallery-container ~ *, :has(~ .gallery-container)) {
         grid-column: 1 !important;
         grid-row: 2 !important;
     }
@@ -2235,7 +2250,7 @@ body.stash-liquid-glass .scene-markers-panel .wall-item-text .wall-tag {
    the video player. Give it the same glass shell as .video-wrapper so the
    still floats nicely inside the row. Scoped to the row that has .image-tabs
    to avoid touching .image-container in other contexts (e.g. galleries). */
-body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image-container {
+body.stash-liquid-glass .main.container-fluid > .row > .image-container:is(.image-tabs, .image-tabs ~ *, :has(~ .image-tabs)) {
     background: #000 !important;
     border: 1px solid var(--glass-border) !important;
     border-radius: var(--radius) !important;
@@ -2257,7 +2272,7 @@ body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image
         0 0 60px -10px rgba(var(--accent-rgb), 0.28),
         inset 0 0 0 1px rgba(var(--fg-rgb), 0.04) !important;
 }
-body.stash-liquid-glass .main.container-fluid > .row:has(> .image-tabs) > .image-container > img.image-image {
+body.stash-liquid-glass .main.container-fluid > .row > .image-container:is(.image-tabs, .image-tabs ~ *, :has(~ .image-tabs)) > img.image-image {
     max-width: 100% !important;
     max-height: 100% !important;
     width: auto !important;
