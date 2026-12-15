@@ -61,10 +61,15 @@
    shared :is(): a bare class is written as it is, a longer selector
    goes in an :is() of its own, and one whose last compound has no class
    goes in a :where() followed by `:is(*, .pad)`, which matches every
-   element and weighs exactly one class. One line per chip rather than
-   one :is() of many branches because Chrome files a rule under its
-   last class: a many-branch :is() has none, so it was tried against
-   every element of every page at every style pass.
+   element and weighs exactly one class. Keep the parts above the chip
+   outside that :where(), each in a :where() of its own (as the
+   stash-id and ascension lines do): Chrome skips a rule at once when a
+   class or id it needs above the element is missing, but it only reads
+   those names from the parts above the last one, not from inside it.
+   One line per chip rather than one :is() of many branches because
+   Chrome files a rule under its last class: a many-branch :is() has
+   none, so it was tried against every element of every page at every
+   style pass.
 
    Every lane's chips are listed by name so the list itself is the
    inventory: if a chip is not here it is either not a chip or it is
@@ -73,7 +78,7 @@ body.stash-liquid-glass .refract-chip,
 
 /* performer lane -- read-out */
 body.stash-liquid-glass :is(:where(#performer-page) .refract-ph-alias__n),
-body.stash-liquid-glass :where(:where(#performer-page .refract-ph .detail-group .detail-item.stash_ids) a):is(*, .pad),
+body.stash-liquid-glass :where(#performer-page .refract-ph .detail-group .detail-item.stash_ids) :where(a):is(*, .pad),
 body.stash-liquid-glass :is(:where(#performer-page .refract-ph-tags) .tag-item),
 
 /* ascension lane -- read-out. The match chip is addressed
@@ -82,7 +87,7 @@ body.stash-liquid-glass :is(:where(#performer-page .refract-ph-tags) .tag-item),
    has already done once (#190). Joining costs it the state-coloured
    rim it used to wear; win and loss stay in the ink, measured 7.6:1,
    which is where a read-out's meaning belongs anyway. */
-body.stash-liquid-glass :where(:where(#performer-page .custom-fields .detail-item.custom-field-performer_record .detail-item-value > * > *) > *):is(*, .pad),
+body.stash-liquid-glass :where(#performer-page .custom-fields .detail-item.custom-field-performer_record .detail-item-value) > * > * > :is(*, .pad),
 
 /* ascension lane -- read-out silhouette, control material below: the
    advanced-rating pill. Joining removes its resting box-shadow glow,
