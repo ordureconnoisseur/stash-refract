@@ -120,3 +120,12 @@ export function liteCacheMax(viewW: number, viewH: number, cardW: number, cardH:
 export function liteRowCacheMax(viewW: number, cardW: number): number {
   return Math.max(12, 3 * Math.ceil(Math.max(1, viewW) / Math.max(1, cardW)))
 }
+
+/* Card pictures are baked at the device's pixels, at most two, outside lite
+   (`normal`; the entity grids bake at two at least, plate.ts bakeThumb); at
+   one in lite, which on a 2x screen is a quarter of the memory and of the
+   resize work, and softer pictures (approved for lite only). Frames, plates
+   and text keep their resolution. */
+export function pictureRes(lite: boolean, normal = Math.min(window.devicePixelRatio || 1, 2)): number {
+  return lite ? 1 : normal
+}

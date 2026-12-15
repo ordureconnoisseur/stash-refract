@@ -46,7 +46,7 @@ import { paintSashBody, sashLabelFill } from '../../grid/src/sash'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from '../../grid/src/budget'
 import { driveTicker, holdTicker } from '../../grid/src/restCap'
-import { CanvasRelease, canvasReleased, liteCacheMax, textureLuminance } from '../../grid/src/liteMemory'
+import { CanvasRelease, canvasReleased, liteCacheMax, pictureRes, textureLuminance } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -870,7 +870,7 @@ export class GridRenderer {
   private bakeCover(img: HTMLImageElement, portrait: boolean): Texture {
     const w = this.cardW - 2
     const h = this.cardH - 2
-    const res = Math.min(window.devicePixelRatio || 1, 2)
+    const res = pictureRes(this.cfg.lite)
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))

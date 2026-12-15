@@ -57,7 +57,7 @@ import {
 import { configSignature, type FrontConfig, type RowKind } from './settings'
 import type { PerformerSubject, SceneSubject } from './subject'
 import { BakeBudget } from '../../grid/src/budget'
-import { CanvasRelease, liteRowCacheMax } from '../../grid/src/liteMemory'
+import { CanvasRelease, liteRowCacheMax, pictureRes } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas per carousel row.
 
@@ -847,7 +847,7 @@ export class RowRenderer {
 
   private bakeCover(img: HTMLImageElement, h: number, pic: CardPicture | null = null): Texture {
     const w = this.cardW
-    const res = Math.min(window.devicePixelRatio || 1, 2)
+    const res = pictureRes(this.cfg.lite)
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))

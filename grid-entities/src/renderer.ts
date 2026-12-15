@@ -717,7 +717,7 @@ export class GridRenderer {
         const b = studioLogoBox(box.cardW, img.naturalWidth, img.naturalHeight)
         tex = bakeStudioLogo(img, b.w, b.h)
       } else {
-        tex = bakeThumb(img, this.kind, box.headerW, box.headerH, this.theme.radiusSm, box.fitH)
+        tex = bakeThumb(img, this.kind, box.headerW, box.headerH, this.theme.radiusSm, box.fitH, this.cfg.lite)
         /* Measured off the SOURCE rather than the baked texture: a Pixi
            texture cannot be read back cheaply, and the source is the same
            picture. It is the floor a preview frame is judged against. */

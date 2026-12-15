@@ -38,7 +38,7 @@ import { prepareFit, type Prepared } from './prepare'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from './budget'
-import { CanvasRelease, liteCacheMax } from './liteMemory'
+import { CanvasRelease, liteCacheMax, pictureRes } from './liteMemory'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -805,7 +805,7 @@ export class GridRenderer {
          with the <img> as the way back for anything it declines. The
          region is what bakeThumb's cover-fit shows: the stored card crop
          when it still fits the file, else the top-anchored centre. */
-      const res = Math.min(window.devicePixelRatio || 1, 2)
+      const res = pictureRes(this.cfg.lite)
       const bw = Math.max(1, Math.round(this.cardW * res))
       const bh = Math.max(1, Math.round(this.cardH * res))
       const pic = spec.pic
@@ -958,7 +958,7 @@ export class GridRenderer {
   private bakePrepared(prep: Prepared): Texture {
     const w = this.cardW
     const h = this.cardH
-    const res = Math.min(window.devicePixelRatio || 1, 2)
+    const res = pictureRes(this.cfg.lite)
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))
@@ -976,7 +976,7 @@ export class GridRenderer {
   private bakeThumb(img: HTMLImageElement, pic: CardPicture | null, silhouette: boolean): Texture {
     const w = this.cardW
     const h = this.cardH
-    const res = Math.min(window.devicePixelRatio || 1, 2)
+    const res = pictureRes(this.cfg.lite)
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))
