@@ -7844,12 +7844,14 @@
             }, { passive: true });
             return;
         }
-        var anchorY = window.scrollY || 0;
+        /* Read through the cache first, so the listener that drops it is
+           bound ahead of the one below and runs before it on every event. */
+        var anchorY = refractDockReadY();
         var pending = false;
         function tick() {
             pending = false;
             if (!refractDockIsMobile()) { return; }
-            var y = refractDockReadY();
+            var y = refractDockScrollY();
             refractSetToolbarStuck(y >= REFRACT_DOCK_NEAR_TOP);
             if (document.body.classList.contains("refract-burger-open")
                     || document.fullscreenElement
@@ -7872,7 +7874,13 @@
                 refractSetDockContracted(false);
             }
         }
+        /* The position is read when the event fires, at the start of the
+           frame, before any frame callback has written to the page. Read
+           in the tick, it came after the grids' frame callbacks and forced
+           a style and layout of their writes (about 7 a phone run, the
+           costliest at about 100 ms). */
         window.addEventListener("scroll", function () {
+            if (refractDockIsMobile()) { refractDockReadY(); }
             if (pending) { return; }
             pending = true;
             window.requestAnimationFrame(tick);
