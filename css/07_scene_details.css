@@ -512,8 +512,13 @@ body.stash-liquid-glass .st-op-menu-item:active {
    .main.container-fluid to reserve space for the bottom-pinned pager
    pill. On gallery-detail pages the pager scrolls inside the grid's
    internal scroll, so that padding only pushes the layout past the
-   viewport. Zero it when gallery layout is active. */
-body.stash-liquid-glass:has(.main.container-fluid > .row > .gallery-container) .main.container-fluid {
+   viewport. Zero it when gallery layout is active.
+   The :has() sits on the container itself, not on body: a body :has()
+   with a descendant argument made Chrome recheck it on every change
+   anywhere in the page. Stash renders one .main.container-fluid
+   (App.tsx), so the same element matches; the doubled class keeps the
+   old specificity (0,7,1). 12_mobile.css has the phone twin. */
+body.stash-liquid-glass .main.container-fluid.main.container-fluid:has(> .row > .gallery-container) {
     padding-bottom: 0 !important;
 }
 

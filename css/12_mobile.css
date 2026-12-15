@@ -1599,7 +1599,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
         overflow: visible !important;
         order: 1 !important;
     }
-    body.stash-liquid-glass:has(.main.container-fluid > .row > .gallery-container) .main.container-fluid {
+    body.stash-liquid-glass .main.container-fluid.main.container-fluid:has(> .row > .gallery-container) {
         padding-bottom: 6rem !important;
     }
 }
