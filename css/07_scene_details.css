@@ -30,7 +30,14 @@ body.stash-liquid-glass .image-tabs {
    Replaces Bootstrap's flex .row + negative margins. Three columns:
    details panel | divider | player. Locked to viewport height; gap +
    padding give consistent spacing between tiles and from screen edges. */
-body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) {
+/* `:where(.main.container-fluid > *)` in the row's own compound, before
+   the :has(): Chrome tests the row's compound before the context to its
+   left, so without it the :has() also ran on Refract's grid roots (also a
+   .row) and every chip or hit the grid added re-checked the row. The
+   guard restates the context, so it removes no match and adds no weight.
+   Same guard on every `.main.container-fluid > .row:has()` here and in
+   12_mobile.css; `:where(:is(tabs) *)` does the same for the tab rows. */
+body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> :is(.scene-tabs, .image-tabs)) {
     display: grid !important;
     grid-template-columns: minmax(0, clamp(385px, 22.5vw, 405px)) minmax(0, 1fr) !important;
     grid-template-rows: 1fr !important;
@@ -99,14 +106,14 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs).collapsed {
    dead UI; instead FLOAT its chevron over the existing seam. The divider
    is taken out of grid flow (position:absolute) so the 2-column layout and
    its single gap are unchanged - no extra column, no doubled gap. */
-body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-divider) {
+body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> .scene-divider) {
     position: relative !important;
 }
 /* Collapsed: .scene-tabs is hidden (rule above). Keep a thin left gutter
    so the chevron stays in a gap (never overlapping the player); the player
    is the only flowed child now, so force it into the 2nd column or it would
    land in the gutter. */
-body.stash-liquid-glass .main.container-fluid > .row:has(> .scene-tabs.collapsed) {
+body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> .scene-tabs.collapsed) {
     grid-template-columns: 2rem minmax(0, 1fr) !important;
     column-gap: 0 !important;
     padding-left: 0 !important;
@@ -206,7 +213,7 @@ body.stash-liquid-glass .scene-divider .btn svg {
    change - keeping these aligned avoids a janky in-between state
    where the panel takes 340px but the player gets squeezed to 0. */
 @media (max-width: 1199.98px) {
-    body.stash-liquid-glass .main.container-fluid > .row:has(> :is(.scene-tabs, .image-tabs)) {
+    body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> :is(.scene-tabs, .image-tabs)) {
         grid-template-columns: minmax(0, 1fr) !important;
     }
     body.stash-liquid-glass .scene-tabs,
@@ -334,7 +341,7 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .tab-pane.active.show {
         drop to the bottom while description/tags stay at the top.
    When content overflows the pane the auto-margin collapses to 0 and the
    carousel sits at its natural position, exactly as before. */
-body.stash-liquid-glass :is(.scene-tabs, .image-tabs, .gallery-tabs) .row:has(> .col-12.scene-performers-row) {
+body.stash-liquid-glass :is(.scene-tabs, .image-tabs, .gallery-tabs) .row:where(:is(.scene-tabs, .image-tabs, .gallery-tabs) *):has(> .col-12.scene-performers-row) {
     margin-top: 0 !important;
     margin-left: 0 !important;
     margin-right: 0 !important;
@@ -356,7 +363,7 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs, .gallery-tabs) .col-12.sce
    detail. Row children: .gallery-tabs (left details) | .gallery-divider
    (hidden) | .gallery-container (right tabs + image grid).
    ─────────────────────────────────────────────────────────────────── */
-body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) {
+body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> .gallery-container) {
     display: grid !important;
     grid-template-columns: minmax(0, clamp(385px, 22.5vw, 405px)) minmax(0, 1fr) !important;
     grid-template-rows: 1fr !important;
@@ -620,7 +627,7 @@ body.stash-liquid-glass .gallery-tabs {
 
 /* Narrow viewports: drop the details panel, image grid fills the row. */
 @media (max-width: 1199.98px) {
-    body.stash-liquid-glass .main.container-fluid > .row:has(> .gallery-container) {
+    body.stash-liquid-glass .main.container-fluid > .row:where(.main.container-fluid > *):has(> .gallery-container) {
         grid-template-columns: minmax(0, 1fr) !important;
     }
     body.stash-liquid-glass .gallery-tabs {
@@ -1166,7 +1173,7 @@ body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .table th {
    nodes, and rewriting one is how the date control broke). The switch is
    Settings > Interface > Refract > Scene metadata, on by default. */
 body.stash-liquid-glass.refract-hide-scene-meta :is(.scene-tabs, .image-tabs) .col-12.scene-details,
-body.stash-liquid-glass.refract-hide-scene-meta :is(.scene-tabs, .image-tabs) .row:has(> .col-12.scene-details) {
+body.stash-liquid-glass.refract-hide-scene-meta :is(.scene-tabs, .image-tabs) .row:where(:is(.scene-tabs, .image-tabs) *):has(> .col-12.scene-details) {
     display: none !important;
 }
 body.stash-liquid-glass :is(.scene-tabs, .image-tabs) .col-12.scene-details {

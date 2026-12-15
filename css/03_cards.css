@@ -853,9 +853,13 @@ body.stash-liquid-glass.refract-flourish-tiers .refract-card-tier-perfect   { z-
    a stacking context) could paint - and intercept clicks - over the floating
    pager. Isolating the row keeps all card stacking scoped inside it so the
    pager (z-index 400, outside the row) always stays on top and clickable. */
-body.stash-liquid-glass .row:has(> .grid-card),
-body.stash-liquid-glass .row:has(> .scene-card),
-body.stash-liquid-glass .row:has(> .performer-card) {
+/* The grid roots are skipped before the :has() runs: their only
+   children are the canvas wrap and the hit and host layers, never a card
+   (grid, grid-scenes, grid-entities), so they never matched. Running the
+   :has() there re-checked the row each time the grid added a hit or chip. */
+body.stash-liquid-glass .row:where(:not(.refract-grid-root, .refract-scenegrid-root, .refract-eg-root)):has(> .grid-card),
+body.stash-liquid-glass .row:where(:not(.refract-grid-root, .refract-scenegrid-root, .refract-eg-root)):has(> .scene-card),
+body.stash-liquid-glass .row:where(:not(.refract-grid-root, .refract-scenegrid-root, .refract-eg-root)):has(> .performer-card) {
     isolation: isolate;
 }
 
