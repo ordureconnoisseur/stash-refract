@@ -47,7 +47,7 @@ import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type T
 import { BakeBudget } from '../../grid/src/budget'
 import { driveTicker, holdTicker } from '../../grid/src/restCap'
 import { holdSystemTicker } from '../../grid/src/liteSleep'
-import { bakeContext, CanvasRelease, canvasReleased, liteCacheMax, pictureRes, textureLuminance } from '../../grid/src/liteMemory'
+import { CanvasRelease, canvasReleased, liteCacheMax, pictureRes, textureLuminance } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -911,7 +911,7 @@ export class GridRenderer {
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))
-    const ctx = bakeContext(cv)!
+    const ctx = cv.getContext('2d')!
     ctx.scale(res, res)
     ctx.beginPath()
     ctx.roundRect(0, 0, w, h, RADIUS)

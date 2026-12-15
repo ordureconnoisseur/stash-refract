@@ -39,7 +39,7 @@ import {
   type Described,
   type Kind,
 } from './spec'
-import { bakeContext, pictureRes } from '../../grid/src/liteMemory'
+import { pictureRes } from '../../grid/src/liteMemory'
 
 /* The card's furniture, baked with the 2D canvas.
 
@@ -69,13 +69,11 @@ export function makeCanvas(
   w: number,
   h: number,
   scale = R2,
-  picture = false,
 ): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas')
   c.width = Math.max(1, Math.round(w * scale))
   c.height = Math.max(1, Math.round(h * scale))
-  /* a picture bake is drawn on the CPU in lite (liteMemory.ts, bakeContext) */
-  const ctx = (picture ? bakeContext(c) : c.getContext('2d'))!
+  const ctx = c.getContext('2d')!
   /* The filter itself is chosen per draw, in `drawScaled`, because the right
      answer is not the same for an upscale and a downscale. */
   ctx.imageSmoothingEnabled = true
@@ -506,7 +504,7 @@ export function bakeThumb(
      once the downscale into the texture is small. 3x measured identically,
      so 2x is the floor rather than a compromise. */
   const res = pictureRes(lite, Math.min(Math.max(2, window.devicePixelRatio || 1), 3))
-  const [cv, ctx] = makeCanvas(w, h, res, true)
+  const [cv, ctx] = makeCanvas(w, h, res)
   ctx.beginPath()
   ctx.roundRect(0, 0, w, h, Math.min(radius, Math.min(w, h) / 2))
   ctx.clip()
