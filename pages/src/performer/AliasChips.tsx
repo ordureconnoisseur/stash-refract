@@ -22,6 +22,14 @@ export const AliasChips: React.FC<{ aliases: string[] }> = ({ aliases }) => {
     const [open, setOpen] = useState(false);
     const [clipped, setClipped] = useState(false);
     const listRef = useRef<HTMLDivElement | null>(null);
+    /* The run's content, as a value. Band hands over a freshly filtered
+       array on every render, so keyed on the array itself the measure
+       below ran again (a forced style and layout, and a new observer
+       whose first delivery measured once more) every time the page
+       re-rendered for anything at all. Measured on a performer with
+       aliases: two runs of this effect per visit where one says it all.
+       The chips are the same chips when the names are the same names. */
+    const aliasKey = aliases.join("\n");
 
     useLayoutEffect(() => {
         const el = listRef.current;
@@ -75,7 +83,7 @@ export const AliasChips: React.FC<{ aliases: string[] }> = ({ aliases }) => {
            notifications" on every load of a performer whose alias row
            clips. See deferredResize.ts. */
         return observeDeferred(row, measure);
-    }, [aliases, open]);
+    }, [aliasKey, open]);
 
     if (!aliases.length) return null;
 
