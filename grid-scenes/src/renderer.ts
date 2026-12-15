@@ -443,7 +443,7 @@ export class GridRenderer {
 
   /* The grid is going: keep this renderer for the next one. Its pictures and
      statics stay; what belonged to this grid's cards does not. */
-  park(): void {
+  park(keep: Set<string> | null = null): void {
     if (this.destroyed) return
     if (!this.usable()) {
       this.destroy()
@@ -460,6 +460,7 @@ export class GridRenderer {
        the view at the screen's pixels (about 110 MB at 2x for a grid): in
        lite it shrinks to one pixel while kept, and adopt sizes it again. */
     if (this.cfg.lite) this.app.renderer.resize(1, 1)
+    if (keep && this.cfg.lite) this.keepOnly(keep)
     this.want.clear()
     this.fetchQ = []
     this.bakeQ = []
@@ -690,6 +691,19 @@ export class GridRenderer {
   releasePlate(key: string): void {
     const e = this.plates.get(key)
     if (e) e.refs--
+  }
+
+  /* A kept renderer holds only what was in view, in lite: the cover, studio
+     logo, avatars and plate of each card on screen when the grid left (the
+     performer grid's renderer.ts, keepOnly, says why). */
+  private keepOnly(keep: Set<string>): void {
+    for (const map of [this.images, this.plates]) {
+      for (const [k, e] of map) {
+        if (e.refs > 0 || keep.has(k)) continue
+        e.tex.destroy(true)
+        map.delete(k)
+      }
+    }
   }
 
   /* Called once per frame by the controller's ticker, so the budget is per
@@ -1414,6 +1428,11 @@ export class CardHandle {
      it is drawn, so the key carries both or a settings change would serve a
      stale texture out of the cache. Everything that varies with the CONFIG
      drops the whole cache instead, on the signature. */
+  /** The pictures and plate this card holds in the caches (`park`'s `keep`). */
+  cacheKeys(): string[] {
+    return [...this.acquired, this.plateKey()]
+  }
+
   plateKey(): string {
     /* The O COUNT is baked into the plate, so it belongs in the key. Without
        it a click on the O pill unmounted the card, remounted it with the new

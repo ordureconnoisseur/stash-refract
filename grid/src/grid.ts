@@ -701,7 +701,9 @@ export class GridController {
     const keep = new Set<string>()
     const layout = this.layout
     if (!layout) return keep
-    const top = this.canvasTop
+    /* the window's own top in the grid's terms: the canvas's top is clamped
+       and carries a bleed, so it can count a row below the fold */
+    const top = this.scroll.top - this.anchorTop
     const bottom = top + this.viewH
     for (const [i, lc] of this.live) {
       const cell = cellRect(layout, i)

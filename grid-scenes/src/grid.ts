@@ -431,6 +431,24 @@ export class GridController {
 
   /* ── one card ─────────────────────────────────────────────────────── */
 
+  /* The cache keys of the cards on screen now: what a kept renderer holds on
+     to in lite (renderer.ts, keepOnly). */
+  private inViewKeys(): Set<string> {
+    const keep = new Set<string>()
+    const layout = this.layout
+    if (!layout) return keep
+    /* the window's own top in the grid's terms: the canvas's top is clamped
+       and carries a bleed, so it can count a row below the fold */
+    const top = this.scroll.top - this.anchorTop
+    const bottom = top + this.viewH
+    for (const [i, lc] of this.live) {
+      const y = layout.originY + Math.floor(i / layout.cols) * layout.pitchY
+      if (y + layout.cardH <= top || y >= bottom) continue
+      for (const k of lc.handle.cacheKeys()) keep.add(k)
+    }
+    return keep
+  }
+
   private mount(i: number): LiveCard {
     const layout = this.layout!
     const s = this.scenes[i]
@@ -1034,8 +1052,9 @@ export class GridController {
     this.popHold.release(null)
     this.prefetch.leave()
     this.preview.destroy()
+    const keep = this.cfg.lite ? this.inViewKeys() : null
     this.clearCards()
-    this.renderer.park()
+    this.renderer.park(keep)
     this.canvasWrap.remove()
     this.hits.remove()
   }

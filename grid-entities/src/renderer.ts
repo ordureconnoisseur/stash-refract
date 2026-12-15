@@ -299,7 +299,7 @@ export class GridRenderer {
 
   /* The grid is going: keep this renderer for the next one of its kind. Its
      pictures and statics stay; what belonged to this grid's cards does not. */
-  park(): void {
+  park(keep: Set<string> | null = null): void {
     if (this.destroyed) return
     if (!this.usable()) {
       this.destroy()
@@ -316,6 +316,7 @@ export class GridRenderer {
        the view at the screen's pixels (about 110 MB at 2x for a grid): in
        lite it shrinks to one pixel while kept, and adopt sizes it again. */
     if (this.cfg?.lite) this.app.renderer.resize(1, 1)
+    if (keep && this.cfg?.lite) this.keepOnly(keep)
     this.fading.clear()
     this.wantThumb.clear()
     this.fetchQ = []
@@ -649,6 +650,19 @@ export class GridRenderer {
   releaseThumb(key: string): void {
     const e = this.thumbs.get(key)
     if (e) e.refs--
+  }
+
+  /* A kept renderer holds only what was in view, in lite: the picture, logo
+     and plate of each card on screen when the grid left (the performer
+     grid's renderer.ts, keepOnly, says why). */
+  private keepOnly(keep: Set<string>): void {
+    for (const map of [this.thumbs, this.plates] as Map<string, Entry<unknown>>[]) {
+      for (const [k, e] of map) {
+        if (e.refs > 0 || keep.has(k)) continue
+        e.tex.destroy(true)
+        map.delete(k)
+      }
+    }
   }
 
   requestPlate(handle: CardHandle): void {
@@ -1109,6 +1123,14 @@ export class CardHandle {
   /* The plate is a function of the subject AND of the box it is drawn in, so
      the key carries both or a zoom change would serve a stale texture out of
      the cache. */
+  /** The pictures and plate this card holds in the caches (`park`'s `keep`). */
+  cacheKeys(): string[] {
+    const out = [this.plateKey()]
+    if (this.thumbKey) out.push(this.thumbKey)
+    if (this.logoKey) out.push(this.logoKey)
+    return out
+  }
+
   plateKey(): string {
     return this.d.id + '|' + this.box.cardW.toFixed(2) + 'x' + this.box.cardH.toFixed(2)
   }
