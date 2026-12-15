@@ -198,4 +198,49 @@ export const liteDomStill = {
     },
 };
 
-export default [liteLetGo, liteCoverLum, liteRestore, liteDomStill];
+const IN_APP = (r) => `(() => { history.pushState(null, "", ${JSON.stringify(r)}); dispatchEvent(new PopStateEvent("popstate")); return true; })()`;
+
+// A grid's renderer is kept for the next visit (renderer.ts, park), and its
+// drawing buffer, the size of the view at the screen's pixels, is never
+// shown while it waits: lite shrinks it to one pixel, and the next visit
+// sizes it again.
+export const liteParked = {
+    id: "lite/kept-renderer-small",
+    title: "with lite mode on, a kept grid renderer holds a one-pixel drawing buffer and draws full size again on return",
+    vp: ["desktop"],
+    async run(ctx) {
+        await ctx.goto("/");
+        await ctx.homeLoaded();
+        await ctx.settings({ "refract.liteMode": "1" });
+        try {
+            const ready = `(() => { const g = window.__refractGrid; return !!g && document.body.classList.contains("refract-lite") && g.liveCards > 0 && g.thumbsDrawn >= g.liveCards; })()`;
+            await ctx.goto("/performers");
+            await ctx.waitFor(ready, 20000, "the performers canvas in lite");
+            const shown = await ctx.ev("window.__refractGrid.memory.buffer");
+            if (!(shown[0] > 100 && shown[1] > 100)) throw fail(`the performers grid draws into a ${shown.join("x")} buffer`);
+            // The grid takes its diagnostics with it when it goes; the old
+            // object still reads the renderer it parked.
+            await ctx.ev("(window.__liteOldGrid = window.__refractGrid, true)");
+            // In the app, so the renderer is kept rather than the page reloaded.
+            await ctx.ev(IN_APP("/scenes"));
+            await ctx.waitFor(`!document.querySelector(".refract-grid-canvas") && document.querySelector(".refract-scenegrid-canvas")`, 10000, "the scenes page, the performers grid gone");
+            const kept = await ctx.ev("window.__liteOldGrid.memory.buffer");
+            if (!(kept[0] === 1 && kept[1] === 1)) throw fail(`the kept performers renderer holds a ${kept.join("x")} drawing buffer, not 1x1`);
+            await ctx.ev(IN_APP("/performers"));
+            await ctx.waitFor(ready, 20000, "the performers canvas again");
+            const back = await ctx.ev("window.__refractGrid.memory.buffer");
+            if (back[0] !== shown[0] || back[1] !== shown[1]) throw fail(`back on the list the buffer is ${back.join("x")}, not ${shown.join("x")}`);
+            const iw = await ctx.ev("innerWidth");
+            const hits = await ctx.ev(HITS);
+            if (!hits.length) throw fail("no performer card wholly in view to look at");
+            const png = decodePng(await ctx.page.png());
+            const blank = hits.filter((h) => spreadIn(png, png.w / iw, h) < 12);
+            if (blank.length) throw fail(`${blank.length} of the ${hits.length} cards in view are not drawn on return`);
+            return `drawn at ${shown.join("x")}, kept at ${kept.join("x")}, back at ${back.join("x")} with all ${hits.length} cards in view drawn`;
+        } finally {
+            await ctx.settings({ "refract.liteMode": null });
+        }
+    },
+};
+
+export default [liteLetGo, liteCoverLum, liteRestore, liteDomStill, liteParked];

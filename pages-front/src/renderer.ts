@@ -436,8 +436,16 @@ export class RowRenderer {
   }
 
   /** The picture caches' budget and fill, for the measuring harness. */
-  memory(): { cacheMax: number; pictures: number; plates: number; released: number } {
+  memory(): { cacheMax: number; pictures: number; plates: number; released: number; buffer: number[] } {
+    let buffer: number[] = []
+    try {
+      const cv = this.app.canvas as HTMLCanvasElement
+      buffer = [cv.width, cv.height]
+    } catch {
+      /* no application yet */
+    }
     return {
+      buffer,
       cacheMax: this.cacheMax,
       pictures: this.covers.size + this.avatars.size + this.logos.size,
       plates: this.plates.size,
@@ -463,6 +471,10 @@ export class RowRenderer {
       /* no ticker, nothing to stop */
     }
     this.app.canvas.remove()
+    /* Off the page its drawing buffer is never shown, and it is the size of
+       the view at the screen's pixels (about 110 MB at 2x for a grid): in
+       lite it shrinks to one pixel while kept, and adopt sizes it again. */
+    if (this.cfg.lite) this.app.renderer.resize(1, 1)
     this.waiters.clear()
     this.fetchQ = []
     this.bakeQ = []
