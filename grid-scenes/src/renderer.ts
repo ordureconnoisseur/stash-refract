@@ -367,11 +367,17 @@ export class GridRenderer {
      rebaked first if the card size or the look changed while it waited. */
   adopt(canvasParent: HTMLElement, cardW: number, cardH: number, viewW: number, viewH: number, cfg: CardConfig): void {
     this.coversDrawn = 0
+    /* The look is read before the canvas goes in and is sized: those two are
+       writes, and a style read after them makes the browser work the page's
+       style out on the spot. Nothing the look reads depends on them. */
+    const look = this.lookOf(cfg)
+    const rebake = cardW !== this.cardW || cardH !== this.cardH || look !== this.look
+    /* and so are the colours a rebake bakes with, for the same reason */
+    if (rebake) this.readTokens()
     canvasParent.appendChild(this.app.canvas)
     this.app.renderer.resize(Math.max(1, viewW), Math.max(1, viewH))
-    const look = this.lookOf(cfg)
-    if (cardW !== this.cardW || cardH !== this.cardH || look !== this.look) {
-      this.setCardSize(cardW, cardH, cfg)
+    if (rebake) {
+      this.setCardSize(cardW, cardH, cfg, false)
       this.look = look
     } else {
       this.cfg = cfg
@@ -407,11 +413,11 @@ export class GridRenderer {
     this.app.renderer.resize(Math.max(1, w), Math.max(1, h))
   }
 
-  setCardSize(cardW: number, cardH: number, cfg: CardConfig): void {
+  setCardSize(cardW: number, cardH: number, cfg: CardConfig, readTokens = true): void {
     this.cardW = cardW
     this.cardH = cardH
     this.cfg = cfg
-    this.readTokens()
+    if (readTokens) this.readTokens()
     this.dropCaches()
     this.dropStatics()
     this.bakeAll()

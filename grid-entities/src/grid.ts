@@ -192,8 +192,6 @@ export class GridController {
     this.renderer = takeRenderer(kind)
     this.preview = new PreviewLayer(this.renderer)
     this.scrub = new ScrubLayer(this.renderer)
-    this.cfg = readCardConfig()
-    this.sig = configSignature(this.cfg, themeSignature(readTheme()))
 
     this.canvasWrap = document.createElement('div')
     this.canvasWrap.className = 'refract-eg-canvas-wrap'
@@ -201,6 +199,11 @@ export class GridController {
     this.hits.className = 'refract-eg-hits'
     root.appendChild(this.canvasWrap)
     root.appendChild(this.hits)
+    /* Read after the two layers go in, not before: the theme read works the
+       page's style out, and start's first measure follows straight on, so
+       with the writes ahead of both that one style pass serves the two. */
+    this.cfg = readCardConfig()
+    this.sig = configSignature(this.cfg, themeSignature(readTheme()))
   }
 
   /* The one card setting that changes what a card SAYS rather than how it
@@ -221,7 +224,8 @@ export class GridController {
 
     const viewW = (this.layout?.boxW ?? this.root.clientWidth) + CANVAS_BLEED * 2
     const viewH = this.viewH + CANVAS_BLEED * 2
-    if (this.renderer.initialized) this.renderer.adopt(this.canvasWrap, viewW, viewH, this.cfg)
+    const adopted = this.renderer.initialized
+    if (adopted) this.renderer.adopt(this.canvasWrap, viewW, viewH, this.cfg)
     else await this.renderer.init(this.canvasWrap, viewW, viewH, this.cfg)
     if (this.stopped) {
       this.renderer.destroy()
@@ -240,8 +244,11 @@ export class GridController {
     window.addEventListener('scroll', this.onScroll, { passive: true, capture: true })
     window.addEventListener('resize', this.onResize)
     /* The page may have scrolled during the init above, with no one
-       listening. */
-    this.scroll.invalidate()
+       listening. A renderer taken over is no wait, and since the anchor's
+       fresh read nothing has been written that moves anything in the page's
+       flow (the canvas and its wrapper are absolutely placed), so that
+       offset still holds and the first frame reads none. */
+    if (!adopted) this.scroll.invalidate()
     this.canvasTop = -1
     this.frame()
   }

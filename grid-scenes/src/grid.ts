@@ -164,7 +164,8 @@ export class GridController {
 
     const viewW = this.layout.boxW + CANVAS_BLEED * 2
     const viewH = this.viewH + CANVAS_BLEED_Y * 2
-    if (this.renderer.initialized) this.renderer.adopt(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, viewH, this.cfg)
+    const adopted = this.renderer.initialized
+    if (adopted) this.renderer.adopt(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, viewH, this.cfg)
     else await this.renderer.init(this.canvasWrap, this.layout.cardW, this.layout.cardH, viewW, viewH, this.cfg)
     if (this.stopped) {
       this.renderer.destroy()
@@ -179,8 +180,11 @@ export class GridController {
     window.addEventListener('scroll', this.onScroll, { passive: true })
     window.addEventListener('resize', this.onResize)
     /* The page may have scrolled during the init above, with no one
-       listening. */
-    this.scroll.invalidate()
+       listening. A renderer taken over is no wait, and since the anchor's
+       fresh read nothing has been written that moves anything in the page's
+       flow (the canvas and its wrapper are absolutely placed), so that
+       offset still holds and the first frame reads none. */
+    if (!adopted) this.scroll.invalidate()
     warmScenePageWhenIdle()
     this.frame()
   }

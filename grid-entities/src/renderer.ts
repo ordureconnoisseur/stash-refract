@@ -279,10 +279,14 @@ export class GridRenderer {
      waited (the card sizes are per card here, and rebuilt by the grid). */
   adopt(canvasParent: HTMLElement, viewW: number, viewH: number, cfg: CardConfig): void {
     this.thumbsDrawn = 0
-    canvasParent.appendChild(this.app.canvas)
-    this.app.renderer.resize(Math.max(1, viewW), Math.max(1, viewH))
+    /* The size and the theme are read before the canvas goes in and is
+       sized: those two are writes, and a style read after them makes the
+       browser work the page's style out on the spot. Nothing either read
+       depends on them. */
     readRem()
     const themeMoved = this.refreshTheme(cfg)
+    canvasParent.appendChild(this.app.canvas)
+    this.app.renderer.resize(Math.max(1, viewW), Math.max(1, viewH))
     if (!themeMoved && rem(1) !== this.remAt) {
       this.tilt?.destroy()
       this.tilt = null
