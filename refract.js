@@ -9772,7 +9772,6 @@
         var path = refractPathFromLocation();
         var best = null, bestLen = -1;
         for (var i = 0; i < tiles.length; i++) {
-            tiles[i].classList.remove("is-active");
             var cands = [tiles[i].getAttribute("data-href") || ""];
             var aliasAttr = tiles[i].getAttribute("data-aliases");
             if (aliasAttr) { cands = cands.concat(aliasAttr.split(/\s+/)); }
@@ -9785,7 +9784,11 @@
                 }
             }
         }
-        if (best) { best.classList.add("is-active"); }
+        /* Read before write, like the dock: classList.remove on a tile
+           without the class still rewrites its class attribute. */
+        for (var k = 0; k < tiles.length; k++) {
+            refractSetClass(tiles[k], "is-active", tiles[k] === best);
+        }
     }
 
     function refractBindBurgerGlobalHandlers() {
