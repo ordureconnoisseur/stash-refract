@@ -47,14 +47,21 @@ export function realErrors(logs) {
     return logs.filter((l) => l.level === "error" && !RO_LOOP.test(l.text) && !NOISE.some((r) => r.test(l.text)));
 }
 
-// Too many ResizeObserver loop reports? `paths` holds the page path of each
-// report the page saw (from the preload); `consoleLines` is how many the
-// console showed, for a browser that logs them without the event.
+// Too many ResizeObserver loop reports? `paths` holds one entry per report
+// the page saw (from the preload): the page's path and which load of it.
+// They are counted per load. Counted per path they were added up over every
+// load of that address in a check, so scenecode/places, which loads /scenes
+// eight times, failed on three single reports in three different loads
+// (Firefox desktop, 1.29.1 gate, twice). `logs` is the console, for a
+// browser that logs them without the event.
 export function roLoopsTooMany(paths, logs) {
     const per = new Map();
-    for (const p of paths) per.set(p, (per.get(p) || 0) + 1);
+    for (const p of paths) {
+        const k = typeof p === "string" ? p : `${p.path}\u0000${p.doc}`;
+        per.set(k, (per.get(k) || 0) + 1);
+    }
     const worst = Array.from(per).sort((a, b) => b[1] - a[1])[0];
-    if (worst && worst[1] > RO_LOOPS_PER_PAGE) return `${worst[1]} ResizeObserver loop reports on ${worst[0]} (more than ${RO_LOOPS_PER_PAGE} a page means a layout that keeps resizing itself)`;
+    if (worst && worst[1] > RO_LOOPS_PER_PAGE) return `${worst[1]} ResizeObserver loop reports in one load of ${worst[0].split("\u0000")[0]} (more than ${RO_LOOPS_PER_PAGE} a page means a layout that keeps resizing itself)`;
     const lines = logs.filter((l) => RO_LOOP.test(l.text)).length;
     if (!paths.length && lines > RO_LOOPS_PER_PAGE) return `${lines} ResizeObserver loop lines on the console (more than ${RO_LOOPS_PER_PAGE} a page means a layout that keeps resizing itself)`;
     return null;

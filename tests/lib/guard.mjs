@@ -311,9 +311,12 @@ export const PRELOAD = `(() => {
   });
   window.__refractErrors = errs;
 
-  // ResizeObserver loop reports, counted per page.
+  // ResizeObserver loop reports, counted per page load: the path and this
+  // document's start time, so a check that loads the same address eight
+  // times is judged per load and not on the eight added together.
+  const roDoc = String(Math.round((typeof performance !== "undefined" && performance.timeOrigin) || Date.now()));
   window.addEventListener("error", (ev) => {
-    if (/ResizeObserver loop/i.test(String((ev && ev.message) || ""))) keep("__smoke.roloop", location.pathname, 500);
+    if (/ResizeObserver loop/i.test(String((ev && ev.message) || ""))) keep("__smoke.roloop", { path: location.pathname, doc: roDoc }, 500);
   }, true);
 
   function opsOf(text) {

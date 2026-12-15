@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { gqlDocument, judgeQuery, judgePermit, PRELOAD, TAKE } from "../lib/guard.mjs";
+import { roLoopsTooMany } from "../smoke/harness.mjs";
 
 const REFRACT = 'mutation($v: Any){ configureUISetting(key: "refract", value: $v) }';
 const OLD_ALLOW = /configureUISetting\s*\(\s*key:\s*"refract"/;
@@ -153,7 +154,18 @@ test("in the page: Refract's swallowed errors and ResizeObserver loops are kept"
     onError({ message: "something else" });
     const got = take();
     assert.deepEqual(got.errors, [{ where: "injectStudioName", message: "boom", stack: "at x (refract.js:1:2)", at: "/scenes" }]);
-    assert.deepEqual(got.roLoops, ["/scenes"]);
+    assert.equal(got.roLoops.length, 1);
+    assert.equal(got.roLoops[0].path, "/scenes");
+    assert.equal(typeof got.roLoops[0].doc, "string", "each report says which page load it came from");
+});
+
+test("ResizeObserver loop reports are judged per page load, not per address", () => {
+    const load = (doc, n) => Array.from({ length: n }, () => ({ path: "/scenes", doc }));
+    // One report in each of three loads of the same address: fine.
+    assert.equal(roLoopsTooMany([...load("1", 1), ...load("2", 1), ...load("3", 1)], []), null);
+    // Two in one load is still the limit; three in one load is not.
+    assert.equal(roLoopsTooMany(load("1", 2), []), null);
+    assert.match(roLoopsTooMany([...load("1", 3), ...load("2", 1)], []), /^3 ResizeObserver loop reports in one load of \/scenes /);
 });
 
 // Permits: the Edit page checks save a performer they made, and nothing else.
