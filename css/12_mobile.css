@@ -886,8 +886,13 @@ body.stash-liquid-glass .refract-mobile-drawer {
 @media (max-width: 768px) {
     /* Scene-page container - zero out the global mobile padding-top
        (5rem from earlier in this file) so the row owns navbar clearance.
-       Without this, container 80 + row top stack and create a huge gap. */
-    body.stash-liquid-glass .main.container-fluid:has(:is(.scene-tabs, .image-tabs)) {
+       Without this, container 80 + row top stack and create a huge gap.
+       `> :where(.row) >` is where Stash puts the panel (Scene.tsx,
+       Image.tsx; the desktop rule in 01_tokens.css reads it the same way):
+       with a bare descendant :has() Chrome searched everything inside the
+       container each time it restyled the container. The :where() keeps
+       the old weight. */
+    body.stash-liquid-glass .main.container-fluid:has(> :where(.row) > :is(.scene-tabs, .image-tabs)) {
         padding-top: 0 !important;
     }
     /* Outer row: unlock viewport-height clamp, stack player above details.
