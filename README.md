@@ -4,7 +4,7 @@ A dark, frosted-glass theme for [Stash](https://github.com/stashapp/stash). Refr
 
 ![The scene list cycling through Refract's eight accent colours](https://github.com/ordureconnoisseur/stash-refract/releases/download/media-assets/refract-accents.gif)
 
-**Version 1.29.2** · Stash 0.27 or later (some pages need a newer Stash, see [Compatibility](#compatibility)) · Dark only · [Install](#install)
+**Version 1.29.3** · Stash 0.27 or later (some pages need a newer Stash, see [Compatibility](#compatibility)) · Dark only · [Install](#install)
 
 Screenshots come from a real library with every picture blurred; the group page is from a test library.
 
