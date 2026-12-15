@@ -12,7 +12,11 @@
 
    Accent vars (--accent, --accent-bright, --accent-tint, --accent-rgb)
    are set on the player's :root by the inline handoff script in
-   index.html before this file loads.
+   index.html before this file loads. Nothing else of Refract's is: the
+   blur ladder (--glass-blur-*) lives on Stash's own page, so every blur
+   here is written out as the ladder rung it stands for. A var() that
+   doesn't resolve drops the whole backdrop-filter, and the panels showed
+   the video through them unfrosted.
    ─────────────────────────────────────────────────────────────────── */
 
 
@@ -20,8 +24,8 @@
 
 #mv-topbar {
     background: rgba(20, 20, 24, 0.78) !important;
-    backdrop-filter: var(--glass-blur-xl-sat) !important;
-    -webkit-backdrop-filter: var(--glass-blur-xl-sat) !important;
+    backdrop-filter: blur(24px) saturate(140%) !important;          /* --glass-blur-xl-sat */
+    -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
     border-bottom-color: rgba(255, 255, 255, 0.08) !important;
 }
 
@@ -79,14 +83,14 @@ body:has(#mv-menu-panel) #mv-roulette-btn:hover {
 
 #mv-settings-modal {
     background: rgba(8, 8, 10, 0.45) !important;
-    backdrop-filter: var(--glass-blur-lg) !important;
-    -webkit-backdrop-filter: var(--glass-blur-lg) !important;
+    backdrop-filter: blur(24px) !important;                         /* --glass-blur-lg */
+    -webkit-backdrop-filter: blur(24px) !important;
 }
 
 .mv-settings-card {
     background: rgba(28, 28, 32, 0.62) !important;
-    backdrop-filter: var(--glass-blur-2xl-sat) !important;
-    -webkit-backdrop-filter: var(--glass-blur-2xl-sat) !important;
+    backdrop-filter: blur(32px) saturate(140%) !important;          /* --glass-blur-2xl-sat */
+    -webkit-backdrop-filter: blur(32px) saturate(140%) !important;
     border-color: rgba(255, 255, 255, 0.14) !important;
     border-radius: 14px !important;
     box-shadow:
@@ -135,7 +139,8 @@ body:has(#mv-menu-panel) #mv-roulette-btn:hover {
 }
 
 /* Toggle - Refract's gradient track + glassy thumb pattern, adapted from
-   .custom-switch in 08_misc_mid.css. Sized to multiview's 36×20 slot. */
+   .custom-switch in 08_misc_mid.css. Sized to multiview's 36×20 slot. No
+   blur of its own: it sits on the frosted card already. */
 .mv-toggle {
     width: 36px !important;
     height: 20px !important;
@@ -148,8 +153,6 @@ body:has(#mv-menu-panel) #mv-roulette-btn:hover {
         inset 0 1px 0 rgba(255, 255, 255, 0.22),
         inset 0 -1px 0 rgba(0, 0, 0, 0.28),
         0 4px 12px rgba(0, 0, 0, 0.28) !important;
-    -webkit-backdrop-filter: var(--glass-blur-sm) !important;
-    backdrop-filter: var(--glass-blur-sm) !important;
     transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease !important;
 }
 .mv-toggle::after {
@@ -209,8 +212,8 @@ body:has(#mv-menu-panel) #mv-roulette-btn:hover {
 
 #mv-menu-panel {
     background: rgba(28, 28, 32, 0.62) !important;
-    backdrop-filter: var(--glass-blur-2xl-sat) !important;
-    -webkit-backdrop-filter: var(--glass-blur-2xl-sat) !important;
+    backdrop-filter: blur(32px) saturate(140%) !important;          /* --glass-blur-2xl-sat */
+    -webkit-backdrop-filter: blur(32px) saturate(140%) !important;
     border-color: rgba(255, 255, 255, 0.14) !important;
     border-radius: 14px !important;
     box-shadow:
@@ -236,4 +239,24 @@ body:has(#mv-menu-panel) #mv-roulette-btn:hover {
 .mv-menu-roll-btn:hover {
     background: var(--accent-bright) !important;
     box-shadow: 0 0 20px rgba(var(--accent-rgb), 0.45) !important;
+}
+
+
+/* ── A tile's menu ──────────────────────────────────────────────────────── */
+
+/* The same frosted panel as Settings and Add, so the player's three panels
+   are one material. In a tile it covers the tile, so it keeps the tile's
+   corners and has no glow; on a phone it floats and has the panels' glow. */
+#mv-cell-menu {
+    background: rgba(28, 28, 32, 0.62) !important;
+    backdrop-filter: blur(32px) saturate(140%) !important;          /* --glass-blur-2xl-sat */
+    -webkit-backdrop-filter: blur(32px) saturate(140%) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+}
+#mv-cell-menu:not(.mv-cm-in-tile) {
+    border-radius: 14px !important;
+    box-shadow:
+        0 0 60px rgba(var(--accent-rgb), 0.22),
+        0 0 0 1px rgba(var(--accent-rgb), 0.08),
+        0 16px 48px rgba(0, 0, 0, 0.60) !important;
 }
