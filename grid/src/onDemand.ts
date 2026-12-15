@@ -1,5 +1,5 @@
 import type { Application, RenderGroup } from 'pixi.js'
-import { capAtRest } from './restCap'
+import { driveTicker, holdTicker } from './restCap'
 
 /* LITE DRAWS ON DEMAND, ON EVERY CANVAS.
 
@@ -47,20 +47,14 @@ export class OnDemand {
   /* Called after `app.init` and again whenever the card config is rebuilt,
      which is how a lite flip reaches a mounted canvas: `lite` is part of every
      bundle's config signature. Before init there is no ticker, and the call
-     after init is the one that counts. */
+     after init is the one that counts. The ticker never runs on its own loop
+     in either mode: outside lite `draw` drives it (restCap.ts says why). */
   setLite(lite: boolean): void {
     const ticker = this.app.ticker
     if (!ticker) return
+    holdTicker(ticker)
+    if (lite && !this.lite) this.dirty = 2
     this.lite = lite
-    if (lite) {
-      if (ticker.started) {
-        ticker.stop()
-        this.dirty = 2
-      }
-    } else {
-      capAtRest(ticker)
-      if (!ticker.started) ticker.start()
-    }
   }
 
   /* Something changed that the render queue cannot see. Two frames, the
@@ -69,10 +63,19 @@ export class OnDemand {
     this.dirty = 2
   }
 
-  /* Once per controller frame, after everything that frame writes. Outside
-     lite the ticker draws and this returns at once. */
+  /* Once per controller frame, after everything that frame writes, so the
+     picture drawn is this frame's. Outside lite the ticker draws (its
+     listeners include the application's render); a frame marked dirty, such
+     as one where the canvas moved, is drawn even at the rest cap. */
   draw(): void {
-    if (!this.lite) return
+    if (!this.lite) {
+      const ticker = this.app.ticker
+      if (!ticker) return
+      const moved = this.dirty > 0
+      this.dirty = 0
+      driveTicker(ticker, moved)
+      return
+    }
     const root = this.app.stage.renderGroup
     if (this.dirty === 0 && root && !changed(root)) return
     if (this.dirty > 0) this.dirty--

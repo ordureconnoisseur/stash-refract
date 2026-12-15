@@ -45,7 +45,7 @@ import { createCardTilt, type CardTilt } from '../../grid/src/tilt'
 import { paintSashBody, sashLabelFill } from '../../grid/src/sash'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from '../../grid/src/budget'
-import { capAtRest } from '../../grid/src/restCap'
+import { driveTicker, holdTicker } from '../../grid/src/restCap'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -250,6 +250,8 @@ export class GridRenderer {
     readRem()
     this.readTokens()
     await this.app.init({
+      /* Drawn from the controller's own frame, never Pixi's: grid/src/restCap.ts. */
+      autoStart: false,
       width: Math.max(1, viewW),
       height: Math.max(1, viewH),
       backgroundAlpha: 0,
@@ -449,22 +451,20 @@ export class GridRenderer {
     this.dirty = 2
   }
 
-  /* Outside lite the application ticker renders every frame, which is what
-     the tier animations need. In lite there is nothing animating (glow,
-     sheen, sparkles, ring and float are all off), so the ticker is stopped
-     and `pump` draws only when something has actually changed. Measured
-     before this: 14.71 mean channel change per second between two frames of
-     a still lite page, against the DOM grid's 0.00. */
+  /* Outside lite the stage is drawn every frame, which is what the tier
+     animations need: `pump` drives the application ticker as its last step,
+     after the controller has moved the canvas for this frame (never on the
+     ticker's own loop, which ran first and drew the old offset:
+     grid/src/restCap.ts). In lite there is nothing animating (glow, sheen,
+     sparkles, ring and float are all off), so `pump` draws only when
+     something has actually changed. Measured before this: 14.71 mean channel
+     change per second between two frames of a still lite page, against the
+     DOM grid's 0.00. */
   private applyTickerMode(): void {
     if (this.destroyed) return
     try {
-      if (this.cfg.lite) {
-        this.app.ticker.stop()
-        this.markDirty()
-      } else {
-        capAtRest(this.app.ticker)
-        if (!this.app.ticker.started) this.app.ticker.start()
-      }
+      holdTicker(this.app.ticker)
+      if (this.cfg.lite) this.markDirty()
     } catch {
       /* an application that never finished init has no ticker */
     }
@@ -624,6 +624,17 @@ export class GridRenderer {
       this.plates.set(key, { tex, refs: 1, lum: -1 })
       handle.receivePlate(tex)
       this.evict(this.plates)
+    }
+    /* Last, after this frame's moves, floats and bakes: outside lite this is
+       the frame's draw (grid/src/restCap.ts). */
+    if (!this.cfg.lite) {
+      const moved = this.dirty > 0
+      this.dirty = 0
+      try {
+        driveTicker(this.app.ticker, moved)
+      } catch {
+        /* a destroyed renderer has nothing to draw */
+      }
     }
   }
 

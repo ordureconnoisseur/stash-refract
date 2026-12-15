@@ -368,6 +368,8 @@ export class RowRenderer {
     this.tookContext = true
     this.everTook = true
     await this.app.init({
+      /* Drawn from the controller's own frame, never Pixi's: grid/src/restCap.ts. */
+      autoStart: false,
       width: Math.max(1, Math.round(viewW)),
       height: Math.max(1, Math.round(viewH)),
       backgroundAlpha: 0,
@@ -558,6 +560,7 @@ export class RowRenderer {
 
   setScrollX(x: number): void {
     this.world.x = -x
+    this.onDemand.markDirty()
   }
 
   /* The canvas covers the strip's whole box, padding included, because an

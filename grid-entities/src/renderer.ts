@@ -207,6 +207,8 @@ export class GridRenderer {
     this.theme = readTheme()
     this.themeSig = themeSignature(this.theme)
     await this.app.init({
+      /* Drawn from the controller's own frame, never Pixi's: grid/src/restCap.ts. */
+      autoStart: false,
       width: Math.max(1, viewW),
       height: Math.max(1, viewH),
       backgroundAlpha: 0,
@@ -355,6 +357,7 @@ export class GridRenderer {
   setScroll(y: number, bleed: number): void {
     this.world.x = bleed
     this.world.y = -y + bleed
+    this.onDemand.markDirty()
   }
 
   createCard(

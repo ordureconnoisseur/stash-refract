@@ -1,30 +1,44 @@
 import type { Ticker } from 'pixi.js'
 
-/* AT REST, ABOUT 60 FRAMES A SECOND AT MOST. Shared by every canvas;
-   each bundle compiles its own copy.
+/* EVERY CANVAS DRAWS FROM ITS CONTROLLER'S FRAME, NOT FROM PIXI'S OWN CLOCK.
+   Shared by every canvas; each bundle compiles its own copy.
 
-   Outside lite a canvas's ticker draws the whole stage on every display
-   frame, which is what keeps the glows and sheens moving. On a 144 Hz
-   screen that is 144 draws a second of a page nobody is touching, more than
-   twice the work of a 60 Hz screen for a picture the eye cannot tell apart.
-   So once nothing has scrolled, moved the pointer, pressed or typed for a
-   second, the ticker is held to 60, and the first input of any kind lets it
-   run at the screen's own rate again. A 60 Hz screen sees no change at all.
+   A Pixi application starts a ticker with a requestAnimationFrame loop of its
+   own, and the ticker is what draws the stage. The grid's frame, which moves
+   the canvas to the scroll offset (the wrapper's transform and the world's y),
+   is a second requestAnimationFrame loop. Callbacks run in the order they
+   were asked for, and the ticker asks first (it starts at `app.init`, before
+   the grid's first frame), so every frame drew the stage for the OLD offset
+   and then moved the wrapper to the new one. The page then showed each card
+   one scroll step away from where its DOM sat: measured with a touch scroll on
+   a phone-size performer list (refract-notes/live-check-2026-12-15), the
+   canvas was 45 to 60 px off the page in 33 of the frames that moved, on
+   1.26.0, 1.29.0 and the speed branch alike, while Ascension's badge, which
+   is DOM, stayed where the page put it. That is the flicker, and the badge
+   "floating" over a card that does not keep up with it.
 
-   THE CAP IS 64, NOT 60. Pixi skips a frame that comes sooner than
-   1000 / maxFPS ms after the last, and a 60 Hz screen's frames come a hair
-   either side of 16.67 ms, so a cap of exactly 60 dropped every other one
-   there and halved the glows. At 64 (15.6 ms) every 60 Hz frame is drawn,
-   120 and 240 Hz rest at 60, 144 Hz at 48 and 165 Hz at 55.
+   So the ticker never runs on its own (`autoStart: false` and no `start()`),
+   and the controller calls `driveTicker` as the LAST thing in its frame,
+   after the scroll offset, the cards' floats and the DOM hosts that follow
+   them have all been written. The ticker's listeners (the application's
+   render among them) then see this frame's state, and the canvas and the DOM
+   reach the screen together.
 
-   Each ticker checks for itself at its next frame, so nothing keeps a list
-   of tickers that a destroyed canvas would have to leave. */
+   AT REST, ABOUT 60 FRAMES A SECOND AT MOST. Outside lite the stage is drawn
+   on every display frame, which is what keeps the glows and sheens moving. On
+   a 144 Hz screen that is 144 draws a second of a page nobody is touching, so
+   once nothing has scrolled, moved the pointer, pressed or typed for a second
+   the ticker is held to 64 (Pixi skips a frame that comes sooner than
+   1000 / maxFPS ms after the last; 60 Hz frames come a hair either side of
+   16.67 ms, so a cap of exactly 60 dropped every other one there). A frame in
+   which the canvas itself moved is never skipped: `moved` lifts the cap for
+   it, or the picture would trail the page by a frame at the first touch. */
 const REST_FPS = 64
 const QUIET_MS = 1000
 
 let lastActive = 0
 let listening = false
-const capped = new WeakSet<Ticker>()
+const seen = new WeakSet<Ticker>()
 
 function wake(): void {
   lastActive = performance.now()
@@ -39,13 +53,21 @@ function listen(): void {
   }
 }
 
-export function capAtRest(ticker: Ticker): void {
-  if (capped.has(ticker)) return
-  capped.add(ticker)
-  listen()
-  wake()
-  ticker.add(() => {
-    const want = performance.now() - lastActive > QUIET_MS ? REST_FPS : 0
-    if (ticker.maxFPS !== want) ticker.maxFPS = want
-  })
+/** Keep a ticker off its own loop. Safe to call again. */
+export function holdTicker(ticker: Ticker): void {
+  ticker.autoStart = false
+  if (ticker.started) ticker.stop()
+}
+
+/** Draw this frame: the last call of a controller's frame, outside lite. */
+export function driveTicker(ticker: Ticker, moved: boolean): void {
+  if (!seen.has(ticker)) {
+    seen.add(ticker)
+    listen()
+    wake()
+  }
+  holdTicker(ticker)
+  const want = moved || performance.now() - lastActive <= QUIET_MS ? 0 : REST_FPS
+  if (ticker.maxFPS !== want) ticker.maxFPS = want
+  ticker.update(performance.now())
 }

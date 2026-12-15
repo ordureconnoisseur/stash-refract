@@ -313,6 +313,8 @@ export class GridRenderer {
     this.accent = readAccent()
     this.accentBright = readAccentBright()
     await this.app.init({
+      /* Drawn from the controller's own frame, never Pixi's: grid/src/restCap.ts. */
+      autoStart: false,
       width: Math.max(1, viewW),
       height: Math.max(1, viewH),
       backgroundAlpha: 0,
@@ -510,6 +512,7 @@ export class GridRenderer {
   setScroll(y: number): void {
     this.world.y = -y
     this.canvasMovedAt = performance.now()
+    this.onDemand.markDirty()
   }
 
   /* TWO CLOCKS, AND THE ANSWER IS WHICH IS LATER.
