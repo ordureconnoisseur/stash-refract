@@ -5,7 +5,7 @@
 // The fake plugin (tests/fixtures/refract-smoke-nav) gives the bar two
 // buttons: "Smoke menu", a drop-down with an id, and a toggle with no id
 // whose label and icon change ("Hide watched" / "Show watched").
-import { fail, JS } from "../harness.mjs";
+import { fail, JS, VIEWPORTS } from "../harness.mjs";
 
 const MENU = "i:refract-smoke-menu";
 
@@ -530,8 +530,49 @@ export const dockLinks = {
     },
 };
 
+// The group behind the line drops down from the line (--dl, bar.ts layout()).
+// A window resize that crosses a --nav-btn-size step (1441, 1921, 2561 px)
+// moves the line; the bar's resize observer must read it again in that same
+// frame. Read three frames after each resize, not after a fixed wait: on a
+// machine drawing without a GPU a frame at 2560 px can take over a second,
+// and a read before it lands shows the old value however right the bar is.
+const LINE = `(() => {
+  const B = window.__refractTopBar && window.__refractTopBar.bar;
+  if (!B) return null;
+  const sr = document.getElementById("refract-topbar").shadowRoot;
+  const line = sr.querySelector(".line"), hid = sr.querySelector(".zone.hidden"), it = sr.querySelector(".zone > .it");
+  return { line: line.offsetLeft, dl: parseFloat(hid.style.getPropertyValue("--dl")), item: it ? it.offsetWidth : 0 };
+})()`;
+
+export const topbarResizeLine = {
+    id: "topbar/resize-keeps-drop-offset",
+    title: "after a resize across a button-size step the drop-down still starts at the line",
+    vp: ["desktop"],
+    async run(ctx) {
+        await onBar(ctx);
+        const seen = [];
+        try {
+            let last = null;
+            for (const w of [1440, 1442, 1922, 2562, 1440]) {
+                await ctx.page.viewport(w, VIEWPORTS.desktop.h, { mobile: false });
+                await ctx.frames(3);
+                const r = await ctx.ev(LINE);
+                if (!r) throw fail(`no bar at ${w}px`);
+                if (last && w > last.w && r.item === last.item) throw fail(`the buttons kept ${r.item}px at ${w}px, so the resize did not cross a step`);
+                if (Math.abs(r.dl - Math.max(0, r.line - 8)) > 0.5) throw fail(`at ${w}px the drop-down offset is ${r.dl}px but the line sits at ${r.line}px (want ${Math.max(0, r.line - 8)}px); seen so far: ${seen.join(", ")}`);
+                seen.push(`${w}: ${r.item}px buttons, line ${r.line}`);
+                last = { ...r, w };
+            }
+        } finally {
+            await ctx.page.viewport(VIEWPORTS.desktop.w, VIEWPORTS.desktop.h, { mobile: false });
+            await ctx.frames(2);
+        }
+        return seen.join("; ");
+    },
+};
+
 export default [
     topbarPresent, topbarSeedOrder, topbarTabFirst, topbarPluginCopied, topbarIconWeight,
     topbarDropdownClick, topbarDropdownKeyboard, topbarLabelChange, topbarDrag, topbarReset, topbarLinks,
-    topbarPhone, dockLinks,
+    topbarPhone, dockLinks, topbarResizeLine,
 ];

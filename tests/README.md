@@ -182,6 +182,7 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `topbar/library-links-go-there` | a click on each library link on the bar (Scenes, Images, ..., Settings) lands on its page |
 | `topbar/phone-dock` | on a phone there is no top bar and the dock shows at the bottom with at least 5 buttons that can be seen |
 | `topbar/dock-links-go-there` | a tap on each link in the phone dock lands on its page |
+| `topbar/resize-keeps-drop-offset` | resizing a loaded page across each button-size step (1440, 1442, 1922, 2562, back to 1440): the buttons change size at each step and, three frames later, the drop-down offset `--dl` is 8 px left of the line again |
 | `performer/no-raw-fields-*` | the card-picture fields never show as raw text on the performer page, while other plugins' fields still list |
 | `performer/card-picture-tiles` | the profile draws no Front and Back tiles; on the Edit page they show under the card with the stored crop and pick, the sheet opens with focus inside, Escape closes it |
 | `performer/first-flip-shows-back` | the first flip of a performer card shows a back, not a blank (desktop click and phone tap) |
