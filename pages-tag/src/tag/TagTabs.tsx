@@ -175,6 +175,17 @@ export const TagTabs: React.FC<{
         if (!tabKey) setTabKey(defaultTabKey);
     }, [setTabKey, defaultTabKey, tabKey]);
 
+    /* The default tab is the one mounted first, as on the studio and group
+       pages. With `activeKey={tabKey}` the first render (no tab in the URL
+       yet) fell back to the first tab, Scenes, whose list started Stash's
+       read of its "interface" browser store and was swapped a commit later
+       for the real default. Stash's `useLocalForage` tells only the
+       component that started a read when it ends, so a list that mounts
+       while the read is in flight keeps `loading` and renders null: home ->
+       a tag with no scenes showed an empty tab. Same choice as TagRoute's
+       own `activeKey`. */
+    const activeKey: TabKey = tabKey && tabKey !== "default" ? tabKey : defaultTabKey;
+
     const Tabs = bootstrap && bootstrap.Tabs;
     const Tab = bootstrap && bootstrap.Tab;
     if (!Tabs || !Tab) return null;
@@ -187,7 +198,7 @@ export const TagTabs: React.FC<{
                         id="tag-tabs"
                         mountOnEnter
                         unmountOnExit
-                        activeKey={tabKey}
+                        activeKey={activeKey}
                         onSelect={setTabKey}
                     >
                         {TAB_SPECS.map((spec) => {
@@ -246,7 +257,7 @@ export const TagTabs: React.FC<{
                                     {List ? (
                                         <List
                                             filterHook={makeTagFilterHook(tag, wide, spec.variant)}
-                                            alterQuery={tabKey === spec.key}
+                                            alterQuery={activeKey === spec.key}
                                             view={spec.view}
                                         />
                                     ) : null}

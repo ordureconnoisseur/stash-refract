@@ -105,6 +105,19 @@ export const PerformerTabs: React.FC<{
         if (!tabKey) setTabKey(defaultTabKey);
     }, [setTabKey, defaultTabKey, tabKey]);
 
+    /* THE DEFAULT TAB IS THE ONE MOUNTED FIRST, not the one the URL gets
+       a moment later. With `activeKey={tabKey}` the first render (URL
+       `/performers/1`, no tab yet) let Bootstrap's Tabs fall back to its
+       first child, so the scenes list mounted, started Stash's read of its
+       "interface" browser store, and was swapped for the galleries list a
+       commit later. Stash's `useLocalForage` tells only the component that
+       started a read when it ends; one that mounts while it is in flight
+       copies `loading: true` and keeps it, and `FilteredGalleryList`
+       renders null while loading. So home -> a performer with no scenes
+       showed an empty galleries tab until the next visit. The studio and
+       group pages already pick the tab this way. */
+    const activeKey: TabKey = tabKey || defaultTabKey;
+
     /* The three tab keybinds Stash binds. `e` and `f` belong to the
        page and are bound there. */
     usePageKeybinds({
@@ -139,7 +152,7 @@ export const PerformerTabs: React.FC<{
                 id="performer-tabs"
                 mountOnEnter
                 unmountOnExit
-                activeKey={tabKey}
+                activeKey={activeKey}
                 onSelect={setTabKey}
             >
                 {panels.map((p) => {
@@ -164,7 +177,7 @@ export const PerformerTabs: React.FC<{
                             }
                         >
                             {Panel ? (
-                                <Panel active={tabKey === p.key} performer={performer} />
+                                <Panel active={activeKey === p.key} performer={performer} />
                             ) : null}
                         </Tab>
                     );
