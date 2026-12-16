@@ -129,3 +129,33 @@ export function liteRowCacheMax(viewW: number, cardW: number): number {
 export function pictureRes(lite: boolean, normal = Math.min(window.devicePixelRatio || 1, 2)): number {
   return lite ? 1 : normal
 }
+
+/* A KEPT RENDERER IS MADE SMALL AFTER THE NEXT PAGE HAS DRAWN, NOT ON THE WAY
+   OUT. Shrinking the drawing buffer is a new buffer, made on the spot, and on
+   the way out it landed in the one task that also builds the next page: the
+   scene grid's shrink cost the performers list 3 to 51 ms before it showed,
+   and a return to the performers list took 76 ms against 41 without lite's
+   kept-renderer trim, 54 with the trim done here (CPU profiles, lite-big,
+   refract-notes/lite-2026-12). So `park` asks for it here, with letting the
+   cards out of view go: a second and a half on, when the page is idle (or two
+   seconds after that at the latest), unless the renderer has been taken back
+   first. Returns a cancel. */
+export const TRIM_AFTER_MS = 1500
+
+export function afterSettle(fn: () => void): () => void {
+  let idle = 0
+  let late = 0
+  const w = window as unknown as {
+    requestIdleCallback?: (cb: () => void, o: { timeout: number }) => number
+    cancelIdleCallback?: (h: number) => void
+  }
+  const first = window.setTimeout(() => {
+    if (typeof w.requestIdleCallback === 'function') idle = w.requestIdleCallback(fn, { timeout: 2000 })
+    else late = window.setTimeout(fn, 0)
+  }, TRIM_AFTER_MS)
+  return () => {
+    window.clearTimeout(first)
+    if (late) window.clearTimeout(late)
+    if (idle && typeof w.cancelIdleCallback === 'function') w.cancelIdleCallback(idle)
+  }
+}

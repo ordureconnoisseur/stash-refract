@@ -50,7 +50,7 @@ import type { CardConfig } from './settings'
 import { ratingOptions } from './pluginApi'
 import { readRem, readTheme, rem, themeSignature, type Theme } from './theme'
 import { BakeBudget } from '../../grid/src/budget'
-import { CanvasRelease, liteCacheMax } from '../../grid/src/liteMemory'
+import { afterSettle, CanvasRelease, liteCacheMax } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas for every card on the page.
 
@@ -314,9 +314,9 @@ export class GridRenderer {
     this.app.canvas.remove()
     /* Off the page its drawing buffer is never shown, and it is the size of
        the view at the screen's pixels (about 110 MB at 2x for a grid): in
-       lite it shrinks to one pixel while kept, and adopt sizes it again. */
-    if (this.cfg?.lite) this.app.renderer.resize(1, 1)
-    if (keep && this.cfg?.lite) this.keepOnly(keep)
+       lite it shrinks to one pixel while kept, and adopt sizes it again.
+       Once the next page has drawn (grid/src/liteMemory.ts, afterSettle). */
+    if (this.cfg?.lite) this.trimLater(keep)
     this.fading.clear()
     this.wantThumb.clear()
     this.fetchQ = []
@@ -329,6 +329,7 @@ export class GridRenderer {
      textures dropped first if the theme or the text size changed while it
      waited (the card sizes are per card here, and rebuilt by the grid). */
   adopt(canvasParent: HTMLElement, viewW: number, viewH: number, cfg: CardConfig): void {
+    this.cancelTrim()
     this.thumbsDrawn = 0
     /* The size and the theme are read before the canvas goes in and is
        sized: those two are writes, and a style read after them makes the
@@ -655,6 +656,25 @@ export class GridRenderer {
   /* A kept renderer holds only what was in view, in lite: the picture, logo
      and plate of each card on screen when the grid left (the performer
      grid's renderer.ts, keepOnly, says why). */
+  private trimCancel: (() => void) | null = null
+
+  /* Lite's trim of a kept renderer, once the next page has drawn: a one-pixel
+     drawing buffer and only the cards that were in view (`keep`). */
+  private trimLater(keep: Set<string> | null): void {
+    this.cancelTrim()
+    this.trimCancel = afterSettle(() => {
+      this.trimCancel = null
+      if (parked !== this || this.destroyed) return
+      this.app.renderer.resize(1, 1)
+      if (keep) this.keepOnly(keep)
+    })
+  }
+
+  private cancelTrim(): void {
+    this.trimCancel?.()
+    this.trimCancel = null
+  }
+
   private keepOnly(keep: Set<string>): void {
     for (const map of [this.thumbs, this.plates] as Map<string, Entry<unknown>>[]) {
       for (const [k, e] of map) {
@@ -877,6 +897,7 @@ export class GridRenderer {
     if (this.destroyed) return
     this.destroyed = true
     if (parked === this) parked = null
+    this.cancelTrim()
     this.tilt?.destroy()
     this.tilt = null
     this.fading.clear()

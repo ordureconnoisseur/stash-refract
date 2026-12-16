@@ -47,7 +47,7 @@ import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type T
 import { BakeBudget } from '../../grid/src/budget'
 import { driveTicker, holdTicker } from '../../grid/src/restCap'
 import { holdSystemTicker } from '../../grid/src/liteSleep'
-import { CanvasRelease, canvasReleased, liteCacheMax, pictureRes, textureLuminance } from '../../grid/src/liteMemory'
+import { afterSettle, CanvasRelease, canvasReleased, liteCacheMax, pictureRes, textureLuminance } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -458,9 +458,9 @@ export class GridRenderer {
     this.app.canvas.remove()
     /* Off the page its drawing buffer is never shown, and it is the size of
        the view at the screen's pixels (about 110 MB at 2x for a grid): in
-       lite it shrinks to one pixel while kept, and adopt sizes it again. */
-    if (this.cfg.lite) this.app.renderer.resize(1, 1)
-    if (keep && this.cfg.lite) this.keepOnly(keep)
+       lite it shrinks to one pixel while kept, and adopt sizes it again.
+       Once the next page has drawn (grid/src/liteMemory.ts, afterSettle). */
+    if (this.cfg.lite) this.trimLater(keep)
     this.want.clear()
     this.fetchQ = []
     this.bakeQ = []
@@ -471,6 +471,7 @@ export class GridRenderer {
   /* A kept renderer starting a new grid: back into the page, sized, and
      rebaked first if the card size or the look changed while it waited. */
   adopt(canvasParent: HTMLElement, cardW: number, cardH: number, viewW: number, viewH: number, cfg: CardConfig): void {
+    this.cancelTrim()
     this.coversDrawn = 0
     /* The look is read before the canvas goes in and is sized: those two are
        writes, and a style read after them makes the browser work the page's
@@ -696,6 +697,25 @@ export class GridRenderer {
   /* A kept renderer holds only what was in view, in lite: the cover, studio
      logo, avatars and plate of each card on screen when the grid left (the
      performer grid's renderer.ts, keepOnly, says why). */
+  private trimCancel: (() => void) | null = null
+
+  /* Lite's trim of a kept renderer, once the next page has drawn: a one-pixel
+     drawing buffer and only the cards that were in view (`keep`). */
+  private trimLater(keep: Set<string> | null): void {
+    this.cancelTrim()
+    this.trimCancel = afterSettle(() => {
+      this.trimCancel = null
+      if (parked !== this || this.destroyed) return
+      this.app.renderer.resize(1, 1)
+      if (keep) this.keepOnly(keep)
+    })
+  }
+
+  private cancelTrim(): void {
+    this.trimCancel?.()
+    this.trimCancel = null
+  }
+
   private keepOnly(keep: Set<string>): void {
     for (const map of [this.images, this.plates]) {
       for (const [k, e] of map) {
@@ -1036,6 +1056,7 @@ export class GridRenderer {
     if (this.destroyed) return
     this.destroyed = true
     if (parked === this) parked = null
+    this.cancelTrim()
     this.tilt?.destroy()
     this.tilt = null
     this.dropCaches()

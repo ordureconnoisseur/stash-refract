@@ -209,8 +209,8 @@ const IN_APP = (r) => `(() => { history.pushState(null, "", ${JSON.stringify(r)}
 
 // A grid's renderer is kept for the next visit (renderer.ts, park), and its
 // drawing buffer, the size of the view at the screen's pixels, is never
-// shown while it waits: lite shrinks it to one pixel, and the next visit
-// sizes it again.
+// shown while it waits: lite shrinks it to one pixel once the next page has
+// drawn, and the next visit sizes it again.
 export const liteParked = {
     id: "lite/kept-renderer-small",
     title: "with lite mode on, a kept grid renderer holds a one-pixel drawing buffer and only the cards in view, and draws full size again on return",
@@ -242,12 +242,17 @@ export const liteParked = {
             await ctx.ev("(window.__liteOldScenes = window.__refractSceneGrid, true)");
             await ctx.ev(IN_APP("/performers"));
             await ctx.waitFor(ready, 20000, "the performers canvas again");
+            // The trim waits until the next page has drawn and the browser is
+            // idle (grid/src/liteMemory.ts, afterSettle): about two seconds.
+            await ctx.waitFor(`(() => { const m = window.__liteOldScenes.memory; return m.buffer[0] === 1 && m.plates <= ${sceneInView}; })()`, 10000, "the kept scene renderer to be made small").catch(() => {});
             const sceneHeld = await ctx.ev("(() => { const m = window.__liteOldScenes.memory; return { pictures: m.pictures, plates: m.plates, buffer: m.buffer }; })()");
+            if (!(sceneHeld.buffer[0] === 1 && sceneHeld.buffer[1] === 1)) throw fail(`the kept scene renderer holds a ${sceneHeld.buffer.join("x")} drawing buffer, not 1x1`);
             if (sceneHeld.plates > sceneInView || !(sceneHeld.plates > 0)) throw fail(`the kept scene renderer holds ${sceneHeld.plates} plates with ${sceneInView} scene cards in view`);
             // and away again, so the performers renderer is the kept one
             await ctx.ev("(window.__liteOldGrid = window.__refractGrid, true)");
             await ctx.ev(IN_APP("/scenes"));
             await ctx.waitFor(`!document.querySelector(".refract-grid-canvas") && document.querySelector(".refract-scenegrid-canvas")`, 10000, "the scenes page, the performers grid gone");
+            await ctx.waitFor(`(() => { const m = window.__liteOldGrid.memory; return m.buffer[0] === 1 && m.plates <= ${inView}; })()`, 10000, "the kept performers renderer to be made small").catch(() => {});
             const kept = await ctx.ev("window.__liteOldGrid.memory.buffer");
             if (!(kept[0] === 1 && kept[1] === 1)) throw fail(`the kept performers renderer holds a ${kept.join("x")} drawing buffer, not 1x1`);
             const held = await ctx.ev("(() => { const m = window.__liteOldGrid.memory; return { pictures: m.pictures, plates: m.plates }; })()");

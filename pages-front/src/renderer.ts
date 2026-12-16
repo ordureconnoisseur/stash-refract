@@ -57,7 +57,7 @@ import {
 import { configSignature, type FrontConfig, type RowKind } from './settings'
 import type { PerformerSubject, SceneSubject } from './subject'
 import { BakeBudget } from '../../grid/src/budget'
-import { CanvasRelease, liteRowCacheMax, pictureRes } from '../../grid/src/liteMemory'
+import { afterSettle, CanvasRelease, liteRowCacheMax, pictureRes } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas per carousel row.
 
@@ -461,6 +461,13 @@ export class RowRenderer {
     return !this.destroyed && this.initialized && !this.contextLost() && !this.restoredPending
   }
 
+  private trimCancel: (() => void) | null = null
+
+  private cancelTrim(): void {
+    this.trimCancel?.()
+    this.trimCancel = null
+  }
+
   /* The row is going: keep this renderer for the next row of its kind
      (`kept` above). Its pictures stay; its queues do not. */
   park(): void {
@@ -477,8 +484,16 @@ export class RowRenderer {
     this.app.canvas.remove()
     /* Off the page its drawing buffer is never shown, and it is the size of
        the view at the screen's pixels (about 110 MB at 2x for a grid): in
-       lite it shrinks to one pixel while kept, and adopt sizes it again. */
-    if (this.cfg.lite) this.app.renderer.resize(1, 1)
+       lite it shrinks to one pixel while kept, and adopt sizes it again.
+       Once the next page has drawn (grid/src/liteMemory.ts, afterSettle). */
+    if (this.cfg.lite) {
+      this.cancelTrim()
+      this.trimCancel = afterSettle(() => {
+        this.trimCancel = null
+        if (this.destroyed || !kept.includes(this)) return
+        this.app.renderer.resize(1, 1)
+      })
+    }
     this.waiters.clear()
     this.fetchQ = []
     this.bakeQ = []
@@ -489,6 +504,7 @@ export class RowRenderer {
   /* A kept renderer starting a new row of its kind: back into the page,
      sized, and rebaked first if the card size or the look moved. */
   adopt(parent: HTMLElement, cardW: number, cardH: number, naturalH: number, viewW: number, viewH: number, cfg: FrontConfig): void {
+    this.cancelTrim()
     this.thumbsDrawn = 0
     /* Read before the canvas goes in: `rowLook` reads computed style, and
        after the append that read restyled the row (row.ts, `start`). */
@@ -979,6 +995,7 @@ export class RowRenderer {
     this.destroyed = true
     const at = kept.indexOf(this)
     if (at >= 0) kept.splice(at, 1)
+    this.cancelTrim()
     for (const m of [this.covers, this.avatars, this.logos, this.plates]) {
       for (const e of m.values()) e.tex.destroy(true)
       m.clear()

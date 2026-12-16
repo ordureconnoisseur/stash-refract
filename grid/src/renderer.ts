@@ -38,7 +38,7 @@ import { prepareFit, type Prepared } from './prepare'
 import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from './budget'
-import { CanvasRelease, liteCacheMax, pictureRes } from './liteMemory'
+import { afterSettle, CanvasRelease, liteCacheMax, pictureRes } from './liteMemory'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -498,9 +498,9 @@ export class GridRenderer {
     this.app.canvas.remove()
     /* Off the page its drawing buffer is never shown, and it is the size of
        the view at the screen's pixels (about 110 MB at 2x for a grid): in
-       lite it shrinks to one pixel while kept, and adopt sizes it again. */
-    if (this.cfg.lite) this.app.renderer.resize(1, 1)
-    if (keep && this.cfg.lite) this.keepOnly(keep)
+       lite it shrinks to one pixel while kept, and adopt sizes it again.
+       Once the next page has drawn (liteMemory.ts, afterSettle). */
+    if (this.cfg.lite) this.trimLater(keep)
     this.wantThumb.clear()
     this.fetchQ = []
     for (const b of this.bakeQ) b.prep?.bmp.close()
@@ -520,6 +520,7 @@ export class GridRenderer {
     cfg: CardConfig,
   ): boolean {
     if (this.destroyed || !this.initialized || this.contextLost() || this.restoredPending) return false
+    this.cancelTrim()
     /* the probes' counters are per visit */
     this.thumbsDrawn = 0
     this.preparedBaked = 0
@@ -900,6 +901,25 @@ export class GridRenderer {
      next visit draws the cards it shows first from what is kept, so those
      stay, and the band is baked again as it comes into reach. `keep` holds
      the picture and plate keys of the cards that were in view. */
+  private trimCancel: (() => void) | null = null
+
+  /* Lite's trim of a kept renderer, once the next page has drawn: a one-pixel
+     drawing buffer and only the cards that were in view (`keep`). */
+  private trimLater(keep: Set<string> | null): void {
+    this.cancelTrim()
+    this.trimCancel = afterSettle(() => {
+      this.trimCancel = null
+      if (parked !== this || this.destroyed) return
+      this.app.renderer.resize(1, 1)
+      if (keep) this.keepOnly(keep)
+    })
+  }
+
+  private cancelTrim(): void {
+    this.trimCancel?.()
+    this.trimCancel = null
+  }
+
   private keepOnly(keep: Set<string>): void {
     for (const [k, e] of this.thumbs) {
       if (e.refs > 0 || keep.has(k)) continue
@@ -1366,6 +1386,7 @@ export class GridRenderer {
     if (this.destroyed) return
     this.destroyed = true
     if (parked === this) parked = null
+    this.cancelTrim()
     this.removeListeners()
     this.tilt?.destroy()
     this.tilt = null
