@@ -1297,7 +1297,10 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass .filtered-list-toolbar > *:not(.search-term-input) .dropdown-toggle {
         min-width: 0 !important;
     }
-    body.stash-liquid-glass .filtered-list-toolbar:has(.search-term-input:focus-within) > *:not(.search-term-input) {
+    /* Only the toolbar's own controls: a plugin's button keeps its place
+       (the plugin-button section after phone-new). :where() adds no
+       weight, so this stays (0,5,1). */
+    body.stash-liquid-glass .filtered-list-toolbar:has(.search-term-input:focus-within) > *:not(.search-term-input):where(.clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button) {
         max-width: 0 !important;
         max-height: 0 !important;
         opacity: 0;
@@ -2003,12 +2006,17 @@ body.stash-liquid-glass .refract-mobile-drawer {
         display: flex !important;
         margin: 0 !important;
     }
+    /* A block, not a flex box, so a label too long for the room ends in
+       an ellipsis: inside a flex box the text is an anonymous flex item,
+       where text-overflow does nothing and the label was cut mid-letter
+       under the caret ("Puntuación" at 360 in Spanish, 107px of text in
+       89). The 42px line (44 less the two 1px borders) centres it as
+       align-items did. */
     body.stash-liquid-glass .filtered-list-toolbar .sort-by-select .dropdown-toggle,
     body.stash-liquid-glass .filtered-list-toolbar > .sort-by-select .input-group-prepend .dropdown-toggle.btn.btn-secondary {
         position: relative !important;
-        display: inline-flex !important;
-        align-items: center !important;
-        gap: 6px !important;
+        display: block !important;
+        line-height: 42px !important;
         height: 44px !important;
         min-width: 0 !important;
         max-width: 132px !important;
@@ -2780,6 +2788,63 @@ body.stash-liquid-glass .refract-list-new {
 @media (max-width: 900px) and (prefers-reduced-motion: reduce) {
     body.stash-liquid-glass .filtered-list-toolbar > .refract-list-new {
         transition: none !important;
+    }
+}
+
+/* ───────────────────────────────────────────────────────────────────
+   A plugin's own button in the phone list toolbar (forum #253).
+
+   The tier's row is sized for its own controls: search, "+", filter
+   and sort fill 345 at 390. A plugin that appends a button of its own
+   (the reporter's "Performers Toolkit", on Android in Spanish) got what
+   the slimming tier gives every item, a 200 x 30 clip with min-width 0,
+   and no order, so it sat first, ahead of the search field: measured
+   at 360 with a stand-in button it was squeezed to 35px with its label
+   broken over two lines, and the sort label was cut under its caret.
+
+   Anything in the toolbar that is not one of the controls listed below
+   now keeps its own size and look and goes last (order 4). The toolbar
+   may wrap, 8px between rows, so a button too wide for what the row
+   has left drops to a row of its own under the controls; a small one
+   stays at the row's end. For the controls to stay on the first row the
+   sort group's basis is its 56px floor and it grows first (1000 against
+   the search field's 1) up to its own width: the same widths as the
+   standard row whenever there is room, and the same give (sort to its
+   floor, the field to its 120) when there is not, but a line break can
+   never fall among the controls. Typing leaves the plugin's button
+   where it is: the collapse rule zeroes only the controls, so the row
+   under them never folds away and moves the page. The stuck plate takes
+   a 28px radius, the pill's own for one 56px row, a rounded rectangle
+   for two. A toolbar with nothing added never matches any of this.
+
+   Known edge: with the filter sheet open below 576, the sheet's tab is
+   placed for a 44px toolbar and can sit on the plugin's row.
+   ─────────────────────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+    body.stash-liquid-glass .filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button)) {
+        flex-wrap: wrap !important;
+    }
+    /* (0,5,1): the search-collapse rule's `gap: 0` is (0,4,1). */
+    body.stash-liquid-glass .filtered-list-toolbar.filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button)) {
+        row-gap: 8px !important;
+    }
+    body.stash-liquid-glass .filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button))::before {
+        border-radius: 28px !important;
+    }
+    body.stash-liquid-glass .filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button)) > .sort-by-select {
+        flex: 1000 1 56px !important;
+        min-width: 56px !important;
+        max-width: max-content !important;
+    }
+    /* The plugin's item: its own size, last, never clipped. (0,3,1),
+       later than the slimming tier's (0,3,1) clip. */
+    body.stash-liquid-glass .filtered-list-toolbar > :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button) {
+        order: 4;
+        flex: 0 0 auto !important;
+        min-width: auto !important;
+        max-width: 100%;
+        max-height: none;
+        overflow: visible;
     }
 }
 
