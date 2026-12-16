@@ -1,6 +1,6 @@
 import type { FC, ReactElement, ReactNode } from 'react'
 import { component, gql, log, pluginApi, pushAfterPaint, react } from './pluginApi'
-import { RowController } from './row'
+import { RowController, reservedStripHeight } from './row'
 import { MAX_CONTEXTS } from './renderer'
 import { setRatingPrecision } from '../../grid/src/settings'
 import {
@@ -656,6 +656,7 @@ export function makeOwnedFront(): (owned: boolean) => void {
       })
       return () => {
         page.mounted = false
+        releaseRows()
         /* The preview's video element, frame canvas and texture live as long
            as the page does, not as long as a row does: they are card-sized
            rather than card-specific and rebuilding them per hover would throw
@@ -671,6 +672,52 @@ export function makeOwnedFront(): (owned: boolean) => void {
       }
     }, [owned])
   }
+}
+
+/* ── the height a drawn row holds while Stash's row is loading ─────────
+   A row is Stash's own while its query is in flight, so what is on screen
+   first is Stash's skeleton: 449px for a scene row at 1600 against the
+   canvas row's 254, 631 for a performer row against 518. When the canvas row
+   replaced it, every row below jumped, and the canvas row was a new element
+   that `content-visibility: auto` first laid out at its 500px placeholder:
+   measured on a route in from /stats, CLS 0.150 on a desktop and 0.214 on a
+   phone, the performer row moving 246px up; now 0.019 and 0 (the 0.019 is
+   Stash's studio carousel settling its slides sideways). So the skeleton of
+   a row the canvas will draw is given the canvas row's own height
+   (style.css), from the same formula the row measures itself with, and the
+   canvas row is never skipped. Written before the first paint of the rows
+   (a layout effect in each row) and taken off with the page. */
+const RESERVE_KINDS: RowKind[] = ['scene', 'performer']
+let reserved: RowKind[] | null = null
+
+/** Reserve the drawn rows' heights for this visit, once, before they paint. */
+export function reserveRows(): void {
+  if (reserved) return
+  const box =
+    document.querySelector<HTMLElement>('.recommendations-container .recommendation-row') ??
+    document.querySelector<HTMLElement>('.recommendations-container')
+  const w = box ? box.clientWidth : 0
+  if (!(w > 0)) return
+  reserved = []
+  const cfg = readFrontConfig()
+  const body = document.body
+  for (const kind of RESERVE_KINDS) {
+    /* Only a kind this look draws: a row handed back to Stash keeps the
+       skeleton Stash sized for its own cards. */
+    if (rowUnsupportedReason(cfg, kind) !== null) continue
+    body.style.setProperty('--refract-front-reserve-' + kind, reservedStripHeight(kind, w) + 'px')
+    body.classList.add('refract-front-reserve-' + kind)
+    reserved.push(kind)
+  }
+}
+
+function releaseRows(): void {
+  if (!reserved) return
+  for (const kind of reserved) {
+    document.body.style.removeProperty('--refract-front-reserve-' + kind)
+    document.body.classList.remove('refract-front-reserve-' + kind)
+  }
+  reserved = null
 }
 
 /* ── one row ───────────────────────────────────────────────────────────

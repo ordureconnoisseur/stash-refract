@@ -110,3 +110,29 @@
 .refract-front-dragging .refract-front-fav {
   cursor: grabbing;
 }
+
+/* THE HEIGHT A DRAWN ROW HOLDS WHILE STASH'S ROW IS LOADING (component.ts,
+   `reserveRows`). The skeleton's list takes the canvas strip's height, so
+   the canvas row mounts in the space the skeleton held and nothing below it
+   moves; the skeleton cards take the canvas card's height, which is the strip
+   less its 14px breathing room and the card's 5px margins. The canvas row is
+   never skipped by the theme's `content-visibility: auto`: as a new element
+   it was first laid out at the 500px placeholder and then at its own height,
+   a jump of every row below it. */
+body.refract-front-reserve-scene .recommendation-row.scene-recommendations > .slick-slider > .slick-list:has(.skeleton-card) {
+  height: var(--refract-front-reserve-scene) !important;
+}
+body.refract-front-reserve-scene .recommendation-row.scene-recommendations .skeleton-card {
+  height: calc(var(--refract-front-reserve-scene) - 38px) !important;
+  min-height: 0 !important;
+}
+body.refract-front-reserve-performer .recommendation-row.performer-recommendations > .slick-slider > .slick-list:has(.skeleton-card) {
+  height: var(--refract-front-reserve-performer) !important;
+}
+body.refract-front-reserve-performer .recommendation-row.performer-recommendations .skeleton-card {
+  height: calc(var(--refract-front-reserve-performer) - 38px) !important;
+  min-height: 0 !important;
+}
+body.stash-liquid-glass .recommendation-row:has(> .refract-front-strip) {
+  content-visibility: visible;
+}

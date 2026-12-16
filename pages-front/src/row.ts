@@ -184,6 +184,50 @@ function fitWholeCards(cardW: number, boxW: number, count: number): number {
   return best
 }
 
+/* The root font size, which the performer card's rem width is read in. */
+function rootRem(): number {
+  try {
+    const v = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    if (Number.isFinite(v) && v > 4) return v
+  } catch {
+    /* fall through */
+  }
+  return 14
+}
+
+/* The card's width and natural height in a strip `sizeW` wide holding `count`
+   cards. One formula for the row's own `measure` and for the height the page
+   reserves before any row has its cards (`reservedStripHeight`). */
+function cardFor(kind: RowKind, sizeW: number, count: number, rem: number): { w: number; naturalH: number } {
+  /* The performer card's 20rem becomes 16rem at Stash's own phone
+     breakpoint; the scene card's 320px does not move, for the reason written
+     over `PERFORMER_CARD_REM_PHONE`. */
+  const perfRem = phoneCards() ? PERFORMER_CARD_REM_PHONE : PERFORMER_CARD_REM
+  let w = kind === 'scene' ? SCENE_CARD_W : perfRem * rem
+  /* A strip too narrow for even one card and its margins: the card takes
+     what there is. Reached by a window narrower than any phone rather than by
+     the breakpoint above, which leaves 366px of strip for a 224px card. */
+  if (sizeW > 0 && w + CARD_MARGIN * 2 > sizeW) w = Math.max(120, sizeW - CARD_MARGIN * 2)
+  w = fitWholeCards(w, sizeW, count)
+  return { w, naturalH: kind === 'scene' ? sceneCardHeight(w) : cardHeightFor(w) }
+}
+
+/* The strip is the card plus its own 5px margins, inside the theme's 14px
+   breathing room (see `stripHeight`). */
+function stripFor(naturalH: number): number {
+  return naturalH + CARD_MARGIN * 2 + STRIP_PAD * 2
+}
+
+/** The strip height a row of this kind takes in a box `boxW` wide, known
+    before the row has its cards: what the page reserves for it while Stash's
+    row is still loading (component.ts, `reserveRows`), so the canvas row
+    mounts at the height its skeleton already held. The count is not known
+    yet and is taken as a full row; a row too short to fill the strip keeps
+    the card's natural width and mounts a little shorter. */
+export function reservedStripHeight(kind: RowKind, boxW: number): number {
+  return stripFor(cardFor(kind, boxW, Number.POSITIVE_INFINITY, rootRem()).naturalH)
+}
+
 const SLIDE_MS = 300
 /* The flip's invisible midpoint, where the DOM card adds `refract-show-back`
    inside its own `setTimeout(235)`. `FLIP_PHASE` is seconds in the renderer. */
@@ -437,13 +481,7 @@ export class RowController {
   /* ── layout ───────────────────────────────────────────────────────── */
 
   private rem(): number {
-    try {
-      const v = parseFloat(getComputedStyle(document.documentElement).fontSize)
-      if (Number.isFinite(v) && v > 4) return v
-    } catch {
-      /* fall through */
-    }
-    return 14
+    return rootRem()
   }
 
   private measure(): void {
@@ -470,27 +508,15 @@ export class RowController {
        and measures the card's natural height plus its margins; only then does
        Stash's 98% rule resolve against the slide it has already sized. Keeping
        the natural height is what holds the row's own box on slick's 457. */
-    const natural = (w: number): number =>
-      this.kind === 'scene' ? sceneCardHeight(w) : cardHeightFor(w)
     const drawn = (w: number): number =>
       /* The scene card needs no 98%: Stash lets the cover's own aspect drive
          its height, and `SCENE_ASPECT` was measured off the finished card
          (320.00 x 191.953, and 320 x 3/5 is 192.0), so the rule is already in
          the number. */
       this.kind === 'scene' ? sceneCardHeight(w) : slideCardHeight(cardHeightFor(w))
-    /* The performer card's 20rem becomes 16rem at Stash's own phone
-       breakpoint; the scene card's 320px does not move, for the reason written
-       over `PERFORMER_CARD_REM_PHONE`. */
-    const perfRem = phoneCards() ? PERFORMER_CARD_REM_PHONE : PERFORMER_CARD_REM
-    this.cardW = this.kind === 'scene' ? SCENE_CARD_W : perfRem * this.rem()
-    /* A strip too narrow for even one card and its margins: the card takes
-       what there is. Reached by a window narrower than any phone rather than by
-       the breakpoint above, which leaves 366px of strip for a 224px card. */
-    if (sizeW > 0 && this.cardW + CARD_MARGIN * 2 > sizeW) {
-      this.cardW = Math.max(120, sizeW - CARD_MARGIN * 2)
-    }
-    this.cardW = fitWholeCards(this.cardW, sizeW, this.items.length)
-    this.naturalH = natural(this.cardW)
+    const card = cardFor(this.kind, sizeW, this.items.length, this.rem())
+    this.cardW = card.w
+    this.naturalH = card.naturalH
     this.cardH = drawn(this.cardW)
     this.pitch = this.cardW + CARD_MARGIN * 2
     const preferred = slickPreferred(window.innerWidth)
@@ -511,7 +537,7 @@ export class RowController {
        card's own height before Stash's 98% resolves against it, so a strip
        built on the drawn height would be 1.41px taller than slick's 457 and
        the row would grow by it. */
-    return this.naturalH + CARD_MARGIN * 2 + STRIP_PAD * 2
+    return stripFor(this.naturalH)
   }
 
   private contentW(): number {

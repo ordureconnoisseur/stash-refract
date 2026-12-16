@@ -11,8 +11,10 @@ import {
   makeCarouselRow,
   makeOwnedFront,
   noteSwitchChange,
+  page,
   pageGateReason,
   releaseSwitch,
+  reserveRows,
   rowGateReason,
   rowLogLine,
   rowOrder,
@@ -247,6 +249,11 @@ export function register(): void {
          reaches the gate rather than leaving an empty strip on the page. */
       const onFail = R.useRef<() => void>(() => {})
       onFail.current = () => tick[1]((n) => n + 1)
+      /* Before this row's first paint: the height a drawn row will take is
+         held from the start (component.ts, `reserveRows`). */
+      R.useLayoutEffect(() => {
+        if (page.mounted && pageGateReason() === null) reserveRows()
+      }, [])
       const reason = rowGateReason(id.current, p.inner)
       renderedRef.current = reason
       gates.set(id.current, { props: p.inner, rendered: reason })
