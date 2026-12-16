@@ -747,12 +747,7 @@ export class RowRenderer {
       const done = (value: HTMLImageElement | null): void => {
         this.inflight--
         if (this.destroyed) return
-        /* In lite a picture is not kept once its bakes are queued: a kept
-           <img> holds its file in Chrome's memory cache (3.6 MB a seed
-           picture), for every picture the row ever drew, for as long as the
-           row is kept. A second bake of the same picture fetches it again,
-           from the HTTP cache. A failure is still remembered. */
-        if (!value || !this.cfg.lite) this.imgCache.set(url, value)
+        this.imgCache.set(url, value)
         const list = this.waiters.get(url) ?? []
         this.waiters.delete(url)
         for (const s of list) this.bakeQ.push(() => s(value))
