@@ -45,10 +45,11 @@ import lite from "./checks/lite.mjs";
 import firsttab from "./checks/firsttab.mjs";
 import links from "./checks/links.mjs";
 import homecls from "./checks/homecls.mjs";
+import rowsletgo from "./checks/rowsletgo.mjs";
 
 // Run order. Within a viewport the checks run top to bottom in one tab;
 // each goes to its own start page first, so any subset runs the same.
-const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...gallery, ...topbar, ...performer, ...edit, ...scrape, ...settings, ...scenecode, ...age, ...pills, ...imgsearch, ...premake, ...prepared, ...lite, ...firsttab, ...links, ...homecls, ...boot, ...perf, ...weight, ...rude];
+const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...gallery, ...topbar, ...performer, ...edit, ...scrape, ...settings, ...scenecode, ...age, ...pills, ...imgsearch, ...premake, ...prepared, ...lite, ...firsttab, ...links, ...homecls, ...rowsletgo, ...boot, ...perf, ...weight, ...rude];
 const CHECK_TIMEOUT = 120000;
 
 // How long the first home page took to show its rows, per browser, on an

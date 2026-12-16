@@ -933,6 +933,7 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
          against the 509.8 it should have been. A visibly broken row is worse
          than Stash's carousel, so it says so and falls back. */
       let fallen = false
+      let lostOn: HTMLCanvasElement | null = null
       const fell = (): void => {
         /* ONCE. A lost context is reported twice by the browser on this
            build, and a row that says the same thing twice is a row a reader
@@ -969,8 +970,8 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
              which is the empty strip again by another route. The one event it
              does fire falls the row back on Stash's carousel like any other row
              that cannot draw. */
-          const cv = root.querySelector('canvas.refract-front-canvas')
-          cv?.addEventListener('webglcontextlost', fell)
+          lostOn = root.querySelector('canvas.refract-front-canvas')
+          lostOn?.addEventListener('webglcontextlost', fell)
           return
         }
         fell()
@@ -1019,6 +1020,15 @@ export function makeCarouselRow(): FC<CarouselRowProps> {
 
       return () => {
         gone = true
+        /* TAKEN OFF THE CANVAS, WHICH OUTLIVES THE ROW. A row that goes parks
+           its renderer, canvas and all, for the next visit's row of its kind
+           (renderer.ts, `kept`), so a listener left on it kept this row's
+           whole strip alive (`fell` holds `root` and `ctrl`): about 450 DOM
+           nodes and 185 listeners per row per visit to home, never freed.
+           Measured 2026-12-16, home <-> /stats with garbage collected before
+           each read: +1,154 nodes a round trip, against none on stock. */
+        lostOn?.removeEventListener('webglcontextlost', fell)
+        lostOn = null
         window.clearInterval(look)
         if (roFrame) window.cancelAnimationFrame(roFrame)
         ro?.disconnect()
