@@ -184,7 +184,7 @@ Below 5.0 a card has no tier. Silver to Legendary add a slow sheen, Diamond adds
 
 ### Lite mode and reduced motion
 
-- **Lite mode** turns off the frosted backgrounds, the glow behind a card under the pointer, and the card tilt. Animations, shadows and the performer carousel stay. The pages and lists Refract draws itself also stop redrawing while nothing on them moves. Worth trying if the home page scrolls roughly in Chrome, Edge or Brave.
+- **Lite mode** turns off the frosted backgrounds, the glow behind a card under the pointer, and the card tilt. Animations that run all the time stop: tier animations (the colours stay) and the beating favourite heart on Classic cards. Pictures on the pages and lists Refract draws itself are kept at normal sharpness, so they look a little softer on a sharp (Retina or 4K) screen, and far less is kept in graphics memory. Those pages also do next to no work while nothing on them moves. Hover effects, shadows and the performer carousel stay. Worth trying if the home page scrolls roughly in Chrome, Edge or Brave, or on a computer with little graphics memory.
 - If your system asks for reduced motion, Refract follows it: tier animations stop (the colours stay), hearts stand still, cards no longer animate in, and the group sleeve swaps covers without turning.
 
 ### More settings
