@@ -271,6 +271,51 @@ export const liteParked = {
     },
 };
 
+// Leaving home for a page that is still loading, the old page is hidden
+// (display: none on .recommendations-container) with its rows still mounted.
+// A row that laid itself out for that nothing rebaked every card at the 120px
+// floor on the way out and every card again at full size on the way back
+// (row.ts, relayout). The test library loads too fast for the hidden moment to
+// last a frame, so the check hides the container the same way first. A kept
+// renderer comes back as it went: same renderer, no rebake.
+export const liteHomeReturn = {
+    id: "lite/home-return-no-rebake",
+    title: "returning home in the app hands each row its kept renderer with no card baked again, with lite mode on and off",
+    vp: ["desktop"],
+    async run(ctx) {
+        const rowsReady = `(() => { const r = (window.__refractFront || {}).rows || []; return r.length > 0 && r.every((g) => g.liveCards > 0 && g.thumbsDrawn > 0); })()`;
+        const read = `((window.__refractFront || {}).rows || []).map((g) => ({ kind: g.kind, serial: g.renderer.serial, rebakes: g.renderer.rebakes, w: g.cardW }))`;
+        const said = [];
+        try {
+            for (const lite of ["1", null]) {
+                await ctx.goto("/");
+                await ctx.homeLoaded();
+                await ctx.settings({ "refract.liteMode": lite });
+                await ctx.goto("/");
+                await ctx.homeLoaded();
+                await ctx.waitFor(rowsReady, 20000, "the home rows drawn");
+                const before = await ctx.ev(read);
+                await ctx.ev(`(() => { const c = document.querySelector(".recommendations-container"); if (c) c.style.setProperty("display", "none", "important"); return !!c; })()`);
+                await ctx.sleep(400);
+                await ctx.ev(IN_APP("/scenes"));
+                await ctx.waitFor(`!document.querySelector(".refract-front-canvas") && !!document.querySelector(".refract-scenegrid-canvas")`, 10000, "the scenes page, the home rows gone");
+                await ctx.ev(IN_APP("/"));
+                await ctx.waitFor(rowsReady, 20000, "the home rows drawn again");
+                const after = await ctx.ev(read);
+                const mode = lite ? "lite" : "not lite";
+                const same = after.filter((a) => before.some((b) => b.serial === a.serial));
+                if (!same.length) throw fail(`${mode}: no home row got its kept renderer back (before ${JSON.stringify(before)}, after ${JSON.stringify(after)})`);
+                const again = same.filter((a) => a.rebakes !== before.find((b) => b.serial === a.serial).rebakes);
+                if (again.length) throw fail(`${mode}: ${again.map((a) => a.kind).join(", ")} row baked its cards again on the way home (before ${JSON.stringify(before)}, after ${JSON.stringify(after)})`);
+                said.push(`${mode}: ${same.length} of ${after.length} rows kept their renderer, no rebake`);
+            }
+            return said.join("; ");
+        } finally {
+            await ctx.settings({ "refract.liteMode": null });
+        }
+    },
+};
+
 // In lite a canvas page at rest asks for no frames (grid/src/liteSleep.ts):
 // each grid's and home row's frame loop sleeps once it has drawn everything,
 // a scroll wakes it, the cards that scroll brings in are drawn, and it sleeps
@@ -351,4 +396,4 @@ export const liteAsleep = {
     },
 };
 
-export default [liteLetGo, liteCoverLum, liteRestore, liteDomStill, liteParked, liteAsleep];
+export default [liteLetGo, liteCoverLum, liteRestore, liteDomStill, liteParked, liteHomeReturn, liteAsleep];

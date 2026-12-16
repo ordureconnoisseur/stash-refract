@@ -527,6 +527,15 @@ export class RowController {
      width, re-places the cards and rebakes nothing. */
   relayout(): void {
     if (!this.ready) return
+    /* A ROW WITH NO WIDTH IS NOT LAID OUT. Leaving home for a page that is
+       still loading, the old page is hidden with its rows still mounted
+       (display: none on `.recommendations-container`, seen on a large
+       library), and the row heard a resize to nothing. Sized for it, every
+       card was rebaked at the 120px floor on the way out and every card again
+       at its real size on the way back (the kept renderer's size no longer
+       matched), so each return home baked both rows twice. Nothing is drawn
+       while the strip has no width; the next real width lays it out. */
+    if (!this.list.clientWidth && !this.root.clientWidth) return
     this.loop.wake()
     /* The caption's row is resolved from a token and the root size moves with
        the browser's zoom, so the cached answer is thrown away whenever the
@@ -1630,6 +1639,11 @@ export class RowController {
       },
       get thumbsDrawn() {
         return self.renderer.thumbsDrawn
+      },
+      /* Which renderer draws the row and how often it rebaked every card: a
+         kept renderer comes back with the same serial and no new rebake. */
+      get renderer() {
+        return { serial: self.renderer.serial, rebakes: self.renderer.rebakes }
       },
     }
     rows.push(this.diagnostics)

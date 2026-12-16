@@ -207,6 +207,7 @@ type ImgSink = (img: HTMLImageElement | null) => void
    which would be a kept one, and a kept renderer that lost its context is
    destroyed rather than handed back. */
 const kept: RowRenderer[] = []
+let rendererSerial = 0
 
 /** What a row's textures were baked for besides kind and size. */
 function rowLook(cfg: FrontConfig): string {
@@ -334,6 +335,9 @@ export class RowRenderer {
      retry needs to tell those two apart. */
   private everTook = false
   thumbsDrawn = 0
+  /** Which renderer this is, and how often it baked every card again, for the measuring harness. */
+  readonly serial = ++rendererSerial
+  rebakes = 0
 
   async init(
     parent: HTMLElement,
@@ -547,6 +551,7 @@ export class RowRenderer {
      The caller rebuilds its cards straight after. */
   rebake(cfg: FrontConfig, cardW: number, cardH: number, naturalH: number): void {
     if (this.destroyed) return
+    this.rebakes++
     /* first, so the text size it reads is the one everything bakes at */
     this.look = rowLook(cfg)
     this.cfg = cfg
@@ -839,6 +844,9 @@ export class RowRenderer {
     const hit = this.covers.get(key)
     if (hit) {
       hit.refs++
+      /* Counted as the performer grid counts it, when the card gets its
+         picture: a kept renderer back on home draws from its cache. */
+      this.thumbsDrawn++
       sink(hit.tex, hit.lum)
       return
     }
