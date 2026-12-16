@@ -797,6 +797,7 @@ export class GridController {
         title,
         rect: { x: tagRect.x, y: tagRect.y, w: tagRect.w, h: tagRect.h },
         tags: s.tags.map((t) => ({ id: t.id, name: t.name })),
+        onClick: (e, href) => this.linkClick(e, href, s.id),
       })
       host.appendChild(tagEl)
     }
@@ -817,7 +818,8 @@ export class GridController {
         a.style.top = g.avatarY + 'px'
         a.style.width = AVATAR + 'px'
         a.style.height = AVATAR + 'px'
-        a.addEventListener('click', (e) => e.stopPropagation())
+        const to = a.getAttribute('href') as string
+        a.addEventListener('click', (e) => this.linkClick(e, to, s.id))
         hostPerformerLink(a, shown[k].name)
         /* THE POP, ON THE PICTURE AND ON THE TARGET, FROM ONE PLACE.
            `.stash-performer-link:hover` is `transform: scale(1.18)
@@ -877,18 +879,7 @@ export class GridController {
       }
       if (handle.studioRect) place(handle.studioRect)
       handle.onStudioRect = place
-      a.addEventListener('click', (e) => {
-        if (this.cb.isSelecting()) {
-          e.preventDefault()
-          e.stopPropagation()
-          this.cb.select(s.id, !this.selected.has(s.id), e.shiftKey)
-          return
-        }
-        e.stopPropagation()
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-        e.preventDefault()
-        this.cb.go(href)
-      })
+      a.addEventListener('click', (e) => this.linkClick(e, href, s.id))
       /* UNDER the checkbox, which is the one departure from the DOM card. With
          the studio on the left the logo's box covers the checkbox, and on the
          DOM card the logo wins (measured: `elementFromPoint` at the
@@ -905,6 +896,24 @@ export class GridController {
        the same thing to one card. */
     this.insertOrdered(host, i)
     return { handle, host, hit, check, o, tag: tagEl, index: i }
+  }
+
+  /* A click on one of a card's own links: the studio logo, a performer
+     circle, the tag badge. While a selection is running it selects, as the
+     DOM card's does. A modified or middle click is left to the browser, so a
+     new tab still opens. Anything else routes in the app: the browser
+     following the href itself reloads the whole app. */
+  private linkClick(e: MouseEvent, href: string, id: string): void {
+    if (this.cb.isSelecting()) {
+      e.preventDefault()
+      e.stopPropagation()
+      this.cb.select(id, !this.selected.has(id), e.shiftKey)
+      return
+    }
+    e.stopPropagation()
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+    e.preventDefault()
+    this.cb.go(href)
   }
 
   /* Where this card's host belongs among the ones already mounted: before the

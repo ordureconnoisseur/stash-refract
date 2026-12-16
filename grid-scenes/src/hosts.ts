@@ -264,6 +264,8 @@ export interface TagHostSpec {
   rect: Rect
   /** the scene's tags in the order its record carries them */
   tags: TagChip[]
+  /** what a click on the badge does: the grid routes it in the app */
+  onClick: (e: MouseEvent, href: string) => void
 }
 
 /** The transparent twin of the theme's own tag badge, over the drawn pill.
@@ -322,11 +324,12 @@ export function makeTagHost(spec: TagHostSpec): HTMLAnchorElement {
   }
   a.addEventListener('mouseover', fill)
 
-  /* The DOM badge stops the click from reaching the card behind it. Here the
-     card's link is a sibling rather than an ancestor, so this changes
-     nothing today and keeps the two cards' behaviour the same if it ever
-     does. */
-  a.addEventListener('click', (e) => e.stopPropagation())
+  /* The DOM badge's click goes through refract.js's `stopProp`, which stops
+     it reaching the card and then routes it in the app. A bare
+     `stopPropagation` here did only the first half, so the browser followed
+     the href and reloaded the whole app. The grid owns the routing. */
+  const href = a.getAttribute('href') as string
+  a.addEventListener('click', (e) => spec.onClick(e, href))
   a.addEventListener('focus', () => {
     fill()
     crossInto(a, true)
