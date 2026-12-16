@@ -125,6 +125,27 @@ export interface CardSubject extends PlateSubject {
   paths?: { screenshot?: string | null; preview?: string | null; vtt?: string | null } | null
 }
 
+/* Everything a card draws, links or plays from its scene, as one string: two
+   subjects with the same signature make the same card. Stash's list hands the
+   grid a new object for a scene whenever anything in that scene's cache entry
+   changes, fields no card shows included (its details, its play history), so
+   the grid compares these and not the objects. Every field here is one the
+   grid reads; nothing outside CardSubject is. */
+export function cardSignature(p: CardSubject): string {
+  return JSON.stringify([
+    p.id, p.title, p.code, p.date, p.rating100, p.o_counter, p.resume_time,
+    p.files, p.tags, p.performers, p.studio, p.paths,
+  ])
+}
+
+/* The same for the plate alone: everything bakePlate draws from the scene. */
+function plateSignature(p: PlateSubject): string {
+  return JSON.stringify([
+    p.id, p.title, p.code, p.date, p.rating100, p.o_counter, p.resume_time,
+    p.files, p.tags, p.performers, p.studio,
+  ])
+}
+
 interface ImageEntry {
   tex: Texture
   refs: number
@@ -674,6 +695,15 @@ export class GridRenderer {
   releaseImage(key: string): void {
     const e = this.images.get(key)
     if (e) e.refs--
+  }
+
+  /** One more hold on a picture already in the cache, or null when it is not
+      there. The holder gives it back with releaseImage. */
+  retainImage(key: string): Texture | null {
+    const e = this.images.get(key)
+    if (!e) return null
+    e.refs++
+    return e.tex
   }
 
   requestPlate(handle: CardHandle): void {
@@ -1455,17 +1485,47 @@ export class CardHandle {
   }
 
   plateKey(): string {
-    /* The O COUNT is baked into the plate, so it belongs in the key. Without
-       it a click on the O pill unmounted the card, remounted it with the new
-       count, and was handed back the plate baked with the old one: the label
-       said 10 and the drawn pill said 9, through a full virtualisation round
-       trip. A readout that reports the wrong number is worse than one that is
-       not drawn (6.5).
+    /* EVERYTHING THE PLATE DRAWS is in the key, the O count among it. With
+       the count left out, a click on the O pill unmounted the card, remounted
+       it with the new count, and was handed back the plate baked with the old
+       one: the label said 10 and the drawn pill said 9, through a full
+       virtualisation round trip. A readout that reports the wrong number is
+       worse than one that is not drawn (6.5).
+
+       The rest of the scene joined it when new data for a scene stopped
+       emptying the whole cache (grid.ts, setScenes): that emptying had been
+       the only thing between an edited title, or a new resume point, and the
+       plate baked before it.
 
        The TIER is no longer in the key, because the only tier-coloured thing
        on the plate was the rating banner and the banner is its own sprite
        now. */
-    return this.p.id + '|' + String(this.p.o_counter ?? 0)
+    if (this.plateKeyMemo === null) this.plateKeyMemo = this.p.id + '|' + plateSignature(this.p)
+    return this.plateKeyMemo
+  }
+  private plateKeyMemo: string | null = null
+
+  /* THE COVER AN EARLIER CARD FOR THIS SCENE SHOWED, held until this card's
+     own lands. A scene whose data changed while it was on the page is
+     remounted (grid.ts, refreshCard), and any edit to a scene gives its cover
+     a new address (Stash puts the scene's update time on it), so the new card
+     would otherwise draw no picture at all until the new one had been fetched
+     and baked: the blink this is here to stop. */
+  private heldCover: string | null = null
+  holdCover(from: CardHandle): void {
+    if (this.dead || this.coverKey || this.heldCover || !from.coverKey) return
+    const tex = this.r.retainImage(from.coverKey)
+    if (!tex) return
+    this.heldCover = from.coverKey
+    this.cover.texture = tex
+    this.cover.setSize(this.w - 2, this.h - 2)
+    this.cover.visible = true
+    this.r.markDirty()
+  }
+  private dropHeldCover(): void {
+    if (this.heldCover === null) return
+    this.r.releaseImage(this.heldCover)
+    this.heldCover = null
   }
 
   isDead(): boolean {
@@ -1517,6 +1577,7 @@ export class CardHandle {
       this.cover.setSize(this.w - 2, this.h - 2)
       this.cover.visible = true
       this.coverKey = key
+      this.dropHeldCover()
       return
     }
     if (key.startsWith('studio|')) {
@@ -1933,6 +1994,15 @@ export class CardHandle {
   get isHovered(): boolean {
     return this.hovered
   }
+  /** Not hovered and no longer held by the tilt's reset: remounting it now
+      changes nothing the eye is following. */
+  get settled(): boolean {
+    return !this.hovered && !this.r.tilt?.holds(this.container)
+  }
+  /** Whether a picture is on the cover, its own or one held for it. */
+  get coverShown(): boolean {
+    return this.cover.visible
+  }
   /** Whether this card's tier animates a float, which overrides the hover
       scale in the picture and so must override it on the targets too. */
   get floats(): boolean {
@@ -2045,6 +2115,7 @@ export class CardHandle {
     this.r.tilt?.forget(this.container)
     this.r.markDirty()
     for (const key of this.acquired) this.r.releaseImage(key)
+    this.dropHeldCover()
     /* anything still queued no longer has a taker */
     for (const key of pendingKeys(this.p)) {
       if (!this.acquired.has(key)) this.r.cancelImage(key, this)

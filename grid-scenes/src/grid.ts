@@ -1,6 +1,6 @@
 import { addO } from './pluginApi'
 import { computeLayout, type GridLayout } from './layout'
-import { CardHandle, rememberCardSize, takeRenderer, type CardSubject } from './renderer'
+import { CardHandle, cardSignature, rememberCardSize, takeRenderer, type CardSubject } from './renderer'
 import { ScenePrefetch, warmScenePageWhenIdle } from '../../grid/src/prefetch'
 import { ScrollRead } from '../../grid/src/scrollRead'
 import {
@@ -92,6 +92,9 @@ interface LiveCard {
      the plate draws no pill either. */
   tag: HTMLAnchorElement | null
   index: number
+  /* The scene this card was built from, which setScenes compares the next
+     list's against (cardSignature). */
+  subject: CardSubject
 }
 
 function unmount(lc: LiveCard): void {
@@ -130,6 +133,18 @@ export class GridController {
      document: refract.js's tag list is a single body-level element that every
      badge on the page opens. */
   private popHold = new PopoverHold()
+  /* Cards whose scene has new data that they do not draw yet, because the
+     pointer, the hover preview or the tilt's reset is on them. Each is
+     remounted on the first frame it is left alone (frame, refreshSettled). */
+  private unsettled = new Set<number>()
+  /* A new list emptied the card layer; the textures no card took back on the
+     next frame's mount go then (frame). */
+  private releaseDue = false
+  /* For the harness: cards made, whole-grid rebuilds from a new list, and
+     cards remounted because their own scene changed. */
+  private mounts = 0
+  private rebuilds = 0
+  private refreshes = 0
   private anchorTop = 0
   private scroll = new ScrollRead()
   private viewH = 0
@@ -214,12 +229,80 @@ export class GridController {
        undoes its first frame: it unmounted every card just mounted,
        measured the page a second time and had every texture baked again. */
     if (scenes === this.scenes) return
+    const prev = this.scenes
     this.scenes = scenes
     for (const s of scenes) {
       if (this.oOverride.get(s.id) === (s.o_counter ?? 0)) this.oOverride.delete(s.id)
     }
+    /* THE SAME SCENES IN THE SAME ORDER, SOME WITH NEW DATA. Stash hands
+       down a new list whenever anything in its cache changes a scene on the
+       page, and the commonest cause is the grid's own hover: the prefetch
+       (grid/src/prefetch.ts) reads the hovered scene's full record, and if
+       that scene changed since the list was read, the cache gives the list
+       the new data. This used to rebuild the grid and then free every texture
+       no card held, at a moment when no card held any: every cover on the
+       page went dark and was fetched and baked again, the hovered one's
+       preview restarted, and it happened on hovering. Now only the cards
+       whose drawn scene changed are made again, and the rest are left alone. */
+    if (this.ready && this.layout && sameIds(prev, scenes)) {
+      this.refreshChanged()
+      return
+    }
     this.rebuild()
-    this.renderer.releaseUnreferenced()
+    /* Textures of scenes that left the page go back, but only once the next
+       frame has mounted the new cards, so a scene still on the page takes its
+       cover and plate straight back out of the cache rather than having them
+       freed under it and baked again. */
+    if (this.ready) this.releaseDue = true
+    else this.renderer.releaseUnreferenced()
+  }
+
+  /* Remount the cards whose scene now draws differently; a card the pointer
+     or the preview is on waits until it is left (refreshSettled). */
+  private refreshChanged(): void {
+    for (const [i, lc] of this.live) {
+      const next = this.scenes[i]
+      if (lc.subject === next) continue
+      if (cardSignature(lc.subject) === cardSignature(next)) {
+        lc.subject = next
+        continue
+      }
+      if (this.busy(i, lc)) this.unsettled.add(i)
+      else this.refreshCard(i)
+    }
+  }
+
+  private busy(i: number, lc: LiveCard): boolean {
+    return this.preview.index === i || !lc.handle.settled
+  }
+
+  private refreshSettled(): void {
+    for (const i of this.unsettled) {
+      const lc = this.live.get(i)
+      if (!lc) {
+        this.unsettled.delete(i)
+        continue
+      }
+      if (this.busy(i, lc)) continue
+      this.unsettled.delete(i)
+      if (cardSignature(lc.subject) !== cardSignature(this.scenes[i])) this.refreshCard(i)
+      else lc.subject = this.scenes[i]
+    }
+  }
+
+  /* One card made again from its scene's new data, holding its old cover
+     until the new one lands (renderer.ts, holdCover). */
+  private refreshCard(index: number): void {
+    const lc = this.live.get(index)
+    if (!lc) return
+    this.loop.wake()
+    this.refreshes++
+    this.popHold.dropIf(lc.host)
+    unmount(lc)
+    this.live.delete(index)
+    const next = this.mount(index)
+    this.live.set(index, next)
+    next.handle.holdCover(lc.handle)
   }
 
   setSelected(selected: Set<string>): void {
@@ -340,6 +423,7 @@ export class GridController {
 
   private rebuild(): void {
     if (!this.ready || !this.layout) return
+    this.rebuilds++
     this.loop.wake()
     this.preview.clear()
     this.layout = computeLayout(this.root, this.scenes.length, this.zoomIndex, this.layout.sizeW)
@@ -360,6 +444,7 @@ export class GridController {
       unmount(lc)
     }
     this.live.clear()
+    this.unsettled.clear()
   }
 
   /* ── the frame loop ───────────────────────────────────────────────── */
@@ -397,6 +482,11 @@ export class GridController {
       this.renderer.setScroll(want)
       this.virtualize()
     }
+    if (this.releaseDue) {
+      this.releaseDue = false
+      this.renderer.releaseUnreferenced()
+    }
+    if (this.unsettled.size) this.refreshSettled()
 
     const t = performance.now() / 1000
     for (const lc of this.live.values()) lc.handle.tick(t)
@@ -421,6 +511,7 @@ export class GridController {
         this.popHold.dropIf(lc.host)
         unmount(lc)
         this.live.delete(i)
+        this.unsettled.delete(i)
       }
     }
     for (let i = first; i < last; i++) {
@@ -895,7 +986,8 @@ export class GridController {
        Tab walked the visible cards starting at row 8. An O-counter click did
        the same thing to one card. */
     this.insertOrdered(host, i)
-    return { handle, host, hit, check, o, tag: tagEl, index: i }
+    this.mounts++
+    return { handle, host, hit, check, o, tag: tagEl, index: i, subject: s }
   }
 
   /* A click on one of a card's own links: the studio logo, a performer
@@ -940,6 +1032,7 @@ export class GridController {
     this.popHold.dropIf(lc.host)
     unmount(lc)
     this.live.delete(index)
+    this.unsettled.delete(index)
     this.scenes = this.scenes.slice()
     this.scenes[index] = patched
     this.live.set(index, this.mount(index))
@@ -961,6 +1054,17 @@ export class GridController {
       get mode() { return self.layout?.mode ?? null },
       get totalH() { return self.layout?.totalH ?? null },
       get liveCards() { return self.live.size },
+      /* new data for scenes on the page (setScenes): what it cost */
+      get mounts() { return self.mounts },
+      get rebuilds() { return self.rebuilds },
+      get refreshes() { return self.refreshes },
+      get unsettled() { return [...self.unsettled] },
+      /* live cards drawing a picture on the cover, own or held */
+      get coversShown() {
+        let n = 0
+        for (const lc of self.live.values()) if (lc.handle.coverShown) n++
+        return n
+      },
       get zoomIndex() { return self.zoomIndex },
       get config() { return self.cfg },
       get signature() { return self.cfgSig },
@@ -1067,4 +1171,11 @@ export class GridController {
     this.canvasWrap.remove()
     this.hits.remove()
   }
+}
+
+/* Whether two lists are the same scenes in the same order. */
+function sameIds(a: CardSubject[], b: CardSubject[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i].id !== b[i].id) return false
+  return true
 }
