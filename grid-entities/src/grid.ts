@@ -16,6 +16,7 @@ import {
 } from './spec'
 import { PreviewLayer } from './preview'
 import { ScrubLayer } from './scrub'
+import { MovingLayer } from './anim'
 import type { ChipHostView } from './chips'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { themeSignature, readTheme } from './theme'
@@ -148,6 +149,8 @@ export class GridController {
   private renderer: GridRenderer
   private preview: PreviewLayer
   private scrub: ScrubLayer
+  /* the tag pictures that move, under the canvas (anim.ts); tags only */
+  private moving: MovingLayer | null
   private cb: GridCallbacks
 
   private described: Described[] = []
@@ -183,6 +186,9 @@ export class GridController {
   private stopped = false
   /* Asks for every display frame, except in lite at rest (grid/src/liteSleep.ts). */
   private loop = new FrameLoop(() => this.frame(), () => !!this.cfg?.lite)
+  private onMoving = (h: CardHandle): void => {
+    this.moving?.attach(h)
+  }
   private scrollIdle = 0
   /* The root's width as start() leaves it, for the component's resize
      watch to start from. Read straight after start's anchor, while layout
@@ -204,10 +210,15 @@ export class GridController {
     this.preview = new PreviewLayer(this.renderer)
     this.scrub = new ScrubLayer(this.renderer)
 
+    this.moving = kind === 'tag' ? new MovingLayer(() => this.loop.wake()) : null
+    this.renderer.movingSink = this.moving ? this.onMoving : null
+
     this.canvasWrap = document.createElement('div')
     this.canvasWrap.className = 'refract-eg-canvas-wrap'
     this.hits = document.createElement('div')
     this.hits.className = 'refract-eg-hits'
+    /* before the canvas, so it paints under it (anim.ts) */
+    if (this.moving) root.appendChild(this.moving.el)
     root.appendChild(this.canvasWrap)
     root.appendChild(this.hits)
     /* Read after the two layers go in, not before: the theme read works the
@@ -485,6 +496,7 @@ export class GridController {
        about to be removed. */
     if (this.graced === lc) this.graced = null
     lc.cancelUnhover()
+    this.moving?.detach(lc.handle)
     lc.handle.destroy()
     lc.hit.remove()
     lc.fav?.remove()
@@ -555,8 +567,13 @@ export class GridController {
       this.canvasWrap.style.transform = 'translate3d(0px,' + want + 'px,0px)'
       this.renderer.setScroll(want, CANVAS_BLEED)
       this.virtualize()
+      if (this.moving) {
+        const top = this.scroll.top - this.anchorTop
+        this.moving.view(top, top + this.viewH)
+      }
     }
     this.renderer.pump()
+    this.moving?.tick()
     this.preview.tick()
     this.scrub.tick(performance.now())
     this.applyGrace()
@@ -639,6 +656,7 @@ export class GridController {
     const targets: HTMLElement[] = []
     const raw = (on: boolean): void => {
       handle.setHover(on)
+      this.moving?.hover(handle)
       if (on) this.hoveredIndex = i
       else if (this.hoveredIndex === i) this.hoveredIndex = -1
       this.hoverTargets(targets, cell.x + box.cardW / 2, cell.y + box.cardH / 2, on)
@@ -1388,6 +1406,8 @@ export class GridController {
     window.removeEventListener('resize', this.onResize)
     const keep = this.cfg?.lite ? this.inViewKeys() : null
     this.clearCards()
+    if (this.renderer.movingSink === this.onMoving) this.renderer.movingSink = null
+    this.moving?.destroy()
     this.renderer.park(keep)
     this.canvasWrap.remove()
     this.hits.remove()

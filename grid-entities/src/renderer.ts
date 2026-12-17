@@ -50,6 +50,8 @@ import type { CardConfig } from './settings'
 import { ratingOptions } from './pluginApi'
 import { readRem, readTheme, rem, themeSignature, type Theme } from './theme'
 import { BakeBudget } from '../../grid/src/budget'
+import type { Picture } from './plate'
+import { isAnimatedImage, mayAnimate, type Moving } from './animated'
 import { afterSettle, CanvasRelease, liteCacheMax } from '../../grid/src/liteMemory'
 
 /* One WebGL canvas for every card on the page.
@@ -130,6 +132,28 @@ export function takeRenderer(kind: Kind): GridRenderer {
   return new GridRenderer(kind)
 }
 
+/* A bitmap holds its decoded pixels until it is closed, and once baked it
+   is not wanted. An `<img>` is left to the collector, as it always was. */
+function freePicture(img: Picture): void {
+  if (!(img instanceof HTMLImageElement)) img.close()
+}
+
+/* An SVG tag picture, as an `<img>` loaded from a data URL of its bytes. */
+function svgPicture(blob: Blob, src: string): Promise<Picture | null> {
+  return new Promise((resolve) => {
+    const fr = new FileReader()
+    fr.onerror = () => resolve(null)
+    fr.onload = () => {
+      const img = new Image()
+      img.decoding = 'async'
+      img.onload = () => sizedPicture(img, src, resolve)
+      img.onerror = () => resolve(null)
+      img.src = String(fr.result)
+    }
+    fr.readAsDataURL(blob)
+  })
+}
+
 export class GridRenderer {
   app = new Application()
   world = new Container()
@@ -172,7 +196,7 @@ export class GridRenderer {
   private wantThumb = new Map<string, Set<CardHandle>>()
   private fetchQ: string[] = []
   private inflight = 0
-  private bakeQ: { src: string; img: HTMLImageElement }[] = []
+  private bakeQ: { src: string; img: Picture }[] = []
   private budget = new BakeBudget()
   private plateQ: CardHandle[] = []
 
@@ -507,8 +531,12 @@ export class GridRenderer {
 
   /* ── shared textures ───────────────────────────────────────────────── */
 
-  frameTex(box: CardBox, headerTop: number, headerLeft: number): Texture {
-    const key = box.cardW.toFixed(2) + 'x' + box.cardH.toFixed(2)
+  /* `holed` is the frame of a card whose picture moves: the same frame with
+     the picture's box cut out of it, because the picture is an element of
+     the page UNDER the canvas (anim.ts) and the glass fill would otherwise
+     lie over it. */
+  frameTex(box: CardBox, headerTop: number, headerLeft: number, holed = false): Texture {
+    const key = box.cardW.toFixed(2) + 'x' + box.cardH.toFixed(2) + (holed ? '|holed' : '')
     const hit = this.frames.get(key)
     if (hit) {
       hit.refs++
@@ -523,13 +551,14 @@ export class GridRenderer {
       headerTop,
       headerLeft,
       this.theme,
+      holed,
     )
     this.frames.set(key, { tex, refs: 1 })
     return tex
   }
 
-  releaseFrame(box: CardBox): void {
-    const e = this.frames.get(box.cardW.toFixed(2) + 'x' + box.cardH.toFixed(2))
+  releaseFrame(box: CardBox, holed = false): void {
+    const e = this.frames.get(box.cardW.toFixed(2) + 'x' + box.cardH.toFixed(2) + (holed ? '|holed' : ''))
     if (e) e.refs--
   }
 
@@ -624,6 +653,12 @@ export class GridRenderer {
   }
 
   requestThumb(src: string, key: string, handle: CardHandle): void {
+    /* A picture already known to move: a video has no still to bake, and an
+       animated image still has its first frame baked, which is what the card
+       shows until its element has a frame of its own. */
+    const moving = GridRenderer.isLogoKey(key) ? undefined : this.moving.get(src)
+    if (moving) handle.receiveMoving(moving, src)
+    if (moving === 'video') return
     const hit = this.thumbs.get(key)
     if (hit) {
       hit.refs++
@@ -643,6 +678,52 @@ export class GridRenderer {
   }
 
   private srcOf = new Map<string, string>()
+
+  /* Tag pictures that move, by URL, and who is told when one is found
+     (animated.ts, anim.ts). Kept with the renderer, so a card that comes
+     back into view, or a page that comes back, does not ask again. */
+  private moving = new Map<string, Moving>()
+  movingSink: ((h: CardHandle) => void) | null = null
+
+  /* The tag grid's picture load: one `fetch` instead of an `Image`, which
+     gives the type and the bytes from the same single request. A still is
+     decoded and baked as before; a video is not read at all, since the
+     element that shows it fetches it itself. */
+  private loadTagPicture(key: string, src: string, done: (pic: Picture | null) => void): void {
+    fetch(src, { credentials: 'same-origin' })
+      .then(async (res): Promise<Picture | null> => {
+        if (!res.ok) throw new Error('HTTP ' + res.status)
+        const type = (res.headers.get('content-type') || '').toLowerCase()
+        let moving: Moving | null = null
+        let blob: Blob | null = null
+        if (type.startsWith('video/')) {
+          res.body?.cancel().catch(() => {})
+          moving = 'video'
+        } else if (mayAnimate(type)) {
+          const bytes = new Uint8Array(await res.arrayBuffer())
+          if (isAnimatedImage(bytes)) moving = 'image'
+          blob = new Blob([bytes], { type })
+        } else if (type.startsWith('image/svg')) {
+          /* A bitmap cannot be made from an SVG, and Stash's page allows
+             `data:` pictures and not `blob:` ones (svgSize.ts says more):
+             an `<img>` of a data URL, and then the same sizing step as any
+             other picture, whose own fetch the cache answers. */
+          return await svgPicture(await res.blob(), src)
+        } else {
+          blob = await res.blob()
+        }
+        if (moving) {
+          this.moving.set(src, moving)
+          const set = this.wantThumb.get(key)
+          if (set) for (const h of set) h.receiveMoving(moving, src)
+        }
+        /* Decoded off the main thread, like the `Image` it replaces, and
+           with no URL to load: the page's own rules refuse `blob:`
+           pictures. An animated picture decodes to its first frame. */
+        return blob ? await createImageBitmap(blob) : null
+      })
+      .then(done, () => done(null))
+  }
 
   cancelThumb(key: string, handle: CardHandle): void {
     this.wantThumb.get(key)?.delete(handle)
@@ -739,13 +820,18 @@ export class GridRenderer {
          by hand. Loading the image ourselves sidesteps that, decodes off the
          main thread, and lets the whole fit happen on a 2D canvas where the
          rounding is a clip rather than a tessellated mask. */
-      const img = new Image()
-      img.decoding = 'async'
-      const done = (pic: HTMLImageElement | null): void => {
+      const done = (pic: Picture | null): void => {
         this.inflight--
         if (pic) this.bakeQ.push({ src: key, img: pic })
         else this.wantThumb.delete(key)
       }
+      /* A tag picture can move, and only a fetch can say so: animated.ts. */
+      if (this.kind === 'tag' && !GridRenderer.isLogoKey(key)) {
+        this.loadTagPicture(key, src, done)
+        continue
+      }
+      const img = new Image()
+      img.decoding = 'async'
       /* An SVG with only a viewBox (a studio logo or tag picture uploaded
          that way) is handed on as a sized copy, or Firefox draws it
          squeezed: svgSize.ts. */
@@ -760,13 +846,16 @@ export class GridRenderer {
       const { src: key, img } = this.bakeQ.shift()!
       const set = this.wantThumb.get(key)
       this.wantThumb.delete(key)
-      if (!set || set.size === 0) continue
+      if (!set || set.size === 0) {
+        freePicture(img)
+        continue
+      }
       n++
       const first = set.values().next().value as CardHandle
       const box = first.box
       let tex: Texture
       let extra = -1
-      if (GridRenderer.isLogoKey(key)) {
+      if (GridRenderer.isLogoKey(key) && img instanceof HTMLImageElement) {
         const b = studioLogoBox(box.cardW, img.naturalWidth, img.naturalHeight)
         tex = bakeStudioLogo(img, b.w, b.h)
       } else {
@@ -776,6 +865,7 @@ export class GridRenderer {
            picture. It is the floor a preview frame is judged against. */
         extra = meanLuminance(img)
       }
+      freePicture(img)
       this.thumbs.set(key, { tex, refs: set.size, extra })
       for (const h of set) h.receiveTexture(key, tex, extra)
       this.evict(this.thumbs)
@@ -919,6 +1009,7 @@ export class CardHandle {
   private r: GridRenderer
   private d: Described
   private thumb: Sprite
+  private frame: Sprite
   private plate: Sprite
   private heart: Sprite | null = null
   private check: Sprite | null = null
@@ -1016,6 +1107,7 @@ export class CardHandle {
     this.headerRect = { x: m.headerLeft, y: m.headerTop, w: box.headerW, h: box.headerH }
 
     const frame = new Sprite(r.frameTex(box, m.headerTop, m.headerLeft))
+    this.frame = frame
     this.frameAcquired = true
     frame.position.set(-FRAME_PAD, -FRAME_PAD)
     /* R3. The texture's OWN extent, not the nominal box: a bitmap is whole
@@ -1180,9 +1272,73 @@ export class CardHandle {
     this.thumbAcquired = true
     this.r.thumbsDrawn++
     this.thumb.texture = tex
-    this.thumb.visible = true
+    this.thumb.visible = !this.holed
     if (typeof lum === 'number') this.coverLum = lum
     this.zoomPicture(this.hovered)
+  }
+
+  /* ── a picture that moves (animated.ts, anim.ts) ─────────────────── */
+
+  /** what moves in this card's picture and where it comes from, once known */
+  moving: { kind: Moving; src: string } | null = null
+  /* true while the element under the canvas is showing: the frame has the
+     hole and the still is not drawn over it */
+  private holed = false
+
+  receiveMoving(kind: Moving, src: string): void {
+    if (this.dead || this.moving) return
+    this.moving = { kind, src }
+    this.r.movingSink?.(this)
+  }
+
+  /* The element has its first frame (on) or has failed (off). */
+  showMoving(on: boolean): void {
+    if (this.dead || on === this.holed) return
+    const h = this.headerRect
+    this.frame.texture = this.r.frameTex(this.box, h.y, h.x, on)
+    this.r.releaseFrame(this.box, this.holed)
+    this.holed = on
+    this.thumb.visible = !on && this.thumbAcquired
+  }
+
+  /** The picture's box in the grid's own coordinates, its corner radius,
+      and the card's centre, which every hover transform is about. */
+  movingBox(): { x: number; y: number; w: number; h: number; radius: number; cx: number; cy: number } {
+    const h = this.headerRect
+    return {
+      x: this.cx - this.box.cardW / 2 + h.x,
+      y: this.cy - this.box.cardH / 2 + h.y,
+      w: h.w,
+      h: h.h,
+      radius: this.r.theme.radiusSm,
+      cx: this.cx,
+      cy: this.cy,
+    }
+  }
+
+  /** How the card is drawn right now, for the element under it to follow:
+      the picture's own hover zoom, the card's hover scale, and while the
+      tilt holds the card, the four corners of the drawn card in the grid's
+      coordinates (top-left, top-right, bottom-right, bottom-left). */
+  movingPose(): { zoom: boolean; scale: number; corners: number[] | null } {
+    const tilt = this.r.tilt
+    if (tilt && tilt.holds(this.container)) {
+      const w = this.r.world
+      const ro = tilt.readout({ x: -w.x, y: -w.y })
+      if (ro) {
+        const c = ro.corners
+        return {
+          zoom: this.hovered,
+          scale: 1,
+          corners: [c[0][0], c[0][1], c[1][0], c[1][1], c[2][0], c[2][1], c[3][0], c[3][1]],
+        }
+      }
+    }
+    return {
+      zoom: this.hovered,
+      scale: this.hovered && !this.r.cfg.lite ? HOVER_SCALE : 1,
+      corners: null,
+    }
   }
 
   private receiveLogo(tex: Texture): void {
@@ -1596,7 +1752,7 @@ export class CardHandle {
       else this.r.cancelThumb(this.logoKey, this)
     }
     if (this.plateAcquired) this.r.releasePlate(this.plateKey())
-    if (this.frameAcquired) this.r.releaseFrame(this.box)
+    if (this.frameAcquired) this.r.releaseFrame(this.box, this.holed)
     this.container.destroy({ children: true })
   }
 }

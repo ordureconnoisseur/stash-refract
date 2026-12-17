@@ -388,6 +388,7 @@ export function bakeFrame(
   headerTop: number,
   headerLeft: number,
   theme: Theme,
+  holed = false,
 ): Texture {
   const P = FRAME_PAD
   const { w: W, h: H } = frameSize(cardW, cardH)
@@ -475,6 +476,18 @@ export function bakeFrame(
     ctx.restore()
   }
 
+  /* The picture's box, cut out for a picture that moves (anim.ts): the
+     same rounded rectangle the still is clipped to, so the element under
+     the canvas shows through exactly where the still would have lain. */
+  if (holed) {
+    ctx.save()
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.fillStyle = '#000000'
+    rr(ctx, P + headerLeft, P + headerTop, headerW, headerH, theme.radiusSm)
+    ctx.fill()
+    ctx.restore()
+  }
+
   return Texture.from(cv)
 }
 
@@ -483,8 +496,16 @@ export function bakeFrame(
    studio logo, clipped to the header box's radius, into ONE header-sized
    texture. The full-resolution source is dropped straight after, so the GPU
    holds a header box per subject rather than a decoded original. */
+/* A picture to bake: an `<img>`, or the bitmap the tag grid decodes its
+   pictures to (renderer.ts, loadTagPicture). */
+export type Picture = HTMLImageElement | ImageBitmap
+
+function pictureSize(img: Picture): [number, number] {
+  return img instanceof HTMLImageElement ? [img.naturalWidth, img.naturalHeight] : [img.width, img.height]
+}
+
 export function bakeThumb(
-  img: HTMLImageElement,
+  img: Picture,
   kind: Kind,
   w: number,
   h: number,
@@ -508,8 +529,9 @@ export function bakeThumb(
   ctx.beginPath()
   ctx.roundRect(0, 0, w, h, Math.min(radius, Math.min(w, h) / 2))
   ctx.clip()
-  const iw = img.naturalWidth || 1
-  const ih = img.naturalHeight || 1
+  const [nw, nh] = pictureSize(img)
+  const iw = nw || 1
+  const ih = nh || 1
   if (kind === 'studio') {
     /* `object-fit: contain` inside `padding: 0.85rem`, measured */
     const pad = rem(0.85)
@@ -628,7 +650,7 @@ export function meanLuminance(src: CanvasImageSource): number {
    is the frame tail this rebuild exists to remove. Reported, not shipped. */
 function drawScaled(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  img: Picture,
   x: number,
   y: number,
   w: number,
