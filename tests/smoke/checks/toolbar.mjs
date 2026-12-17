@@ -15,8 +15,10 @@
 // 360, 390 and 412: every visible item inside the toolbar and none over
 // another, the plugin's label on one line and not cut, the sort label
 // either whole or ending in an ellipsis, the search field at its 120 floor
-// or wider, nothing wider than the screen, and the plugin's button still
-// there while the search field has focus.
+// or wider, nothing wider than the screen, and, in every frame for 40
+// frames after the search field takes focus and 40 after it loses it, the
+// toolbar the same height, with the plugin's button still there. Then once more at 390 with an
+// icon-only button, small enough to fit beside the controls.
 import { fail, VIEWPORTS } from "../harness.mjs";
 
 const LABEL = "Performers Toolkit";
@@ -27,7 +29,8 @@ const PLUGIN_BUTTON = `(() => {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "btn btn-secondary smoke-plugin-button";
-        b.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg><span class="smoke-plugin-label"> ${LABEL}</span>';
+        const label = sessionStorage.getItem("smoke-plugin-label") ?? ${JSON.stringify(LABEL)};
+        b.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg>' + (label ? '<span class="smoke-plugin-label"> ' + label + '</span>' : '');
         tb.appendChild(b);
     };
     new MutationObserver(add).observe(document, { childList: true, subtree: true });
@@ -50,8 +53,10 @@ const MEASURE = `(() => {
     }
     const btn = tb.querySelector(":scope > .smoke-plugin-button");
     const lab = btn && btn.querySelector(".smoke-plugin-label");
-    if (!btn || !lab) bad.push("the plugin's button is not in the toolbar");
-    else {
+    if (!btn) bad.push("the plugin's button is not in the toolbar");
+    else if (!lab) {
+        if (btn.scrollWidth > btn.clientWidth + 1 || btn.getBoundingClientRect().width < 20) bad.push("the plugin's icon button is cut (" + btn.scrollWidth + "px of content in " + btn.clientWidth + ")");
+    } else {
         const g = document.createRange();
         g.selectNodeContents(lab);
         const lines = new Set(Array.from(g.getClientRects()).filter((q) => q.width > 0.5).map((q) => Math.round(q.top))).size;
@@ -96,25 +101,50 @@ export const pluginButtonFits = {
         const bad = [];
         try {
             await ctx.stash.gql(`mutation($l: String) { configureInterface(input: { language: $l }) { language } }`, { l: "es-ES" });
-            for (const w of [360, 390, 412]) {
+            // The reporter's button with its label at three widths, and an
+            // icon-only one, which fits on the first row beside the controls.
+            const cases = [[360, LABEL], [390, LABEL], [412, LABEL], [390, ""]];
+            for (const [w, label] of cases) {
+                const at = label ? `${w}` : `${w} icon-only`;
                 await ctx.page.viewport(w, VIEWPORTS.phone.h, { mobile: true });
+                await ctx.ev(`(sessionStorage.setItem("smoke-plugin-label", ${JSON.stringify(label)}), true)`);
                 await ctx.goto("/performers?sortby=rating");
                 await ctx.waitFor(`(() => { const s = document.querySelector(".filtered-list-toolbar .sort-by-select .dropdown-toggle"); return !!s && s.textContent.trim() === "Puntuación" && !!document.querySelector(".filtered-list-toolbar > .smoke-plugin-button"); })()`, 15000, "the Spanish list toolbar with the plugin's button");
                 await ctx.frames(3);
                 const m = await ctx.ev(MEASURE);
-                if (m.error) throw fail(`${w}: ${m.error}`);
-                for (const b of m.bad) bad.push(`${w}: ${b}`);
-                // Focus the search field: the plugin's row must stay, or the
-                // page below would jump each time it opens.
-                await ctx.ev(`(document.querySelector(".filtered-list-toolbar .search-term-input input").focus(), true)`);
-                await ctx.frames(3);
-                const f = await ctx.ev(`(() => { const b = document.querySelector(".filtered-list-toolbar > .smoke-plugin-button"); const r = b && b.getBoundingClientRect(); return { h: Math.round(document.querySelector(".filtered-list-toolbar").getBoundingClientRect().height), seen: !!r && r.width > 20 && getComputedStyle(b).opacity !== "0" }; })()`);
-                await ctx.ev(`(document.activeElement && document.activeElement.blur(), true)`);
-                if (f.h !== m.h) bad.push(`${w}: the toolbar went from ${m.h}px to ${f.h}px tall when the search field took focus`);
-                if (!f.seen) bad.push(`${w}: the plugin's button folded away when the search field took focus`);
-                out.push(`${w}: ${m.rows} row${m.rows === 1 ? "" : "s"}, ${m.h}px, sort '${m.sortText}'${m.sortCut ? " (ellipsis)" : ""}`);
+                if (m.error) throw fail(`${at}: ${m.error}`);
+                for (const b of m.bad) bad.push(`${at}: ${b}`);
+                // Focus the search field, then leave it: no row may move, in
+                // any frame, or the page below jumps each time. Every frame
+                // for 40 frames each way, since the widths ease.
+                const f = await ctx.ev(`new Promise((done) => {
+                    const tb = document.querySelector(".filtered-list-toolbar");
+                    const rest = tb.getBoundingClientRect().height;
+                    tb.querySelector(".search-term-input input").focus();
+                    const hs = [];
+                    let n = 0;
+                    let seen = false;
+                    const step = () => {
+                        hs.push(tb.getBoundingClientRect().height);
+                        if (n === 39) {
+                            const b = tb.querySelector(":scope > .smoke-plugin-button");
+                            const r = b && b.getBoundingClientRect();
+                            seen = !!r && r.width > 20 && getComputedStyle(b).opacity !== "0";
+                            document.activeElement && document.activeElement.blur();
+                        }
+                        if (++n < 80) return requestAnimationFrame(step);
+                        const off = (a) => a.filter((h) => Math.abs(h - rest) > 0.5);
+                        const on = off(hs.slice(0, 40)), after = off(hs.slice(40));
+                        done({ rest, on: on.length, after: after.length, lo: Math.min(...hs), hi: Math.max(...hs), seen });
+                    };
+                    requestAnimationFrame(step);
+                })`);
+                if (f.on || f.after) bad.push(`${at}: the toolbar went from ${f.rest.toFixed(1)}px to between ${f.lo.toFixed(1)} and ${f.hi.toFixed(1)}px tall in ${f.on} of 40 frames after the search field took focus and ${f.after} of 40 after it lost it`);
+                if (!f.seen) bad.push(`${at}: the plugin's button folded away when the search field took focus`);
+                out.push(`${at}: ${m.rows} row${m.rows === 1 ? "" : "s"}, ${m.h}px, sort '${m.sortText}'${m.sortCut ? " (ellipsis)" : ""}`);
             }
         } finally {
+            await ctx.ev(`(sessionStorage.removeItem("smoke-plugin-label"), true)`).catch(() => {});
             await stop();
             await ctx.stash.gql(`mutation($l: String) { configureInterface(input: { language: $l }) { language } }`, { l: before });
             await ctx.page.viewport(VIEWPORTS.phone.w, VIEWPORTS.phone.h, { mobile: true });

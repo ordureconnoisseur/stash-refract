@@ -2803,42 +2803,71 @@ body.stash-liquid-glass .refract-list-new {
    broken over two lines, and the sort label was cut under its caret.
 
    Anything in the toolbar that is not one of the controls listed below
-   now keeps its own size and look and goes last (order 4). The toolbar
-   may wrap, 8px between rows, so a button too wide for what the row
-   has left drops to a row of its own under the controls; a small one
-   stays at the row's end. For the controls to stay on the first row the
-   sort group's basis is its 56px floor and it grows first (1000 against
-   the search field's 1) up to its own width: the same widths as the
-   standard row whenever there is room, and the same give (sort to its
-   floor, the field to its 120) when there is not, but a line break can
-   never fall among the controls. Typing leaves the plugin's button
-   where it is: the collapse rule zeroes only the controls, so the row
-   under them never folds away and moves the page. The stuck plate takes
-   a 28px radius, the pill's own for one 56px row, a rounded rectangle
-   for two. A toolbar with nothing added never matches any of this.
+   (nor hidden) now keeps its own size and look and goes last (order 4),
+   on a row of its own under the controls, 8px below them: the
+   toolbar's ::after, a full-width 8px spacer at order 3, breaks the
+   line there. Always its own row, also for a button small enough to
+   share the first, because the row may not change while the search
+   field has focus: the field takes the first row (its basis eases to
+   100%) and the controls collapse to nothing, so a button on that row
+   was pushed down to a second one (the toolbar grew 44 to 83 and moved
+   the page), and one on the second row rose into the room for the
+   frames the basis took to grow (83 to 44 and back). With the break,
+   typing changes no row and the plugin's button stays in view. For the
+   controls to stay on the first row the sort group's basis is its 56px
+   floor and it grows first (1000 against the search field's 1) up to
+   its own width: the same widths as the standard row whenever there is
+   room, and the same give (sort to its floor, the field to its 120)
+   when there is not, but a line break can never fall among the
+   controls. The stuck plate takes a 28px radius, a rounded rectangle
+   round the two rows. A toolbar with nothing added never matches any
+   of this.
 
    Known edge: with the filter sheet open below 576, the sheet's tab is
    placed for a 44px toolbar and can sit on the plugin's row.
    ─────────────────────────────────────────────────────────────────── */
 @media (max-width: 900px) {
-    body.stash-liquid-glass .filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button)) {
+    body.stash-liquid-glass .filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button, [hidden], .d-none, script, style, template, input[type="hidden"])) {
         flex-wrap: wrap !important;
     }
-    /* (0,5,1): the search-collapse rule's `gap: 0` is (0,4,1). */
-    body.stash-liquid-glass .filtered-list-toolbar.filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button)) {
-        row-gap: 8px !important;
+    /* The rows' 8px is the spacer's own height, so no row gap. (0,5,1)
+       beats the phone tier's `content: none` on the toolbar's ::after. */
+    body.stash-liquid-glass .filtered-list-toolbar.filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button, [hidden], .d-none, script, style, template, input[type="hidden"])) {
+        row-gap: 0 !important;
     }
-    body.stash-liquid-glass .filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button))::before {
+    body.stash-liquid-glass .filtered-list-toolbar.filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button, [hidden], .d-none, script, style, template, input[type="hidden"]))::after {
+        content: "" !important;
+        display: block !important;
+        order: 3;
+        flex: 0 0 100% !important;
+        height: 8px !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: none !important;
+        pointer-events: none;
+    }
+    body.stash-liquid-glass .filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button, [hidden], .d-none, script, style, template, input[type="hidden"]))::before {
         border-radius: 28px !important;
     }
-    body.stash-liquid-glass .filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button)) > .sort-by-select {
+    body.stash-liquid-glass .filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button, [hidden], .d-none, script, style, template, input[type="hidden"])) > .sort-by-select {
         flex: 1000 1 56px !important;
         min-width: 56px !important;
         max-width: max-content !important;
     }
+    /* With focus the field keeps its 120px basis and grows into the
+       room the controls give up (it is the only item that grows then),
+       instead of taking a 100% basis: that basis plus its 8px margin
+       is wider than the row, so the collapsing controls fell to a line
+       of their own, and on blur, with the gaps back while the basis
+       eased down, they stood on it for a few frames (the toolbar 2 to
+       25px taller). Full width all the same once they are gone. */
+    body.stash-liquid-glass .filtered-list-toolbar.filtered-list-toolbar:has(> :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button, [hidden], .d-none, script, style, template, input[type="hidden"])) > .search-term-input:focus-within {
+        flex: 1 1 120px !important;
+    }
     /* The plugin's item: its own size, last, never clipped. (0,3,1),
        later than the slimming tier's (0,3,1) clip. */
-    body.stash-liquid-glass .filtered-list-toolbar > :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button) {
+    body.stash-liquid-glass .filtered-list-toolbar > :not(.search-term-input, .clearable-input-group, .refract-list-new, .btn-group, .sort-by-select, .page-size-selector, select, .list-operations, .zoom-slider-container, .stash-view-wrap, .selected-items-info, .refract-cols-toggle, .mv-picking-toggle-btn, .mv-filter-add-btn, [id="mv-filter-add-btn"], .play-button, [hidden], .d-none, script, style, template, input[type="hidden"]) {
         order: 4;
         flex: 0 0 auto !important;
         min-width: auto !important;
