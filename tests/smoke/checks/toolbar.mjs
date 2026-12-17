@@ -73,6 +73,13 @@ const MEASURE = `(() => {
     }
     const field = tb.querySelector(".search-term-input");
     if (field && field.getBoundingClientRect().width < 119.5) bad.push("the search field is " + Math.round(field.getBoundingClientRect().width) + "px, under its 120 floor");
+    // The caption under the toolbar ("N per page" and "1-40 of N"), once:
+    // the forum recording showed it twice, which no flow here reproduces
+    // (LOG, issue 2), so this only holds the line.
+    const shown = (e) => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 0.5 && r.height > 0.5 && cs.visibility !== "hidden" && parseFloat(cs.opacity) > 0 && parseFloat(cs.fontSize) > 0; };
+    const caps = Array.from(document.querySelectorAll(".paginationIndex")).filter(shown).length;
+    const perPage = Array.from(document.querySelectorAll(".pagination-index-container[data-per-page]")).filter(shown).length;
+    if (caps !== 1 || perPage > 1) bad.push("the caption shows " + caps + " times, its per-page " + perPage + " times");
     const sw = document.documentElement.scrollWidth;
     if (sw > innerWidth + 0.5) bad.push("the page is " + sw + "px wide on a " + innerWidth + "px screen");
     return { bad, rows: new Set(items.map((x) => Math.round(x.r.top))).size, h: Math.round(T.height), sortText, sortCut: sort ? sort.scrollWidth > sort.clientWidth + 0.5 : false };
