@@ -67,9 +67,19 @@ async function booted(serial, child, log, ms) {
     }
 }
 
+// Right after boot Android can still refuse to start an app for a few
+// seconds; try for up to 30 s.
 async function startChrome(serial) {
-    await adb(serial, "shell", "am", "force-stop", CHROME);
-    await adb(serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "about:blank", "-n", `${CHROME}/com.google.android.apps.chrome.Main`);
+    for (const t0 = Date.now(); ;) {
+        try {
+            await adb(serial, "shell", "am", "force-stop", CHROME);
+            await adb(serial, "shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "about:blank", "-n", `${CHROME}/com.google.android.apps.chrome.Main`);
+            return;
+        } catch (e) {
+            if (Date.now() - t0 > 30000) throw e;
+            await sleep(1000);
+        }
+    }
 }
 
 export class Android extends Chromium {
