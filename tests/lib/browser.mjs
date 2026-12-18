@@ -98,7 +98,7 @@ class CdpPage {
                 this.logs.push({ level: "error", text: "dialog opened: " + p.message });
                 break;
             case "Runtime.consoleAPICalled":
-                this.logs.push({ level: p.type === "warning" ? "warn" : p.type, text: p.args.map((a) => a.value ?? a.description ?? "").join(" ") });
+                this.logs.push({ level: p.type === "warning" ? "warn" : p.type, text: p.args.map((a) => a.value ?? a.description ?? a.unserializableValue ?? (a.preview ? JSON.stringify(a.preview.properties || a.preview) : a.type)).join(" "), at: ((f) => f && `${f.url}:${f.lineNumber + 1}:${f.columnNumber + 1}`)(p.stackTrace && p.stackTrace.callFrames[0]), args: p.args.map((a) => a.type + (a.subtype ? "/" + a.subtype : "")).join(",") });
                 break;
             case "Runtime.exceptionThrown": {
                 const d = p.exceptionDetails;
@@ -106,7 +106,7 @@ class CdpPage {
                 break;
             }
             case "Log.entryAdded":
-                if (p.entry.level === "error") this.logs.push({ level: "error", source: p.entry.source, text: p.entry.text + (p.entry.url ? " " + p.entry.url : "") });
+                if (p.entry.level === "error") this.logs.push({ level: "error", source: p.entry.source, text: p.entry.text + (p.entry.url ? " " + p.entry.url : ""), at: p.entry.url, entry: JSON.stringify(p.entry).slice(0, 300) });
                 break;
             case "Network.requestWillBeSent":
                 this.reqs.set(p.requestId, { method: p.request.method, url: p.request.url, post: p.request.postData || "" });
@@ -575,5 +575,7 @@ export class Firefox {
 }
 
 export async function launch(kind, dir) {
+    // Android's launcher builds on Chromium, so it loads only when asked for.
+    if (kind === "android") return (await import("./android.mjs")).Android.launch(dir);
     return kind === "firefox" ? Firefox.launch(dir) : Chromium.launch(dir);
 }
