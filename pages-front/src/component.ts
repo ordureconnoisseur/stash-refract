@@ -2,6 +2,7 @@ import type { FC, ReactElement, ReactNode } from 'react'
 import { component, gql, log, pluginApi, pushAfterPaint, react } from './pluginApi'
 import { RowController, reservedStripHeight } from './row'
 import { MAX_CONTEXTS } from './renderer'
+import { contextShare } from '../../grid/src/webgl'
 import { setRatingPrecision } from '../../grid/src/settings'
 import {
   classDrawn,
@@ -231,7 +232,17 @@ export function resetBudget(): void {
   slots.clear()
   askSeq = 0
   foreignAtMount = foreignCanvases()
-  budget = Math.max(0, MAX_CANVAS_ROWS - foreignAtMount)
+  budget = Math.max(0, rowShare() - foreignAtMount)
+}
+
+/* THE PAGE'S SHARE, AND ON A PHONE IT IS SMALLER. Chrome on Android keeps
+   eight live contexts a page, not sixteen, and Refract's share of those is
+   six (grid/src/webgl.ts), so a phone draws at most six rows and Stash's
+   carousel takes the rest, rather than a ninth context dropping the oldest,
+   which could be a row on screen. A desktop's share is fourteen, so the
+   cap of eight stands there as before. */
+function rowShare(): number {
+  return Math.min(MAX_CANVAS_ROWS, contextShare())
 }
 
 /** The content list: one order key per row, whether that row's kind can
@@ -285,7 +296,7 @@ export function budgetLimits(): {
 } {
   return {
     budget,
-    share: MAX_CANVAS_ROWS,
+    share: rowShare(),
     foreign: foreignAtMount,
     contentRows: contentKeys.length,
     /* How many of those rows are of a kind that can take one, which is the
@@ -345,7 +356,7 @@ function slotFor(id: number, props: RowProps): RowSlot {
       order: 0,
       asked: askSeq++,
       wants: false,
-      failed: false,
+      failed: failedRows.has(id),
     }
     slots.set(id, s)
     reorder()
@@ -355,6 +366,7 @@ function slotFor(id: number, props: RowProps): RowSlot {
 
 export function dropRow(id: number): void {
   slots.delete(id)
+  failedRows.delete(id)
 }
 
 /** This row's place in the document, for the log and the read-out. */
@@ -374,10 +386,23 @@ export function rowOrder(id: number): number {
    dependencies, and the row sat there as a heading over a dead strip. A row
    that cannot draw renders Stash's carousel, every time. */
 export function markRowFailed(id: number): void {
+  failedRows.add(id)
   const s = slots.get(id)
   if (!s) return
   s.failed = true
 }
+
+/* AND IT OUTLIVES THE BUDGET'S RESET. On a return to `/` the rows mount and
+   start their renderers, then the page's own effect resets the budget, which
+   clears every slot. A renderer that is refused a context answers a moment
+   later (after a GPU crash the browser refuses every new one at once), and
+   its failure then found no slot to mark: the poll made the slot again with
+   `failed` unset, the gate said draw, and every drawn row sat on the page as
+   an empty strip over the page's near-black background (measured after
+   losing every context and refusing new ones: 8 of 8 rows, the band 98%
+   dark, for as long as the page was up). Ids are never reused, so the set
+   is kept by id and a row's own unmount clears its entry (`dropRow`). */
+const failedRows = new Set<number>()
 
 function granted(_id: number, me: RowSlot): boolean {
   if (!me.wants || me.failed) return false

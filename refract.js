@@ -3792,6 +3792,179 @@
         return true;
     }
 
+    /* ── A page change from the dock keeps the old page up until the
+       next one has drawn (forum post #253) ───────────────────────────
+       Between a dock tap and the next list's first cards the screen used
+       to hold nothing but the page's own background, which in this theme
+       is near black, and on a phone that reads as the screen going
+       black. Three things leave it empty, one after another: the first
+       visit to a route fetches its code (Stash's lazy routes show a
+       fallback that is still faded out); every list page renders nothing
+       until its sidebar state is read (`if (sidebarStateLoading) return
+       null`, in each of Stash's lists); and the toolbar then stands over
+       an empty band until the canvas grid has started. Measured at
+       390x844, DPR 3, 4x CPU throttle: 150 to 1500 ms of empty band, on
+       10 of 12 switches.
+
+       A view transition keeps the old page's pixels on screen while the
+       DOM changes underneath: the browser draws nothing new until the
+       update callback's promise settles, and it settles when the new
+       page is up. Up means the old page's content has gone, Stash is
+       not loading, and every canvas grid on the new page has started:
+       start() publishes a new read-out object just before its first
+       frame (grid.ts, publishDiagnostics), so a read-out that is not one
+       of those there before the tap is that grid's own. The browser holds
+       requestAnimationFrame back for the whole callback, so the wait is
+       on a timer, and the grids' own draw lands in the first frame after
+       it, before that frame is painted. Once the new page is up the
+       transition is ended at once (skipTransition when `ready` settles):
+       left to run it would last a frame or more longer, and while a
+       transition runs a tap lands on the document, not on the page. The
+       stylesheet turns its animation off too (12_mobile.css), so the new
+       page replaces the old one in one frame, as a plain switch does.
+       While the switch is held, a tap on the dock also lands on the
+       document; refractDockHoldClick finds the dock button under it, and
+       a page button carries the same hold on to that page. A page that
+       never comes up is shown after REFRACT_DOCK_HOLD_MS anyway (the
+       browser's own limit is 4 s), and a browser without view
+       transitions switches as it always did.
+
+       The browser calls the update callback once it has a picture of the
+       old page, normally at the next frame: 15 to 62 ms on Chrome for
+       Android (emulator, 53 taps). While Chrome's GPU process hangs or
+       restarts no picture comes: 1.9 to 4.1 s there on four taps, and on
+       one more than 14 s, the tap doing nothing all that time. A switch whose
+       callback has not run within REFRACT_DOCK_CAPTURE_MS goes ahead
+       without the hold, as a plain switch; with no frames being drawn
+       there is no old page on screen to keep. */
+    var REFRACT_DOCK_HOLD_MS = 2000;
+    var REFRACT_DOCK_CAPTURE_MS = 500;
+    /* The switch being held: { href, old, seen, t0, done, vt, direct } */
+    var refractDockHold = null;
+    var refractDockHoldListening = false;
+    function refractGridReadouts() {
+        var out = [window.__refractSceneGrid, window.__refractGrid];
+        var bag = window.__refractEntityGrid;
+        if (bag) {
+            for (var k in bag) {
+                if (Object.prototype.hasOwnProperty.call(bag, k)) { out.push(bag[k]); }
+            }
+        }
+        return out;
+    }
+    function refractDockPageUp(old, seen) {
+        var main = document.querySelector(".main");
+        if (!main) { return true; }
+        if (old && old.isConnected) { return false; }
+        if (!main.firstElementChild || main.querySelector(".LoadingIndicator")) { return false; }
+        var roots = main.querySelectorAll(".refract-scenegrid-root, .refract-grid-root, .refract-eg-root");
+        for (var i = 0; i < roots.length; i++) {
+            var kind = roots[i].getAttribute("data-refract-eg");
+            var readout = kind ? (window.__refractEntityGrid || {})[kind]
+                : roots[i].classList.contains("refract-scenegrid-root") ? window.__refractSceneGrid
+                : window.__refractGrid;
+            if (!readout || seen.indexOf(readout) >= 0) { return false; }
+        }
+        return true;
+    }
+    /* Another dock page while a switch is held: before the update
+       callback has run it simply goes to the newer page; after, the
+       router moves on and the wait starts again for that page. */
+    function refractDockHoldMove(hold, href) {
+        if (!hold.t0) {
+            hold.href = href;
+            return;
+        }
+        var main = document.querySelector(".main");
+        var old = main ? main.firstElementChild : null;
+        var seen = refractGridReadouts();
+        if (refractNavigate(href)) {
+            hold.old = old;
+            hold.seen = seen;
+            hold.t0 = Date.now();
+        }
+    }
+    function refractDockHoldClick(e) {
+        var hold = refractDockHold;
+        if (!hold || hold.done || e.target !== document.documentElement) { return; }
+        var tiles = document.querySelectorAll(".refract-mobile-dock .refract-dock-item");
+        for (var i = 0; i < tiles.length; i++) {
+            var r = tiles[i].getBoundingClientRect();
+            if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) { continue; }
+            e.preventDefault();
+            e.stopPropagation();
+            var href = tiles[i].getAttribute("data-href");
+            if (href) {
+                if (href !== window.location.pathname) { refractDockHoldMove(hold, href); }
+            } else {
+                /* More: show the page as it is and let the dock open
+                   the sheet over it. */
+                hold.done = true;
+                hold.vt.skipTransition();
+                tiles[i].click();
+            }
+            return;
+        }
+    }
+    function refractDockNavigate(href) {
+        if (refractDockHold && !refractDockHold.done) {
+            refractDockHoldMove(refractDockHold, href);
+            return;
+        }
+        if (typeof document.startViewTransition !== "function") {
+            refractNavigate(href);
+            return;
+        }
+        if (!refractDockHoldListening) {
+            refractDockHoldListening = true;
+            document.addEventListener("click", refractDockHoldClick, true);
+        }
+        var main = document.querySelector(".main");
+        var hold = { href: href, old: main ? main.firstElementChild : null, seen: refractGridReadouts(), t0: 0, done: false, vt: null, direct: false };
+        var html = document.documentElement;
+        var end = function () {
+            hold.done = true;
+            if (refractDockHold === hold) {
+                refractDockHold = null;
+                html.classList.remove("refract-dock-hold");
+            }
+        };
+        refractDockHold = hold;
+        html.classList.add("refract-dock-hold");
+        try {
+            hold.vt = document.startViewTransition(function () {
+                /* gone ahead without the hold (below) */
+                if (hold.direct) { return; }
+                hold.t0 = Date.now();
+                /* false: a Prompt kept the page (refractNavigate) */
+                if (!refractNavigate(hold.href)) { return; }
+                return new Promise(function (done) {
+                    (function wait() {
+                        if (refractDockPageUp(hold.old, hold.seen) || Date.now() - hold.t0 > REFRACT_DOCK_HOLD_MS) {
+                            hold.done = true;
+                            done();
+                            return;
+                        }
+                        setTimeout(wait, 10);
+                    })();
+                });
+            });
+        } catch (err) {
+            end();
+            refractNavigate(href);
+            return;
+        }
+        hold.vt.ready.then(function () { hold.vt.skipTransition(); }, function () {});
+        hold.vt.finished.then(end, end);
+        setTimeout(function () {
+            if (hold.t0 || hold.done) { return; }
+            hold.direct = true;
+            end();
+            try { hold.vt.skipTransition(); } catch (err) { /* already over */ }
+            refractNavigate(hold.href);
+        }, REFRACT_DOCK_CAPTURE_MS);
+    }
+
     /* The settings panel component, at module scope for
        __refractSettingsDiag, and the check that mounts the section on its
        own when Stash's panel cannot carry it (set in registerAccentPatch,
@@ -7724,10 +7897,13 @@
                 return;
             }
             e.preventDefault();
+            /* With the More sheet up, the held page would be the sheet
+               frozen as it starts to close: that switch goes as before. */
+            var sheetUp = document.body.classList.contains("refract-burger-open");
             refractCloseBurger();
             var href = tile.getAttribute("data-href");
             if (href && window.location.pathname !== href) {
-                refractNavigate(href);
+                if (sheetUp) { refractNavigate(href); } else { refractDockNavigate(href); }
             }
         });
 

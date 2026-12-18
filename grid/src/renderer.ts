@@ -39,6 +39,7 @@ import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from './budget'
 import { afterSettle, CanvasRelease, liteCacheMax, pictureRes } from './liteMemory'
+import { contextsFree, holdContext, putAside, releaseContext, takeBack, type Held } from './webgl'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -239,6 +240,7 @@ export function takeParked(): GridRenderer | null {
   everTaken = true
   const r = parked
   parked = null
+  if (r) takeBack(r.held)
   return r
 }
 
@@ -270,7 +272,10 @@ function rememberedCardSize(): [number, number] {
 }
 
 export function premakeRenderer(cfg: CardConfig): void {
-  if (everTaken || parked) return
+  /* Not when it would crowd the page's own canvases out (webgl.ts): on a
+     phone whose home rows hold most of what the browser allows, the first
+     visit makes its renderer when it comes, as it did before this. */
+  if (everTaken || parked || contextsFree() < 2) return
   const [w, h] = rememberedCardSize()
   const r = new GridRenderer()
   r.init(document.createElement('div'), w, h, 1, 1, cfg).then(
@@ -371,6 +376,8 @@ export class GridRenderer {
      again (takeRestored). */
   private canvasRelease: CanvasRelease | null = null
   private restoredPending = false
+  /** this renderer's place in the count of contexts Refract holds (webgl.ts) */
+  held: Held | null = null
 
   private lookOf(cfg: CardConfig): string {
     readRem()
@@ -391,6 +398,9 @@ export class GridRenderer {
     readRem()
     this.accent = readAccent()
     this.accentBright = readAccentBright()
+    /* Counted, and room made for it, before the await: two renderers
+       starting together must both be counted (webgl.ts). */
+    this.held = holdContext()
     await this.app.init({
       /* Drawn from the controller's own frame, never Pixi's: grid/src/restCap.ts. */
       autoStart: false,
@@ -526,6 +536,7 @@ export class GridRenderer {
     this.bakeQ = []
     this.plateQ = []
     parked = this
+    putAside(this.held, () => this.destroy())
   }
 
   /* A parked renderer taken by a new grid. False when it cannot be used, and
@@ -1449,6 +1460,8 @@ export class GridRenderer {
     if (this.destroyed) return
     this.destroyed = true
     if (parked === this) parked = null
+    releaseContext(this.held)
+    this.held = null
     this.cancelTrim()
     this.removeListeners()
     this.tilt?.destroy()

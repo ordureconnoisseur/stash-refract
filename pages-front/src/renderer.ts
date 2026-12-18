@@ -58,6 +58,7 @@ import { configSignature, type FrontConfig, type RowKind } from './settings'
 import type { PerformerSubject, SceneSubject } from './subject'
 import { BakeBudget } from '../../grid/src/budget'
 import { afterSettle, CanvasRelease, liteRowCacheMax, pictureRes } from '../../grid/src/liteMemory'
+import { holdContext, putAside, releaseContext, takeBack, type Held } from '../../grid/src/webgl'
 
 /* One WebGL canvas per carousel row.
 
@@ -232,7 +233,10 @@ export function takeRow(kind: RowKind): RowRenderer | null {
       continue
     }
     kept.splice(i, 1)
-    if (r.usable()) return r
+    if (r.usable()) {
+      takeBack(r.held)
+      return r
+    }
     r.destroy()
   }
   return null
@@ -331,6 +335,8 @@ export class RowRenderer {
   private restoredPending = false
   /* Only a context we actually took is a context we give back. */
   private tookContext = false
+  /** this renderer's place in the count of contexts Refract holds (grid/src/webgl.ts) */
+  held: Held | null = null
   /* And only a row that HELD one frees one when it goes; the budget's
      retry needs to tell those two apart. */
   private everTook = false
@@ -377,6 +383,9 @@ export class RowRenderer {
     }
     liveContexts++
     this.tookContext = true
+    /* And in the count all four bundles share, which makes room first by
+       letting go of renderers kept off the page (grid/src/webgl.ts). */
+    this.held = holdContext()
     this.everTook = true
     await this.app.init({
       /* Drawn from the controller's own frame, never Pixi's: grid/src/restCap.ts. */
@@ -394,11 +403,15 @@ export class RowRenderer {
       preference: 'webgl',
     }).catch((e: unknown) => {
       liveContexts = Math.max(0, liveContexts - 1)
+      releaseContext(this.held)
+      this.held = null
       this.tookContext = false
       throw e
     })
     if (this.destroyed) {
       liveContexts = Math.max(0, liveContexts - 1)
+      releaseContext(this.held)
+      this.held = null
       this.tookContext = false
       this.app.destroy(true, { children: true, texture: true })
       return false
@@ -419,6 +432,8 @@ export class RowRenderer {
     await loadFaces()
     if (this.destroyed) {
       liveContexts = Math.max(0, liveContexts - 1)
+      releaseContext(this.held)
+      this.held = null
       this.tookContext = false
       this.app.destroy(true, { children: true, texture: true })
       return false
@@ -498,6 +513,7 @@ export class RowRenderer {
     this.fetchQ = []
     this.bakeQ = []
     kept.push(this)
+    putAside(this.held, () => this.destroy())
     while (kept.length > MAX_CONTEXTS) kept.shift()?.destroy()
   }
 
@@ -1026,6 +1042,8 @@ export class RowRenderer {
     if (this.tookContext) {
       this.tookContext = false
       liveContexts = Math.max(0, liveContexts - 1)
+      releaseContext(this.held)
+      this.held = null
     }
   }
 }

@@ -1,6 +1,7 @@
 import type { FC, ReactElement } from 'react'
 import { pluginApi, pushAfterPaint, react, setFavorite, type ExtraCriteria, type MutateFn } from './pluginApi'
 import { GridController } from './grid'
+import { markWebglDown, watchContextLoss } from './webgl'
 import { CardChipHosts, type ChipHostView } from './hosts'
 import type { CardSubject } from './renderer'
 
@@ -23,6 +24,9 @@ export interface GridProps {
   /** What Stash handed the card grid when it rendered it inside another
       entity's page. It belongs in every count link's URL. */
   extraCriteria?: ExtraCriteria
+  /** The grid could not draw: its WebGL context was lost or refused. The
+      switch puts Stash's own grid in its place (grid/src/webgl.ts). */
+  onFail?: () => void
 }
 
 export const PerformerGrid: FC<GridProps> = (props) => {
@@ -100,11 +104,21 @@ export const PerformerGrid: FC<GridProps> = (props) => {
       extraCriteria: () => propsRef.current.extraCriteria,
     })
     ctrlRef.current = ctrl
-    void ctrl.start(
-      propsRef.current.performers,
-      propsRef.current.selectedIds,
-      propsRef.current.zoomIndex,
-    )
+    /* A grid that cannot draw hands its place to Stash's grid rather than
+       leaving its empty box on the page: webgl.ts. */
+    let gone = false
+    const fail = (): void => {
+      if (!gone) propsRef.current.onFail?.()
+    }
+    const unwatch = watchContextLoss(root, fail)
+    ctrl
+      .start(propsRef.current.performers, propsRef.current.selectedIds, propsRef.current.zoomIndex)
+      .catch((e: unknown) => {
+        /* Pixi's own words for a refused context; a grid stopped mid-start
+           or any other error falls back without holding up the next one. */
+        if (!gone && /webgl/i.test(String(e))) markWebglDown()
+        fail()
+      })
 
     /* The card look lives in body classes the customiser flips live, and a
        class change fires no React render. One poll, four times a second,
@@ -133,6 +147,8 @@ export const PerformerGrid: FC<GridProps> = (props) => {
     }
 
     return () => {
+      gone = true
+      unwatch()
       liveRef.current = false
       window.clearInterval(look)
       ro?.disconnect()

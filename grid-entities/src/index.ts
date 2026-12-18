@@ -14,7 +14,7 @@ import {
   type Kind,
   type Subject,
 } from './spec'
-import { webglAvailable } from '../../grid/src/webgl'
+import { webglAvailable, webglDown } from '../../grid/src/webgl'
 
 /* Registration and the fallback gate, five times over.
 
@@ -127,9 +127,19 @@ export function register(): void {
         }, 400)
         return () => window.clearInterval(t)
       }, [])
+      /* THIS VISIT'S GRID COULD NOT DRAW: its context was lost or refused
+         (grid/src/webgl.ts). Stash's grid takes its place until the list is
+         left, and a list opened shortly after one did starts there. */
+      const lost = R.useRef<boolean | null>(null)
+      if (lost.current === null) lost.current = webglDown()
+      const onFail = (): void => {
+        if (lost.current) return
+        lost.current = true
+        tick[1]((n) => n + 1)
+      }
 
       const props = p.inner
-      const { reason } = gateReason(kind, props)
+      const reason = lost.current ? 'no WebGL context' : gateReason(kind, props).reason
       if (reason !== lastReason.get(kind)) {
         lastReason.set(kind, reason)
         if (reason) log(kind + ': falling back to the DOM grid: ' + reason)
@@ -178,6 +188,7 @@ export function register(): void {
         zoomIndex: typeof props.zoomIndex === 'number' ? props.zoomIndex : 1,
         onSelectChange: props.onSelectChange,
         onPreview: typeof props.onPreview === 'function' ? props.onPreview : undefined,
+        onFail,
       })
     }
 

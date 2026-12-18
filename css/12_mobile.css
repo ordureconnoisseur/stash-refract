@@ -3067,3 +3067,16 @@ body.stash-liquid-glass .refract-list-new {
         margin-right: auto;
     }
 }
+
+/* A page change from the dock is held in a view transition until the next
+   page has drawn (refract.js, refractDockNavigate), which ends the
+   transition as soon as the new page is up. Should a frame of the
+   transition still be drawn, these keep the browser from starting its
+   quarter second cross-fade: the new page replaces the old one in a
+   single frame, as a plain switch does. Scoped to the class the dock sets
+   for its own transitions. */
+html.refract-dock-hold::view-transition-group(root),
+html.refract-dock-hold::view-transition-old(root),
+html.refract-dock-hold::view-transition-new(root) {
+    animation: none;
+}

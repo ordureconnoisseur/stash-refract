@@ -53,6 +53,7 @@ import { BakeBudget } from '../../grid/src/budget'
 import type { Picture } from './plate'
 import { isAnimatedImage, mayAnimate, type Moving } from './animated'
 import { afterSettle, CanvasRelease, liteCacheMax } from '../../grid/src/liteMemory'
+import { holdContext, putAside, releaseContext, takeBack, type Held } from '../../grid/src/webgl'
 
 /* One WebGL canvas for every card on the page.
 
@@ -127,7 +128,10 @@ let parked: GridRenderer | null = null
 export function takeRenderer(kind: Kind): GridRenderer {
   const r = parked
   parked = null
-  if (r && r.kind === kind && r.usable()) return r
+  if (r && r.kind === kind && r.usable()) {
+    takeBack(r.held)
+    return r
+  }
   r?.destroy()
   return new GridRenderer(kind)
 }
@@ -228,6 +232,8 @@ export class GridRenderer {
      again (takeRestored). */
   private canvasRelease: CanvasRelease | null = null
   private restoredPending = false
+  /** this renderer's place in the count of contexts Refract holds (grid/src/webgl.ts) */
+  held: Held | null = null
 
   /* The card's 3D tilt under the pointer and the glare that sweeps with it.
      One for the whole grid, because one card is hovered at a time, and it
@@ -253,6 +259,9 @@ export class GridRenderer {
     readRem()
     this.theme = readTheme()
     this.themeSig = themeSignature(this.theme)
+    /* Counted, and room made for it, before the await: two renderers
+       starting together must both be counted (grid/src/webgl.ts). */
+    this.held = holdContext()
     await this.app.init({
       /* Drawn from the controller's own frame, never Pixi's: grid/src/restCap.ts. */
       autoStart: false,
@@ -364,6 +373,7 @@ export class GridRenderer {
     this.bakeQ = []
     this.plateQ = []
     parked = this
+    putAside(this.held, () => this.destroy())
   }
 
   /* A kept renderer starting a new grid: back into the page, sized, and its
@@ -1013,6 +1023,8 @@ export class GridRenderer {
     if (this.destroyed) return
     this.destroyed = true
     if (parked === this) parked = null
+    releaseContext(this.held)
+    this.held = null
     this.cancelTrim()
     this.tilt?.destroy()
     this.tilt = null
