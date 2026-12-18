@@ -19,6 +19,15 @@
 // the zoom is put back and the pictures let go: every card has to come out
 // as a fresh load at that zoom draws it, compared pixel by pixel. The
 // performers are taken away at the end.
+//
+// Both screenshots are taken with the grid's anchor measured on the settled
+// page, as a scroll that stops measures it (grid.ts, onScroll). A fresh load
+// measures it once at mount, and when the page above the grid settles a
+// pixel or so lower after that, the canvas keeps its first place until the
+// next scroll: the cards land where they should, but every one is sampled a
+// quarter pixel off, up to about 1 a channel on these patterns. That is older
+// than this check (9152c7ce: 5 of 6 fresh loads in Firefox) and not what it
+// is after, so it is taken out of the comparison.
 import fs from "node:fs";
 import path from "node:path";
 import { fail } from "../harness.mjs";
@@ -58,9 +67,13 @@ const HOOK = `(() => {
   };
 })()`;
 
+// A scroll event with nothing moved: the grid measures its anchor again when
+// the scroll settles (160 ms).
+const SETTLE = `(dispatchEvent(new Event("scroll")), true)`;
+
 const inApp = (r) => `(() => { history.pushState(null, "", ${JSON.stringify(r)}); dispatchEvent(new PopStateEvent("popstate")); return true; })()`;
 
-const STATE = `(() => { const g = ${G}; return { cardW: g.cardW, cardH: g.cardH, dpr: devicePixelRatio, iw: innerWidth,
+const STATE = `(() => { const g = ${G}; return { top: g.canvasTop, cardW: g.cardW, cardH: g.cardH, dpr: devicePixelRatio, iw: innerWidth,
   hits: Array.from(document.querySelectorAll(".refract-grid-hits .refract-grid-hit")).map((a) => { const r = a.getBoundingClientRect();
     return { href: a.getAttribute("href"), x: r.x, y: r.y, w: r.width, h: r.height }; }) }; })()`;
 
@@ -127,6 +140,7 @@ export const performerPicturesSharp = {
             await ctx.ev(`(sessionStorage.removeItem("__psHold"), true)`);
             await ctx.page.mouse("move", 2, 2);
             await ctx.waitFor(READY, 20000, `the performers canvas with all ${N} new performers' pictures drawn`);
+            await ctx.ev(SETTLE);
             await ctx.sleep(ctx.t(600));
             await ctx.frames(3);
             const ref = await ctx.ev(STATE);
@@ -159,6 +173,7 @@ export const performerPicturesSharp = {
             await ctx.frames(3);
             const released = await ctx.ev(`(sessionStorage.removeItem("__psHold"), window.__psRelease())`);
             await ctx.waitFor(READY, 20000, "every picture drawn after the zoom change");
+            await ctx.ev(SETTLE);
             await ctx.sleep(ctx.t(1200));
             await ctx.frames(3);
             const draws = await ctx.ev(`window.__psDraws.splice(0)`);
@@ -166,6 +181,7 @@ export const performerPicturesSharp = {
             if (stale) throw fail(`a picture resized for the ${small.toFixed(1)} px card was stretched into the ${W}x${H} canvas of the ${ref.cardW.toFixed(1)} px card after the zoom change (a ${stale.bw}x${stale.bh} bitmap)`);
             const second = copies(draws, "after the zoom change");
             const st = await ctx.ev(STATE);
+            if (st.top !== ref.top) throw fail(`the canvas sits at ${st.top} px after the zoom change and at ${ref.top} px on a fresh load, both after a scroll settled, so the cards cannot be compared pixel for pixel`);
             const after = cards(decodePng(await ctx.page.png()), st);
             const diffs = [];
             for (const [href, a] of before) {
@@ -179,7 +195,7 @@ export const performerPicturesSharp = {
             return `${first} pictures copied 1:1 into ${W}x${H} card canvases; zoom ${small.toFixed(1)} -> ${ref.cardW.toFixed(1)} px with ${released} pictures held: ${second} copies, the ${diffs.length} cards on screen within ${worst.toFixed(2)} of a fresh load`;
         } finally {
             await ctx.ev(`(sessionStorage.removeItem("__psHold"), window.__psRelease && window.__psRelease(), true)`).catch(() => {});
-            stop();
+            await stop().catch(() => {});
             await ctx.goto("/");
             if (made.length) await ctx.stash.gql(`mutation($ids: [ID!]!) { performersDestroy(ids: $ids) }`, { ids: made });
         }
