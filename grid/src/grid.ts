@@ -11,6 +11,7 @@ import { cellRect, computeLayout, type GridLayout } from './layout'
 import {
   CardHandle,
   GridRenderer,
+  cardSignature,
   rememberCardSize,
   takeParked,
   CHECK_BOX,
@@ -337,6 +338,9 @@ interface LiveCard {
       be scaled about the same point the drawn card is scaled about */
   cx: number
   cy: number
+  /* The performer this card was built from, which setPerformers compares the
+     next list's against (cardSignature). */
+  subject: CardSubject
 }
 
 /* Stash prints the disambiguation after the name for exactly one reason:
@@ -416,6 +420,18 @@ export class GridController {
   private flipped = new Set<string>()
   /** the card the pointer is on, so the tilt's grace region knows whose */
   private hovered: LiveCard | null = null
+  /* Cards whose performer has new data that they do not draw yet, because the
+     pointer or the tilt's reset is on them. Each is remounted on the first
+     frame it is left alone (frame, refreshSettled). */
+  private unsettled = new Set<number>()
+  /* A new list emptied the card layer; the textures no card took back on the
+     next frame's mount go then (frame). */
+  private releaseDue = false
+  /* For the harness: cards made, whole-grid rebuilds from a new list, and
+     cards remounted because their own performer changed. */
+  private mounts = 0
+  private rebuilds = 0
+  private refreshes = 0
   private anchorTop = 0
   private anchorLeft = 0
   private scroll = new ScrollRead()
@@ -520,15 +536,92 @@ export class GridController {
        and undoes its first frame: it unmounted every card just mounted,
        measured the page a second time and had every texture baked again. */
     if (performers === this.performers) return
+    const prev = this.performers
     this.performers = performers
     for (const p of performers) {
       if (this.favOverride.get(p.id) === !!p.favorite) this.favOverride.delete(p.id)
     }
+    /* THE SAME PERFORMERS IN THE SAME ORDER, SOME WITH NEW DATA. Stash hands
+       down a new list whenever anything in its cache changes a performer on
+       the page: the heart on a card (the favourite write returns the
+       performer), an edit on another tab of the app, a scan. This used to
+       rebuild the grid and then free every texture no card held, at a moment
+       when no card held any: every picture on the page went dark and was
+       fetched and baked again. Now only the cards whose drawn performer
+       changed are made again, and the rest are left alone, as the scene grid
+       does (grid-scenes/src/grid.ts, setScenes). */
+    if (this.ready && this.layout && sameIds(prev, performers)) {
+      this.refreshChanged()
+      return
+    }
     this.rebuild()
-    /* Textures for performers who left the page have no live card holding a
-       reference any more, so their GPU memory goes back now rather than
-       waiting for the cache to overflow. */
-    this.renderer.releaseUnreferenced()
+    /* Textures of performers who left the page go back, but only once the
+       next frame has mounted the new cards, so a performer still on the page
+       takes its picture and plate straight back out of the cache rather than
+       having them freed under it and baked again. */
+    if (this.ready) this.releaseDue = true
+    else this.renderer.releaseUnreferenced()
+  }
+
+  /* Remount the cards whose performer now draws differently; a card the
+     pointer is on waits until it is left (refreshSettled). */
+  private refreshChanged(): void {
+    for (const [i, lc] of [...this.live]) {
+      const next = this.performers[i]
+      if (lc.subject === next) continue
+      if (cardSignature(lc.subject) === cardSignature(next)) {
+        lc.subject = next
+        continue
+      }
+      if (this.busy(lc)) this.unsettled.add(i)
+      else this.refreshCard(i)
+    }
+  }
+
+  /* The pointer or the tilt's reset is on it: remade now, the card would
+     jump under the pointer. */
+  private busy(lc: LiveCard): boolean {
+    return this.hovered === lc || this.grace.has(lc) || !lc.handle.settled
+  }
+
+  private refreshSettled(): void {
+    for (const i of this.unsettled) {
+      const lc = this.live.get(i)
+      if (!lc) {
+        this.unsettled.delete(i)
+        continue
+      }
+      if (this.busy(lc)) continue
+      this.unsettled.delete(i)
+      if (cardSignature(lc.subject) !== cardSignature(this.performers[i])) this.refreshCard(i)
+      else lc.subject = this.performers[i]
+    }
+  }
+
+  /* One card made again from its performer's new data, holding its old
+     picture until the new one lands (renderer.ts, holdThumb). */
+  private refreshCard(index: number): void {
+    const lc = this.live.get(index)
+    if (!lc) return
+    this.loop.wake()
+    this.refreshes++
+    /* The keyboard focus goes to the same part of the new card: a heart
+       pressed with the keyboard (or clicked, which focuses it too) is the
+       usual reason a performer changed, and a remade card must not drop the
+       reader back to the top of the page. */
+    const a = document.activeElement
+    const part = !a ? null : a === lc.hit ? 'hit' : a === lc.fav ? 'fav' : a === lc.check ? 'check' : a === lc.flip ? 'flip' : null
+    /* and its elements go where the old card's were, for the same reason */
+    const at = document.createComment('')
+    this.hits.insertBefore(at, lc.hit)
+    this.unmount(lc)
+    this.live.delete(index)
+    const next = this.mount(index, at)
+    at.remove()
+    this.live.set(index, next)
+    next.handle.holdThumb(lc.handle)
+    this.publishChips()
+    if (part) next[part]?.focus({ preventScroll: true })
   }
 
   setSelected(selected: Set<string>): void {
@@ -666,6 +759,7 @@ export class GridController {
 
   private rebuild(): void {
     if (!this.ready || !this.layout) return
+    this.rebuilds++
     this.loop.wake()
     this.layout = computeLayout(this.root, this.performers.length, this.zoomIndex, this.layout.sizeW)
     this.root.style.height = this.layout.totalH + 'px'
@@ -716,6 +810,7 @@ export class GridController {
   private clearCards(): void {
     for (const lc of this.live.values()) this.unmount(lc)
     this.live.clear()
+    this.unsettled.clear()
     this.publishChips()
   }
 
@@ -800,6 +895,11 @@ export class GridController {
       this.renderer.setScroll(want)
       this.virtualize()
     }
+    if (this.releaseDue) {
+      this.releaseDue = false
+      this.renderer.releaseUnreferenced()
+    }
+    if (this.unsettled.size) this.refreshSettled()
 
     const t = performance.now() / 1000
     for (const lc of this.live.values()) {
@@ -827,6 +927,7 @@ export class GridController {
       if (i < first || i >= last) {
         this.unmount(lc)
         this.live.delete(i)
+        this.unsettled.delete(i)
       }
     }
     for (let i = first; i < last; i++) {
@@ -841,7 +942,7 @@ export class GridController {
 
   /* ── one card ─────────────────────────────────────────────────────── */
 
-  private mount(i: number): LiveCard {
+  private mount(i: number, before: Node | null = null): LiveCard {
     const layout = this.layout!
     const p = this.performers[i]
     /* Through cellRect, so a short final row is centred the way Stash's own
@@ -887,7 +988,9 @@ export class GridController {
       index: i,
       cx: x + layout.cardW / 2,
       cy: y + layout.cardH / 2,
+      subject: p,
     }
+    this.mounts++
 
     /* THE HIT ELEMENTS ARE BUILT BEFORE THE CARD, NOT AFTER IT.
 
@@ -993,7 +1096,11 @@ export class GridController {
     fav.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
-      const next = !this.favourite(p)
+      /* The performer as the page has it now, not as this card was built:
+         a card under the pointer waits to be remade with new data
+         (refreshChanged), and its own `p` can be a favourite behind. */
+      const now = this.performers[lc.index]
+      const next = !this.favourite(now && now.id === p.id ? now : p)
       const apply = (on: boolean): void => {
         this.favOverride.set(p.id, on)
         lc.handle?.setFav(on)
@@ -1096,10 +1203,12 @@ export class GridController {
       })
     }
 
-    this.hits.appendChild(hit)
-    this.hits.appendChild(fav)
-    this.hits.appendChild(check)
-    if (flip) this.hits.appendChild(flip)
+    /* At the end, or where a remade card's elements were (refreshCard), so
+       the tab order does not move. */
+    this.hits.insertBefore(hit, before)
+    this.hits.insertBefore(fav, before)
+    this.hits.insertBefore(check, before)
+    if (flip) this.hits.insertBefore(flip, before)
 
     /* Only now, with `lc.hit`, `lc.fav` and `lc.check` in the document, is
        it safe to build the card: a cached plate answers from inside this
@@ -1788,6 +1897,17 @@ export class GridController {
          be judged on, and a canvas cannot be asked it any other way. */
       get backsBuilt() { return self.renderer.backsBuilt },
       get thumbsDrawn() { return self.renderer.thumbsDrawn },
+      /* new data for performers on the page (setPerformers): what it cost */
+      get mounts() { return self.mounts },
+      get rebuilds() { return self.rebuilds },
+      get refreshes() { return self.refreshes },
+      get unsettled() { return [...self.unsettled] },
+      /* live cards with a picture on the front, own or held */
+      get picturesShown() {
+        let n = 0
+        for (const lc of self.live.values()) if (lc.handle.pictureShown) n++
+        return n
+      },
       get preparedBaked() { return self.renderer.preparedBaked },
       /* One number per hit-layer element kind. Without these, "is there a
          way to select a card with a mouse" and "did the country caption get
@@ -1876,4 +1996,11 @@ export class GridController {
     this.hosts.destroy()
     this.hits.remove()
   }
+}
+
+/* Whether two lists are the same performers in the same order. */
+function sameIds(a: CardSubject[], b: CardSubject[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i].id !== b[i].id) return false
+  return true
 }
