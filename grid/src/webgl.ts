@@ -124,3 +124,105 @@ export function watchContextLoss(root: HTMLElement, fn: () => void): () => void 
     root.removeEventListener('webglcontextrestored', restored, true)
   }
 }
+
+/* EVERY CONTEXT REFRACT HOLDS, COUNTED ACROSS ITS BUNDLES.
+
+   A browser keeps a fixed number of live WebGL contexts per page and drops
+   the OLDEST when a new one goes past it: sixteen in desktop Chrome, eight
+   in Chrome on Android. The oldest is not necessarily one nobody is looking
+   at. Refract keeps renderers between visits (each grid's `parked`, the home
+   rows' `kept`) and makes two at idle ahead of the first visit. Counted in
+   Chrome on the test library's home page, two drawn rows: five live
+   contexts (the two made at idle, the two rows and Pixi's own test
+   context), six after one list. A home page with five drawn rows is at
+   eight before the first list, and that list's context then drops the
+   oldest, which can be a row the reader is looking at.
+
+   So each renderer says when it takes a context, when it puts its renderer
+   aside off the page, when it takes it back and when it lets it go, here on
+   the window where all four bundles see the same count. A renderer about to
+   take a context first lets go of renderers put aside, oldest first, until
+   the new one fits under the browser's number with room to spare. A page's
+   own canvases are never dropped by this, and on a desktop, where the
+   number is sixteen and Refract holds at most about twelve, nothing is ever
+   dropped and nothing changes. */
+
+export interface Held {
+  /** when it was put aside, for the oldest-first order */
+  since: number
+  /** set while the renderer is aside: lets it go (destroys it) */
+  drop: (() => void) | null
+}
+
+interface LedgerWindow {
+  __refractContexts?: Set<Held>
+}
+
+function held(): Set<Held> {
+  const w = window as unknown as LedgerWindow
+  return (w.__refractContexts ??= new Set())
+}
+
+/* Pixi's test context, made once when its first batcher starts, and one for
+   anything else on the page that draws with WebGL. */
+const RESERVE = 2
+
+/** How many contexts Refract may hold at once in this browser. */
+export function contextShare(): number {
+  let android = false
+  try {
+    android = /Android/i.test(navigator.userAgent)
+  } catch {
+    /* no user agent: the desktop number */
+  }
+  return (android ? 8 : 16) - RESERVE
+}
+
+/** How many more contexts fit before the share is used. */
+export function contextsFree(): number {
+  return contextShare() - held().size
+}
+
+/** A renderer is about to take a context: make room for it, and count it. */
+export function holdContext(): Held {
+  const set = held()
+  if (set.size >= contextShare()) {
+    const aside = Array.from(set)
+      .filter((h) => h.drop)
+      .sort((a, b) => a.since - b.since)
+    for (const h of aside) {
+      if (set.size < contextShare()) break
+      const drop = h.drop
+      h.drop = null
+      try {
+        drop?.()
+      } catch {
+        /* a renderer that would not go quietly is still not counted */
+      }
+      set.delete(h)
+    }
+  }
+  const h: Held = { since: 0, drop: null }
+  set.add(h)
+  return h
+}
+
+/** The renderer let its context go. */
+export function releaseContext(h: Held | null): void {
+  if (h) {
+    h.drop = null
+    held().delete(h)
+  }
+}
+
+/** The renderer went aside off the page, to be taken back or dropped. */
+export function putAside(h: Held | null, drop: () => void): void {
+  if (!h) return
+  h.since = performance.now()
+  h.drop = drop
+}
+
+/** The renderer is back on a page and may not be dropped. */
+export function takeBack(h: Held | null): void {
+  if (h) h.drop = null
+}
