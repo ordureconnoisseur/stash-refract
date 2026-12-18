@@ -1,4 +1,4 @@
-import { CardHandle, takeRenderer, type GridRenderer, type CardBox } from './renderer'
+import { CardHandle, describedSignature, takeRenderer, type GridRenderer, type CardBox } from './renderer'
 import { cellRect, computeLayout, readBox, rowAt, type GridLayout, type RootBox } from './layout'
 import { chipHits, heartPlacement, measureCard } from './plate'
 import {
@@ -139,6 +139,9 @@ interface LiveCard {
   /** what React is asked to render into those stages */
   views: ChipHostView[]
   index: number
+  /** describedSignature of the item this card was built from, which
+      redescribe compares the next list's against */
+  sig: string
 }
 
 export class GridController {
@@ -169,6 +172,18 @@ export class GridController {
       tilt's grace region and the harness read-out both have to agree with
       the drawn card about whose hover it is. */
   private hoveredIndex = -1
+  /* Cards whose item has new data that they do not draw yet, because the
+     pointer or the tilt's reset is on them. Each is remade on the first frame
+     it is left alone (frame, refreshSettled). */
+  private unsettled = new Set<number>()
+  /* A new list emptied the card layer; the textures no card took back on the
+     next frame's mount go then (frame). */
+  private releaseDue = false
+  /* For the harness: cards made, whole-grid rebuilds from a new list, and
+     cards remade because their own item changed. */
+  private mounts = 0
+  private rebuilds = 0
+  private refreshes = 0
   private favOverride = new Map<string, boolean>()
   private anchorTop = 0
   /* The root's LEFT edge too, for the tilt's grace region: the tilt reports
@@ -328,6 +343,7 @@ export class GridController {
 
   private redescribe(): void {
     const items = this.items
+    const prev = this.described
     this.described = items.map((o) => describe(this.kind, o, this.ctx))
     this.markTitles()
     for (const d of this.described) {
@@ -335,8 +351,107 @@ export class GridController {
         this.favOverride.delete(d.id)
       }
     }
-    this.rebuild()
-    this.renderer.releaseUnreferenced()
+    /* THE SAME ITEMS IN THE SAME ORDER, SOME WITH NEW DATA, AND NO CARD
+       MOVES. Stash hands down a new list whenever anything in its cache
+       changes an item on the page: the heart on a card (the favourite write
+       returns the item), the O counter, an edit elsewhere in the app. This
+       rebuilt the grid and then freed every texture no card held, at a
+       moment when no card held any: every picture on the page went dark and
+       was fetched and baked again. Now, when the cards keep their places,
+       only those whose item draws differently are made again, as the scene
+       and performer grids do. A new card height (a longer name, a caption
+       that wraps) is still a rebuild. */
+    let next: GridLayout | undefined
+    if (this.ready && this.layout && sameIds(prev, this.described)) {
+      next = this.measure()
+      if (sameLayout(this.layout, next)) {
+        this.layout = next
+        this.refreshChanged()
+        return
+      }
+    }
+    this.rebuild(next)
+    /* Textures of items that left the page go back, but only once the next
+       frame has mounted the new cards, so an item still on the page takes
+       its picture and plate straight back out of the cache rather than
+       having them freed under it and baked again. */
+    if (this.ready) this.releaseDue = true
+    else this.renderer.releaseUnreferenced()
+  }
+
+  /* Remake the cards whose item now draws differently; a card the pointer
+     is on waits until it is left (refreshSettled). */
+  private refreshChanged(): void {
+    for (const [i, lc] of [...this.live]) {
+      if (lc.sig === describedSignature(this.described[i])) continue
+      if (this.busy(lc)) this.unsettled.add(i)
+      else this.refreshCard(i)
+    }
+  }
+
+  /* The pointer or the tilt's reset is on it: remade now, the card would
+     jump under the pointer and drop its hover. */
+  private busy(lc: LiveCard): boolean {
+    return this.hoveredIndex === lc.index || this.graced === lc || !lc.handle.settled
+  }
+
+  private refreshSettled(): void {
+    for (const i of this.unsettled) {
+      const lc = this.live.get(i)
+      if (!lc) {
+        this.unsettled.delete(i)
+        continue
+      }
+      if (this.busy(lc)) continue
+      this.unsettled.delete(i)
+      if (lc.sig !== describedSignature(this.described[i])) this.refreshCard(i)
+    }
+  }
+
+  /* One card made again from its item's new data, holding its old picture
+     until the new one lands (renderer.ts, holdThumb). */
+  private refreshCard(index: number): void {
+    const lc = this.live.get(index)
+    if (!lc) return
+    this.loop.wake()
+    this.refreshes++
+    /* The keyboard focus goes to the same part of the new card: a heart
+       pressed with the keyboard (or clicked, which focuses it too) is the
+       usual reason an item changed, and a remade card must not drop the
+       reader back to the top of the page. */
+    const a = document.activeElement
+    const part = !a
+      ? null
+      : a === lc.hit
+        ? 'hit'
+        : a === lc.fav
+          ? 'fav'
+          : a === lc.check
+            ? 'check'
+            : a === lc.previewHit
+              ? 'previewHit'
+              : null
+    const chip = a ? lc.chips.indexOf(a as HTMLElement) : -1
+    /* and its elements go where the old card's were, for the same reason:
+       mount appends them, and they are moved back to this mark */
+    const at = document.createComment('')
+    this.hits.insertBefore(at, lc.hit)
+    if (this.preview.index === index) this.preview.clear()
+    this.unmount(lc)
+    this.live.delete(index)
+    const end = this.hits.lastChild
+    const fresh = this.mount(index)
+    for (let n = end ? end.nextSibling : this.hits.firstChild; n; ) {
+      const after: ChildNode | null = n.nextSibling
+      this.hits.insertBefore(n, at)
+      n = after
+    }
+    at.remove()
+    this.live.set(index, fresh)
+    fresh.handle.holdThumb(lc.handle)
+    this.publishChips()
+    const el = part ? fresh[part] : chip >= 0 ? fresh.chips[chip] : null
+    el?.focus({ preventScroll: true })
   }
 
   setSelected(selected: Set<string>): void {
@@ -466,11 +581,12 @@ export class GridController {
     this.canvasTop = -1
   }
 
-  private rebuild(): void {
+  private rebuild(next?: GridLayout): void {
     if (!this.ready) return
+    this.rebuilds++
     this.loop.wake()
     this.clearCards()
-    this.recompute()
+    this.recompute(next)
     this.canvasTop = -1
   }
 
@@ -484,6 +600,7 @@ export class GridController {
     this.scrub.clear()
     for (const lc of this.live.values()) this.unmount(lc)
     this.live.clear()
+    this.unsettled.clear()
     /* React is told the list is empty BEFORE the elements go, or a live
        portal is left writing into a detached node. */
     this.publishChips()
@@ -572,6 +689,11 @@ export class GridController {
         this.moving.view(top, top + this.viewH)
       }
     }
+    if (this.releaseDue) {
+      this.releaseDue = false
+      this.renderer.releaseUnreferenced()
+    }
+    if (this.unsettled.size) this.refreshSettled()
     this.renderer.pump()
     this.moving?.tick()
     this.preview.tick()
@@ -599,6 +721,7 @@ export class GridController {
         if (this.preview.index === i) this.preview.clear()
         this.unmount(lc)
         this.live.delete(i)
+        this.unsettled.delete(i)
       }
     }
     for (let i = first; i < last; i++) {
@@ -629,6 +752,7 @@ export class GridController {
   }
 
   private mount(i: number): LiveCard {
+    this.mounts++
     const layout = this.layout!
     const d = this.described[i]
     const cell = cellRect(layout, i)
@@ -948,7 +1072,11 @@ export class GridController {
       fav.addEventListener('click', (e) => {
         e.preventDefault()
         e.stopPropagation()
-        const next = !this.favourite(d)
+        /* The item as the page has it now, not as this card was built: a
+           card under the pointer waits to be remade with new data
+           (refreshChanged), and its own `d` can be a favourite behind. */
+        const now = this.described[i]
+        const next = !this.favourite(now && now.id === d.id ? now : d)
         const apply = (on: boolean): void => {
           this.favOverride.set(d.id, on)
           handle.setFav(on)
@@ -985,6 +1113,7 @@ export class GridController {
       stages,
       views,
       index: i,
+      sig: handle.signature,
     }
   }
 
@@ -1350,6 +1479,25 @@ export class GridController {
       get thumbsDrawn() {
         return self.renderer.thumbsDrawn
       },
+      /* new data for items on the page (redescribe): what it cost */
+      get mounts() {
+        return self.mounts
+      },
+      get rebuilds() {
+        return self.rebuilds
+      },
+      get refreshes() {
+        return self.refreshes
+      },
+      get unsettled() {
+        return [...self.unsettled]
+      },
+      /* live cards with a picture on, their own or one held */
+      get picturesShown() {
+        let n = 0
+        for (const lc of self.live.values()) if (lc.handle.pictureShown) n++
+        return n
+      },
       /* There is nothing to inspect in a canvas: without this, "is the clip
          actually playing" and "did a black frame reach the card" are
          unanswerable from a probe. */
@@ -1412,4 +1560,33 @@ export class GridController {
     this.canvasWrap.remove()
     this.hits.remove()
   }
+}
+
+/* Whether two lists are the same items in the same order. */
+function sameIds(a: Described[], b: Described[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i].id !== b[i].id) return false
+  return true
+}
+
+/* Whether every card keeps its place and its size. */
+function sameLayout(a: GridLayout, b: GridLayout): boolean {
+  const same = (x: number[], y: number[]): boolean => x.length === y.length && x.every((v, i) => v === y[i])
+  return (
+    a.cols === b.cols &&
+    a.cardW === b.cardW &&
+    a.sizeW === b.sizeW &&
+    a.headerW === b.headerW &&
+    a.headerH === b.headerH &&
+    a.originX === b.originX &&
+    a.originY === b.originY &&
+    a.pitchX === b.pitchX &&
+    a.totalH === b.totalH &&
+    a.boxW === b.boxW &&
+    a.mode === b.mode &&
+    a.gapY === b.gapY &&
+    a.count === b.count &&
+    same(a.rowTops, b.rowTops) &&
+    same(a.rowHeights, b.rowHeights)
+  )
 }

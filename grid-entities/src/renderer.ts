@@ -132,6 +132,23 @@ export function takeRenderer(kind: Kind): GridRenderer {
   return new GridRenderer(kind)
 }
 
+/** Everything a card is drawn from, as one string: two cards built from
+    described items with the same signature draw the same (the grid's
+    redescribe compares them, and the plate's cache key carries it). */
+export function describedSignature(d: Described): string {
+  return JSON.stringify(d)
+}
+
+/* A short, stable stand-in for a long signature in a cache key (FNV-1a). */
+function hashOf(s: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return (h >>> 0).toString(36) + '.' + s.length.toString(36)
+}
+
 /* A bitmap holds its decoded pixels until it is closed, and once baked it
    is not wanted. An `<img>` is left to the collector, as it always was. */
 function freePicture(img: Picture): void {
@@ -734,6 +751,15 @@ export class GridRenderer {
     if (e) e.refs--
   }
 
+  /** One more hold on a picture already in the cache, or null when it is not
+      there. The holder gives it back with releaseThumb. */
+  retainThumb(key: string): Texture | null {
+    const e = this.thumbs.get(key)
+    if (!e) return null
+    e.refs++
+    return e.tex
+  }
+
   /* A kept renderer holds only what was in view, in lite: the picture, logo
      and plate of each card on screen when the grid left (the performer
      grid's renderer.ts, keepOnly, says why). */
@@ -1067,6 +1093,14 @@ export class CardHandle {
   private logoKey: string | null = null
   private logoAcquired = false
   private thumbAcquired = false
+  /* The picture of the card this one replaced (holdThumb), shown until its
+     own lands, and the cache key it is held under. */
+  private heldThumb: string | null = null
+  /* describedSignature of this card's subject, and the plate key made from
+     it, worked out once: the item is not changed under a live card, and the
+     key a plate is released under has to be the key it was taken under. */
+  private sigMemo: string | null = null
+  private plateKeyMemo: string | null = null
   /** How bright this card's own picture is, 0 to 255, or -1 while none has
       landed. The hover preview measures its frames against it. */
   coverLum = -1
@@ -1240,12 +1274,51 @@ export class CardHandle {
   cacheKeys(): string[] {
     const out = [this.plateKey()]
     if (this.thumbKey) out.push(this.thumbKey)
+    if (this.heldThumb) out.push(this.heldThumb)
     if (this.logoKey) out.push(this.logoKey)
     return out
   }
 
+  get signature(): string {
+    return (this.sigMemo ??= describedSignature(this.d))
+  }
+
+  /* THE KEY CARRIES WHAT THE PLATE IS DRAWN FROM, not only whose it is. The
+     id and the box alone served a stale plate to a card remade with new data
+     (a new name, a count, a rating) from the cache, once a new list no
+     longer emptied the caches first (grid.ts, redescribe). */
   plateKey(): string {
-    return this.d.id + '|' + this.box.cardW.toFixed(2) + 'x' + this.box.cardH.toFixed(2)
+    return (this.plateKeyMemo ??=
+      this.d.id + '|' + this.box.cardW.toFixed(2) + 'x' + this.box.cardH.toFixed(2) + '|' + hashOf(this.signature))
+  }
+
+  /* A CARD MADE AGAIN FROM NEW DATA (grid.ts, refreshCard) shows the card it
+     replaced's picture until its own lands. Stash puts the update time on a
+     picture's address, so the heart on a card, which writes the item, gives
+     the remade card a picture address that is not in the cache yet: without
+     this the card went dark for as long as the fetch took. */
+  holdThumb(from: CardHandle): void {
+    if (this.dead || this.thumbAcquired || this.heldThumb || !this.thumbKey) return
+    const key = from.thumbAcquired ? from.thumbKey : from.heldThumb
+    if (!key) return
+    const tex = this.r.retainThumb(key)
+    if (!tex) return
+    this.heldThumb = key
+    this.thumb.texture = tex
+    this.thumb.visible = !this.holed
+    if (from.coverLum >= 0) this.coverLum = from.coverLum
+    this.zoomPicture(this.hovered)
+  }
+
+  /* The pointer is off the card and the tilt's reset has let it go. */
+  get settled(): boolean {
+    const tilt = this.r.tilt
+    return !this.hovered && !(tilt && tilt.holds(this.container))
+  }
+
+  /** A picture is on the card, its own or one held (holdThumb). */
+  get pictureShown(): boolean {
+    return this.thumbAcquired || this.heldThumb !== null
   }
 
   isDead(): boolean {
@@ -1273,6 +1346,10 @@ export class CardHandle {
     this.r.thumbsDrawn++
     this.thumb.texture = tex
     this.thumb.visible = !this.holed
+    if (this.heldThumb) {
+      this.r.releaseThumb(this.heldThumb)
+      this.heldThumb = null
+    }
     if (typeof lum === 'number') this.coverLum = lum
     this.zoomPicture(this.hovered)
   }
@@ -1298,7 +1375,7 @@ export class CardHandle {
     this.frame.texture = this.r.frameTex(this.box, h.y, h.x, on)
     this.r.releaseFrame(this.box, this.holed)
     this.holed = on
-    this.thumb.visible = !on && this.thumbAcquired
+    this.thumb.visible = !on && (this.thumbAcquired || this.heldThumb !== null)
   }
 
   /** The picture's box in the grid's own coordinates, its corner radius,
@@ -1747,6 +1824,9 @@ export class CardHandle {
       if (this.thumbAcquired) this.r.releaseThumb(this.thumbKey)
       else this.r.cancelThumb(this.thumbKey, this)
     }
+    /* given back, but still named, for a card that replaces this one
+       before its own picture landed (holdThumb) */
+    if (this.heldThumb) this.r.releaseThumb(this.heldThumb)
     if (this.logoKey) {
       if (this.logoAcquired) this.r.releaseThumb(this.logoKey)
       else this.r.cancelThumb(this.logoKey, this)
