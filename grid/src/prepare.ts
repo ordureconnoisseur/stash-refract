@@ -35,6 +35,10 @@ export interface Prepared {
   sy: number
   sw: number
   sh: number
+  /** the box it was resized for, in device pixels: a bake into a canvas of
+      any other size is a picture made for a card size the grid has left */
+  boxW: number
+  boxH: number
 }
 
 const CAN = typeof createImageBitmap === 'function' && typeof fetch === 'function'
@@ -157,5 +161,5 @@ export async function prepareFit(url: string, boxW: number, boxH: number, region
     bmp.close()
     return null
   }
-  return { bmp, sx: rx * k, sy: ry * k, sw: rw * k, sh: rh * k }
+  return { bmp, sx: rx * k, sy: ry * k, sw: rw * k, sh: rh * k, boxW, boxH }
 }

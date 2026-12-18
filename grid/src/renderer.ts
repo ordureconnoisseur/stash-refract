@@ -858,6 +858,18 @@ export class GridRenderer {
     let n = 0
     while (this.bakeQ.length && (n < THUMB_BAKES_PER_FRAME || performance.now() < deadline)) {
       const { src, img, prep } = this.bakeQ.shift()!
+      /* A PICTURE RESIZED FOR THE CARD SIZE BEFORE A RELAYOUT. Up to
+         FETCH_MAX of them are on their way when the card size or the
+         picture resolution changes (setCardSize, adopt), and a relayout
+         empties the queues but cannot call them back. Baked, one was drawn
+         from a bitmap made for the other size: stretched up from a smaller
+         card, it was the blurry picture and the fresh fetch was thrown away
+         as unwanted. Now it is let go here; the cards mounted after the
+         relayout asked for the picture again, at their own size. */
+      if (prep && !this.fitsBox(prep)) {
+        prep.bmp.close()
+        continue
+      }
       const set = this.wantThumb.get(src)
       this.wantThumb.delete(src)
       if (!set || set.size === 0) {
@@ -1028,10 +1040,33 @@ export class GridRenderer {
     ctx.beginPath()
     ctx.roundRect(0, 0, w, h, RADIUS)
     ctx.clip()
-    ctx.drawImage(prep.bmp, prep.sx, prep.sy, prep.sw, prep.sh, 0, 0, w, h)
+    /* ONE TO ONE, IN THE CANVAS'S OWN PIXELS. The bitmap is already the
+       card's size in device pixels; drawn to the card's CSS size under the
+       resolution's scale it was resampled a second time, by a fraction of a
+       pixel (273.2 CSS px is 546.4 device px into a 546 px canvas), and a
+       bilinear draw at a fractional offset is a blur. Measured on neutral
+       slanted edges (refract-notes/perfpics), the 10-90% edge rise was 0.15
+       to 0.5 px wider than 1.29.3's single drawImage in Chrome and Firefox;
+       copied 1:1 it is within 0.05 px of it. The offset is rounded to a
+       whole pixel, at most half a device pixel from the exact crop, and the
+       part over the box's size is split evenly (a stored crop's box is the
+       card's unrounded aspect). */
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    const W = cv.width
+    const H = cv.height
+    const x = Math.min(Math.max(0, Math.round(prep.sx + (prep.sw - W) / 2)), Math.max(0, prep.bmp.width - W))
+    const y = Math.min(Math.max(0, Math.round(prep.sy + (prep.sh - H) / 2)), Math.max(0, prep.bmp.height - H))
+    ctx.drawImage(prep.bmp, x, y, W, H, 0, 0, W, H)
     prep.bmp.close()
     this.preparedBaked++
     return Texture.from(cv)
+  }
+
+  /* Whether a prepared picture was resized for the canvas a bake would make
+     now (bakePrepared). */
+  private fitsBox(prep: Prepared): boolean {
+    const res = pictureRes(this.cfg.lite)
+    return prep.boxW === Math.max(1, Math.round(this.cardW * res)) && prep.boxH === Math.max(1, Math.round(this.cardH * res))
   }
 
   private bakeThumb(img: HTMLImageElement, pic: CardPicture | null, silhouette: boolean): Texture {
