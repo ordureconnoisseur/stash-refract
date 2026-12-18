@@ -79,4 +79,66 @@ export const dockSwitchKeepsPage = {
     },
 };
 
-export default [dockSwitchKeepsPage];
+// While Chrome's GPU process hangs or restarts the browser has no picture of
+// the old page to keep, and runs the view transition's update callback
+// seconds later or not at all (Android emulator: 1.9 to 4.1 s on four taps,
+// more than 14 s on one). The switch must go ahead without the hold after
+// REFRACT_DOCK_CAPTURE_MS (500 ms) rather than leave the tap doing nothing.
+// Here a stand-in startViewTransition never calls back, as the hung GPU did.
+// The time to the router's pushState is taken in the page, since the new
+// list's first render can hold the page's thread for a second after it.
+const STALL = `(() => {
+  const S = window.__vtStall = { calls: 0, skipped: 0, t: 0, pushed: null, orig: document.startViewTransition, push: history.pushState };
+  document.startViewTransition = function () {
+    S.calls++;
+    S.t = performance.now();
+    S.pushed = null;
+    const never = new Promise(() => {});
+    return { ready: never, finished: never, updateCallbackDone: never, skipTransition() { S.skipped++; } };
+  };
+  history.pushState = function () {
+    if (S.t && S.pushed === null) S.pushed = Math.round(performance.now() - S.t);
+    return S.push.apply(this, arguments);
+  };
+  return true;
+})()`;
+
+export const dockSwitchWithoutCapture = {
+    id: "dock/switch-without-capture",
+    title: "a dock tap still changes the page when the browser cannot capture the old one",
+    vp: ["phone"],
+    async run(ctx) {
+        await ctx.goto("/");
+        await ctx.homeLoaded();
+        await ctx.ev(STALL);
+        const out = [];
+        try {
+            for (const route of ["/scenes", "/tags"]) {
+                const box = await ctx.ev(`(() => { const a = document.querySelector('.refract-mobile-dock .refract-dock-item[data-href="${route}"]'); if (!a) return null; const r = a.getBoundingClientRect(); return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`);
+                if (!box) throw fail(`the dock has no ${route} button to tap`);
+                const t0 = Date.now();
+                await ctx.page.tap(box.x, box.y);
+                let at = null;
+                while (Date.now() - t0 < ctx.t(5000)) {
+                    at = await ctx.ev(`({ path: location.pathname, hold: document.documentElement.classList.contains("refract-dock-hold") })`);
+                    if (at.path === route && !at.hold) break;
+                    await ctx.sleep(50);
+                }
+                const st = await ctx.ev(`({ calls: window.__vtStall.calls, pushed: window.__vtStall.pushed })`);
+                if (!st.calls) throw fail(`${route}: the dock did not start a view transition, so this check tests nothing`);
+                if (at.path !== route) throw fail(`${route}: still at ${at.path} ${Date.now() - t0} ms after the tap, with the browser never calling back`);
+                if (at.hold) throw fail(`${route}: the page changed but the hold stayed on the document`);
+                if (st.pushed === null || st.pushed > 500 + ctx.t(500)) throw fail(`${route}: the page changed ${st.pushed} ms after the tap, not within 0.5 s plus slack`);
+                const ms = st.pushed;
+                await ctx.waitFor(`!!document.querySelector(".main") && !!document.querySelector(".main").firstElementChild && !document.querySelector(".main .LoadingIndicator")`, 15000, `the ${route} page to come up`);
+                out.push(`${route} went at ${ms} ms`);
+                await ctx.sleep(ctx.t(500));
+            }
+        } finally {
+            await ctx.ev(`(window.__vtStall && (document.startViewTransition = window.__vtStall.orig, history.pushState = window.__vtStall.push), true)`).catch(() => {});
+        }
+        return out.join(", ") + ", without the browser calling back";
+    },
+};
+
+export default [dockSwitchKeepsPage, dockSwitchWithoutCapture];

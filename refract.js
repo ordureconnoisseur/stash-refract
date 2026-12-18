@@ -3827,9 +3827,19 @@
        a page button carries the same hold on to that page. A page that
        never comes up is shown after REFRACT_DOCK_HOLD_MS anyway (the
        browser's own limit is 4 s), and a browser without view
-       transitions switches as it always did. */
+       transitions switches as it always did.
+
+       The browser calls the update callback once it has a picture of the
+       old page, normally at the next frame: 15 to 62 ms on Chrome for
+       Android (emulator, 53 taps). While Chrome's GPU process hangs or
+       restarts no picture comes: 1.9 to 4.1 s there on four taps, and on
+       one more than 14 s, the tap doing nothing all that time. A switch whose
+       callback has not run within REFRACT_DOCK_CAPTURE_MS goes ahead
+       without the hold, as a plain switch; with no frames being drawn
+       there is no old page on screen to keep. */
     var REFRACT_DOCK_HOLD_MS = 2000;
-    /* The switch being held: { href, old, seen, t0, done, vt } */
+    var REFRACT_DOCK_CAPTURE_MS = 500;
+    /* The switch being held: { href, old, seen, t0, done, vt, direct } */
     var refractDockHold = null;
     var refractDockHoldListening = false;
     function refractGridReadouts() {
@@ -3910,7 +3920,7 @@
             document.addEventListener("click", refractDockHoldClick, true);
         }
         var main = document.querySelector(".main");
-        var hold = { href: href, old: main ? main.firstElementChild : null, seen: refractGridReadouts(), t0: 0, done: false, vt: null };
+        var hold = { href: href, old: main ? main.firstElementChild : null, seen: refractGridReadouts(), t0: 0, done: false, vt: null, direct: false };
         var html = document.documentElement;
         var end = function () {
             hold.done = true;
@@ -3923,6 +3933,8 @@
         html.classList.add("refract-dock-hold");
         try {
             hold.vt = document.startViewTransition(function () {
+                /* gone ahead without the hold (below) */
+                if (hold.direct) { return; }
                 hold.t0 = Date.now();
                 /* false: a Prompt kept the page (refractNavigate) */
                 if (!refractNavigate(hold.href)) { return; }
@@ -3944,6 +3956,13 @@
         }
         hold.vt.ready.then(function () { hold.vt.skipTransition(); }, function () {});
         hold.vt.finished.then(end, end);
+        setTimeout(function () {
+            if (hold.t0 || hold.done) { return; }
+            hold.direct = true;
+            end();
+            try { hold.vt.skipTransition(); } catch (err) { /* already over */ }
+            refractNavigate(hold.href);
+        }, REFRACT_DOCK_CAPTURE_MS);
     }
 
     /* The settings panel component, at module scope for
