@@ -196,7 +196,15 @@ class CdpPage {
         await this.mouse("up", x, y, { button });
     }
 
+    // x and y are on the page's layout viewport (getBoundingClientRect), but
+    // a touch lands on the visual viewport. They differ on Android when a box
+    // has focus: the keyboard's bar shrinks the screen and the page pans under
+    // it (48 px on the emulator), so the point is moved by the visual
+    // viewport's offset and scale.
     async tap(x, y) {
+        const [ox, oy, s] = await this.ev("window.visualViewport ? [visualViewport.offsetLeft, visualViewport.offsetTop, visualViewport.scale] : [0, 0, 1]").catch(() => [0, 0, 1]);
+        x = (x - ox) * s;
+        y = (y - oy) * s;
         await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
         await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }

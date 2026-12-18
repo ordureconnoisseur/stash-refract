@@ -95,8 +95,8 @@ It is not part of the ship gate.
   pixel ratio 2.625, a 411 px wide page; 4 GB of memory, host GPU) in
   `ANDROID_AVD_HOME` (default `$ANDROID_HOME/avd`). Make it with
   `avdmanager create avd -n refract-android -k "system-images;android-36;google_apis_playstore;x86_64" -d pixel_7`,
-  then set `hw.ramSize=4G`, `hw.gpu.enabled=yes`, `hw.gpu.mode=host` in its
-  config.ini.
+  then set `hw.ramSize=4G`, `hw.gpu.enabled=yes`, `hw.gpu.mode=host` and
+  `hw.keyboard=yes` in its config.ini.
 - The first run sets the phone up (screen always on, Chrome without its
   welcome screens) and leaves a `refract-ready` mark in the AVD. Every run
   after that cold-boots it read-only (about 25 s), so no run sees another's
@@ -112,6 +112,11 @@ It is not part of the ship gate.
 - Each run keeps Android's log as `android-logcat.txt` in its run folder
   (with `--keep`), and `android-events.txt` notes what was on screen when a
   tab's connection dropped.
+- A box with focus brings up the keyboard's bar (48 px with
+  `hw.keyboard=yes`; the whole on-screen keyboard without it), and the page
+  pans under it. A tap is aimed on the visual viewport, so `tap()` moves a
+  point measured with `getBoundingClientRect` by the visual viewport's
+  offset, and `press()` waits for its target to hold still before reading it.
 - The image's Chrome is 133. Without a Google account on the phone, Play
   doesn't update it.
 

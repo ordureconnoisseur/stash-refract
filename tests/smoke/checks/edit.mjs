@@ -116,11 +116,20 @@ export async function openProfile(ctx, id) {
 }
 
 // A real click (a tap on a phone) in the middle of an element.
+// The point is read once the element holds still. On Android a box that
+// takes focus brings up the keyboard's bar a moment later, which shrinks the
+// screen and scrolls the page, so a point read straight away can miss: there
+// the element must hold still for 300 ms, elsewhere for 3 frames.
 export async function press(ctx, sel, what) {
-    const pt = await ctx.ev(`(() => { const e = ${sel}; if (!e) return null; e.scrollIntoView({ block: "center" });
-      const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    const hold = ctx.kind === "android" ? 300 : 0;
+    const pt = await ctx.ev(`new Promise((res) => { const e = ${sel}; if (!e) return res(null); e.scrollIntoView({ block: "center" });
+      const t0 = performance.now(); let last = "", since = 0, same = 0;
+      const f = (now) => { const r = e.getBoundingClientRect(), v = window.visualViewport;
+        const k = [r.left, r.top, r.width, r.height, v ? v.height : 0, v ? v.offsetTop : 0].map(Math.round).join();
+        if (k !== last) { last = k; since = now; same = 0; } else same++;
+        if ((same >= 3 && now - since >= ${hold}) || now - t0 > 3000) res([r.left + r.width / 2, r.top + r.height / 2]); else requestAnimationFrame(f); };
+      requestAnimationFrame(f); })`);
     if (!pt) throw fail(`no ${what} to press`);
-    await ctx.frames(2);
     if (ctx.vp === "phone") await ctx.page.tap(pt[0], pt[1]);
     else await ctx.page.click(pt[0], pt[1]);
 }
