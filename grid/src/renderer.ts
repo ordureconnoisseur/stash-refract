@@ -199,6 +199,25 @@ export interface CardSubject extends PlateSubject {
   custom_fields?: Record<string, unknown> | null
 }
 
+/* Everything the plate draws from the performer, as one string (plate.ts,
+   bakePlate, reads these fields and no others). */
+function plateSignature(p: PlateSubject): string {
+  return JSON.stringify([
+    p.id, p.name, p.disambiguation, p.gender, p.country, p.birthdate, p.death_date,
+    p.rating100, p.scene_count, p.o_counter, p.height_cm, p.weight, p.measurements,
+    p.career_start, p.career_end, p.image_count, p.gallery_count, p.group_count, p.tags,
+  ])
+}
+
+/* Everything a card draws, links or reads from its performer, as one string:
+   two subjects with the same signature make the same card. Stash's list
+   hands the grid a new object for a performer whenever anything in that
+   performer's cache entry changes, fields no card shows included, so the
+   grid compares these and not the objects (grid.ts, setPerformers). */
+export function cardSignature(p: CardSubject): string {
+  return plateSignature(p) + JSON.stringify([p.favorite, p.image_path, p.custom_fields])
+}
+
 /* ONE RENDERER, KEPT BETWEEN VISITS.
 
    Making a renderer is the dearest thing a visit to the list does: a WebGL
@@ -749,6 +768,15 @@ export class GridRenderer {
     if (e) e.refs--
   }
 
+  /** One more hold on a picture already in the cache, or null when it is not
+      there. The holder gives it back with releaseThumb. */
+  retainThumb(src: string): Texture | null {
+    const e = this.thumbs.get(src)
+    if (!e) return null
+    e.refs++
+    return e.rt
+  }
+
   requestPlate(handle: CardHandle): void {
     const key = handle.plateKey()
     const hit = this.plates.get(key)
@@ -858,6 +886,18 @@ export class GridRenderer {
     let n = 0
     while (this.bakeQ.length && (n < THUMB_BAKES_PER_FRAME || performance.now() < deadline)) {
       const { src, img, prep } = this.bakeQ.shift()!
+      /* A PICTURE RESIZED FOR THE CARD SIZE BEFORE A RELAYOUT. Up to
+         FETCH_MAX of them are on their way when the card size or the
+         picture resolution changes (setCardSize, adopt), and a relayout
+         empties the queues but cannot call them back. Baked, one was drawn
+         from a bitmap made for the other size: stretched up from a smaller
+         card, it was the blurry picture and the fresh fetch was thrown away
+         as unwanted. Now it is let go here; the cards mounted after the
+         relayout asked for the picture again, at their own size. */
+      if (prep && !this.fitsBox(prep)) {
+        prep.bmp.close()
+        continue
+      }
       const set = this.wantThumb.get(src)
       this.wantThumb.delete(src)
       if (!set || set.size === 0) {
@@ -1028,10 +1068,33 @@ export class GridRenderer {
     ctx.beginPath()
     ctx.roundRect(0, 0, w, h, RADIUS)
     ctx.clip()
-    ctx.drawImage(prep.bmp, prep.sx, prep.sy, prep.sw, prep.sh, 0, 0, w, h)
+    /* ONE TO ONE, IN THE CANVAS'S OWN PIXELS. The bitmap is already the
+       card's size in device pixels; drawn to the card's CSS size under the
+       resolution's scale it was resampled a second time, by a fraction of a
+       pixel (273.2 CSS px is 546.4 device px into a 546 px canvas), and a
+       bilinear draw at a fractional offset is a blur. Measured on neutral
+       slanted edges (refract-notes/perfpics), the 10-90% edge rise was 0.15
+       to 0.5 px wider than 1.29.3's single drawImage in Chrome and Firefox;
+       copied 1:1 it is within 0.05 px of it. The offset is rounded to a
+       whole pixel, at most half a device pixel from the exact crop, and the
+       part over the box's size is split evenly (a stored crop's box is the
+       card's unrounded aspect). */
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    const W = cv.width
+    const H = cv.height
+    const x = Math.min(Math.max(0, Math.round(prep.sx + (prep.sw - W) / 2)), Math.max(0, prep.bmp.width - W))
+    const y = Math.min(Math.max(0, Math.round(prep.sy + (prep.sh - H) / 2)), Math.max(0, prep.bmp.height - H))
+    ctx.drawImage(prep.bmp, x, y, W, H, 0, 0, W, H)
     prep.bmp.close()
     this.preparedBaked++
     return Texture.from(cv)
+  }
+
+  /* Whether a prepared picture was resized for the canvas a bake would make
+     now (bakePrepared). */
+  private fitsBox(prep: Prepared): boolean {
+    const res = pictureRes(this.cfg.lite)
+    return prep.boxW === Math.max(1, Math.round(this.cardW * res)) && prep.boxH === Math.max(1, Math.round(this.cardH * res))
   }
 
   private bakeThumb(img: HTMLImageElement, pic: CardPicture | null, silhouette: boolean): Texture {
@@ -1780,9 +1843,47 @@ export class CardHandle {
 
   /* The plate is a function of the performer AND of everything that changes
      how it is drawn, so the key has to carry both or a settings change would
-     serve a stale texture out of the cache. */
+     serve a stale texture out of the cache. EVERYTHING THE PLATE DRAWS is in
+     it since new data for a performer on the page stopped emptying the whole
+     cache (grid.ts, setPerformers): that emptying had been the only thing
+     between an edited name, a new rating or a new scene count and the plate
+     baked before it. */
   plateKey(): string {
-    return this.p.id + '|' + (this.tier ? this.tier.name : '-')
+    if (this.plateKeyMemo === null) {
+      this.plateKeyMemo = this.p.id + '|' + (this.tier ? this.tier.name : '-') + '|' + plateSignature(this.p)
+    }
+    return this.plateKeyMemo
+  }
+  private plateKeyMemo: string | null = null
+
+  /* THE PICTURE AN EARLIER CARD FOR THIS PERFORMER SHOWED, held until this
+     card's own lands. A performer whose data changed while on the page is
+     remounted (grid.ts, refreshCard), and an edit gives the picture a new
+     address (Stash puts the performer's update time on it), so the new card
+     would otherwise draw no picture until the new one was fetched and baked.
+     Held as the stale picture, the one refreshPicture keeps for the same
+     reason: receiveThumb lets it go when the new one is in, and destroy. */
+  holdThumb(from: CardHandle): void {
+    if (this.dead || this.thumbAcquired || this.staleThumb || !this.thumbKey) return
+    const key = from.thumbAcquired ? from.thumbKey : from.staleThumb
+    if (!key) return
+    const tex = this.r.retainThumb(key)
+    if (!tex) return
+    this.staleThumb = key
+    this.thumb.texture = tex
+    this.thumb.setSize(this.w, this.h)
+    this.thumb.visible = !this.flipped
+  }
+
+  /** Not hovered and not held by the tilt's reset: remounting it now changes
+      nothing the eye is following. */
+  get settled(): boolean {
+    return !this.hovered && !this.r.tilt?.holds(this.container)
+  }
+
+  /** Whether the front has a picture to draw, its own or one held for it. */
+  get pictureShown(): boolean {
+    return this.thumbAcquired || this.staleThumb !== null
   }
 
   /** The picture and plate this card holds in the caches (`park`'s `keep`). */
@@ -2177,7 +2278,7 @@ export class CardHandle {
      sprite: on this surface the frame and the sash are one texture. */
   private syncFaces(): void {
     const front = !this.flipped
-    if (this.thumbAcquired) this.thumb.visible = front
+    if (this.thumbAcquired || this.staleThumb) this.thumb.visible = front
     if (this.plateAcquired) this.plate.visible = front
     if (this.particleLayer) this.particleLayer.visible = front
     if (this.back) this.back.visible = this.flipped

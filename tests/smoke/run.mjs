@@ -49,10 +49,13 @@ import rowsletgo from "./checks/rowsletgo.mjs";
 import toolbar from "./checks/toolbar.mjs";
 import moving from "./checks/moving.mjs";
 import scenedata from "./checks/scenedata.mjs";
+import perfdata from "./checks/perfdata.mjs";
+import perfsharp from "./checks/perfsharp.mjs";
+import entitydata from "./checks/entitydata.mjs";
 
 // Run order. Within a viewport the checks run top to bottom in one tab;
 // each goes to its own start page first, so any subset runs the same.
-const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...gallery, ...topbar, ...performer, ...edit, ...scrape, ...settings, ...scenecode, ...age, ...pills, ...imgsearch, ...premake, ...prepared, ...lite, ...firsttab, ...links, ...homecls, ...rowsletgo, ...toolbar, ...moving, ...scenedata, ...boot, ...perf, ...weight, ...rude];
+const CHECKS = [gateSelfTest, ...pages, ...cold, ...outcomes, ...gallery, ...topbar, ...performer, ...edit, ...scrape, ...settings, ...scenecode, ...age, ...pills, ...imgsearch, ...premake, ...prepared, ...lite, ...firsttab, ...links, ...homecls, ...rowsletgo, ...toolbar, ...moving, ...scenedata, ...perfdata, ...perfsharp, ...entitydata, ...boot, ...perf, ...weight, ...rude];
 const CHECK_TIMEOUT = 120000;
 
 // How long the first home page took to show its rows, per browser, on an
