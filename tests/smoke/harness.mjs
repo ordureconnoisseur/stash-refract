@@ -33,6 +33,18 @@ const NOISE = [
     // cancelled. Only that code: a font that is really missing (404, bad
     // path) logs another status, and badRequests fails on its response.
     /downloadable font: download failed \(.*\): status=2152398850\b/,
+    // Android: Stash's own VR video plugin (webvr-polyfill) asks a website
+    // for the phone's VR lens settings, and Stash's own CSP refuses it.
+    // Stock Stash does the same on any phone; nothing of Refract's.
+    /dpdb\.webvr\.rocks/,
+    /^Failed to recalculate device parameters\.?$/,
+    // Android Chrome: Stash's video player loads Google's Chromecast sender
+    // script, and the test phone has no internet by design.
+    /net::ERR_INTERNET_DISCONNECTED https:\/\/www\.gstatic\.com\/cv\/js\/sender\//,
+    // Android Chrome: the same VR plugin plays a tiny data: video to keep
+    // the screen awake (NoSleep, in Stash's ScenePlayer chunk), and Stash's
+    // own CSP refuses data: media.
+    /Refused to load media from 'data:video\/mp4;base64,AAAAIGZ0eXBtcDQy/,
 ];
 
 // "ResizeObserver loop completed with undelivered notifications" is not
