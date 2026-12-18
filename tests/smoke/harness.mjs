@@ -390,6 +390,10 @@ export class Ctx {
     async shot(name) {
         fs.mkdirSync(this.out, { recursive: true });
         const f = path.join(this.out, `${this.kind}-${this.vp}-${name.replace(/[^\w.-]+/g, "_")}.png`);
+        // The check's whole console beside the picture, every level.
+        try {
+            fs.writeFileSync(f.replace(/\.png$/, ".console.txt"), this.logs().map((l) => `[${l.level}]${l.at ? " " + l.at : ""} ${l.text}`).join("\n") + "\n");
+        } catch { /* no log */ }
         try {
             await this.page.shot(f);
             return f;
