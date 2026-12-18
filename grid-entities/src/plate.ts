@@ -511,7 +511,6 @@ export function bakeThumb(
   h: number,
   radius: number,
   fitH = h,
-  lite = false,
 ): Texture {
   /* AND THE TEXTURE IS BAKED AT 2x, WHICH IS MOST OF THE FIX.
 
@@ -524,7 +523,7 @@ export function bakeThumb(
      tag cover, with the filter choice no longer making any difference at all
      once the downscale into the texture is small. 3x measured identically,
      so 2x is the floor rather than a compromise. */
-  const res = pictureRes(lite, Math.min(Math.max(2, window.devicePixelRatio || 1), 3))
+  const res = pictureRes(Math.min(Math.max(2, window.devicePixelRatio || 1), 3))
   const [cv, ctx] = makeCanvas(w, h, res)
   ctx.beginPath()
   ctx.roundRect(0, 0, w, h, Math.min(radius, Math.min(w, h) / 2))

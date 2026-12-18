@@ -112,6 +112,19 @@ function cards(png, st) {
     return out;
 }
 
+// Every bake of a resized picture in a fresh load: at least N into a card
+// canvas of W x H device pixels, each a 1:1 copy. Returns how many.
+function copiesInto(draws, W, H, at) {
+    const bakes = draws.filter((d) => d.cw === W && d.ch === H);
+    if (bakes.length < N) {
+        const sizes = [...new Set(draws.map((d) => `${d.cw}x${d.ch}`))].slice(0, 4).join(", ");
+        throw fail(`${at}: only ${bakes.length} of ${N} pictures were resized off the main thread and baked into a ${W}x${H} card canvas (${draws.length} bitmap draws in all${sizes ? `, into ${sizes}` : ""})`);
+    }
+    const bad = bakes.find((d) => Math.abs(d.sw - W) > 1e-6 || Math.abs(d.sh - H) > 1e-6 || Math.abs(d.dw - W) > 1e-6 || Math.abs(d.dh - H) > 1e-6);
+    if (bad) throw fail(`${at}: a picture resized for its card was resampled a second time: a ${+bad.sw.toFixed(2)}x${+bad.sh.toFixed(2)} part of a ${bad.bw}x${bad.bh} bitmap drawn over ${+bad.dw.toFixed(2)}x${+bad.dh.toFixed(2)} pixels of the ${W}x${H} card canvas, not copied 1:1`);
+    return bakes.length;
+}
+
 const meanDiff = (a, b) => {
     let s = 0;
     for (let i = 0; i < a.data.length; i++) s += Math.abs(a.data[i] - b.data[i]);
@@ -145,13 +158,7 @@ export const performerPicturesSharp = {
             await ctx.frames(3);
             const ref = await ctx.ev(STATE);
             const W = Math.round(ref.cardW * Math.min(ref.dpr, 2)), H = Math.round(ref.cardH * Math.min(ref.dpr, 2));
-            const copies = (draws, at) => {
-                const bakes = draws.filter((d) => d.cw === W && d.ch === H);
-                if (bakes.length < N) throw fail(`${at}: only ${bakes.length} of ${N} pictures were resized off the main thread and baked into a ${W}x${H} card canvas (${draws.length} bitmap draws in all)`);
-                const bad = bakes.find((d) => Math.abs(d.sw - W) > 1e-6 || Math.abs(d.sh - H) > 1e-6 || Math.abs(d.dw - W) > 1e-6 || Math.abs(d.dh - H) > 1e-6);
-                if (bad) throw fail(`${at}: a picture resized for its card was resampled a second time: a ${+bad.sw.toFixed(2)}x${+bad.sh.toFixed(2)} part of a ${bad.bw}x${bad.bh} bitmap drawn over ${+bad.dw.toFixed(2)}x${+bad.dh.toFixed(2)} pixels of the ${W}x${H} card canvas, not copied 1:1`);
-                return bakes.length;
-            };
+            const copies = (draws, at) => copiesInto(draws, W, H, at);
             const first = copies(await ctx.ev(`window.__psDraws.splice(0)`), "a fresh load");
             const before = cards(decodePng(await ctx.page.png()), ref);
             if (before.size < 2) throw fail(`only ${before.size} of ${N} cards are wholly on screen to compare`);
@@ -202,4 +209,47 @@ export const performerPicturesSharp = {
     },
 };
 
-export default [performerPicturesSharp];
+// Lite bakes the same pictures. 1.29.4 baked them at 1x in lite, a quarter of
+// the pixels on a 2x screen, and they came out soft (forum post 255); since
+// 1.30.0 lite bakes at the screen's pixels too, at most 2x. On the phone
+// (pixel ratio 2 or more) every bake, lite on, is a 1:1 copy into a canvas of
+// the card's device pixels.
+export const performerPicturesSharpLite = {
+    id: "performer/big-pictures-sharp-lite",
+    title: "with lite mode on, big performer pictures are baked at the screen's pixels (at most 2x) and copied in 1:1, as outside lite",
+    vp: ["phone"],
+    async run(ctx) {
+        const mark = `ZZ refract-smoke sharplite ${ctx.kind} ${ctx.vp} ${process.pid} ${Date.now()}`;
+        const pics = await makePictures(path.join(ctx.stash.dir, "perfsharp-media"), mark);
+        const stop = await ctx.page.preload(HOOK);
+        const made = [];
+        let lite = false;
+        try {
+            for (let i = 0; i < N; i++) {
+                const d = await ctx.stash.gql(`mutation($i: PerformerCreateInput!) { performerCreate(input: $i) { id } }`,
+                    { i: { name: `${mark} ${i}`, image: pics[i] } });
+                made.push(d.performerCreate.id);
+            }
+            await ctx.goto("/");
+            await ctx.settings({ "refract.liteMode": "1" });
+            lite = true;
+            await ctx.goto(`/performers?q=${encodeURIComponent(mark)}&sortby=name&sortdir=asc&z=1`);
+            await ctx.waitFor(`document.body.classList.contains("refract-lite")`, 5000, "body.refract-lite");
+            await ctx.ev(`(sessionStorage.removeItem("__psHold"), true)`);
+            await ctx.waitFor(READY, 20000, `the performers canvas in lite with all ${N} new performers' pictures drawn`);
+            await ctx.frames(3);
+            const st = await ctx.ev(STATE);
+            if (st.dpr < 2) return `the screen's pixel ratio is ${st.dpr}, where lite and the rest bake alike; nothing to compare`;
+            const W = Math.round(st.cardW * Math.min(st.dpr, 2)), H = Math.round(st.cardH * Math.min(st.dpr, 2));
+            const n = copiesInto(await ctx.ev(`window.__psDraws.splice(0)`), W, H, "in lite");
+            return `lite at pixel ratio ${st.dpr}: ${n} pictures copied 1:1 into ${W}x${H} card canvases (the ${st.cardW.toFixed(1)} x ${st.cardH.toFixed(1)} px card at ${Math.min(st.dpr, 2)}x)`;
+        } finally {
+            if (lite) await ctx.settings({ "refract.liteMode": null }).catch(() => {});
+            await stop().catch(() => {});
+            await ctx.goto("/");
+            if (made.length) await ctx.stash.gql(`mutation($ids: [ID!]!) { performersDestroy(ids: $ids) }`, { ids: made });
+        }
+    },
+};
+
+export default [performerPicturesSharp, performerPicturesSharpLite];

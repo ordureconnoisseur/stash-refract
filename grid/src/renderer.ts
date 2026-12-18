@@ -865,7 +865,7 @@ export class GridRenderer {
          with the <img> as the way back for anything it declines. The
          region is what bakeThumb's cover-fit shows: the stored card crop
          when it still fits the file, else the top-anchored centre. */
-      const res = pictureRes(this.cfg.lite)
+      const res = pictureRes()
       const bw = Math.max(1, Math.round(this.cardW * res))
       const bh = Math.max(1, Math.round(this.cardH * res))
       const pic = spec.pic
@@ -1070,7 +1070,7 @@ export class GridRenderer {
   private bakePrepared(prep: Prepared): Texture {
     const w = this.cardW
     const h = this.cardH
-    const res = pictureRes(this.cfg.lite)
+    const res = pictureRes()
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))
@@ -1104,14 +1104,14 @@ export class GridRenderer {
   /* Whether a prepared picture was resized for the canvas a bake would make
      now (bakePrepared). */
   private fitsBox(prep: Prepared): boolean {
-    const res = pictureRes(this.cfg.lite)
+    const res = pictureRes()
     return prep.boxW === Math.max(1, Math.round(this.cardW * res)) && prep.boxH === Math.max(1, Math.round(this.cardH * res))
   }
 
   private bakeThumb(img: HTMLImageElement, pic: CardPicture | null, silhouette: boolean): Texture {
     const w = this.cardW
     const h = this.cardH
-    const res = pictureRes(this.cfg.lite)
+    const res = pictureRes()
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))

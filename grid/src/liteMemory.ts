@@ -121,13 +121,14 @@ export function liteRowCacheMax(viewW: number, cardW: number): number {
   return Math.max(12, 3 * Math.ceil(Math.max(1, viewW) / Math.max(1, cardW)))
 }
 
-/* Card pictures are baked at the device's pixels, at most two, outside lite
-   (`normal`; the entity grids bake at two at least, plate.ts bakeThumb); at
-   one in lite, which on a 2x screen is a quarter of the memory and of the
-   resize work, and softer pictures (approved for lite only). Frames, plates
-   and text keep their resolution. */
-export function pictureRes(lite: boolean, normal = Math.min(window.devicePixelRatio || 1, 2)): number {
-  return lite ? 1 : normal
+/* Card pictures are baked at the device's pixels, at most two (the entity
+   grids bake at two at least, plate.ts bakeThumb), in lite as well. 1.29.4
+   baked them at one in lite, a quarter of the memory and of the resize work
+   on a 2x screen, but the pictures came out visibly soft there (forum post
+   #255), so 1.30.0 gives lite the same pictures again; lite still lets each
+   baked canvas go once it is on the GPU (CanvasRelease above). */
+export function pictureRes(normal = Math.min(window.devicePixelRatio || 1, 2)): number {
+  return normal
 }
 
 /* A KEPT RENDERER IS MADE SMALL AFTER THE NEXT PAGE HAS DRAWN, NOT ON THE WAY

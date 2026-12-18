@@ -970,7 +970,7 @@ export class GridRenderer {
   private bakeCover(img: HTMLImageElement, portrait: boolean): Texture {
     const w = this.cardW - 2
     const h = this.cardH - 2
-    const res = pictureRes(this.cfg.lite)
+    const res = pictureRes()
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))

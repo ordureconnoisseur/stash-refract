@@ -906,7 +906,7 @@ export class RowRenderer {
 
   private bakeCover(img: HTMLImageElement, h: number, pic: CardPicture | null = null): Texture {
     const w = this.cardW
-    const res = pictureRes(this.cfg.lite)
+    const res = pictureRes()
     const cv = document.createElement('canvas')
     cv.width = Math.max(1, Math.round(w * res))
     cv.height = Math.max(1, Math.round(h * res))
