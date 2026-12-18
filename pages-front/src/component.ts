@@ -345,7 +345,7 @@ function slotFor(id: number, props: RowProps): RowSlot {
       order: 0,
       asked: askSeq++,
       wants: false,
-      failed: false,
+      failed: failedRows.has(id),
     }
     slots.set(id, s)
     reorder()
@@ -355,6 +355,7 @@ function slotFor(id: number, props: RowProps): RowSlot {
 
 export function dropRow(id: number): void {
   slots.delete(id)
+  failedRows.delete(id)
 }
 
 /** This row's place in the document, for the log and the read-out. */
@@ -374,10 +375,23 @@ export function rowOrder(id: number): number {
    dependencies, and the row sat there as a heading over a dead strip. A row
    that cannot draw renders Stash's carousel, every time. */
 export function markRowFailed(id: number): void {
+  failedRows.add(id)
   const s = slots.get(id)
   if (!s) return
   s.failed = true
 }
+
+/* AND IT OUTLIVES THE BUDGET'S RESET. On a return to `/` the rows mount and
+   start their renderers, then the page's own effect resets the budget, which
+   clears every slot. A renderer that is refused a context answers a moment
+   later (after a GPU crash the browser refuses every new one at once), and
+   its failure then found no slot to mark: the poll made the slot again with
+   `failed` unset, the gate said draw, and every drawn row sat on the page as
+   an empty strip over the page's near-black background (measured after
+   losing every context and refusing new ones: 8 of 8 rows, the band 98%
+   dark, for as long as the page was up). Ids are never reused, so the set
+   is kept by id and a row's own unmount clears its entry (`dropRow`). */
+const failedRows = new Set<number>()
 
 function granted(_id: number, me: RowSlot): boolean {
   if (!me.wants || me.failed) return false

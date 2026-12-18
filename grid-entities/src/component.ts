@@ -10,6 +10,7 @@ import {
   type MutateFn,
 } from './pluginApi'
 import { GridController } from './grid'
+import { markWebglDown, watchContextLoss } from '../../grid/src/webgl'
 import { EntityChipHosts, type ChipHostView } from './chips'
 import { NO_CTX, ROUTE, type DescribeCtx, type Kind, type Subject } from './spec'
 
@@ -33,6 +34,9 @@ export interface EntityGridProps {
   /** Stash's own `ImageList.onPreview`, which opens the Lightbox at this
       index. Only `ImageCardGrid` is handed one. */
   onPreview?: (index: number, ev: MouseEvent) => void
+  /** The grid could not draw: its WebGL context was lost or refused. The
+      switch puts Stash's own grid in its place (grid/src/webgl.ts). */
+  onFail?: () => void
 }
 
 /* N9. THE FAVOURITE GOES THROUGH STASH'S OWN MUTATION.
@@ -154,11 +158,21 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
       ctxRef.current,
     )
     ctrlRef.current = ctrl
-    void ctrl.start(
-      propsRef.current.items,
-      propsRef.current.selectedIds,
-      propsRef.current.zoomIndex,
-    )
+    /* A grid that cannot draw hands its place to Stash's grid rather than
+       leaving its empty box on the page: grid/src/webgl.ts. */
+    let gone = false
+    const fail = (): void => {
+      if (!gone) propsRef.current.onFail?.()
+    }
+    const unwatch = watchContextLoss(root, fail)
+    ctrl
+      .start(propsRef.current.items, propsRef.current.selectedIds, propsRef.current.zoomIndex)
+      .catch((e: unknown) => {
+        /* Pixi's own words for a refused context; a grid stopped mid-start
+           or any other error falls back without holding up the next one. */
+        if (!gone && /webgl/i.test(String(e))) markWebglDown()
+        fail()
+      })
 
     /* The palette lives in body classes the accent picker flips live, and a
        class change fires no React render. One poll,
@@ -208,6 +222,8 @@ export const EntityGrid: FC<EntityGridProps> = (props) => {
     }
 
     return () => {
+      gone = true
+      unwatch()
       window.clearInterval(look)
       window.cancelAnimationFrame(lookFrame)
       window.clearTimeout(lookTimer)

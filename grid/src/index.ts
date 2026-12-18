@@ -10,7 +10,7 @@ import {
 } from './settings'
 import { PerformerGrid } from './component'
 import { premakeRenderer, type CardSubject } from './renderer'
-import { webglAvailable } from './webgl'
+import { webglAvailable, webglDown } from './webgl'
 
 /* Registration and the fallback gate.
 
@@ -136,10 +136,20 @@ export function register(): void {
         }, 400)
         return () => window.clearInterval(t)
       }, [])
+      /* THIS VISIT'S GRID COULD NOT DRAW: its context was lost or refused
+         (webgl.ts). Stash's grid takes its place until the list is left, and
+         a list opened shortly after one did starts there. */
+      const lost = R.useRef<boolean | null>(null)
+      if (lost.current === null) lost.current = webglDown()
+      const onFail = (): void => {
+        if (lost.current) return
+        lost.current = true
+        tick[1]((n) => n + 1)
+      }
       const performers = Array.isArray(props.performers)
         ? (props.performers as CardSubject[])
         : null
-      const reason = gateReason(props)
+      const reason = lost.current ? 'no WebGL context' : gateReason(props)
       const gaps = reason ? [] : knownGaps(readCardConfig())
 
       if (reason !== lastReason) {
@@ -164,6 +174,7 @@ export function register(): void {
            a tag's or a studio's page carries the parent as a second criterion
            and the canvas card dropped it. */
         extraCriteria: props.extraCriteria as ExtraCriteria | undefined,
+        onFail,
       })
     }
 

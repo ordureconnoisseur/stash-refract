@@ -4,7 +4,7 @@ import { continuePlaylistDefault, react, whenReady } from './pluginApi'
 import { gridEnabled, knownGaps, readCardConfig, unsupportedReason } from './settings'
 import { SceneGrid } from './component'
 import { premakeRenderer, type CardSubject } from './renderer'
-import { webglAvailable } from '../../grid/src/webgl'
+import { webglAvailable, webglDown } from '../../grid/src/webgl'
 
 /* Registration and the fallback gate.
 
@@ -125,8 +125,18 @@ export function register(): void {
         }, 400)
         return () => window.clearInterval(t)
       }, [])
+      /* THIS VISIT'S GRID COULD NOT DRAW: its context was lost or refused
+         (grid/src/webgl.ts). Stash's grid takes its place until the list is
+         left, and a list opened shortly after one did starts there. */
+      const lost = R.useRef<boolean | null>(null)
+      if (lost.current === null) lost.current = webglDown()
+      const onFail = (): void => {
+        if (lost.current) return
+        lost.current = true
+        tick[1]((n) => n + 1)
+      }
       const scenes = Array.isArray(props.scenes) ? (props.scenes as CardSubject[]) : null
-      const reason = gateReason(props)
+      const reason = lost.current ? 'no WebGL context' : gateReason(props)
       const gaps = reason ? [] : knownGaps(readCardConfig())
 
       if (reason !== lastReason) {
@@ -147,6 +157,7 @@ export function register(): void {
         selectedIds: props.selectedIds ?? EMPTY_SELECTION,
         zoomIndex: typeof props.zoomIndex === 'number' ? props.zoomIndex : 1,
         onSelectChange: props.onSelectChange,
+        onFail,
         /* Stash builds a playlist link when the list has a queue, so a card
            opened from a filtered list keeps that list as its up-next. Losing
            it would be a lost affordance under P6. */

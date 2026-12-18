@@ -1,6 +1,7 @@
 import type { FC, ReactElement } from 'react'
 import { continuePlaylistReady, pluginApi, pushAfterPaint, react } from './pluginApi'
 import { GridController } from './grid'
+import { markWebglDown, watchContextLoss } from '../../grid/src/webgl'
 import type { CardSubject } from './renderer'
 
 /* The React half: one div, four effects, no rendering.
@@ -23,6 +24,9 @@ export interface GridProps {
   /** `start` is the scrubbed moment in seconds, which goes on the end of the
       link as `t=`, after `continue`, exactly where Stash's queue puts it. */
   makeLink?: (id: string, index: number, start?: number) => string | null
+  /** The grid could not draw: its WebGL context was lost or refused. The
+      switch puts Stash's own grid in its place (grid/src/webgl.ts). */
+  onFail?: () => void
 }
 
 /* The link for one card, queue and all, or the bare scene path when this list
@@ -79,11 +83,21 @@ export const SceneGrid: FC<GridProps> = (props) => {
       isSelecting: () => propsRef.current.selectedIds.size > 0,
     })
     ctrlRef.current = ctrl
-    void ctrl.start(
-      propsRef.current.scenes,
-      propsRef.current.selectedIds,
-      propsRef.current.zoomIndex,
-    )
+    /* A grid that cannot draw hands its place to Stash's grid rather than
+       leaving its empty box on the page: grid/src/webgl.ts. */
+    let gone = false
+    const fail = (): void => {
+      if (!gone) propsRef.current.onFail?.()
+    }
+    const unwatch = watchContextLoss(root, fail)
+    ctrl
+      .start(propsRef.current.scenes, propsRef.current.selectedIds, propsRef.current.zoomIndex)
+      .catch((e: unknown) => {
+        /* Pixi's own words for a refused context; a grid stopped mid-start
+           or any other error falls back without holding up the next one. */
+        if (!gone && /webgl/i.test(String(e))) markWebglDown()
+        fail()
+      })
 
     /* The queue's `continue` default is a server read, so the first cards
        are mounted before it lands. */
@@ -116,6 +130,8 @@ export const SceneGrid: FC<GridProps> = (props) => {
     }
 
     return () => {
+      gone = true
+      unwatch()
       window.clearInterval(look)
       ro?.disconnect()
       ctrl.stop()
