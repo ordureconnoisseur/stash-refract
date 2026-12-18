@@ -60,7 +60,7 @@ export const rowsLetGo = {
     vp: ["desktop"],
     async run(ctx) {
         const stop = await ctx.page.preload(TRACK);
-        const cdp = typeof ctx.page.send === "function" && ctx.kind === "chromium";
+        const cdp = typeof ctx.page.send === "function" && ctx.kind !== "firefox";
         try {
             await ctx.goto("/");
             await ctx.waitFor(DRAWN, 20000, "home's canvas rows");

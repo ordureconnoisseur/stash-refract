@@ -2,7 +2,7 @@
 // Refract smoke suite: a throwaway Stash with a made-up library, Refract and
 // a fake plugin installed, driven by headless Chromium and Firefox.
 //
-//   node tests/smoke/run.mjs [--browser chromium|firefox|both] [--rev <commit>]
+//   node tests/smoke/run.mjs [--browser chromium|firefox|both|android] [--rev <commit>]
 //                            [--tree <dir>] [--only <text>] [--no-retry]
 //                            [--keep] [--rebuild-library]
 //
@@ -59,7 +59,7 @@ const CHECK_TIMEOUT = 120000;
 // idle machine (lemonpc, 2026-12-10). A run that takes longer than this
 // scales every wait and timeout by the same factor (at most 4x), so a busy
 // machine (three suites at once) is slow, not failing.
-const FIRST_LOAD_MS = { chromium: 1500, firefox: 2500 };
+const FIRST_LOAD_MS = { chromium: 1500, firefox: 2500, android: 4000 };
 
 function args(argv) {
     const o = { browser: "both", rev: null, tree: null, only: null, keep: false, rebuild: false, retry: true };
@@ -77,7 +77,7 @@ function args(argv) {
             process.exit(0);
         } else throw new Error(`unknown option ${a}`);
     }
-    if (!["chromium", "firefox", "both"].includes(o.browser)) throw new Error(`--browser must be chromium, firefox or both`);
+    if (!["chromium", "firefox", "both", "android"].includes(o.browser)) throw new Error(`--browser must be chromium, firefox, both or android`);
     if (o.tree && !fs.existsSync(path.join(o.tree, "refract.yml"))) throw new Error(`--tree ${o.tree} has no refract.yml`);
     return o;
 }
@@ -136,6 +136,8 @@ async function runBrowser(kind, opt, lib, outDir) {
         if (!plugins.some((p) => p.id === RUDE && !p.enabled)) throw new Error(`the ${RUDE} plugin is missing or would not turn off`);
         const tb = Date.now();
         browser = await launch(kind, dir);
+        // Android: the phone reaches Stash and the fakes at the same ports.
+        if (browser.reverse) for (const u of [stash.base, fakes.base]) await browser.reverse(new URL(u).port);
         const launchMs = Date.now() - tb;
         page = await browser.newPage();
         const ctx = new Ctx({ page, stash, ids: lib.ids, browser, kind, out: outDir });
@@ -153,7 +155,8 @@ async function runBrowser(kind, opt, lib, outDir) {
         await ctx.gather();
         console.log(`[${kind.padEnd(8)}] Refract ${build} on Stash ${stash.base}, ${browser.version || ""}; browser up in ${secs(launchMs)}, first page in ${secs(loadMs)}, waits x${ctx.slow.toFixed(2)}; ready in ${secs(Date.now() - t0)}`);
         const want = (c) => !opt.only || opt.only.some((s) => c.id.includes(s));
-        for (const vp of ["desktop", "phone"]) {
+        // Android is a phone: it runs the phone checks only.
+        for (const vp of kind === "android" ? ["phone"] : ["desktop", "phone"]) {
             const list = CHECKS.filter((c) => c.vp.includes(vp) && want(c));
             if (!list.length) continue;
             const v = VIEWPORTS[vp];

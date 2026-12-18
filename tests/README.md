@@ -75,8 +75,45 @@ much ("waits x1.00").
   `REFRACT_TEST_FIREFOX`). It always gets its own empty profile and
   `--no-remote`, so it never touches a profile in use.
 - Scratch space in `~/.cache/refract-tests` (or `REFRACT_TEST_CACHE`).
+- For `--browser android` only: Google's Android emulator (see Android below).
 
 No npm packages. Nothing is installed.
+
+### Android
+
+`node tests/smoke/run.mjs --browser android` runs the phone checks in real
+Chrome on Android, in Google's Android emulator, instead of a desktop
+browser made phone-sized. It catches what emulation can't: Android Chrome's
+own engine build, its address bar resizing the page, the phone's GPU path
+(through the host GPU), and Android killing or restarting processes.
+It is not part of the ship gate.
+
+- The SDK is in `ANDROID_HOME` (default `/mnt/cool/android-sdk`, kept off
+  /home for space) with `platform-tools`, `emulator` and
+  `system-images;android-36;google_apis_playstore;x86_64`, which has Chrome.
+- The virtual phone is the AVD `refract-android` (a Pixel 7: 1080 x 2400,
+  pixel ratio 2.625, a 411 px wide page; 4 GB of memory, host GPU) in
+  `ANDROID_AVD_HOME` (default `$ANDROID_HOME/avd`). Make it with
+  `avdmanager create avd -n refract-android -k "system-images;android-36;google_apis_playstore;x86_64" -d pixel_7`,
+  then set `hw.ramSize=4G`, `hw.gpu.enabled=yes`, `hw.gpu.mode=host` in its
+  config.ini.
+- The first run sets the phone up (screen always on, Chrome without its
+  welcome screens) and leaves a `refract-ready` mark in the AVD. Every run
+  after that cold-boots it read-only (about 25 s), so no run sees another's
+  leftovers. There are no snapshots: the emulator cannot save one while
+  Android draws with the host GPU's Vulkan.
+- The phone has no internet. With it, Google Play services updates itself on
+  every boot and force-restarts Chrome to load the update, mid-check.
+  Stash and the fakes reach the phone over adb (`adb reverse`), at the same
+  ports as on this machine.
+- The phone's own screen is the phone size: a check that asks for 390 x 844
+  gets the real 411 px page; one that asks for another phone size gets that
+  size at the phone's pixel ratio. Desktop checks don't run.
+- Each run keeps Android's log as `android-logcat.txt` in its run folder
+  (with `--keep`), and `android-events.txt` notes what was on screen when a
+  tab's connection dropped.
+- The image's Chrome is 133. Without a Google account on the phone, Play
+  doesn't update it.
 
 ### What it will never do
 
