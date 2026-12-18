@@ -382,7 +382,10 @@ class BidiPage {
             if (m.method === "log.entryAdded") {
                 if (!p.source || p.source.context !== ctx) return;
                 const level = p.level === "warn" ? "warn" : p.level;
-                this.logs.push({ level, exception: p.type === "javascript", text: (p.type === "javascript" ? "uncaught: " : "") + (p.text || "") });
+                // Where it came from (the top stack frame), as Chromium's entries have it.
+                const f = p.stackTrace && p.stackTrace.callFrames && p.stackTrace.callFrames[0];
+                const at = f ? `${f.url}:${f.lineNumber + 1}:${f.columnNumber + 1}` : undefined;
+                this.logs.push({ level, exception: p.type === "javascript", text: (p.type === "javascript" ? "uncaught: " : "") + (p.text || ""), at });
             } else if (m.method === "network.responseCompleted" || m.method === "network.fetchError") {
                 if (p.context !== ctx) return;
                 const r = { method: p.request.method, url: p.request.url, status: p.response ? p.response.status : 0 };

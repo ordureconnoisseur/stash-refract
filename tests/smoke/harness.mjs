@@ -247,7 +247,7 @@ export class Ctx {
         await this.gather();
         const out = [];
         const errs = this.errors();
-        if (errs.length) out.push(`the console logged: ${errs.slice(0, 2).map((e) => (e.text.trim() ? e.text : `(no text: ${JSON.stringify(e)})`).slice(0, 160)).join(" | ")}`);
+        if (errs.length) out.push(`the console logged: ${errs.slice(0, 2).map((e) => (e.text.trim() ? e.text.slice(0, 160) + (e.at ? ` (at ${e.at.replace(/^https?:\/\/[^/]+/, "")})` : "") : `(no text: ${JSON.stringify(e)})`.slice(0, 160))).join(" | ")}`);
         if (this.got.blocked.length) out.push(`the page tried to write: ${this.got.blocked.slice(0, 2).map((w) => w.what).join(" | ")}`);
         const sw = realSwallowed(this.got.swallowed);
         if (sw.length) {
