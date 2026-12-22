@@ -499,6 +499,27 @@ html:has(> body.stash-liquid-glass) {
     background-color: var(--bg-1, #111) !important;
 }
 
+/* THE DOCK'S FOOTPRINT: how much of the foot of the screen Refract's phone
+   dock takes (its gap and its height), 0px at widths without one. On :root
+   so a plugin can read it and keep its own bar clear:
+   getComputedStyle(document.documentElement).getPropertyValue("--refract-dock-h"),
+   or calc(... + var(--refract-dock-h, 0px)) in its CSS. 12_mobile.css pads
+   the page by it and sizes Stash's hidden bar to it. Registered as a length
+   so a script reads it resolved ("81px"), not as the calc() it is set to. */
+@property --refract-dock-h {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+:root {
+    --refract-dock-h: 0px;
+}
+@media (max-width: 900px) {
+    :root {
+        --refract-dock-h: calc(max(23px, env(safe-area-inset-bottom, 0px)) + 58px);
+    }
+}
+
 /* Some Stash views set explicit fonts; force them back to theme font. */
 body.stash-liquid-glass .card-section-title,
 body.stash-liquid-glass .TruncatedText,

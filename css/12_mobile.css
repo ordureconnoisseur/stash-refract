@@ -86,6 +86,41 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass .main.container-fluid {
         padding-top: 12px !important;
     }
+    /* ROOM FOR THE DOCK, FOR A PLUGIN THAT ASKS STASH'S BAR. Up to 575px
+       Stash's own bar sits fixed at the foot of the screen, 49px tall, and a
+       plugin page that keeps its controls clear of it measures `.top-nav`
+       (StashGifs: `offsetHeight` of a fixed `.top-nav`, and whether its top
+       is in the lower half). With the bar `display: none` it measured 0 and
+       the dock covered its bottom bar. So at those widths Stash's bar stays
+       out of sight but keeps the dock's footprint at the foot: invisible,
+       never hit by a tap, its children not drawn, and the size and place of
+       the thing that is really there. From 576px Stash's bar is at the top,
+       where Refract draws nothing, so there it stays gone. A plugin can also
+       read the footprint directly: --refract-dock-h on :root (01_tokens). */
+    @media (max-width: 575.98px) {
+        body.stash-liquid-glass nav.top-nav.navbar {
+            display: block !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+            position: fixed !important;
+            top: auto !important;
+            bottom: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            width: auto !important;
+            height: var(--refract-dock-h) !important;
+            min-height: 0 !important;
+            max-height: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            transform: none !important;
+            overflow: hidden !important;
+        }
+        body.stash-liquid-glass nav.top-nav.navbar > * {
+            display: none !important;
+        }
+    }
     /* Stash's body padding-top (48.75px) clears the fixed navbar, which
        is gone here, so it left an empty band above every page from 576
        (Stash zeroes it itself only at <=575). */
@@ -292,7 +327,7 @@ body.stash-liquid-glass .refract-mobile-drawer {
        or 81 literally. */
     body.stash-liquid-glass {
         --refract-dock-bottom: max(23px, env(safe-area-inset-bottom, 0px));
-        --refract-dock-footprint: calc(var(--refract-dock-bottom) + 58px);
+        --refract-dock-footprint: var(--refract-dock-h);
     }
     body.stash-liquid-glass .refract-mobile-dock {
         /* Per-state geometry as custom properties so the contracted

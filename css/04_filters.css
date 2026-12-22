@@ -265,7 +265,11 @@ body.stash-liquid-glass .modal-content .form-control,
 body.stash-liquid-glass .modal-content input.form-control,
 body.stash-liquid-glass .modal-content textarea.form-control,
 body.stash-liquid-glass .modal-content select.form-control {
-    background: var(--fill-3) !important;
+    /* The colour alone, not the `background` shorthand: Stash draws a
+       select's arrow as its background-image (appearance none), and the
+       shorthand wiped it from every dropdown in every dialog, Stash's own
+       (Import's two) and plugins' (StashGifs' settings) alike. */
+    background-color: var(--fill-3) !important;
     border: 1px solid var(--glass-border) !important;
     color: var(--text) !important;
     border-radius: var(--radius-sm) !important;
@@ -273,7 +277,7 @@ body.stash-liquid-glass .modal-content select.form-control {
 }
 body.stash-liquid-glass .modal-body .form-control:focus,
 body.stash-liquid-glass .modal-content .form-control:focus {
-    background: var(--fill-4) !important;
+    background-color: var(--fill-4) !important;
     border-color: var(--accent-glow) !important;
     color: #fff !important;
     outline: none !important;
