@@ -21,9 +21,9 @@ import { canvasReleased } from './liteMemory'
    The canvas cannot blur one sprite without a filter pass per card, so a
    blurred picture is a second, small texture: the picture drawn once with
    the 2D canvas's own blur, at one pixel per four CSS pixels (a 30px blur
-   leaves nothing finer to keep), cut to the picture's rounded corners (a
-   picture with a see-through shape of its own blurs into a soft blob, as
-   under a CSS blur). It is made the first time a card asks for it and let go
+   leaves nothing finer to keep), cut to the picture's own shape (a card
+   picture with a see-through shape, a silhouette, blurs into a soft blob
+   instead, as under a CSS blur). It is made the first time a card asks for it and let go
    with the picture's texture, never before: a sprite may be showing it,
    and Pixi cannot draw a destroyed texture. Its `orig` is the picture's, so a sprite
    drawn at a size keeps that size when it swaps. A picture whose canvas
@@ -172,10 +172,13 @@ function twinOf(tex: Texture, cssW: number, renderer?: Renderer | null): Texture
   const mctx = mk.getContext('2d')
   if (!mctx) return null
   mctx.drawImage(src, sx, sy, sw, sh, 0, 0, tw, th)
-  /* A picture with a shape of its own (a silhouette, a logo on nothing) is
-     blurred as a CSS blur does it, into a soft blob: put back, its sharp
-     outline at a quarter of the size showed as a stepped cut-out. */
-  const own = ownShape(mctx, tw, th)
+  /* A picture with a shape of its own (a silhouette on a card) is blurred
+     as a CSS blur does it, into a soft blob: put back, its sharp outline at
+     a quarter of the size showed as a stepped cut-out. Only a picture some
+     blurs wide: a small one (an avatar circle, a studio logo) blurred whole
+     spreads to the edge of its box and showed as a faint square, so it
+     keeps its shape. */
+  const own = Math.min(tw, th) >= blurPx * 4 && ownShape(mctx, tw, th)
   if (typeof ctx.filter === 'string') {
     /* A plain picture is drawn a blur's reach past each edge, so the blur
        near an edge is made of the picture and not of the transparent
