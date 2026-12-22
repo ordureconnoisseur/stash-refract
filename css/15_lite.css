@@ -205,7 +205,7 @@ body.stash-liquid-glass.refract-lite .stash-performer-popup {
 }
 
 /* Performer hover tooltip - the "performer card on hover" portal (Suggestion
-   Box opt-in, body.refract-performer-card-hover). Its `--card` style overrides
+   Box opt-in, body.refract-performer-card-pop). Its `--card` style overrides
    the opaque base bg with var(--glass-bg-strong) + backdrop blur; lite strips
    the blur, leaving only the low-alpha glass = see-through. Pin both the text
    and card variants solid. The image fill inside also defaults to the glass

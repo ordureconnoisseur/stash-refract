@@ -3,6 +3,7 @@ import { previewVolumeFraction, soundOnPreview } from './pluginApi'
 import { CARD_BORDER, RADIUS, meanLuminance, rem } from './plate'
 import type { CardHandle, CardSubject, GridRenderer } from './renderer'
 import { keepCanvas } from '../../grid/src/liteMemory'
+import { picsMotionOk } from '../../grid/src/pics'
 
 /* The hover preview.
 
@@ -451,6 +452,10 @@ export class PreviewLayer {
     h: number,
   ): void {
     this.clear()
+    /* Nothing moves on a card whose pictures the page hides or keeps
+       blurred under the pointer (SFW Switch's "never unblur", Image
+       Blackout; grid/src/pics.ts): neither the preview nor the strip. */
+    if (!picsMotionOk(true)) return
     /* THE CARD IS PENDING WHETHER OR NOT ITS VIDEO CAN PLAY, because the
        scrubber is a different file and a separate path: Stash's own card shows
        a strip for a scene whose preview is missing, since `PreviewScrubber`
@@ -1111,6 +1116,12 @@ export class PreviewLayer {
     }
     this.drew = false
     this.scrubDrawn = null
+  }
+
+  /** What pictures may show changed: a preview or strip that may not play
+      now stops. */
+  picsChanged(): void {
+    if (this.pending && !picsMotionOk(true)) this.clear()
   }
 
   clear(): void {

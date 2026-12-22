@@ -61,6 +61,7 @@ import {
   type Pill,
 } from './plate'
 import { gql } from './pluginApi'
+import { picsCanvasFilter, picsHidden } from './pics'
 import { yearsOld } from './age'
 import { sizedPicture } from './svgSize'
 import type { CardConfig } from './settings'
@@ -1018,12 +1019,49 @@ function drawPicture(
   py: number,
 ): void {
   const src = cropSource(pic, img.naturalWidth, img.naturalHeight, w / h)
-  if (src) ctx.drawImage(img, src[0], src[1], src[2], src[3], x, y, w, h)
-  else drawCover(ctx, img, x, y, w, h, px, py)
+  picDraw(ctx, x, y, w, h, () => {
+    if (src) ctx.drawImage(img, src[0], src[1], src[2], src[3], x, y, w, h)
+    else coverRaw(ctx, img, x, y, w, h, px, py)
+  })
+}
+
+/* A picture on the back, the way the page allows (pics.ts): not at all
+   under Image Blackout, blurred inside its own box under SFW Switch. A back
+   is baked again when that changes. Not on a mirrored surface (the wash's
+   scratch): Chrome draws nothing for a filtered draw there, and the wash
+   is blurred on its way to the card anyway. */
+function picDraw(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, draw: () => void): void {
+  if (picsHidden()) return
+  const t = ctx.getTransform()
+  const f = t.a > 0 ? picsCanvasFilter(Math.hypot(t.a, t.b)) : 'none'
+  if (f === 'none') {
+    draw()
+    return
+  }
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x, y, w, h)
+  ctx.clip()
+  ctx.filter = f
+  draw()
+  ctx.restore()
 }
 
 /* `cover`, at a background-position given as two percentages. */
 function drawCover(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  px: number,
+  py: number,
+): void {
+  picDraw(ctx, x, y, w, h, () => coverRaw(ctx, img, x, y, w, h, px, py))
+}
+
+function coverRaw(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   x: number,

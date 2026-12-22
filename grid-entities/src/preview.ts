@@ -2,6 +2,7 @@ import { Container, Sprite, Texture } from 'pixi.js'
 import { meanLuminance } from './plate'
 import type { CardHandle, GridRenderer } from './renderer'
 import { keepCanvas } from '../../grid/src/liteMemory'
+import { picsMotionOk } from '../../grid/src/pics'
 
 /* The animated image preview.
 
@@ -139,6 +140,9 @@ export class PreviewLayer {
 
   enter(index: number, src: string | null, handle: CardHandle, w: number, h: number, fitH: number): void {
     if (this.failed || !src) return
+    /* nothing moves where the page hides pictures or keeps them blurred
+       under the pointer (grid/src/pics.ts) */
+    if (!picsMotionOk(true)) return
     this.clear()
     this.pending = { index, src, handle, w, h, fitH }
     this.index = index
@@ -388,6 +392,11 @@ export class PreviewLayer {
     this.pending?.handle.removePreview()
     this.layer.destroy({ children: true })
     this.layer = null
+  }
+
+  /** What pictures may show changed: a preview that may not play stops. */
+  picsChanged(): void {
+    if (this.pending && !picsMotionOk(true)) this.clear()
   }
 
   clear(): void {

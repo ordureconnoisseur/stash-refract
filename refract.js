@@ -6480,8 +6480,9 @@
     /* Performer-card-on-hover. By default hovering a performer circle on a
        scene card shows a small name-only tooltip; this opt-in toggle swaps
        it for a card-style popover (image + name) via the
-       `refract-performer-card-hover` body class, read live by the tooltip
-       portal logic. Defaults OFF. */
+       `refract-performer-card-pop` body class, read live by the tooltip
+       portal logic. Defaults OFF. Not "-hover": Image Blackout hides every
+       element whose class has "hover" in it, and this one is on <body>. */
     function isPerformerCardHover() {
         try {
             return localStorage.getItem(PERFORMER_CARD_HOVER_KEY) === "1";
@@ -6489,7 +6490,7 @@
     }
     function applyPerformerCardHoverClass(on) {
         if (!document.body) { return; }
-        document.body.classList.toggle("refract-performer-card-hover", !!on);
+        document.body.classList.toggle("refract-performer-card-pop", !!on);
     }
     refractInit(function () { applyPerformerCardHoverClass(isPerformerCardHover()); });
 
@@ -19614,7 +19615,7 @@
         var tip = refractEnsurePerfTip();
         /* Card mode (Suggestion Box opt-in): show the performer image +
            name instead of a plain text label. */
-        var cardMode = document.body.classList.contains("refract-performer-card-hover");
+        var cardMode = document.body.classList.contains("refract-performer-card-pop");
         tip.textContent = "";
         if (cardMode) {
             var m = (link.getAttribute("href") || "").match(/\/performers\/(\d+)/);
@@ -24241,6 +24242,174 @@
             window.PointerEvent ? "pointerdown" : "mousedown", onDown, true);
     }
 
+    /* ── What a picture may show (SFW Switch, Image Blackout) ───────────
+       Both plugins work on the page's CSS alone. SFW Switch turns its own
+       stylesheet on and off (`sheet.disabled`, no DOM change at all); it
+       blurs Stash's card `img`s 30px and unblurs a card under the pointer,
+       and its "never unblur" setting adds <style id="sfw-never-unblur">.
+       Image Blackout adds <style id="image-blackout-style">, which hides
+       every `img` and `video`. Neither reaches what Refract draws on a
+       canvas, nor the pictures on its own pages that carry its own classes
+       (forum post #259).
+
+       So the page is asked what it does to a Stash card picture: a hidden
+       stand-in card `img` the plugins' selectors match, read with
+       getComputedStyle. Any plugin that blurs or hides Stash's card pictures
+       with CSS is followed this way, not only these two, and with none on
+       the answer is "as it is" and nothing below changes the page.
+       Published as body classes (refract-pics-blur, refract-pics-hide,
+       refract-pics-steady when a hover does not unblur), --refract-pics-blur
+       on <html>, window.__refractPics { blur, hidden, hoverUnblur } and a
+       `refract:pics` event on the window, which the canvas grids listen for
+       (grid/src/pics.ts).
+
+       Read again when <head> changes (a style or stylesheet comes or goes),
+       when a stylesheet finishes loading, after a click (SFW flips its sheet
+       in its click handler), and when SFW's button is recoloured, which is
+       the last thing it does once its settings are read. */
+    var REFRACT_PICS_PROBE =
+        '<div class="performer-card grid-card card"><div class="thumbnail-container">' +
+        '<img alt=""></div></div>';
+    var refractPicsKey = "0|0|1";
+    var refractPicsRaf = 0;
+    var refractPicsBtn = null;
+    var refractPicsBtnMo = null;
+    function refractPicsProbeImg() {
+        var box = document.getElementById("refract-pics-probe");
+        if (!box) {
+            if (!document.body) { return null; }
+            box = document.createElement("div");
+            box.id = "refract-pics-probe";
+            box.hidden = true;
+            box.setAttribute("aria-hidden", "true");
+            box.innerHTML = REFRACT_PICS_PROBE;
+            document.body.appendChild(box);
+        }
+        return box.querySelector("img");
+    }
+    function refractPicsRead() {
+        refractPicsRaf = 0;
+        var img = refractPicsProbeImg();
+        if (!img) { return; }
+        refractBannersRead();
+        var cs = getComputedStyle(img);
+        var m = /blur\(\s*([\d.]+)px\s*\)/.exec(cs.filter || "");
+        var blur = m ? Math.round(parseFloat(m[1]) * 10) / 10 : 0;
+        var hidden = cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0;
+        var hoverUnblur = !document.getElementById("sfw-never-unblur");
+        if (hidden) { blur = 0; }
+        var key = blur + "|" + (hidden ? 1 : 0) + "|" + (hoverUnblur ? 1 : 0);
+        if (key === refractPicsKey) { return; }
+        refractPicsKey = key;
+        var b = document.body;
+        refractSetClass(b, "refract-pics-blur", blur > 0);
+        refractSetClass(b, "refract-pics-hide", hidden);
+        refractSetClass(b, "refract-pics-steady", blur > 0 && !hoverUnblur);
+        if (blur > 0) { document.documentElement.style.setProperty("--refract-pics-blur", blur + "px"); }
+        else { document.documentElement.style.removeProperty("--refract-pics-blur"); }
+        window.__refractPics = { blur: blur, hidden: hidden, hoverUnblur: hoverUnblur };
+        try { window.dispatchEvent(new CustomEvent("refract:pics")); } catch (e) { refractNoteError("refract:pics", e); }
+    }
+    function refractPicsSoon() {
+        if (refractPicsRaf) { return; }
+        refractPicsRaf = requestAnimationFrame(function () {
+            try { refractPicsRead(); } catch (e) { refractNoteError("refractPicsRead", e); }
+        });
+    }
+    /* SFW's button: recoloured once its settings are read, after the
+       sheet has been switched. Watched from the mutation pass, since SFW
+       adds it on a timer and Stash can draw the navbar again. */
+    function refractPicsWatchButton() {
+        var btn = document.getElementById("plugin_sfw");
+        if (btn === refractPicsBtn) { return; }
+        if (refractPicsBtnMo) { refractPicsBtnMo.disconnect(); refractPicsBtnMo = null; }
+        refractPicsBtn = btn;
+        if (!btn) { return; }
+        refractPicsBtnMo = new MutationObserver(refractPicsSoon);
+        refractPicsBtnMo.observe(btn, { attributes: true, attributeFilter: ["style"] });
+        refractPicsSoon();
+    }
+    refractInit(function refractPicsBoot() {
+        if (!document.head || !document.body) { return; }
+        new MutationObserver(refractPicsSoon).observe(document.head, { childList: true });
+        document.addEventListener("load", function (e) {
+            var t = e.target;
+            if (t && t.tagName === "LINK") { refractPicsSoon(); }
+        }, true);
+        /* Only a click in the navbar or the phone drawer, where SFW's
+           button and its mirrored tile are: a sheet switched on or off
+           changes nothing a mutation observer can see. */
+        document.addEventListener("click", function (e) {
+            var t = e.target;
+            if (!t || !t.closest || !t.closest("nav, .navbar, .refract-mobile-drawer, .refract-mobile-dock")) { return; }
+            refractPicsSoon();
+            setTimeout(refractPicsSoon, 300);
+        }, true);
+        refractPicsRead();
+    });
+
+    /* ── Content Banners: a header for it on Refract's own pages ────────
+       Content Banners puts its banner in the first `div.detail-header` on
+       /performers, /studios, /groups and /tags/<id>: it adds
+       `content-banners-target` to that header and prepends its layers,
+       which its stylesheet lays behind the header's content. Refract's own
+       pages draw a band and no Stash header, so the plugin found nothing
+       and gave up.
+
+       So while the plugin's stylesheet is on the page (read off a hidden
+       stand-in of its target class, with the picture probe above) the
+       visible band of an owned performer, studio, tag or group page gets
+       an empty `div.detail-header.refract-banner-host`, laid over the
+       band's own blurred photo and under everything the band says
+       (css/13_plugins.css). The plugin's own observer finds it, as it
+       finds Stash's header. On the performer page it is the band's last
+       child, after the `span.detail-header` Performer Image Search writes
+       into (that plugin takes the first `.detail-header` of any tag);
+       elsewhere it follows the band's fill. When the band hides (the page
+       handed over to Stash's own) the host goes, so the plugin moves to
+       Stash's header. Without the plugin nothing is added. */
+    var refractBannersCss = false;
+    var refractBannersMade = false;
+    var REFRACT_BANNER_BANDS = ".refract-pr-band, .refract-sr-band, .refract-tr-band, .refract-gr-band";
+    function refractBannersRead() {
+        var box = document.getElementById("refract-pics-probe");
+        if (!box) { return; }
+        var t = box.querySelector(".content-banners-target");
+        if (!t) {
+            t = document.createElement("div");
+            t.className = "content-banners-target";
+            box.appendChild(t);
+        }
+        var cs = getComputedStyle(t);
+        var on = cs.isolation === "isolate" && cs.position === "relative";
+        if (on === refractBannersCss) { return; }
+        refractBannersCss = on;
+        try { refractBannersHost(); } catch (e) { refractNoteError("refractBannersHost", e); }
+    }
+    function refractBannersHost() {
+        if (!refractBannersCss && !refractBannersMade) { return; }
+        var band = null;
+        if (refractBannersCss && /^\/(performers|studios|groups|tags)\/\d+/.test(location.pathname)) {
+            band = document.querySelector(REFRACT_BANNER_BANDS);
+            if (band && !band.getClientRects().length) { band = null; }
+        }
+        var hosts = document.querySelectorAll(".refract-banner-host");
+        var keep = null, i;
+        for (i = 0; i < hosts.length; i++) {
+            if (band && hosts[i].parentNode === band && !keep) { keep = hosts[i]; }
+            else { hosts[i].parentNode.removeChild(hosts[i]); }
+        }
+        refractBannersMade = !!keep;
+        if (!band || keep) { return; }
+        var host = document.createElement("div");
+        host.className = "detail-header refract-banner-host";
+        var fill = band.classList.contains("refract-pr-band") ? null
+            : band.querySelector(":scope > .refract-sr-fill, :scope > .refract-tr-fill, :scope > .refract-gr-fill");
+        if (fill) { band.insertBefore(host, fill.nextSibling); }
+        else { band.appendChild(host); }
+        refractBannersMade = true;
+    }
+
     /* ── Consolidated mutation watcher ──────────────────────────────────
        Single global MutationObserver feeding all body-wide DOM watchers.
        Replaces 7 separate body-subtree observers - each used to fire on
@@ -24305,6 +24474,8 @@
             try { mirrorSidebarExpanded(); } catch (e) { refractNoteError("mirrorSidebarExpanded", e); }
             try { setupSidebarOutsideClose(); } catch (e) { refractNoteError("setupSidebarOutsideClose", e); }
             try { refractMvwSync(); } catch (e) { refractNoteError("refractMvwSync", e); }
+            try { refractPicsWatchButton(); } catch (e) { refractNoteError("refractPicsWatchButton", e); }
+            try { refractBannersHost(); } catch (e) { refractNoteError("refractBannersHost", e); }
         }
         function sched() {
             clearTimeout(_t);
@@ -24342,15 +24513,17 @@
     // grid as elements pass under the cursor during scroll - profiled as the
     // playing-card home-page jank (style recalc, not paint; see CLAUDE.md).
     // Instead, delegated pointer events toggle plain marker classes on the
-    // owning card: `.refract-check-hover` while its .card-check select
-    // circle is hovered, `.refract-fav-hover` while its favourite heart is.
+    // owning card: `.refract-check-aimed` while its .card-check select
+    // circle is hovered, `.refract-fav-aimed` while its favourite heart is.
+    // ("aimed", not "hover": Image Blackout hides any element whose class
+    // has "hover" in it, which took the whole card away under the pointer.)
     // CSS consumers: 03_cards.css (rating-banner fade), 16_playing_card.css
     // (name-banner + tier-ribbon fades). The `:has(...:checked)` variants
     // stay in CSS - they only invalidate on click, not on scroll.
     (function () {
         var HOVER_SEL = ".card-check, .favorite-button";
         function classFor(hit) {
-            return hit.classList.contains("favorite-button") ? "refract-fav-hover" : "refract-check-hover";
+            return hit.classList.contains("favorite-button") ? "refract-fav-aimed" : "refract-check-aimed";
         }
         document.addEventListener("mouseover", function (e) {
             var hit = e.target.closest && e.target.closest(HOVER_SEL);

@@ -23,6 +23,7 @@ import { themeSignature, readTheme } from './theme'
 import { ScrollRead } from '../../grid/src/scrollRead'
 import { ChipPublish } from '../../grid/src/chipPublish'
 import { FrameLoop } from '../../grid/src/liteSleep'
+import { onPics } from '../../grid/src/pics'
 
 /* The imperative half. React owns one div; everything inside it is this.
 
@@ -168,6 +169,16 @@ export class GridController {
 
   private layout: GridLayout | null = null
   private live = new Map<number, LiveCard>()
+  /* SFW Switch or Image Blackout turned on or off (grid/src/pics.ts): every
+     card on screen shows its picture and logo again the way the page now
+     allows, and a preview or strip playing where it may not stops. */
+  private offPics: (() => void) | null = null
+  private onPics = (): void => {
+    for (const lc of this.live.values()) lc.handle.syncPics()
+    this.preview.picsChanged()
+    this.scrub.picsChanged()
+    this.loop.wake()
+  }
   /** Which card the pointer is on, or -1. One place says so, because the
       tilt's grace region and the harness read-out both have to agree with
       the drawn card about whose hover it is. */
@@ -310,6 +321,7 @@ export class GridController {
        still holds and the first frame reads none. Reading it again there made
        the browser work out the wrapper writes above on the spot. */
     this.canvasTop = -1
+    this.offPics = onPics(this.onPics)
     this.frame()
     this.loop.start()
     /* A renderer taken over still holds the last page's textures. Those no
@@ -799,7 +811,7 @@ export class GridController {
        able to put it back. Measured on the build before this lane, in the
        exact terms of the harness: a real pointer moved onto card 0's tag
        chip and then to (1380, 60), a corner of the page with no card under
-       it, left `.refract-eg-hovering` on 4 of card 0's targets and the
+       it, left `.refract-eg-raised` on 4 of card 0's targets and the
        tilt reporting `active: true` a full second later, while the DOM card
        beside it reported no `:hover` at all. The popovers make that reach
        ordinary: the chip is now a thing a user aims AT and leaves from.
@@ -940,7 +952,9 @@ export class GridController {
     if (this.kind === 'image' && this.cb.openPreview) {
       const m = measureCard(this.kind, d, box.cardW, box.headerH)
       const a = document.createElement('a')
-      a.className = 'refract-eg-preview'
+      /* Not "preview": Image Blackout hides every element whose class has
+         "preview" in it, and this is a click target, not a picture. */
+      a.className = 'refract-eg-magnify'
       a.href = href
       a.setAttribute('aria-label', 'Open ' + (d.name || 'this image') + ' in the lightbox')
       a.style.left = cell.x + m.headerLeft + 'px'
@@ -1141,14 +1155,16 @@ export class GridController {
       if (!lift) {
         el.style.transform = ''
         el.style.transformOrigin = ''
-        el.classList.remove('refract-eg-hovering')
+        el.classList.remove('refract-eg-raised')
         continue
       }
       const ex = parseFloat(el.style.left) || 0
       const ey = parseFloat(el.style.top) || 0
       el.style.transformOrigin = cx - ex + 'px ' + (cy - ey) + 'px'
       el.style.transform = 'scale(' + HOVER_SCALE + ')'
-      el.classList.add('refract-eg-hovering')
+      /* "raised", not "hovering": Image Blackout hides every element whose
+         class has "hover" in it, so a card's targets went as it was hovered. */
+      el.classList.add('refract-eg-raised')
     }
   }
 
@@ -1547,6 +1563,8 @@ export class GridController {
       /* ignore */
     }
     this.loop.stop()
+    this.offPics?.()
+    this.offPics = null
     this.preview.destroy()
     this.scrub.destroy()
     window.clearTimeout(this.scrollIdle)

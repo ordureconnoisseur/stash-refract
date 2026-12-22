@@ -36,6 +36,7 @@ import {
 } from './plate'
 import { TAB_BAND, type BackHit } from './back'
 import { onCardPictures } from './cardPictures'
+import { onPics } from './pics'
 import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { ScrollRead } from './scrollRead'
 import { ChipPublish } from './chipPublish'
@@ -510,6 +511,7 @@ export class GridController {
        offset still holds and the first frame reads none. */
     if (!adopted) this.scroll.invalidate()
     this.offCardPictures = onCardPictures(this.onCardPictures)
+    this.offPics = onPics(this.onPics)
     this.frame()
     this.loop.start()
     /* A renderer taken over still holds the last page's textures. Those no
@@ -521,6 +523,14 @@ export class GridController {
   /* A card picture saved in the sheet: that performer's cards on screen
      draw it now, without a reload. */
   private offCardPictures: (() => void) | null = null
+  /* SFW Switch or Image Blackout turned on or off (pics.ts): every card on
+     screen shows its picture again the way the page now allows, its back
+     baked again since a back draws pictures into itself. */
+  private offPics: (() => void) | null = null
+  private onPics = (): void => {
+    for (const lc of this.live.values()) lc.handle.syncPics()
+    this.loop.wake()
+  }
   private onCardPictures = (id: string): void => {
     this.loop.wake()
     for (const lc of this.live.values()) {
@@ -1989,6 +1999,8 @@ export class GridController {
     window.removeEventListener('resize', this.onResize)
     this.offCardPictures?.()
     this.offCardPictures = null
+    this.offPics?.()
+    this.offPics = null
     const keep = this.cfg.lite ? this.inViewKeys() : null
     this.clearCards()
     this.renderer.park(keep)

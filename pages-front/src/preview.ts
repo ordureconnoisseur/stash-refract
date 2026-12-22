@@ -4,6 +4,7 @@ import { CARD_BORDER, chinHeight, rem } from './scene-plate'
 import type { RGB } from '../../grid/src/tiers'
 import type { SceneSubject } from './subject'
 import { keepCanvas } from '../../grid/src/liteMemory'
+import { picsMotionOk } from '../../grid/src/pics'
 
 /* The scene card's hover preview and its scrubber, drawn on the row's canvas.
 
@@ -378,6 +379,10 @@ export class PreviewLayer {
   enter(card: PreviewCard, scene: SceneSubject, w: number, h: number, accent: RGB): void {
     if (this.failed || this.suspended) return
     this.clear()
+    /* Nothing moves on a card whose pictures the page hides or keeps
+       blurred under the pointer (grid/src/pics.ts): neither the preview nor
+       the strip. */
+    if (!picsMotionOk(true)) return
     this.pending = { card, scene, w, h, accent }
     const src = scene.paths?.preview
     if (!src || BAD_SRC.has(src)) {
@@ -412,6 +417,12 @@ export class PreviewLayer {
 
   resume(): void {
     this.suspended = false
+  }
+
+  /** What pictures may show changed: a preview or strip that may not play
+      now stops. */
+  picsChanged(): void {
+    if (this.pending && !picsMotionOk(true)) this.clear()
   }
 
   private begin(): void {

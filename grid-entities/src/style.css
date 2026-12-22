@@ -146,7 +146,7 @@ a.refract-eg-count {
    the card's hit rect and below the checkbox, which is the DOM's order too.
    It is an anchor, so it keeps the cursor, the status bar and every modified
    click the browser gives one. */
-.refract-eg-preview {
+.refract-eg-magnify {
   position: absolute;
   display: block;
   padding: 0;
@@ -161,7 +161,7 @@ a.refract-eg-count {
   z-index: 1;
 }
 
-.refract-eg-preview:focus-visible {
+.refract-eg-magnify:focus-visible {
   outline: 2px solid rgba(var(--accent-rgb), 0.9);
   outline-offset: -2px;
   border-radius: 10px;
@@ -187,18 +187,18 @@ a.refract-eg-count {
    and the DOM grid's own hovered `.grid-card` takes `z-index: 1000`), so the
    grown targets have to outrank a resting neighbour's chips at 2. Within the
    card the order is unchanged: the hit rect stays under the controls. */
-.refract-eg-hit.refract-eg-hovering {
+.refract-eg-hit.refract-eg-raised {
   z-index: 3;
 }
 
-.refract-eg-preview.refract-eg-hovering {
+.refract-eg-magnify.refract-eg-raised {
   z-index: 4;
 }
 
-.refract-eg-check.refract-eg-hovering,
-.refract-eg-count.refract-eg-hovering,
-.refract-eg-fav.refract-eg-hovering,
-.refract-eg-scrub.refract-eg-hovering {
+.refract-eg-check.refract-eg-raised,
+.refract-eg-count.refract-eg-raised,
+.refract-eg-fav.refract-eg-raised,
+.refract-eg-scrub.refract-eg-raised {
   z-index: 5;
 }
 

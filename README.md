@@ -211,6 +211,10 @@ None of these are needed, but if you use them Refract makes room for them.
 - **Stash Curator**: the rows it adds still show on the home page.
 - **Performers Toolkit**: its line under the name and its at-a-glance row show on Refract's performer page.
 - **Performer Image Search**: its Search Images button sits on the line under Edit and Auto tag on Refract's performer page.
+- **SFW Switch**: the pictures Refract draws itself (the card grids, the home rows, the pictures on its own pages) blur with Stash's, a card under the pointer comes back sharp unless **Never Unblur on Hover** is on, and switching it off brings them back without a reload.
+- **Image Blackout**: Refract's own pictures are hidden with Stash's. The cards stay, with their names and counts, and still open.
+- **Content Banners**: its banner fills the top band of Refract's performer, studio, tag and group pages, behind the name and buttons.
+- **StashGifs**: its bottom bar sits above the phone dock. Other plugins can read the dock's height from the `--refract-dock-h` CSS variable on the page root (0px where there is no dock).
 - **Stash Performer Image Cropper** and the tag image cropper: the crop button comes back every time you open Stash's form. For a performer that is **Use Stash's form instead** on Refract's edit page, or set **Edit opens** to Stash's form.
 - **Ascension**: its rank badge is restyled to sit on the card, and the performer page's ranking uses its rank. **Ascension match history** (on by default) shows its Match History and Past Matchups on the performer page; turn it off in Refract's settings and the page gets that room back. Ascension keeps recording matches either way.
 - **Performer Tags Overhaul**: its grouped tag panel shows on Refract's performer page in place of Refract's own tag row.

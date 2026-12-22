@@ -9,6 +9,7 @@ import {
 } from './spec'
 import type { CardHandle, GridRenderer } from './renderer'
 import { keepCanvas } from '../../grid/src/liteMemory'
+import { picsMotionOk } from '../../grid/src/pics'
 
 /* THE GALLERY CARD'S COVER SCRUBBER, drawn on the card's own canvas.
 
@@ -101,6 +102,11 @@ export class ScrubLayer {
     w: number,
     h: number,
   ): void {
+    /* the strip's frames are pictures too (grid/src/pics.ts) */
+    if (!picsMotionOk(true)) {
+      if (this.live) this.clear()
+      return
+    }
     if (this.live && this.live.index !== index) this.clear()
     if (!this.live) {
       this.live = { index, handle, base, count, w, h }
@@ -117,6 +123,11 @@ export class ScrubLayer {
   leave(index: number): void {
     if (!this.live || this.live.index !== index) return
     this.clear()
+  }
+
+  /** What pictures may show changed: a strip that may not show drops. */
+  picsChanged(): void {
+    if (this.live && !picsMotionOk(true)) this.clear()
   }
 
   clear(): void {

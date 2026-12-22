@@ -16,6 +16,7 @@ import { RowRenderer, takeRow, type PerformerCardHandle, type SceneCardHandle } 
 import { ScenePrefetch, warmScenePageWhenIdle } from '../../grid/src/prefetch'
 import { onCardPictures } from '../../grid/src/cardPictures'
 import { FrameLoop } from '../../grid/src/liteSleep'
+import { onPics } from '../../grid/src/pics'
 import { avatarRects, countRects, sceneCardHeight } from './scene-plate'
 import { FAV_BUTTON_RIGHT, FAV_BUTTON_SIZE, FAV_BUTTON_TOP } from '../../grid/src/plate'
 import { setFavorite } from './pluginApi'
@@ -461,6 +462,7 @@ export class RowController {
     this.renderer.setOriginY(STRIP_PAD + CARD_MARGIN)
     this.ready = true
     if (this.kind !== 'scene') this.offCardPictures = onCardPictures(this.onCardPictures)
+    this.offPics = onPics(this.onPics)
     this.publishDiagnostics()
     this.frame()
     this.loop.start()
@@ -476,6 +478,16 @@ export class RowController {
       const h = lc.handle as PerformerCardHandle
       if (typeof h.performer === 'function' && h.performer().id === id) h.refreshPicture()
     }
+  }
+
+  /* SFW Switch or Image Blackout turned on or off (grid/src/pics.ts): every
+     card in this row shows its pictures again the way the page now allows,
+     and the page's one preview stops if it may not play. */
+  private offPics: (() => void) | null = null
+  private onPics = (): void => {
+    this.loop.wake()
+    preview.picsChanged()
+    for (const lc of this.live.values()) lc.handle.picsChanged()
   }
 
   /* ── layout ───────────────────────────────────────────────────────── */
@@ -1682,6 +1694,8 @@ export class RowController {
     this.prefetch.leave()
     this.offCardPictures?.()
     this.offCardPictures = null
+    this.offPics?.()
+    this.offPics = null
     this.loop.stop()
     window.clearTimeout(this.wheelTimer)
     this.io?.disconnect()

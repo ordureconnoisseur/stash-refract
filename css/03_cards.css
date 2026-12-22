@@ -566,7 +566,7 @@ body.stash-liquid-glass #performer-page .image-container .rating-banner {
    Scoped to direct-child rating-banner on scene cards (per the
    single-source-of-truth rule above); performer cards use the
    native nested banner. */
-/* .refract-check-hover is a JS marker class (delegated mouseover in
+/* .refract-check-aimed is a JS marker class (delegated mouseover in
    refract.js) replacing `:has(.card-check:hover)` - Chrome re-evaluated
    the :has() subjects across the whole grid on every scroll-hover
    (playing-card home-page jank; see OPEN ISSUE in CLAUDE.md). The
@@ -575,9 +575,9 @@ body.stash-liquid-glass #performer-page .image-container .rating-banner {
    checkbox in `.card-controls`, a direct child of the card, so Chrome
    looks two levels down instead of through the whole card. `*` keeps
    the specificity of the old `:has(.card-check:checked)`. */
-body.stash-liquid-glass .scene-card.refract-check-hover > .rating-banner,
+body.stash-liquid-glass .scene-card.refract-check-aimed > .rating-banner,
 body.stash-liquid-glass .scene-card:has(> * > .card-check:checked) > .rating-banner,
-body.stash-liquid-glass .performer-card.refract-check-hover .rating-banner,
+body.stash-liquid-glass .performer-card.refract-check-aimed .rating-banner,
 body.stash-liquid-glass .performer-card:has(> * > .card-check:checked) .rating-banner {
     opacity: 0;
     transition: opacity var(--dur-fast) ease;

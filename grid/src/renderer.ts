@@ -39,6 +39,7 @@ import { createCardTilt, Eased, easeCss, type CardTilt } from './tilt'
 import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type Tier } from './tiers'
 import { BakeBudget } from './budget'
 import { afterSettle, CanvasRelease, liteCacheMax, pictureRes } from './liteMemory'
+import { showPic, syncPic } from './pics'
 import { contextsFree, holdContext, putAside, releaseContext, takeBack, type Held } from './webgl'
 
 /* One WebGL canvas for every expensive visual.
@@ -1883,7 +1884,7 @@ export class CardHandle {
     const tex = this.r.retainThumb(key)
     if (!tex) return
     this.staleThumb = key
-    this.thumb.texture = tex
+    showPic(this.thumb, tex, this.hovered, this.r.app.renderer)
     this.thumb.setSize(this.w, this.h)
     this.thumb.visible = !this.flipped
   }
@@ -1920,7 +1921,7 @@ export class CardHandle {
     }
     this.thumbAcquired = true
     this.r.thumbsDrawn++
-    this.thumb.texture = rt
+    showPic(this.thumb, rt, this.hovered, this.r.app.renderer)
     this.thumb.setSize(this.w, this.h)
     this.thumb.visible = true
     if (this.staleThumb) {
@@ -1953,6 +1954,14 @@ export class CardHandle {
         this.staleThumb = null
       }
     }
+    this.rebakeBack()
+  }
+
+  /* What the page allows a picture to show changed (pics.ts): the front
+     shows its picture again, and a back that draws pictures is baked again. */
+  syncPics(): void {
+    if (this.dead) return
+    if (this.pictureShown) syncPic(this.thumb, this.hovered, this.r.app.renderer)
     this.rebakeBack()
   }
 
@@ -2000,6 +2009,7 @@ export class CardHandle {
     if (this.hovered === on) return
     this.hovered = on
     if (this.dead) return
+    if (this.pictureShown) syncPic(this.thumb, on, this.r.app.renderer)
     this.syncHeart()
     this.syncCheck()
     if (this.tier) {

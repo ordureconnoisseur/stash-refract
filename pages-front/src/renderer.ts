@@ -58,6 +58,7 @@ import { configSignature, type FrontConfig, type RowKind } from './settings'
 import type { PerformerSubject, SceneSubject } from './subject'
 import { BakeBudget } from '../../grid/src/budget'
 import { afterSettle, CanvasRelease, liteRowCacheMax, pictureRes } from '../../grid/src/liteMemory'
+import { picsPlain, showPic, syncPic } from '../../grid/src/pics'
 import { holdContext, putAside, releaseContext, takeBack, type Held } from '../../grid/src/webgl'
 
 /* One WebGL canvas per carousel row.
@@ -1114,6 +1115,27 @@ abstract class CardHandle {
     this.hovered = on
     if (this.dead) return
     this.frame.texture = on ? this.r.hoverFrameTex(this.tier) : this.r.frameTex(this.tier)
+    if (!picsPlain()) this.syncPics()
+  }
+
+  /* The card's pictures, shown again the way the page allows
+     (grid/src/pics.ts): for the hover, which unblurs them under SFW Switch,
+     and when SFW or Image Blackout is turned on or off. */
+  syncPics(): void {
+    if (this.dead) return
+    const rr = this.r.app.renderer
+    for (const sp of this.pictureSprites()) syncPic(sp, this.hovered, rr)
+    this.r.markDirty()
+  }
+  /** SFW or Blackout turned on or off: see `syncPics`. */
+  picsChanged(): void {
+    this.syncPics()
+  }
+  /** The sprites on this card that show a picture: see `syncPics`. */
+  protected abstract pictureSprites(): Sprite[]
+  /** Puts a picture on one of them: see grid/src/pics.ts. */
+  protected showPicture(sp: Sprite, t: Texture): void {
+    showPic(sp, t, this.hovered, this.r.app.renderer)
   }
 
   /* Above everything this card has drawn and BELOW its rim, which is where
@@ -1199,7 +1221,7 @@ export class SceneCardHandle extends CardHandle implements PreviewCard {
       this.coverKey = r.coverKey(src)
       r.requestCover(src, (t, lum) => {
         if (this.dead) return
-        this.cover.texture = t
+        this.showPicture(this.cover, t)
         this.cover.setSize(this.w, this.h)
         this.cover.visible = true
         this.coverLum = lum
@@ -1219,7 +1241,7 @@ export class SceneCardHandle extends CardHandle implements PreviewCard {
       r.requestLogo(s.studio.image_path, (t, ratio) => {
         if (this.dead) return
         const rect = studioRect(this.w, ratio)
-        sp.texture = t
+        this.showPicture(sp, t)
         sp.position.set(rect.x, rect.y)
         sp.setSize(rect.w, rect.h)
         sp.visible = true
@@ -1244,7 +1266,7 @@ export class SceneCardHandle extends CardHandle implements PreviewCard {
         this.avatarKeys.push(r.avatarKey(url, rects[i].size))
         r.requestAvatar(url, rects[i].size, (t) => {
           if (this.dead) return
-          sp.texture = t
+          this.showPicture(sp, t)
           sp.setSize(rects[i].size, rects[i].size)
           sp.visible = true
         })
@@ -1385,6 +1407,14 @@ export class SceneCardHandle extends CardHandle implements PreviewCard {
      hover block), so there is nothing here to breathe. */
   tick(): void {
     /* nothing */
+  }
+
+  protected pictureSprites(): Sprite[] {
+    const out: Sprite[] = []
+    if (this.coverKey && this.cover.visible) out.push(this.cover)
+    if (this.studio && this.studio.visible) out.push(this.studio)
+    for (const f of this.faces) if (f.visible) out.push(f)
+    return out
   }
 
   protected releaseTextures(): void {
@@ -1917,6 +1947,17 @@ export class PerformerCardHandle extends CardHandle {
     tab.x = this.w - 1 - TAB_W / 2 + TAB_W * (1 - e)
   }
 
+  protected pictureSprites(): Sprite[] {
+    return this.coverShown ? [this.cover] : []
+  }
+
+  /* The back carries the performer's picture and media stills, baked into
+     one texture (grid/src/back.ts draws them blurred or not at all). */
+  override picsChanged(): void {
+    super.picsChanged()
+    if (this.backTex && !this.dead) this.bakeBackFace()
+  }
+
   protected releaseTextures(): void {
     /* The back's texture is this card's own bake rather than a cached one, so
        it is destroyed here rather than released. */
@@ -1941,7 +1982,7 @@ export class PerformerCardHandle extends CardHandle {
     }
     const take = (key: string) => (t: Texture) => {
       if (this.dead || this.coverKey !== key) return
-      this.cover.texture = t
+      this.showPicture(this.cover, t)
       /* the picture's box, not the card's: see `cardNaturalH` */
       this.cover.setSize(this.w, this.coverH)
       this.coverShown = true

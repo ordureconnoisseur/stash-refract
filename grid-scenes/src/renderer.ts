@@ -48,6 +48,7 @@ import { BakeBudget } from '../../grid/src/budget'
 import { driveTicker, holdTicker } from '../../grid/src/restCap'
 import { holdSystemTicker } from '../../grid/src/liteSleep'
 import { afterSettle, CanvasRelease, canvasReleased, liteCacheMax, pictureRes, textureLuminance } from '../../grid/src/liteMemory'
+import { picsPlain, showPic, syncPic } from '../../grid/src/pics'
 import { contextsFree, holdContext, putAside, releaseContext, takeBack, type Held } from '../../grid/src/webgl'
 
 /* One WebGL canvas for every expensive visual.
@@ -1532,7 +1533,7 @@ export class CardHandle {
     const tex = this.r.retainImage(from.coverKey)
     if (!tex) return
     this.heldCover = from.coverKey
-    this.cover.texture = tex
+    showPic(this.cover, tex, this.hovered, this.r.app.renderer)
     this.cover.setSize(this.w - 2, this.h - 2)
     this.cover.visible = true
     this.r.markDirty()
@@ -1588,7 +1589,7 @@ export class CardHandle {
     this.acquired.add(key)
     this.r.markDirty()
     if (key.startsWith('cover|')) {
-      this.cover.texture = tex
+      showPic(this.cover, tex, this.hovered, this.r.app.renderer)
       this.cover.setSize(this.w - 2, this.h - 2)
       this.cover.visible = true
       this.coverKey = key
@@ -1597,7 +1598,7 @@ export class CardHandle {
     }
     if (key.startsWith('studio|')) {
       if (this.studio) {
-        this.studio.texture = tex
+        showPic(this.studio, tex, this.hovered, this.r.app.renderer)
         this.studio.setSize(this.r.studioBoxW(), this.r.studioBoxH())
         this.studio.visible = true
         if (span) this.setStudioSpan(span, this.r.studioBoxH())
@@ -1610,7 +1611,7 @@ export class CardHandle {
     for (let i = 0; i < this.avatars.length; i++) {
       if (this.avatars[i].visible) continue
       if ('avatar|' + shown[i]?.image_path === key) {
-        this.avatars[i].texture = tex
+        showPic(this.avatars[i], tex, this.hovered, this.r.app.renderer)
         /* A picture that lands while this circle is the hovered one is sized to
            its POPPED box, not its resting one: sizing to rest here would undo
            the pop under the pointer and leave the drawn circle smaller than its
@@ -1914,9 +1915,27 @@ export class CardHandle {
   /* 6.1: hover does three things and only three, and all three are here now:
      the card lifts, its rim warms, and it tilts under the pointer with a
      glare sweeping across it. */
+  /* The card's pictures, shown again the way the page allows (pics.ts):
+     for the hover, which unblurs them under SFW Switch, and when SFW or
+     Image Blackout is turned on or off. A studio named in text is not a
+     picture and is left alone. */
+  syncPics(): void {
+    if (this.dead) return
+    const rr = this.r.app.renderer
+    if (this.coverKey || this.heldCover) syncPic(this.cover, this.hovered, rr)
+    if (this.studio && this.acquiredStudio()) syncPic(this.studio, this.hovered, rr)
+    for (const a of this.avatars) if (a.visible) syncPic(a, this.hovered, rr)
+    this.r.markDirty()
+  }
+  private acquiredStudio(): boolean {
+    for (const k of this.acquired) if (k.startsWith('studio|')) return true
+    return false
+  }
+
   setHover(on: boolean): void {
     if (this.dead || this.hovered === on) return
     this.hovered = on
+    if (!picsPlain()) this.syncPics()
     if (on && !this.hoverRim) {
       const sp = new Sprite(this.r.plainTex('hover'))
       sp.setSize(this.w, this.h)

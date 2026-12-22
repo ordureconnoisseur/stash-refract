@@ -208,6 +208,10 @@ export class MovingLayer {
     if (p.zoom !== s.zoom) {
       s.zoom = p.zoom
       s.media.style.transform = p.zoom ? 'scale(' + HOVER_SCALE + ')' : ''
+      /* the card is under the pointer: SFW Switch's hover unblur reads it
+         (css/13_plugins.css). Not "-hover": Image Blackout hides every
+         element whose class says "hover". */
+      s.wrap.classList.toggle('is-aimed', p.zoom)
     }
     return !p.corners && !p.zoom
   }

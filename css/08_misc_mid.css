@@ -3823,7 +3823,7 @@ body.stash-liquid-glass .hover-popover-content .tag-item.badge a:hover {
    container IS one card: image on top, name below. Single performer = one
    card; multiple = the cards wrap into a grid inside the popover panel.
    Higher specificity (extra body class) overrides the text-only rules. */
-body.stash-liquid-glass.refract-performer-card-hover .hover-popover-content:has(.performer-tag-container) {
+body.stash-liquid-glass.refract-performer-card-pop .hover-popover-content:has(.performer-tag-container) {
     display: flex !important;
     flex-wrap: wrap;
     justify-content: center;
@@ -3832,7 +3832,7 @@ body.stash-liquid-glass.refract-performer-card-hover .hover-popover-content:has(
     max-width: 460px; /* ~3 cards before wrapping */
 }
 /* Each performer = one portrait card. */
-body.stash-liquid-glass.refract-performer-card-hover .hover-popover-content .performer-tag-container {
+body.stash-liquid-glass.refract-performer-card-pop .hover-popover-content .performer-tag-container {
     display: flex !important;
     flex-direction: column;
     align-items: stretch;
@@ -3842,21 +3842,21 @@ body.stash-liquid-glass.refract-performer-card-hover .hover-popover-content .per
     overflow: hidden;
     background: var(--glass-bg-strong);
 }
-body.stash-liquid-glass.refract-performer-card-hover .hover-popover-content .performer-tag {
+body.stash-liquid-glass.refract-performer-card-pop .hover-popover-content .performer-tag {
     display: block !important;
     width: 132px;
     margin: 0;
     padding: 0;
     line-height: 0;
 }
-body.stash-liquid-glass.refract-performer-card-hover .hover-popover-content .performer-tag .image-thumbnail {
+body.stash-liquid-glass.refract-performer-card-pop .hover-popover-content .performer-tag .image-thumbnail {
     display: block;
     width: 132px;
     height: 174px;
     object-fit: cover;
     object-position: center 18%;
 }
-body.stash-liquid-glass.refract-performer-card-hover .hover-popover-content .tag-item.badge {
+body.stash-liquid-glass.refract-performer-card-pop .hover-popover-content .tag-item.badge {
     display: block !important;
     width: 132px;
     margin: 0;
@@ -3865,7 +3865,7 @@ body.stash-liquid-glass.refract-performer-card-hover .hover-popover-content .tag
     background: transparent !important;
     border: none !important;
 }
-body.stash-liquid-glass.refract-performer-card-hover .hover-popover-content .tag-item.badge a {
+body.stash-liquid-glass.refract-performer-card-pop .hover-popover-content .tag-item.badge a {
     color: var(--text) !important;
     text-decoration: none !important;
     font-size: var(--fs-sm);

@@ -4626,3 +4626,130 @@ body.stash-liquid-glass .refract-pr-plugin-head .pt-pfold {
 body.stash-liquid-glass #performer-page .refract-pr-plugin-head[data-pt-tidy]:not([data-pt-facts]) .pt-glance .pt-gl:nth-child(n+4) {
     display: inline-flex;
 }
+
+/* ── SFW Switch, Image Blackout: Refract's own pictures ───────────────
+   Both plugins work on Stash's card pictures by CSS alone (SFW: a 30px
+   blur that a hovered card takes off; Blackout: every `img` and `video`
+   hidden). refract.js asks the page what they do to a Stash card picture
+   and publishes it as body.refract-pics-blur (with --refract-pics-blur on
+   <html>), body.refract-pics-steady (SFW's "never unblur") and
+   body.refract-pics-hide. The canvas grids follow the same state
+   (grid/src/pics.ts); these rules carry it to the pictures Refract draws
+   in the DOM under its own class names, which the plugins' selectors do
+   not name: the owned pages' faces, logos, covers and plates, the
+   tagger's and the card-pictures sheet's pictures, and the backs and
+   photo stages of Stash's own cards. With neither plugin on none of
+   these classes is set and nothing here applies. */
+body.refract-pics-blur :is(
+    .refract-sp-face img,
+    img.refract-sp-studio-logo,
+    img.refract-sr-logo-img,
+    .refract-tr-plate img,
+    img.refract-gr-sleeve-face,
+    .roc-faces img,
+    [class^="rtg-"] img,
+    [class*=" rtg-"] img,
+    img.refract-perf-tip-img,
+    .refract-mvwall-thumb img,
+    .refract-eh-kin-cell img,
+    .refract-cp-pic,
+    .refract-cp-cell > span,
+    .refract-cp-thumb,
+    .refract-pp-front,
+    .refract-pp-backimg,
+    .refract-cb-media-img,
+    .refract-cb-portrait,
+    .refract-mb-cell,
+    .refract-mb-img,
+    .refract-eg-moving-pic > *
+) {
+    filter: blur(var(--refract-pics-blur, 30px)) !important;
+}
+/* A picture under the pointer, or in a link under it, is shown sharp, as
+   SFW does for a hovered Stash card, unless its "never unblur" is on. */
+body.refract-pics-blur:not(.refract-pics-steady) :is(
+    .refract-sp-face:hover img,
+    img.refract-sp-studio-logo:hover,
+    img.refract-sr-logo-img:hover,
+    .refract-tr-plate:hover img,
+    img.refract-gr-sleeve-face:hover,
+    .roc-faces button:hover img,
+    [class^="rtg-"]:hover > img,
+    [class*=" rtg-"]:hover > img,
+    img.refract-perf-tip-img:hover,
+    .refract-mvwall-thumb:hover img,
+    .refract-eh-kin-cell:hover img,
+    .refract-cp-pic:hover,
+    .refract-cp-cell:hover > span,
+    .refract-cp-tile:hover .refract-cp-thumb,
+    .refract-pp-stage:hover > :is(.refract-pp-front, .refract-pp-backimg),
+    .refract-cb-media-item:hover .refract-cb-media-img,
+    .refract-cb-portrait:hover,
+    .refract-mb-cell:hover,
+    .refract-mb-img:hover,
+    .refract-eg-moving-pic.is-aimed > *
+) {
+    filter: none !important;
+}
+/* Blackout hides `img` and `video` itself; these are the pictures drawn
+   as backgrounds, and the blurred photo bands behind the owned pages'
+   heads, which are made of the same picture. */
+body.refract-pics-hide :is(
+    .refract-cp-pic,
+    .refract-cp-cell > span,
+    .refract-cp-thumb,
+    .refract-pp-front,
+    .refract-pp-backimg,
+    .refract-cb-media-img,
+    .refract-cb-portrait,
+    .refract-mb-cell,
+    .refract-mb-img,
+    .refract-back-photo,
+    .refract-pr-blur,
+    .refract-sr-blur,
+    .refract-tr-blur,
+    .refract-gr-blur
+),
+body.refract-pics-hide .detail-header.refract-eh-banded::before {
+    background-image: none !important;
+}
+/* A tag's moving picture, an element under the tag grid's canvas
+   (grid-entities/src/anim.ts): Blackout's own rule hides the `img` or
+   `video` in it already; this keeps any other plugin's hiding honest. */
+body.refract-pics-hide .refract-eg-moving-pic {
+    visibility: hidden !important;
+}
+
+/* ── Content Banners on Refract's own pages ───────────────────────────
+   refract.js gives the band of an owned performer, studio, tag or group
+   page an empty `div.detail-header.refract-banner-host` while Content
+   Banners' stylesheet is on the page, and the plugin puts its banner in
+   it as it would in Stash's header. The host covers the band, over the
+   band's own blurred photo and under everything the band says, the way
+   the plugin lays its banner behind Stash's header. The plugin makes its
+   target `position: relative` with a minimum height of 18rem, and the
+   theme dresses every `.detail-header` as a glass panel; neither applies
+   to a layer that only carries a picture. */
+body.stash-liquid-glass :is(.refract-pr-band, .refract-sr-band, .refract-tr-band, .refract-gr-band) > div.detail-header.refract-banner-host {
+    position: absolute !important;
+    inset: 0 !important;
+    z-index: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: var(--radius) !important;
+    background: none !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    overflow: hidden !important;
+    pointer-events: none;
+}
+/* The banner's title, a link to the scene it shows, comes up while the
+   band is under the pointer, as it does over Stash's header. */
+body.stash-liquid-glass :is(.refract-pr-band, .refract-sr-band, .refract-tr-band, .refract-gr-band):is(:hover, :focus-within) > .refract-banner-host .content-banners-title {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+}

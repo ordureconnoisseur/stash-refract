@@ -20,7 +20,7 @@
      theme's own, both portalled to `body` by refract.js:
 
        .stash-performer-link[data-performer-name]  ->  .refract-performer-
-         name-tooltip-portal, and with `refract-performer-card-hover` on the
+         name-tooltip-portal, and with `refract-performer-card-pop` on the
          body a mini card: the performer's image above the name.
        .stash-tag-count  ->  .refract-tag-popup-portal, one
          `.stash-tag-popup-chip` per tag, each linking to `/tags/<id>`.

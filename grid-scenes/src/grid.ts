@@ -27,6 +27,7 @@ import { configSignature, readCardConfig, type CardConfig } from './settings'
 import { cardLabel } from './scenecode'
 import { PreviewLayer } from './preview'
 import { FrameLoop } from '../../grid/src/liteSleep'
+import { onPics } from '../../grid/src/pics'
 
 /* The imperative half. React owns one div; everything inside it is this.
 
@@ -213,6 +214,7 @@ export class GridController {
        offset still holds and the first frame reads none. */
     if (!adopted) this.scroll.invalidate()
     warmScenePageWhenIdle()
+    this.offPics = onPics(this.onPics)
     this.frame()
     this.loop.start()
     /* A renderer taken over still holds the last page's textures. Those no
@@ -288,6 +290,17 @@ export class GridController {
       if (cardSignature(lc.subject) !== cardSignature(this.scenes[i])) this.refreshCard(i)
       else lc.subject = this.scenes[i]
     }
+  }
+
+  /* SFW Switch or Image Blackout turned on or off (grid/src/pics.ts): every
+     card on screen shows its cover, studio logo and performer circles again
+     the way the page now allows, and a preview playing where it may not
+     stops. */
+  private offPics: (() => void) | null = null
+  private onPics = (): void => {
+    for (const lc of this.live.values()) lc.handle.syncPics()
+    this.preview.picsChanged()
+    this.loop.wake()
   }
 
   /* One card made again from its scene's new data, holding its old cover
@@ -652,7 +665,9 @@ export class GridController {
     const sync = (): void => {
       const on = pointerIn || focusIn || popIn
       handle.setHover(on)
-      host.classList.toggle('is-hovered', on && !handle.floats)
+      /* "lifted", not "hovered": Image Blackout hides every element whose
+         class has "hover" in it, and this is the card's whole hit host. */
+      host.classList.toggle('is-lifted', on && !handle.floats)
     }
     host.addEventListener('pointerenter', () => {
       pointerIn = true
@@ -896,7 +911,7 @@ export class GridController {
     /* Performer circles are links of their own, so a card's cast stays
        reachable without opening the scene, exactly as on the DOM card, and
        each carries the theme's own hover read-out: the performer's name, or
-       the image above the name with `refract-performer-card-hover` on. */
+       the image above the name with `refract-performer-card-pop` on. */
     if (!this.cfg.hidePerformers && s.performers?.length) {
       const g = plateGeometry(layout.cardW, layout.cardH, this.cfg)
       const shown = s.performers.slice(0, MAX_AVATARS)
@@ -1162,6 +1177,8 @@ export class GridController {
     window.clearTimeout(this.scrollIdle)
     window.removeEventListener('scroll', this.onScroll)
     window.removeEventListener('resize', this.onResize)
+    this.offPics?.()
+    this.offPics = null
     this.popHold.release(null)
     this.prefetch.leave()
     this.preview.destroy()

@@ -53,6 +53,7 @@ import { BakeBudget } from '../../grid/src/budget'
 import type { Picture } from './plate'
 import { isAnimatedImage, mayAnimate, type Moving } from './animated'
 import { afterSettle, CanvasRelease, liteCacheMax } from '../../grid/src/liteMemory'
+import { picsPlain, showPic, syncPic } from '../../grid/src/pics'
 import { holdContext, putAside, releaseContext, takeBack, type Held } from '../../grid/src/webgl'
 
 /* One WebGL canvas for every card on the page.
@@ -1316,7 +1317,7 @@ export class CardHandle {
     const tex = this.r.retainThumb(key)
     if (!tex) return
     this.heldThumb = key
-    this.thumb.texture = tex
+    showPic(this.thumb, tex, this.hovered, this.r.app.renderer)
     this.thumb.visible = !this.holed
     if (from.coverLum >= 0) this.coverLum = from.coverLum
     this.zoomPicture(this.hovered)
@@ -1356,7 +1357,7 @@ export class CardHandle {
     }
     this.thumbAcquired = true
     this.r.thumbsDrawn++
-    this.thumb.texture = tex
+    showPic(this.thumb, tex, this.hovered, this.r.app.renderer)
     this.thumb.visible = !this.holed
     if (this.heldThumb) {
       this.r.releaseThumb(this.heldThumb)
@@ -1437,7 +1438,7 @@ export class CardHandle {
     }
     this.logoAcquired = true
     if (this.logo) {
-      this.logo.texture = tex
+      showPic(this.logo, tex, this.hovered, this.r.app.renderer)
       return
     }
     /* The baked texture carries the BOX's own aspect (the bake fills a
@@ -1446,7 +1447,8 @@ export class CardHandle {
        and does not need the source's natural size carried through the
        queue. */
     const b = studioLogoBox(this.box.cardW, tex.width, tex.height)
-    const sp = new Sprite(tex)
+    const sp = new Sprite()
+    showPic(sp, tex, this.hovered, this.r.app.renderer)
     sp.position.set(b.x, b.y)
     /* AFTER the texture, always. */
     sp.setSize(b.w, b.h)
@@ -1644,9 +1646,21 @@ export class CardHandle {
      where the theme binds no tilt at all, and it OWNS THE HOVER SCALE while
      it holds the card, which is why the scale goes through
      `applyTransform` rather than being written here. */
+  /* The card's picture and logo, shown again the way the page allows
+     (pics.ts): for the hover, which unblurs them under SFW Switch, and when
+     SFW or Image Blackout is turned on or off. */
+  syncPics(): void {
+    if (this.dead) return
+    const rr = this.r.app.renderer
+    if (this.pictureShown) syncPic(this.thumb, this.hovered, rr)
+    if (this.logo && this.logoAcquired) syncPic(this.logo, this.hovered, rr)
+    this.r.markDirty()
+  }
+
   setHover(on: boolean): void {
     if (this.dead || this.hovered === on) return
     this.hovered = on
+    if (!picsPlain()) this.syncPics()
     if (this.heart) this.heart.visible = this.fav || on
     if (this.check) this.check.visible = this.selected || on
     this.zoomPicture(on)
