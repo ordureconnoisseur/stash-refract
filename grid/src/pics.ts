@@ -21,8 +21,9 @@ import { canvasReleased } from './liteMemory'
    The canvas cannot blur one sprite without a filter pass per card, so a
    blurred picture is a second, small texture: the picture drawn once with
    the 2D canvas's own blur, at one pixel per four CSS pixels (a 30px blur
-   leaves nothing finer to keep), its edges masked by the picture's own
-   rounded shape. It is made the first time a card asks for it and let go
+   leaves nothing finer to keep), cut to the picture's rounded corners (a
+   picture with a see-through shape of its own blurs into a soft blob, as
+   under a CSS blur). It is made the first time a card asks for it and let go
    with the picture's texture, never before: a sprite may be showing it,
    and Pixi cannot draw a destroyed texture. Its `orig` is the picture's, so a sprite
    drawn at a size keeps that size when it swaps. A picture whose canvas
@@ -103,6 +104,29 @@ const STEP = 4
 
 type Drawable = CanvasImageSource & { width: number; height: number }
 
+/* Whether a picture is see-through anywhere but its corners (which a card
+   picture rounds): more than 1% of it, away from the corners, is. Read off
+   the picture at the copy's size, a few thousand pixels, once per copy. A
+   picture that cannot be read counts as plain. */
+function ownShape(c: CanvasRenderingContext2D, w: number, h: number): boolean {
+  let px: Uint8ClampedArray
+  try {
+    px = c.getImageData(0, 0, w, h).data
+  } catch {
+    return false
+  }
+  const r = Math.max(1, Math.round(Math.min(w, h) * 0.2))
+  let clear = 0
+  for (let y = 0; y < h; y++) {
+    const edgeY = y < r || y >= h - r
+    for (let x = 0; x < w; x++) {
+      if (edgeY && (x < r || x >= w - r)) continue
+      if (px[(y * w + x) * 4 + 3] < 200) clear++
+    }
+  }
+  return clear > w * h * 0.01
+}
+
 function twinOf(tex: Texture, cssW: number, renderer?: Renderer | null): Texture | null {
   const blur = pics().blur
   const mine = twins.get(tex)
@@ -141,11 +165,22 @@ function twinOf(tex: Texture, cssW: number, renderer?: Renderer | null): Texture
   const ctx = cv.getContext('2d')
   if (!ctx) return null
   const blurPx = (blur * tw) / w
+  /* The picture at the copy's size: its shape, put back on the blur below. */
+  const mk = document.createElement('canvas')
+  mk.width = tw
+  mk.height = th
+  const mctx = mk.getContext('2d')
+  if (!mctx) return null
+  mctx.drawImage(src, sx, sy, sw, sh, 0, 0, tw, th)
+  /* A picture with a shape of its own (a silhouette, a logo on nothing) is
+     blurred as a CSS blur does it, into a soft blob: put back, its sharp
+     outline at a quarter of the size showed as a stepped cut-out. */
+  const own = ownShape(mctx, tw, th)
   if (typeof ctx.filter === 'string') {
-    /* Drawn a blur's reach past each edge, so the blur near an edge is made
-       of the picture and not of the transparent outside; the picture's own
-       shape is put back below. */
-    const m = blurPx * 2
+    /* A plain picture is drawn a blur's reach past each edge, so the blur
+       near an edge is made of the picture and not of the transparent
+       outside; the picture's own shape is put back below. */
+    const m = own ? 0 : blurPx * 2
     ctx.filter = `blur(${blurPx.toFixed(2)}px)`
     ctx.drawImage(src, sx, sy, sw, sh, -m, -m, tw + 2 * m, th + 2 * m)
     ctx.filter = 'none'
@@ -163,14 +198,16 @@ function twinOf(tex: Texture, cssW: number, renderer?: Renderer | null): Texture
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(small, 0, 0, tw, th)
   }
-  /* A picture with rounded or transparent corners blurs into them, and
-     there the blur's alpha thins: the card showed through as a dark smudge
-     at each corner. Laid over itself the thin alpha fills in, the colour
-     unchanged (every layer is the same colour). */
-  for (let i = 0; i < 3; i++) ctx.drawImage(cv, 0, 0)
-  ctx.globalCompositeOperation = 'destination-in'
-  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, tw, th)
-  ctx.globalCompositeOperation = 'source-over'
+  if (!own) {
+    /* A picture with rounded corners blurs into them, and there the blur's
+       alpha thins: the card showed through as a dark smudge at each corner.
+       Laid over itself the thin alpha fills in, the colour unchanged (every
+       layer is the same colour); then the corners are cut again. */
+    for (let i = 0; i < 3; i++) ctx.drawImage(cv, 0, 0)
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.drawImage(mk, 0, 0)
+    ctx.globalCompositeOperation = 'source-over'
+  }
   const t = Texture.from(cv)
   /* Drawn at the picture's own size: the sprite's scale was set for it. */
   ;(t as unknown as { orig: Rectangle }).orig = new Rectangle(0, 0, tex.width, tex.height)

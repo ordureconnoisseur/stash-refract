@@ -175,14 +175,18 @@ const GRIDS = {
 };
 
 // The cards whose measured part is on screen, below the bars at the top
-// (a home row on a phone shows one card whole and the next in part).
+// and above a phone's dock (a home row on a phone shows one card whole and
+// the next in part).
 const CARDS = (g) => `(() => {
   const top = 70, b = ${JSON.stringify(g.box)};
+  const dock = document.querySelector(".refract-mobile-dock");
+  const dr = dock && dock.getBoundingClientRect();
+  const bottom = dr && dr.height > 0 ? Math.min(innerHeight, dr.top) : innerHeight;
   const out = [];
   for (const a of document.querySelectorAll(${JSON.stringify(g.hits)})) {
     const r = a.getBoundingClientRect();
     if (r.width < 40 || r.height < 40) continue;
-    if (r.top + r.height * b[1] < top || r.left + r.width * b[0] < 0 || r.left + r.width * b[2] > innerWidth || r.top + r.height * b[3] > innerHeight) continue;
+    if (r.top + r.height * b[1] < top || r.left + r.width * b[0] < 0 || r.left + r.width * b[2] > innerWidth || r.top + r.height * b[3] > bottom) continue;
     out.push({ href: a.getAttribute("href") || "", x: r.x, y: r.y, w: r.width, h: r.height });
     if (out.length >= 10) break;
   }
