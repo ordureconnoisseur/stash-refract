@@ -205,6 +205,7 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `writes/guard-works` | a mutation by fetch and by XHR is refused and never reaches Stash, and so are two hidden behind the allowed write |
 | `page/<name>` | home, scene list and page, performer list and page, studio, tag, group, galleries, images, settings and New performer load with no exceptions, no console errors and no failed requests, Refract's own surface for the page can be seen, and the screen is not one flat colour (desktop and phone). Pages listed in `LAYOUT` (`smoke/checks/pages.mjs`) also check their layout: on desktop the scene player takes the row beside the details panel |
 | `page/scenes-cold` | ten first visits, each from a new browser with its own on-disk profile and with nothing of Refract's saved on the server: home, then a full load of /scenes, and the scene list draws every time (desktop) |
+| `page/cold-first-canvas` | three more first visits from new browsers: when the first of Refract's canvases goes into the home page, Stash's browser database is already made (listed at version 2), and a full load of /performers at that moment draws the list (desktop) |
 | `click/<grid>-card` | on each canvas grid (performers, scenes, studios, tags, groups, galleries, images) a click or tap on the first card opens it: the address becomes the card's link and that page draws |
 | `settings/round-trip-to-another-device` | Blue accent, Larger text and hidden favourite hearts, set by clicking Refract's settings panel, reach the server and show in a second browser with empty storage (`--accent` #3b82f6) |
 | `writes/cold-boot` | a first visit from a new browser, with nothing saved on the server, saves Refract's settings exactly once (`COLD_BOOT_WRITES` in `checks/outcomes.mjs`) |
@@ -334,6 +335,16 @@ first page that fast; a script does. So the runner, and `page/scenes-cold`
 for each of its new browsers, waits for the database (`storeReady` in
 `smoke/harness.mjs`) before leaving the first page. Firefox did not show
 it.
+
+Refract 1.30.0 made that window much longer: a home row's first canvas
+holds the main thread in one piece (about 3 s here, with SwiftShader),
+and it started while the database was being made, so the upgrade waited
+for it. Left at a random point in its first 1.5 s, a first
+home page blanked the next /performers 19 times in 30 with Refract 1.30.0
+and 6 in 30 with Refract off. Refract's renderers now wait for the
+database before their first context (`stashStoreMade` in
+`grid/src/webgl.ts`), and `page/cold-first-canvas` leaves home the moment
+that first canvas goes in, which is no longer inside the window.
 
 The page checks also take a screenshot and fail if the whole screen is
 one flat colour (an opaque layer over everything, or nothing drawn). The
