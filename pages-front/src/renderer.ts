@@ -59,7 +59,7 @@ import type { PerformerSubject, SceneSubject } from './subject'
 import { BakeBudget } from '../../grid/src/budget'
 import { afterSettle, CanvasRelease, liteRowCacheMax, pictureRes } from '../../grid/src/liteMemory'
 import { picsPlain, showPic, syncPic } from '../../grid/src/pics'
-import { holdContext, putAside, releaseContext, takeBack, type Held } from '../../grid/src/webgl'
+import { holdContext, putAside, releaseContext, stashStoreMade, takeBack, type Held } from '../../grid/src/webgl'
 
 /* One WebGL canvas per carousel row.
 
@@ -388,6 +388,10 @@ export class RowRenderer {
        letting go of renderers kept off the page (grid/src/webgl.ts). */
     this.held = holdContext()
     this.everTook = true
+    /* Not while Stash is still making its database (grid/src/webgl.ts).
+       A row stopped in the wait was let go by `destroy`, count and all. */
+    await stashStoreMade()
+    if (this.destroyed) return false
     await this.app.init({
       /* Drawn from the controller's own frame, never Pixi's: grid/src/restCap.ts. */
       autoStart: false,

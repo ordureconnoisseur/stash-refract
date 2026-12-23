@@ -55,7 +55,7 @@ import { isAnimatedImage, mayAnimate, type Moving } from './animated'
 import { isDefaultCover, noteCover } from './coverShape'
 import { afterSettle, CanvasRelease, liteCacheMax } from '../../grid/src/liteMemory'
 import { picsPlain, showPic, syncPic } from '../../grid/src/pics'
-import { holdContext, putAside, releaseContext, takeBack, type Held } from '../../grid/src/webgl'
+import { holdContext, putAside, releaseContext, stashStoreMade, takeBack, type Held } from '../../grid/src/webgl'
 
 /* One WebGL canvas for every card on the page.
 
@@ -266,6 +266,9 @@ export class GridRenderer {
     /* Counted, and room made for it, before the await: two renderers
        starting together must both be counted (grid/src/webgl.ts). */
     this.held = holdContext()
+    /* Not while Stash is still making its database (grid/src/webgl.ts). */
+    await stashStoreMade()
+    if (this.destroyed) return
     await this.app.init({
       /* Drawn from the controller's own frame, never Pixi's: grid/src/restCap.ts. */
       autoStart: false,

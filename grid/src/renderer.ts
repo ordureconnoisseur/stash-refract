@@ -40,7 +40,7 @@ import { ALL_TIERS, readAccent, readAccentBright, rgba, tierOf, type RGB, type T
 import { BakeBudget } from './budget'
 import { afterSettle, CanvasRelease, liteCacheMax, pictureRes } from './liteMemory'
 import { showPic, syncPic } from './pics'
-import { contextsFree, holdContext, putAside, releaseContext, takeBack, type Held } from './webgl'
+import { contextsFree, holdContext, putAside, releaseContext, stashStoreMade, takeBack, type Held } from './webgl'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -402,6 +402,9 @@ export class GridRenderer {
     /* Counted, and room made for it, before the await: two renderers
        starting together must both be counted (webgl.ts). */
     this.held = holdContext()
+    /* Not while Stash is still making its database (webgl.ts). */
+    await stashStoreMade()
+    if (this.destroyed) return
     await this.app.init({
       /* Drawn from the controller's own frame, never Pixi's: grid/src/restCap.ts. */
       autoStart: false,

@@ -226,3 +226,79 @@ export function putAside(h: Held | null, drop: () => void): void {
 export function takeBack(h: Held | null): void {
   if (h) h.drop = null
 }
+
+/* NO FIRST CANVAS WHILE STASH IS MAKING ITS DATABASE.
+
+   Stash keeps its list settings in an IndexedDB database (localforage).
+   A browser that has never opened this Stash makes it on its first page,
+   in two version upgrades, and each step waits for the page's main thread.
+   A renderer's first context and shaders hold that thread in one piece
+   (3 s in headless Chromium with SwiftShader), so a front page that drew
+   its first row then kept the database half made for that long. A page
+   left by a full load in that time goes into Chromium's back-forward cache
+   frozen mid-upgrade, and while it sits there every later page of the site
+   waits for the database forever: a list page draws nothing at all, with
+   no error. Stash does the same with no plugin when left in its own shorter
+   window; measured in refract-notes/coldblank131 (2026-12-23), 6 of 30
+   first visits left at a random point in the first 1.5 s against 19 of 30
+   with Refract.
+
+   So the first renderer of a first visit waits until the database is
+   listed at version 2, asked every 50 ms. Made with nothing else holding
+   the thread it took 0.25 s there. The wait gives up after 5 s, for a
+   Stash that makes no such database. A key in localStorage then remembers
+   that the wait is over, so later visits start at once without asking and
+   a give-up costs one first visit only. All four bundles share the one
+   wait. */
+
+interface StoreWindow {
+  __refractStashStore?: Promise<void>
+}
+
+const STORE_DONE_KEY = 'refract.stashStore'
+const STORE_ASK_MS = 50
+const STORE_WAIT_MS = 5000
+
+export function stashStoreMade(): Promise<void> {
+  const w = window as unknown as StoreWindow
+  if (w.__refractStashStore) return w.__refractStashStore
+  const made = new Promise<void>((resolve) => {
+    try {
+      if (localStorage.getItem(STORE_DONE_KEY) === '1') return resolve()
+    } catch {
+      /* no storage: ask the browser every visit, which is quick */
+    }
+    let factory: IDBFactory | null = null
+    try {
+      factory = window.indexedDB
+    } catch {
+      /* a page that may not use it has no database to wait for */
+    }
+    const idb = factory
+    if (!idb || typeof idb.databases !== 'function') return resolve()
+    const done = (): void => {
+      try {
+        localStorage.setItem(STORE_DONE_KEY, '1')
+      } catch {
+        /* as above */
+      }
+      resolve()
+    }
+    const until = performance.now() + STORE_WAIT_MS
+    const ask = (): void => {
+      Promise.resolve()
+        .then(() => idb.databases())
+        .then(
+          (dbs) => {
+            if (dbs.some((d) => d.name === 'localforage' && (d.version ?? 0) >= 2)) done()
+            else if (performance.now() >= until) done()
+            else window.setTimeout(ask, STORE_ASK_MS)
+          },
+          () => resolve(),
+        )
+    }
+    ask()
+  })
+  w.__refractStashStore = made
+  return made
+}

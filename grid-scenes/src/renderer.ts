@@ -49,7 +49,7 @@ import { driveTicker, holdTicker } from '../../grid/src/restCap'
 import { holdSystemTicker } from '../../grid/src/liteSleep'
 import { afterSettle, CanvasRelease, canvasReleased, liteCacheMax, pictureRes, textureLuminance } from '../../grid/src/liteMemory'
 import { picsPlain, showPic, syncPic } from '../../grid/src/pics'
-import { contextsFree, holdContext, putAside, releaseContext, takeBack, type Held } from '../../grid/src/webgl'
+import { contextsFree, holdContext, putAside, releaseContext, stashStoreMade, takeBack, type Held } from '../../grid/src/webgl'
 
 /* One WebGL canvas for every expensive visual.
 
@@ -358,6 +358,9 @@ export class GridRenderer {
     /* Counted, and room made for it, before the await: two renderers
        starting together must both be counted (grid/src/webgl.ts). */
     this.held = holdContext()
+    /* Not while Stash is still making its database (grid/src/webgl.ts). */
+    await stashStoreMade()
+    if (this.destroyed) return
     await this.app.init({
       /* Drawn from the controller's own frame, never Pixi's: grid/src/restCap.ts. */
       autoStart: false,
