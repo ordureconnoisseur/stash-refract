@@ -194,15 +194,19 @@ test("the wait runs alongside the canvas's start: never shorter than it, the gra
 });
 
 test("answers held up by a long canvas start are let in before the guess, unless the list has a last shape", async () => {
-    // The covers answer 5 ms in, but the canvas's start holds the page
+    // The covers answer at once, but the canvas's start holds the page
     // for 60 ms without a break, so their answers are still queued when it
-    // ends: one turn lets them in, and the covers decide.
+    // ends: one turn lets them in, and the covers decide. (The answers are
+    // 0 ms timers queued behind the start's own, so they are surely in the
+    // queue before the turn's timer. At 5 ms they sat in Node's 5 ms timer
+    // list, which Node may run after a 0 ms timer set later, and the test
+    // failed about one full unit run in eight on a loaded machine.)
     const busyStart = () => new Promise((res) => setTimeout(() => { const t = Date.now(); while (Date.now() - t < 60); res(); }, 0));
     store.clear();
     SIZES.clear();
     let m = await load();
     const urls = [url(400), url(401), url(402)];
-    for (const u of urls) SIZES.set(u, [1280, 720, 5]);
+    for (const u of urls) SIZES.set(u, [1280, 720, 0]);
     let r = new m.ShapeRun(urls, "/groups?q=g", 1);
     assert.equal(await r.until(busyStart(), 0), "wide");
     assert.equal(r.state().how, "probe");
