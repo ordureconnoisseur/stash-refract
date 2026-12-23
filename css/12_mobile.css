@@ -1428,6 +1428,50 @@ body.stash-liquid-glass .refract-mobile-drawer {
         padding: 0.75rem 0.9rem !important;
         font-size: var(--fs-body) !important;
     }
+    /* The sort menu is one of these toolbar menus, but it carries Stash's
+       bg-secondary, and 04_filters.css's `.dropdown-menu.show.bg-secondary`
+       rule (0.9 glass with its own 24px blur, !important) outranked the
+       solid fill above. So on a phone the sort list was see-through glass
+       over the blurred scrim, its blur redone on every frame of a scroll,
+       which is the iOS jank the note above describes. The same solid
+       fill and no blur here. */
+    body.stash-liquid-glass .filtered-list-toolbar .dropdown-menu.show.bg-secondary.text-white {
+        background: rgb(22, 22, 27) !important;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+    /* Its "Filter..." header (04_filters.css) at the modal's 0.5rem
+       padding, and its field at a phone size: 40px, as round as the
+       toolbar's search box, in the rows' type. The filter panel's input
+       rule (30px, --fs-sm, muted, 09_buttons.css) and the toolbar search
+       rules (transparent text until focused) reached this field too.
+       (Stash's viewport has maximum-scale=1, so Safari does not zoom in
+       on a field under 16px.) */
+    body.stash-liquid-glass .sort-by-select .dropdown-menu .sort-by-filter-container {
+        background: inherit !important;
+        margin: -0.5rem -0.5rem 0.4rem !important;
+        padding: 0.5rem !important;
+        top: -0.5rem !important;
+    }
+    /* Centred, the sort menu jumped from near the top to the middle of
+       the screen as soon as the filter cut its list short. Its top is
+       held where a full list puts it (centred at 70vh tall: 15vh), and
+       a shorter list ends higher up instead. */
+    body.stash-liquid-glass .filtered-list-toolbar .dropdown-menu.show:has(> .sort-by-filter-container) {
+        top: 15vh !important;
+        transform: translate(-50%, 0) !important;
+    }
+    body.stash-liquid-glass .sort-by-select .dropdown-menu .sort-by-filter-container input.clearable-text-field {
+        height: 40px !important;
+        padding: 0 14px !important;
+        font-size: var(--fs-body) !important;
+        color: var(--text) !important;
+        -webkit-text-fill-color: var(--text) !important;
+        caret-color: var(--text) !important;
+        background: var(--fill-2) !important;
+        border-radius: var(--radius-pill) !important;
+        cursor: text !important;
+    }
 
     /* Backdrop scrim - fades in / out, blurs the page behind. Same
        pattern as .refract-burger-scrim. */

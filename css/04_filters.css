@@ -66,6 +66,42 @@ body.stash-liquid-glass .dropdown-item.text-danger:focus {
     color: var(--danger-light) !important;
 }
 
+/* The sort menu's "Filter..." header (Stash 0.32's SortBySelect):
+   `.sort-by-filter-container` is sticky at the top of the menu's scroll
+   and carries Stash's own slate (#394b59) and 5px of padding, set inside
+   the menu's 0.4rem padding. It read as a slate box sunk into the panel
+   with an empty strip under its field, and once the list scrolled the
+   rows showed through the gap above it. On a phone the toolbar search
+   box's group rules (12_mobile.css: 44px tall, 8px right margin) reach
+   its field's group as well, since the menu opens inside the toolbar.
+   Measured 2026-12-23 at 390: a 55px slate band on a 340px menu around
+   a 30px field.
+
+   The band is the menu's surface, solid (at the menu's own 0.9 the rows
+   read through it as they scroll under, and its field is clear), reaches
+   the menu's sides and top through a negative margin the size of the
+   menu's padding, and sticks at minus that padding, since a sticky box
+   stops at the scroller's padding edge, not its border, so it sits flush
+   with the top edge; a hairline parts it from the rows. 12_mobile.css
+   sizes it for the phone modal. */
+body.stash-liquid-glass .sort-by-select .dropdown-menu .sort-by-filter-container {
+    background: rgb(var(--surface-rgb)) !important;
+    margin: -0.4rem -0.4rem 0.3rem !important;
+    padding: 0.4rem !important;
+    top: -0.4rem !important;
+    border-bottom: 1px solid var(--glass-border);
+    align-items: center;
+    z-index: 2;
+}
+body.stash-liquid-glass .sort-by-select .dropdown-menu .sort-by-filter-container > .clearable-input-group {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+}
+
 /* ───────────────────────────────────────────────────────────────────
    Modals + toasts + popovers
    ─────────────────────────────────────────────────────────────────── */
