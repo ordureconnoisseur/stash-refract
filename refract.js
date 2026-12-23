@@ -24336,12 +24336,15 @@
             var t = e.target;
             if (t && t.tagName === "LINK") { refractPicsSoon(); }
         }, true);
-        /* Only a click in the navbar or the phone drawer, where SFW's
-           button and its mirrored tile are: a sheet switched on or off
-           changes nothing a mutation observer can see. */
+        /* Only a click in the navbar, the phone drawer or the dock, where
+           SFW's button and its mirrored tiles are: a sheet switched on or
+           off changes nothing a mutation observer can see. Not a link to a
+           page (a route tile, a nav link): it switches no sheet, and the
+           read's extra frame would land in the dock's page change. */
         document.addEventListener("click", function (e) {
             var t = e.target;
             if (!t || !t.closest || !t.closest("nav, .navbar, .refract-mobile-drawer, .refract-mobile-dock")) { return; }
+            if (t.closest("[data-href], a[href^='/']")) { return; }
             refractPicsSoon();
             setTimeout(refractPicsSoon, 300);
         }, true);
