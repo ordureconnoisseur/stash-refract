@@ -151,6 +151,8 @@ export interface LayoutInput {
   count: number
   zoomIndex: number
   zoomWidths: number[]
+  /** a group list in wide boxes (coverShape.ts) */
+  wide?: boolean
   /** natural height of card i at this card width, from the plate measurer */
   heightOf: (index: number, cardW: number, headerH: number) => number
   /** the sizeW of the layout this one replaces (see grid/src/sizing.ts); the
@@ -217,7 +219,7 @@ export function computeLayout(input: LayoutInput): GridLayout {
   }
 
   const headerW = headerWidth(kind, cardW)
-  const headerH = headerHeight(kind, headerW)
+  const headerH = headerHeight(kind, headerW, !!input.wide)
 
   const rows = Math.max(0, Math.ceil(count / cols))
   const rowHeights: number[] = new Array(rows).fill(0)

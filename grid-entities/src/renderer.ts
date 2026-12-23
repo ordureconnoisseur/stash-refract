@@ -52,6 +52,7 @@ import { readRem, readTheme, rem, themeSignature, type Theme } from './theme'
 import { BakeBudget } from '../../grid/src/budget'
 import type { Picture } from './plate'
 import { isAnimatedImage, mayAnimate, type Moving } from './animated'
+import { isDefaultCover, noteCover } from './coverShape'
 import { afterSettle, CanvasRelease, liteCacheMax } from '../../grid/src/liteMemory'
 import { picsPlain, showPic, syncPic } from '../../grid/src/pics'
 import { holdContext, putAside, releaseContext, takeBack, type Held } from '../../grid/src/webgl'
@@ -218,7 +219,9 @@ export class GridRenderer {
   private wantThumb = new Map<string, Set<CardHandle>>()
   private fetchQ: string[] = []
   private inflight = 0
-  private bakeQ: { src: string; img: Picture }[] = []
+  /* `url` is the picture's own address, which a group cover's bake reads
+     (coverShape.ts) */
+  private bakeQ: { src: string; img: Picture; url: string }[] = []
   private budget = new BakeBudget()
   private plateQ: CardHandle[] = []
 
@@ -859,7 +862,7 @@ export class GridRenderer {
          rounding is a clip rather than a tessellated mask. */
       const done = (pic: Picture | null): void => {
         this.inflight--
-        if (pic) this.bakeQ.push({ src: key, img: pic })
+        if (pic) this.bakeQ.push({ src: key, img: pic, url: src })
         else this.wantThumb.delete(key)
       }
       /* A tag picture can move, and only a fetch can say so: animated.ts. */
@@ -880,7 +883,7 @@ export class GridRenderer {
     const deadline = this.budget.start()
     let n = 0
     while (this.bakeQ.length && (n < THUMB_BAKES_PER_FRAME || performance.now() < deadline)) {
-      const { src: key, img } = this.bakeQ.shift()!
+      const { src: key, img, url } = this.bakeQ.shift()!
       const set = this.wantThumb.get(key)
       this.wantThumb.delete(key)
       if (!set || set.size === 0) {
@@ -896,7 +899,11 @@ export class GridRenderer {
         const b = studioLogoBox(box.cardW, img.naturalWidth, img.naturalHeight)
         tex = bakeStudioLogo(img, b.w, b.h)
       } else {
-        tex = bakeThumb(img, this.kind, box.headerW, box.headerH, this.theme.radiusSm, box.fitH)
+        /* A group cover is noted for the next list's shape, and one of
+           its own (not Stash's film icon) may be drawn whole in its box. */
+        const cover = this.kind === 'group' && !isDefaultCover(url)
+        if (cover && img instanceof HTMLImageElement) noteCover(url, img.naturalWidth, img.naturalHeight)
+        tex = bakeThumb(img, this.kind, box.headerW, box.headerH, this.theme.radiusSm, box.fitH, cover)
         /* Measured off the SOURCE rather than the baked texture: a Pixi
            texture cannot be read back cheaply, and the source is the same
            picture. It is the floor a preview frame is judged against. */

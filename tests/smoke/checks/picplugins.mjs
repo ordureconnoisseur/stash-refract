@@ -36,7 +36,7 @@ import { decodePng } from "../../lib/png.mjs";
 // the sheet, waits (the plugin reads its settings over GraphQL there), adds
 // or removes the never-unblur style when the test asks for that setting
 // (sessionStorage "__sfwNever"), then recolours the button.
-const SFW = `(() => {
+export const SFW = `(() => {
   const BLUR = ".thumbnail-container img, .detail-header-image, .scene-card-preview, .scene-card img, .image-card img, .group-card-image, .gallery-card img, .performer-card img, .studio-card-image, .studio-card img, .tag-card img";
   const SHARP = ".scene-card-preview:hover, .scene-card:hover img, .detail-header-image:hover, .image-card:hover img, .group-card:hover img, .gallery-card:hover img, .performer-card img:hover, .studio-card:hover img, .tag-card:hover img";
   const start = () => {
@@ -84,7 +84,7 @@ const SFW = `(() => {
 // Image Blackout, as it is: its rule word for word, its button appended to
 // `.navbar-nav` (and again whenever the page changes and it is gone), off
 // at every load.
-const BLACKOUT = `(() => {
+export const BLACKOUT = `(() => {
   let on = false;
   const ID = "image-blackout-style";
   const RULE = 'img, video, .card-image, .card-image-container, .scene-card-preview-video, .scene-card-preview-image, .scene-scrubber, .scrubber, .scrubber-sprites, .scrubber-viewport, .preview-strip, .tag-card img, .tag-image, .tag-thumbnail, .sprite, .sprites, .sprite-image, .scrubber-sprite, .scrubber-item, [class*="svelte-1d03wug"], .ai-tagger, .ai-tag, .tagger-preview, [class*="sprite"], [class*="preview"], .performer-card img, .scene-card img, .gallery-card img, .hover-card, [class*="hover"] { display: none !important; visibility: hidden !important; background-image: none !important; }';

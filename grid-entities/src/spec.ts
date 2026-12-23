@@ -32,6 +32,16 @@ export const ZOOM_WIDTHS: Record<Kind, number[]> = {
   image: [280, 340, 480, 640],
 }
 
+/* A group list in wide boxes (coverShape.ts) takes the scene grid's table
+   (components/Scenes/SceneCardGrid.tsx), so a 16:9 cover is the size a
+   scene's 16:9 still is at the same zoom, and fewer cards fit a row. */
+export const WIDE_GROUP_ZOOM_WIDTHS = [280, 340, 480, 640]
+
+/** The zoom table a grid sizes its cards from. */
+export function zoomWidths(kind: Kind, wide: boolean): number[] {
+  return kind === 'group' && wide ? WIDE_GROUP_ZOOM_WIDTHS : ZOOM_WIDTHS[kind]
+}
+
 export const PATCH_POINT: Record<Kind, string> = {
   studio: 'StudioCardGrid',
   tag: 'TagCardGrid',
@@ -181,15 +191,16 @@ export function headerWidth(kind: Kind, cardW: number): number {
   return Math.max(1, cardW - 2 * (f.border + f.padX + f.thumbPadX))
 }
 
-/** Its height. Studio is a fixed 150 at every zoom; the rest are ratios. */
-export function headerHeight(kind: Kind, headerW: number): number {
+/** Its height. Studio is a fixed 150 at every zoom; the rest are ratios.
+    A group's box is 2:3, or 16:9 on a list of landscape covers. */
+export function headerHeight(kind: Kind, headerW: number, wide = false): number {
   switch (kind) {
     case 'studio':
       return 150
     case 'tag':
       return headerW * (3 / 5)
     case 'group':
-      return headerW * (3 / 2)
+      return wide ? headerW * (9 / 16) : headerW * (3 / 2)
     case 'gallery':
     case 'image':
       return headerW * (3 / 4)

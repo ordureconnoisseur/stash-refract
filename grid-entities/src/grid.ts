@@ -4,7 +4,6 @@ import { chipHits, heartPlacement, measureCard } from './plate'
 import {
   HOVER_SCALE,
   SCRUB_H,
-  ZOOM_WIDTHS,
   checkPlacement,
   describe,
   previewHeight,
@@ -13,7 +12,9 @@ import {
   type DescribeCtx,
   type Kind,
   type Subject,
+  zoomWidths,
 } from './spec'
+import { ShapeRun, listKey, pageOf } from './coverShape'
 import { PreviewLayer } from './preview'
 import { ScrubLayer } from './scrub'
 import { MovingLayer } from './anim'
@@ -71,6 +72,13 @@ const BUFFER = 500
    page: the wrapper moves up by the bleed AND the canvas grows by twice it,
    which the scroll-clamp alone would not have done. */
 const CANVAS_BLEED = 40
+
+/* How long a group list may wait on its covers' sizes for its box shape
+   (coverShape.ts) when the canvas is ready before they are. The first time
+   a list opens the canvas takes longer than this to start, and the wait
+   runs alongside it; on a list opened from another, the covers are usually
+   known already and nothing waits. */
+const SHAPE_GRACE = 150
 
 /* 10.3's floor for a pointer target. Stash's own checkbox is 17.5 square and
    its favourite button 39.2 x 30.5, so both of these improve on what they
@@ -224,6 +232,13 @@ export class GridController {
      scrollbar (checked in Chromium and Firefox). The watch used to measure
      the root again after start(), over all of start's writes. */
   widthAtStart = 0
+  /* A group list in wide boxes (coverShape.ts). Decided in start(), before
+     the first measure, and never changed for this mount, so no card moves
+     when the covers come in. */
+  private wide = false
+  private shapeRun: ShapeRun | null = null
+  /** a group list waiting for its shape: nothing is drawn meanwhile */
+  private holding = false
 
   constructor(kind: Kind, root: HTMLElement, cb: GridCallbacks, ctx: DescribeCtx) {
     this.kind = kind
@@ -269,6 +284,24 @@ export class GridController {
     this.selected = selected
     this.zoomIndex = zoomIndex
     this.viewH = window.innerHeight
+    /* A group list's box shape, from its covers (coverShape.ts). When they
+       are not known yet, the grid is measured with the run's best guess for
+       now, so the page below it and its scrollbar are placed as they will
+       most likely stay, and no card is drawn until the shape is settled:
+       the measure after the renderer's start takes the settled shape, and
+       the cards keep it. */
+    const run =
+      this.kind === 'group'
+        ? new ShapeRun(
+            this.described.map((d) => d.imageUrl),
+            listKey(window.location.pathname, window.location.search),
+            pageOf(window.location.search),
+          )
+        : null
+    this.shapeRun = run
+    const waitShape = !!run && !run.shape
+    this.holding = waitShape
+    if (run) this.setShape((run.shape ?? run.lean()[0]) === 'wide')
     this.recompute()
     this.widthAtStart = this.root.clientWidth
 
@@ -276,7 +309,20 @@ export class GridController {
     const viewH = this.viewH + CANVAS_BLEED * 2
     const adopted = this.renderer.initialized
     if (adopted) this.renderer.adopt(this.canvasWrap, viewW, viewH, this.cfg)
-    else await this.renderer.init(this.canvasWrap, viewW, viewH, this.cfg)
+    if (run && waitShape) {
+      /* The covers are asked for alongside the renderer's start, and the
+         shape is taken once they settle it or the renderer is ready and
+         SHAPE_GRACE has passed, whichever is first. A failed init still
+         throws here, as it always did. */
+      const ready = adopted ? Promise.resolve() : this.renderer.init(this.canvasWrap, viewW, viewH, this.cfg)
+      let readyAt = 0
+      void ready.then(() => (readyAt = performance.now()), () => {})
+      const [shape] = await Promise.all([run.until(ready, SHAPE_GRACE), ready])
+      run.held = Math.max(0, performance.now() - readyAt)
+      /* the measure below takes it */
+      if ((shape === 'wide') !== this.wide) this.setShape(shape === 'wide')
+      this.holding = false
+    } else if (!adopted) await this.renderer.init(this.canvasWrap, viewW, viewH, this.cfg)
     if (this.stopped) {
       this.renderer.destroy()
       return
@@ -522,6 +568,11 @@ export class GridController {
   /* The root's box as the last measure read it (layout.ts, RootBox). */
   private box: RootBox | null = null
 
+  private setShape(wide: boolean): void {
+    this.wide = wide
+    this.root.setAttribute('data-refract-eg-shape', wide ? 'wide' : 'tall')
+  }
+
   private measure(box: RootBox = readBox(this.root)): GridLayout {
     this.box = box
     return computeLayout({
@@ -530,7 +581,8 @@ export class GridController {
       kind: this.kind,
       count: this.described.length,
       zoomIndex: this.zoomIndex,
-      zoomWidths: ZOOM_WIDTHS[this.kind],
+      zoomWidths: zoomWidths(this.kind, this.wide),
+      wide: this.wide,
       heightOf: (i, cardW, headerH) =>
         measureCard(this.kind, this.described[i], cardW, headerH).height,
       prevSizeW: this.layout?.sizeW,
@@ -683,7 +735,8 @@ export class GridController {
     if (this.stopped) return false
     if (this.renderer.takeRestored()) this.relayout()
     const layout = this.layout
-    if (!layout) return true
+    /* a group list is not drawn on its guessed shape (start) */
+    if (!layout || this.holding) return true
 
     const maxTop = Math.max(0, layout.totalH - this.viewH)
     const want = Math.min(
@@ -1461,6 +1514,10 @@ export class GridController {
       get headerH() {
         return self.layout?.headerH ?? null
       },
+      /* A group list's box shape and how it was decided (coverShape.ts). */
+      get shape() {
+        return self.shapeRun ? self.shapeRun.state() : null
+      },
       get rowHeights() {
         return (self.layout?.rowHeights ?? []).slice(0, 12)
       },
@@ -1563,6 +1620,7 @@ export class GridController {
       /* ignore */
     }
     this.loop.stop()
+    this.shapeRun?.drop()
     this.offPics?.()
     this.offPics = null
     this.preview.destroy()

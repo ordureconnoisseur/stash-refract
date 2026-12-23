@@ -40,6 +40,7 @@ import {
   type Kind,
 } from './spec'
 import { pictureRes } from '../../grid/src/liteMemory'
+import { fills } from './coverShape'
 
 /* The card's furniture, baked with the 2D canvas.
 
@@ -511,6 +512,9 @@ export function bakeThumb(
   h: number,
   radius: number,
   fitH = h,
+  /** a group's own cover: drawn whole over its backdrop when its shape is
+      far from the box's (coverShape.ts, `fills`) */
+  cover = false,
 ): Texture {
   /* AND THE TEXTURE IS BAKED AT 2x, WHICH IS MOST OF THE FIX.
 
@@ -546,10 +550,104 @@ export function bakeThumb(
        88% of a 640-wide source where the DOM shows 71%, a wider and more
        distant framing on every image card. For the other four types `fitH`
        is `h` and this is the fit it always was. */
-    const s = Math.max(w / iw, fitH / ih)
-    drawScaled(ctx, img, (w - iw * s) / 2, (fitH - ih * s) / 2, iw * s, ih * s)
+    if (cover && !fills(iw / ih, w / fitH)) drawWhole(ctx, img, iw, ih, w, fitH)
+    else {
+      const s = Math.max(w / iw, fitH / ih)
+      drawScaled(ctx, img, (w - iw * s) / 2, (fitH - ih * s) / 2, iw * s, ih * s)
+    }
   }
   return Texture.from(cv)
+}
+
+/* A COVER OF THE OTHER SHAPE: a poster on a list of wide boxes, a landscape
+   still on a list of tall ones. Cropped to fill, it lost most of itself (a
+   landscape cover in a 2:3 box keeps a third of its width), so it is drawn
+   whole and centred, over a blurred, darkened copy of itself that fills the
+   box. The mockup's numbers: the copy covers 124% of the box (12% past
+   each edge, so the blur's soft rim falls mostly outside), blurred 18px,
+   saturated 1.15 and brought down to 0.55, on #0b0b0b.
+
+   Baked into the one picture texture, so whatever the page does to a
+   picture (grid/src/pics.ts: SFW Switch's blur, Image Blackout) it does to
+   the backdrop too, and lite gets it at the same pixels as the cover.
+
+   The copy is made at a quarter of the box's size, where the 18px blur is
+   4.5 pixels and costs next to nothing, and stretched over the box: a blur
+   that wide has no detail to lose. Without a 2D filter (Safari before 18)
+   the copy is shrunk to one pixel per blur radius and stretched back,
+   which smoothing turns into a blur, as pics.ts does. */
+const HAZE_STEP = 4
+const HAZE_BLUR = 18
+const HAZE_OVER = 0.12
+
+function drawWhole(
+  ctx: CanvasRenderingContext2D,
+  img: Picture,
+  iw: number,
+  ih: number,
+  w: number,
+  h: number,
+): void {
+  ctx.fillStyle = '#0b0b0b'
+  ctx.fillRect(0, 0, w, h)
+  const haze = hazeOf(img, iw, ih, w, h)
+  if (haze) {
+    /* the copy covers the box and 12% past each edge; the box's part */
+    const ox = (haze.width * HAZE_OVER) / (1 + 2 * HAZE_OVER)
+    const oy = (haze.height * HAZE_OVER) / (1 + 2 * HAZE_OVER)
+    ctx.save()
+    ctx.imageSmoothingEnabled = true
+    try {
+      ctx.imageSmoothingQuality = 'high'
+    } catch {
+      /* the default filter */
+    }
+    ctx.drawImage(haze, ox, oy, haze.width - 2 * ox, haze.height - 2 * oy, 0, 0, w, h)
+    ctx.restore()
+  }
+  const s = Math.min(w / iw, h / ih)
+  drawScaled(ctx, img, (w - iw * s) / 2, (h - ih * s) / 2, iw * s, ih * s)
+}
+
+function hazeOf(img: Picture, iw: number, ih: number, w: number, h: number): HTMLCanvasElement | null {
+  const bw = w * (1 + 2 * HAZE_OVER)
+  const bh = h * (1 + 2 * HAZE_OVER)
+  const cv = document.createElement('canvas')
+  cv.width = Math.max(4, Math.round(bw / HAZE_STEP))
+  cv.height = Math.max(4, Math.round(bh / HAZE_STEP))
+  const c = cv.getContext('2d')
+  if (!c) return null
+  c.imageSmoothingEnabled = true
+  try {
+    c.imageSmoothingQuality = 'high'
+  } catch {
+    /* the default filter */
+  }
+  /* cover-fit into the 124% box */
+  const s = Math.max(cv.width / iw, cv.height / ih)
+  const dw = iw * s
+  const dh = ih * s
+  const dx = (cv.width - dw) / 2
+  const dy = (cv.height - dh) / 2
+  const blur = HAZE_BLUR / HAZE_STEP
+  if (typeof c.filter === 'string') {
+    c.filter = `blur(${blur}px) saturate(1.15)`
+    c.drawImage(img, dx, dy, dw, dh)
+    c.filter = 'none'
+  } else {
+    const small = document.createElement('canvas')
+    small.width = Math.max(2, Math.round(cv.width / blur))
+    small.height = Math.max(2, Math.round(cv.height / blur))
+    const sc = small.getContext('2d')
+    if (!sc) return null
+    sc.imageSmoothingEnabled = true
+    sc.drawImage(img, dx / blur, dy / blur, dw / blur, dh / blur)
+    c.drawImage(small, 0, 0, cv.width, cv.height)
+  }
+  /* brightness(0.55): black at 0.45 over it */
+  c.fillStyle = 'rgba(0, 0, 0, 0.45)'
+  c.fillRect(0, 0, cv.width, cv.height)
+  return cv
 }
 
 /* THE LOGO FORM of the studio overlay, which is a picture and so cannot be
