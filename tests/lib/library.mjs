@@ -313,7 +313,11 @@ async function seed(stash, lib) {
 function readyInfo() {
     try {
         const j = JSON.parse(fs.readFileSync(path.join(LIB, "READY.json"), "utf8"));
-        if (j.recipe === RECIPE && fs.existsSync(path.join(LIB, "template/stash-go.sqlite"))) return j;
+        // The template's database names every file by its full path, so a
+        // library built somewhere else and copied here (one built in a
+        // scratchpad, say) serves 404 and 500 for full pictures and streams
+        // once that first copy is gone. Only a library built at LIB counts.
+        if (j.recipe === RECIPE && j.lib === LIB && fs.existsSync(path.join(LIB, "template/stash-go.sqlite"))) return j;
     } catch { /* not built */ }
     return null;
 }
@@ -349,7 +353,7 @@ export async function ensureLibrary({ rebuild = false } = {}) {
         for (const f of fs.readdirSync(path.join(dir, "db"))) {
             if (/^stash-go\.sqlite(-wal|-shm)?$/.test(f)) fs.copyFileSync(path.join(dir, "db", f), path.join(LIB, "template", f));
         }
-        const ready = { recipe: RECIPE, built: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), ...info };
+        const ready = { recipe: RECIPE, lib: LIB, built: new Date().toISOString(), seconds: Math.round((Date.now() - t0) / 1000), ...info };
         fs.writeFileSync(path.join(LIB, "READY.json"), JSON.stringify(ready, null, 1));
         fs.rmSync(assertScratch(dir), { recursive: true, force: true });
         say(`built in ${ready.seconds}s: ${JSON.stringify(info.counts)}`);
