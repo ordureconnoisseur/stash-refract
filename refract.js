@@ -7716,9 +7716,13 @@
        (hardcoded routes, plugin route tiles, plugin ACTION tiles like
        DiceR / SFWSwitch / Ascension). Keys: the route href, or
        "action:<key>" for action tiles. Off-tiles (routes the user
-       disabled in Stash's menu settings) are excluded. */
+       disabled in Stash's menu settings) are excluded. Each key counts
+       once: with a second More sheet in the page (a second copy of
+       Refract, or a plugin that copies navs) every route came twice and
+       the dock showed its icons twice over (forum #260, 2026-12-26). */
     function refractDockCandidates() {
         var out = [];
+        var seen = {};
         var tiles = document.querySelectorAll(
             ".refract-mobile-drawer .refract-drawer-tile:not(.refract-drawer-tile-off)");
         for (var i = 0; i < tiles.length; i++) {
@@ -7726,7 +7730,8 @@
             var actionKey = t.getAttribute("data-action");
             var href = t.getAttribute("data-href");
             var key = actionKey ? ("action:" + actionKey) : href;
-            if (!key) { continue; }
+            if (!key || seen[key]) { continue; }
+            seen[key] = true;
             var icon = t.querySelector(".refract-drawer-tile-icon");
             out.push({
                 key: key,
