@@ -182,8 +182,8 @@ interface Baseline {
 function dropMessage(kept: Kept): string {
     const who = kept.draft.name.trim() || "this performer";
     return kept.picked
-        ? "Drop your changes to " + who + "? They are not saved anywhere. Cancel keeps them, and \"Go back to them\" under the search field returns to them."
-        : "Drop what you filled in for " + who + "? It is not saved anywhere. Cancel keeps it, and \"Go back to it\" under the search field returns to it.";
+        ? "Drop your changes to " + who + "? They are not saved."
+        : "Drop what you filled in for " + who + "? It is not saved.";
 }
 
 /* Asked before the hand-back to Stash's form drops a kept, changed draft
@@ -192,15 +192,15 @@ function dropMessage(kept: Kept): string {
 function handBackMessage(kept: Kept): string {
     const who = kept.draft.name.trim() || "this performer";
     return kept.picked
-        ? "Drop your changes to " + who + " and open Stash's form? They are not saved anywhere and do not go across. Cancel keeps them."
-        : "Drop what you filled in for " + who + " and open Stash's form? It is not saved anywhere and does not go across. Cancel keeps it.";
+        ? "Drop your changes to " + who + " and open Stash's form?"
+        : "Drop what you filled in for " + who + " and open Stash's form?";
 }
 
 function leaveMessage(name: string, byHand: boolean): string {
     const who = name.trim() || "this performer";
     return byHand
-        ? "Leave without adding " + who + "? What you filled in on this page is not saved anywhere."
-        : "Leave without adding " + who + "? Your changes on this page are not saved anywhere.";
+        ? "Leave without adding " + who + "? What you filled in is not saved."
+        : "Leave without adding " + who + "? Your changes are not saved.";
 }
 
 export const CreatePage: React.FC<{ onUseStashForm: (name: string) => void }> = ({ onUseStashForm }) => {
@@ -1002,7 +1002,7 @@ const Composed: React.FC<{
                             <button type="button" className="roc-link" onClick={() => p.openField("name")}>
                                 Correct something
                             </button>
-                            <span className="roc-muted">Any line opens the form at that field.</span>
+                            <span className="roc-muted">Or pick a line.</span>
                         </p>
                         {p.drawer ? null : actions("stage")}
                     </section>
@@ -1021,10 +1021,10 @@ const Composed: React.FC<{
 
                 <p className="roc-handback">
                     <button type="button" className="roc-link is-quiet" onClick={p.useStashForm}>
-                        {p.draft.name.trim() ? "Use Stash's form with the name only" : "Use Stash's form instead"}
+                        Use Stash's form
                     </button>
                     <span className="roc-muted">
-                        {p.draft.name.trim() ? " (everything else here is left behind)" : " (it starts empty; nothing here is carried over)"}
+                        {p.draft.name.trim() ? " (only the name carries over)" : ""}
                     </span>
                 </p>
             </div>
@@ -1033,7 +1033,7 @@ const Composed: React.FC<{
                 open={p.drawer}
                 onClose={p.closeDrawer}
                 title={p.picked ? "Correct " + name : "Fill in " + name}
-                note="Changes show on the card as you type."
+                note="The card updates as you type."
                 stage={stageRef}
                 fallback=".roc-correct .roc-link"
                 foot={actions("drawer")}

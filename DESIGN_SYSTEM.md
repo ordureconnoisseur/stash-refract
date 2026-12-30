@@ -1330,6 +1330,13 @@ The words are part of the theme and follow the same discipline:
   implementation's: "Lite mode", never "disable backdrop-filter".
 - A control says what it does: the plain verb, no cleverness. Counters are
   nouns. Toggles are states.
+- **Say it once, in a few words** (ruled 2026-12-30: "no need to be so
+  verbose"). A button is two or three words, in Stash's own terms where it
+  has them: "Scrape with...", never "Fill from a stash-box or scraper". A
+  setting's help is one short line on what changes for the user, not how it
+  is built or when it takes effect. Never repeat in a sentence what a label
+  or a button beside it already says. Only a warning about something lost
+  for good earns a sentence of its own.
 - No emoji, no em dashes, anywhere, ever.
 - Errors say what happened and what to do, specifically. A toast that cannot
   say which of success or failure occurred is the 6.9 bug in words.
@@ -1467,20 +1474,19 @@ it in place of the profile.
   so it follows the sheet as you type. A left column taller than the
   window sticks by its foot, so the tiles stay reachable. At 900px and
   below the page is one column in that order, the sheet last.
-- **The sheet** opens with "Editing" and the name, and the line "Changes
-  show on the card as you type. Nothing is saved until you press Save."
+- **The sheet** opens with "Editing" and the name.
   Fields are grouped as on the New page: Identity, Appearance, Marks and
   notes, Career, Links, Tags, Stash IDs, Custom fields. A changed field's
   label takes the accent and its rim brightens.
 - **The foot** holds Save, Cancel, the change count ("No changes yet", "1
-  change", "4 changes", announced politely) and "Use Stash's form
-  instead". On desktop it sticks to the bottom of the sheet; at 768px and
+  change", "4 changes", announced politely) and "Use Stash's
+  form". On desktop it sticks to the bottom of the sheet; at 768px and
   below it is fixed 8px above the dock (6.11). Save is off with nothing
   changed and reads "Saving" while it works. A failure says so in the
   foot, and says when Stash did not confirm the save, so it may not have
   happened.
 - **Leaving.** Cancel sends nothing and closes. "Back to", the browser's
-  own navigation and "Use Stash's form instead" ask before dropping
+  own navigation and "Use Stash's form" ask before dropping
   changes. Closing returns to the place on the performer page you left.
 - **Scrape with...** (Stash's own words for it) opens the New page's search
   in its panel (a full-height sheet on a phone): the source inside the
@@ -1496,8 +1502,8 @@ it in place of the profile.
   accent, read to assistive tech as "becomes". A single value replaces the sheet's;
   aliases, links and tags are added to; a stash ID replaces only that
   stash-box's entry. Pictures the fill brought wait in the strip under the
-  card, and the current picture stays until another is picked. "Undo the
-  fill" puts back every field not edited since; "Keep it" closes the list.
+  card, and the current picture stays until another is picked. "Undo"
+  puts back every field not edited since; "Keep" closes the list.
 - **Stash's form is one link away**, for plugins that hook Stash's form
   (the image croppers). On a phone the link moves up beside
   "Scrape with...".

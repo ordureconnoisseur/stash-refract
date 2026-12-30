@@ -297,7 +297,7 @@ const StashIds: React.FC<{ values: StashIdValue[]; update: Update; boxes: Source
             >
                 <PlusGlyph /> Add a stash ID
             </button>
-            {!endpoints.length ? <p className="roc-quiet">Stash IDs belong to a stash-box, and none is set up.</p> : null}
+            {!endpoints.length ? <p className="roc-quiet">No stash-box is set up.</p> : null}
         </div>
     );
 };
@@ -315,7 +315,7 @@ export const UnmatchedTags: React.FC<{
         <div className="roc-unmatched" ref={box}>
             <p className="roc-quiet">
                 {names.length === 1 ? "1 tag" : names.length + " tags"} from {source} {names.length === 1 ? "is" : "are"} not in your library.
-                Add any you want as a new tag; the rest are left out.
+                Add the ones you want.
             </p>
             <div className="roc-chips">
                 {names.map((n) => (
@@ -552,7 +552,7 @@ export const DetailsForm: React.FC<{
                             />
                         </StashControl>
                     ) : (
-                        <p className="roc-quiet">Stash's tag picker is not available here; add tags on the performer's page after adding.</p>
+                        <p className="roc-quiet">Add tags on the performer's page afterwards.</p>
                     )}
                     <UnmatchedTags names={unmatched} source={unmatchedSource} create={createTag} />
                 </Row>
@@ -584,7 +584,7 @@ export const DetailsForm: React.FC<{
                             />
                         </div>
                     ) : (
-                        <p className="roc-quiet">Stash's custom field editor is not available here; add them on the performer's page after adding.</p>
+                        <p className="roc-quiet">Add custom fields on the performer's page afterwards.</p>
                     )}
                     {problems.custom_fields ? (
                         <p className="roc-field-err" id={fieldId("custom_fields") + "-err"} role="alert">
@@ -663,7 +663,7 @@ const EditCustomFields: React.FC<{
     };
     /* Stash's editor calls this right after onChange for its new row. */
     const setStashError = (e?: string) =>
-        setCustomError(e || (clash.current ? "There is already a field called " + clash.current + ". Give the new one another name." : undefined));
+        setCustomError(e || (clash.current ? "There is already a field called " + clash.current + "." : undefined));
 
     const setOwn = (k: string, typed: string) => {
         const now = latest.current;
@@ -683,7 +683,7 @@ const EditCustomFields: React.FC<{
                     <CustomFieldsInput values={stashValues} onChange={onStashChange} error={customError} setError={setStashError} />
                 </div>
             ) : (
-                <p className="roc-quiet">Stash&rsquo;s custom field editor is not available here; use Stash&rsquo;s form for them.</p>
+                <p className="roc-quiet">Use Stash&rsquo;s form for custom fields.</p>
             )}
             {own.map((k, i) => {
                 const text = multilineShown(values[k]);
@@ -837,7 +837,7 @@ const EditSheet: React.FC<{
                             />
                         </StashControl>
                     ) : (
-                        <p className="roc-quiet">Stash&rsquo;s tag picker is not available here; use Stash&rsquo;s form for tags.</p>
+                        <p className="roc-quiet">Use Stash&rsquo;s form for tags.</p>
                     )}
                     <UnmatchedTags names={unmatched} source={unmatchedSource} create={createTag} />
                 </Row>
@@ -871,8 +871,7 @@ const EditSheet: React.FC<{
                     data-field="custom_fields"
                 >
                     <p className="roc-quiet roc-custom-note">
-                        Fields other plugins keep on this performer show here. Refract&rsquo;s own card-picture fields stay
-                        hidden; the tiles under the card edit them.
+                        Includes fields kept by other plugins.
                     </p>
                     <EditCustomFields
                         values={draft.custom_fields}

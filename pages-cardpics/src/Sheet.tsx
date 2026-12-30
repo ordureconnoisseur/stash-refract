@@ -689,8 +689,8 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
                             {cropBlocked
                                 ? NO_CUSTOM_FIELDS
                                 : fileOnlyReplace
-                                  ? "A picture from a file can only replace the image: there is nowhere to keep it for the card alone."
-                                  : "Stash keeps the whole image. Refract's card uses your crop."}
+                                  ? "A file can only replace the whole image."
+                                  : "Stash keeps the whole image."}
                         </span>
                     </span>
                 </label>
@@ -698,7 +698,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
                     <input type="radio" name="refract-cp-mode" value="replace" checked={mode === "replace"} onChange={() => setMode("replace")} />
                     <span>
                         <span className="refract-cp-radio-label">Replace the image</span>
-                        <span className="refract-cp-radio-sub">Stash stores only the cropped picture. The rest of the original is gone.</span>
+                        <span className="refract-cp-radio-sub">The rest of the original is lost for good.</span>
                     </span>
                 </label>
             </fieldset>
@@ -708,7 +708,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
     if (loadError && !data) status = "Could not load this performer: " + loadError;
     else if (!data || !st) status = "Loading…";
     else if (st.loadError) status = "This picture could not be shown: " + st.loadError + ".";
-    else if (!st.source.url) status = side === "front" ? "This performer has no image yet. Pick a picture for the card." : "There is no picture to show.";
+    else if (!st.source.url) status = side === "front" ? "No image yet. Pick a picture for the card." : "There is no picture to show.";
     else if (st.loading) status = "Loading the picture…";
 
     let sizeText = "";
@@ -826,8 +826,8 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
                         </div>
                         <p className={"refract-cp-help" + (phone ? " is-sr" : "")} id={helpId}>
                             {locked
-                                ? "Your default is drawn as it comes. Pick a picture to crop it for this performer."
-                                : "Drag the frame to move it, a corner to resize it. It keeps the card's 2:3 shape. Arrow keys nudge it."}
+                                ? "Pick a picture to crop it."
+                                : "Drag to move, or drag a corner to resize. Arrow keys work too."}
                         </p>
                         {phone ? chips : null}
                         {phone ? whenYouSave : null}
@@ -836,7 +836,6 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
                         <aside className="refract-cp-side-col">
                             <h3 className="refract-cp-eyebrow">On the card</h3>
                             <Preview side={side} pid={pid} url={previewUrl} crop={crop} width={240} offscreen={false} onBackZones={setBackZoneList} />
-                            <p className="refract-cp-hint">Updates as you move the frame.</p>
                             {whenYouSave}
                         </aside>
                     )}
@@ -859,7 +858,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
                     ) : null}
                     {notInGrid ? (
                         <p className="refract-cp-note refract-cp-gridnote" role="status">
-                            This picture will show on the performer page but not in the card grid, because the site it comes from does not allow it.
+                            Its site blocks this picture in the card grid. It still shows on the performer page.
                         </p>
                     ) : null}
                     <div className="refract-cp-actions">
@@ -877,7 +876,7 @@ export const Sheet: React.FC<SheetProps> = ({ pid, side: firstSide, since, onClo
                         <div className="refract-cp-confirm" role="alertdialog" aria-modal="true" aria-labelledby="refract-cp-confirm-title" aria-describedby="refract-cp-confirm-text">
                             <h3 id="refract-cp-confirm-title">Replace this performer's image?</h3>
                             <p id="refract-cp-confirm-text">
-                                Stash will keep only the part inside the frame. The rest of the picture is gone for good, and this cannot be undone.
+                                Only the part inside the frame is kept. This cannot be undone.
                             </p>
                             <div className="refract-cp-actions">
                                 <button type="button" className="btn btn-secondary" autoFocus onClick={() => setConfirming(false)}>

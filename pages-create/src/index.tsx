@@ -343,7 +343,7 @@ const CreateHost: React.FC = () => {
                     <span aria-hidden="true" className="roc-back-glyph" />
                     Use Refract's create page
                 </button>
-                <span className="roc-muted">It starts from the name; nothing typed here is carried over.</span>
+                <span className="roc-muted">Only the name carries over.</span>
             </div>,
             container
         );

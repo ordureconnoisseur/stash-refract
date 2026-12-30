@@ -144,7 +144,7 @@ function checkLines(f, want, status, problems) {
         if (w.to !== undefined && !shown(l.to, w.to)) problems.push(`${l.label} is listed as becoming "${l.to}", not "${w.to}"`);
     }
     const n = keys.length;
-    const head = `${n} ${n === 1 ? "field would change" : "fields would change"} when you save:`;
+    const head = `${n} ${n === 1 ? "change" : "changes"} from `;
     if (!f.head.includes(head)) problems.push(`the fill says "${f.head}", not "... ${head}"`);
     if (status !== `${n} ${n === 1 ? "change" : "changes"}`) problems.push(`the foot says "${status}" after a fill that should list ${n}`);
 }
@@ -153,7 +153,7 @@ function checkLines(f, want, status, problems) {
 function checkFaces(sheet, n, source, f, problems) {
     const want = Array.from({ length: n }, (_, i) => `Picture ${i + 1} of ${n}`);
     expectEqual(sheet.faces, want, "the pictures under the card", problems);
-    const note = `${n} ${n === 1 ? "picture" : "pictures"} from ${source} to choose from under the card; the current one stays until you pick another.`;
+    const note = `${n} ${n === 1 ? "new picture" : "new pictures"} under the card.`;
     if (!f.note.includes(note)) problems.push(`the fill's picture note is "${f.note}"`);
 }
 
@@ -528,7 +528,7 @@ export const editSame = {
                 const f = await ctx.ev(`__sf.filled()`);
                 const now = await ctx.ev(`__sf.sheet()`);
                 const problems = [];
-                const say = `Filled from ${c.source}. ${c.source} has nothing the sheet did not already hold.`;
+                const say = `Nothing new from ${c.source}`;
                 if (f.head !== say) problems.push(`the fill says "${f.head}"` + (f.lines.length ? ` and lists ${f.lines.map((l) => `${l.label} (${l.from} -> ${l.to})`).join(", ")}` : ""));
                 if (now.status !== "No changes yet" || !now.saveOff) problems.push(`the foot says "${now.status}" with Save ${now.saveOff ? "off" : "on"}`);
                 for (const k of Object.keys(was)) if (k !== "faces" && k !== "status" && k !== "saveOff") expectEqual(now[k], was[k], k, problems);
@@ -566,7 +566,7 @@ export const editTags = {
             await editPage(ctx);
             await fillFrom(ctx, SCRAPER_NAME, Q.vera, "Vera Lind");
             const um = await ctx.ev(`__sf.unmatched()`);
-            const want = { text: `2 tags from ${SCRAPER_NAME} are not in your library. Add any you want as a new tag; the rest are left out.`, chips: ["Glitter", "Stage Smoke"] };
+            const want = { text: `2 tags from ${SCRAPER_NAME} are not in your library. Add the ones you want.`, chips: ["Glitter", "Stage Smoke"] };
             if (JSON.stringify(um) !== JSON.stringify(want)) throw fail(`the tags the library lacks show as ${JSON.stringify(um)}`);
             await press(ctx, `Array.from(document.querySelectorAll(".roc-unmatched .roc-chip.is-add")).find((c) => c.textContent.trim() === "Glitter")`, "the Glitter chip");
             await ctx.waitFor(`__oe.chips("tags").includes("Glitter")`, 8000, "Glitter on the sheet's tags");
@@ -652,7 +652,7 @@ export const editErrors = {
 
 export const editUndoCancel = {
     id: "scrape/edit-fill-undo-cancel",
-    title: "Edit page: Undo the fill puts the sheet back as it was; Cancel after a fill sends nothing, the profile comes back where Edit was opened and the performer is as it was",
+    title: "Edit page: Undo puts the sheet back as it was; Cancel after a fill sends nothing, the profile comes back where Edit was opened and the performer is as it was",
     vp: ["desktop", "phone"],
     timeout: 120000,
     async run(ctx) {
@@ -667,8 +667,8 @@ export const editUndoCancel = {
             await ctx.ev(FILL);
             const was = await ctx.ev(`__sf.sheet()`);
             await fillFrom(ctx, BOX_NAME, Q.vera, "Vera Lind");
-            await ctx.ev(`(Array.from(document.querySelectorAll(".roe-filled button")).find((b) => b.textContent.trim() === "Undo the fill").click(), true)`);
-            await ctx.waitFor(`!__oe.q(".roe-filled")`, 4000, "Undo the fill to close the panel");
+            await ctx.ev(`(Array.from(document.querySelectorAll(".roe-filled button")).find((b) => b.textContent.trim() === "Undo").click(), true)`);
+            await ctx.waitFor(`!__oe.q(".roe-filled")`, 4000, "Undo to close the panel");
             await ctx.frames(2);
             const undone = await ctx.ev(`__sf.sheet()`);
             const problems = [];
@@ -844,7 +844,7 @@ export const createFill = {
             expectEqual(d.height, "170", "height (5' 7\")", problems);
             expectEqual(d.weight, "55", "weight (121 lbs)", problems);
             expectEqual(d.aliases, ["V. Lind", "vera l", "Verushka"], "aliases", problems);
-            expectEqual(d.um, { text: `2 tags from ${SCRAPER_NAME} are not in your library. Add any you want as a new tag; the rest are left out.`, chips: ["Glitter", "Stage Smoke"] }, "the tags the library lacks", problems);
+            expectEqual(d.um, { text: `2 tags from ${SCRAPER_NAME} are not in your library. Add the ones you want.`, chips: ["Glitter", "Stage Smoke"] }, "the tags the library lacks", problems);
             if (problems.length) throw fail("from the scraper: " + problems.join("; "));
 
             // Add to library: the one create, the name as composed.

@@ -546,7 +546,7 @@
                 try { mockHtml = refractBuildPreviewHtml(); } catch (e) { mockHtml = null; }
                 if (!mockHtml) {
                     return R.createElement("div", { className: "refract-card-preview" },
-                        R.createElement("div", { className: "sub-heading" }, "Preview unavailable. The card settings below still apply."));
+                        R.createElement("div", { className: "sub-heading" }, "Preview unavailable."));
                 }
                 /* The mocks go inside a `.refract-preview-cards` wrapper for
                    the same reason the real cards do: every rule that decides
@@ -1952,32 +1952,32 @@
                 { label: "Default", hide: [], sides: {}, layer: "ribbon",
                   flourish: "extravagant", studio: "logo",
                   pills: FRONT_PILLS_DEFAULT.slice(),
-                  tip: { scene: "Everything on: rating badge left, tier sash and studio logo right, performers and counts in the chin. Extravagant.",
-                         performer: "Everything on: name banner, tier sash, country, and the four default stat pills. Extravagant." } },
+                  tip: { scene: "Rating badge, tier sash, studio logo, performers and counts.",
+                         performer: "Name banner, tier sash, country and stat pills." } },
                 { label: "Studio in title", hide: [], sides: {}, layer: "ribbon",
                   flourish: "extravagant", studio: "text",
-                  tip: { scene: "The studio's name goes before the title, so the corner logo is gone and the sash has the top right to itself.",
+                  tip: { scene: "Studio name before the title, so the sash has the corner to itself.",
                          performer: "" } },
                 { label: "No clash", hide: [], sides: { "refract.scHideStudio": "left" },
                   layer: "ribbon", flourish: "extravagant", studio: "logo",
-                  tip: { scene: "Studio logo moved to the top left, so it never sits under the tier sash.",
+                  tip: { scene: "Studio logo top left, clear of the sash.",
                          performer: "" } },
                 { label: "Logo first", hide: [], sides: {}, layer: "logo",
                   flourish: "extravagant", studio: "logo",
-                  tip: { scene: "Same corners as Default, but the studio logo is drawn OVER the sash instead of under it.",
+                  tip: { scene: "Studio logo over the sash.",
                          performer: "" } },
                 { label: "Details", sides: {}, layer: "ribbon", flourish: "minimal", studio: "logo",
                   hide: ["refract.scHideTier", "refract.scHideStudio", "refract.pcHideTier"],
-                  tip: { scene: "No sash, no studio logo, but performers, duration and counts stay. Sets the flourish to Minimal.",
-                         performer: "No sash; name, country and stats stay. Sets the flourish to Minimal." } },
+                  tip: { scene: "No sash or studio logo. Minimal flourish.",
+                         performer: "No sash. Minimal flourish." } },
                 { label: "Poster", sides: {}, layer: "ribbon", flourish: "minimal", studio: "logo",
                   hide: ["refract.scHideTier", "refract.scHideStudio", "refract.scHideDuration",
                          "refract.scHidePerformers", "refract.scHideOCount", "refract.scHideTagCount",
                          "refract.scHideDate", "refract.scHideResolution",
                          "refract.pcHideTier", "refract.pcHideCountry", "refract.pcHideStats",
                          "refract.pcHideRank"],
-                  tip: { scene: "Just the image and the title. Rating stays. Sets the flourish to Minimal.",
-                         performer: "Just the image and the name. Sets the flourish to Minimal." } },
+                  tip: { scene: "Image, title and rating. Minimal flourish.",
+                         performer: "Image and name. Minimal flourish." } },
                 /* Performer only: the strip carries body facts instead of
                    library counts. Signatures on the scene tab include no
                    pills, so there it dedupes into Default. */
@@ -1985,7 +1985,7 @@
                   flourish: "extravagant", studio: "logo",
                   pills: ["height", "measure", "career", "scenes"],
                   tip: { scene: "",
-                         performer: "Everything on, with the strip showing height, measurements, career and scene count." } }
+                         performer: "Height, measurements, career and scene count." } }
             ];
             /* A look sets THIS tab's card and nothing else. It used to write
                every CARD_ELEMS key regardless of group: "Poster" on the Scene
@@ -2300,7 +2300,7 @@
                             "aria-checked": (!dead && o[2]) ? "true" : "false",
                             "aria-disabled": dead ? "true" : undefined,
                             disabled: dead,
-                            title: dead ? "Needs the tray. Switch Tray on, or pick the Gallery look." : undefined,
+                            title: dead ? "Needs the tray, or the Gallery look." : undefined,
                             onClick: function () { if (!dead) { o[3](); } }
                         }, R.createElement("span", { className: "refract-cc-chip-box" }), o[1]);
                     });
@@ -2782,7 +2782,7 @@
                                customiser's two alone. */
                             segTile("plugin-refract-fav-hearts", "Favourite hearts",
                                 [["on", "Shown"], ["off", "Hidden"]], favHeartsOn ? "on" : "off", pickFavHearts,
-                                "Hearts on favourite cards. Hiding them keeps the favourite."),
+                                "Hearts on favourite cards."),
                             segTile("plugin-refract-rating-system", "Rating system",
                                 [["decimal", "Decimal"], ["stars", "Stars"]], ratingSys, setRatingSystem,
                                 "Stash's own setting. Changes ratings everywhere.")
@@ -2800,8 +2800,8 @@
             function resetCardCustomiser() {
                 var ok = window.confirm(
                     "Reset the card customiser?\n\n"
-                    + "Every element, side, look, stat pill, tray and back setting on the scene, performer and image cards goes back to how Refract ships.\n"
-                    + "Rating flourish, card styles, the performer popover, favourite hearts and the rating system are not touched.\n\n"
+                    + "Scene, performer and image cards go back to their defaults.\n"
+                    + "Rating flourish, card styles, popovers, hearts and the rating system stay.\n\n"
                     + "The page will reload.");
                 if (!ok) { return; }
                 /* SERVER FIRST. The old order cleared localStorage, pushed,
@@ -2825,7 +2825,7 @@
                     });
                     window.location.reload();
                 }).catch(function () {
-                    window.alert("Could not reach the server, so nothing was reset. Your settings are unchanged.");
+                    window.alert("Could not reach Stash. Nothing was reset.");
                 });
             }
 
@@ -2996,11 +2996,11 @@
                     "aria-disabled": unavailable ? "true" : "false",
                     disabled: unavailable,
                     title: unavailable
-                        ? "Needs category ratings (the advanced-rating plugin). This library has none, so the back falls back to the gallery."
+                        ? "Needs category ratings from Advanced Rating."
                         : {
-                        dossier: "The score, the category ratings and a media strip. The default.",
-                        gallery: "Their top-rated media over the back's own image, with four stats.",
-                        mirror: "No tray: the front's face again, with its own image source."
+                        dossier: "Score, category ratings and a media strip.",
+                        gallery: "Top-rated media and four stats.",
+                        mirror: "The front again, with its own picture."
                     }[p.key],
                     /* The label carries the reason too, because a greyed tile
                        with only a tooltip is a mystery on touch. */
@@ -3198,7 +3198,7 @@
                            that really are per-browser are the drawer states,
                            which say nothing. */
                         R.createElement("div", { className: "sub-heading", id: accentHelpId },
-                            "Click a swatch to apply instantly. Saved with your Stash settings, so every browser you open Stash in gets the same accent.")
+                            "Saved with Stash, so every browser gets the same accent.")
                     ),
                     R.createElement("div", { className: "refract-accent-swatches" }, swatches)
                 ),
@@ -3209,7 +3209,7 @@
                 refractSettingRow(R, {
                     rowId: "plugin-refract-text-size",
                     label: "Text size",
-                    help: "Make text larger on pages, panels, menus and dialogs. Cards keep their size: their text is drawn to fit the card.",
+                    help: "Larger text on pages, panels and menus. Cards keep their size.",
                     control: R.createElement("div", {
                         className: "refract-cc-seg refract-text-size-seg",
                         role: "group",
@@ -3230,7 +3230,7 @@
                     rowId: "plugin-refract-lite-mode",
                     toggleId: "refract-lite-mode-toggle",
                     label: "Lite mode",
-                    help: "Turn off the frosted backgrounds, the glow behind a card under the pointer, and the card tilt. Animations, shadows and the performer carousel stay. Worth trying if the home page scrolls roughly in Chrome, Edge or Brave.",
+                    help: "No frosted glass, pointer glow or card tilt. Try it if scrolling feels rough.",
                     checked: liteOn,
                     onChange: toggleLite
                 }),
@@ -3244,7 +3244,7 @@
                     rowId: "plugin-refract-scene-meta",
                     toggleId: "refract-scene-meta-toggle",
                     label: "Scene metadata",
-                    help: "Show Created at, Updated at, Production date, Scene code and Director at the top of a scene's Details tab. On by default, the way Stash draws it; off gives the panel that room back.",
+                    help: "Dates, scene code and director on a scene's Details tab.",
                     checked: sceneMetaOn,
                     onChange: toggleSceneMeta
                 }),
@@ -3260,7 +3260,7 @@
                     rowId: "plugin-refract-ascension-history",
                     toggleId: "refract-ascension-history-toggle",
                     label: "Ascension match history",
-                    help: "Show the Match History and Past Matchups that the Ascension plugin adds to a performer page. On by default, the way Ascension draws them; off gives the page that room back. Ascension keeps recording matches either way, and the rank stays on the page and on the cards.",
+                    help: "Ascension's match history on performer pages. Ranks stay either way.",
                     checked: ascHistoryOn,
                     onChange: toggleAscensionHistory
                 }),
@@ -3273,7 +3273,7 @@
                     rowId: "plugin-refract-help-button",
                     toggleId: "refract-help-button-toggle",
                     label: "Help button",
-                    help: "Show Stash's Help (?) button in the navbar. Refract hides it by default; enable to bring it back.",
+                    help: "Show Stash's Help button in the top bar.",
                     checked: helpButtonOn,
                     onChange: toggleHelpButton
                 }),
@@ -3298,7 +3298,7 @@
                     R.createElement("summary", { className: "refract-suggestion-summary refract-customiser-header" },
                         R.createElement("h3", null, "Card customiser"),
                         R.createElement("div", { className: "sub-heading" },
-                            "Everything that changes how cards look, around a live preview.")
+                            "How cards look, with a live preview.")
                     ),
                     R.createElement("div", { className: "refract-suggestion-body refract-cc-body" },
                         /* == Corner touch ==================================
@@ -3417,8 +3417,8 @@
                                     className: "refract-cc-shuffle refract-cc-plain" + (plainOn ? " is-on" : ""),
                                     "aria-pressed": plainOn ? "true" : "false",
                                     title: plainOn
-                                        ? "Showing a scene with no studio or rating and an unrated performer. Click for the usual well-rated picks."
-                                        : "Preview the worst case: a scene with no studio or rating, an unrated performer. No logo, no sash, no tier.",
+                                        ? "Back to well-rated picks."
+                                        : "Preview a scene and performer with nothing filled in.",
                                     onClick: function () {
                                         var next = !plainOn;
                                         refractPreviewPlain = next;
@@ -3479,7 +3479,7 @@
                     R.createElement("div", null,
                         R.createElement("h3", null, "Mobile dock"),
                         R.createElement("div", { className: "sub-heading" },
-                            "Choose which icons sit in the bottom bar on narrow screens; lit icons are shown, up to six. Plugin buttons included. The burger is always last, and everything stays reachable from its drawer.")
+                            "Pick up to six icons for the bottom bar. The rest stay in the menu.")
                     ),
                     R.createElement(DockConfigGrid)
                 ),
@@ -3501,14 +3501,14 @@
                     R.createElement("summary", { className: "refract-suggestion-summary" },
                         R.createElement("h3", null, "The Suggestion Box"),
                         R.createElement("div", { className: "sub-heading" },
-                            "Things I'd never pick myself. But you asked, so here they are. Enable at your own aesthetic risk.")
+                            "Things I'd never pick myself. Enable at your own aesthetic risk.")
                     ),
                     R.createElement("div", { className: "refract-suggestion-body" },
                         refractSettingRow(R, {
                             rowId: "plugin-refract-studio-banner",
                             toggleId: "refract-studio-banner-toggle",
                             label: "Studio banner",
-                            help: "Show the studio's logo image above the scene title instead of the small muted studio name.",
+                            help: "The studio's logo above the title, instead of its name.",
                             checked: studioBannerOn,
                             onChange: toggleStudioBanner
                         }),
@@ -3516,7 +3516,7 @@
                             rowId: "plugin-refract-show-filter-tags",
                             toggleId: "refract-show-filter-tags-toggle",
                             label: "Active-filter chips",
-                            help: "Show the row of active-filter chips above list views so filters can be dismissed without opening the filter menu. Off (default) keeps the tidy toolbar; the filter button badge still shows the count.",
+                            help: "Show active filters as chips above lists.",
                             checked: filterTagsOn,
                             onChange: toggleFilterTags
                         }),
@@ -3524,7 +3524,7 @@
                             rowId: "plugin-refract-view-minimiser",
                             toggleId: "refract-view-minimiser-toggle",
                             label: "View-mode minimiser",
-                            help: "Collapse the row of view-mode buttons into one icon with a chevron that opens the rest. Off is Stash's own row of buttons.",
+                            help: "Fold the view-mode buttons into one icon.",
                             checked: minimiserOn,
                             onChange: toggleMinimiser
                         }),
@@ -3532,7 +3532,7 @@
                             rowId: "plugin-refract-hide-center-controls",
                             toggleId: "refract-hide-center-controls-toggle",
                             label: "Hide the player's centre controls",
-                            help: "Remove the back / play / forward buttons that appear over the scene player, leaving only the stock control bar. For keyboard-driven viewing or short clips where the overlay gets in the way.",
+                            help: "Remove the buttons over the player. The control bar stays.",
                             checked: centerControlsHiddenOn,
                             onChange: toggleCenterControlsHidden
                         }),
@@ -3540,7 +3540,7 @@
                             rowId: "plugin-refract-player-keys",
                             toggleId: "refract-player-keys-toggle",
                             label: "Extra player keys",
-                            help: "On a scene's page: < and > for slower and faster, ; and ' for the frame before and after, { and } for the marker before and after. On by default; turn them off if another plugin uses the same keys.",
+                            help: "< > for speed, ; ' for frames, { } for markers. Turn off if another plugin uses them.",
                             checked: playerKeysOn,
                             onChange: togglePlayerKeys
                         }),
@@ -3548,14 +3548,14 @@
                             rowId: "plugin-refract-plugin-sort",
                             toggleId: "refract-plugin-sort-toggle",
                             label: "Group plugins by enabled state",
-                            help: "On the Settings > Plugins page, sort enabled plugins A to Z first, then disabled ones A to Z below. Off (default) is one flat list, matching Stash's native order. Reorders glide rather than snap.",
+                            help: "List enabled plugins first on Settings > Plugins.",
                             checked: pluginSortDisabledBottomOn,
                             onChange: togglePluginSortDisabledBottom
                         }),
                         refractSettingRow(R, {
                             rowId: "plugin-refract-custom-logo",
                             label: "Custom logo",
-                            help: "Image shown in the navbar home button. Leave it empty for the default Refract orb. A link to an image works, and so does an image written straight into the box as text.",
+                            help: "Image link for the home button. Leave empty for the Refract orb.",
                             control: R.createElement("input", {
                                 type: "text",
                                 className: "form-control refract-logo-input",
@@ -3603,16 +3603,16 @@
                     R.createElement("summary", { className: "refract-suggestion-summary" },
                         R.createElement("h3", null, "Pages and lists Refract draws"),
                         R.createElement("div", { className: "sub-heading" },
-                            "Refract draws these pages and lists itself instead of restyling Stash's. All of them but the tagger are on where your Stash supports them. Turn one off and the theme's own page or list comes back, and each one falls back there by itself when it meets something it cannot draw. None of them changes your settings or your library; the pages keep the same rating, favourite and delete controls Stash has. Editing always uses Stash's own forms. The rating and edit keys work on these pages too.")
+                            "Turn one off to go back to Stash's. Changes show the next time you open the page. Stash's background image and collapsed details settings don't apply here.")
                     ),
                     R.createElement("div", { className: "refract-suggestion-body" },
                         R.createElement("div", { className: "refract-preview-band" },
-                            "Pages Refract draws itself"),
+                            "Pages"),
                         refractSettingRow(R, {
                             rowId: "plugin-refract-own-top-bar",
                             toggleId: "refract-own-top-bar-toggle",
                             label: "Top bar",
-                            help: "Refract draws the bar along the top itself and copies in every button your plugins add to Stash's, all one size and one style. Drag a button to move it; drag it past the line to tuck it away behind the arrow, or right-click it. Off gives you Stash's own bar back, restyled as before. Computers only: phones keep the dock.",
+                            help: "One bar for every button, plugins included. Drag to reorder, or past the line to hide. Computers only.",
                             checked: ownTopBarOn,
                             onChange: toggleOwnTopBar
                         }),
@@ -3620,7 +3620,7 @@
                             rowId: "plugin-refract-own-scene-page",
                             toggleId: "refract-own-scene-page-toggle",
                             label: "Scene page",
-                            help: "Refract draws the panel beside the player instead of restyling Stash's: the tags fold to what fits, the performers collapse to a row of faces, and the player itself is untouched. On Stash 0.31, Merge opens Stash's own panel first. Takes effect the next time you open a scene.",
+                            help: "Tags fold to fit and performers become a row of faces.",
                             checked: ownScenePageOn,
                             onChange: toggleOwnScenePage
                         }),
@@ -3628,14 +3628,14 @@
                             rowId: "plugin-refract-own-performer-page",
                             toggleId: "refract-own-performer-page-toggle",
                             label: "Performer page",
-                            help: "Refract draws the performer page instead of restyling Stash's. Stash's own details collapse and blurred background image stop applying here. Edit opens Refract's own edit page or Stash's form, as set below. Takes effect the next time you open a performer.",
+                            help: "Their card beside their details.",
                             checked: ownPerfPageOn,
                             onChange: toggleOwnPerformerPage
                         }),
                         refractSettingRow(R, {
                             rowId: "plugin-refract-performer-edit-opens",
                             label: "Edit opens",
-                            help: "What Edit opens on Refract's performer page. Refract's page edits beside the performer's card, which updates as you type, and holds the card pictures; it saves only the fields you changed. Stash's form is the one Stash draws, for plugins that add to it, and the card pictures then stay on the performer page. Refract's page always has a link to Stash's form.",
+                            help: "Refract's page shows the card as you edit. Stash's form suits plugins that add to it.",
                             /* Only Refract's performer page has an Edit to
                                send anywhere: with it off, Edit is Stash's. */
                             disabled: !ownPerfPageOn,
@@ -3661,7 +3661,7 @@
                             rowId: "plugin-refract-own-studio-page",
                             toggleId: "refract-own-studio-page-toggle",
                             label: "Studio page",
-                            help: "Refract draws the studio page instead of restyling Stash's, and the two scene counts come from the page's own data instead of a second request. Stash's own details collapse and blurred background image stop applying here. Takes effect the next time you open a studio.",
+                            help: "The studio's details and scene counts together.",
                             checked: ownStudioPageOn,
                             onChange: toggleOwnStudioPage
                         }),
@@ -3670,18 +3670,18 @@
                             toggleId: "refract-own-create-page-toggle",
                             label: "New performer page",
                             help: createDoorShut
-                                ? "Your Stash did not hand the page for adding a performer over the last time you opened it, so Stash's own form was left as it is. Refract checks again every time you add a performer, and this switch comes back by itself when the page does."
-                                : "Refract draws the page for adding a performer instead of Stash's form: type a name and press Enter to search your stash-box, and it shows the results as the cards they would become, lets you choose which of the record's images to store before anything is saved, and says as you type when the name is already in your library. Every field Stash's form has is one click away, and Stash's own form is a link on the page. Takes effect the next time you add a performer.",
+                                ? "Stash used its own form last time. Refract checks again each time you add a performer."
+                                : "Search a stash-box and pick from the results as cards. Says when they are already in your library.",
                             checked: ownCreatePageOn,
                             onChange: toggleOwnCreatePage,
                             disabled: createDoorShut,
-                            why: createDoorShut ? "Your Stash cannot hand this page over yet" : null
+                            why: createDoorShut ? "Needs a newer Stash" : null
                         }),
                         refractSettingRow(R, {
                             rowId: "plugin-refract-own-tagger",
                             toggleId: "refract-own-tagger-toggle",
-                            label: "Tagger for scenes, performers, studios and tags",
-                            help: "Refract draws the Tagger view of the scene, performer, studio and tag lists as a match desk: one item at a time, the stash-box's results ranked by the facts that agree with yours, and every field a save would change shown beside yours before you save. Saves go through Stash's own mutations, and the scene desk sends fingerprints to the stash-box only when you ask it to. Off until you turn it on. Takes effect the next time a list opens in Tagger view.",
+                            label: "Tagger",
+                            help: "One item at a time, best matches first, every change shown before you save. Fingerprints are only sent when you ask.",
                             checked: ownTaggerOn,
                             onChange: toggleOwnTagger
                         }),
@@ -3690,32 +3690,32 @@
                             toggleId: "refract-own-tag-page-toggle",
                             label: "Tag page",
                             help: tagPointReady
-                                ? "Refract draws the tag page instead of restyling Stash's: parent tags move above the name, and the two counts follow whichever tab is open."
-                                : "Your Stash cannot hand the tag page over yet, so there is nothing for this switch to change until a later Stash release adds it. When it does, Refract will draw the tag page instead of restyling Stash's: parent tags move above the name, and the two counts follow whichever tab is open.",
+                                ? "Parent tags above the name, and counts that follow the open tab."
+                                : "Parent tags above the name, and counts that follow the open tab.",
                             checked: ownTagPageOn,
                             onChange: toggleOwnTagPage,
                             disabled: !tagPointReady,
-                            why: tagPointReady ? null : "Your Stash cannot hand this page over yet"
+                            why: tagPointReady ? null : "Needs a newer Stash"
                         }),
                         refractSettingRow(R, {
                             rowId: "plugin-refract-own-group-page",
                             toggleId: "refract-own-group-page-toggle",
                             label: "Group page",
                             help: groupPointReady
-                                ? "Refract draws the group page instead of restyling Stash's: the covers become one sleeve you can turn over, and the running time, release date and scene count are stated once at the top. Stash's own details collapse, its compact variant and its blurred background image stop applying here."
-                                : "Your Stash cannot hand the group page over yet, so there is nothing for this switch to change until a later Stash release adds it. When it does, Refract will draw the group page instead of restyling Stash's: the covers become one sleeve you can turn over, and the running time, release date and scene count are stated once at the top. Stash's own details collapse, its compact variant and its blurred background image stop applying here.",
+                                ? "The covers as one sleeve you can turn over."
+                                : "The covers as one sleeve you can turn over.",
                             checked: ownGroupPageOn,
                             onChange: toggleOwnGroupPage,
                             disabled: !groupPointReady,
-                            why: groupPointReady ? null : "Your Stash cannot hand this page over yet"
+                            why: groupPointReady ? null : "Needs a newer Stash"
                         }),
                         R.createElement("div", { className: "refract-preview-band" },
-                            "Lists drawn in one piece"),
+                            "Lists"),
                         refractSettingRow(R, {
                             rowId: "plugin-refract-own-front-page",
                             toggleId: "refract-own-front-page-toggle",
                             label: "Home page rows",
-                            help: "Draw each row of the home page in one piece instead of a card at a time, so a long row scrolls smoothly. Scene and performer rows only; every other row stays exactly as it is. Falls back to one row at a time on the Classic scene card or the Classic performer layout. Takes effect the next time you open the home page.",
+                            help: "Scene and performer rows scroll more smoothly. Not with the Classic card styles.",
                             checked: ownFrontPageOn,
                             onChange: toggleOwnFrontPage
                         }),
@@ -3723,7 +3723,7 @@
                             rowId: "plugin-refract-webgl-scenegrid",
                             toggleId: "refract-webgl-scenegrid-toggle",
                             label: "Scene list",
-                            help: "Draw the scene list in one piece instead of a card at a time, with one hover preview at a time instead of a video for every card on screen. Same cards, same toolbar, same filters. Falls back to the theme's own list on the Classic scene card. Takes effect the next time a scene list loads.",
+                            help: "Same cards, smoother scrolling. Not with the Classic scene card.",
                             checked: webglSceneGridOn,
                             onChange: toggleWebglSceneGrid
                         }),
@@ -3731,7 +3731,7 @@
                             rowId: "plugin-refract-webgl-grid",
                             toggleId: "refract-webgl-grid-toggle",
                             label: "Performer list",
-                            help: "Draw the performer list in one piece instead of a card at a time. Same cards, same toolbar, same filters. Falls back to the theme's own list on the Classic performer card. Takes effect the next time a performer list loads.",
+                            help: "Same cards, smoother scrolling. Not with the Classic performer card.",
                             checked: webglGridOn,
                             onChange: toggleWebglGrid
                         }),
@@ -3739,7 +3739,7 @@
                             rowId: "plugin-refract-webgl-entity-grids",
                             toggleId: "refract-webgl-entity-grids-toggle",
                             label: "Studio, tag, group, gallery and image lists",
-                            help: "Draw those five lists in one piece instead of a card at a time. Same cards, same toolbar, same filters. Takes effect the next time one of those lists loads.",
+                            help: "Same cards, smoother scrolling.",
                             checked: webglEntityOn,
                             onChange: toggleWebglEntityGrids
                         })
@@ -8897,7 +8897,7 @@
         } else if (refractMvwFilterAllowed()) {
             var cur = refractMvwCurrentFilter();
             var canDrive = !!refractMvwApi("addFilterSlot") || !!refractMvwLiveToggle() || !!document.getElementById("mv-filter-add-btn");
-            var freason2 = !cur ? "Search or filter this list first. A filter card needs something to match."
+            var freason2 = !cur ? "Search or filter this list first."
                 : (q.length >= MVW_MAX ? MVW_FULL : (!canDrive ? "Multiview cannot add this list from this view." : ""));
             /* How many cards this exact list already has (multiView's own
                countCurrentFilterSlots: the same filter, compared whole), so
@@ -10274,7 +10274,7 @@
             kind: "studio", field: "studios", head: ".studio-head",
             query: "findStudio", kids: "child_studios",
             kidFields: "id name scene_count", childTab: "childstudios",
-            kinLabel: "The network, by what each site holds",
+            kinLabel: "The network",
             kinMore: "sites", kinHref: "/studios/"
         },
         tags: {
@@ -13474,8 +13474,8 @@
 
         var title = isChild && state.parent ? state.parent.name : "Categories";
         var sub = isChild
-            ? "Subtags. Click a tile to open the tag in Stash."
-            : "Top-level tag groups. Click a tile to drill in.";
+            ? "Subtags"
+            : "Top-level tag groups";
 
         var parts = [topBar(title, { showBack: isChild }), '<p class="stash-cat-sub">' + escapeHtml(sub) + "</p>"];
 
@@ -13641,7 +13641,7 @@
             var bio = item.querySelector(".performer-result > .row:nth-of-type(2)");
             return bio ? String(bio.textContent || "").trim() : "";
         },
-        tell: "The line under each name is what tells them apart.",
+        tell: "Check the line under each name.",
         noun: "name",
         emptyHint: "Try fewer words, or the name they are credited under.",
         modal: ".PerformerScrapeModal",
@@ -13672,7 +13672,7 @@
             var syn = item.querySelector(".scene-details > .row:nth-of-type(2)");
             return syn ? String(syn.textContent || "").trim() : "";
         },
-        tell: "The studio and the date are what tell them apart.",
+        tell: "Check the studio and the date.",
         noun: "title",
         emptyHint: "Try fewer words, or the studio instead of the title.",
         modal: ".SceneScrapeModal",

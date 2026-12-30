@@ -321,7 +321,7 @@ export const Desk: React.FC<{ kind: Kind; items: Rec[]; svc: Services }> = ({ ki
                 <div className="rtg-empty">
                     <h2 className="rtg-empty-title">Add a stash-box to match {A.plural}</h2>
                     <p className="rtg-quiet">
-                        The tagger links your {A.plural} to a stash-box such as StashDB and fills them in from it.
+                        Links your {A.plural} to a stash-box and fills them in.
                     </p>
                     <a className="rtg-btn is-primary" href="/settings?tab=metadata-providers#stash-boxes">
                         Open Metadata Providers
@@ -995,8 +995,8 @@ const Item: React.FC<{
                 <div className="rtg-panel rtg-calm">
                     <p>
                         {st.saved
-                            ? local.name + " is linked. The page's list shows the saved values."
-                            : local.name + " already has a " + (box.name || "stash-box") + " id. Check it for anything that has changed since."}
+                            ? local.name + " is linked."
+                            : local.name + " is already linked to " + (box.name || "the stash-box") + "."}
                     </p>
                     <div className="rtg-row-actions">
                         <button type="button" className="rtg-btn" onClick={p.onRefresh} disabled={st.refreshing}>
@@ -1007,7 +1007,7 @@ const Item: React.FC<{
                 </div>
             ) : refresh ? (
                 <div className="rtg-refresh-note">
-                    <span>Updating from {box.name || "the stash-box"}: the ledger shows what would change.</span>
+                    <span>Updating from {box.name || "the stash-box"}</span>
                     <button type="button" className="rtg-link" onClick={p.onCancelRefresh}>
                         Cancel
                     </button>
@@ -1164,21 +1164,21 @@ const Candidates: React.FC<{ p: React.ComponentProps<typeof Item> }> = ({ p }) =
     if (st.error && !st.results) {
         return (
             <p className="rtg-bad rtg-pad">
-                {box.name || "The stash-box"} did not answer ({st.error}). Search again, or check the stash-box in Settings.
+                {box.name || "The stash-box"} did not answer ({st.error}).
             </p>
         );
     }
     if (!st.results) {
         return (
             <p className="rtg-quiet rtg-pad">
-                Not searched yet. Press <kbd>Enter</kbd> to search {box.name || "the stash-box"} for {st.query || local.name}.
+                Press <kbd>Enter</kbd> to search {box.name || "the stash-box"} for {st.query || local.name}.
             </p>
         );
     }
     if (!st.results.length) {
         return (
             <p className="rtg-quiet rtg-pad">
-                No results for {st.query || local.name}. Try another spelling, an alias, or the {box.name || "stash-box"} id.
+                No results for {st.query || local.name}. Try another spelling or an alias.
             </p>
         );
     }
@@ -1187,7 +1187,7 @@ const Candidates: React.FC<{ p: React.ComponentProps<typeof Item> }> = ({ p }) =
         <div className="rtg-cands-wrap">
             <p className="rtg-quiet rtg-cands-note">
                 {plural(st.results.length, "result", "results")}
-                {agreeing && agreeing < st.results.length ? ". The ones whose facts agree with yours come first." : "."}
+                {agreeing && agreeing < st.results.length ? ", best matches first." : "."}
             </p>
             <ol className="rtg-cands" role="listbox" aria-label="Results">
                 {st.results.map((c, i) => {
@@ -1345,7 +1345,7 @@ const Ledger: React.FC<{
                             )}
                             {guardedRow(r) ? (
                                 <p className="rtg-row-note rtg-quiet">
-                                    {boxName}'s list replaces yours, so {r.yours.filter((v) => r.theirs.map((x) => x.toLowerCase()).indexOf(v.toLowerCase()) === -1).join(", ")} would be removed. Left alone unless you tick it.
+                                    Ticking this removes {r.yours.filter((v) => r.theirs.map((x) => x.toLowerCase()).indexOf(v.toLowerCase()) === -1).join(", ")}.
                                 </p>
                             ) : null}
                             {r.note ? <p className="rtg-row-note rtg-quiet">{r.note}</p> : null}
@@ -1448,9 +1448,9 @@ const ParentNote: React.FC<{
     const pname = parent.name || "";
     if (A.kind === "studio") {
         if (!parent.stored_id) {
-            return <p className="rtg-parent">Creates the studio {pname} first and sets it as the parent{parent.remote_site_id ? ", linked to " + boxName : ""}.</p>;
+            return <p className="rtg-parent">Creates {pname} as the parent studio{parent.remote_site_id ? ", linked to " + boxName : ""}.</p>;
         }
-        if (known.has) return <p className="rtg-parent rtg-quiet">Sets your studio {pname} as the parent. It is already linked.</p>;
+        if (known.has) return <p className="rtg-parent rtg-quiet">Sets {pname} as the parent.</p>;
         const on = st.createParent ?? studioCreateParentDefault(raw, excluded);
         return (
             <label className="rtg-tick rtg-parent">
@@ -1458,15 +1458,14 @@ const ParentNote: React.FC<{
                 <span className="rtg-tick-box" aria-hidden="true">
                     <CheckGlyph />
                 </span>
-                <span>Also link your studio {pname} to {boxName} and fill it in</span>
+                <span>Also link and fill in the parent, {pname}</span>
             </label>
         );
     }
-    if (parent.stored_id || known.localId) return <p className="rtg-parent rtg-quiet">Sets your tag {pname} as the parent.</p>;
+    if (parent.stored_id || known.localId) return <p className="rtg-parent rtg-quiet">Sets {pname} as the parent.</p>;
     return (
         <p className="rtg-parent">
-            Creates the tag {pname} first and sets it as the parent.
-            {parent.remote_site_id ? "" : " " + boxName + " gives it no id, so it is created without a link."}
+            Creates {pname} as the parent tag{parent.remote_site_id ? "" : ", not linked to " + boxName}.
         </p>
     );
 };

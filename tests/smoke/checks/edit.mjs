@@ -315,7 +315,7 @@ export const opens = {
 
 export const stashFormLink = {
     id: "edit/stash-form-link",
-    title: `"Use Stash's form instead" opens Stash's form, its Cancel comes back to Refract's profile, and Edit opens Refract's page again`,
+    title: `"Use Stash's form" opens Stash's form, its Cancel comes back to Refract's profile, and Edit opens Refract's page again`,
     vp: ["desktop", "phone"],
     async run(ctx) {
         await openProfile(ctx, ctx.ids.performerTall);
@@ -324,7 +324,7 @@ export const stashFormLink = {
         const shown = await ctx.ev(`(() => { ${JS.visible}; return __oe.all(".roe-stash").filter((e) => __laid(e)).map((e) => e.classList.contains("roe-stash-head") ? "head" : "foot"); })()`);
         const want = ctx.vp === "phone" ? "head" : "foot";
         if (shown.length !== 1 || shown[0] !== want) throw fail(`the Stash form link shows in ${JSON.stringify(shown)}, expected the ${want} only`);
-        await press(ctx, `Array.from(document.querySelectorAll(".refract-oe .roe-stash")).find((e) => e.getClientRects().length)`, "Use Stash's form instead link");
+        await press(ctx, `Array.from(document.querySelectorAll(".refract-oe .roe-stash")).find((e) => e.getClientRects().length)`, "Use Stash's form link");
         await ctx.waitFor(STASH_FORM, 10000, "Stash's form after the link");
         if (await ctx.ev(`!!document.querySelector(".refract-oe")`)) throw fail("Refract's Edit page stayed open under Stash's form");
         await cancelStashForm(ctx);
@@ -831,7 +831,7 @@ export async function removeFillScraper(ctx) {
 
 export const fillKeepsTyping = {
     id: "edit/fill-keeps-typing",
-    title: "filling from a scraper keeps what was typed while it read, and Undo the fill takes back only the fill",
+    title: "filling from a scraper keeps what was typed while it read, and Undo takes back only the fill",
     vp: ["desktop"],
     timeout: 90000,
     async run(ctx) {
@@ -864,19 +864,19 @@ export const fillKeepsTyping = {
             await ctx.ev(`(__oe.field("hair_color", "Corrected hair"), true)`);
             await ctx.ev(`(__oe.field("piercings", "typed after the fill"), true)`);
             await ctx.frames(2);
-            await ctx.ev(`(Array.from(document.querySelectorAll(".roe-filled button")).find((b) => b.textContent.trim() === "Undo the fill").click(), true)`);
+            await ctx.ev(`(Array.from(document.querySelectorAll(".roe-filled button")).find((b) => b.textContent.trim() === "Undo").click(), true)`);
             await ctx.frames(3);
-            expectEqual(await val("details"), "typed while it read", "details (typed while it read) after Undo the fill", problems);
-            expectEqual(await val("piercings"), "typed after the fill", "piercings (typed after the fill) after Undo the fill", problems);
-            expectEqual(await val("hair_color"), "Corrected hair", "hair color (the fill's, corrected by hand) after Undo the fill", problems);
-            expectEqual(await val("eye_color"), "", "eye color (the fill's alone) after Undo the fill", problems);
-            expectEqual(await val("ethnicity"), "", "ethnicity (the fill's alone) after Undo the fill", problems);
-            expectEqual(await val("name"), stored.name, "name (the fill's alone) after Undo the fill", problems);
+            expectEqual(await val("details"), "typed while it read", "details (typed while it read) after Undo", problems);
+            expectEqual(await val("piercings"), "typed after the fill", "piercings (typed after the fill) after Undo", problems);
+            expectEqual(await val("hair_color"), "Corrected hair", "hair color (the fill's, corrected by hand) after Undo", problems);
+            expectEqual(await val("eye_color"), "", "eye color (the fill's alone) after Undo", problems);
+            expectEqual(await val("ethnicity"), "", "ethnicity (the fill's alone) after Undo", problems);
+            expectEqual(await val("name"), stored.name, "name (the fill's alone) after Undo", problems);
             if (problems.length) throw fail(problems.join("; "));
             await ctx.ev(`(window.confirm = () => true, __oe.q(".roe-cancel").click(), true)`);
             await ctx.waitFor(PROFILE, 8000, "Cancel to go back to the profile");
             noLeaks(ctx);
-            return "typing during the read survived the fill; Undo the fill took back only the fields the fill set and nobody touched since";
+            return "typing during the read survived the fill; Undo took back only the fields the fill set and nobody touched since";
         } finally {
             await dropPerformer(ctx, id);
             await removeFillScraper(ctx);

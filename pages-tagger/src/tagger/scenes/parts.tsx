@@ -385,7 +385,7 @@ export const CreatePerformerDialog: React.FC<{
                 </>
             }
         >
-            <p className="rtg-quiet">Creates a performer from {boxName}'s record with every field it has, linked to it, and adds the performer to this scene's save.</p>
+            <p className="rtg-quiet">Creates the performer from {boxName} and adds them to this scene.</p>
             {images.length ? (
                 <div className="rtg-imgpick" role="radiogroup" aria-label="Picture to store">
                     {images.map((src, i) => (
@@ -471,11 +471,11 @@ export const CreateStudioDialog: React.FC<{
                 </>
             }
         >
-            <p className="rtg-quiet">Creates the studio from {boxName}'s record with every field it has, linked to it, and sets it on this scene's save.</p>
+            <p className="rtg-quiet">Creates the studio from {boxName} and sets it on this scene.</p>
             {studio.image ? <img className="rtg-studio-logo" src={String(studio.image)} alt="" /> : null}
             {parent ? (
                 parentHas ? (
-                    <p>Its parent, your studio {pname}, is already linked, so it is set as the parent as it is.</p>
+                    <p>Sets {pname} as its parent.</p>
                 ) : (
                     <label className="rtg-tick">
                         <input type="checkbox" checked={createParent} onChange={(e) => setCreateParent(e.currentTarget.checked)} />
@@ -484,8 +484,8 @@ export const CreateStudioDialog: React.FC<{
                         </span>
                         <span>
                             {parent.stored_id
-                                ? "Also fill in your studio " + pname + " from " + boxName + " and set it as the parent"
-                                : "Also create its parent studio " + pname + " and set it as the parent"}
+                                ? "Also set and fill in its parent, " + pname
+                                : "Also create its parent, " + pname}
                         </span>
                     </label>
                 )

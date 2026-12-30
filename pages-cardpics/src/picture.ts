@@ -48,8 +48,8 @@ export function loadPicture(url: string, forCanvas = false): Promise<Loaded> {
             reject(
                 new Error(
                     forCanvas && !sameOrigin(url)
-                        ? "the site this link points to does not let a browser cut its pictures. Save the picture and use From a file instead"
-                        : "nothing came back from that address. Check the link, or pick another picture"
+                        ? "this site does not allow cropping. Save the picture and use From a file"
+                        : "nothing came back from that link"
                 )
             );
         img.src = url;
@@ -132,7 +132,7 @@ export async function cut(url: string, f: Frame, outW: number, outH: number, qua
         return cv.toDataURL("image/jpeg", quality);
     } catch {
         throw new Error(
-            "the site this link points to does not let a browser cut its pictures. Save the picture and use From a file instead"
+            "this site does not allow cropping. Save the picture and use From a file"
         );
     }
 }

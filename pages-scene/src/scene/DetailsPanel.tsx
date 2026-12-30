@@ -77,7 +77,7 @@ export const DetailsPanel: React.FC<{
         >
             {bare ? (
                 <section className="refract-sp-invite">
-                    <p>This scene has no description, tags or performers yet.</p>
+                    <p>No details yet.</p>
                     <button type="button" className="refract-sp-more" onClick={onEdit}>
                         Edit
                     </button>

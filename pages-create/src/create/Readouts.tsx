@@ -163,8 +163,7 @@ export function readoutLines(d: Draft, boxName: (endpoint: string) => string, un
                     </span>
                     {unmatched.length ? (
                         <span className="roc-back-note">
-                            {unmatched.length === 1 ? "The dashed tag is" : "The " + unmatched.length + " dashed tags are"} not in your
-                            library and {unmatched.length === 1 ? "is" : "are"} left out unless you add {unmatched.length === 1 ? "it" : "them"}.
+                            {unmatched.length === 1 ? "The dashed tag is" : "Dashed tags are"} not in your library. Add {unmatched.length === 1 ? "it" : "them"} to keep {unmatched.length === 1 ? "it" : "them"}.
                         </span>
                     ) : null}
                 </>
@@ -211,7 +210,7 @@ export const Readouts: React.FC<{
     if (!lines.length) {
         return (
             <p className="roc-back-empty">
-                Nothing but a name yet. Correct something to add the rest; the card follows as you type.
+                Just a name so far.
             </p>
         );
     }

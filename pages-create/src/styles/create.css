@@ -2031,10 +2031,6 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
 .refract-oe .roe-cp:has(> .refract-pr-cardpics:empty) {
     display: none;
 }
-.refract-oe .roe-cp-note {
-    margin: 0;
-    font-size: var(--fs-sm);
-}
 
 /* The sheet: the near-opaque surface the create page's drawer uses. No
    overflow clip, or the foot would stick to the sheet instead of the
@@ -2065,10 +2061,6 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
 }
 .refract-oe .roe-title:focus {
     outline: none;
-}
-.refract-oe .roe-sub {
-    flex: 1 1 260px;
-    font-size: var(--fs-md);
 }
 .refract-oe .roe-fill-btn {
     align-self: center;

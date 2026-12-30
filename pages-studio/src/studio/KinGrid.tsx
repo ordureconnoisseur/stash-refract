@@ -39,7 +39,7 @@ export const KinGrid: React.FC<{ studio: StudioData }> = ({ studio }) => {
         <div className={"refract-sr-kin" + (open ? " is-open" : "")}>
             <div className="refract-sr-kin-head">
                 <span className="refract-sr-kin-label">
-                    The network, by what each site holds
+                    The network
                 </span>
                 {kin.length > CAP ? (
                     <button

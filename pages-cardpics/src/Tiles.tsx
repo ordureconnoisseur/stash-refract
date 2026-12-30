@@ -163,14 +163,14 @@ export const Tiles: React.FC<TilesProps> = ({ pid, image, onOpen }) => {
             </div>
             {pickMissing ? (
                 <p className="refract-cp-tilenote">
-                    The picture picked for the front could not be loaded, so the card shows the performer's own image instead.
+                    Your front picture did not load. Showing the performer's image.
                 </p>
             ) : null}
             {own ? null : (
                 <p className="refract-cp-tilenote">
                     {fieldsOk
-                        ? "The back follows your default until you pick one for this performer."
-                        : "The back follows your default. Keeping a pick for one performer needs Stash 0.28 or newer."}
+                        ? "The back uses your default until you pick one."
+                        : "The back uses your default. Picking one needs Stash 0.28."}
                 </p>
             )}
         </div>

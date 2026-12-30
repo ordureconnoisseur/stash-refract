@@ -201,13 +201,13 @@ export const SceneDesk: React.FC<{ items: Rec[]; svc: Services; ssvc: SceneServi
             <div className="refract-tg is-scene">
                 <div className="rtg-empty">
                     <h2 className="rtg-empty-title">Add a stash-box to match scenes</h2>
-                    <p className="rtg-quiet">The tagger matches your scenes to a stash-box such as StashDB by their fingerprints and fills them in from it.</p>
+                    <p className="rtg-quiet">Matches your scenes by fingerprint and fills them in.</p>
                     <a className="rtg-btn is-primary" href="/settings?tab=metadata-providers#stash-boxes">
                         Open Metadata Providers
                     </a>
                     {scrapers.length && onUseScraper ? (
                         <>
-                            <p className="rtg-quiet">Or match with one of your scene scrapers, in Stash's own tagger.</p>
+                            <p className="rtg-quiet">Or use a scene scraper in Stash's own tagger.</p>
                             <label className="rtg-select">
                                 <span className="rtg-sr">Scraper</span>
                                 <select
@@ -975,7 +975,7 @@ const SceneDeskBody: React.FC<{
             {!visible.length ? (
                 <div className="rtg-empty">
                     <h2 className="rtg-empty-title">No scenes on this page</h2>
-                    <p className="rtg-quiet">{removedCount ? "Every scene here was removed from the view. Show them again from More." : "Change the filter to bring scenes here."}</p>
+                    <p className="rtg-quiet">{removedCount ? "All removed from view. Show them again from More." : "Change the filter to bring scenes here."}</p>
                 </div>
             ) : (
                 <div className="rtg-body">
@@ -1283,20 +1283,20 @@ const Results: React.FC<{
         return <p className="rtg-quiet rtg-pad">{st.searching === "fingerprint" ? "Looking for this file's fingerprints on " + boxName : "Searching " + boxName}</p>;
     }
     if (st.error && !list) {
-        return <p className="rtg-bad rtg-pad">{boxName} did not answer ({st.error}). Try again, or check the stash-box in Settings.</p>;
+        return <p className="rtg-bad rtg-pad">{boxName} did not answer ({st.error}).</p>;
     }
     if (!list) {
         if (st.saved) return null;
         return (
             <p className="rtg-quiet rtg-pad">
-                Not searched yet. Press <kbd>F</kbd> to look this file's fingerprints up on {boxName}, or <kbd>Enter</kbd> to search by the title above.
+                Press <kbd>F</kbd> to search {boxName} by fingerprint, or <kbd>Enter</kbd> by title.
             </p>
         );
     }
     if (!list.length) {
         return (
             <p className="rtg-quiet rtg-pad">
-                {boxName} has nothing for this {st.query !== undefined ? "search" : "file"}. Try the title, the studio and date, or a performer's name.
+                {boxName} has nothing for this {st.query !== undefined ? "search" : "file"}. Try a title, a studio and date, or a performer.
             </p>
         );
     }
@@ -1304,7 +1304,7 @@ const Results: React.FC<{
         <div className="rtg-cands-wrap">
             <p className="rtg-quiet rtg-cands-note">
                 {plural(list.length, "result", "results")}
-                {list.length > 1 ? ", the closest fingerprints first." : "."}
+                {list.length > 1 ? ", closest first." : "."}
             </p>
             <ol className="rtg-cands is-scenes" role="listbox" aria-label="Results">
                 {list.map((r, i) => {
@@ -1376,7 +1376,7 @@ const SceneLedger: React.FC<{
             yours: l.paths && l.paths.screenshot ? [l.paths.screenshot] : [],
             theirs: t(r.image),
             toggle: config.setCoverImage,
-            lock: config.setCoverImage ? undefined : "The tagger's settings leave covers alone.",
+            lock: config.setCoverImage ? undefined : "Covers are off in the tagger's settings.",
         },
         {
             key: "stash_ids",
@@ -1470,7 +1470,7 @@ const TagsPanel: React.FC<{
     if (!config.setTags) {
         return (
             <section className="rtg-tags">
-                <p className="rtg-quiet">Tags are left alone: the tagger's settings do not set them.</p>
+                <p className="rtg-quiet">Tags are off in the tagger's settings.</p>
             </section>
         );
     }
@@ -1513,7 +1513,7 @@ const TagsPanel: React.FC<{
             </button>
             {config.tagOperation === "overwrite" && dropped.length ? (
                 <p className="rtg-row-note rtg-bad">
-                    The tagger is set to replace tags, so {dropped.map((t) => t.name).join(", ")} would come off this scene.
+                    Set to replace tags: this removes {dropped.map((t) => t.name).join(", ")}.
                 </p>
             ) : null}
             {open ? (
@@ -1536,7 +1536,7 @@ const TagsPanel: React.FC<{
                     {missing.length ? (
                         <div className="rtg-missing">
                             <p className="rtg-quiet">
-                                {boxName} has {plural(missing.length, "tag", "tags")} your library lacks. Create one, or link it to one of yours.
+                                {plural(missing.length, "tag", "tags")} from {boxName} not in your library.
                             </p>
                             <ul className="rtg-missing-list">
                                 {missing.map((t) => (
@@ -1568,7 +1568,7 @@ const TagsPanel: React.FC<{
                             {linking ? (
                                 <div className="rtg-linking">
                                     <p>
-                                        Link {linking.name} to one of your tags: it becomes an alias of yours{linking.remote_site_id ? " and yours is linked to " + boxName : ""}.
+                                        {linking.name} becomes an alias of the tag you pick{linking.remote_site_id ? ", which is linked to " + boxName : ""}.
                                     </p>
                                     <LocalPicker
                                         svc={svc}
@@ -1641,7 +1641,7 @@ const SaveReadyDialog: React.FC<{
             <p className="rtg-quiet">
                 {finished
                     ? plural(ok, "scene saved", "scenes saved") + (bad ? ", " + bad + " not saved. The desk shows why on each one." : ".")
-                    : "A scene is picked by fingerprint when the record has the same file hash, or a perceptual hash within 8 bits of the file's (Stash's own threshold) and a length within 5 seconds. Each saves exactly what its ledger shows. Untick any you have not checked."}
+                    : "Picked by the same or a very close fingerprint. Untick any you have not checked."}
             </p>
             <ul className="rtg-savelist">
                 {items.map(({ l, r, by, ev }) => {
@@ -1716,8 +1716,7 @@ const SubmitDialog: React.FC<{ count: number; boxName: string; onClose: () => vo
             }
         >
             <p>
-                Sends the fingerprints of the {plural(count, "scene", "scenes")} you saved to {boxName}, with the record each was linked to. Others with the same files then find
-                these records by fingerprint.
+                Sends the fingerprints of the {plural(count, "scene", "scenes")} you saved to {boxName}, with the record each is linked to.
             </p>
             {err ? <p className="rtg-bad">{err}</p> : null}
         </Dialog>
@@ -1792,12 +1791,12 @@ const SettingsDialog: React.FC<{
                 </>
             }
         >
-            <p className="rtg-quiet">These are Stash's own scene tagger settings; its tagger reads the same ones.</p>
+            <p className="rtg-quiet">Shared with Stash's own tagger.</p>
             <div className="rtg-fieldgrid">
                 <label className="rtg-field">
                     <span>Search by</span>
                     <select value={c.mode} onChange={(e) => setC({ ...c, mode: e.currentTarget.value })}>
-                        <option value="auto">Date and studio when the scene has them, else the file name</option>
+                        <option value="auto">Date and studio, else file name</option>
                         <option value="filename">File name</option>
                         <option value="dir">Folder name</option>
                         <option value="path">Whole path</option>

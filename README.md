@@ -90,7 +90,7 @@ Adding a performer opens Refract's page in place of Stash's form. Type a name an
 
 ### The tagger
 
-Off until you turn it on (**Tagger for scenes, performers, studios and tags**). The Tagger view of those four lists becomes a match desk:
+Off until you turn it on (**Tagger**). The Tagger view of those four lists becomes a match desk:
 
 - One item at a time, with the stash-box's results ranked by the facts that agree with yours.
 - Every field a save would change is shown beside your current value before you save.
@@ -219,7 +219,7 @@ None of these are needed, but if you use them Refract makes room for them.
 - **Image Blackout**: Refract's own pictures are hidden with Stash's. The cards stay, with their names and counts, and still open.
 - **Content Banners**: its banner fills the top band of Refract's performer, studio, tag and group pages, behind the name and buttons.
 - **StashGifs**: its bottom bar sits above the phone dock. Other plugins can read the dock's height from the `--refract-dock-h` CSS variable on the page root (0px where there is no dock).
-- **Stash Performer Image Cropper** and the tag image cropper: the crop button comes back every time you open Stash's form. For a performer that is **Use Stash's form instead** on Refract's edit page, or set **Edit opens** to Stash's form.
+- **Stash Performer Image Cropper** and the tag image cropper: the crop button comes back every time you open Stash's form. For a performer that is **Use Stash's form** on Refract's edit page, or set **Edit opens** to Stash's form.
 - **Ascension**: its rank badge is restyled to sit on the card, and the performer page's ranking uses its rank. **Ascension match history** (on by default) shows its Match History and Past Matchups on the performer page; turn it off in Refract's settings and the page gets that room back. Ascension keeps recording matches either way.
 - **Performer Tags Overhaul**: its grouped tag panel shows on Refract's performer page in place of Refract's own tag row.
 - **Performer Tag Based Supporting Images**: its image column keeps its room on Stash's performer page (with Refract's performer page turned off), so nothing slides under it.

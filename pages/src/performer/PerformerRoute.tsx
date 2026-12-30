@@ -656,8 +656,7 @@ const PerformerView: React.FC<
                 <PluginTagsSlot />
                 {sparse ? (
                     <p className="refract-pr-blank">
-                        No details recorded yet. Edit adds them, and Auto tag looks
-                        for scenes that match this name.
+                        No details yet.
                     </p>
                 ) : null}
             </Band>

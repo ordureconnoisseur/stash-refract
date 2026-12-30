@@ -64,7 +64,7 @@ import { LiveCard } from "./parts";
    Cancel sends nothing and goes back to the profile. Leaving any other way
    with changes asks first: react-router's Prompt for a leave through
    Stash's router, beforeunload for a reload or a closed tab, a confirm for
-   "Back to" and for "Use Stash's form instead".
+   "Back to" and for "Use Stash's form".
 
    Rendered by the pages bundle's PerformerRoute (window.RefractPerformerEdit,
    index.tsx), which owns the route, the mode and the way back.
@@ -350,7 +350,7 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
 
     /* ---------- leaving ---------- */
 
-    const leaveText = "Leave without saving your changes to " + storedName + "? They are not saved anywhere.";
+    const leaveText = "Leave without saving your changes to " + storedName + "?";
 
     useEffect(() => {
         if (!dirty) return undefined;
@@ -382,7 +382,7 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
         if (
             dirty &&
             !window.confirm(
-                "Drop your changes to " + storedName + " and open Stash's form? They are not saved anywhere and do not go across. Cancel keeps them."
+                "Drop your changes to " + storedName + " and open Stash's form?"
             )
         ) {
             return;
@@ -528,7 +528,7 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
             const r = await updatePerformer({ variables: { input } });
             const got = r && r.data && (r.data.performerUpdate as { id?: string } | undefined);
             if (!got || !got.id) {
-                failed("Stash did not confirm the save, so it may not have happened. Try again.");
+                failed("Stash did not confirm the save. Try again.");
                 return;
             }
             toast.success("Saved " + (draft.name.trim() || storedName));
@@ -675,9 +675,6 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
                                 Card pictures
                             </h2>
                             {tiles}
-                            <p className="roc-quiet roe-cp-note">
-                                Front crops how the picture sits on the card; Back picks what is on the other side.
-                            </p>
                         </section>
                     ) : null}
                 </div>
@@ -693,7 +690,6 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
                         <h1 className="roe-title" id="roe-sheet-h" ref={head} tabIndex={-1}>
                             Editing {storedName}
                         </h1>
-                        <span className="roc-quiet roe-sub">Changes show on the card as you type. Nothing is saved until you press Save.</span>
                         <button
                             type="button"
                             className="roc-btn is-small roe-fill-btn"
@@ -707,16 +703,17 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
                             foot, which then stays one row high over the
                             page (create.css). */}
                         <button type="button" className="roc-link roe-stash roe-stash-head" onClick={useStashForm} disabled={savingNow}>
-                            Use Stash's form instead
+                            Use Stash's form
                         </button>
                     </div>
                     {filled ? (
                         <div className="roe-filled" role="status" ref={filledBox}>
                             <p className="roe-filled-head">
-                                <strong>Filled from {filled.source}.</strong>{" "}
-                                {filled.lines.length
-                                    ? plural(filled.lines.length, "field would change", "fields would change") + " when you save:"
-                                    : filled.source + " has nothing the sheet did not already hold."}
+                                <strong>
+                                    {filled.lines.length
+                                        ? plural(filled.lines.length, "change", "changes") + " from " + filled.source
+                                        : "Nothing new from " + filled.source}
+                                </strong>
                             </p>
                             {filled.lines.length ? (
                                 <ul className="roe-filled-list">
@@ -735,16 +732,15 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
                             ) : null}
                             {filled.pictures ? (
                                 <p className="roc-quiet">
-                                    {plural(filled.pictures, "picture", "pictures")} from {filled.source} to choose from under the
-                                    card; the current one stays until you pick another.
+                                    {plural(filled.pictures, "new picture", "new pictures")} under the card.
                                 </p>
                             ) : null}
                             <p className="roe-filled-actions">
                                 <button type="button" className="roc-link" onClick={undoFill}>
-                                    Undo the fill
+                                    Undo
                                 </button>
                                 <button type="button" className="roc-link is-quiet" onClick={() => setFilled(null)}>
-                                    Keep it
+                                    Keep
                                 </button>
                             </p>
                         </div>
@@ -793,7 +789,7 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
                             {status}
                         </span>
                         <button type="button" className="roc-link roe-stash roe-stash-foot" onClick={useStashForm} disabled={savingNow}>
-                            Use Stash's form instead
+                            Use Stash's form
                         </button>
                     </div>
                 </form>

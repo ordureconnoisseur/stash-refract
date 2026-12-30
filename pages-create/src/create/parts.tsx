@@ -142,10 +142,10 @@ export const LibraryPlate: React.FC<{
             </p>
             {clash ? (
                 <p className="roc-plate-note">
-                    Stash saves a second performer with the same name only when it has a disambiguation.
+                    A second one needs a disambiguation.
                 </p>
             ) : !exact ? (
-                <p className="roc-plate-note">Matched by alias. A different name saves as it is.</p>
+                <p className="roc-plate-note">Matched by alias. You can still add this one.</p>
             ) : null}
         </div>
     );

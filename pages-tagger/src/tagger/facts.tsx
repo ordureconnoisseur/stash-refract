@@ -75,7 +75,7 @@ export const SubjectFacts: React.FC<{ kind: Kind; raw: Rec; cand?: Candidate }> 
     const aliases = subjectAliases(kind, raw);
     const lit = new Set((cand ? cand.agreements : []).map((a) => AGREE_KEY[a]).filter(Boolean));
     if (!facts.length && !aliases.length) {
-        return <p className="rtg-known rtg-quiet">Nothing filled in yet, so the name is all a search has to go on.</p>;
+        return <p className="rtg-known rtg-quiet">Nothing filled in yet.</p>;
     }
     const shown = aliases.slice(0, 3);
     return (

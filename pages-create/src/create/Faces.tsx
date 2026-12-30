@@ -253,7 +253,7 @@ export const Faces: React.FC<{
     const onUrl = () => {
         const v = url.trim();
         if (!/^https?:\/\/\S+$/i.test(v) && !/^data:image\//.test(v)) {
-            setErr("Paste a link that starts with http:// or https://.");
+            setErr("Links start with http:// or https://.");
             if (urlInput.current) urlInput.current.focus();
             return;
         }
@@ -267,7 +267,7 @@ export const Faces: React.FC<{
 
     let which: React.ReactNode;
     if (!current) {
-        which = <span className="roc-faces-which">No picture. Stash gives the performer its default one.</span>;
+        which = <span className="roc-faces-which">No picture. Stash shows its default.</span>;
     } else if (current.origin === "current") {
         which = <span className="roc-faces-which">The current picture.</span>;
     } else if (current.origin === "record") {
@@ -312,7 +312,7 @@ export const Faces: React.FC<{
                         <button type="button" className="roc-btn" onClick={() => fileInput.current && fileInput.current.click()}>
                             Choose a file
                         </button>
-                        <span className="roc-muted">or paste an image anywhere on the page</span>
+                        <span className="roc-muted">or paste an image</span>
                         <input
                             ref={fileInput}
                             className="roc-file"
@@ -389,7 +389,7 @@ export const Faces: React.FC<{
             <p className="roc-faces-cap" aria-live="polite">
                 {which}
                 {current && broken[current.src] ? (
-                    <span className="roc-warn"> It did not load here, so Stash may not be able to fetch it either.</span>
+                    <span className="roc-warn"> It did not load, so it may not save.</span>
                 ) : null}
                 {current ? (
                     <button type="button" className="roc-link is-quiet roc-faces-none" onClick={() => choose(-1)}>

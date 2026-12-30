@@ -177,8 +177,8 @@ export const EditFill: React.FC<{
             {none ? (
                 <p className="roc-quiet">
                     {canLink
-                        ? "Stash has no stash-box and no performer scraper that searches by name. A link to the performer's page still works."
-                        : "Stash has no stash-box and no performer scraper set up, so there is nothing to fill from."}
+                        ? "Nothing here searches by name. Paste a link instead."
+                        : "No stash-box or performer scraper is set up."}
                 </p>
             ) : null}
             <div className={"roc-field" + (search.status === "loading" ? " is-loading" : "")}>
@@ -234,7 +234,7 @@ export const EditFill: React.FC<{
                     <p className="roc-plate-line">
                         {from === "the link" ? "No scraper could read that link." : "Nobody called " + search.q + " on " + from + "."}
                     </p>
-                    <p className="roc-plate-note">Try another spelling or an alias, or choose another source beside the name.</p>
+                    <p className="roc-plate-note">Try another spelling or another source.</p>
                 </div>
             ) : null}
             {readError ? (

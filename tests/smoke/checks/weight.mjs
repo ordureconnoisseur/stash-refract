@@ -238,7 +238,7 @@ const taggerSetting = {
         try {
             await ctx.settings({ [SWITCH_KEY]: null });
             const off = await open();
-            if (!/^Tagger for scenes, performers, studios and tags$/.test(off.label.trim())) throw fail(`the tagger row is labelled "${off.label}"`);
+            if (!/^Tagger$/.test(off.label.trim())) throw fail(`the tagger row is labelled "${off.label}"`);
             if (off.help < 40) throw fail("the tagger row has no help text");
             if (off.on) throw fail("the switch shows on with nothing stored (the default is off)");
             await ctx.settings({ [SWITCH_KEY]: "1" });

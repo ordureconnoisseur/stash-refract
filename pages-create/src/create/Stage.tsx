@@ -515,7 +515,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                         (!typed
                             ? noSources
                                 ? ""
-                                : "Type a name and press Enter to search " + (srcName || "your sources") + ". Your library is checked as you type. Paste a link to read it with a scraper."
+                                : "Press Enter to search " + (srcName || "your sources") + ", or paste a link."
                             : "")}
                 </p>
             </div>
@@ -536,7 +536,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                 <div className="roc-plate is-empty" role="status">
                     <p className="roc-plate-line">No stash-box or performer scraper is set up.</p>
                     <p className="roc-plate-note">
-                        Add a stash-box under Settings, Metadata providers, or fill the performer in by hand.
+                        Add one under Settings, Metadata providers.
                     </p>
                     <p className="roc-plate-actions">
                         <button type="button" className="roc-btn is-primary" onClick={p.byHand}>
@@ -558,7 +558,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                 <div className="roc-plate is-error" role="alert">
                     <p className="roc-plate-line">{srcName || "The source"} did not answer.</p>
                     <p className="roc-plate-note">
-                        {sentence((p.search as { error: string }).error)} Try again, or fill the performer in by hand.
+                        {sentence((p.search as { error: string }).error)}
                     </p>
                     <p className="roc-plate-actions">
                         <button type="button" className="roc-btn is-primary roc-retry" onClick={tryAgain}>
@@ -579,7 +579,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                             : "Nobody called " + typed + " on " + srcName + "."}
                     </p>
                     <p className="roc-plate-note">
-                        Add {shownSource && shownSource.kind === "link" ? "the performer" : typed} by hand and the card fills in as you type, or search another source.
+                        Try another spelling or another source.
                     </p>
                     <p className="roc-plate-actions">
                         <button type="button" className="roc-btn is-primary is-big" onClick={p.byHand}>
@@ -615,7 +615,7 @@ export const Stage: React.FC<StageProps> = (p) => {
             <div className="roc-exits">
                 {results.length ? (
                     <p className="roc-quiet roc-exits-copy">
-                        {nameOnly ? "Pick a name to read its record." : "Pick a card to use its record."} Nothing is added until you say so.
+                        {nameOnly ? "Pick a name." : "Pick a card."} Nothing is added yet.
                     </p>
                 ) : null}
                 {!noSources && !zero && !failed ? (
@@ -624,7 +624,7 @@ export const Stage: React.FC<StageProps> = (p) => {
                     </button>
                 ) : null}
                 <button type="button" className="roc-link" onClick={p.useStashForm}>
-                    {p.typedName ? "Use Stash's form with this name" : "Use Stash's form"}
+                    Use Stash's form
                 </button>
             </div>
         </section>

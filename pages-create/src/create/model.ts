@@ -326,9 +326,9 @@ export function validate(d: Draft): Problems {
     for (const k of ["birthdate", "death_date", "career_start", "career_end"] as const) {
         const v = d[k].trim();
         if (v && !DATE_RE.test(v)) {
-            p[k] = "Use a year, a year and month, or a full date: 1996, 1996-03 or 1996-03-14.";
+            p[k] = "Use 1996, 1996-03 or 1996-03-14.";
         } else if (v && !onCalendar(v)) {
-            p[k] = "There is no such date. Use a year, a year and month, or a full date: 1996, 1996-03 or 1996-03-14.";
+            p[k] = "No such date. Use 1996, 1996-03 or 1996-03-14.";
         }
     }
     for (const k of ["height_cm", "weight"] as const) {
@@ -341,7 +341,7 @@ export function validate(d: Draft): Problems {
        key called __proto__ sets the prototype instead of a field, so its
        value would never leave the page and Save would still say Saved. */
     if (Object.prototype.hasOwnProperty.call(d.custom_fields, "__proto__")) {
-        p.custom_fields = "Stash cannot take a custom field called __proto__: it would be dropped on the way. Give it another name.";
+        p.custom_fields = "Stash cannot save a field called __proto__.";
     }
     const seen: Record<string, boolean> = {};
     for (const u of d.urls) {

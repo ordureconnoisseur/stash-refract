@@ -78,7 +78,7 @@ export const SaveAllDialog: React.FC<{
             <p className="rtg-quiet">
                 {finished
                     ? plural(ok, A.noun + " saved", A.plural + " saved") + (bad ? ", " + bad + " not saved. The desk shows why on each one." : ".")
-                    : "Each is linked to the record shown and filled in with the fields its ledger has ticked. Untick any you have not checked."}
+                    : "Saves the ticked fields on each. Untick any you have not checked."}
             </p>
             <ul className="rtg-savelist">
                 {items.map(({ local, st }) => {
@@ -165,8 +165,7 @@ export const FieldsDialog: React.FC<{
             }
         >
             <p className="rtg-quiet">
-                Ticked fields start unticked in every ledger and are never changed by the batch update. This is Stash's own tagger setting, so its tagger
-                follows it too.
+                Ticked fields are left alone. Shared with Stash's own tagger.
             </p>
             <div className="rtg-fieldgrid">
                 {A.configFields.map(([key, label]) => (
@@ -277,7 +276,7 @@ const BatchAdd: React.FC<React.ComponentProps<typeof BatchJobs>> = ({ A, svc, bo
                 <textarea ref={ref} className="rtg-input" rows={5} />
             </label>
             <p className="rtg-quiet">
-                Stash looks each one up and creates the {A.plural} it finds, as a background job.
+                Creates the {A.plural} it finds, in the background.
             </p>
             {pk ? (
                 <label className="rtg-tick">
@@ -377,14 +376,14 @@ const BatchUpdate: React.FC<React.ComponentProps<typeof BatchJobs>> = ({
                     <input type="radio" name="rtg-refresh" checked={!refresh} onChange={() => setRefresh(false)} />
                     <span>
                         Not linked yet
-                        <span className="rtg-quiet rtg-radio-help">Stash looks each one up by name and links it to the record it finds.</span>
+                        <span className="rtg-quiet rtg-radio-help">Linked to the record found by name.</span>
                     </span>
                 </label>
                 <label className="rtg-radio">
                     <input type="radio" name="rtg-refresh" checked={refresh} onChange={() => setRefresh(true)} />
                     <span>
                         Already linked
-                        <span className="rtg-quiet rtg-radio-help">Stash fills their fields in again from {box.name || "the stash-box"}.</span>
+                        <span className="rtg-quiet rtg-radio-help">Filled in again from {box.name || "the stash-box"}.</span>
                     </span>
                 </label>
             </fieldset>
@@ -398,8 +397,7 @@ const BatchUpdate: React.FC<React.ComponentProps<typeof BatchJobs>> = ({
                 </label>
             ) : null}
             <p className="rtg-quiet">
-                {count === undefined ? "Counting" : plural(count, A.noun, A.plural) + " will be processed"}, as a background job. Fields set to be left alone
-                are not changed.
+                {count === undefined ? "Counting" : plural(count, A.noun, A.plural) + " will be processed"}, in the background.
             </p>
             {err ? <p className="rtg-bad">{err}</p> : null}
         </Dialog>
