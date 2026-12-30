@@ -1482,10 +1482,18 @@ it in place of the profile.
 - **Leaving.** Cancel sends nothing and closes. "Back to", the browser's
   own navigation and "Use Stash's form instead" ask before dropping
   changes. Closing returns to the place on the performer page you left.
-- **Fill from a stash-box or scraper** searches on Enter, like the New
-  page, and then lists what would change when you save: each field's old
-  value struck through and muted, then its new value in the accent, read
-  to assistive tech as "becomes". A single value replaces the sheet's;
+- **Fill from a stash-box or scraper** opens the New page's search in its
+  panel (a full-height sheet on a phone): the source inside the field, and
+  the results as the cards they would become, two across on a phone and
+  three where there is room. It opens already searching the first source
+  for the performer's name, one request, as Stash's own dialog does; after
+  that it searches on Enter or a change of source. A stash-box result the
+  performer already carries the ID of says "Already linked". The panel sits
+  over the foot, so nothing covers the answer (2026-12-30: the first
+  version was a list of bare names inside the sheet, under the foot).
+  Picking a card closes it and lists what would change when you save: each
+  field's old value struck through and muted, then its new value in the
+  accent, read to assistive tech as "becomes". A single value replaces the sheet's;
   aliases, links and tags are added to; a stash ID replaces only that
   stash-box's entry. Pictures the fill brought wait in the strip under the
   card, and the current picture stays until another is picked. "Undo the

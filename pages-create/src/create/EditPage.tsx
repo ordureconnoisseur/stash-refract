@@ -35,6 +35,7 @@ import type { Draft, FieldKey, ImageChange, PerformerRecord, Problems, Scraped, 
 import { Faces } from "./Faces";
 import type { Frame } from "./Faces";
 import { DetailsForm, FIELD_ORDER } from "./DetailsForm";
+import { Drawer } from "./Drawer";
 import { EditFill } from "./EditFill";
 import { LiveCard } from "./parts";
 
@@ -269,6 +270,17 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
     latest.current = { draft, chosen, unmatched };
     const head = useRef<HTMLHeadingElement>(null);
     const leftCol = useRef<HTMLDivElement>(null);
+    const grid = useRef<HTMLDivElement>(null);
+    const closeFill = useCallback(() => setFillOpen(false), []);
+    /* A pick closes the sheet over a page scrolled anywhere, so the list of
+       what would change is brought into view: it is the answer to the pick. */
+    const filledBox = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const el = filled ? filledBox.current : null;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        if (r.top < 80 || r.top > window.innerHeight * 0.4) el.scrollIntoView({ block: "start" });
+    }, [filled]);
 
     /* The stash-boxes (for the Stash IDs rows) and the scrapers (for a
        fill), read once. */
@@ -628,7 +640,7 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
         <div className="refract-oc-host refract-oe" data-refract-edit={id}>
         <div className={"roc-page roe-page" + (savingNow ? " is-saving" : "")}>
             {prompt}
-            <div className="roe-grid">
+            <div className="roe-grid" ref={grid}>
                 <div className="roe-left" ref={leftCol}>
                     <button type="button" className="roc-link is-quiet roe-back" onClick={back} disabled={savingNow}>
                         <span aria-hidden="true" className="roc-back-glyph" />
@@ -686,7 +698,8 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
                             type="button"
                             className="roc-btn is-small roe-fill-btn"
                             aria-expanded={fillOpen}
-                            onClick={() => setFillOpen((o) => !o)}
+                            aria-haspopup="dialog"
+                            onClick={() => setFillOpen(true)}
                         >
                             Fill from a stash-box or scraper
                         </button>
@@ -697,17 +710,8 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
                             Use Stash's form instead
                         </button>
                     </div>
-                    {fillOpen ? (
-                        <EditFill
-                            sources={sources}
-                            sourcesError={sourcesError}
-                            name={draft.name.trim() || storedName}
-                            onFill={onFill}
-                            onClose={() => setFillOpen(false)}
-                        />
-                    ) : null}
                     {filled ? (
-                        <div className="roe-filled" role="status">
+                        <div className="roe-filled" role="status" ref={filledBox}>
                             <p className="roe-filled-head">
                                 <strong>Filled from {filled.source}.</strong>{" "}
                                 {filled.lines.length
@@ -794,6 +798,23 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
                     </div>
                 </form>
             </div>
+            <Drawer
+                open={fillOpen}
+                onClose={closeFill}
+                title={"Find " + (draft.name.trim() || storedName)}
+                back="Back to editing"
+                note="Pick a card. Nothing is saved yet."
+                stage={grid}
+                fallback=".refract-oe .roe-fill-btn"
+            >
+                <EditFill
+                    sources={sources}
+                    sourcesError={sourcesError}
+                    name={draft.name.trim() || storedName}
+                    linked={draft.stash_ids}
+                    onFill={onFill}
+                />
+            </Drawer>
         </div>
         </div>
     );

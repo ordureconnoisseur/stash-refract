@@ -2113,8 +2113,52 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
     min-width: 0;
 }
 
-/* "Fill from a stash-box or scraper" and what a fill would change. */
-.refract-oe .roe-fill,
+/* "Fill from a stash-box or scraper": the New performer page's search and
+   cards in its panel, over the page's foot. */
+.refract-oe .roc-scrim,
+.refract-oe .roc-drawer {
+    z-index: 6;
+}
+.refract-oe .roc-drawer-head {
+    flex-wrap: nowrap;
+    gap: 14px;
+}
+.refract-oe .roc-drawer-head .roc-btn {
+    flex: none;
+}
+.refract-oe .roe-fill {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.refract-oe .roe-fill .roc-field,
+.refract-oe .roe-fill .roc-field .roc-field-input {
+    flex: none;
+    height: 52px;
+}
+.refract-oe .roe-fill .roc-field .roc-field-input {
+    flex: 1 1 auto;
+    padding: 0 14px;
+    font-size: var(--fs-lg);
+}
+.refract-oe .roe-fill .roc-status {
+    margin: 0;
+}
+.refract-oe .roe-fill .roc-cands {
+    display: flex;
+    justify-content: flex-start;
+    gap: 20px 14px;
+    padding-top: 2px;
+}
+.refract-oe .roe-fill .roc-namechips {
+    justify-content: flex-start;
+}
+.refract-oc-host .roc-cand-mark {
+    color: var(--accent-ink);
+    font-weight: 600;
+}
+
+/* What a fill would change. */
 .refract-oe .roe-filled {
     display: flex;
     flex-direction: column;
@@ -2126,35 +2170,9 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
     background: var(--fill-2, rgba(255, 255, 255, 0.04));
 }
 .refract-oe .roe-filled {
+    scroll-margin-top: 84px;
     border-color: rgba(var(--accent-rgb), 0.45);
 }
-.refract-oe .roe-fill-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-}
-.refract-oe .roe-fill-head .roc-link {
-    min-height: 32px;
-}
-.refract-oe .roe-fill-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-.refract-oe .roe-fill-row .form-control {
-    flex: 1 1 200px;
-    min-width: 0;
-    height: 44px;
-}
-.refract-oe .roe-fill-row select.form-control {
-    flex: 0 1 220px;
-}
-.refract-oe .roe-fill-out p {
-    margin: 0;
-    font-size: var(--fs-md);
-}
-.refract-oe .roe-fill-list,
 .refract-oe .roe-filled-list {
     display: flex;
     flex-direction: column;
@@ -2162,26 +2180,6 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
     margin: 8px 0 0;
     padding: 0;
     list-style: none;
-}
-.refract-oe .roe-fill-hit {
-    display: block;
-    width: 100%;
-    min-height: 44px;
-    padding: 10px 12px;
-    border-radius: var(--radius-sm);
-    border: 1px solid transparent;
-    background: none;
-    color: var(--roc-ink);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-.refract-oe .roe-fill-hit:hover {
-    border-color: var(--roc-rim);
-    background: var(--fill-3);
-}
-.refract-oe .roe-fill-name {
-    font-weight: 600;
 }
 .refract-oe .roe-filled p {
     margin: 0;
@@ -2292,7 +2290,6 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
         padding-left: 14px;
         padding-right: 14px;
     }
-    .refract-oe .roe-fill,
     .refract-oe .roe-filled {
         margin-left: 14px;
         margin-right: 14px;
@@ -2336,7 +2333,6 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
 }
 @media (max-width: 768px), (pointer: coarse) {
     .refract-oe .roe-back,
-    .refract-oe .roe-fill-head .roc-link,
     .refract-oe .roe-filled-actions .roc-link {
         min-height: 44px;
     }

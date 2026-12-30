@@ -63,7 +63,7 @@ export interface StageProps {
 /* An error as a sentence of the plate's note: a capital first, one stop
    at the end (Stash's own messages start in lower case, some end in a
    stop and some do not). */
-function sentence(text: string): string {
+export function sentence(text: string): string {
     const t = String(text || "").trim().replace(/\.+$/, "");
     return t ? t.charAt(0).toUpperCase() + t.slice(1) + "." : "";
 }
@@ -90,13 +90,13 @@ function statusLine(p: StageProps): string {
     return "";
 }
 
-const SourceMenu: React.FC<{
+export const SourceMenu: React.FC<{
     source: Source | null;
     boxes: Source[];
     scrapers: Source[];
     choose: (s: Source) => void;
-    reload: () => void;
-    reloading: boolean;
+    reload?: () => void;
+    reloading?: boolean;
 }> = ({ source, boxes, scrapers, choose, reload, reloading }) => {
     const [open, setOpen] = useState(false);
     const wrap = useRef<HTMLDivElement>(null);
@@ -181,18 +181,20 @@ const SourceMenu: React.FC<{
                             {s.name}
                         </button>
                     ))}
-                    {items.length ? <div className="roc-menu-rule" role="separator" /> : null}
-                    <button
-                        type="button"
-                        role="menuitem"
-                        className="roc-menu-item is-quiet"
-                        onClick={() => {
-                            if (!reloading) reload();
-                        }}
-                        aria-disabled={reloading}
-                    >
-                        {reloading ? "Reloading scrapers" : "Reload scrapers"}
-                    </button>
+                    {items.length && reload ? <div className="roc-menu-rule" role="separator" /> : null}
+                    {reload ? (
+                        <button
+                            type="button"
+                            role="menuitem"
+                            className="roc-menu-item is-quiet"
+                            onClick={() => {
+                                if (!reloading) reload();
+                            }}
+                            aria-disabled={reloading}
+                        >
+                            {reloading ? "Reloading scrapers" : "Reload scrapers"}
+                        </button>
+                    ) : null}
                 </div>
             ) : null}
         </div>
@@ -209,9 +211,10 @@ const Candidate: React.FC<{
     ringed: boolean;
     reading: boolean;
     tabbable: boolean;
+    mark?: string | null;
     pick: (i: number) => void;
     onKey: (e: React.KeyboardEvent, i: number) => void;
-}> = ({ rec, source, index, total, width, fan, ringed, reading, tabbable, pick, onKey }) => {
+}> = ({ rec, source, index, total, width, fan, ringed, reading, tabbable, mark, pick, onKey }) => {
     const { draft } = draftFromScraped(rec, source);
     const images = (rec.images || []).filter(Boolean);
     const img = images[0] || null;
@@ -230,7 +233,8 @@ const Candidate: React.FC<{
         (rec.disambiguation ? " (" + rec.disambiguation + ")" : "") +
         (facts ? ", " + facts : "") +
         ", " +
-        counts;
+        counts +
+        (mark ? ", " + mark : "");
     const mid = (total - 1) / 2;
     const style: React.CSSProperties = fan
         ? ({ ["--roc-tilt" as string]: total > 1 ? ((index - mid) * 8) / (total - 1) + "deg" : "0deg", ["--roc-lift" as string]: total > 1 ? Math.abs(index - mid) * (20 / Math.max(1, total - 1)) + "px" : "0px" } as React.CSSProperties)
@@ -252,6 +256,7 @@ const Candidate: React.FC<{
                 {reading ? <span className="roc-cand-reading">Reading {source ? source.name : ""}</span> : null}
             </div>
             <div className="roc-cand-cap">
+                {mark ? <span className="roc-cand-mark">{mark}</span> : null}
                 {rec.disambiguation ? <span className="roc-cand-dis">{rec.disambiguation}</span> : null}
                 {facts ? <span>{facts}</span> : null}
                 <span className="roc-quiet">{counts}</span>
@@ -298,10 +303,110 @@ const NameChip: React.FC<{
     );
 };
 
-export const Stage: React.FC<StageProps> = (p) => {
-    const field = useRef<HTMLInputElement>(null);
+/* The answer to a search, to pick from: cards when the source sent
+   pictures, name chips when it sent names alone. The New performer page's
+   stage and the Edit page's "Fill from" sheet both draw it, so a search
+   answers the same way on both. The arrow keys, Home and End move through
+   it; `api` lets the field above step into it. */
+export interface PickListApi {
+    focus: (index?: number) => void;
+}
+export const PickList: React.FC<{
+    results: Scraped[];
+    source: Source | null;
+    label: string;
+    stale: boolean;
+    reading: number | null;
+    lastPicked: number | null;
+    width: number;
+    /* Up to five cards held as a hand, where there is room for it. */
+    canFan: boolean;
+    /* A word under a card that says something about this one record. */
+    mark?: (rec: Scraped) => string | null;
+    pick: (i: number) => void;
+    onEscape?: () => void;
+    api?: React.MutableRefObject<PickListApi | null>;
+}> = ({ results, source, label, stale, reading, lastPicked, width, canFan, mark, pick, onEscape, api }) => {
     const list = useRef<HTMLUListElement>(null);
     const [focusIdx, setFocusIdx] = useState(0);
+    useEffect(() => {
+        setFocusIdx(lastPicked !== null && lastPicked < results.length ? lastPicked : 0);
+    }, [results, lastPicked]);
+    const focusAt = (i: number) => {
+        const el = list.current && (list.current.querySelector('.roc-pick[data-index="' + i + '"]') as HTMLElement | null);
+        setFocusIdx(i);
+        if (el) el.focus();
+    };
+    if (api) api.current = { focus: (i) => focusAt(i === undefined ? focusIdx : i) };
+    const onKey = (e: React.KeyboardEvent, i: number) => {
+        const n = results.length;
+        let next = -1;
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (i + 1) % n;
+        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (i - 1 + n) % n;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = n - 1;
+        else if (e.key === "Escape" && onEscape) {
+            e.preventDefault();
+            onEscape();
+            return;
+        }
+        if (next >= 0) {
+            e.preventDefault();
+            focusAt(next);
+        }
+    };
+    if (!results.length) return null;
+    if (namesOnly(results)) {
+        return (
+            <ul ref={list} className={"roc-namechips" + (stale ? " is-stale" : "")} aria-label={label} aria-busy={stale}>
+                {results.map((rec, i) => (
+                    <NameChip
+                        key={i + ":" + ((rec.urls && rec.urls[0]) || rec.name || "")}
+                        rec={rec}
+                        source={source}
+                        index={i}
+                        ringed={i === focusIdx}
+                        reading={reading === i}
+                        tabbable={i === focusIdx}
+                        pick={pick}
+                        onKey={onKey}
+                    />
+                ))}
+            </ul>
+        );
+    }
+    const fan = canFan && results.length <= 5;
+    return (
+        <ul ref={list} className={"roc-cands" + (fan ? " is-fan" : " is-grid") + (stale ? " is-stale" : "")} aria-label={label} aria-busy={stale}>
+            {results.map((rec, i) => (
+                <Candidate
+                    key={i + ":" + (rec.remote_site_id || rec.name || "")}
+                    rec={rec}
+                    source={source}
+                    index={i}
+                    total={results.length}
+                    width={width}
+                    fan={fan}
+                    ringed={i === focusIdx}
+                    reading={reading === i}
+                    tabbable={i === focusIdx}
+                    mark={mark ? mark(rec) : null}
+                    pick={pick}
+                    onKey={onKey}
+                />
+            ))}
+        </ul>
+    );
+};
+
+/* A site scraper's name search sends no pictures at all. */
+export function namesOnly(results: Scraped[]): boolean {
+    return results.length > 0 && results.every((r) => !(r.images || []).filter(Boolean).length);
+}
+
+export const Stage: React.FC<StageProps> = (p) => {
+    const field = useRef<HTMLInputElement>(null);
+    const cards = useRef<PickListApi | null>(null);
 
     useEffect(() => {
         /* Focus the field on arrival, except on a touch screen, where
@@ -315,37 +420,8 @@ export const Stage: React.FC<StageProps> = (p) => {
     const loading = p.search.status === "loading";
     const zero = p.search.status === "done" && !results.length && !!p.query.trim();
     const failed = p.search.status === "error";
-    const nameOnly = results.length > 0 && results.every((r) => !(r.images || []).filter(Boolean).length);
-    const fan = !nameOnly && !p.narrow && results.length > 0 && results.length <= 5;
+    const nameOnly = namesOnly(results);
     const width = p.narrow ? Math.floor((Math.min(window.innerWidth, 600) - 32 - 18) / 2) : 200;
-
-    useEffect(() => {
-        setFocusIdx(p.lastPicked !== null && p.lastPicked < results.length ? p.lastPicked : 0);
-    }, [results, p.lastPicked]);
-
-    const focusCandidate = (i: number) => {
-        const el = list.current && (list.current.querySelector('.roc-pick[data-index="' + i + '"]') as HTMLElement | null);
-        setFocusIdx(i);
-        if (el) el.focus();
-    };
-
-    const onCandKey = (e: React.KeyboardEvent, i: number) => {
-        const n = results.length;
-        let next = -1;
-        if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (i + 1) % n;
-        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (i - 1 + n) % n;
-        else if (e.key === "Home") next = 0;
-        else if (e.key === "End") next = n - 1;
-        else if (e.key === "Escape") {
-            e.preventDefault();
-            if (field.current) field.current.focus();
-            return;
-        }
-        if (next >= 0) {
-            e.preventDefault();
-            focusCandidate(next);
-        }
-    };
 
     /* "Try again" goes away while the search runs, and focus with it: it is
        put in the field first, and if the source fails again it lands on the
@@ -393,7 +469,7 @@ export const Stage: React.FC<StageProps> = (p) => {
             p.byHand();
         } else if (e.key === "ArrowDown" && results.length) {
             e.preventDefault();
-            focusCandidate(focusIdx);
+            if (cards.current) cards.current.focus();
         }
     };
 
@@ -520,52 +596,21 @@ export const Stage: React.FC<StageProps> = (p) => {
                 </div>
             ) : null}
 
-            {nameOnly ? (
-                <ul
-                    ref={list}
-                    className={"roc-namechips" + (loading ? " is-stale" : "")}
-                    aria-label={status || "Results"}
-                    aria-busy={loading}
-                >
-                    {results.map((rec, i) => (
-                        <NameChip
-                            key={i + ":" + ((rec.urls && rec.urls[0]) || rec.name || "")}
-                            rec={rec}
-                            source={shownSource}
-                            index={i}
-                            ringed={i === focusIdx}
-                            reading={p.reading === i}
-                            tabbable={i === focusIdx}
-                            pick={p.pick}
-                            onKey={onCandKey}
-                        />
-                    ))}
-                </ul>
-            ) : results.length ? (
-                <ul
-                    ref={list}
-                    className={"roc-cands" + (fan ? " is-fan" : " is-grid") + (loading ? " is-stale" : "")}
-                    aria-label={status || "Results"}
-                    aria-busy={loading}
-                >
-                    {results.map((rec, i) => (
-                        <Candidate
-                            key={i + ":" + (rec.remote_site_id || rec.name || "")}
-                            rec={rec}
-                            source={shownSource}
-                            index={i}
-                            total={results.length}
-                            width={width}
-                            fan={fan}
-                            ringed={i === focusIdx}
-                            reading={p.reading === i}
-                            tabbable={i === focusIdx}
-                            pick={p.pick}
-                            onKey={onCandKey}
-                        />
-                    ))}
-                </ul>
-            ) : null}
+            <PickList
+                results={results}
+                source={shownSource}
+                label={status || "Results"}
+                stale={loading}
+                reading={p.reading}
+                lastPicked={p.lastPicked}
+                width={width}
+                canFan={!p.narrow}
+                pick={p.pick}
+                onEscape={() => {
+                    if (field.current) field.current.focus();
+                }}
+                api={cards}
+            />
 
             <div className="roc-exits">
                 {results.length ? (

@@ -843,15 +843,16 @@ export const fillKeepsTyping = {
             await openProfile(ctx, id);
             await editPage(ctx);
             await ctx.ev(`(__oe.q(".roe-fill-btn").click(), true)`);
-            await ctx.waitFor(`(() => { const s = document.querySelector(".roe-fill select"); return !!s && Array.from(s.options).some((o) => o.textContent === "Smoke Fill"); })()`, 8000, "the Smoke Fill scraper in the fill panel's sources");
-            await ctx.ev(`(() => { const s = document.querySelector(".roe-fill select"); const o = Array.from(s.options).find((x) => x.textContent === "Smoke Fill");
-              Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, o.value); s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
-            await ctx.frames(2);
-            await ctx.ev(`(Array.from(document.querySelectorAll(".roe-fill button")).find((b) => b.textContent.trim() === "Search").click(), true)`);
-            await ctx.waitFor(`!!document.querySelector(".roe-fill-hit")`, 10000, "the scraper's hit");
-            await ctx.ev(`(document.querySelector(".roe-fill-hit").click(), true)`);
+            await ctx.waitFor(`!!document.querySelector(".roe-fill .roc-source-btn")`, 8000, "the fill panel with its sources");
+            await ctx.ev(`(document.querySelector(".roe-fill .roc-source-btn").click(), true)`);
+            const ITEM = `Array.from(document.querySelectorAll('.roe-fill [role="menuitemradio"]')).find((b) => b.textContent.trim() === "Smoke Fill")`;
+            await ctx.waitFor(`!!${ITEM}`, 4000, "the Smoke Fill scraper in the fill panel's sources");
+            await ctx.ev(`(${ITEM}.click(), true)`);
+            const HIT = `Array.from(document.querySelectorAll(".roe-fill .roc-pick")).find((b) => b.getAttribute("aria-label") === ${JSON.stringify("Use " + FILL_RECORD.name)})`;
+            await ctx.waitFor(`!!${HIT}`, 10000, "the scraper's hit");
+            await ctx.ev(`(${HIT}.click(), true)`);
             // The scraper is reading; the author goes on typing meanwhile.
-            await ctx.waitFor(`/^Reading /.test((document.querySelector(".roe-fill-out") || {}).textContent || "")`, 4000, "the fill panel to say it is reading");
+            await ctx.waitFor(`/Reading Smoke Fill/.test((document.querySelector(".roe-fill") || {}).textContent || "")`, 4000, "the fill panel to say it is reading");
             await ctx.ev(`(__oe.field("details", "typed while it read"), true)`);
             await ctx.waitFor(`!!document.querySelector(".roe-filled")`, FILL_READ_MS + 8000, "the filled panel");
             const problems = [];

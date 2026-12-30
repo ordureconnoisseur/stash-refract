@@ -25,14 +25,17 @@ export const Drawer: React.FC<{
     onClose: () => void;
     title: string;
     note: string;
-    foot: React.ReactNode;
+    /* What the way out says. The New page's panel goes back to its card. */
+    back?: string;
+    /* The page's actions, where the panel carries them. */
+    foot?: React.ReactNode;
     stage: React.RefObject<HTMLElement>;
     /* Where focus goes on close when the control that opened the panel is
        gone (by hand: the zero plate's "Add X by hand" unmounts as the page
        composes) or was nothing at all. */
     fallback?: string;
     children: React.ReactNode;
-}> = ({ open, onClose, title, note, foot, stage, fallback, children }) => {
+}> = ({ open, onClose, title, note, back: backText, foot, stage, fallback, children }) => {
     const opener = useRef<HTMLElement | null>(null);
     const panel = useRef<HTMLDivElement>(null);
     const [top, setTop] = React.useState<number | null>(null);
@@ -72,6 +75,8 @@ export const Drawer: React.FC<{
             const t = e.target as HTMLElement | null;
             if (t && t.getAttribute && t.getAttribute("aria-expanded") === "true") return;
             if (document.querySelector(".react-datepicker-popper")) return;
+            /* The source menu closes itself first. */
+            if (panel.current && panel.current.querySelector(".roc-menu")) return;
             onClose();
         };
         document.addEventListener("keydown", onKey, true);
@@ -102,12 +107,12 @@ export const Drawer: React.FC<{
             >
                 <div className="roc-drawer-head">
                     <button type="button" className="roc-btn" onClick={onClose}>
-                        Back to the card
+                        {backText || "Back to the card"}
                     </button>
                     <p className="roc-drawer-note">{note}</p>
                 </div>
                 <div className="roc-drawer-body">{children}</div>
-                <div className="roc-drawer-foot">{foot}</div>
+                {foot ? <div className="roc-drawer-foot">{foot}</div> : null}
             </div>
         </>
     );

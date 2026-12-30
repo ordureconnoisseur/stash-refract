@@ -26,18 +26,22 @@ import {
 // Page helpers for the fill panel and what a fill leaves, as window.__sf
 // (on top of edit.mjs's __oe).
 const FILL = `(() => { const T = (e) => e ? e.textContent.replace(/\\s+/g, " ").trim() : null; window.__sf = {
-  panel() { return document.querySelector(".refract-oe .roe-fill"); },
-  sel() { const p = this.panel(); return p ? p.querySelector('select[aria-label="Source"]') : null; },
-  sources() { const s = this.sel(); return s ? Array.from(s.options).map((o) => o.textContent.trim()) : []; },
-  source(name) { const s = this.sel(); const o = Array.from(s.options).find((x) => x.textContent.trim() === name); if (!o) throw new Error("no source " + name); __oe.set(s, o.value); return true; },
-  box() { return this.panel().querySelector('input[aria-label="Search for"]'); },
-  query(t) { __oe.set(this.box(), t); return true; },
-  searchBtn() { return Array.from(this.panel().querySelectorAll("button")).find((b) => b.textContent.trim() === "Search"); },
-  out() { const p = this.panel(); return p ? T(p.querySelector(".roe-fill-out")) : null; },
+  panel() { return document.querySelector(".refract-oe .roc-drawer .roe-fill"); },
+  srcBtn() { return this.panel().querySelector(".roc-source-btn"); },
+  source() { const b = this.srcBtn(); return b ? T(b.querySelector("span")) : null; },
+  items() { return Array.from(this.panel().querySelectorAll('.roc-menu [role="menuitemradio"]')); },
+  item(name) { return this.items().find((b) => T(b) === name); },
+  box() { return this.panel().querySelector('input[aria-label="Performer name or link"]'); },
+  query(t) { __oe.set(this.box(), t); this.box().focus(); return true; },
+  status() { const p = this.panel(); return p ? T(p.querySelector(".roe-fill-status")) : null; },
+  plate() { const p = this.panel(); return p ? T(p.querySelector(".roc-plate")) : null; },
+  out() { return this.plate() || this.status(); },
   error() { const p = this.panel(); return p ? T(p.querySelector('[role="alert"]')) : null; },
-  hits() { const p = this.panel(); return p ? Array.from(p.querySelectorAll(".roe-fill-hit")).map(T) : []; },
+  picks() { const p = this.panel(); return p ? Array.from(p.querySelectorAll(".roc-pick")) : []; },
+  hits() { return this.picks().map((b) => b.getAttribute("aria-label").replace(/^Use /, "")); },
+  cards() { return this.panel().querySelectorAll(".roc-cand .performer-card").length; },
   // Searching or reading: the panel says so.
-  busy() { return /^(Searching|Reading)/.test(this.out() || ""); },
+  busy() { return /^(Searching|Reading)/.test(this.status() || "") || !!this.panel().querySelector(".is-reading"); },
   filled() { const f = __oe.q(".roe-filled"); if (!f) return null;
     return { head: T(f.querySelector(".roe-filled-head")),
       lines: Array.from(f.querySelectorAll(".roe-filled-list li")).map((li) => ({ k: li.dataset.field, label: T(li.querySelector(".roe-filled-k")), from: T(li.querySelector(".roe-from")), to: T(li.querySelector(".roe-to")) })),
@@ -62,37 +66,52 @@ const FILL = `(() => { const T = (e) => e ? e.textContent.replace(/\\s+/g, " ").
 
 // ── steps ────────────────────────────────────────────────────────────────
 
+const ANSWERED = `!__sf.panel() || !!__oe.q(".roe-filled") || (!__sf.busy() && !!(__sf.hits().length || __sf.plate()))`;
+
+// The panel opens searching the first source for the performer's name, as
+// Stash's own dialog does: it is let answer before anything else is asked.
 async function openFill(ctx) {
     await ctx.ev(FILL);
     if (!(await ctx.ev(`!!__sf.panel()`))) await press(ctx, `__oe.q(".roe-fill-btn")`, "the fill button");
-    await ctx.waitFor(`!!__sf.panel() && __sf.sources().length > 0`, 8000, "the fill panel with its sources");
+    await ctx.waitFor(`!!__sf.panel() && !!__sf.srcBtn()`, 8000, "the fill panel with its sources");
+    await ctx.waitFor(ANSWERED, 15000, "the answer for the performer's own name");
 }
 
-const ANSWERED = `!__sf.panel() || !!__oe.q(".roe-filled") || (!__sf.busy() && !!(__sf.hits().length || __sf.error() || /^Nothing on/.test(__sf.out() || "")))`;
+const tapOrClick = (ctx, sel, what) => (ctx.vp === "phone" ? press(ctx, sel, what) : ctx.ev(`(${sel}.click(), true)`));
 
-// Search a source, or read a link (source null), and wait for the answer.
+async function openSources(ctx) {
+    await tapOrClick(ctx, `__sf.srcBtn()`, "the source button");
+    await ctx.waitFor(`__sf.items().length > 0`, 4000, "the source menu");
+}
+
+// Search a source, or read a link (source null), and wait for the answer. A
+// change of source searches by itself; the source already chosen is searched
+// with Enter.
 async function search(ctx, source, text) {
     await ctx.ev(FILL);
-    if (source) await ctx.ev(`__sf.source(${JSON.stringify(source)})`);
     await ctx.ev(`__sf.query(${JSON.stringify(text)})`);
     await ctx.frames(1);
-    if (ctx.vp === "phone") await press(ctx, `__sf.searchBtn()`, "Search");
-    else await ctx.ev(`(__sf.searchBtn().click(), true)`);
+    if (source && (await ctx.ev(`__sf.source()`)) !== source) {
+        await openSources(ctx);
+        if (!(await ctx.ev(`!!__sf.item(${JSON.stringify(source)})`))) throw fail(`no source ${source} in the menu`);
+        await tapOrClick(ctx, `__sf.item(${JSON.stringify(source)})`, source);
+    } else {
+        await ctx.page.key("Enter");
+    }
     await ctx.frames(1);
     await ctx.waitFor(ANSWERED, 15000, `an answer for "${text}"`);
 }
 
 // Pick a result and wait for the fill or the panel's error.
 async function pickHit(ctx, i) {
-    if (ctx.vp === "phone") await press(ctx, `__sf.panel().querySelectorAll(".roe-fill-hit")[${i}]`, `result ${i + 1}`);
-    else await ctx.ev(`(__sf.panel().querySelectorAll(".roe-fill-hit")[${i}].click(), true)`);
+    await tapOrClick(ctx, `__sf.picks()[${i}]`, `result ${i + 1}`);
     await ctx.frames(1);
     await ctx.waitFor(`!!__oe.q(".roe-filled") || (!!__sf.panel() && !__sf.busy() && !!__sf.error())`, 15000, "the fill");
 }
 
 async function hitIndex(ctx, source, hitName) {
     const hits = await ctx.ev(`__sf.hits()`);
-    const i = hits.findIndex((h) => h === hitName || h.startsWith(hitName + " "));
+    const i = hits.findIndex((h) => h === hitName || h.startsWith(hitName + ",") || h.startsWith(hitName + " ("));
     if (i < 0) throw fail(`no "${hitName}" among the ${source} results ${JSON.stringify(hits)} (${await ctx.ev(`__sf.error() || __sf.out()`)})`);
     return i;
 }
@@ -283,12 +302,14 @@ export const editByName = {
             await ctx.captured();
             await editPage(ctx);
             await openFill(ctx);
-            const srcs = await ctx.ev(`__sf.sources()`);
+            await openSources(ctx);
+            const srcs = await ctx.ev(`__sf.items().map((b) => b.textContent.trim())`);
+            await ctx.ev(`(__sf.srcBtn().click(), true)`);
             // Stash-boxes first, then the scrapers (Stash's own Freeones among them).
             if (srcs[0] !== BOX_NAME || !srcs.includes(SCRAPER_NAME)) throw fail(`the fill offers ${JSON.stringify(srcs)}, not the stash-box first and then the scrapers`);
             await search(ctx, SCRAPER_NAME, Q.vera);
             const problems = [];
-            expectEqual(await ctx.ev(`__sf.hits()`), ["Vera Lind born 1994, Sweden", "Vera Lindqvist Finland"], "the scraper's results", problems);
+            expectEqual(await ctx.ev(`__sf.hits()`), ["Vera Lind, b. 1994, Sweden", "Vera Lindqvist, Finland"], "the scraper's results", problems);
             await pickHit(ctx, await hitIndex(ctx, SCRAPER_NAME, "Vera Lind"));
             const f = await ctx.ev(`__sf.filled()`);
             if (!f) throw fail(`picking "Vera Lind" did not fill the sheet: ${await ctx.ev(`__sf.error() || __sf.out()`)}`);
@@ -403,7 +424,8 @@ export const editFromBox = {
             await openFill(ctx);
             await search(ctx, BOX_NAME, Q.vera);
             const problems = [];
-            expectEqual(await ctx.ev(`__sf.hits()`), ["Vera Lind Swedish, born 1994, Sweden", "Vera Lindgren born 1990, Norway"], "the stash-box's results", problems);
+            expectEqual(await ctx.ev(`__sf.hits()`), ["Vera Lind (Swedish), b. 1994, Sweden, 2 images, 2 aliases", "Vera Lindgren, b. 1990, Norway, 1 image"], "the stash-box's results", problems);
+            if ((await ctx.ev(`__sf.cards()`)) !== 2) problems.push(`the results are not drawn as performer cards (${await ctx.ev(`__sf.cards()`)} cards for 2 results)`);
             await pickHit(ctx, await hitIndex(ctx, BOX_NAME, "Vera Lind"));
             const f = await ctx.ev(`__sf.filled()`);
             if (!f) throw fail(`picking "Vera Lind" did not fill the sheet: ${await ctx.ev(`__sf.error() || __sf.out()`)}`);
@@ -590,14 +612,14 @@ export const editErrors = {
             await openFill(ctx);
             const was = await ctx.ev(`__sf.sheet()`);
             const STEPS = [
-                { what: "the scraper's search fails", source: SCRAPER_NAME, q: Q.broken, error: new RegExp(`^${SCRAPER_NAME}: `) },
-                { what: "the stash-box's search fails", source: BOX_NAME, q: Q.broken, error: new RegExp(`^${BOX_NAME}: .*down for maintenance`) },
-                { what: "the scraper finds nobody", source: SCRAPER_NAME, q: Q.none, out: `Nothing on ${SCRAPER_NAME} for ${Q.none}.` },
-                { what: "the stash-box finds nobody", source: BOX_NAME, q: Q.none, out: `Nothing on ${BOX_NAME} for ${Q.none}.` },
+                { what: "the scraper's search fails", source: SCRAPER_NAME, q: Q.broken, error: new RegExp(`^${SCRAPER_NAME} did not answer\\.`) },
+                { what: "the stash-box's search fails", source: BOX_NAME, q: Q.broken, error: new RegExp(`^${BOX_NAME} did not answer\\..*down for maintenance`) },
+                { what: "the scraper finds nobody", source: SCRAPER_NAME, q: Q.none, out: new RegExp(`^Nobody called ${Q.none} on ${SCRAPER_NAME}\\.`) },
+                { what: "the stash-box finds nobody", source: BOX_NAME, q: Q.none, out: new RegExp(`^Nobody called ${Q.none} on ${BOX_NAME}\\.`) },
                 { what: "a result's read fails", source: SCRAPER_NAME, q: Q.vera, pick: "Vera Lindqvist", error: /\S/ },
-                { what: "a link reads as nothing", q: LINKS.nobody, error: /^No scraper could read that link\.$/ },
+                { what: "a link reads as nothing", q: LINKS.nobody, out: /^No scraper could read that link\./ },
                 { what: "a link's read fails", q: LINKS.broken, error: /\S/ },
-                { what: "a link no scraper reads", q: "https://unknown.example.test/people/vera", error: /^No scraper reads links from unknown\.example\.test\.?/ },
+                { what: "a link no scraper reads", q: "https://unknown.example.test/people/vera", error: /^The link could not be read\.\s*No scraper reads links from unknown\.example\.test\.?/ },
             ];
             const notes = [];
             const problems = [];
@@ -611,7 +633,7 @@ export const editErrors = {
                     else if (!s.error.test(got.error)) problems.push(`${s.what}: the error reads "${got.error}"`);
                     else if (/[{}[\]]|\\"|Internal system error|runtime error|index out of range/.test(got.error)) problems.push(`${s.what}: the error shows Stash's internals: "${got.error}"`);
                     else notes.push(got.error);
-                } else if (got.out !== s.out) problems.push(`${s.what}: the panel says "${got.out}", not "${s.out}"`);
+                } else if (!s.out.test(got.out)) problems.push(`${s.what}: the panel says "${got.out}", not "${s.out}"`);
                 for (const k of Object.keys(was)) expectEqual(got.sheet[k], was[k], `${s.what}: ${k}`, problems);
             }
             if (problems.length) throw fail(problems.join("; "));
@@ -681,18 +703,27 @@ export const editPhone = {
         const MEASURE = `(() => { ${JS.visible};
           const box = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; };
           const out = { vw: innerWidth, docW: document.documentElement.scrollWidth, parts: [], clipped: [], over: [] };
-          const sel = [".roe-fill", ".roe-fill-row > *", ".roe-fill-hit", ".roe-filled", ".roe-filled-list li", ".roe-filled-actions button", ".roc-unmatched .roc-chip"];
+          const sel = [".roc-drawer", ".roe-fill", ".roe-fill .roc-field > *", ".roe-fill .roc-cand", ".roe-filled", ".roe-filled-list li", ".roe-filled-actions button", ".roc-unmatched .roc-chip"];
           for (const s of sel) for (const e of document.querySelectorAll(".refract-oe " + s)) {
             if (!__laid(e)) continue;
             const b = box(e); out.parts.push({ s, b });
             const name = s + " (" + (e.getAttribute("aria-label") || e.textContent.replace(/\s+/g, " ").trim().slice(0, 30) || e.tagName.toLowerCase()) + ")";
             if (b.l < -1 || b.r > innerWidth + 1) out.clipped.push(name + " runs off the screen (" + Math.round(b.l) + " to " + Math.round(b.r) + ")");
-            if (e.tagName !== "INPUT" && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX !== "auto") out.clipped.push(name + " text runs past its box (" + e.scrollWidth + " > " + e.clientWidth + ")");
+            if (e.tagName !== "INPUT" && !e.matches(".roc-cand") && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX !== "auto") out.clipped.push(name + " text runs past its box (" + e.scrollWidth + " > " + e.clientWidth + ")");
           }
-          const row = Array.from(document.querySelectorAll(".refract-oe .roe-fill-row > *")).filter(__laid).map(box);
-          for (let i = 0; i < row.length; i++) for (let j = i + 1; j < row.length; j++) {
-            const a = row[i], c = row[j];
-            if (Math.min(a.r, c.r) - Math.max(a.l, c.l) > 1 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 1) out.over.push("fill row items " + (i + 1) + " and " + (j + 1));
+          for (const set of [".roe-fill .roc-field > *", ".roe-fill .roc-cand"]) {
+            const row = Array.from(document.querySelectorAll(".refract-oe " + set)).filter(__laid).map(box);
+            for (let i = 0; i < row.length; i++) for (let j = i + 1; j < row.length; j++) {
+              const a = row[i], c = row[j];
+              if (Math.min(a.r, c.r) - Math.max(a.l, c.l) > 1 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 1) out.over.push(set + " items " + (i + 1) + " and " + (j + 1));
+            }
+          }
+          // Nothing of the page's, or of another plugin's, may sit on the answer.
+          const panel = document.querySelector(".refract-oe .roc-drawer");
+          for (const c of document.querySelectorAll(".refract-oe .roe-fill .roc-pick")) {
+            const b = box(c), x = (b.l + b.r) / 2, y = Math.min(b.b, innerHeight) - 6;
+            if (b.t > innerHeight - 40) continue;
+            for (const yy of [b.t + 12, (b.t + Math.min(b.b, innerHeight)) / 2]) { const h = document.elementFromPoint(x, yy); if (h && !panel.contains(h)) out.over.push("a result is covered by " + (h.className || h.tagName) + ": they"); }
           }
           for (const li of document.querySelectorAll(".refract-oe .roe-filled-list li")) { const k = li.querySelector(".roe-filled-k"), f = li.querySelector(".roe-from");
             if (k && f) { const a = box(k), c = box(f); if (Math.min(a.r, c.r) - Math.max(a.l, c.l) > 1 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 1) out.over.push("the label and the old value of " + li.dataset.field); } }
