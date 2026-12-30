@@ -586,8 +586,35 @@ body.stash-liquid-glass .video-js .vjs-volume-level {
     background: var(--accent) !important;
     box-shadow: 0 0 6px rgba(var(--accent-rgb), 0.5) !important;
 }
+/* The knob. video.js draws it as a circle from its icon font, set on the
+   level element itself, which the theme's own font rule takes over (the
+   universal `*:not(code)` in 01_tokens), so the circle came out as an
+   empty box, off to the left of the bar, in every browser (forum #266).
+   A dot of the accent instead, centred on the end of the level: the top
+   of a vertical one, the right of a horizontal one. */
 body.stash-liquid-glass .video-js .vjs-volume-level::before {
-    color: var(--accent-bright) !important;
+    content: "" !important;
+    position: absolute !important;
+    width: 10px !important;
+    height: 10px !important;
+    border-radius: 50% !important;
+    background: var(--accent-bright) !important;
+    box-shadow: 0 0 0 2px rgba(12, 12, 14, 0.6), 0 0 6px rgba(var(--accent-rgb), 0.6) !important;
+    font-size: 0 !important;
+    line-height: 0 !important;
+    z-index: 1 !important;
+}
+body.stash-liquid-glass .video-js .vjs-volume-bar.vjs-slider-vertical .vjs-volume-level::before {
+    top: -5px !important;
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+}
+body.stash-liquid-glass .video-js .vjs-volume-bar.vjs-slider-horizontal .vjs-volume-level::before {
+    top: 50% !important;
+    right: -5px !important;
+    left: auto !important;
+    transform: translateY(-50%) !important;
 }
 
 /* Playback rate "1x" overlay */

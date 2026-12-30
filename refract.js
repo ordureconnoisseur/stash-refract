@@ -11474,6 +11474,140 @@
         b.style.removeProperty("--refract-cp-push");
     }
 
+    /* ── Group covers on Stash's own group cards ─────────────────────────
+       The canvas group lists pick wide 16:9 or tall 2:3 boxes from their
+       own covers (grid-entities coverShape.ts). Where Stash's own cards draw
+       a list instead (Refract's "Studio, tag, group, gallery and image
+       lists" switched off, or a browser with no WebGL), every cover was
+       still cropped into a tall box, so a library of landscape covers showed
+       a thin middle slice of each (forum #266). The same rule here: a cover
+       is landscape when at least as wide as tall; a list goes wide when
+       landscape covers are a strict majority (a tie stays tall); Stash's
+       film picture for a group with no cover is not counted; a cover more
+       than a fifth off its box's shape is drawn whole, not cropped. The
+       shapes this browser has seen are kept in the canvas's own store, so a
+       list seen before, by either, decides before its pictures load; a new
+       one decides as its covers' sizes come in (their headers, well before
+       the pictures have loaded). */
+    var REFRACT_GC_STORE = "refract-group-covers";
+    var REFRACT_GC_MAX = 4000;
+    var refractGcMem = null;
+    var refractGcRatio = {};
+    var refractGcAsked = {};
+    var refractGcSaveT = 0;
+    function refractGcLoad() {
+        if (refractGcMem) { return refractGcMem; }
+        refractGcMem = { c: {}, l: {} };
+        try {
+            var j = JSON.parse(localStorage.getItem(REFRACT_GC_STORE) || "null");
+            if (j && j.v === 1) { refractGcMem.c = j.c || {}; refractGcMem.l = j.l || {}; }
+        } catch (e) { /* none, or not ours */ }
+        return refractGcMem;
+    }
+    function refractGcSave() {
+        refractGcSaveT = 0;
+        try {
+            /* the canvas's store, merged: its lists are kept as they are */
+            var j = JSON.parse(localStorage.getItem(REFRACT_GC_STORE) || "null");
+            var c = (j && j.v === 1 && j.c) || {};
+            var k;
+            for (k in refractGcMem.c) { if (Object.prototype.hasOwnProperty.call(refractGcMem.c, k)) { delete c[k]; c[k] = refractGcMem.c[k]; } }
+            var keys = Object.keys(c);
+            for (var i = 0; i < keys.length - REFRACT_GC_MAX; i++) { delete c[keys[i]]; }
+            localStorage.setItem(REFRACT_GC_STORE, JSON.stringify({ v: 1, c: c, l: (j && j.v === 1 && j.l) || {} }));
+        } catch (e) { /* full or refused: this visit only */ }
+    }
+    function refractGcIsDefault(url) { return /[?&]default=true(?:&|$)/.test(url); }
+    /* the canvas's own key: the group and its picture's stamp */
+    function refractGcKey(url) {
+        var id = /\/(?:group|movie)\/(\d+)\/frontimage/.exec(url);
+        if (!id) { return url; }
+        var t = /[?&]t=(\d+)/.exec(url);
+        return id[1] + "@" + (t ? t[1] : "");
+    }
+    function refractGcNote(url, w, h) {
+        if (!(w > 0) || !(h > 0) || refractGcIsDefault(url)) { return; }
+        refractGcRatio[url] = w / h;
+        var m = refractGcLoad();
+        var v = w >= h ? 1 : 0;
+        var key = refractGcKey(url);
+        if (m.c[key] === v) { return; }
+        m.c[key] = v;
+        if (!refractGcSaveT) { refractGcSaveT = setTimeout(refractGcSave, 1000); }
+    }
+    /* A cover's size, asked for once: read as soon as its header is in,
+       then the request is let go. The answer runs the pass again. */
+    function refractGcAsk(url) {
+        if (refractGcAsked[url]) { return; }
+        refractGcAsked[url] = true;
+        var img = new Image();
+        var done = false;
+        var poll = 0;
+        var answer = function (failed) {
+            if (done) { return; }
+            var w = img.naturalWidth, h = img.naturalHeight;
+            if (!(w > 0 && h > 0) && !failed && !img.complete) { return; }
+            done = true;
+            clearInterval(poll);
+            img.onload = img.onerror = null;
+            if (w > 0 && h > 0) { refractGcNote(url, w, h); } else { refractGcRatio[url] = 0; }
+            img.removeAttribute("src");
+            setTimeout(refractDomGroupCovers, 0);
+        };
+        img.onload = function () { answer(false); };
+        img.onerror = function () { answer(true); };
+        img.decoding = "async";
+        img.src = url;
+        poll = setInterval(function () { answer(false); }, 32);
+        setTimeout(function () { if (!done) { done = true; clearInterval(poll); refractGcRatio[url] = 0; setTimeout(refractDomGroupCovers, 0); } }, 15000);
+    }
+    function refractDomGroupCovers() {
+        var cards = document.querySelectorAll(".group-card, .movie-card");
+        if (!cards.length) { return; }
+        var lists = [];
+        for (var i = 0; i < cards.length; i++) {
+            var p = cards[i].parentElement;
+            if (p && lists.indexOf(p) < 0) { lists.push(p); }
+        }
+        var m = refractGcLoad();
+        lists.forEach(function (list) {
+            var mine = list.querySelectorAll(":scope > .group-card, :scope > .movie-card");
+            var land = 0, poster = 0, unknown = 0, seen = {};
+            var urls = [];
+            for (var j = 0; j < mine.length && urls.length < 40; j++) {
+                var img = mine[j].querySelector("img.group-card-image, img.movie-card-image");
+                var url = img && img.getAttribute("src");
+                if (!url || refractGcIsDefault(url) || seen[url]) { continue; }
+                seen[url] = true;
+                urls.push(url);
+                if (img.naturalWidth > 0 && img.naturalHeight > 0) { refractGcNote(url, img.naturalWidth, img.naturalHeight); }
+                var v = m.c[refractGcKey(url)];
+                if (v === 1) { land++; }
+                else if (v === 0) { poster++; }
+                else if (refractGcRatio[url] === 0) { /* failed: not counted */ }
+                else { unknown++; refractGcAsk(url); }
+            }
+            var n = land + poster + unknown;
+            var shape = land * 2 > n ? "wide" : (poster * 2 >= n ? "tall" : null);
+            if (!shape && !unknown) { shape = land * 2 > land + poster ? "wide" : "tall"; }
+            /* undecided: as it is (tall the first time), until the covers say */
+            if (!shape) { shape = list.classList.contains("refract-groups-wide") ? "wide" : "tall"; }
+            setClassIfChanged(list, "refract-groups-wide", shape === "wide");
+            var boxAr = shape === "wide" ? 16 / 9 : 2 / 3;
+            for (var q = 0; q < mine.length; q++) {
+                var im = mine[q].querySelector("img.group-card-image, img.movie-card-image");
+                var u = im && im.getAttribute("src");
+                var ar = im && im.naturalWidth > 0 && im.naturalHeight > 0 ? im.naturalWidth / im.naturalHeight : (u ? refractGcRatio[u] : 0);
+                setClassIfChanged(mine[q], "refract-gc-whole", !!(u && !refractGcIsDefault(u) && ar > 0 && Math.abs(ar - boxAr) / boxAr >= 0.2));
+                /* a picture that loads later is measured then */
+                if (im && !im.complete && !im.__refractGc) {
+                    im.__refractGc = true;
+                    im.addEventListener("load", function () { setTimeout(refractDomGroupCovers, 0); }, { once: true });
+                }
+            }
+        });
+    }
+
     function refractCardPicturesTiles() {
         var pid = refractOwnsPerformerPage() ? null : refractPerformerIdFromUrl();
         var header = pid ? document.querySelector("#performer-page .detail-header") : null;
@@ -24447,6 +24581,7 @@
             try { applySceneCodes(); } catch (e) { refractNoteError("applySceneCodes", e); }
             try { applyPerformerBackControl(); } catch (e) { refractNoteError("applyPerformerBackControl", e); }
             try { refractCardPicturesTiles(); } catch (e) { refractNoteError("refractCardPicturesTiles", e); }
+            try { refractDomGroupCovers(); } catch (e) { refractNoteError("refractDomGroupCovers", e); }
             try { applyBackClasses(); } catch (e) { refractNoteError("applyBackClasses", e); }
             try { refractEnforceViewModes(); } catch (e) { refractNoteError("refractEnforceViewModes", e); }
             try { injectTaggerSearchClose(); } catch (e) { refractNoteError("injectTaggerSearchClose", e); }

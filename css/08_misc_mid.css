@@ -1934,6 +1934,19 @@ body.stash-liquid-glass .movie-card .movie-card-image-container {
     border-radius: var(--radius-sm);
     position: relative;
 }
+/* A list whose covers are mostly landscape goes wide, as the canvas
+   group lists do (refract.js, refractDomGroupCovers; forum #266), and a
+   cover far from its box's shape is drawn whole on a dark ground rather
+   than cropped to a slice. */
+body.stash-liquid-glass .refract-groups-wide > :is(.group-card, .movie-card) :is(.group-card-header, .group-card-image-container, .movie-card-header, .movie-card-image-container) {
+    aspect-ratio: 16 / 9;
+}
+body.stash-liquid-glass :is(.group-card, .movie-card).refract-gc-whole :is(.group-card-header, .group-card-image-container, .movie-card-header, .movie-card-image-container) {
+    background: rgba(var(--scrim-rgb), 0.9);
+}
+body.stash-liquid-glass :is(.group-card, .movie-card).refract-gc-whole :is(img.group-card-image, img.movie-card-image) {
+    object-fit: contain !important;
+}
 body.stash-liquid-glass .studio-card .studio-card-header,
 body.stash-liquid-glass .studio-card .studio-card-image-container {
     background: var(--fill-1);

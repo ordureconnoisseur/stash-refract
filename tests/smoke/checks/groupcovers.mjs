@@ -495,4 +495,63 @@ export const backdropFollowsPlugins = {
     },
 };
 
-export default [wideForLandscape, tallForPosters, drawnWhole, noJump, backdropFollowsPlugins];
+// ── Stash's own cards ──────────────────────────────────────────────────
+// Where Stash's own group cards draw the list (Refract's canvas lists
+// switched off, or a browser with no WebGL), the same rule picks their box
+// (refract.js, refractDomGroupCovers; forum #266, where a library of
+// landscape covers still got tall boxes cropping each to a slice).
+
+const DOMLIST = (n) => `(() => {
+  const cards = Array.from(document.querySelectorAll(".group-card"));
+  if (cards.length !== ${n} || cards.some((c) => { const i = c.querySelector("img"); return i && !i.complete; })) return null;
+  const list = cards[0].parentElement;
+  return { wide: list.classList.contains("refract-groups-wide"), cards: cards.map((c) => {
+    const h = c.querySelector(".group-card-header") || c.querySelector("img"); const r = h.getBoundingClientRect(); const i = c.querySelector("img");
+    return { name: c.textContent.trim().slice(-2), ar: r.width / r.height, whole: c.classList.contains("refract-gc-whole"), fit: i ? getComputedStyle(i).objectFit : null };
+  }) };
+})()`;
+
+export const stashCards = {
+    id: "groups/covers-stash-cards",
+    title: "with Refract's canvas lists off, Stash's own group cards take their box from their covers too: wide for a list of mostly landscape covers, tall for posters, and a cover far from its box drawn whole",
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        const made = [];
+        try {
+            const wide = tokenFor(ctx, "S");
+            const tall = tokenFor(ctx, "P");
+            await makeGroups(ctx, made, wide, [[LAND], [LAND], [POSTER], [LAND], null]);
+            await makeGroups(ctx, made, tall, [[POSTER], [DVD], [LAND]]);
+            await ctx.ev(`(localStorage.setItem("refract.webglEntityGrids", "0"), localStorage.removeItem("refract-group-covers"), true)`);
+            const out = [];
+            for (const [token, n, wantWide] of [[wide, 5, true], [tall, 3, false]]) {
+                await ctx.goto(`/groups?sortby=name&sortdir=asc&q=${encodeURIComponent(token)}`);
+                const want = wantWide ? 16 / 9 : 2 / 3;
+                const d = await ctx.waitFor(`(() => { const d = ${DOMLIST(n)}; return d && d.wide === ${wantWide} && d.cards[2].whole && d.cards.every((c) => Math.abs(c.ar - ${want}) / ${want} < 0.03) ? d : null; })()`, 15000, `Stash's ${n} group cards named ${token} in ${wantWide ? "wide" : "tall"} boxes`).catch(async () => {
+                    throw fail(`${wantWide ? "mostly landscape" : "mostly poster"} covers on Stash's own cards: ${JSON.stringify(await ctx.ev(DOMLIST(n)))}`);
+                });
+                // the odd one out (a poster among landscape, a landscape
+                // among posters) is drawn whole; the rest fill their box
+                for (const [k, c] of d.cards.entries()) {
+                    const shouldWhole = k === 2;
+                    if (c.whole !== shouldWhole) throw fail(`card ${k + 1} of the ${wantWide ? "wide" : "tall"} list is ${c.whole ? "" : "not "}drawn whole (object-fit ${c.fit})`);
+                    if (c.whole && c.fit !== "contain") throw fail(`card ${k + 1} is marked whole but drawn ${c.fit}`);
+                }
+                out.push(`${wantWide ? "wide" : "tall"}: ${d.cards.length} cards ${d.cards[0].ar.toFixed(2)}:1, card 3 whole`);
+            }
+            return out.join("; ");
+        } finally {
+            // the canvas lists back on (their default), on a settled page,
+            // so no later check finds them off
+            await ctx.goto("/");
+            for (let k = 0; k < 3; k++) {
+                const left = await ctx.ev(`(localStorage.removeItem("refract.webglEntityGrids"), localStorage.getItem("refract.webglEntityGrids"))`).catch(() => "?");
+                if (left === null) break;
+                await ctx.sleep(300);
+            }
+            await removeGroups(ctx, made);
+        }
+    },
+};
+
+export default [wideForLandscape, tallForPosters, drawnWhole, noJump, backdropFollowsPlugins, stashCards];
