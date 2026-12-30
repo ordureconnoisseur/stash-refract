@@ -255,10 +255,14 @@ body.refract-hide-center-controls .st-player-overlay {
 
 /* ── Hide stock buttons that the overlay replaces ─────────────────── */
 /* Keep .vjs-play-control and .vjs-skip-button (prev/next-video) VISIBLE in
-   the bar. Only the seek-back/forward (10s) overlap with the overlay. */
+   the bar. Only the seek-back/forward (10s) overlap with the overlay: by
+   the names Stash's seek plugin gave them, and by video.js 8's own, which
+   Stash uses after 0.32.1. */
 body.stash-liquid-glass .video-js .vjs-big-play-button,
 body.stash-liquid-glass .video-js .vjs-control-bar .vjs-seek-button.skip-back,
-body.stash-liquid-glass .video-js .vjs-control-bar .vjs-seek-button.skip-forward {
+body.stash-liquid-glass .video-js .vjs-control-bar .vjs-seek-button.skip-forward,
+body.stash-liquid-glass .video-js .vjs-control-bar .vjs-skip-backward-10,
+body.stash-liquid-glass .video-js .vjs-control-bar .vjs-skip-forward-10 {
     display: none !important;
 }
 /* Also hide unused: descriptions / captions / audio / autostart */
@@ -1063,9 +1067,18 @@ body.stash-liquid-glass .scene-video-filter .btn {
 }
 
 
+/* A bar that has faded takes no press: the rule near the top of this file
+   that keeps it clickable kept it clickable while invisible, so a tap low
+   on a playing video paused it instead of bringing the controls back. */
+body.stash-liquid-glass .video-js.vjs-has-started.vjs-user-inactive.vjs-playing .vjs-control-bar,
+body.stash-liquid-glass .video-js.vjs-has-started.vjs-user-inactive.vjs-playing .vjs-control-bar * {
+    pointer-events: none !important;
+}
+
 /* Pause-idle hide - refract.js adds .refract-video-idle to a paused
    .video-js after 2.5s without cursor activity (or immediately when
-   the cursor leaves the player). Fade out everything overlaying the
+   the cursor leaves the player); a movement or a touch brings it back.
+   Fade out everything overlaying the
    video frame so screenshots stay clean. */
 body.stash-liquid-glass .video-js.refract-video-idle .vjs-control-bar,
 body.stash-liquid-glass .video-js.refract-video-idle .vjs-big-play-button,
@@ -1284,9 +1297,11 @@ body.stash-liquid-glass .video-js .vjs-control-bar .vjs-volume-panel.vjs-volume-
 }
 /* Stash's own controls, folded into this panel. Hidden rather than
    removed: the panel forwards its clicks to their menu items, and a
-   display:none <li> still runs its handler. */
+   display:none <li> still runs its handler. The speed comes back to the
+   bar while it is anything but 1x (refract.js, refractRememberSpeed): it
+   is kept from scene to scene, so it has to be in sight. */
 body.stash-liquid-glass .video-js .vjs-control-bar .refract-vr-folded,
-body.stash-liquid-glass .video-js .vjs-control-bar .refract-rate-folded {
+body.stash-liquid-glass .video-js:not(.refract-rate-on) .vjs-control-bar .refract-rate-folded {
     display: none !important;
 }
 body.stash-liquid-glass .video-js .refract-src-opt,

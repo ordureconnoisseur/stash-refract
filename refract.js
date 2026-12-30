@@ -1078,6 +1078,8 @@
             var pluginSortDisabledBottomOn = pluginSortState[0];
             var setPluginSortDisabledBottomOn = pluginSortState[1];
 
+            var playerKeysState = R.useState(isPlayerKeysOn());
+            var playerKeysOn = playerKeysState[0];
             var centerControlsState = R.useState(isCenterControlsHidden());
             var centerControlsHiddenOn = centerControlsState[0];
             var setCenterControlsHiddenOn = centerControlsState[1];
@@ -1671,6 +1673,14 @@
                 try { localStorage.setItem(WEBGL_SCENE_GRID_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
                 scheduleServerSync();
                 setWebglSceneGridOn(next);
+            }
+
+            /* No body class: the key handler asks at each press. */
+            function togglePlayerKeys() {
+                var next = !playerKeysOn;
+                try { localStorage.setItem(PLAYER_KEYS_KEY, next ? "1" : "0"); } catch (e) { /* ignore */ }
+                scheduleServerSync();
+                playerKeysState[1](next);
             }
 
             function toggleCenterControlsHidden() {
@@ -3527,6 +3537,14 @@
                             onChange: toggleCenterControlsHidden
                         }),
                         refractSettingRow(R, {
+                            rowId: "plugin-refract-player-keys",
+                            toggleId: "refract-player-keys-toggle",
+                            label: "Extra player keys",
+                            help: "On a scene's page: < and > for slower and faster, ; and ' for the frame before and after, { and } for the marker before and after. On by default; turn them off if another plugin uses the same keys.",
+                            checked: playerKeysOn,
+                            onChange: togglePlayerKeys
+                        }),
+                        refractSettingRow(R, {
                             rowId: "plugin-refract-plugin-sort",
                             toggleId: "refract-plugin-sort-toggle",
                             label: "Group plugins by enabled state",
@@ -4529,6 +4547,8 @@
        forward-10) entirely, leaving the stock control bar. Opt-in;
        default off (overlay shown). */
     var HIDE_CENTER_CONTROLS_KEY = "refract.hideCenterControls";
+    /* The extra keys on a scene's page (refractScenePlayer, further down). */
+    var PLAYER_KEYS_KEY = "refract.playerKeys";
     var SHOW_FILTER_TAGS_KEY = "refract.showFilterTags";
     /* Scene Details tab: the strip of Created at, Updated at, Production
        date, Scene code and Director that Stash renders above the
@@ -5760,6 +5780,7 @@
         FAV_HEARTS_KEY,
         MINIMAL_CARDS_STORAGE_KEY, PERF_CARD_STYLE_KEY, FLOURISH_KEY,
         PLUGIN_SORT_DISABLED_BOTTOM_KEY, HIDE_CENTER_CONTROLS_KEY, SHOW_FILTER_TAGS_KEY,
+        PLAYER_KEYS_KEY,
         DOCK_ITEMS_KEY, COUNTRY_MODE_KEY, MOBILE_COLS_KEY,
         HIDE_SCENE_META_KEY,
         HIDE_ASCENSION_HISTORY_KEY,
@@ -15450,12 +15471,22 @@
                     var out = panel.querySelector(".refract-src-rate-val");
                     if (out) { out.textContent = pick.label; }
                     pick.li.click();
+                    /* the click sends the focus to Stash's own button, which
+                       is in the bar at any speed but 1x: back to the slider,
+                       for the arrow keys */
+                    if (document.activeElement !== slider) { slider.focus({ preventScroll: true }); }
                 };
                 slider.addEventListener("input", applyRate);
                 /* The slider lives inside the menu; without this a drag or
                    a click on it closes the menu via the panel handler. */
                 slider.addEventListener("click", function (e) { e.stopPropagation(); });
                 slider.addEventListener("mousedown", function (e) { e.stopPropagation(); });
+                /* Its own keys stay with it: video.js's menu takes the arrows
+                   to walk its (hidden) rows, so they never moved the slider.
+                   Escape still goes up, to close the menu. */
+                slider.addEventListener("keydown", function (e) {
+                    if (/^(Arrow|Home$|End$|Page)/.test(e.key)) { e.stopPropagation(); }
+                });
             }
 
             panel.addEventListener("click", function (e) {
@@ -20496,22 +20527,48 @@
             videojs.appendChild(overlay);
 
             var playBtn = videojs.querySelector(".vjs-play-control");
-            var backBtn = videojs.querySelector(".vjs-seek-button.skip-back");
-            var fwdBtn = videojs.querySelector(".vjs-seek-button.skip-forward");
 
             var ovBack = overlay.querySelector(".st-overlay-back");
             var ovPlay = overlay.querySelector(".st-overlay-play");
             var ovFwd = overlay.querySelector(".st-overlay-forward");
 
+            /* The keyboard goes back to the player. A press gives the focus
+               to the button pressed; the button fades and is hidden, the
+               browser drops the focus to the page, and Stash's keys, which
+               listen on the player, were dead until the picture was
+               clicked. */
+            function giveBackFocus() {
+                try { videojs.focus({ preventScroll: true }); } catch (e) { /* no keyboard, then */ }
+            }
             function proxy(target) {
                 return function (e) {
                     e.stopPropagation();
                     e.preventDefault();
                     if (target) target.click();
+                    giveBackFocus();
                 };
             }
-            if (ovBack && backBtn) ovBack.addEventListener("click", proxy(backBtn));
-            if (ovFwd && fwdBtn) ovFwd.addEventListener("click", proxy(fwdBtn));
+            /* Stash's own 10 second button, looked up at the press: video.js 8
+               (Stash after 0.32.1) names it differently from the plugin
+               Stash used before, and a button missing when the overlay was
+               made is not missing for good. With neither there, the player's
+               clock is moved directly. */
+            function seekBy(seconds, selector) {
+                return function (e) {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    giveBackFocus();
+                    var own = videojs.querySelector(selector);
+                    if (own) { own.click(); return; }
+                    var p = videojs.player;
+                    if (!p || typeof p.currentTime !== "function") { return; }
+                    var end = p.duration();
+                    var to = Math.max(0, p.currentTime() + seconds);
+                    p.currentTime(end > 0 && isFinite(end) ? Math.min(to, end) : to);
+                };
+            }
+            if (ovBack) ovBack.addEventListener("click", seekBy(-10, ".vjs-seek-button.skip-back, .vjs-control-bar .vjs-skip-backward-10"));
+            if (ovFwd) ovFwd.addEventListener("click", seekBy(10, ".vjs-seek-button.skip-forward, .vjs-control-bar .vjs-skip-forward-10"));
             if (ovPlay && playBtn) ovPlay.addEventListener("click", proxy(playBtn));
 
             /* Sync the overlay play/pause icon with VideoJS state.
@@ -20573,6 +20630,200 @@
             videojs.addEventListener("keydown", pointerClear, true);
         });
     }
+
+    /* ── The scene player: how long its controls stay, its speed, its keys ──
+       The player is Stash's; its object is where video.js keeps it, on the
+       player's own element. Everything here asks for it and does nothing
+       without it. */
+    function refractScenePlayer() {
+        var el = document.querySelector(".scene-player-container .video-js");
+        var p = el && el.player;
+        if (!p || typeof p.currentTime !== "function") { return null; }
+        if (typeof p.isDisposed === "function" && p.isDisposed()) { return null; }
+        return p;
+    }
+
+    /* THE CONTROLS STAY LONG ENOUGH TO USE. Stash hides them 0.7 s after the
+       last touch or movement, which on a phone is less than it takes to
+       tap the video and then a button. 3 s on a touch device; 2 s with a
+       mouse, video.js's own figure. video.js reads the option each time it
+       starts the wait, so setting it is enough; while the pointer is on the
+       bar it holds the option at 0 and keeps the real one in its cache, so
+       that is the one set then. A longer time set by something else stays. */
+    function refractHoldControls(p) {
+        var touch = false;
+        try { touch = window.matchMedia("(hover: none) and (pointer: coarse)").matches; } catch (e) { /* a mouse */ }
+        var ms = touch ? 3000 : 2000;
+        var at = p.options_ && p.options_.inactivityTimeout === 0 ? p.cache_ : p.options_;
+        if (at && !(at.inactivityTimeout >= ms)) { at.inactivityTimeout = ms; }
+    }
+
+    /* THE SPEED IS KEPT, for the next scene and across a change of quality
+       (the browser puts a newly loaded source back to its default speed, so
+       the default is set as well). In this browser only: a phone and a desk
+       may want different ones. Only a choice is kept, one made from the
+       speed menu, the panel's slider or the keys, which all press Stash's
+       own menu; a plugin that speeds the video up while a finger is held
+       changes nothing here. At any speed but 1x the speed shows in the
+       control bar, so a kept 2x is never a puzzle. */
+    var PLAYER_RATE_KEY = "refract.playerRate";
+    function refractKeptRate() {
+        try {
+            var r = parseFloat(localStorage.getItem(PLAYER_RATE_KEY));
+            return r >= 0.1 && r <= 16 ? r : 1;
+        } catch (e) { return 1; }
+    }
+    function refractRememberSpeed(el, p) {
+        var chosenAt = 0;
+        var kept = refractKeptRate();
+        el.addEventListener("click", function (e) {
+            if (e.target && e.target.closest && e.target.closest(".vjs-playback-rate")) { chosenAt = Date.now(); }
+        }, true);
+        var show = function () {
+            refractSetClass(el, "refract-rate-on", Math.abs((p.playbackRate() || 1) - 1) > 0.001);
+        };
+        p.on("ratechange", function () {
+            var r = p.playbackRate();
+            if (r > 0 && Date.now() - chosenAt < 1000) {
+                kept = r;
+                try { localStorage.setItem(PLAYER_RATE_KEY, String(r)); } catch (e) { /* this scene only */ }
+                p.defaultPlaybackRate(r);
+            }
+            show();
+            /* the slider in the source panel follows */
+            try { refractEnhanceSourceMenu(); } catch (e) { refractNoteError("refractEnhanceSourceMenu", e); }
+        });
+        /* Now, and at each new source: video.js can make a new <video> while
+           the scene is still loading, and one made after this was set opened
+           at 1x. */
+        var put = function () {
+            if (kept === 1 && p.defaultPlaybackRate() === 1) { return; }
+            if (p.defaultPlaybackRate() !== kept) { p.defaultPlaybackRate(kept); }
+            if (p.playbackRate() !== kept) { p.playbackRate(kept); }
+        };
+        p.on("loadstart", put);
+        p.on("loadedmetadata", put);
+        put();
+        show();
+    }
+
+    function refractSetupScenePlayer() {
+        var p = refractScenePlayer();
+        var el = p && p.el();
+        if (!el || el.__refractPlayer === p) { return; }
+        el.__refractPlayer = p;
+        refractHoldControls(p);
+        refractRememberSpeed(el, p);
+    }
+
+    /* KEYS STASH LEAVES FREE. `<` and `>` change the speed by one step, `;`
+       and `'` step a frame, `{` and `}` go to the marker before and after,
+       beside the `[` and `]` Stash jumps a tenth with. (`,` and `.`, the
+       usual frame keys, fold the panel and hide the scrubber in Stash; `n`
+       ends its "p n" for the next video.) By the character, not the key's
+       place, so they are where the keyboard says they are. On by default;
+       Settings has a switch, since another plugin may use the same ones. */
+    function isPlayerKeysOn() {
+        try { return localStorage.getItem(PLAYER_KEYS_KEY) !== "0"; } catch (e) { return true; }
+    }
+
+    /* From the video's own speed, which is set at once: the menu's mark
+       follows a moment later, and a quick second press read the old one.
+       A speed between two of Stash's goes to the next one that way. */
+    function refractStepRate(p, dir) {
+        var v = p.el() && p.el().querySelector("video");
+        var now = (v && v.playbackRate) || p.playbackRate();
+        var pick = null;
+        refractSourceRates().forEach(function (r) {
+            var n = parseFloat(r.label);
+            if (!(dir > 0 ? n > now + 0.001 : n < now - 0.001)) { return; }
+            if (!pick || (dir > 0 ? n < pick.n : n > pick.n)) { pick = { n: n, li: r.li }; }
+        });
+        if (!pick) { return; }
+        pick.li.click();
+        /* video.js moves the focus to the menu's button, which is in the bar
+           at any speed but 1x and keeps the next key for itself */
+        try { p.el().focus({ preventScroll: true }); } catch (e) { /* no keyboard, then */ }
+    }
+
+    /* The file's own frame rate, asked for at the first step on a scene; 30
+       when Stash has none. */
+    var refractFrameRates = {};
+    function refractFrameRate(id) {
+        if (!refractFrameRates[id]) {
+            refractFrameRates[id] = gqlWithVars("query($id: ID!) { findScene(id: $id) { files { frame_rate } } }", { id: id }).then(function (res) {
+                var s = res && res.data && res.data.findScene;
+                var f = s && s.files && s.files[0] && s.files[0].frame_rate;
+                return f > 0 && f <= 1000 ? f : 30;
+            }, function () { delete refractFrameRates[id]; return 30; });
+        }
+        return refractFrameRates[id];
+    }
+    /* Lands in the middle of the frame: a time on the edge between two may
+       show either. The element's own clock where it has that part loaded,
+       so a live transcode is not started again for every frame; otherwise
+       through the player. Held down, each step counts from the last. */
+    var refractStepAt = null;
+    function refractStepFrame(p, id, dir) {
+        if (!p.paused()) { p.pause(); }
+        refractFrameRate(id).then(function (fps) {
+            var v = p.el() && p.el().querySelector("video");
+            if (!v || !p.paused()) { return; }
+            var from = v.seeking && refractStepAt && refractStepAt.v === v ? refractStepAt.t : v.currentTime;
+            var to = Math.max(0, (Math.floor(from * fps + 0.01) + dir + 0.5) / fps);
+            if (isFinite(v.duration) && to >= v.duration) { return; }
+            refractStepAt = { v: v, t: to };
+            for (var i = 0; i < v.buffered.length; i++) {
+                if (to >= v.buffered.start(i) && to <= v.buffered.end(i)) { v.currentTime = to; return; }
+            }
+            p.currentTime(p.currentTime() + (to - v.currentTime));
+        });
+    }
+
+    /* Stash's marker plugin keeps the scene's markers on the player. Back
+       skips one just passed, or a second press would never get past it. */
+    function refractGoToMarker(p, dir) {
+        var list = [];
+        try { list = (typeof p.markers === "function" && p.markers().markers) || []; } catch (e) { return; }
+        var now = p.currentTime();
+        var best = null;
+        Array.prototype.forEach.call(list, function (m) {
+            var t = m && m.seconds;
+            if (typeof t !== "number") { return; }
+            if (dir > 0 ? t > now + 0.25 && (best === null || t < best) : t < now - 1.5 && (best === null || t > best)) { best = t; }
+        });
+        if (best !== null) { p.currentTime(best); }
+    }
+
+    refractInit(function playerKeys() {
+        document.addEventListener("keydown", function (e) {
+            if ("<>;'{}".indexOf(e.key) < 0 || e.key.length !== 1 || e.defaultPrevented) { return; }
+            /* AltGr is how many keyboards type a brace */
+            var altGr = e.getModifierState && e.getModifierState("AltGraph");
+            if ((e.ctrlKey || e.altKey || e.metaKey) && !altGr) { return; }
+            var at = /^\/scenes\/(\d+)/.exec(refractPathFromLocation());
+            if (!at || !isPlayerKeysOn()) { return; }
+            var t = e.target;
+            if (t && (t.isContentEditable || /^(TEXTAREA|SELECT)$/.test(t.tagName) || (t.tagName === "INPUT" && t.type !== "range" && t.type !== "checkbox"))) { return; }
+            if (document.querySelector(".modal.show, .Lightbox")) { return; }
+            var p = refractScenePlayer();
+            if (!p) { return; }
+            e.preventDefault();
+            if (e.key === "<" || e.key === ">") {
+                if (e.repeat) { return; }
+                refractStepRate(p, e.key === ">" ? 1 : -1);
+                /* the bar, where the new speed shows, for as long as a
+                   touch or a movement would keep it */
+                if (typeof p.reportUserActivity === "function") { p.reportUserActivity(); }
+            } else if (e.key === "{" || e.key === "}") {
+                refractGoToMarker(p, e.key === "}" ? 1 : -1);
+            } else {
+                refractStepFrame(p, at[1], e.key === "'" ? 1 : -1);
+            }
+        /* On the way down: a control of the player's that has the focus
+           keeps keys from getting back up here. */
+        }, true);
+    });
 
     /* Inject prev/next chevron buttons that horizontally scroll the
        .scene-performers row. The row is restyled (flex-wrap:nowrap +
@@ -21729,13 +21980,21 @@
             var c = findContainer(e.target);
             if (c) { clearIdle(c); }
         }, true);
-        document.body.addEventListener("mousemove", function (e) {
+        function wake(e) {
             var c = findContainer(e.target);
             if (!c) { return; }
             clearIdle(c);
             var v = c.querySelector("video");
             if (v && v.paused) { schedule(c); }
-        }, { passive: true });
+        }
+        document.body.addEventListener("mousemove", wake, { passive: true });
+        /* A finger too. On touch video.js cancels the mouse events a tap
+           would make, so nothing brought the controls of a paused video
+           back but playing it. Capture, since the player's own handlers
+           stop some touches on the way up; and moves as well, so a long
+           drag along the seek bar keeps the bar. */
+        document.body.addEventListener("touchstart", wake, { passive: true, capture: true });
+        document.body.addEventListener("touchmove", wake, { passive: true, capture: true });
         /* Cursor leaving the player while paused - go idle immediately.
            IMPORTANT: capture-phase `mouseleave` fires for every
            descendant's mouseleave (it doesn't bubble, but the capture
@@ -22332,6 +22591,7 @@
 
     function applyScenePlayerFixes() {
         injectScenePlayerOverlay();
+        refractSetupScenePlayer();
         setupSceneTabsPerformers();
         wrapSceneTagList();
         stPerformerCredit();

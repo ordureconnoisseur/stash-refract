@@ -45,7 +45,10 @@ On a computer, Refract draws the bar along the top itself (**Top bar**, on by de
 - Tags are ordered rarest first, so the ones that say most about this scene come first. The row folds to what fits, with the rest one click away.
 - Performers collapse to a row of faces.
 - The page stays on the tab you have open while a video plays, even alongside other plugins that patch the scene page.
-- The player itself is Stash's. Refract adds buttons over it to go back 10 seconds, play, and go forward 10 seconds, which you can turn off.
+- The player itself is Stash's. Refract adds buttons over it to go back 10 seconds, play, and go forward 10 seconds, which you can turn off. The controls stay up for 2 seconds after you move the mouse and 3 after a tap.
+- The speed you pick stays for the next scene, in that browser, and shows in the player's bar whenever it is not 1x.
+- Extra keys: `<` and `>` for slower and faster, `;` and `'` for the frame before and after, `{` and `}` for the marker before and after. Stash's own keys work as before, and **Extra player keys** in settings turns these off.
+- Fold the side panel away and it stays folded on the next scene.
 - **Scene metadata** (on by default) shows Created at, Updated at, Production date, Scene code and Director at the top of the Details tab.
 - Below 1200px wide, the player sits above the details.
 
@@ -193,6 +196,7 @@ Below 5.0 a card has no tier. Silver to Legendary add a slow sheen, Diamond adds
 - **The Suggestion Box** holds options people asked for:
   - **Studio banner**: the studio's logo above the scene title instead of its name.
   - **Hide the player's centre controls**: removes the back, play and forward buttons over the player.
+  - **Extra player keys** (on by default): the speed, frame and marker keys on a scene's page.
   - **Custom logo**: your own picture in the navbar's home button, from a link or pasted in as text.
   - **View-mode minimiser**, **Active-filter chips** and **Group plugins by enabled state**, covered above.
 

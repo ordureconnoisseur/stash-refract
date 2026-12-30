@@ -69,6 +69,8 @@ much ("waits x1.00").
 
 - Node 22.18 or newer (it runs the TypeScript sources directly, no build).
 - A Stash binary at `~/.local/bin/stash` (or set `REFRACT_TEST_STASH`).
+  For another version, a development build say, set `REFRACT_TEST_CACHE`
+  as well: a library made by one version may want migrating in another.
 - ffmpeg and ffprobe in `/usr/bin`.
 - Chromium at `/usr/bin/chromium` (or `REFRACT_TEST_CHROMIUM`).
 - Firefox at `~/Apps/firefox-developer-edition/firefox` (or
@@ -281,6 +283,14 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `plugins/image-blackout` | with a stand-in for Image Blackout (its rule word for word, its button in `.navbar-nav` adding and removing `<style id="image-blackout-style">`), on the same four grids: switched on, the card pictures keep 25% or less of their edges; the card is still under the pointer in the middle of its picture and the grid's canvas still shows (desktop: with the pointer on the card, whose picture stays hidden); switched off, 85% or more comes back. On the performer page the card's `img` is hidden and the band's photo is `background-image: none`. Before the fix the canvas pictures and the band's photo stayed |
 | `plugins/content-banners` | with a stand-in for Content Banners (it takes the first `div.detail-header` on /performers, /studios, /groups and /tags/<id>, adds `content-banners-target`, prepends its layers, retries and follows a new first header, with the plugin's target and layer CSS and a flat #ff00c8 banner): on Refract's performer, studio, tag and group pages the banner sits in the page's band, covers it to 2px, leaves the band's heading on top, and its colour shows at the band's edge; on the performer page the first `.detail-header:not(.sticky)` is still the one under Edit, where Performer Image Search puts its button. Before the fix Refract's pages had no `div.detail-header` and the plugin drew nothing |
 | `boot/survives-a-throw` | with initHistory made to throw at boot, the throw is on `window.__refractErrors` as "boot initHistory" and boot() still reaches the rating-system fetch, which stores `refract.ratingSystemType` (1.26.0: boot() stops at the throw and the key never comes back) |
+| `groups/covers-stash-cards` | with Refract's canvas lists off, Stash's own group cards take their box from their covers too: wide for mostly landscape, tall for posters, a cover far from its box drawn whole |
+| `player/volume-knob` | the volume knob is a round dot centred on the top of the bar, not a missing icon |
+| `player/controls-last` | the player's controls stay up 2 s after the last movement (3 s on a touch device), and still go |
+| `player/centre-buttons` | back, forward and play in the middle of the picture work, by whichever name this Stash gives its own 10 second buttons, whose pair stays out of the bar; Space still pauses after one is pressed |
+| `player/speed-kept` | a speed chosen by key is there on the next scene and in the bar; one set by a script is not kept; the source panel's slider moves by arrow key twice running; at 1x nothing shows |
+| `player/extra-keys` | `;` and `'` land in the middle of the frame before and after, `{` and `}` on the markers either side; nothing while typing or with the setting off |
+| `player/finger-reach` | on a phone a tap brings a paused video's controls back, and a tap where the hidden bar is presses nothing |
+| `page/scene-panel-as-left` | the side panel opens folded on the next scene if it was left folded, at its final width from the first frame, and open if it was left open |
 | `perf/playback-quiet` | while a scene plays for 2.5 s, Refract makes at most 5 DOM writes outside the player and Stash's scrubber and at most 5 element size reads (1.26.0: about 60 to 170 writes, mostly body class rewrites). Stash's own "Track activity" is off for the check, since the guard would refuse the play it records |
 | `perf/nav-flat` | after a warm-up round of five list pages (scenes, galleries, images, studios, performers), two more rounds add at most 2 document listeners and 2 MutationObservers made by Refract (1.26.0: 10 more document click listeners, one per list page visited) |
 | `perf/one-webgl-probe` | one page load makes one throwaway WebGL context to find out whether WebGL works, counted as the canvases Refract asks for a WebGL context with no options (1.26.0: 4, one per canvas bundle) |

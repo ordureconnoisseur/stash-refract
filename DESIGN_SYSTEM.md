@@ -1223,6 +1223,13 @@ law for anything added near it:
 - **Idle fade is asymmetric.** Controls and overlay leave together on a slow
   1s fade when the user goes inactive; pointer-driven hides (mouseleave,
   keyboard handoff) keep a 0.2s snap. Slow out, fast when intentional.
+- **Long enough to use.** The controls stay 2s after the last movement, 3s on
+  a touch device (Stash asks for 0.7s). A finger wakes them as a mouse does,
+  and a bar that has faded takes no press.
+- **The keyboard belongs to the player.** A control pressed over the picture
+  gives the focus back, or Stash's keys go dead when the control fades.
+- **The speed shows when it is not 1x.** It is kept from scene to scene, so it
+  comes out of the source panel into the bar for as long as it differs.
 - **The overlay hides while scrubbing** so it never sits on the frame being
   previewed.
 - **Unknown controls stay visible.** A third-party plugin's player button gets

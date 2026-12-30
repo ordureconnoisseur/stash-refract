@@ -326,9 +326,40 @@ function stashActiveTabKey(): string | undefined {
     }
 }
 
+/* Whether the panel was left folded, in this browser. Stash forgets it
+   with the page. */
+const FOLDED_KEY = "refract.scenePanelFolded";
+function leftFolded(): boolean {
+    try {
+        /* the width the panel folds at; below it there is no way to unfold */
+        return (
+            window.localStorage.getItem(FOLDED_KEY) === "1" &&
+            window.matchMedia("(min-width: 1200px)").matches
+        );
+    } catch {
+        return false;
+    }
+}
+
 export const SceneRoute: React.FC<RouteProps> = (props) => {
-    const { next, nextSecond, scene, ...rest } = props;
-    const { collapsed, setCollapsed } = rest;
+    const { next, nextSecond, scene, ...given } = props;
+    const { collapsed } = given;
+    /* Folded or not is Stash's own state, one level above this page; what
+       is added is that it is remembered. Every fold on this page, by the
+       divider or by `,`, comes through here. */
+    const setStashCollapsed = given.setCollapsed;
+    const setCollapsed = useCallback(
+        (state: boolean) => {
+            try {
+                window.localStorage.setItem(FOLDED_KEY, state ? "1" : "0");
+            } catch {
+                /* this visit only */
+            }
+            setStashCollapsed(state);
+        },
+        [setStashCollapsed]
+    );
+    const rest = { ...given, setCollapsed };
     const [mode, setMode] = useState<Mode>("view");
     const [intent, setIntent] = useState<HandOverIntent>(undefined);
     const [handedBack, setHandedBack] = useState(false);
@@ -353,6 +384,14 @@ export const SceneRoute: React.FC<RouteProps> = (props) => {
        the next navigation with no reload. */
     const enabled = ownScenePageEnabled();
     const capable = useCapability();
+
+    /* Put back before the first paint, once, so the page opens the way it
+       was left and does not move. Whichever page is drawn below: Stash's
+       own folds by the same state. */
+    useLayoutEffect(() => {
+        if (!collapsed && leftFolded()) setStashCollapsed(true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     /*
        STANDBY: two flags, not one.
 

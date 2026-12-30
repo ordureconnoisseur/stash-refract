@@ -47,6 +47,13 @@ const CDP_KEYS = {
     F10: { code: "F10", vk: 121 },
     Shift: { code: "ShiftLeft", vk: 16 },
     Backspace: { code: "Backspace", vk: 8 },
+    // As a US keyboard types them; the shifted ones want { shift: true }.
+    "<": { key: "<", code: "Comma", vk: 188, text: "<" },
+    ">": { key: ">", code: "Period", vk: 190, text: ">" },
+    ";": { key: ";", code: "Semicolon", vk: 186, text: ";" },
+    "'": { key: "'", code: "Quote", vk: 222, text: "'" },
+    "{": { key: "{", code: "BracketLeft", vk: 219, text: "{" },
+    "}": { key: "}", code: "BracketRight", vk: 221, text: "}" },
 };
 const BIDI_KEYS = {
     Tab: "", Enter: "", Escape: "", Space: " ", ArrowLeft: "", ArrowUp: "",
@@ -530,6 +537,9 @@ const FF_PREFS = {
     "browser.newtabpage.enabled": false,
     "webgl.force-enabled": true,
     "media.autoplay.default": 0,
+    // Silent, as --mute-audio makes Chromium; the page still reads its own
+    // volume and mute.
+    "media.volume_scale": "0.0",
     "devtools.chrome.enabled": false,
     "toolkit.startup.max_resumed_crashes": -1,
     "dom.disable_open_during_load": false,
