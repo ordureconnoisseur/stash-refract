@@ -3,13 +3,14 @@
 // (the whole folder, because a bundle may fetch a file of its own from the
 // plugin's assets that refract.yml does not list: the tagger's body). Taken
 // from a working tree (what is on disk now) or from a commit (git archive),
-// the same set the publish workflow ships. Copied only into a throwaway
-// Stash's plugins folder.
+// the same set the publish workflow ships, and without their comments, as it
+// ships them. Copied only into a throwaway Stash's plugins folder.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "./proc.mjs";
 import { assertScratch } from "./stash.mjs";
+import { stripFolder } from "../../release/strip-comments.mjs";
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const FIXTURES = path.join(REPO, "tests/fixtures");
@@ -76,6 +77,9 @@ export async function installPlugins(stashDir, { rev, tree = REPO, fixtures = ["
     fs.rmSync(assertScratch(dst), { recursive: true, force: true });
     fs.mkdirSync(dst, { recursive: true });
     const build = rev ? await fromRev(tree, rev, dst) : await fromTree(tree, dst);
+    // A commit from before the publish step took them out shipped with them.
+    const bare = rev ? (await run("git", ["-C", tree, "ls-tree", "--name-only", rev, "--", "release/strip-comments.mjs"])).trim() !== "" : true;
+    if (bare) stripFolder(dst);
     fs.writeFileSync(path.join(dst, "BUILD.txt"), build + "\n");
     for (const fx of fixtures) {
         const src = path.join(FIXTURES, fx);

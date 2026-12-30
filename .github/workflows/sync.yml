@@ -56,6 +56,14 @@ jobs:
           done
           exit $missing
 
+      - name: Take the comments out of the published copy
+        run: |
+          # The source keeps them; every browser that loads the theme would
+          # otherwise download them. Uses Node alone, nothing installed: this
+          # job holds a token.
+          node release/strip-comments.mjs plugins-repo/plugins/refract
+          node --check plugins-repo/plugins/refract/refract.js
+
       - name: Commit and push
         run: |
           cd plugins-repo
