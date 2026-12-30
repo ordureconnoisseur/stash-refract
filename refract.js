@@ -17582,7 +17582,31 @@
         return refractAscDataAsk;
     }
 
+    /* One rank badge per card. Ascension takes every badge off on a page
+       change and puts them back in a pass that waits on its own cache. Two
+       passes can be waiting at once (two changes close together, or its
+       watcher and the change), and each then adds a badge. Refract's grids
+       keep their cards through a page change, so there they pile up, one
+       more each trip. Keep the newest: the one Refract has not parked yet
+       (Ascension adds it ahead of the parked one in the page), or the last
+       when both are new. */
+    function dropRepeatedAscensionBadges() {
+        var kept = new Map();
+        var parked = function (b) {
+            return b.classList.contains("refract-ascension-badge") || b.classList.contains("refract-ascension-unknown");
+        };
+        document.querySelectorAll(".performer-card .hon-battle-rank-badge").forEach(function (badge) {
+            var card = badge.closest(".performer-card");
+            var other = kept.get(card);
+            if (!other) { kept.set(card, badge); return; }
+            if (parked(badge) && !parked(other)) { badge.remove(); return; }
+            other.remove();
+            kept.set(card, badge);
+        });
+    }
+
     function integrateAscensionBadges() {
+        dropRepeatedAscensionBadges();
         var badges = document.querySelectorAll(".performer-card .hon-battle-rank-badge");
         if (badges.length) {
             setClassIfChanged(document.body, "refract-has-ascension", true);

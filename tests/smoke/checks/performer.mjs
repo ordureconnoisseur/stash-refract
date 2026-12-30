@@ -154,4 +154,41 @@ export const firstFlip = {
     },
 };
 
-export default [fieldsBoth, fieldsFront, fieldsOthers, cardPicTiles, firstFlip];
+// Ascension puts its rank badge back on every card after a page change, in
+// a pass that waits on its own cache, and two passes can be waiting at once.
+// Refract's grid keeps its cards through a page change, so the late ones
+// piled up: three badges on a card. The badge here is Ascension 1.4.1's own
+// markup, added the way it adds it.
+export const oneRankBadge = {
+    id: "performer/one-rank-badge",
+    title: "a performer card keeps one Ascension rank badge, the newest, however many are added",
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        await ctx.goto("/performers?sortby=name&sortdir=asc");
+        await ctx.waitFor(`document.querySelectorAll(".performer-card .thumbnail-section a[href*='/performers/']").length > 2`, 15000, "performer cards a plugin can reach");
+        await ctx.settle();
+        await ctx.ev(`(() => {
+          window.__cards = Array.from(document.querySelectorAll(".performer-card")).filter((c) => c.querySelector(".thumbnail-section a[href*='/performers/']")).slice(0, 3);
+          window.__badge = (card, rank) => {
+            const b = document.createElement("div");
+            b.className = "hon-battle-rank-badge hon-battle-rank-badge-compact hon-badge-enter";
+            b.innerHTML = '<span class="hon-rank-text">Rank #' + rank + '</span>';
+            const banner = card.querySelector(".thumbnail-section .rating-banner");
+            if (banner) banner.replaceWith(b); else card.querySelector(".thumbnail-section a[href*='/performers/']").appendChild(b);
+          };
+          window.__cards.forEach((c) => window.__badge(c, 7));
+          return true;
+        })()`);
+        const READ = `window.__cards.map((c) => Array.from(c.querySelectorAll(".hon-battle-rank-badge")).map((b) => [b.querySelector(".hon-rank-text").textContent, b.classList.contains("refract-ascension-badge")]))`;
+        await ctx.waitFor(`${READ}.every((l) => l.length === 1 && l[0][1])`, 5000, "Refract to place the first badge on each card");
+        await ctx.ev(`(window.__cards.forEach((c) => { window.__badge(c, 8); window.__badge(c, 8); }), true)`);
+        await ctx.waitFor(`${READ}.every((l) => l.every((b) => b[1]))`, 5000, "Refract to place the later badges");
+        const got = await ctx.ev(READ);
+        const many = Math.max(...got.map((l) => l.length));
+        if (many !== 1) throw fail(`a card holds ${many} rank badges after two late passes; it should keep one`);
+        if (got.some((l) => l[0][0] !== "8")) throw fail(`the badge kept says ${got.map((l) => l[0][0]).join(", ")}; the newest says 8`);
+        return `${got.length} cards, one badge each, the newest`;
+    },
+};
+
+export default [fieldsBoth, fieldsFront, fieldsOthers, cardPicTiles, firstFlip, oneRankBadge];
