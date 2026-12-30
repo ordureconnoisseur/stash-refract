@@ -1,5 +1,5 @@
 // Filling a performer from a scraper or a stash-box, end to end, on the
-// Edit page ("Fill from a stash-box or scraper") and on the New performer
+// Edit page ("Scrape with...") and on the New performer
 // page, against the fakes in lib/fakes.mjs: a script scraper ("Smoke
 // Scraper") and a stash-box ("Smoke Box") that this run's Stash really
 // calls, answered from 127.0.0.1 by the suite itself.

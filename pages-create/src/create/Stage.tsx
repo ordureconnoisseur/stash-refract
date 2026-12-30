@@ -305,7 +305,7 @@ const NameChip: React.FC<{
 
 /* The answer to a search, to pick from: cards when the source sent
    pictures, name chips when it sent names alone. The New performer page's
-   stage and the Edit page's "Fill from" sheet both draw it, so a search
+   stage and the Edit page's "Scrape with..." sheet both draw it, so a search
    answers the same way on both. The arrow keys, Home and End move through
    it; `api` lets the field above step into it. */
 export interface PickListApi {

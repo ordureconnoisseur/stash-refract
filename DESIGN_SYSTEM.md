@@ -1482,9 +1482,9 @@ it in place of the profile.
 - **Leaving.** Cancel sends nothing and closes. "Back to", the browser's
   own navigation and "Use Stash's form instead" ask before dropping
   changes. Closing returns to the place on the performer page you left.
-- **Fill from a stash-box or scraper** opens the New page's search in its
-  panel (a full-height sheet on a phone): the source inside the field, and
-  the results as the cards they would become, two across on a phone and
+- **Scrape with...** (Stash's own words for it) opens the New page's search
+  in its panel (a full-height sheet on a phone): the source inside the
+  field, and the results as the cards they would become, two across on a phone and
   three where there is room. It opens already searching the first source
   for the performer's name, one request, as Stash's own dialog does; after
   that it searches on Enter or a change of source. A stash-box result the
@@ -1499,7 +1499,8 @@ it in place of the profile.
   card, and the current picture stays until another is picked. "Undo the
   fill" puts back every field not edited since; "Keep it" closes the list.
 - **Stash's form is one link away**, for plugins that hook Stash's form
-  (the image croppers). On a phone the link moves up beside "Fill from".
+  (the image croppers). On a phone the link moves up beside
+  "Scrape with...".
 
 **Saving rules.** These are why the page exists (7.22), and the smoke
 suite saves through every one of them (10.4).

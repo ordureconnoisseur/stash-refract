@@ -2113,7 +2113,7 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
     min-width: 0;
 }
 
-/* "Fill from a stash-box or scraper": the New performer page's search and
+/* "Scrape with...": the New performer page's search and
    cards in its panel, over the page's foot. */
 .refract-oe .roc-scrim,
 .refract-oe .roc-drawer {
@@ -2318,7 +2318,7 @@ body.stash-liquid-glass .refract-oc-host .roc-stash-control .date-input-group > 
     }
     /* One row over the page: Save, Cancel and the count. "Use Stash's
        form instead" moves to the sheet's head, where it sits beside
-       "Fill from" (a second row here covered a sixth of the screen). */
+       "Scrape with..." (a second row here covered a sixth of the screen). */
     .refract-oe .roe-stash-foot {
         display: none;
     }

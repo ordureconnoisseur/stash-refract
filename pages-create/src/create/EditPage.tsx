@@ -428,7 +428,7 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
         [createTagM]
     );
 
-    /* ---------- filling from a stash-box or scraper ---------- */
+    /* ---------- "Scrape with..." ---------- */
 
     const onFill = useCallback(
         (rec: Scraped, source: Source) => {
@@ -701,7 +701,7 @@ const EditSheet: React.FC<EditPageProps & { opened: PerformerRecord }> = ({ perf
                             aria-haspopup="dialog"
                             onClick={() => setFillOpen(true)}
                         >
-                            Fill from a stash-box or scraper
+                            Scrape with...
                         </button>
                         {/* On a phone the link lives here instead of in the
                             foot, which then stays one row high over the
