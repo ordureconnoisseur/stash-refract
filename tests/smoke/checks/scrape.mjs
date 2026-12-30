@@ -315,7 +315,7 @@ export const editByName = {
             if (!f) throw fail(`picking "Vera Lind" did not fill the sheet: ${await ctx.ev(`__sf.error() || __sf.out()`)}`);
             await ctx.frames(2);
             const sheet = await ctx.ev(`__sf.sheet()`);
-            if (!f.head.startsWith(`Filled from ${SCRAPER_NAME}.`)) problems.push(`the fill says "${f.head}"`);
+            if (!f.head.endsWith(` from ${SCRAPER_NAME}`)) problems.push(`the fill says "${f.head}"`);
             checkLines(f, { name: { from: before.name, to: "Vera Lind" }, ...VERA_LINES }, sheet.status, problems);
             checkFaces(sheet, 3, SCRAPER_NAME, f, problems);
             const um = await ctx.ev(`__sf.unmatched()`);
@@ -377,7 +377,7 @@ export const editByLink = {
             const f = await ctx.ev(`__sf.filled()`);
             const sheet = await ctx.ev(`__sf.sheet()`);
             const problems = [];
-            if (!f.head.startsWith("Filled from the link.")) problems.push(`the fill says "${f.head}"`);
+            if (!f.head.endsWith(" from the link")) problems.push(`the fill says "${f.head}"`);
             checkLines(f, { name: { from: before.name, to: "Vera Lind" }, ...VERA_LINES }, sheet.status, problems);
             checkFaces(sheet, 1, "the link", f, problems);
             const first = (await ctx.ev(`__sf.faces()`))[0];

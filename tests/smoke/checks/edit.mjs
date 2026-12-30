@@ -1120,7 +1120,7 @@ export const namesForReaders = {
             const bad = await ctx.ev(`(() => { const i = __oe.input("birthdate"); const d = (i.getAttribute("aria-describedby") || "").split(/\\s+/).map((x) => document.getElementById(x)).filter(Boolean);
               return { invalid: i.getAttribute("aria-invalid"), said: d.map((x) => x.textContent.trim()).join(" ") }; })()`);
             if (bad.invalid !== "true") problems.push(`a refused birthdate box is not marked invalid (aria-invalid ${JSON.stringify(bad.invalid)})`);
-            if (!/a year and month/.test(bad.said)) problems.push(`a refused birthdate box does not point at its message (reads ${JSON.stringify(bad.said)})`);
+            if (!/^Use 1996, 1996-03 or 1996-03-14\.$/.test(bad.said)) problems.push(`a refused birthdate box does not point at its message (reads ${JSON.stringify(bad.said)})`);
             if (problems.length) throw fail(problems.join("; "));
             if ((await ctx.writes()).length) throw fail("a refused date still tried to write");
             await ctx.ev(`(window.confirm = () => true, __oe.q(".roe-cancel").click(), true)`);
