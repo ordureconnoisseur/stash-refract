@@ -212,8 +212,13 @@ class CdpPage {
         const [ox, oy, s] = await this.ev("window.visualViewport ? [visualViewport.offsetLeft, visualViewport.offsetTop, visualViewport.scale] : [0, 0, 1]").catch(() => [0, 0, 1]);
         x = (x - ox) * s;
         y = (y - oy) * s;
-        await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-        await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        // Both sent before either is answered: a busy page can take seconds
+        // to answer the first, and a finger down that long is a hold (a scene
+        // card ticks itself after 500 ms), not a tap.
+        await Promise.all([
+            this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }),
+            this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }),
+        ]);
     }
 
     // Every tab of this browser: { id, url, window }, and one closed by id.

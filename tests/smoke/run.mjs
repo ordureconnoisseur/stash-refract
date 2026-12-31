@@ -74,6 +74,7 @@ const CHECK_TIMEOUT = 120000;
 // scales every wait and timeout by the same factor (at most 4x), so a busy
 // machine (three suites at once) is slow, not failing.
 const FIRST_LOAD_MS = { chromium: 1500, firefox: 2500, android: 4000 };
+const PACE_EVERY = 120000;
 
 function args(argv) {
     const o = { browser: "both", rev: null, tree: null, only: null, keep: false, rebuild: false, retry: true };
@@ -162,7 +163,10 @@ async function runBrowser(kind, opt, lib, outDir) {
         await ctx.goto("/");
         await ctx.homeLoaded();
         const loadMs = Date.now() - tl;
-        ctx.slow = Math.min(4, Math.max(1, loadMs / FIRST_LOAD_MS[kind]));
+        const paceOf = (ms) => Math.min(4, Math.max(1, ms / FIRST_LOAD_MS[kind]));
+        ctx.slow = paceOf(loadMs);
+        let pace = ctx.slow;
+        let pacedAt = Date.now();
         // A new browser: let Stash make its database before the first check
         // leaves this page (see storeReady).
         await ctx.storeReady();
@@ -190,7 +194,27 @@ async function runBrowser(kind, opt, lib, outDir) {
                 lost = page.lost || 0;
                 return " (the browser stopped answering in that tab; it was replaced by a new one)";
             };
+            // The machine measured once is not the machine twenty minutes
+            // later: a run that began on a quiet PC failed on waits once
+            // other work started. The home page is timed again every
+            // PACE_EVERY, and the slower of the last two readings counts.
+            // A home page that does not come up is left to the checks.
+            const paceAgain = async () => {
+                if (Date.now() - pacedAt < PACE_EVERY) return;
+                const was = ctx.slow;
+                const t = Date.now();
+                try {
+                    await ctx.goto("/");
+                    await ctx.homeLoaded();
+                } catch { /* the wait ran out: that long, then */ }
+                const now = paceOf(Date.now() - t);
+                ctx.slow = Math.max(pace, now);
+                pace = now;
+                pacedAt = Date.now();
+                if (Math.abs(ctx.slow - was) >= 0.1) console.log(`[${kind.padEnd(8)}] waits now x${ctx.slow.toFixed(2)} (were x${was.toFixed(2)})`);
+            };
             for (const c of list) {
+                await paceAgain();
                 const s = Date.now();
                 const timeout = ctx.t(c.timeout || CHECK_TIMEOUT);
                 let r = await attempt(c, ctx, timeout);

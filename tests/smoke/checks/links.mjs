@@ -54,6 +54,10 @@ export const sceneGridLinks = {
                 continue;
             }
             const same = await ctx.ev(`window.__refractLinkMark === 1`).catch(() => false);
+            // Leaving at once cuts off Stash's own fetch of the scene's
+            // sprite list (useSpriteInfo), which has no catch: Firefox then
+            // logs an uncaught NetworkError, on stock Stash too.
+            await ctx.settle();
             if (same) out.push(`${name} -> ${want}`);
             else bad.push(`the ${name} (${at.href}) loaded the whole app again`);
         }

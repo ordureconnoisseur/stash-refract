@@ -64,6 +64,9 @@ times how long the browser takes to start and to load a first page, and
 on a slower machine (or with other suites running at once) multiplies
 every limit by up to 4. The first line for each browser says by how
 much ("waits x1.00").
+It times the home page again every two minutes, because a PC that was
+quiet at the start may not stay so, and goes by the slower of the last
+two readings; it says so when that changes ("waits now x2.10").
 
 ### What it needs
 
@@ -265,6 +268,8 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `performer/one-rank-badge` | when Ascension's late passes add more rank badges to the grid's performer cards, each card keeps one, the newest |
 | `performer/age-at-death` | a performer given a death date reads her age at death, not the age she would be today, on the Performers page's canvas card, on her profile's Age tile (labelled "Age at death") and on the profile card's age pill; the death date is taken away again after |
 | `customiser/stat-pills` | in the card customiser the performer card's stat pills on the front, the gallery back and the dossier's collector footer each take a press themselves (nothing lies over them), open their menu, and Move right swaps the first two in the stored list (a category tag makes the dossier available for the length of the check) |
+| `customiser/pills-hold-still` | with every answer from Stash held back 150 ms, the pointer resting on the dossier footer in the card customiser: over 4 s none of its pills' press targets is taken away (measuring the footer before its answer came used to remove and rebuild them about twice a second) |
+| `scenegrid/links-in-app` | on a scene card the tag count badge, a performer circle and the studio logo, each pressed for real where it is topmost, open their page as a route change (a marker on `window` survives), not a full page load |
 | `lite/canvas-pages-rest` | in lite mode the lite stylesheet applies (the navbar turns opaque rgb(35, 35, 35)) and the canvas pages (home, performers, studios) stop drawing once the page is still |
 | `list/phone-toolbar-plugin-button` | on a phone in Spanish, performers sorted by rating ("Puntuación") with a stand-in plugin button in the list toolbar, at 360, 390 and 412 wide, and an icon-only one at 390: every item inside the toolbar and none over another, the plugin's label on one line and not cut, the sort label whole or ending in an ellipsis, the search field at least 120 px, no sideways scroll, the caption under the toolbar shown once, and in every one of 40 frames after the search field takes focus and 40 after it loses it the toolbar the same height, with the plugin's button still there (forum report 253) |
 | `tags/moving-pictures-play` | two new tags, one with an animated GIF and one with an MP4 for its picture (colour turning all the time, drawn by ffmpeg, with this run's mark in the bytes), on the tags list: the middle of each picture changes colour across three screenshots about half a second apart, and the GIF's still does with the pointer tilting its card; the tags are removed after (forum report 254) |
