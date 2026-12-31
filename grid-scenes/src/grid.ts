@@ -3,6 +3,7 @@ import { computeLayout, type GridLayout } from './layout'
 import { CardHandle, cardSignature, rememberCardSize, takeRenderer, type CardSubject } from './renderer'
 import { ScenePrefetch, warmScenePageWhenIdle } from '../../grid/src/prefetch'
 import { ScrollRead } from '../../grid/src/scrollRead'
+import { WindowShape } from '../../grid/src/windowShape'
 import {
   AVATAR,
   CHECK_SIZE,
@@ -149,6 +150,7 @@ export class GridController {
   private anchorTop = 0
   private scroll = new ScrollRead()
   private viewH = 0
+  private shape = new WindowShape()
   private canvasTop = -1
   private ready = false
   private stopped = false
@@ -184,6 +186,7 @@ export class GridController {
     this.selected = selected
     this.zoomIndex = zoomIndex
     this.viewH = window.innerHeight
+    this.shape.note()
     this.layout = computeLayout(this.root, scenes.length, zoomIndex)
     rememberCardSize(this.layout.cardW, this.layout.cardH)
     this.root.style.height = this.layout.totalH + 'px'
@@ -397,6 +400,7 @@ export class GridController {
     this.root.style.height = this.layout.totalH + 'px'
     this.canvasWrap.style.width = this.layout.boxW + CANVAS_BLEED * 2 + 'px'
     this.viewH = window.innerHeight
+    this.shape.note()
     this.renderer.resizeView(
       this.layout.boxW + CANVAS_BLEED * 2,
       this.viewH + CANVAS_BLEED_Y * 2,
@@ -472,7 +476,22 @@ export class GridController {
   }
 
   private onResize = (): void => {
-    this.relayout()
+    if (this.shape.onlyHeight()) this.newHeight()
+    else this.relayout()
+  }
+
+  /* The window grew or shrank by a phone's address bar and nothing else: the
+     cards stand, the canvas takes the new height, and the next frame places
+     it and mounts what came into reach (windowShape.ts). Resizing a canvas
+     empties it; a resize event comes before its frame's callbacks, so the
+     same frame draws it again. */
+  private newHeight(): void {
+    if (!this.ready || !this.layout || window.innerHeight === this.viewH) return
+    this.loop.wake()
+    this.viewH = window.innerHeight
+    this.renderer.resizeView(this.layout.boxW + CANVAS_BLEED * 2, this.viewH + CANVAS_BLEED_Y * 2)
+    this.refreshAnchor()
+    this.canvasTop = -1
   }
 
   /* One frame's work; true when it moved, drew or has work waiting, which is
