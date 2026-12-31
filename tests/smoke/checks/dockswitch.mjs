@@ -119,7 +119,8 @@ export const dockSwitchWithoutCapture = {
                 const t0 = Date.now();
                 await ctx.page.tap(box.x, box.y);
                 let at = null;
-                while (Date.now() - t0 < ctx.t(5000)) {
+                const more = ctx.patience(5000);
+                while (more()) {
                     at = await ctx.ev(`({ path: location.pathname, hold: document.documentElement.classList.contains("refract-dock-hold") })`);
                     if (at.path === route && !at.hold) break;
                     await ctx.sleep(50);

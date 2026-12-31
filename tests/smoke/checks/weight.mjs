@@ -82,8 +82,8 @@ function draws([name, p, sel]) {
             await ctx.waitFor(`(() => { ${JS.visible}; const c = document.querySelector(${JSON.stringify(sel)}); return !!c && __vis(c, __scopeOf(c)); })()`, 15000, `Refract's ${name} canvas`);
             await ctx.settle();
             let last = null;
-            const t0 = Date.now();
-            while (Date.now() - t0 < ctx.t(8000)) {
+            const more = ctx.patience(8000);
+            while (more()) {
                 const r = await ctx.ev(`(() => {
                     const c = document.querySelector(${JSON.stringify(sel)});
                     c.scrollIntoView({ block: "nearest" });

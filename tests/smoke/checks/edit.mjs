@@ -462,8 +462,9 @@ export const cardHolds = {
             await ctx.waitFor(`!!document.getElementById("roc-q")`, 15000, "the New performer page's search field");
             await ctx.ev(recordCard(null));
             await ctx.ev(`(() => { const q = document.getElementById("roc-q"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(q, "Zz Smoke hold"); q.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
-            await ctx.frames(2);
-            await ctx.ev(`(() => { const b = Array.from(document.querySelectorAll(".roc-stage button")).find((x) => /^Fill in by hand$/.test(x.textContent.trim())); if (!b) throw new Error("no Fill in by hand"); b.click(); return true; })()`);
+            const byHand = `Array.from(document.querySelectorAll(".roc-stage button")).find((x) => /^Fill in by hand$/.test(x.textContent.trim()))`;
+            await ctx.waitFor(byHand, 8000, "the Fill in by hand button after a name is typed");
+            await ctx.ev(`(${byHand}.click(), true)`);
             await ctx.waitFor(`window.__hold.done`, 30000, "the New page's card drawn, and 30 frames more");
             rows = await ctx.ev(`window.__hold.rows`);
             const n = judgeHold(rows, "New", problems);
@@ -1335,8 +1336,9 @@ export const defaultFaceLight = {
             await ctx.ev(RECORD_OPS);
             from = ctx.logs().length;
             await ctx.ev(`(() => { const q = document.getElementById("roc-q"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(q, ${JSON.stringify(typed)}); q.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
-            await ctx.frames(2);
-            await ctx.ev(`(() => { const b = Array.from(document.querySelectorAll(".roc-stage button")).find((x) => /^Fill in by hand$/.test(x.textContent.trim())); if (!b) throw new Error("no Fill in by hand"); b.click(); return true; })()`);
+            const byHand = `Array.from(document.querySelectorAll(".roc-stage button")).find((x) => /^Fill in by hand$/.test(x.textContent.trim()))`;
+            await ctx.waitFor(byHand, 8000, "the Fill in by hand button after a name is typed");
+            await ctx.ev(`(${byHand}.click(), true)`);
             await ctx.waitFor(`!!document.querySelector(".roc-composed")`, 8000, "the page composed by hand");
             await borrowed(".roc-composed", "New performer page");
             await ctx.sleep(ctx.t(1000));

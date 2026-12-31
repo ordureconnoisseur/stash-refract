@@ -129,24 +129,31 @@ export const firstFlip = {
             const name = await ctx.ev(`(() => { const cs = Array.from(document.querySelectorAll(".performer-card")).filter((k) => k.querySelector(".refract-card-flip-btn"));
               const c = cs[1]; c.setAttribute("data-smoke-card", "1"); c.scrollIntoView({ block: "center" });
               return ((c.querySelector(".performer-name, .card-section-title, h5") || {}).textContent || "").trim(); })()`);
-            // Wait for the scroll to come to rest.
-            await ctx.waitFor(`new Promise((res) => { const e = document.querySelector("[data-smoke-card]"); const a = e.getBoundingClientRect().top;
-              requestAnimationFrame(() => requestAnimationFrame(() => res(Math.abs(e.getBoundingClientRect().top - a) < 0.5))); })`, 3000, "the card to stop scrolling");
+            // The card must hold still, the same place and size over four looks,
+            // before it is pressed: Stash lays the cards out again once it has
+            // measured the list, and on a slowed page the press landed on the
+            // next performer's card.
+            await ctx.waitFor(`(() => { const r = document.querySelector("[data-smoke-card]").getBoundingClientRect(); const k = [r.left, r.top, r.width, r.height].map(Math.round).join(",");
+              if (k === window.__flipAt) window.__flipStill++; else { window.__flipAt = k; window.__flipStill = 0; } return window.__flipStill >= 3; })()`, 6000, "the card to hold still");
             const pt = await ctx.ev(`(() => { const r = document.querySelector("[data-smoke-card]").getBoundingClientRect(); return [r.right - 12, r.top + r.height / 2]; })()`);
             if (ctx.vp === "phone") await ctx.page.tap(pt[0], pt[1]);
             else await ctx.page.click(pt[0], pt[1]);
             const ST = `(() => { const c = document.querySelector("[data-smoke-card]"); const b = c && c.querySelector(".refract-card-back");
               return { flipped: !!c && c.classList.contains("refract-show-back"), kids: b ? b.children.length : 0, kind: b ? (b.classList.contains("refract-mirror-back") ? "gallery back" : "details back") : null }; })()`;
+            const how = ctx.vp === "phone" ? "tap" : "click";
+            // Whether it turns is one question, and whether its back is there
+            // once it has is another: the 1.5 s are for the back.
+            const turned = await ctx.waitFor(`${ST}.flipped`, 8000, "the card to turn").catch(() => false);
+            if (!turned) throw fail(`a ${how} on ${name}'s card did not flip it`);
             let s = null;
-            const t0 = Date.now();
-            while (Date.now() - t0 < ctx.t(1500)) {
+            const more = ctx.patience(1500);
+            while (more()) {
                 s = await ctx.ev(ST);
                 if (s.flipped && s.kids > 0) break;
                 await ctx.sleep(100);
             }
-            const how = ctx.vp === "phone" ? "tap" : "click";
-            if (!s.flipped) throw fail(`a ${how} on ${name}'s card did not flip it`);
-            if (!s.kids) throw fail(`${name}'s card flipped to a blank back (no back built within 1.5s of the ${how})`);
+            if (!s.flipped) throw fail(`${name}'s card turned back by itself after the ${how}`);
+            if (!s.kids) throw fail(`${name}'s card flipped to a blank back (no back built within 1.5s of the flip)`);
             return `${name}'s card flipped to a ${s.kind} at the first ${how}`;
         } finally {
             await ctx.settings({ "refract.webglPerformerGrid": null, "refract.liteMode": null });

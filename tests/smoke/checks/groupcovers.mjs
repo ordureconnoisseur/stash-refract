@@ -102,14 +102,23 @@ const DIAG = `(() => {
 // its own covers as on a browser's first visit. Otherwise, when its covers
 // answer after the canvas has started, it would take the shape the covers
 // of earlier checks left (coverShape.ts, `lean`), which depends on timing.
-async function openList(ctx, token, n) {
-    await ctx.ev(`(localStorage.removeItem("refract-group-covers"), true)`).catch(() => {});
-    await ctx.goto(`/groups?sortby=name&sortdir=asc&q=${encodeURIComponent(token)}`);
-    await ctx.page.mouse("move", 2, 2);
-    await ctx.waitFor(`(() => { const g = ${DIAG}; return !!g && g.cols > 0 && g.rows === Math.ceil(${n} / g.cols) && g.live > 0 && g.pics >= g.live; })()`, 20000, `the ${n} groups named ${token} with their pictures`);
-    await ctx.settle(300, 2500);
-    await ctx.frames(3);
-    return ctx.ev(DIAG);
+// How a list's shape was arrived at when its covers answered too late to
+// decide it (coverShape.ts): a guess, which it then keeps.
+const GUESSED = ["partial", "seen", "default"];
+
+// Opens a list, again if it had to guess its shape: a check of what the
+// covers decide needs a visit on which they did. `tries` 1 takes it as it is.
+async function openList(ctx, token, n, tries = 4) {
+    for (let k = 1; ; k++) {
+        await ctx.ev(`(localStorage.removeItem("refract-group-covers"), true)`).catch(() => {});
+        await ctx.goto(`/groups?sortby=name&sortdir=asc&q=${encodeURIComponent(token)}`);
+        await ctx.page.mouse("move", 2, 2);
+        await ctx.waitFor(`(() => { const g = ${DIAG}; return !!g && g.cols > 0 && g.rows === Math.ceil(${n} / g.cols) && g.live > 0 && g.pics >= g.live; })()`, 20000, `the ${n} groups named ${token} with their pictures`);
+        await ctx.settle(300, 2500);
+        await ctx.frames(3);
+        const d = await ctx.ev(DIAG);
+        if (k >= tries || !d.shape || !GUESSED.includes(d.shape.how)) return d;
+    }
 }
 
 // A card's picture box on screen: its click target, inset by the card's
@@ -386,26 +395,42 @@ export const noJump = {
         const made = [];
         const stop = await ctx.page.preload(RECORDER);
         try {
-            const token = tokenFor(ctx, "J");
-            await makeGroups(ctx, made, token, [[LAND], [POSTER], [LAND], [LAND], [FOUR3], [LAND], [POSTER], [LAND]]);
-            const d = await openList(ctx, token, 8);
-            await ctx.sleep(ctx.t(500));
-            const all = await ctx.ev(`window.__gcFrames || []`);
-            const frames = all.filter((f) => f.hw);
-            if (!frames.length) throw fail(`no frame of the group grid with cards up was recorded (${all.length} frames of its root)`);
-            const first = frames[0];
-            if (!near(first.hh / first.hw, WIDE)) throw fail(`six landscape covers of eight: the first frame with cards has ${first.hw}x${first.hh} boxes, not wide 16:9 (and ${shapeName(d)} once the covers were in)`);
-            const same = (f) => f.hw === first.hw && f.hh === first.hh && f.total === first.total && f.rootH === first.rootH && (!f.card || !first.card || f.card.every((v, i) => Math.abs(v - first.card[i]) < 0.6));
-            const moved = all.slice(all.indexOf(first)).find((f) => !same(f));
-            if (moved) throw fail(`the list changed after its first frame with cards: ${JSON.stringify(first)} then at ${moved.t} ms ${JSON.stringify(moved)}`);
-            const last = frames[frames.length - 1];
-            if (last.pics < 8) throw fail(`the recording ended before the covers were in (${last.pics} of 8 shown at ${last.t} ms)`);
-            const allIn = frames.find((f) => f.pics >= 8);
-            // Before the cards, the root is measured on the run's guess:
-            // say when the page below it moved (a guess that was wrong).
-            const before = [...new Set(all.slice(0, all.indexOf(first)).map((f) => f.rootH))];
-            const guess = before.length && before.some((h) => h !== first.rootH) ? `; before the cards the root was ${before.join(", ")} px high` : "";
-            return `wide from the first frame with cards at ${first.t} ms (${first.pics} of 8 covers in then, all 8 at ${allIn.t} ms), ${frames.length} frames with the same ${first.hw}x${first.hh} boxes, the first card at ${first.card && first.card.slice(0, 2).join(",")} and the grid ${first.rootH} px high${guess}${d.shape ? `; decided by ${d.shape.how} in ${d.shape.waited} ms, the first measure held ${d.shape.held ?? 0} ms past the canvas's start` : ""}`;
+            // Covers that answer after the canvas is ready come too late to
+            // decide: the list then takes its best guess and keeps it, so
+            // no card moves (coverShape.ts). On a busy machine that is an
+            // ordinary visit, so a list is judged for being wide only when
+            // its covers did decide, and another is opened when they did
+            // not. Four late in a row is a list that never waits for them.
+            const late = [];
+            while (late.length < 4) {
+                const token = tokenFor(ctx, "J" + late.length);
+                await makeGroups(ctx, made, token, [[LAND], [POSTER], [LAND], [LAND], [FOUR3], [LAND], [POSTER], [LAND]]);
+                const d = await openList(ctx, token, 8, 1);
+                await ctx.sleep(ctx.t(500));
+                const all = await ctx.ev(`window.__gcFrames || []`);
+                const frames = all.filter((f) => f.hw);
+                if (!frames.length) throw fail(`no frame of the group grid with cards up was recorded (${all.length} frames of its root)`);
+                const first = frames[0];
+                const how = d.shape && d.shape.how;
+                const same = (f) => f.hw === first.hw && f.hh === first.hh && f.total === first.total && f.rootH === first.rootH && (!f.card || !first.card || f.card.every((v, i) => Math.abs(v - first.card[i]) < 0.6));
+                const moved = all.slice(all.indexOf(first)).find((f) => !same(f));
+                if (moved) throw fail(`the list changed after its first frame with cards (shape decided by ${how}): ${JSON.stringify(first)} then at ${moved.t} ms ${JSON.stringify(moved)}`);
+                if (GUESSED.includes(how)) {
+                    late.push(`${how} after ${d.shape.waited} ms, ${shapeName(d)}`);
+                    continue;
+                }
+                if (!near(first.hh / first.hw, WIDE)) throw fail(`six landscape covers of eight: the first frame with cards has ${first.hw}x${first.hh} boxes, not wide 16:9 (and ${shapeName(d)} once the covers were in; decided by ${how})`);
+                const last = frames[frames.length - 1];
+                if (last.pics < 8) throw fail(`the recording ended before the covers were in (${last.pics} of 8 shown at ${last.t} ms)`);
+                const allIn = frames.find((f) => f.pics >= 8);
+                // Before the cards, the root is measured on the run's guess:
+                // say when the page below it moved (a guess that was wrong).
+                const before = [...new Set(all.slice(0, all.indexOf(first)).map((f) => f.rootH))];
+                const guess = before.length && before.some((h) => h !== first.rootH) ? `; before the cards the root was ${before.join(", ")} px high` : "";
+                const missed = late.length ? `; ${late.length} list(s) before it drew on a guess, their covers late, and did not move either (${late.join("; ")})` : "";
+                return `wide from the first frame with cards at ${first.t} ms (${first.pics} of 8 covers in then, all 8 at ${allIn.t} ms), ${frames.length} frames with the same ${first.hw}x${first.hh} boxes, the first card at ${first.card && first.card.slice(0, 2).join(",")} and the grid ${first.rootH} px high${guess}${d.shape ? `; decided by ${d.shape.how} in ${d.shape.waited} ms, the first measure held ${d.shape.held ?? 0} ms past the canvas's start` : ""}${missed}`;
+            }
+            throw fail(`the covers came too late to decide the shape on four new lists in a row (${late.join("; ")})`);
         } finally {
             await stop().catch(() => {});
             await ctx.goto("/");

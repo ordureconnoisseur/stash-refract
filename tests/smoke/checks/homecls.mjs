@@ -110,7 +110,7 @@ const SCENES_LAST = `(() => {
     const r = await f.apply(this, arguments);
     if (o && typeof o.body === "string" && /"operationName":"FindScenes"/.test(o.body)) {
       const t = Date.now();
-      while (Date.now() - t < 6000 && !document.querySelector(".performer-recommendations > .refract-front-strip canvas")) await new Promise((k) => setTimeout(k, 50));
+      while (Date.now() - t < 20000 && !document.querySelector(".performer-recommendations > .refract-front-strip canvas")) await new Promise((k) => setTimeout(k, 50));
       window.__scenesLast = !!document.querySelector(".performer-recommendations > .refract-front-strip");
     }
     return r;

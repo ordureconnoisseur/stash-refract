@@ -131,6 +131,24 @@ export function leakedWrites(net, base, permits = []) {
     });
 }
 
+// Whether a wait goes on: `const more = patience(...); while (more()) ...`. Time
+// alone does not end it. On a machine at five times its cores in work the page
+// can answer two looks in the seconds meant for thirty, and a check that gave
+// up then failed for something the page did a moment later (the gate runs of
+// 2026-12-31: one step took up to 13 times as long in one run as in another).
+// So the time must be up and the page must have been looked at `looks` times,
+// but never past four times the time.
+export function patience(ms, looks, now = Date.now) {
+    const t0 = now();
+    let n = 0;
+    return () => {
+        const gone = now() - t0;
+        const on = gone < ms || (n < looks && gone < ms * 4);
+        n++;
+        return on;
+    };
+}
+
 export class Ctx {
     constructor({ page, stash, ids, browser, out, kind, slow = 1 }) {
         this.page = page;
@@ -158,6 +176,12 @@ export class Ctx {
     // A wait or timeout, scaled to this machine.
     t(ms) {
         return Math.round(ms * this.slow);
+    }
+
+    // The same for a loop that looks until something is so: true while it
+    // should look again. A look every 250 ms of the time asked for is owed.
+    patience(ms) {
+        return patience(this.t(ms), Math.ceil(ms / 250));
     }
 
     // Start a fresh window on the page's console and network, and on what
@@ -383,10 +407,10 @@ export class Ctx {
     }
 
     async waitFor(expr, ms = 10000, what = expr, page = this.page) {
-        ms = this.t(ms);
+        const more = this.patience(ms);
         const t0 = Date.now();
         let last = null;
-        while (Date.now() - t0 < ms) {
+        while (more()) {
             try {
                 // A DOM node cannot travel back by value: it counts as true.
                 const v = await page.ev(`(async () => { try { const v = await (${expr}); return v && typeof v === "object" && "nodeType" in v ? true : v; } catch (e) { return false; } })()`);
@@ -396,7 +420,7 @@ export class Ctx {
             }
             await sleep(120);
         }
-        throw fail(`timed out after ${(ms / 1000).toFixed(0)}s waiting for ${what}` + (last ? ` (${String(last.message).slice(0, 120)})` : ""));
+        throw fail(`timed out after ${((Date.now() - t0) / 1000).toFixed(0)}s waiting for ${what}` + (last ? ` (${String(last.message).slice(0, 120)})` : ""));
     }
 
     async shot(name) {

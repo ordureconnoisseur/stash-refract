@@ -102,9 +102,9 @@ export const settingsRoundTrip = {
             await press(ctx, segBtn("#plugin-refract-fav-hearts", "Hidden"), "Hidden button for favourite hearts");
             await ctx.waitFor(`${JSON.stringify(ROUND.classes)}.every((c) => document.body.classList.contains(c))`, 3000, `this page to take ${ROUND.classes.join(", ")}`);
             // The server copy is written 400 ms after the last change.
-            const t0 = Date.now();
+            const more = ctx.patience(6000);
             let server = {};
-            while (Date.now() - t0 < ctx.t(6000)) {
+            while (more()) {
                 server = await ctx.stash.refract();
                 if (Object.entries(ROUND.keys).every(([k, v]) => server[k] === v)) break;
                 await ctx.sleep(150);

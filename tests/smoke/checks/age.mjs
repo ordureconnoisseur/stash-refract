@@ -25,9 +25,9 @@ const today = () => {
 };
 
 async function poll(ctx, read, ok, ms = 15000) {
-    const t0 = Date.now();
+    const more = ctx.patience(ms);
     let v = await read();
-    while (!ok(v) && Date.now() - t0 < ctx.t(ms)) {
+    while (!ok(v) && more()) {
         await ctx.sleep(200);
         v = await read();
     }

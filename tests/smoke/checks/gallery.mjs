@@ -185,9 +185,9 @@ export const imageTitle = {
             if (before !== "true") throw fail(`with nothing stored the switch says ${before === "false" ? "Hidden" : "nothing"}, not Shown`);
             await press(ctx, segBtn("#plugin-refract-image-title", "Hidden"), "Hidden button for image card titles");
             await ctx.waitFor(`document.body.classList.contains(${JSON.stringify(CLS)})`, 3000, `body.${CLS} after a press on Hidden`);
-            const t0 = Date.now();
+            const more = ctx.patience(6000);
             let server = {};
-            while (Date.now() - t0 < ctx.t(6000)) {
+            while (more()) {
                 server = await ctx.stash.refract();
                 if (server[KEY] === "1") break;
                 await ctx.sleep(150);

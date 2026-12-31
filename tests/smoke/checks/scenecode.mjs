@@ -27,9 +27,9 @@ async function subjects(ctx) {
 // the page settles its look a moment after it starts, and a check that read
 // once would race it.
 async function poll(ctx, read, ok, ms = 15000) {
-    const t0 = Date.now();
+    const more = ctx.patience(ms);
     let v = await read();
-    while (!ok(v) && Date.now() - t0 < ctx.t(ms)) {
+    while (!ok(v) && more()) {
         await ctx.sleep(200);
         v = await read();
     }
@@ -243,9 +243,9 @@ export const sceneCodeCustomiser = {
             await ctx.waitFor(`(() => { ${JS.visible}; return __laid(document.querySelector("#plugin-refract-card-preview .scene-card .refract-sc-code-chip")); })()`, 5000, "the code's pill on the preview card");
 
             // The server copy is written 400 ms after the last change.
-            const t0 = Date.now();
+            const more = ctx.patience(6000);
             let server = {};
-            while (Date.now() - t0 < ctx.t(6000)) {
+            while (more()) {
                 server = await ctx.stash.refract();
                 if (server["refract.scHideCode"] === "0" && server["refract.scCodeSide"] === "pill") break;
                 await ctx.sleep(150);
