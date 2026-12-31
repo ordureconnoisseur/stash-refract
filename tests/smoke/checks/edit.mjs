@@ -448,7 +448,9 @@ export const cardHolds = {
             await openProfile(ctx, ctx.ids.performerCardPics);
             await ctx.ev(recordCard(".refract-oe .roe-cp"));
             await ctx.ev(`(document.querySelector(".refract-pr-edit").click(), true)`);
-            await ctx.waitFor(`window.__hold.done`, 10000, "the Edit page's card and tiles drawn, and 30 frames more");
+            // Thirty frames are counted, not timed: drawn in software on a
+            // busy machine they can take most of a second each.
+            await ctx.waitFor(`window.__hold.done`, 30000, "the Edit page's card and tiles drawn, and 30 frames more");
             let rows = await ctx.ev(`window.__hold.rows`);
             const h = judgeHold(rows, "Edit", problems);
             notes.push(`Edit ${h} px over ${rows.length} frames`);
@@ -462,7 +464,7 @@ export const cardHolds = {
             await ctx.ev(`(() => { const q = document.getElementById("roc-q"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(q, "Zz Smoke hold"); q.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
             await ctx.frames(2);
             await ctx.ev(`(() => { const b = Array.from(document.querySelectorAll(".roc-stage button")).find((x) => /^Fill in by hand$/.test(x.textContent.trim())); if (!b) throw new Error("no Fill in by hand"); b.click(); return true; })()`);
-            await ctx.waitFor(`window.__hold.done`, 10000, "the New page's card drawn, and 30 frames more");
+            await ctx.waitFor(`window.__hold.done`, 30000, "the New page's card drawn, and 30 frames more");
             rows = await ctx.ev(`window.__hold.rows`);
             const n = judgeHold(rows, "New", problems);
             notes.push(`New ${n} px over ${rows.length} frames`);

@@ -164,8 +164,9 @@ async function runBrowser(kind, opt, lib, outDir) {
         await ctx.homeLoaded();
         const loadMs = Date.now() - tl;
         const paceOf = (ms) => Math.min(4, Math.max(1, ms / FIRST_LOAD_MS[kind]));
-        ctx.slow = paceOf(loadMs);
-        let pace = ctx.slow;
+        const firstPace = paceOf(loadMs);
+        ctx.slow = firstPace;
+        let pace = firstPace;
         let pacedAt = Date.now();
         // A new browser: let Stash make its database before the first check
         // leaves this page (see storeReady).
@@ -197,7 +198,9 @@ async function runBrowser(kind, opt, lib, outDir) {
             // The machine measured once is not the machine twenty minutes
             // later: a run that began on a quiet PC failed on waits once
             // other work started. The home page is timed again every
-            // PACE_EVERY, and the slower of the last two readings counts.
+            // PACE_EVERY, and the slower of the last two readings counts, but
+            // never less than the first: by now the page's files are in the
+            // browser's cache, so it comes up sooner on the same machine.
             // A home page that does not come up is left to the checks.
             const paceAgain = async () => {
                 if (Date.now() - pacedAt < PACE_EVERY) return;
@@ -208,7 +211,7 @@ async function runBrowser(kind, opt, lib, outDir) {
                     await ctx.homeLoaded();
                 } catch { /* the wait ran out: that long, then */ }
                 const now = paceOf(Date.now() - t);
-                ctx.slow = Math.max(pace, now);
+                ctx.slow = Math.max(firstPace, pace, now);
                 pace = now;
                 pacedAt = Date.now();
                 if (Math.abs(ctx.slow - was) >= 0.1) console.log(`[${kind.padEnd(8)}] waits now x${ctx.slow.toFixed(2)} (were x${was.toFixed(2)})`);

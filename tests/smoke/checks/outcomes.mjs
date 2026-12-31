@@ -144,6 +144,13 @@ export const coldBootWrites = {
     vp: ["desktop"],
     async run(ctx) {
         const saved = await ctx.stash.refract();
+        // This tab off the site first (a plain file). Run on its own, the check starts while
+        // this tab's own first visit is still going: its bar was saved just
+        // after the server was emptied, and the second browser, finding it
+        // there, rightly had nothing to write.
+        await ctx.gather();
+        await ctx.goto("/plugin/refract/css", { refract: false });
+        await ctx.sleep(300);
         await ctx.stash.gql('mutation($v: Any){ configureUISetting(key: "refract", value: $v) }', { v: {} });
         try {
             const got = await ctx.otherDevice(async (page) => {
@@ -151,27 +158,32 @@ export const coldBootWrites = {
                 await ctx.waitFor("document.body && document.body.classList.contains('stash-liquid-glass')", 20000, "Refract to start", page);
                 // A browser with an empty cache: everything is fetched and
                 // compiled again, and the bar's first run lasts 5 s on top.
-                // Measured 7 to 20 s here.
-                await ctx.waitFor("!!localStorage.getItem('refract.topBar') && window.__refractTopBar && !window.__refractTopBar.bar.seeding", 30000, "the top bar's first run", page);
+                // Measured 7 to 20 s here, and over 30 s at a load of 110.
+                const ts = Date.now();
+                await ctx.waitFor("!!localStorage.getItem('refract.topBar') && window.__refractTopBar && !window.__refractTopBar.bar.seeding", 60000, "the top bar's first run", page);
+                const ran = Date.now() - ts;
                 await ctx.waitFor(`(() => { ${JS.visible}; return Array.from(document.querySelectorAll(".refract-front-canvas, .recommendation-row")).some((e) => __laid(e)); })()`, 15000, "the home page rows", page);
-                // Writes are 400 ms behind a change: wait for the page to be
-                // quiet for longer than that.
+                // Writes are 400 ms behind a change, and later than that on a
+                // page still busy with its first visit: wait for the ones
+                // that are due, then for the page to be quiet for longer.
                 const before = ctx.allowed.length;
                 const t0 = Date.now();
                 let last = Date.now();
                 let n = 0;
-                while (Date.now() - t0 < ctx.t(8000) && Date.now() - last < ctx.t(1500)) {
+                let due = 0;
+                while (n < COLD_BOOT_WRITES ? Date.now() - t0 < ctx.t(15000) : Date.now() - last < ctx.t(1500) && Date.now() - t0 < ctx.t(23000)) {
                     await ctx.gather(page);
                     if (ctx.allowed.length - before !== n) {
                         n = ctx.allowed.length - before;
                         last = Date.now();
+                        due = due || last - t0;
                     }
                     await ctx.sleep(150);
                 }
-                return ctx.allowed.slice(before);
+                return Object.assign(ctx.allowed.slice(before), { due, ran });
             });
             if (got.length !== COLD_BOOT_WRITES) throw fail(`a first visit wrote Refract's settings ${got.length} times, expected ${COLD_BOOT_WRITES}: ${got.map((w) => w.at).join(", ")}`);
-            return `${got.length} write(s) on a first visit (${got.map((w) => w.what + " on " + w.at).join(", ")})`;
+            return `${got.length} write(s) on a first visit (${got.map((w) => w.what + " on " + w.at).join(", ")}), seen ${(got.due / 1000).toFixed(1)}s after the bar's first run, which took ${(got.ran / 1000).toFixed(1)}s`;
         } finally {
             await ctx.stash.gql('mutation($v: Any){ configureUISetting(key: "refract", value: $v) }', { v: saved });
         }

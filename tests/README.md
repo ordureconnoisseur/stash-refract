@@ -65,8 +65,9 @@ on a slower machine (or with other suites running at once) multiplies
 every limit by up to 4. The first line for each browser says by how
 much ("waits x1.00").
 It times the home page again every two minutes, because a PC that was
-quiet at the start may not stay so, and goes by the slower of the last
-two readings; it says so when that changes ("waits now x2.10").
+quiet at the start may not stay so, and goes by the slowest of the first
+and the last two readings; it says so when that changes ("waits now
+x2.10").
 
 ### What it needs
 
