@@ -1226,6 +1226,18 @@ law for anything added near it:
 - **Long enough to use.** The controls stay 2s after the last movement, 3s on
   a touch device (Stash asks for 0.7s). A finger wakes them as a mouse does,
   and a bar that has faded takes no press.
+- **One clock while paused.** The bar and the centre buttons come and go
+  together, on the pause-idle timer; an open quality panel holds both.
+- **One press plays.** When a file fails and Stash moves on to its next source,
+  the press is asked for again. The spinner never takes a press.
+- **Double tap is ten seconds**, back on the left of the picture and forward on
+  the right, ten more for each further tap. A dark curve on that side says how
+  far; the centre buttons and the bar stand aside for it. One tap stays what it
+  was, at once: never wait to see whether a second follows.
+- **Stacked, the box is the picture's shape.** Below 1200 it takes the file's
+  own ratio when that is narrower than 16:9, up to 70% of the screen; wider
+  pictures keep 16:9. On a phone the bar is the seek line over one row of
+  controls, and never a third row: the length gives way first.
 - **The keyboard belongs to the player.** A control pressed over the picture
   gives the focus back, or Stash's keys go dead when the control fades.
 - **The speed shows when it is not 1x.** It is kept from scene to scene, so it

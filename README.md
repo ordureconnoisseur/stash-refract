@@ -46,6 +46,9 @@ On a computer, Refract draws the bar along the top itself (**Top bar**, on by de
 - Performers collapse to a row of faces.
 - The page stays on the tab you have open while a video plays, even alongside other plugins that patch the scene page.
 - The player itself is Stash's. Refract adds buttons over it to go back 10 seconds, play, and go forward 10 seconds, which you can turn off. The controls stay up for 2 seconds after you move the mouse and 3 after a tap.
+- On a touch screen, double tap the left side of the picture to go back 10 seconds and the right side to go forward. Each further tap adds 10.
+- One press starts a video, also when your browser cannot play the file itself and Stash has to convert it.
+- On a phone or tablet the player takes the shape of the video, so an upright one fills the width of the screen, up to 70% of its height.
 - The speed you pick stays for the next scene, in that browser, and shows in the player's bar whenever it is not 1x.
 - Extra keys: `<` and `>` for slower and faster, `;` and `'` for the frame before and after, `{` and `}` for the marker before and after. Stash's own keys work as before, and **Extra player keys** in settings turns these off.
 - Fold the side panel away and it stays folded on the next scene.

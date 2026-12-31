@@ -216,6 +216,18 @@ class CdpPage {
         await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
 
+    // `n` quick taps on one spot. Sent without waiting for each to be
+    // answered: on a busy machine the answers come too late for the second
+    // to count as a double tap.
+    async taps(x, y, n, gap = 90) {
+        const sent = [];
+        for (let i = 0; i < n; i++) {
+            sent.push(this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }), this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }));
+            await new Promise((r) => setTimeout(r, gap));
+        }
+        await Promise.all(sent);
+    }
+
     // The viewport as a PNG, in a Buffer. small: a quarter of the size, for
     // looking at the colours only (much quicker to take and to read).
     async png({ small = false } = {}) {
@@ -482,6 +494,12 @@ class BidiPage {
         await this.actions([{ type: "pointer", id: "finger", parameters: { pointerType: "touch" }, actions: [
             { type: "pointerMove", x: Math.round(x), y: Math.round(y), origin: "viewport" }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 },
         ] }]);
+    }
+
+    // `n` quick taps on one spot, as one gesture (see the Chromium one).
+    async taps(x, y, n, gap = 90) {
+        const one = [{ type: "pointerMove", x: Math.round(x), y: Math.round(y), origin: "viewport" }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }, { type: "pause", duration: gap }];
+        await this.actions([{ type: "pointer", id: "finger", parameters: { pointerType: "touch" }, actions: Array.from({ length: n }, () => one).flat() }]);
     }
 
     // The viewport as a PNG, in a Buffer.

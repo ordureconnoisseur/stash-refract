@@ -233,6 +233,182 @@ export const fingerReach = {
     },
 };
 
+export const doubleTap = {
+    id: "player/double-tap",
+    title: "two quick taps on the left of the picture go back 10 s, on the right forward, a third adds 10 more; one tap only shows the controls",
+    vp: ["phone"],
+    async run(ctx) {
+        const s = await openScene(ctx);
+        await inView(ctx);
+        await play(ctx);
+        await pause(ctx);
+        // play() loops: at the very end the browser may go round to the start
+        await ctx.ev(`(${P}.loop(false), true)`);
+        await at(ctx, 5);
+        const c = await middle(ctx);
+        const left = c.l + c.w * 0.12, right = c.l + c.w * 0.88, y = c.t + c.h * 0.35;
+        // Every sign shown, as it is shown: it is up for 0.7 s, less than a
+        // busy machine may take to answer.
+        await ctx.ev(`(() => { const seen = window.__smokeSigns = []; new MutationObserver(() => { const e = ${BOX}.querySelector(".refract-tapseek.is-on"); const t = e ? (e.classList.contains("is-back") ? "back " : "forward ") + e.lastChild.textContent : ""; if (t !== (seen[seen.length - 1] || "")) seen.push(t); }).observe(${BOX}, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class"] }); return true; })()`);
+        await ctx.ev(`(() => { const t = window.__smokeTouch = []; ["touchstart", "touchend"].forEach((n) => window.addEventListener(n, (e) => t.push(Math.round(e.timeStamp)), true)); return true; })()`);
+        await ctx.page.tap(right, y);
+        await ctx.sleep(900);
+        const one = await ctx.ev(`({ t: ${P}.currentTime(), paused: ${P}.paused() })`);
+        if (Math.abs(one.t - 5) > 0.1 || !one.paused) throw fail(`one tap moved or played the video (${JSON.stringify(one)})`);
+        // `n` quick taps from `from` seconds. A busy machine can spread them
+        // out until they are no longer quick: by the page's own clock, and
+        // then, and only then, they are made again.
+        const quick = async (x, n, from, signs, there, what) => {
+            for (let tries = 1; ; tries++) {
+                await at(ctx, from);
+                await ctx.sleep(900);
+                await ctx.ev(`(window.__smokeSigns.length = window.__smokeTouch.length = 0, true)`);
+                await ctx.page.taps(x, y, n);
+                await ctx.waitFor(`window.__smokeTouch.length >= ${n * 2}`, 4000, "the taps to reach the page");
+                const times = await ctx.ev(`window.__smokeTouch`);
+                const slow = times.some((t, k) => k && t - times[k - 1] > 250);
+                if (slow && tries < 4) continue;
+                await ctx.waitFor(`window.__smokeSigns.join("|") === ${JSON.stringify(signs.concat("").join("|"))} && ${there}`, 5000, what).catch(async (err) => {
+                    throw fail(`${err.message}: ${JSON.stringify(await ctx.ev(`({ signs: window.__smokeSigns, touches: window.__smokeTouch, t: ${P}.currentTime(), box: ${BOX}.className })`))}`);
+                });
+                return;
+            }
+        };
+        await quick(left, 2, 5, ["back 10 seconds"], `${P}.currentTime() < 0.2`, "two taps on the left to go back from 5 s to the start");
+        await quick(right, 3, 1, ["forward 10 seconds", "forward 20 seconds"], `${P}.currentTime() > ${s.duration - 1}`, "three taps on the right to go forward 20 s, to the end of a short clip");
+        if (await ctx.ev(`!!document.fullscreenElement`)) throw fail("the taps went full screen");
+        return "back 10 s, forward 20 s with a third tap; one tap leaves the video where it was";
+    },
+};
+
+export const onePress = {
+    id: "player/one-press-plays",
+    title: "a file the browser cannot play starts at the first press of the centre button, from Stash's next source; with that refused, the button is there for a second",
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        await openScene(ctx);
+        await inView(ctx);
+        // Stash's own first source, made one no browser can read: Stash
+        // then goes to its next (a live transcode), as it does by itself.
+        const n = await ctx.ev(`(() => { const p = ${P}, s = p.sourceSelector().sources; p.muted(true); s[0].src = URL.createObjectURL(new Blob(["no video"], { type: "video/mp4" })); s[0].type = "video/mp4"; p.src(s[0]); return s.length; })()`);
+        if (n < 2) throw fail(`this Stash offers ${n} source`);
+        await ctx.sleep(400);
+        const press = async () => { const b = await middle(ctx, ".st-overlay-play"); if (ctx.vp === "phone") await ctx.page.tap(b.x, b.y); else await ctx.page.click(b.x, b.y); };
+        await press();
+        await ctx.waitFor(`!${P}.paused() && ${P}.currentTime() > 0.05`, 25000, "one press to start the next source").catch(async () => {
+            throw fail(`after one press: ${JSON.stringify(await ctx.ev(`({ paused: ${P}.paused(), t: ${P}.currentTime(), src: ${P}.currentSource().label, box: ${BOX}.className })`))}`);
+        });
+        const label = await ctx.ev(`${P}.currentSource().label`);
+        // The way it is left when the browser wants a press for the second
+        // source too: paused, waiting, not started.
+        await pause(ctx);
+        await ctx.ev(`(${BOX}.classList.remove("vjs-has-started", "refract-video-idle"), ${BOX}.classList.add("vjs-waiting"), true)`);
+        await ctx.frames(3);
+        const top = await ctx.ev(`(() => { const r = ${BOX}.querySelector(".st-overlay-play").getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(e && e.closest(".st-overlay-play")) || (e ? String(e.className.baseVal || e.className) : "nothing"); })()`);
+        if (top !== true) throw fail(`the centre play button of a waiting video is under ${top}`);
+        // video.js says on the console that it could not read the file, which
+        // is the point; anything else still fails the check
+        const said = ctx.errors().filter((e) => !/MEDIA_ERR_SRC_NOT_SUPPORTED/.test(e.text));
+        if (said.length) throw fail(`the console logged: ${said.map((e) => e.text.slice(0, 160)).join(" | ")}`);
+        ctx.mark();
+        return `one press plays "${label}"; the button stays in reach while it waits`;
+    },
+};
+
+export const phoneFit = {
+    id: "player/phone-fit",
+    title: "on a phone an upright video fills the screen's width, the length shows, a finger finds the seek line, a caption stands above the bar, and the quality panel is whole and stays until it is closed",
+    vp: ["phone"],
+    async run(ctx) {
+        const bad = [];
+        // The test library's clips are all wide: this one's file is said to
+        // be upright on its way to the page.
+        const stop = await ctx.page.preload(`(() => { const f = window.fetch; window.fetch = async function () { const r = await f.apply(this, arguments); if (!/graphql/.test(r.url)) return r; const t = await r.clone().text(); if (!/"width":640,"height":360/.test(t)) return r; return new Response(t.replace(/"width":640,"height":360/g, '"width":360,"height":640'), { status: r.status, headers: r.headers }); }; })()`);
+        let box;
+        try {
+            await openScene(ctx);
+            box = await ctx.ev(`(() => { const r = ${BOX}.getBoundingClientRect(); return { w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, cls: !!document.querySelector(".VideoPlayer.portrait") }; })()`);
+        } finally {
+            await stop();
+        }
+        if (!box.cls) throw fail("the page was not told the video is upright");
+        const want = Math.min((box.w * 16) / 9, box.vh * 0.7);
+        if (box.w < box.vw - 12 || Math.abs(box.h - want) > 12) bad.push(`an upright video's box is ${Math.round(box.w)} x ${Math.round(box.h)} on a ${box.vw} x ${box.vh} screen`);
+        await openScene(ctx, 1);
+        await inView(ctx);
+        const wide = await middle(ctx);
+        if (Math.abs(wide.w / wide.h - 16 / 9) > 0.05) bad.push(`a wide video's box is ${Math.round(wide.w)} x ${Math.round(wide.h)} after an upright one`);
+        await ctx.ev(`(() => { const t = ${P}.addTextTrack("captions", "Smoke", "en"); t.addCue(new VTTCue(0, 60, "A caption")); t.mode = "showing"; return true; })()`);
+        await play(ctx);
+        // up, and kept up for the measuring
+        const up = async () => { await ctx.ev(`(${P}.reportUserActivity(), ${P}.userActive(true), true)`); await ctx.waitFor(SHOWN(".vjs-control-bar"), 4000, "the bar up"); };
+        await up();
+        await ctx.sleep(600);
+        await up();
+        const m = await ctx.ev(`(() => {
+            const q = (s) => ${BOX}.querySelector(s), R = (e) => e.getBoundingClientRect();
+            const bar = R(q(".vjs-control-bar")), line = R(q(".vjs-progress-control"));
+            const on = (dy) => { const e = document.elementFromPoint(line.left + line.width / 2, line.top + line.height / 2 + dy); return !!(e && e.closest(".vjs-progress-control")); };
+            let up = 0, down = 0; while (up < 40 && on(-up - 1)) up++; while (down < 40 && on(down + 1)) down++;
+            const len = q(".vjs-duration-display"), box = R(q(".vjs-duration"));
+            const cue = [...${BOX}.querySelectorAll(".vjs-text-track-cue > div")].map(R).find((r) => r.width);
+            const out = [...q(".vjs-control-bar").children].filter((e) => getComputedStyle(e).display !== "none" && R(e).width && (R(e).right > bar.right + 1 || R(e).bottom > bar.bottom + 1)).map((e) => e.className);
+            return { finger: up + down + 1, length: len.textContent, seen: R(len).bottom <= box.bottom + 1 && R(len).right <= box.right + 1, barTop: bar.top, barH: bar.height, cueBottom: cue && cue.bottom, out };
+        })()`);
+        if (m.finger < 28) bad.push(`the seek line takes a finger on ${m.finger} px`);
+        if (!/\d:\d\d/.test(m.length) || !m.seen) bad.push(`the length does not show (${JSON.stringify(m.length)})`);
+        if (m.out.length || m.barH > 64) bad.push(`the bar is ${Math.round(m.barH)} px high, past its edge: ${m.out.join(" | ") || "nothing"}`);
+        if (!(m.cueBottom <= m.barTop + 1)) bad.push(`a caption ends at ${Math.round(m.cueBottom)}, the bar begins at ${Math.round(m.barTop)}`);
+        const OPEN = `!!${BOX}.querySelector(".vjs-source-selector .vjs-menu.vjs-lock-showing")`;
+        const has = await ctx.ev(`!!${BOX}.querySelector(".refract-src")`);
+        let kept = "";
+        if (has) {
+            await up();
+            const g = await middle(ctx, ".vjs-source-selector");
+            await ctx.page.tap(g.x, g.y);
+            await ctx.waitFor(OPEN, 3000, "the quality panel open");
+            await ctx.frames(3);
+            const p = await ctx.ev(`(() => { const r = ${BOX}.querySelector(".refract-src").getBoundingClientRect(), b = ${BOX}.getBoundingClientRect(); return { l: r.left - b.left, t: r.top - b.top, r: b.right - r.right, w: r.width, h: r.height }; })()`);
+            if (process.env.PLAYER_SHOTS) await ctx.shot("player-panel");
+            if (p.l < 0 || p.t < 0 || p.r < 0) bad.push(`the quality panel is cut off (${JSON.stringify(p)})`);
+            // only where the page is told there is nothing but a finger
+            if (await ctx.ev(`matchMedia("(hover: none) and (pointer: coarse)").matches`)) {
+                await ctx.sleep(4500);
+                if (!(await ctx.ev(SHOWN(".refract-src")))) bad.push("the open quality panel faded with the controls");
+                kept = ", stays while open";
+            }
+            const paused = await ctx.ev(`${P}.paused()`);
+            await ctx.page.tap(wide.l + wide.w * 0.03, wide.t + wide.h * 0.1);
+            await ctx.waitFor(`!${OPEN}`, 3000, "").catch(() => bad.push("a tap beside the quality panel does not close it"));
+            if ((await ctx.ev(`${P}.paused()`)) !== paused) bad.push("the tap that closed the panel also pressed the video");
+        } else bad.push("no quality panel on this scene");
+        if (bad.length) throw fail(bad.join("; "));
+        return `upright ${Math.round(box.w)} x ${Math.round(box.h)}; length ${m.length}; ${m.finger} px for a finger; caption clear of the bar; panel whole${kept}`;
+    },
+};
+
+export const pausedControls = {
+    id: "player/paused-controls",
+    title: "on a phone, tapping a paused picture twice keeps the bar and the centre buttons together",
+    vp: ["phone"],
+    async run(ctx) {
+        await openScene(ctx);
+        await inView(ctx);
+        await play(ctx);
+        await pause(ctx);
+        const c = await middle(ctx);
+        for (let i = 1; i <= 3; i++) {
+            await ctx.page.tap(c.x, c.t + c.h * 0.1);
+            await ctx.sleep(600);
+            // sooner than the 2.5 s after which both go
+            const s = await ctx.ev(`({ bar: ${SHOWN(".vjs-control-bar")}, centre: ${SHOWN(".st-overlay-play")}, idle: ${BOX}.classList.contains("refract-video-idle"), paused: ${P}.paused() })`);
+            if (!s.paused) throw fail(`tap ${i} played the video`);
+            if (!s.idle && !(s.bar && s.centre)) throw fail(`after tap ${i} the bar is ${s.bar ? "up" : "gone"} and the centre buttons are ${s.centre ? "up" : "gone"}`);
+        }
+        return "three taps, bar and centre buttons both up";
+    },
+};
+
 export const panelLeft = {
     id: "page/scene-panel-as-left",
     title: "the scene page's side panel opens folded if it was left folded, and open if it was left open, without the page moving",
@@ -270,4 +446,4 @@ export const panelLeft = {
     },
 };
 
-export default [controlsLast, centreButtons, speedKept, extraKeys, fingerReach, panelLeft].map((c) => ({ ...c, run: untracked(c.run) }));
+export default [controlsLast, centreButtons, speedKept, extraKeys, fingerReach, doubleTap, onePress, phoneFit, pausedControls, panelLeft].map((c) => ({ ...c, run: untracked(c.run) }));

@@ -951,14 +951,21 @@ body.stash-liquid-glass .refract-mobile-drawer {
         max-height: none !important;
     }
 
-    /* Video wrapper: natural 16:9 instead of flex-fill - kills the
-       black letterbox bands inside an over-tall flex column. */
+    /* Video wrapper: the picture's own shape instead of flex-fill - kills
+       the black letterbox bands inside an over-tall flex column. 16:9, or
+       the file's when that is narrower (--refract-scene-shape, set by
+       pages-scene), so an upright video has the width of the phone and not
+       a stamp in the middle of a wide box. 70% of the screen at most, as
+       stacked media further down: the title stays in reach. */
     body.stash-liquid-glass .video-wrapper,
     body.stash-liquid-glass div.video-wrapper {
         flex: 0 0 auto !important;
-        aspect-ratio: 16 / 9 !important;
-        max-height: none !important;
+        aspect-ratio: var(--refract-scene-shape, 16 / 9) !important;
+        max-height: 70svh !important;
         height: auto !important;
+    }
+    body.stash-liquid-glass .VideoPlayer.portrait div.video-wrapper {
+        aspect-ratio: var(--refract-scene-shape, 9 / 16) !important;
     }
 
     /* Re-show the details panel below the player. Beats the
@@ -990,46 +997,86 @@ body.stash-liquid-glass .refract-mobile-drawer {
         display: none !important;
     }
 
-    /* ─── Player control bar: two-row layout ─────────────────────────
+    /* ─── Player control bar: two rows ───────────────────────────────
        Desktop layout (prev / play / next | time | progress | volume |
        rate | source | fullscreen) overflows below ~600px. Split into:
          Row 1: progress bar (full width)
-         Row 2: prev / play / next | current-time | volume | rate |
+         Row 2: prev / play / next | time / length | volume | rate |
                 source | fullscreen
-       Duration + time-divider hidden - current time alone is enough.
+       The progress is laid over the bar's top padding and the rest is one
+       row that never breaks: a third row covered a third of the picture.
+       What gives way when a cast button, captions and an hour-long scene
+       meet on a narrow phone is the length (below).
     */
     body.stash-liquid-glass .video-js .vjs-control-bar {
-        flex-wrap: wrap !important;
+        flex-wrap: nowrap !important;
         height: auto !important;
         min-height: 38px !important;
-        padding: 4px 0.6rem 6px !important;
+        padding: 16px 0.6rem 6px !important;
         gap: 2px !important;
-        row-gap: 2px !important;
     }
-    /* Progress = first row, full width. Reorder ahead of order:1 skip-prev. */
     body.stash-liquid-glass .video-js .vjs-control-bar > .vjs-progress-control {
-        order: 0 !important;
-        flex: 0 0 100% !important;
-        width: 100% !important;
+        position: absolute !important;
+        top: 4px !important;
+        left: 0.6rem !important;
+        right: 0.6rem !important;
+        width: auto !important;
         min-width: 0 !important;
         height: 10px !important;
         margin: 0 !important;
     }
-    /* Hide duration + divider - current time alone is enough on mobile. */
-    body.stash-liquid-glass .video-js .vjs-control-bar > .vjs-duration,
+    /* 10 px of line is too thin for a finger: the bar takes one from 15 px
+       above to 5 px below it, 30 px in all as Stash's does, and looks the
+       same. A drag along it is the bar's, not the page's scroll. */
+    body.stash-liquid-glass .video-js .vjs-control-bar > .vjs-progress-control {
+        touch-action: none;
+    }
+    body.stash-liquid-glass .video-js .vjs-control-bar > .vjs-progress-control::after {
+        content: "";
+        position: absolute;
+        inset: -15px 0 -5px;
+    }
+    /* The length, with the stroke before it, takes the room that is left
+       and pushes the volume and what follows to the right. A length that
+       does not fit goes whole and not in part: the empty first line gives
+       it a place to break, and the box is one line high. */
     body.stash-liquid-glass .video-js .vjs-control-bar > .vjs-time-divider {
         display: none !important;
     }
+    body.stash-liquid-glass .video-js .vjs-control-bar > .vjs-duration {
+        display: block !important;
+        flex: 1 1 0 !important;
+        width: auto !important;
+        min-width: 0 !important;
+        height: 32px !important;
+        /* 30: level with the current time, which is centred in its box */
+        line-height: 30px !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        font-size: var(--fs-sm) !important;
+        text-align: left !important;
+    }
+    body.stash-liquid-glass .video-js .vjs-control-bar > .vjs-duration::before {
+        content: "\200B";
+    }
+    body.stash-liquid-glass .video-js .vjs-duration .vjs-duration-display {
+        white-space: nowrap;
+    }
+    body.stash-liquid-glass .video-js .vjs-duration .vjs-duration-display::before {
+        content: "/\00A0";
+        margin-left: 0.3em;
+        color: var(--text-muted);
+    }
     /* Drop the volume's left auto-margin (was pushing it to far right of
-       a single row); use a margin-left:auto on the current-time block
-       instead so the time-then-volume separation lives on row 2. */
+       a single row): the length takes the free space. */
     body.stash-liquid-glass .video-js .vjs-control-bar > .vjs-volume-panel {
         margin-left: 0 !important;
     }
     body.stash-liquid-glass .video-js .vjs-control-bar > .vjs-current-time {
-        margin-right: auto !important;
-        padding: 0 0.35rem !important;
-        font-size: var(--fs-base) !important;
+        width: auto !important;
+        min-width: 0 !important;
+        padding: 0 0 0 0.35rem !important;
+        font-size: var(--fs-sm) !important;
         height: 32px !important;
         line-height: 1 !important;
         display: inline-flex !important;
@@ -1051,6 +1098,17 @@ body.stash-liquid-glass .refract-mobile-drawer {
     body.stash-liquid-glass .video-js .vjs-menu-button {
         height: 32px !important;
     }
+    body.stash-liquid-glass .video-js div.vjs-menu-button,
+    body.stash-liquid-glass .video-js .vjs-control-bar .vjs-volume-panel.vjs-volume-panel-vertical {
+        width: 32px !important;
+        min-width: 32px !important;
+        flex-basis: 32px !important;
+    }
+    /* the speed, when it is not 1x, is as wide as it reads */
+    body.stash-liquid-glass .video-js div.vjs-menu-button.vjs-playback-rate {
+        width: auto !important;
+        flex-basis: auto !important;
+    }
     /* Match icon-glyph line-height to mobile button height. Default
        (36px from 06_scene_player.css L381) is taller than the 32px
        button and shifts the icon baseline down - out of sync with the
@@ -1070,6 +1128,37 @@ body.stash-liquid-glass .refract-mobile-drawer {
         right: 0 !important;
         left: auto !important;
         max-width: calc(100vw - 32px) !important;
+    }
+    /* The quality panel hangs from the bar, not from its button: the button
+       has others to its right, so a panel as wide as a phone began off the
+       left edge. Over the seek line, clear of the buttons; as tall as the
+       player lets it be (refract.js sets the height) and scrolls past that. */
+    body.stash-liquid-glass .video-js .vjs-control-bar > .vjs-source-selector {
+        position: static !important;
+    }
+    body.stash-liquid-glass .video-js .vjs-source-selector .vjs-menu {
+        right: 0.5rem;
+        bottom: 44px;
+        margin-bottom: 0;
+    }
+    body.stash-liquid-glass .video-js .refract-src {
+        bottom: 0;
+        box-sizing: border-box;
+        width: calc(100vw - 48px);
+        min-width: 0;
+        max-width: 24rem;
+        max-height: var(--refract-src-room, none);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        gap: 0.25rem;
+        padding: 0.4rem 0.5rem;
+    }
+    body.stash-liquid-glass .video-js .refract-src :is(.refract-src-opt, .refract-src-direct) {
+        min-height: 28px;
+    }
+    /* A caption stands above the two rows while they show. */
+    body.stash-liquid-glass .video-js:not(.vjs-user-inactive.vjs-playing):not(.refract-video-idle) .vjs-text-track-display {
+        bottom: 66px !important;
     }
     /* Volume panel - auto-hide the slider on mobile (tap toggles mute);
        slider expansion is fiddly on touch and the slider eats horizontal
@@ -1602,12 +1691,25 @@ body.stash-liquid-glass .refract-mobile-drawer {
         height: auto !important;
         max-height: none !important;
     }
+    /* the picture's own shape, as on a phone; the cap is the stacked
+       player's (--refract-stack-media, below) */
     body.stash-liquid-glass .video-wrapper,
     body.stash-liquid-glass div.video-wrapper {
         flex: 0 0 auto !important;
-        aspect-ratio: 16 / 9 !important;
-        max-height: none !important;
+        aspect-ratio: var(--refract-scene-shape, 16 / 9) !important;
+        max-height: var(--refract-stack-media, 70svh) !important;
         height: auto !important;
+    }
+    body.stash-liquid-glass .VideoPlayer.portrait div.video-wrapper {
+        aspect-ratio: var(--refract-scene-shape, 9 / 16) !important;
+    }
+    /* A phone on its side has a player 470 px wide: a shorter seek line at
+       the least, or the last button is cut in half. */
+    body.stash-liquid-glass .video-js .vjs-control-bar {
+        padding: 0 0.75rem !important;
+    }
+    body.stash-liquid-glass .video-js .vjs-control-bar > .vjs-progress-control {
+        min-width: 60px !important;
     }
     body.stash-liquid-glass .scene-tabs,
     body.stash-liquid-glass .image-tabs {

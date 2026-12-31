@@ -20667,6 +20667,11 @@
         return p;
     }
 
+    /* A finger and nothing else: Refract's touch rule. */
+    function refractTouchOnly() {
+        try { return window.matchMedia("(hover: none) and (pointer: coarse)").matches; } catch (e) { return false; }
+    }
+
     /* THE CONTROLS STAY LONG ENOUGH TO USE. Stash hides them 0.7 s after the
        last touch or movement, which on a phone is less than it takes to
        tap the video and then a button. 3 s on a touch device; 2 s with a
@@ -20674,9 +20679,7 @@
        starts the wait, so setting it is enough; while the pointer is on the
        bar it holds the option at 0 and keeps the real one in its cache, so
        that is the one set then. A longer time set by something else stays. */
-    function refractHoldControls(p) {
-        var touch = false;
-        try { touch = window.matchMedia("(hover: none) and (pointer: coarse)").matches; } catch (e) { /* a mouse */ }
+    function refractHoldControls(p, touch) {
         var ms = touch ? 3000 : 2000;
         var at = p.options_ && p.options_.inactivityTimeout === 0 ? p.cache_ : p.options_;
         if (at && !(at.inactivityTimeout >= ms)) { at.inactivityTimeout = ms; }
@@ -20731,13 +20734,149 @@
         show();
     }
 
+    /* ONE PRESS PLAYS. A file the browser cannot play fails at the press.
+       Stash then moves on to its next source but leaves it waiting, so it
+       took a second or a third press. The press is remembered until
+       something plays: each time Stash has moved on, play is asked for
+       again. A pause or another scene ends it, and so does running out of
+       sources, or a source picked by hand that fails, where Stash stays. */
+    function refractPlayOn(p) {
+        var wanted = null;
+        var tried = null;
+        p.on("play", function () {
+            wanted = refractPathFromLocation();
+            tried = p.currentSrc();
+        });
+        var done = function () { wanted = null; };
+        p.on("playing", done);
+        p.on("pause", done);
+        p.on("error", function () {
+            var now = p.currentSrc();
+            if (!wanted || wanted !== refractPathFromLocation() || now === tried) { return; }
+            tried = now;
+            var going = p.play();
+            /* refused without a press of its own: the button is there */
+            if (going && going.catch) { going.catch(function () { /* waits for a press */ }); }
+        });
+    }
+
+    /* THE QUALITY PANEL. As tall as the player has room for above the
+       bar's buttons (a phone's, 12_mobile.css), measured as it opens; and
+       on a touch screen the controls stay for as long as it is open, or it
+       faded with them and was still there, unseen, at the next tap. */
+    function refractOpenPanel(el) {
+        return el.querySelector(".vjs-source-selector .vjs-menu.vjs-lock-showing");
+    }
+    function refractPanelRoom(el, p, touch) {
+        el.addEventListener("pointerdown", function (e) {
+            if (!e.target.closest || !e.target.closest(".vjs-source-selector")) { return; }
+            var room = Math.max(96, el.clientHeight - 48) + "px";
+            if (el.style.getPropertyValue("--refract-src-room") !== room) { el.style.setProperty("--refract-src-room", room); }
+        }, true);
+        if (!touch) { return; }
+        p.on("userinactive", function () {
+            if (!refractOpenPanel(el)) { return; }
+            p.reportUserActivity();
+            p.userActive(true);
+        });
+    }
+
+    /* DOUBLE TAP. Two quick taps on the left of the picture go back ten
+       seconds, on the right forward, and each further one adds ten. One tap
+       is still video.js's own and shows or hides the controls at once; the
+       second is taken here before video.js or the browser sees it, also
+       when the controls the first one brought up put a 10 second button
+       under it. Counted from where the first pair began, so a live
+       transcode, which starts again at each new time, ends where the
+       figure says. With the quality panel open a tap on the picture closes
+       that and does nothing else. */
+    function refractTapSeek(el, p) {
+        var QUICK = 300;
+        var STEP = 10;
+        var down = null;
+        var last = null;
+        var run = null;
+        var sign = function (dir) {
+            var s = el.querySelector(".refract-tapseek.is-" + (dir < 0 ? "back" : "forward"));
+            if (!s) {
+                s = document.createElement("div");
+                s.className = "refract-tapseek is-" + (dir < 0 ? "back" : "forward");
+                s.setAttribute("aria-hidden", "true");
+                s.innerHTML = (dir < 0 ? SVG_BACK_10 : SVG_FWD_10) + "<span></span>";
+                el.appendChild(s);
+            }
+            return s;
+        };
+        var end = function () {
+            if (!run) { return; }
+            clearTimeout(run.timer);
+            sign(run.dir).classList.remove("is-on");
+            el.classList.remove("refract-tapping");
+            run = null;
+        };
+        var side = function (x) {
+            var r = el.getBoundingClientRect();
+            var at = (x - r.left) / r.width;
+            return at < 0.4 ? -1 : at > 0.6 ? 1 : 0;
+        };
+        el.addEventListener("touchstart", function (e) {
+            var t = e.touches.length === 1 && e.touches[0];
+            var on = e.target;
+            down = null;
+            if (!t || !on.closest) { return; }
+            var closes = !!refractOpenPanel(el) && !on.closest(".vjs-source-selector");
+            var dir = side(t.clientX);
+            var again = !!last && !!dir && last.dir === dir && e.timeStamp - last.at < (run ? 700 : QUICK);
+            var picture = !on.closest("button, .vjs-control-bar, .vjs-modal-dialog, .vjs-error-display, canvas");
+            var ours = again && !!on.closest(".st-overlay-back, .st-overlay-forward");
+            if (!closes && !(el.classList.contains("vjs-has-started") && (picture || ours))) { last = null; return; }
+            down = { x: t.clientX, y: t.clientY, at: e.timeStamp, dir: dir, again: again, closes: closes };
+        }, { capture: true, passive: true });
+        el.addEventListener("touchcancel", function () { down = last = null; }, true);
+        el.addEventListener("touchend", function (e) {
+            var d = down;
+            var t = e.changedTouches[0];
+            down = null;
+            if (!d || !t || Math.abs(t.clientX - d.x) > 12 || Math.abs(t.clientY - d.y) > 12 || e.timeStamp - d.at > QUICK) { last = null; return; }
+            if (d.closes) {
+                e.preventDefault();
+                e.stopPropagation();
+                last = null;
+                var b = el.querySelector(".vjs-source-selector button");
+                if (b) { b.click(); }
+                return;
+            }
+            last = { dir: d.dir, at: e.timeStamp };
+            if (!d.again) { end(); return; }
+            e.preventDefault();
+            e.stopPropagation();
+            if (run && run.dir !== d.dir) { end(); }
+            if (!run) { run = { dir: d.dir, from: p.currentTime(), total: 0, timer: 0 }; }
+            run.total += STEP;
+            var length = p.duration();
+            var to = Math.max(0, run.from + run.dir * run.total);
+            p.currentTime(length > 0 && isFinite(length) ? Math.min(to, length) : to);
+            var s = sign(run.dir);
+            s.lastChild.textContent = run.total + " seconds";
+            s.classList.add("is-on");
+            el.classList.add("refract-tapping");
+            if (!p.paused()) { p.userActive(false); }
+            clearTimeout(run.timer);
+            run.timer = setTimeout(end, 700);
+        }, true);
+    }
+
     function refractSetupScenePlayer() {
         var p = refractScenePlayer();
         var el = p && p.el();
         if (!el || el.__refractPlayer === p) { return; }
         el.__refractPlayer = p;
-        refractHoldControls(p);
+        var touch = refractTouchOnly();
+        refractHoldControls(p, touch);
         refractRememberSpeed(el, p);
+        refractPlayOn(p);
+        refractPanelRoom(el, p, touch);
+        refractTapSeek(el, p);
     }
 
     /* KEYS STASH LEAVES FREE. `<` and `>` change the speed by one step, `;`
@@ -21990,7 +22129,10 @@
             var v = c.querySelector("video");
             if (!v || !v.paused) { return; }
             timers.set(c, setTimeout(function () {
-                if (v.paused && c.isConnected) { c.classList.add("refract-video-idle"); }
+                if (!v.paused || !c.isConnected) { return; }
+                /* not from under an open quality panel */
+                if (refractOpenPanel(c)) { schedule(c); return; }
+                c.classList.add("refract-video-idle");
             }, IDLE_DELAY));
         }
         function findContainer(t) {

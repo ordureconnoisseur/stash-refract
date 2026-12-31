@@ -156,11 +156,19 @@ body.stash-liquid-glass .video-js:not(.vjs-has-started) .st-player-overlay {
     opacity: 1 !important;
     visibility: visible !important;
 }
+/* Paused, the bar stays until refract.js calls the player idle, and the
+   centre buttons with it: they went by video.js's own clock, which a tap
+   turns over, so every second tap on a paused picture took them away and
+   left the bar. No heavier than the hides below, which must win. */
+body.stash-liquid-glass .video-js.refract-pointer-active:where(.vjs-has-started.vjs-paused:not(.refract-video-idle)) .st-player-overlay {
+    opacity: 1 !important;
+    visibility: visible !important;
+}
 /* Inactivity hides ride the same 1s fade as the stock control bar so
    the two leave together. Pointer-driven hides (mouseleave, keydown
    handing off to the keyboard) keep the base 0.2s-class snap (--dur-move) - there the bar
    isn't fading and a slow overlay fade would just linger. */
-body.stash-liquid-glass .video-js.vjs-user-inactive .st-player-overlay {
+body.stash-liquid-glass .video-js.vjs-user-inactive:not(.vjs-paused) .st-player-overlay {
     transition: opacity 1s, visibility 1s !important;
 }
 /* While scrubbing the seek bar, hide the overlay so it doesn't sit on
@@ -173,8 +181,10 @@ body.stash-liquid-glass .video-js.vjs-user-inactive .st-player-overlay {
    fighting for the exact same 1002.5 x 464 centre.
    Stand the controls down while the player is waiting. The spinner is the
    thing to look at during a buffer, and this reuses the treatment already
-   used for scrubbing right below. */
-body.stash-liquid-glass .video-js:is(.vjs-waiting, .vjs-seeking) .st-player-overlay {
+   used for scrubbing right below. Not while PAUSED and waiting: that is a
+   file the browser could not play with Stash's next source ready behind it
+   and nothing on its way, and the button is what starts it. */
+body.stash-liquid-glass .video-js:is(.vjs-waiting:not(.vjs-paused), .vjs-seeking) .st-player-overlay {
     opacity: 0 !important;
     visibility: hidden !important;
     transition: opacity var(--dur-instant) ease !important;
@@ -183,6 +193,11 @@ body.stash-liquid-glass .video-js:is(.vjs-waiting, .vjs-seeking) .st-player-over
    occluded even in a state that does not carry those classes. */
 body.stash-liquid-glass .video-js .vjs-loading-spinner {
     z-index: 3 !important;
+    /* it lies over the play button and took every press meant for it */
+    pointer-events: none !important;
+}
+body.stash-liquid-glass .video-js.vjs-paused.vjs-waiting:not(.vjs-seeking) .vjs-loading-spinner {
+    display: none !important;
 }
 
 body.stash-liquid-glass .video-js.vjs-scrubbing .st-player-overlay {
@@ -193,6 +208,47 @@ body.stash-liquid-glass .video-js.vjs-scrubbing .st-player-overlay {
    overlay at all; the stock control bar is the whole player UI. */
 body.refract-hide-center-controls .st-player-overlay {
     display: none !important;
+}
+/* Double tap (refractTapSeek, refract.js): which way and how far, on the
+   side that was tapped. The centre buttons stand aside for it. */
+.refract-tapseek {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 38%;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    pointer-events: none;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.45);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    opacity: 0;
+    transition: opacity var(--dur-move) ease;
+}
+.refract-tapseek svg { width: 26px; height: 26px; }
+.refract-tapseek.is-back { left: 0; border-radius: 0 50% 50% 0 / 0 100% 100% 0; }
+.refract-tapseek.is-forward { right: 0; border-radius: 50% 0 0 50% / 100% 0 0 100%; }
+.refract-tapseek.is-on { opacity: 1; transition: none; }
+body.stash-liquid-glass .video-js.refract-tapping.refract-tapping .st-player-overlay {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    transition: none !important;
+}
+/* The first of the two may have brought the bar up: gone at once, not
+   over the second it fades in. */
+body.stash-liquid-glass .video-js.refract-tapping.vjs-playing.vjs-user-inactive .vjs-control-bar {
+    opacity: 0 !important;
+    transition: none !important;
+}
+/* Two quick taps are the player's, not the browser's zoom. */
+body.stash-liquid-glass .scene-player-container .video-js {
+    touch-action: manipulation;
 }
 .st-player-center {
     position: absolute !important;

@@ -392,6 +392,24 @@ export const SceneRoute: React.FC<RouteProps> = (props) => {
         if (!collapsed && leftFolded()) setStashCollapsed(true);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+    /* The picture's own shape, for the player's box on a phone or a tablet
+       (12_mobile.css): the player is Stash's and says no more than
+       "portrait". Before the first paint, so the page does not move, and
+       whichever page is drawn below. Wide pictures keep the 16:9 box. */
+    const file = scene.files && scene.files[0];
+    const shape =
+        file && file.width && file.height && file.width / file.height < 1.75
+            ? file.width + " / " + file.height
+            : null;
+    useLayoutEffect(() => {
+        if (!shape) return undefined;
+        const root = document.documentElement.style;
+        root.setProperty("--refract-scene-shape", shape);
+        return () => {
+            root.removeProperty("--refract-scene-shape");
+        };
+    }, [shape]);
+
     /*
        STANDBY: two flags, not one.
 

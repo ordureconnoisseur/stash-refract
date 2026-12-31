@@ -291,6 +291,10 @@ size (Firefox, which has no touch emulation over its remote protocol).
 | `player/speed-kept` | a speed chosen by key is there on the next scene and in the bar; one set by a script is not kept; the source panel's slider moves by arrow key twice running; at 1x nothing shows |
 | `player/extra-keys` | `;` and `'` land in the middle of the frame before and after, `{` and `}` on the markers either side; nothing while typing or with the setting off |
 | `player/finger-reach` | on a phone a tap brings a paused video's controls back, and a tap where the hidden bar is presses nothing |
+| `player/double-tap` | on a phone two quick taps on the left go back 10 s and three on the right forward 20 s; one tap moves nothing |
+| `player/one-press-plays` | with Stash's first source made unreadable, one press of the centre button plays the next one; the button is not under the spinner when a second press is needed |
+| `player/phone-fit` | an upright video (the file's size is swapped on its way to the page) has the phone's width; the length shows, the seek line takes a finger on 28 px or more, a caption ends above the bar, the quality panel is inside the player, stays while open and closes at a tap beside it |
+| `player/paused-controls` | on a phone, taps on a paused picture keep the bar and the centre buttons together |
 | `page/scene-panel-as-left` | the side panel opens folded on the next scene if it was left folded, at its final width from the first frame, and open if it was left open |
 | `perf/playback-quiet` | while a scene plays for 2.5 s, Refract makes at most 5 DOM writes outside the player and Stash's scrubber and at most 5 element size reads (1.26.0: about 60 to 170 writes, mostly body class rewrites). Stash's own "Track activity" is off for the check, since the guard would refuse the play it records |
 | `perf/nav-flat` | after a warm-up round of five list pages (scenes, galleries, images, studios, performers), two more rounds add at most 2 document listeners and 2 MutationObservers made by Refract (1.26.0: 10 more document click listeners, one per list page visited) |
