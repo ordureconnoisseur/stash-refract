@@ -16,7 +16,7 @@ import path from "node:path";
 import { fail } from "../harness.mjs";
 import { decodePng } from "../../lib/png.mjs";
 import { run } from "../../lib/proc.mjs";
-import { SFW, BLACKOUT } from "./picplugins.mjs";
+import { SFW, BLACKOUT, withStorage } from "./picplugins.mjs";
 
 // ── covers ─────────────────────────────────────────────────────────────
 
@@ -415,12 +415,6 @@ export const noJump = {
 };
 
 // ── the backdrop follows SFW Switch and Image Blackout ─────────────────
-
-// The SFW stand-in reads localStorage as it starts. Firefox runs a preload
-// in every new document of the tab, some with no storage to read (it
-// throws "The operation is insecure"), so the stand-in starts only where
-// there is.
-const withStorage = (src) => `(() => { try { void localStorage.length; } catch (e) { console.info("[groupcovers] stand-in not started in " + location.href + ": " + e.name); return; } ${src} })();`;
 
 const press = (id) => `(() => { const b = document.getElementById(${JSON.stringify(id)}); if (!b) return false; b.click(); return true; })()`;
 
