@@ -2318,6 +2318,24 @@ body.stash-liquid-glass .loading-placeholder {
     border-radius: var(--radius-sm) !important;
 }
 
+/* The empty cards Stash shows while a home row loads: a Refract card with
+   nothing on it yet, not Stash's blue box. The grey is the one a drawn card
+   has until its picture comes (measured), so the change over is not seen. */
+body.stash-liquid-glass .skeleton-card {
+    background: rgb(32, 32, 37);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    box-shadow: none;
+}
+body.stash-liquid-glass.refract-lite .skeleton-card {
+    animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+    body.stash-liquid-glass .skeleton-card {
+        animation: none;
+    }
+}
+
 body.stash-liquid-glass .input-group .form-control,
 body.stash-liquid-glass .input-group .input-group-text,
 body.stash-liquid-glass .input-group .btn {

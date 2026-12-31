@@ -93,4 +93,45 @@ export const homeNoShift = {
     },
 };
 
-export default [homeNoShift];
+// Stash's own blues (its body, cards, secondary and primary colours). None
+// may be seen on the home page while its rows load, which on a busy server
+// or a phone can be seconds: the rows' empty cards were Stash's (#30404d)
+// until 1.30.3.
+const HOLD = `(() => { const f = window.fetch; window.__letGo = null; const held = new Promise((r) => { window.__letGo = r; }); window.fetch = async function (u, o) { const r = await f.apply(this, arguments); if (o && typeof o.body === "string" && /"operationName":"Find(Scenes|Performers|Studios|Groups|Tags|Galleries|Images)"/.test(o.body)) await held; return r; }; })()`;
+const BLUES = `(() => {
+  const blue = ["48, 64, 77", "32, 43, 51", "57, 75, 89", "19, 124, 189"];
+  const out = [];
+  for (const e of document.body.querySelectorAll("*")) {
+    const r = e.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+    const c = getComputedStyle(e);
+    if (c.visibility === "hidden" || !blue.some((b) => c.backgroundColor.startsWith("rgb(" + b) || c.backgroundColor.startsWith("rgba(" + b)) || / 0\\)$/.test(c.backgroundColor)) continue;
+    out.push(e.tagName.toLowerCase() + "." + String(e.className).split(" ").slice(0, 3).join(".") + " " + c.backgroundColor);
+  }
+  const k = document.querySelector(".recommendation-row .skeleton-card"), s = k && getComputedStyle(k);
+  return { out, empty: document.querySelectorAll(".recommendation-row .skeleton-card").length, look: s && [s.backgroundColor, s.borderTopLeftRadius].join(" ") };
+})()`;
+
+export const homeLoadingLook = {
+    id: "front/loading-look",
+    title: "while the home page's rows load, their empty cards have Refract's look and nothing on screen has Stash's blue",
+    vp: ["desktop", "phone"],
+    async run(ctx) {
+        const stop = await ctx.page.preload(HOLD);
+        try {
+            await ctx.goto("/");
+            await ctx.waitFor(`document.querySelectorAll(".recommendation-row .skeleton-card").length > 0`, 20000, "the empty cards of a row that is loading");
+            await ctx.sleep(ctx.t(600));
+            const s = await ctx.ev(BLUES);
+            if (process.env.HOME_SHOTS) await ctx.shot("home-loading");
+            if (!s.empty) throw fail("the empty cards went before they were looked at");
+            if (s.out.length) throw fail(`Stash's blue on screen: ${[...new Set(s.out)].slice(0, 4).join("; ")}`);
+            return `${s.empty} empty cards, ${s.look}`;
+        } finally {
+            await stop();
+            await ctx.ev("(window.__letGo && window.__letGo(), true)").catch(() => {});
+        }
+    },
+};
+
+export default [homeNoShift, homeLoadingLook];

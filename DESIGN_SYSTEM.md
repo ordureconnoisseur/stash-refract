@@ -2043,8 +2043,10 @@ follow yet):
   Stash's defaults show through. An empty screen is an invitation to act, and
   currently it is nobody's.
 - **Loading.** The player spinner is styled; list and grid loading is
-  whatever Stash renders. No skeleton language exists, and inventing one is a
-  brief-worthy decision, not a drive-by.
+  whatever Stash renders. The home rows' empty cards take a Refract card's
+  fill, rim and corners, so no Stash blue shows. Nothing more than that: no
+  skeleton language exists, and inventing one is a brief-worthy decision, not
+  a drive-by.
 - **The gallery/image performer popover** is styled to text-names-only as a
   stopgap; true scene-card parity is a tracked TODO in `CLAUDE.md`.
 
