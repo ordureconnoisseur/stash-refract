@@ -108,43 +108,52 @@ export const statPills = {
 };
 
 // The dossier's footer is empty until Stash answers, and the customiser
-// builds the previewed back again after every render. Measuring the empty
-// footer took the pills' targets away, which was a render, so under a resting
-// pointer they came and went about twice a second for as long as it stayed,
-// with a question to Stash each time; a press in a gap did nothing. Answers
-// are held back 150 ms here, as a server on another machine would: with the
-// test's own Stash the first answer is sometimes quick enough to hide it.
+// builds the previewed back again after every render. Two things went wrong
+// with that, by how long the answer took:
+//  - 150 ms, a server on another machine: measuring the empty footer took the
+//    pills' targets away, which was a render, so under a resting pointer they
+//    came and went about twice a second for as long as it stayed, with a
+//    question to Stash each time; a press in a gap did nothing.
+//  - 900 ms, a slow one: the customiser had stopped looking by then (its last
+//    look was 420 ms after a render), so the stats were drawn and none of
+//    them could be pressed. Seen in Firefox in a full run of 2026-12-31.
+// Answers are held back here: with the test's own Stash the first is
+// sometimes quick enough to hide both.
 export const pillsHoldStill = {
     id: "customiser/pills-hold-still",
-    title: "the dossier footer's pill targets stay put while the pointer rests on them, on a Stash that takes a moment to answer",
+    title: "the dossier footer's pill targets come up and stay put while the pointer rests on them, on a Stash that takes a moment to answer",
     vp: ["desktop"],
     async run(ctx) {
         const s = STRIPS[2];
         const made = await ctx.stash.gql(`mutation($i: TagCreateInput!) { tagCreate(input: $i) { id } }`, { i: { name: CATEGORY } });
+        const out = [];
         try {
             await openSettings(ctx);
             await ctx.settings({ ...RESET, "refract.previewKind": "performer", "refract.cbStyle": s.style });
-            await ctx.goto("/settings?tab=interface");
-            await ctx.waitFor(`(() => { ${JS.visible}; return __laid(document.querySelector("#plugin-refract-card-preview .performer-card")); })()`, 20000, "the customiser's performer card");
-            await ctx.page.mouse("move", 5, 5);
-            await press(ctx, `Array.from(document.querySelectorAll(".refract-cc-face-btn")).find((b) => b.textContent.trim() === ${JSON.stringify(s.side)})`, `the ${s.side} switch`);
-            await ctx.waitFor(`${q(s.band)} !== null`, 8000, `the ${s.name}'s band (${s.band})`);
-            // Refract asks through XMLHttpRequest, Stash through fetch.
-            await ctx.ev(`(() => { window.__late = 0;
-                const send = XMLHttpRequest.prototype.send, f = window.fetch;
-                XMLHttpRequest.prototype.send = function (b) { window.__late++; setTimeout(() => send.call(this, b), 150); };
-                window.fetch = function (...a) { window.__late++; return new Promise((ok) => setTimeout(ok, 150)).then(() => f.apply(window, a)); };
-                return true; })()`);
-            await rest(ctx, q(s.band), `the ${s.name}'s band`);
-            const pills = await ctx.waitFor(`(() => { const p = ${PILLS}; return p.length >= 2 ? p.length : 0; })()`, 8000, `two or more pill targets on the ${s.name}`);
-            await ctx.sleep(1000);
-            const seen = await ctx.ev(`new Promise((done) => { let gone = 0; window.__late = 0;
-                const mo = new MutationObserver((l) => { for (const m of l) for (const n of m.removedNodes) if (n.nodeType === 1 && n.matches(".refract-cc-pill-hit")) gone++; });
-                mo.observe(document.body, { subtree: true, childList: true });
-                setTimeout(() => { mo.disconnect(); done({ gone, asked: window.__late, left: document.querySelectorAll(".refract-cc-pill-hit").length }); }, 4000); })`);
-            if (seen.gone) throw fail(`with the pointer resting on the ${s.name}, pill targets were taken away ${seen.gone} times in 4 s, and Stash was asked ${seen.asked} questions`);
-            if (seen.left !== pills) throw fail(`the ${s.name} had ${pills} pill targets and ${seen.left} after 4 s of rest`);
-            return `${pills} targets, none taken away in 4 s of rest; ${seen.asked} questions to Stash`;
+            for (const late of [150, 900]) {
+                await ctx.goto("/settings?tab=interface");
+                await ctx.waitFor(`(() => { ${JS.visible}; return __laid(document.querySelector("#plugin-refract-card-preview .performer-card")); })()`, 20000, "the customiser's performer card");
+                await ctx.page.mouse("move", 5, 5);
+                await press(ctx, `Array.from(document.querySelectorAll(".refract-cc-face-btn")).find((b) => b.textContent.trim() === ${JSON.stringify(s.side)})`, `the ${s.side} switch`);
+                await ctx.waitFor(`${q(s.band)} !== null`, 8000, `the ${s.name}'s band (${s.band})`);
+                // Refract asks through XMLHttpRequest, Stash through fetch.
+                await ctx.ev(`(() => { window.__late = 0;
+                    const send = XMLHttpRequest.prototype.send, f = window.fetch;
+                    XMLHttpRequest.prototype.send = function (b) { window.__late++; setTimeout(() => send.call(this, b), ${late}); };
+                    window.fetch = function (...a) { window.__late++; return new Promise((ok) => setTimeout(ok, ${late})).then(() => f.apply(window, a)); };
+                    return true; })()`);
+                await rest(ctx, q(s.band), `the ${s.name}'s band`);
+                const pills = await ctx.waitFor(`(() => { const p = ${PILLS}; return p.length >= 2 ? p.length : 0; })()`, 8000, `two or more pill targets on the ${s.name}, with answers ${late} ms late`);
+                await ctx.sleep(1000);
+                const seen = await ctx.ev(`new Promise((done) => { let gone = 0; window.__late = 0;
+                    const mo = new MutationObserver((l) => { for (const m of l) for (const n of m.removedNodes) if (n.nodeType === 1 && n.matches(".refract-cc-pill-hit")) gone++; });
+                    mo.observe(document.body, { subtree: true, childList: true });
+                    setTimeout(() => { mo.disconnect(); done({ gone, asked: window.__late, left: document.querySelectorAll(".refract-cc-pill-hit").length }); }, 4000); })`);
+                if (seen.gone) throw fail(`answers ${late} ms late: with the pointer resting on the ${s.name}, pill targets were taken away ${seen.gone} times in 4 s, and Stash was asked ${seen.asked} questions`);
+                if (seen.left !== pills) throw fail(`answers ${late} ms late: the ${s.name} had ${pills} pill targets and ${seen.left} after 4 s of rest`);
+                out.push(`answers ${late} ms late: ${pills} targets, none taken away in 4 s of rest, ${seen.asked} questions to Stash`);
+            }
+            return out.join("; ");
         } finally {
             await ctx.settings(RESET);
             await ctx.stash.gql(`mutation($id: ID!) { tagDestroy(input: { id: $id }) }`, { id: made.tagCreate.id });

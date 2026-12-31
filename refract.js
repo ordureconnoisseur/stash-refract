@@ -820,11 +820,12 @@
             var elemBoxesState = R.useState({});
             var elemBoxes = elemBoxesState[0];
             R.useEffect(function () {
-                var live = true, timers = [], raf = null;
+                var live = true, timers = [], raf = null, undrawn = false;
                 var measure = function () {
                     if (!live) { return; }
                     var want = [], laidOut = false;
                     var mFace = stripFaceOf(zone);
+                    undrawn = false;
                     if (mFace) {
                         var box = document.querySelector("#plugin-refract-card-preview .refract-cc-cardbox");
                         /* Which strip is DRAWN, rather than which one the state
@@ -858,6 +859,7 @@
                                 });
                             });
                             want.sort(function (x, y) { return x.left - y.left; });
+                            undrawn = !laidOut;
                             /* The back's strip is REBUILT under us -- its pills
                                measure 0x0 on some frames and their real size on
                                others. Logged: want 4 -> want 0 -> want 4 within
@@ -867,14 +869,15 @@
                                A strip that exists but has no box yet is "not
                                ready", never "empty". */
                             if (!laidOut && pillBoxes.length) { return; }
-                        } else if (strip && pillBoxes.length && slotApi(mFace).list.length) {
+                        } else if (strip && slotApi(mFace).list.length) {
                             /* The dossier's footer has no cells at all until
                                Stash answers, and it is built again after every
                                render. Taking the targets away here was itself
                                a render, so under a resting pointer they came
                                and went for as long as it stayed. Empty is only
                                the truth when no stat is chosen. */
-                            return;
+                            undrawn = true;
+                            if (pillBoxes.length) { return; }
                         }
                     }
                     if (JSON.stringify(want) !== JSON.stringify(pillBoxes)) { pillBoxesState[1](want); }
@@ -955,9 +958,19 @@
                     if (JSON.stringify(eb) !== JSON.stringify(elemBoxes)) { elemBoxesState[1](eb); }
                 };
                 /* Staggered, because the strip settles at its own pace: after
-                   paint, then again while the back finishes its own query. */
+                   paint, then again while the back finishes its own query.
+                   A query that takes longer than the last of these left a
+                   strip that was drawn with nothing on it to press, so a
+                   strip still waiting for its cells is looked at until it
+                   has them, for 30 s at most. */
                 raf = requestAnimationFrame(measure);
-                [80, 200, 420].forEach(function (ms) { timers.push(setTimeout(measure, ms)); });
+                [80, 200].forEach(function (ms) { timers.push(setTimeout(measure, ms)); });
+                var looks = 0;
+                var last = function () {
+                    measure();
+                    if (live && undrawn && looks++ < 100) { timers[2] = setTimeout(last, 300); }
+                };
+                timers.push(setTimeout(last, 420));
                 return function () {
                     live = false;
                     if (raf) { cancelAnimationFrame(raf); }
