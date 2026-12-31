@@ -433,6 +433,43 @@ export const topbarReset = {
     },
 };
 
+export const topbarOpenIn = {
+    id: "topbar/menu-opens-tabs",
+    title: "the right-click menu opens a link in a new tab and in a new window, and leaves this page where it is",
+    vp: ["desktop"],
+    async run(ctx) {
+        await freshBar(ctx);
+        const here = await ctx.ev("location.href");
+        const before = await ctx.page.tabs();
+        const mine = before.find((t) => t.url === here);
+        if (!mine) throw fail(`this page is not among the browser's tabs (${before.map((t) => t.url).join(", ")})`);
+        const got = [];
+        try {
+            for (const act of ["tab", "window"]) {
+                const pf = await center(ctx, byKey("k:/performers"), "Performers");
+                await ctx.page.click(pf.x, pf.y, { button: "right" });
+                await ctx.waitFor(`(() => { const m = document.getElementById("refract-topbar").shadowRoot.querySelector(".menu"); return m && !m.hidden; })()`, 3000, "the right-click menu to open");
+                const b = await center(ctx, `.menu [data-act="${act}"]`, `the menu's item for a new ${act}`);
+                await ctx.page.click(b.x, b.y);
+                const known = new Set([...before, ...got].map((t) => t.id));
+                let t = null;
+                for (let i = 0; i < 80 && !(t && /\/performers/.test(t.url)); i++) {
+                    await ctx.sleep(100);
+                    t = (await ctx.page.tabs()).find((x) => !known.has(x.id));
+                }
+                if (!t) throw fail(`"new ${act}" opened nothing`);
+                got.push(t);
+                if (new URL(t.url).pathname !== "/performers") throw fail(`"new ${act}" opened ${t.url}`);
+                if ((t.window === mine.window) !== (act === "tab")) throw fail(`"new ${act}" opened in ${t.window === mine.window ? "this" : "another"} window`);
+            }
+        } finally {
+            for (const t of got) await ctx.page.closeTab(t.id).catch(() => {});
+        }
+        if ((await ctx.ev("location.href")) !== here) throw fail("this page went somewhere too");
+        return "Performers in a new tab of this window, then in a window of its own; this page stayed";
+    },
+};
+
 export const topbarPhone = {
     id: "topbar/phone-dock",
     title: "on a phone the bar is gone and the dock shows its buttons",
@@ -573,6 +610,6 @@ export const topbarResizeLine = {
 
 export default [
     topbarPresent, topbarSeedOrder, topbarTabFirst, topbarPluginCopied, topbarIconWeight,
-    topbarDropdownClick, topbarDropdownKeyboard, topbarLabelChange, topbarDrag, topbarReset, topbarLinks,
+    topbarDropdownClick, topbarDropdownKeyboard, topbarLabelChange, topbarDrag, topbarReset, topbarOpenIn, topbarLinks,
     topbarPhone, dockLinks, topbarResizeLine,
 ];

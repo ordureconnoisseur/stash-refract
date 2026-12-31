@@ -67,6 +67,33 @@ function plain(e: MouseEvent): boolean {
   return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey
 }
 
+/** An item that goes to an address: a real link in the bar. */
+function isLink(it: Item): boolean {
+  return !!it.href && (it.kind === 'own' || it.kind === 'link')
+}
+
+/* A script can ask for a tab by name but not for an ordinary window: one asked
+   for with `window.open` and a size comes without the browser's bars. A Shift
+   click on a link is an ordinary window in Chrome, Edge and Firefox; Safari
+   gives that click another meaning, and there the sized window has its bars. */
+function openLink(href: string, inWindow: boolean): void {
+  const url = new URL(href, location.href).href
+  if (!inWindow) {
+    window.open(url, '_blank', 'noopener')
+    return
+  }
+  if (/^((?!chrome|chromium|android).)*safari/i.test(navigator.userAgent)) {
+    window.open(url, '_blank', `noopener,width=${window.outerWidth},height=${window.outerHeight}`)
+    return
+  }
+  const a = document.createElement('a')
+  a.href = url
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.dispatchEvent(new MouseEvent('click', { bubbles: false, cancelable: true, view: window, shiftKey: true }))
+  a.remove()
+}
+
 function px(v: string): number {
   const n = parseFloat(v)
   return isFinite(n) ? n : 0
@@ -464,7 +491,7 @@ export class Bar {
       }
     }
     for (const it of this.items.values()) {
-      const tag = it.href && (it.kind === 'own' || it.kind === 'link') ? 'A' : 'BUTTON'
+      const tag = isLink(it) ? 'A' : 'BUTTON'
       let el = this.els.get(it.key)
       if (el && el.tagName !== tag) {
         el.remove()
@@ -945,6 +972,9 @@ export class Bar {
     this.lift.drop()
     const z = this.store.zoneOf(key)
     const acts: [string, string][] = []
+    /* This menu stands where the browser's own would, so a link keeps what
+       that one offers. */
+    const opens: [string, string][] = isLink(it) ? [['tab', 'Open in new tab'], ['window', 'Open in new window']] : []
     if (z === 1) acts.push(['front', 'Keep in front'])
     else acts.push(['hide', 'Hide behind the line'])
     if (!isStashOwn(it.key, it.kind)) {
@@ -954,18 +984,23 @@ export class Bar {
     title.className = 'menu-title'
     title.textContent = it.label
     acts.push(['reset', 'Reset the bar to default'])
-    const btns = acts.map(([act, text]) => {
+    const button = ([act, text]: [string, string]) => {
       const b = document.createElement('button')
       b.type = 'button'
       b.setAttribute('role', 'menuitem')
       b.dataset.act = act
       b.textContent = text
       return b
-    })
-    const sep = document.createElement('div')
-    sep.className = 'menu-sep'
-    sep.setAttribute('role', 'separator')
-    this.menu.replaceChildren(title, ...btns.slice(0, -1), sep, btns[btns.length - 1])
+    }
+    const line = () => {
+      const sep = document.createElement('div')
+      sep.className = 'menu-sep'
+      sep.setAttribute('role', 'separator')
+      return sep
+    }
+    const btns = acts.map(button)
+    const links = opens.length ? [...opens.map(button), line()] : []
+    this.menu.replaceChildren(title, ...links, ...btns.slice(0, -1), line(), btns[btns.length - 1])
     this.menu.setAttribute('aria-label', it.label)
     this.menuKey = key
     this.menuReturn = from
@@ -1015,6 +1050,11 @@ export class Bar {
     this.closeMenu(true)
     if (!key) return
     const name = this.label(key)
+    if (act === 'tab' || act === 'window') {
+      const it = this.items.get(key)
+      if (it && it.href) openLink(it.href, act === 'window')
+      return
+    }
     if (act === 'hide') {
       const first = this.store.keysIn(1)[0]
       this.store.insertBefore(key, first !== undefined ? first : RIGHT)

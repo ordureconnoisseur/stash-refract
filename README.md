@@ -25,7 +25,7 @@ Refract draws most of these pages and lists itself, in place of Stash's own. Eac
 On a computer, Refract draws the bar along the top itself (**Top bar**, on by default). Every button is one size and one style, the buttons your plugins add included: Refract copies them in, and draws a plugin's solid icon a little smaller so it weighs the same as the line icons around it.
 
 - Drag a button to move it. Drag it past the line to tuck it behind the arrow at the end of the row; the arrow opens them again.
-- Right-click a button (or press and hold on a touchscreen) to keep it in front, hide it behind the line, show the plugin's own button instead of Refract's copy, or reset the bar to Stash's order.
+- Right-click a button (or press and hold on a touchscreen) to open its page in a new tab or window, keep it in front, hide it behind the line, show the plugin's own button instead of Refract's copy, or reset the bar to Stash's order.
 - From the keyboard, Tab reaches the bar first, the arrow keys move along it, Space picks a button up to move it, and plugin drop-downs open and work from the keyboard.
 - Turn **Top bar** off to get Stash's own bar back, restyled. Phones keep the dock (see [Phone layout and dock](#phone-layout-and-dock)).
 

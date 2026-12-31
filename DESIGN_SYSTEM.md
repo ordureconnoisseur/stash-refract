@@ -857,7 +857,9 @@ behind the line; a new library link goes in front beside its neighbours.
   `--accent-bright`, with no tinted plate behind it (ruled 2026-12-03).
   With nothing hidden it sits at 0.28 opacity.
 - A right-click, a 500ms press on touch, Shift+F10 or the context-menu key
-  opens a menu titled with the item's name: "Keep in front" or "Hide behind
+  opens a menu titled with the item's name. A link has "Open in new tab" and
+  "Open in new window" first, over a divider, because this menu stands where
+  the browser's would (2026-12-31). Then "Keep in front" or "Hide behind
   the line"; for a plugin, "Show the plugin's own button" or "Show
   Refract's copy"; then, after a divider, "Reset the bar to default" (ruled
   2026-12-03). Reset is the first-run order without the old drag order:

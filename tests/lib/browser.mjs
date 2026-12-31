@@ -216,6 +216,14 @@ class CdpPage {
         await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
 
+    // Every tab of this browser: { id, url, window }, and one closed by id.
+    async tabs() {
+        const list = (await (await fetch(`http://127.0.0.1:${this.port}/json/list`)).json()).filter((t) => t.type === "page");
+        return Promise.all(list.map(async (t) => ({ id: t.id, url: t.url, window: (await this.send("Browser.getWindowForTarget", { targetId: t.id })).windowId })));
+    }
+
+    async closeTab(id) { await fetch(`http://127.0.0.1:${this.port}/json/close/${id}`); }
+
     // `n` quick taps on one spot. Sent without waiting for each to be
     // answered: on a busy machine the answers come too late for the second
     // to count as a double tap.
@@ -495,6 +503,13 @@ class BidiPage {
             { type: "pointerMove", x: Math.round(x), y: Math.round(y), origin: "viewport" }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 },
         ] }]);
     }
+
+    async tabs() {
+        const { contexts } = await this.s.send("browsingContext.getTree", { maxDepth: 0 });
+        return contexts.map((c) => ({ id: c.context, url: c.url, window: c.clientWindow }));
+    }
+
+    async closeTab(id) { await this.s.send("browsingContext.close", { context: id }); }
 
     // `n` quick taps on one spot, as one gesture (see the Chromium one).
     async taps(x, y, n, gap = 90) {
