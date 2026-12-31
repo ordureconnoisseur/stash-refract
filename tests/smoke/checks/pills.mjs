@@ -30,6 +30,14 @@ const middleOf = (find) => `(() => { ${JS.visible}; const e = (${find}); if (!__
 // rested there: the customiser follows the pointer, so the page is scrolled
 // only when the target is out of view or under the phone's dock.
 async function press(ctx, find, what) {
+    const c = await rest(ctx, find, what);
+    if (ctx.vp === "phone") await ctx.page.tap(c.x, c.y);
+    else await ctx.page.click(c.x, c.y);
+    await ctx.frames(2);
+}
+
+// The pointer brought to rest there, without a press. Returns the spot.
+async function rest(ctx, find, what) {
     await ctx.waitFor(`(() => { ${JS.visible}; const e = (${find}); if (!__laid(e)) return false;
       const r = e.getBoundingClientRect();
       if (r.top < 80 || r.bottom > innerHeight - 140) e.scrollIntoView({ block: "center" });
@@ -39,9 +47,14 @@ async function press(ctx, find, what) {
     await ctx.page.mouse("move", c.x, c.y);
     await ctx.frames(2);
     c = await ctx.waitFor(middleOf(find), 5000, what);
-    if (ctx.vp === "phone") await ctx.page.tap(c.x, c.y);
-    else await ctx.page.click(c.x, c.y);
-    await ctx.frames(2);
+    return c;
+}
+
+// The settings page, open and there. Left before its own code has arrived,
+// Firefox logs an error for the import that was cut off.
+async function openSettings(ctx) {
+    await ctx.goto("/settings?tab=interface");
+    await ctx.waitFor(`document.querySelector("#plugin-refract-card-preview") !== null`, 20000, "the card customiser");
 }
 
 // Every pill target, and what the page would hand a click at its middle.
@@ -60,14 +73,18 @@ export const statPills = {
         const out = [];
         try {
             for (const s of STRIPS) {
-                await ctx.goto("/settings?tab=interface");
+                await openSettings(ctx);
                 await ctx.settings({ ...RESET, "refract.previewKind": "performer", "refract.cbStyle": s.style });
                 await ctx.goto("/settings?tab=interface");
                 await ctx.waitFor(`(() => { ${JS.visible}; return __laid(document.querySelector("#plugin-refract-card-preview .performer-card")); })()`, 20000, "the customiser's performer card");
                 await ctx.page.mouse("move", 5, 5);
                 await press(ctx, `Array.from(document.querySelectorAll(".refract-cc-face-btn")).find((b) => b.textContent.trim() === ${JSON.stringify(s.side)})`, `the ${s.side} switch`);
                 await ctx.waitFor(`${q(s.band)} !== null`, 8000, `the ${s.name}'s band (${s.band})`);
-                await press(ctx, q(s.band), `the ${s.name}'s band`);
+                // Resting on the band is what brings its pills up. A press as
+                // well could land on a pill that had just come up under the
+                // pointer: it opened that pill's menu, and the check's own
+                // press then closed it.
+                await rest(ctx, q(s.band), `the ${s.name}'s band`);
                 const pills = await ctx.waitFor(`(() => { const p = ${PILLS}; return p.length >= 2 ? p : null; })()`, 8000, `two or more pill targets on the ${s.name}`);
                 const covered = pills.filter((p) => !p.mine);
                 if (covered.length) throw fail(`${s.name}: ${covered.length} of ${pills.length} pills are under something else, so a press lands there (${covered[0].label}: ${covered[0].top})`);
@@ -90,4 +107,49 @@ export const statPills = {
     },
 };
 
-export default [statPills];
+// The dossier's footer is empty until Stash answers, and the customiser
+// builds the previewed back again after every render. Measuring the empty
+// footer took the pills' targets away, which was a render, so under a resting
+// pointer they came and went about twice a second for as long as it stayed,
+// with a question to Stash each time; a press in a gap did nothing. Answers
+// are held back 150 ms here, as a server on another machine would: with the
+// test's own Stash the first answer is sometimes quick enough to hide it.
+export const pillsHoldStill = {
+    id: "customiser/pills-hold-still",
+    title: "the dossier footer's pill targets stay put while the pointer rests on them, on a Stash that takes a moment to answer",
+    vp: ["desktop"],
+    async run(ctx) {
+        const s = STRIPS[2];
+        const made = await ctx.stash.gql(`mutation($i: TagCreateInput!) { tagCreate(input: $i) { id } }`, { i: { name: CATEGORY } });
+        try {
+            await openSettings(ctx);
+            await ctx.settings({ ...RESET, "refract.previewKind": "performer", "refract.cbStyle": s.style });
+            await ctx.goto("/settings?tab=interface");
+            await ctx.waitFor(`(() => { ${JS.visible}; return __laid(document.querySelector("#plugin-refract-card-preview .performer-card")); })()`, 20000, "the customiser's performer card");
+            await ctx.page.mouse("move", 5, 5);
+            await press(ctx, `Array.from(document.querySelectorAll(".refract-cc-face-btn")).find((b) => b.textContent.trim() === ${JSON.stringify(s.side)})`, `the ${s.side} switch`);
+            await ctx.waitFor(`${q(s.band)} !== null`, 8000, `the ${s.name}'s band (${s.band})`);
+            // Refract asks through XMLHttpRequest, Stash through fetch.
+            await ctx.ev(`(() => { window.__late = 0;
+                const send = XMLHttpRequest.prototype.send, f = window.fetch;
+                XMLHttpRequest.prototype.send = function (b) { window.__late++; setTimeout(() => send.call(this, b), 150); };
+                window.fetch = function (...a) { window.__late++; return new Promise((ok) => setTimeout(ok, 150)).then(() => f.apply(window, a)); };
+                return true; })()`);
+            await rest(ctx, q(s.band), `the ${s.name}'s band`);
+            const pills = await ctx.waitFor(`(() => { const p = ${PILLS}; return p.length >= 2 ? p.length : 0; })()`, 8000, `two or more pill targets on the ${s.name}`);
+            await ctx.sleep(1000);
+            const seen = await ctx.ev(`new Promise((done) => { let gone = 0; window.__late = 0;
+                const mo = new MutationObserver((l) => { for (const m of l) for (const n of m.removedNodes) if (n.nodeType === 1 && n.matches(".refract-cc-pill-hit")) gone++; });
+                mo.observe(document.body, { subtree: true, childList: true });
+                setTimeout(() => { mo.disconnect(); done({ gone, asked: window.__late, left: document.querySelectorAll(".refract-cc-pill-hit").length }); }, 4000); })`);
+            if (seen.gone) throw fail(`with the pointer resting on the ${s.name}, pill targets were taken away ${seen.gone} times in 4 s, and Stash was asked ${seen.asked} questions`);
+            if (seen.left !== pills) throw fail(`the ${s.name} had ${pills} pill targets and ${seen.left} after 4 s of rest`);
+            return `${pills} targets, none taken away in 4 s of rest; ${seen.asked} questions to Stash`;
+        } finally {
+            await ctx.settings(RESET);
+            await ctx.stash.gql(`mutation($id: ID!) { tagDestroy(input: { id: $id }) }`, { id: made.tagCreate.id });
+        }
+    },
+};
+
+export default [statPills, pillsHoldStill];

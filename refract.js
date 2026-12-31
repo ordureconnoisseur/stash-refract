@@ -867,6 +867,14 @@
                                A strip that exists but has no box yet is "not
                                ready", never "empty". */
                             if (!laidOut && pillBoxes.length) { return; }
+                        } else if (strip && pillBoxes.length && slotApi(mFace).list.length) {
+                            /* The dossier's footer has no cells at all until
+                               Stash answers, and it is built again after every
+                               render. Taking the targets away here was itself
+                               a render, so under a resting pointer they came
+                               and went for as long as it stayed. Empty is only
+                               the truth when no stat is chosen. */
+                            return;
                         }
                     }
                     if (JSON.stringify(want) !== JSON.stringify(pillBoxes)) { pillBoxesState[1](want); }
