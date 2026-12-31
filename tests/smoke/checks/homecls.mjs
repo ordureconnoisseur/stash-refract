@@ -29,10 +29,12 @@ const LIMIT = 0.05;
 const inApp = (r) => `(() => { history.pushState(null, "", ${JSON.stringify(r)}); dispatchEvent(new PopStateEvent("popstate")); return true; })()`;
 
 const WATCH = `(() => {
-  const S = window.__refractHomeShift = { api: false, cls: 0, shifts: [], jumps: [], seen: 0 };
+  const S = window.__refractHomeShift = { api: false, cls: 0, shifts: [], moved: [], jumps: [], seen: 0, t0: performance.now() };
+  const who = (n) => { const e = n && (n.nodeType === 1 ? n : n.parentElement); return e ? e.tagName.toLowerCase() + "." + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className).trim().split(/\\s+/).slice(0, 3).join(".") : "something gone since"; };
+  const box = (r) => [r.x, r.y, r.width, r.height].map(Math.round).join(",");
   try {
     if (!(PerformanceObserver.supportedEntryTypes || []).includes("layout-shift")) throw new Error("no layout-shift entries here");
-    const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { S.cls += e.value; S.shifts.push(+e.value.toFixed(4)); } });
+    const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { S.cls += e.value; S.shifts.push(+e.value.toFixed(4)); if (e.value > 0.01) S.moved.push(...(e.sources || []).map((x) => who(x.node) + " " + box(x.previousRect) + " > " + box(x.currentRect) + " at " + Math.round(e.startTime - S.t0) + " ms")); } });
     po.observe({ type: "layout-shift" });
     S.api = true; S.stop = () => po.disconnect();
   } catch (e) { S.stop = () => {}; }
@@ -60,7 +62,6 @@ const WATCH = `(() => {
   mo.observe(document.body, { childList: true, subtree: true });
   const stop = S.stop;
   S.stop = () => { stop(); ro.disconnect(); mo.disconnect(); };
-  S.t0 = performance.now();
   return true;
 })()`;
 
@@ -70,26 +71,77 @@ const SETTLED = `(() => document.querySelectorAll(".recommendation-row > .refrac
   && !document.querySelector(".recommendation-row .skeleton-card")
   && Array.from(document.querySelectorAll(".recommendation-row > .slick-slider:not(.refract-front-strip)")).every((s) => s.classList.contains("slick-initialized")))()`;
 
+// Chromium's shift and every row's heading, over one visit to home from
+// another page of the app.
+async function wayHome(ctx) {
+    await ctx.goto("/stats");
+    await ctx.storeReady();
+    await ctx.settle(500, 4000);
+    await ctx.ev(WATCH);
+    await ctx.ev(inApp("/"));
+    await ctx.waitFor(SETTLED, 20000, "the home rows to finish loading (both canvas rows drawn, no skeleton left)");
+    await ctx.settle(600, 4000);
+    await ctx.sleep(ctx.t(800));
+    const s = await ctx.ev(`(() => { const S = window.__refractHomeShift; S.stop(); return { api: S.api, cls: +S.cls.toFixed(4), shifts: S.shifts, moved: S.moved, jumps: S.jumps, seen: S.seen }; })()`);
+    if (!s.seen) throw fail("no home row was seen while the page loaded");
+    const bad = [];
+    if (s.api && s.cls > LIMIT) bad.push(`layout shift ${s.cls} (limit ${LIMIT}; shifts ${s.shifts.join(", ")}; moved: ${s.moved.slice(0, 6).join("; ") || "not named"})`);
+    if (s.jumps.length) bad.push(`rows moved on screen: ${s.jumps.slice(0, 4).join("; ")}`);
+    if (bad.length) throw fail(bad.join("; "));
+    return `${s.api ? `layout shift ${s.cls}` : "no layout-shift API in this browser"}, no row heading moved on screen (${s.seen} row elements followed)`;
+}
+
 export const homeNoShift = {
     id: "front/no-layout-shift",
     title: "home reached inside the app keeps its rows in place while they load (layout shift 0.05 or less)",
     vp: ["desktop", "phone"],
+    run: wayHome,
+};
+
+// The same visit with the performers' answer in before the scenes', and a
+// script that reads the rows as they are added (as the theme's own do). The
+// scene row still loading above stood at the theme's 500 px placeholder, not
+// at the height kept for it, so the performer row was drawn under a row 240 px
+// too tall and jumped up when the browser corrected it. Until 1.30.3 that was
+// down to which answer came first: seen on a phone in the gate of 2026-12-31.
+const SCENES_LAST = `(() => {
+  const f = window.fetch;
+  window.fetch = async function (u, o) {
+    const r = await f.apply(this, arguments);
+    if (o && typeof o.body === "string" && /"operationName":"FindScenes"/.test(o.body)) {
+      const t = Date.now();
+      while (Date.now() - t < 6000 && !document.querySelector(".performer-recommendations > .refract-front-strip canvas")) await new Promise((k) => setTimeout(k, 50));
+      window.__scenesLast = !!document.querySelector(".performer-recommendations > .refract-front-strip");
+    }
+    return r;
+  };
+  // Each loading row's height at the moment it is added, before any frame.
+  const first = window.__firstHeights = {};
+  new MutationObserver(() => {
+    for (const r of document.querySelectorAll(".recommendation-row")) {
+      const h = Math.round(r.getBoundingClientRect().height);
+      const kind = r.querySelector(".skeleton-card") && (String(r.className).match(/(scene|performer)-recommendations/) || [])[1];
+      if (kind && !first[kind]) first[kind] = h;
+    }
+  }).observe(document, { childList: true, subtree: true });
+})()`;
+
+export const homeNoShiftScenesLast = {
+    id: "front/no-shift-scenes-last",
+    title: "home's rows keep their place when the performers' answer comes before the scenes'",
+    vp: ["desktop", "phone"],
     async run(ctx) {
-        await ctx.goto("/stats");
-        await ctx.storeReady();
-        await ctx.settle(500, 4000);
-        await ctx.ev(WATCH);
-        await ctx.ev(inApp("/"));
-        await ctx.waitFor(SETTLED, 20000, "the home rows to finish loading (both canvas rows drawn, no skeleton left)");
-        await ctx.settle(600, 4000);
-        await ctx.sleep(ctx.t(800));
-        const s = await ctx.ev(`(() => { const S = window.__refractHomeShift; S.stop(); return { api: S.api, cls: +S.cls.toFixed(4), shifts: S.shifts, jumps: S.jumps, seen: S.seen }; })()`);
-        if (!s.seen) throw fail("no home row was seen while the page loaded");
-        const bad = [];
-        if (s.api && s.cls > LIMIT) bad.push(`layout shift ${s.cls} (limit ${LIMIT}; shifts ${s.shifts.join(", ")})`);
-        if (s.jumps.length) bad.push(`rows moved on screen: ${s.jumps.slice(0, 4).join("; ")}`);
-        if (bad.length) throw fail(bad.join("; "));
-        return `${s.api ? `layout shift ${s.cls}` : "no layout-shift API in this browser"}, no row heading moved on screen (${s.seen} row elements followed)`;
+        const stop = await ctx.page.preload(SCENES_LAST);
+        try {
+            const said = await wayHome(ctx);
+            if (!(await ctx.ev("window.__scenesLast === true"))) throw fail("the performer row was not drawn before the scenes' answer, so the order was not tested");
+            const h = await ctx.ev(`(() => { const o = {}; for (const k of ["scene", "performer"]) { const r = document.querySelector("." + k + "-recommendations"); o[k] = [window.__firstHeights[k] || 0, Math.round(r.getBoundingClientRect().height)]; } return o; })()`);
+            const off = Object.entries(h).filter(([, [a, b]]) => Math.abs(a - b) > 3).map(([k, [a, b]]) => `${k} row ${a} px while loading, ${b} px drawn`);
+            if (off.length) throw fail(`a loading row does not stand at its own height: ${off.join("; ")}`);
+            return `${said}; loading and drawn heights ${Object.entries(h).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(", ")}`;
+        } finally {
+            await stop();
+        }
     },
 };
 
@@ -134,4 +186,4 @@ export const homeLoadingLook = {
     },
 };
 
-export default [homeNoShift, homeLoadingLook];
+export default [homeNoShift, homeNoShiftScenesLast, homeLoadingLook];

@@ -118,7 +118,11 @@
    less its 14px breathing room and the card's 5px margins. The canvas row is
    never skipped by the theme's `content-visibility: auto`: as a new element
    it was first laid out at the 500px placeholder and then at its own height,
-   a jump of every row below it. */
+   a jump of every row below it. Nor is its skeleton: the placeholder stood in
+   for the height reserved here until the browser next painted, so a performer
+   row whose cards came before the scenes' was drawn 240px too low on a phone
+   and jumped up. Only these two kinds: Stash's own carousels settle their
+   slides sideways, in view, when they are not skipped. */
 body.refract-front-reserve-scene .recommendation-row.scene-recommendations > .slick-slider > .slick-list:has(.skeleton-card) {
   height: var(--refract-front-reserve-scene) !important;
 }
@@ -133,6 +137,8 @@ body.refract-front-reserve-performer .recommendation-row.performer-recommendatio
   height: calc(var(--refract-front-reserve-performer) - 38px) !important;
   min-height: 0 !important;
 }
-body.stash-liquid-glass .recommendation-row:has(> .refract-front-strip) {
+body.stash-liquid-glass .recommendation-row:has(> .refract-front-strip),
+body.stash-liquid-glass.refract-front-reserve-scene .recommendation-row.scene-recommendations:has(.skeleton-card),
+body.stash-liquid-glass.refract-front-reserve-performer .recommendation-row.performer-recommendations:has(.skeleton-card) {
   content-visibility: visible;
 }
