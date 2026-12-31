@@ -65,13 +65,10 @@ body.stash-liquid-glass .refract-mobile-drawer {
 
     /* ── Forum-reported mobile fixes (obatzdamelt, thread 2026-07) ──
        1. Detail-page tab strips (performer/scene/image pages) overflow
-          off-screen on narrow viewports; let them wrap.
+          off-screen on narrow viewports: they scroll (end of this file).
        2. The filter / saved-filters popover panes can't scroll or be
           selected on the performers/tags pages; the theme's positioned
           sidebar-pane traps them. Unset restores native behavior. */
-    body.stash-liquid-glass .nav-tabs {
-        flex-wrap: wrap !important;
-    }
     body.stash-liquid-glass .detail-body .sidebar-pane {
         position: unset !important;
     }
@@ -1876,15 +1873,15 @@ body.stash-liquid-glass .refract-mobile-drawer {
    overhaul; boards "Performer page, scrolled" and "Scene page"): ONE
    scrolling row, never two.
 
-   The 2026-07 forum fix above lets every .nav-tabs wrap, which on the
-   performer page at 390 measured six tabs on two rows (y 1302.8 and
-   1342.7) with no visible current-tab logic across the break. 6.23 rules
-   a tab strip is a row of rounded-rect doors; a row scrolls. This rule
-   is scoped to the entity and scene strips (08 and 07 own their tabs'
-   type, height and radius; this is placement only). Settings' sidebar
-   tabs keep the generic wrap. Left-aligned so the first tab is always
-   reachable when the row overflows; the peek of a clipped tab is the
-   scroll affordance, as on the home carousels.
+   Left to wrap, the performer page at 390 measured six tabs on two rows
+   (y 1302.8 and 1342.7) with no visible current-tab logic across the
+   break. 6.23 rules a tab strip is a row of rounded-rect doors; a row
+   scrolls. This rule is scoped to the entity and scene strips (08 and 07
+   own their tabs' type, height and radius; this is placement only). Any
+   other strip wraps, as Bootstrap has it, or does what its plugin says.
+   Left-aligned so the first tab is always reachable when the row
+   overflows; the peek of a clipped tab is the scroll affordance, as on
+   the home carousels.
    ─────────────────────────────────────────────────────────────────── */
 @media (max-width: 900px) {
     body.stash-liquid-glass :is(.performer-tabs, .studio-tabs, .tag-tabs, .group-tabs, .movie-tabs, .scene-tabs, .gallery-tabs, .image-tabs) .nav-tabs {

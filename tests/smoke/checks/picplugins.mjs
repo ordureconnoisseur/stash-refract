@@ -551,4 +551,40 @@ export const contentBanners = {
     },
 };
 
-export default [sfwSwitch, imageBlackout, contentBanners];
+// Stash Curator's tabs (forum post #265): Bootstrap's nav nav-tabs in one row
+// that scrolls sideways, 42 px high. Refract made every strip of tabs on a
+// phone wrap, so all but the first lay under the row's edge.
+export const pluginTabs = {
+    id: "plugins/tabs-their-own",
+    title: "on a phone a plugin's own strip of tabs keeps to one scrolling row, every tab within reach, and a plain one wraps",
+    vp: ["phone"],
+    async run(ctx) {
+        await ctx.goto("/stats");
+        await ctx.ev(`(() => {
+            const st = document.createElement("style");
+            st.textContent = ".smoke-strip{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;height:42px;width:200px}.smoke-strip .nav-link{white-space:nowrap}.smoke-plain{width:200px}";
+            const box = document.createElement("div");
+            box.id = "smoke-tabs"; box.style.cssText = "position:fixed;left:20px;top:120px;z-index:99999;background:#111";
+            const strip = (c) => '<div class="' + c + ' nav nav-tabs" role="tablist">' + ["Recommendations", "Find", "Curate", "Insights"].map((t) => '<a href="#" role="tab" class="nav-link">' + t + "</a>").join("") + "</div>";
+            box.innerHTML = strip("smoke-strip") + strip("smoke-plain");
+            box.addEventListener("click", (e) => { e.preventDefault(); window.__smokeTab = e.target.textContent; });
+            document.body.append(st, box);
+            return true;
+        })()`);
+        try {
+            await ctx.frames(3);
+            const rows = (c) => ctx.ev(`new Set([...document.querySelectorAll(".${c} .nav-link")].map((e) => Math.round(e.getBoundingClientRect().top))).size`);
+            const own = await rows("smoke-strip"), plain = await rows("smoke-plain");
+            if (own !== 1) throw fail(`the plugin's one row is ${own} rows`);
+            if (plain < 2) throw fail("a plain strip, too long for its box, does not wrap");
+            const at = await ctx.ev(`(() => { const s = document.querySelector(".smoke-strip"); s.scrollLeft = 9999; const r = s.lastElementChild.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+            await ctx.page.tap(at.x, at.y);
+            await ctx.waitFor(`window.__smokeTab === "Insights"`, 3000, "a tap on the last tab");
+            return `one row, the last tab takes a tap; the plain strip has ${plain} rows`;
+        } finally {
+            await ctx.ev(`(document.getElementById("smoke-tabs").remove(), true)`).catch(() => {});
+        }
+    },
+};
+
+export default [sfwSwitch, imageBlackout, contentBanners, pluginTabs];

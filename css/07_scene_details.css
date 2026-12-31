@@ -1003,8 +1003,14 @@ body.stash-liquid-glass .gallery-tabs .nav-tabs,
 body.stash-liquid-glass .nav-tabs {
     border-bottom-color: var(--glass-border) !important;
     gap: 0 !important;
-    flex-wrap: nowrap !important;
     margin: 0 0 0.85rem 0 !important;
+}
+/* One line is for Stash's own strips, which 12 and 18 let scroll. Whether a
+   plugin's tabs wrap or scroll is the plugin's to say: a strip that scrolls
+   (Stash Curator's), made to wrap, puts its other tabs where nothing can
+   reach them. */
+body.stash-liquid-glass :is(.performer-tabs, .studio-tabs, .tag-tabs, .group-tabs, .movie-tabs, .scene-tabs, .gallery-tabs, .image-tabs) .nav-tabs {
+    flex-wrap: nowrap !important;
 }
 
 /* The padding is this panel's, so it says which strips it is for.
